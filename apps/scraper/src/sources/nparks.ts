@@ -1,5 +1,4 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
-import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -482,28 +481,17 @@ export async function scrapeNParks(): Promise<{ found: number; created: number; 
     const feeUnread = (event: ScraperEvent) => {
       if (event.price_min == null) event._feeUnread = true;
     };
-    const notRead = (event: ScraperEvent, cause: Pick<FetchFailure, "status" | "error">) => {
-      failed.push({ source: "nparks", url: event.source_url ?? undefined, ...cause });
-      feeUnread(event);
-    };
     await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
       if (!event.source_url) return;
-      let html: string;
-      try {
-        const res = await politeFetch(event.source_url, {
-          timeoutMs: 10_000,
-        });
-        if (!res.ok) {
-          notRead(event, { status: res.status });
-          return;
-        }
-        // The abort timer still runs while the body streams.
-        html = await res.text();
-      } catch (err) {
-        notRead(event, { error: err instanceof Error ? err.message : String(err) });
+      const page = await fetchTextRecorded("nparks", event.source_url, {
+        timeoutMs: 10_000,
+        record: (failure) => failed.push(failure),
+      });
+      if (!page.ok) {
+        feeUnread(event);
         return;
       }
-      const price = extractNparksDetailPrice(html);
+      const price = extractNparksDetailPrice(page.body);
       if (!price) {
         noPrice.push(event);
         feeUnread(event);

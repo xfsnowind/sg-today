@@ -768,23 +768,18 @@ export async function enrichFromVenueJsonLd(
   const toRead = candidates.slice(0, ENRICH_FETCH_LIMIT);
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, venue, fetchUrl } of toRead) {
-    let html: string;
-    try {
-      const res = await fetchFn(fetchUrl, {
+    const page = await fetchTextRecorded(
+      "visitsg",
+      fetchUrl,
+      {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ENRICH_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "visitsg", url: fetchUrl, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      const error = err instanceof Error ? err.message : String(err);
-      failed.push({ source: "visitsg", url: fetchUrl, error });
-      continue;
-    }
+        record: (failure) => failed.push(failure),
+      },
+      fetchFn,
+    );
+    if (!page.ok) continue;
+    const html = page.body;
     try {
       // P1d — try the direct Event first, then fall back to EventSeries →
       // Singapore subEvent for pages like bigliveco.com that wrap each city's
