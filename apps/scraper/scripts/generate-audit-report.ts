@@ -141,6 +141,41 @@ function emptyPx(): PxBucket {
   };
 }
 
+/** The column of a date verdict that has none of its own. The issue list names the verdict itself. */
+const DT_COLUMN: Record<string, keyof DtBucket> = {
+  wrong_year_off_by_one: "wrong_date",
+  wrong_end_time: "wrong_time",
+};
+
+/** A verdict that the report does not know says neither right nor wrong. */
+function dtColumn(r: Row): keyof DtBucket {
+  const issue = DT_COLUMN[r.datetime_issue] ?? r.datetime_issue;
+  return issue in emptyDt() ? issue : "unverifiable";
+}
+const isWrongDate = (r: Row) => ["wrong_date", "wrong_time"].includes(dtColumn(r));
+
+/** One row of each table: a source's, or the TOTAL. */
+function tally(events: Row[]) {
+  const t = {
+    events: events.length,
+    recurring: events.filter((r) => r.is_recurring).length,
+    dt: emptyDt(),
+    occ: emptyOcc(),
+    cat: emptyCat(),
+    px: emptyPx(),
+  };
+  for (const r of events) {
+    t.dt[dtColumn(r)]++;
+    const oc = r.occurrence_issue ?? "not_recurring";
+    t.occ[(oc in t.occ ? oc : "occurrence_unverifiable") as keyof OccBucket]++;
+    const ct = r.category_issue ?? "category_correct";
+    if (ct in t.cat) t.cat[ct as keyof CatBucket]++;
+    const px = r.price_issue ?? "price_unverifiable";
+    t.px[(px in t.px ? px : "price_unverifiable") as keyof PxBucket]++;
+  }
+  return t;
+}
+
 const dtPerSource: Record<string, DtBucket> = {};
 const occPerSource: Record<string, OccBucket> = {};
 const recurringPerSource: Record<string, number> = {};
@@ -148,44 +183,15 @@ const catPerSource: Record<string, CatBucket> = {};
 const pxPerSource: Record<string, PxBucket> = {};
 
 for (const src of sourceList) {
-  dtPerSource[src] = emptyDt();
-  occPerSource[src] = emptyOcc();
-  catPerSource[src] = emptyCat();
-  pxPerSource[src] = emptyPx();
-  recurringPerSource[src] = 0;
-  for (const r of bySource[src]) {
-    if (r.is_recurring) recurringPerSource[src]++;
-    const dt = (r.datetime_issue ?? "unverifiable") as keyof DtBucket;
-    if (dt in dtPerSource[src]) (dtPerSource[src] as any)[dt]++;
-    else (dtPerSource[src] as any).unverifiable++;
-    const oc = (r.occurrence_issue ?? "not_recurring") as keyof OccBucket;
-    if (oc in occPerSource[src]) (occPerSource[src] as any)[oc]++;
-    const ct = (r.category_issue ?? "category_correct") as keyof CatBucket;
-    if (ct in catPerSource[src]) (catPerSource[src] as any)[ct]++;
-    const px = (r.price_issue ?? "price_unverifiable") as keyof PxBucket;
-    if (px in pxPerSource[src]) (pxPerSource[src] as any)[px]++;
-  }
+  const t = tally(bySource[src]);
+  dtPerSource[src] = t.dt;
+  occPerSource[src] = t.occ;
+  catPerSource[src] = t.cat;
+  pxPerSource[src] = t.px;
+  recurringPerSource[src] = t.recurring;
 }
 
-// Totals
-const totals = {
-  events: rows.length,
-  recurring: rows.filter((r) => r.is_recurring).length,
-  dt: emptyDt(),
-  occ: emptyOcc(),
-  cat: emptyCat(),
-  px: emptyPx(),
-};
-for (const r of rows) {
-  const dt = r.datetime_issue ?? "unverifiable";
-  if (dt in totals.dt) (totals.dt as any)[dt]++;
-  const oc = r.occurrence_issue ?? "not_recurring";
-  if (oc in totals.occ) (totals.occ as any)[oc]++;
-  const ct = r.category_issue ?? "category_correct";
-  if (ct in totals.cat) (totals.cat as any)[ct]++;
-  const px = r.price_issue ?? "price_unverifiable";
-  if (px in totals.px) (totals.px as any)[px]++;
-}
+const totals = tally(rows);
 
 // ---------- Build markdown ----------
 
@@ -248,16 +254,11 @@ lines.push("");
 lines.push("### Date/Time Issues by Source");
 lines.push("");
 
-const dtIssueSources = sourceList.filter((src) => {
-  const issues = bySource[src].filter((r) =>
-    ["wrong_date", "wrong_time"].includes(r.datetime_issue),
-  );
-  return issues.length > 0;
-});
+const dtIssueSources = sourceList.filter((src) => bySource[src].some(isWrongDate));
 
 for (const src of dtIssueSources) {
   const issues = bySource[src]
-    .filter((r) => ["wrong_date", "wrong_time"].includes(r.datetime_issue))
+    .filter(isWrongDate)
     .sort((a, b) => (a.datetime_issue || "").localeCompare(b.datetime_issue || ""));
   if (!issues.length) continue;
   lines.push(`#### ${src} (${issues.length} issues)`);
@@ -275,7 +276,7 @@ for (const src of dtIssueSources) {
 // ---------- Confirmed Unverifiable ----------
 
 const confirmedUnverifiable = rows.filter((r) =>
-  ["unverifiable", "fetch_failed", "permanently_unverifiable"].includes(r.datetime_issue),
+  ["unverifiable", "fetch_failed", "permanently_unverifiable"].includes(dtColumn(r)),
 );
 if (confirmedUnverifiable.length) {
   lines.push(`### Confirmed Unverifiable Events (${confirmedUnverifiable.length} total)`);
@@ -289,7 +290,7 @@ if (confirmedUnverifiable.length) {
   const sample = confirmedUnverifiable.slice(0, 50);
   for (const r of sample) {
     lines.push(
-      `| ${linkTitle(r)} | ${r.source} | ${r.datetime_issue} | ${md(r.datetime_detail)} |`,
+      `| ${linkTitle(r)} | ${r.source} | ${r.datetime_issue ?? "unverifiable"} | ${md(r.datetime_detail)} |`,
     );
   }
   if (confirmedUnverifiable.length > 50) {
