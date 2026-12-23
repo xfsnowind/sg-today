@@ -62,7 +62,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibitions/type-section.tsx` | One type heading plus grid | `TypeSection` | 52 |
 | `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 41 |
 | `about/page.tsx` | Mission page | default | 144 |
-| `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 121 |
+| `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
 | `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 161 |
 | `contact/issue-categories.ts` | Categories shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory` | 35 |
@@ -115,7 +115,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
-| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 59 |
+| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 84 |
 | `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 160 |
 | `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 129 |
 | `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 259 |
@@ -151,6 +151,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
 | `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 66 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
+| `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
 | `faq-details.tsx` | `<details>` item | `FaqDetails` | 39 |
 | `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 102 |
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
