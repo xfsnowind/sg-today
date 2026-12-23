@@ -98,7 +98,13 @@ async function askedToClassify(): Promise<string[]> {
 /** What DeepSeek was asked, in request order: event titles, and date texts for the backstop. */
 let asked: { category: string[]; occurrence: string[] };
 
-/** Answer the category batch with nothing, and the occurrence backstop with one 10:00-12:00 day. */
+/** The categories DeepSeek gives an event whose title or description holds the key. */
+let genres: Record<string, string[]>;
+
+/**
+ * Answer the category batch from `genres`, under the ids it was asked with, and
+ * the occurrence backstop with one 10:00-12:00 day.
+ */
 function stubDeepSeek(): void {
   vi.stubGlobal(
     "fetch",
@@ -109,10 +115,16 @@ function stubDeepSeek(): void {
       const prompt = messages.find((m) => m.role === "user")!.content;
       const isCategory = prompt.includes('"results"');
       const texts = [...prompt.matchAll(/<untrusted_data>([\s\S]*?)<\/untrusted_data>/g)];
+      const ids = [...prompt.matchAll(/^- id="([^"]*)"/gm)].map((m) => m[1]);
+      const results = texts.flatMap((m, i) =>
+        Object.entries(genres)
+          .filter(([key]) => m[1].includes(key))
+          .map(([, category]) => ({ id: ids[i], category })),
+      );
       if (isCategory) asked.category.push(...texts.map((m) => /^"([^"]*)"/.exec(m[1])![1]));
       else asked.occurrence.push(texts[0][1]);
       const answer = isCategory
-        ? { results: [] }
+        ? { results }
         : {
             extracted: { start_date: "2026-04-13", start_time: "10:00", end_time: "12:00" },
             confidence: 95,
@@ -140,6 +152,7 @@ beforeEach(() => {
   db.reset();
   db.rpc.deployed = true;
   asked = { category: [], occurrence: [] };
+  genres = {};
   stubDeepSeek();
   _resetBuffer();
   _resetDeepSeekThrottle();
@@ -645,6 +658,25 @@ describe("upsertEvents", () => {
       expect(await askedToClassify()).toEqual(["Random Mystery Gathering", "Theatre Show"]);
     });
 
+    it("stores each answer on the row it is about, and keeps that row's free tag", async () => {
+      genres = { "string quartet": ["music"], "sourdough loaf": ["food"] };
+      const evening = { source: "meetup", title: "Random Mystery Gathering" };
+
+      await upsertEvents([
+        makeEvent({ ...evening, source_id: "a", description: "Bring a string quartet" }),
+        makeEvent({
+          ...evening,
+          source_id: "b",
+          description: "Bring a sourdough loaf",
+          is_free: true,
+        }),
+      ]);
+      await flushAll();
+
+      expect(stored("a")?.category).toEqual(["music"]);
+      expect(stored("b")?.category).toEqual(["food", "free"]);
+    });
+
     /**
      * 🔒 Deliberately NOT gated on "ended", unlike the occurrence backstop. The
      * Past archive (`date=past`) lists ended non-recurring events and filters
@@ -714,6 +746,29 @@ describe("upsertEvents", () => {
 
       expect(await askedToClassify()).toEqual([MYSTERY.title]);
       expect(cacheHits()).toEqual({});
+    });
+
+    // An answer that also says "others" teaches no keyword (#467), so a later
+    // run has only the cache to read it from. eventbrite lists an event again
+    // under a new id, onepa with the date in its title.
+    it("reads a bought answer on the next run, by id and by title, and asks nothing", async () => {
+      genres = { [MYSTERY.title]: ["family", "others"] };
+      await upsertEvents([makeEvent(MYSTERY)]);
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+
+      await upsertEvents([
+        makeEvent(MYSTERY),
+        makeEvent({ ...MYSTERY, source_id: "ev-again", title: `${MYSTERY.title} (3 May 2026)` }),
+      ]);
+
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(stored("ev-others")?.category).toEqual(["family", "others"]);
+      expect(stored("ev-again")?.category).toEqual(["family", "others"]);
+      // The digest names the hits by title apart: they are another event's answer.
+      expect(getStats()).toMatchObject({
+        category_cache_hits_by_source: { meetup: 2 },
+        category_cache_title_hits_by_source: { meetup: 1 },
+      });
     });
 
     it("asks DeepSeek when the cache read fails", async () => {
@@ -827,6 +882,20 @@ describe("upsertEvents", () => {
 
       expect(asked.occurrence).toEqual(["Every Saturday"]);
       expect(event._pendingOccurrences).toEqual([DAY]);
+      expect(getStats().occurrence_calls_by_source).toEqual({ esplanade: 1 });
+    });
+
+    // The scraper's post-loop replaces the stored sessions with what the event
+    // carries, so an answer here would shrink a schedule to one day.
+    it("asks nothing for an event that has sessions stored", async () => {
+      store({ ...EVERY_SATURDAY, source_id: "ev-recurring" });
+      db.rows("event_occurrences").push({ event_id: "stored-1", ...DAY });
+      const event = makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" });
+
+      await upsertEvents([event]);
+
+      expect(asked.occurrence).toEqual([]);
+      expect(event._pendingOccurrences).toBeUndefined();
     });
 
     it.each<[string, Partial<ScraperEvent>]>([
