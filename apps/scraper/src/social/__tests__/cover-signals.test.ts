@@ -1,7 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
-import { coverSignalsFor } from "../cover-signals.js";
-import { assignCoverTemplates, pickCoverTemplate, rankCoverTemplates } from "../ps/covers.js";
+import { coverSignalsFor, rankCoverTemplates } from "../cover-signals.js";
+import { COVERS, assignCoverTemplates, pickCoverTemplate } from "../ps/covers.js";
+import { COVER_TEMPLATES } from "../variety.js";
 
 const ev = (
   source: string,
@@ -83,6 +84,31 @@ describe("rankCoverTemplates / assignCoverTemplates", () => {
     const r = rankCoverTemplates({ ...base, nDistinct: 1, lowPhotoAppeal: true });
     expect(r[0]).toBe("C03-duotone-type");
     expect(r).not.toContain("C02-grid-overlay");
+  });
+  it.each([
+    ["a varied week", base, ["C02", "C06", "C07", "C04", "C05", "C03"]],
+    [
+      "no photo at all",
+      { ...base, nDistinct: 0, lowPhotoAppeal: true },
+      ["C03", "C05", "C06", "C07"],
+    ],
+    [
+      "two looks behind a marquee hero",
+      { ...base, nDistinct: 2, hasMarqueeHero: true, countHeadline: true },
+      ["C04", "C07", "C06", "C05", "C03"],
+    ],
+    [
+      "one poster source among four looks",
+      { ...base, nDistinct: 4, nSimilar: 3 },
+      ["C06", "C07", "C04", "C02", "C05", "C03"],
+    ],
+  ])("ranks every cover %s allows", (_, signals, codes) => {
+    expect(rankCoverTemplates(signals).map((t) => t.slice(0, 3))).toEqual(codes);
+  });
+  // Phase A plans with COVER_TEMPLATES; the -fixed renderer draws from COVERS.
+  it("ranks only covers the variety plan and the renderer both know", () => {
+    expect(Object.keys(COVERS)).toEqual([...COVER_TEMPLATES]);
+    expect(rankCoverTemplates(base).filter((t) => !COVER_TEMPLATES.includes(t))).toEqual([]);
   });
   it("no two consecutive themes share a template", () => {
     const r = rankCoverTemplates(base); // C02 first for all three

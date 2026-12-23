@@ -8,7 +8,7 @@ import type { Locale } from "@/i18n/routing";
 import type { Event } from "@sg-today/types";
 import { CATEGORIES, CATEGORY_GRADIENTS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatTime, isEventOver, isNew } from "@/lib/event-utils";
+import { formatDay, formatTime, isEventOver, isNew, isSGTMidnight } from "@/lib/event-utils";
 import { BADGE_KEY, BADGE_TONE, concertBadge, type ConcertBadge } from "@/lib/concert-badge";
 import { formatSchedulePattern } from "@/lib/schedule-pattern";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES_RESPONSIVE } from "@/lib/image-variants";
@@ -201,9 +201,9 @@ export const EventCard = memo(function EventCard({
   markEnded?: boolean;
   /**
    * The card stands for one performance, not for a series. A recurring Sports
-   * Hub row at SGT midnight is read as an all-day attraction and prints no
-   * date; on /concerts it is a show with no published start time, so the date
-   * must stay, as it does for a one-night show.
+   * Hub row and every SISTIC row at SGT midnight are read as all-day attractions
+   * and print no date; on /concerts such a row is a show with no published start
+   * time, so the card prints its day (#417, #461).
    */
   singlePerformance?: boolean;
 }) {
@@ -428,15 +428,17 @@ export const EventCard = memo(function EventCard({
   const schedulePatternDisplay = formatSchedulePattern(event.schedule_pattern, locale, tSchedule);
   const timeDisplay =
     schedulePatternDisplay ??
-    formatTime(
-      event.start_time,
-      event.end_time,
-      event.source,
-      dateFilter,
-      singlePerformance ? false : event.is_recurring,
-      locale,
-      now,
-    );
+    (singlePerformance && isSGTMidnight(event.start_time)
+      ? formatDay(event.start_time, locale)
+      : formatTime(
+          event.start_time,
+          event.end_time,
+          event.source,
+          dateFilter,
+          event.is_recurring,
+          locale,
+          now,
+        ));
 
   let priceText = "";
   if (sold) priceText = t("soldOut");

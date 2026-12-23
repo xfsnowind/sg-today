@@ -12,6 +12,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import sharp from "sharp";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 const SCRAPER = join(import.meta.dirname, "..", "..");
@@ -74,26 +75,40 @@ const SLIDES: Record<string, string> = {
 
 let root: string;
 let post: string;
+let reelPost: string;
 let run: ReturnType<typeof spawnSync>;
+let reelRun: ReturnType<typeof spawnSync>;
 
-beforeAll(() => {
-  root = mkdtempSync(join(tmpdir(), "render-html-"));
-  post = join(root, "2026-12-28", "rednote", "weekend-essentials");
-  mkdirSync(join(post, "slides"), { recursive: true });
-  for (const [name, html] of Object.entries(SLIDES)) {
-    writeFileSync(join(post, "slides", `${name}.html`), html);
+function render(dir: string, slides: Record<string, string>) {
+  mkdirSync(join(dir, "slides"), { recursive: true });
+  for (const [name, html] of Object.entries(slides)) {
+    writeFileSync(join(dir, "slides", `${name}.html`), html);
   }
-  run = spawnSync(TSX, ["scripts/social-render-html.ts", post], {
+  return spawnSync(TSX, ["scripts/social-render-html.ts", dir], {
     cwd: SCRAPER,
     encoding: "utf8",
     timeout: 120_000,
   });
-}, 150_000);
+}
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), "render-html-"));
+  post = join(root, "2026-12-28", "rednote", "weekend-essentials");
+  run = render(post, SLIDES);
+  reelPost = join(root, "2026-12-28", "instagram", "weekend-essentials");
+  // Its lowest line sits below a RedNote canvas and inside a reel frame.
+  reelRun = render(reelPost, {
+    "00-cover": page(
+      "p{left:80px;top:1700px;font-size:48px}",
+      `<p class="at">More at sgtoday.sg</p>`,
+    ),
+  });
+}, 280_000);
 
 afterAll(() => rmSync(root, { recursive: true, force: true }));
 
-const report = () =>
-  JSON.parse(readFileSync(join(post, "_render.json"), "utf8")) as {
+const report = (dir = post) =>
+  JSON.parse(readFileSync(join(dir, "_render.json"), "utf8")) as {
     platform: string;
     canvas: { w: number; h: number };
     slides: Record<string, { findings: unknown[]; maxFontPx: number }>;
@@ -188,5 +203,25 @@ describe("social:render-html", () => {
     expect(run.stdout).toContain("✓ cover  clean");
     expect(run.stderr).toContain("8 error(s)");
     expect(run.status).toBe(1);
+  });
+
+  it("draws a RedNote slide at 1080×1440 and an Instagram frame at 1080×1920 under reel/", async () => {
+    const size = async (file: string) => {
+      const { width, height } = await sharp(readFileSync(file)).metadata();
+      return [width, height];
+    };
+    expect(await size(join(post, "cover.jpg"))).toEqual([1080, 1440]);
+    expect(readFileSync(join(post, "base.css"), "utf8")).toContain("width:1080px;height:1440px");
+
+    expect(reelRun.status, `${reelRun.stdout}\n${reelRun.stderr}`).toBe(0);
+    expect(await size(join(reelPost, "reel", "00-cover.jpg"))).toEqual([1080, 1920]);
+    expect(readFileSync(join(reelPost, "base.css"), "utf8")).toContain(
+      "width:1080px;height:1920px",
+    );
+    expect(report(reelPost)).toEqual({
+      platform: "instagram",
+      canvas: { w: 1080, h: 1920 },
+      slides: { "00-cover": { findings: [], maxFontPx: 48 } },
+    });
   });
 });

@@ -1604,12 +1604,28 @@ describe("getEvents", () => {
 // "Future" for a concert read at 12:00 SGT on 15 Apr 2026, for both kinds of
 // row: a one-night show by its start, a recurring one by an occurrence that has
 // not started (#417). A start at today's midnight is an unknown time, so tonight's
-// show is still ahead, stored either way (#430).
+// show is still ahead, stored either way (#430). A run stored as one row between two
+// midnights is ahead until its last day is over: one pair per day it may have
+// started, for a run of up to a week (#461).
+const RUN_DAYS: [first: string, lasts: string[]][] = [
+  ["08", ["14"]],
+  ["09", ["14", "15"]],
+  ["10", ["14", "15", "16"]],
+  ["11", ["14", "15", "16", "17"]],
+  ["12", ["14", "15", "16", "17", "18"]],
+  ["13", ["14", "15", "16", "17", "18", "19"]],
+];
+const midnightAfter = (day: string) => `2026-04-${day}T16:00:00.000Z`; // 00:00 SGT, the next day
+const RUNS_UNDER_WAY = RUN_DAYS.map(
+  ([first, lasts]) =>
+    `and(start_time.eq.${midnightAfter(first)},end_time.in.(${lasts.map(midnightAfter).join(",")}))`,
+).join(",");
 const FUTURE = [
   [
     "and(is_recurring.eq.false,start_time.gt.2026-04-15T04:00:00.000Z)," +
       "and(is_recurring.eq.false,start_time.eq.2026-04-14T16:00:00.000Z)," +
-      "and(is_recurring.eq.true,event_occurrences.not.is.null)",
+      "and(is_recurring.eq.true,event_occurrences.not.is.null)," +
+      `and(is_recurring.eq.false,source.in.(sistic,sportshub),or(${RUNS_UNDER_WAY}))`,
   ],
   [
     "date.gt.2026-04-15,start_time.is.null,start_time.eq.00:00:00,start_time.gt.12:00:00",

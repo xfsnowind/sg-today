@@ -271,6 +271,16 @@ export function getSingaporeHour(dateStr: string): number {
   );
 }
 
+/** The day a card prints, in SGT: "Sat, 9 Jan". */
+export function formatDay(iso: string, locale?: "en" | "zh"): string {
+  return new Date(iso).toLocaleDateString(localeToBCP47(locale ?? "en"), {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "Asia/Singapore",
+  });
+}
+
 export function formatTime(
   startStr: string,
   endStr: string | null | undefined,
@@ -305,7 +315,6 @@ export function formatTime(
   // digit grouping render in the active locale's conventions.
   const useChinese = locale === "zh";
   const timeLocale = localeToBCP47(locale ?? "en");
-  const dateLocale = timeLocale;
 
   const timeFmt = (s: string) =>
     new Date(s).toLocaleTimeString(timeLocale, {
@@ -315,13 +324,7 @@ export function formatTime(
       timeZone: "Asia/Singapore",
     });
 
-  const dateFmt = (s: string) =>
-    new Date(s).toLocaleDateString(dateLocale, {
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      timeZone: "Asia/Singapore",
-    });
+  const dateFmt = (s: string) => formatDay(s, locale);
 
   // Filters whose window spans multiple days always show the date cue —
   // including custom from/to ranges (review F5: a long-running event under
