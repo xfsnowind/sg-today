@@ -92,6 +92,7 @@ function Page({ surface, initial }: { surface: Surface; initial: Range }) {
         }}
       />
       <button type="button">Elsewhere</button>
+      <input type="search" aria-label="Search events" />
     </>
   );
 }
@@ -343,6 +344,14 @@ describe("paging months", () => {
     click(button("Previous month"));
     expect(dialog()).toHaveTextContent("July 2026");
   });
+
+  // #555: month arithmetic wrote year 50 as "50-02", and the page went down.
+  it("a URL with a year below 1000 pages from this month", async () => {
+    openPage(HOME, range("0050-01-01", null));
+    await openPicker();
+    click(button("Next month"));
+    expect(dialog()).toHaveTextContent("May 2026");
+  });
 });
 
 describe("the keyboard", () => {
@@ -455,6 +464,17 @@ describe("the keyboard", () => {
     fireEvent.keyDown(document.body, { key: "Enter" });
     expect(committed).toHaveLength(1);
     expect(events).toHaveLength(2);
+  });
+
+  // The "/" shortcut moves focus to the nav's search box and leaves the picker open.
+  it("Enter in the search box leaves the draft alone (#557)", async () => {
+    openPage();
+    await openPicker();
+    click(day("18 April"));
+    act(() => screen.getByRole("searchbox", { name: "Search events" }).focus());
+    await user.keyboard("{Enter}");
+    expect(committed).toEqual([]);
+    expect(pressedDays()).toEqual(["18 April 2026"]);
   });
 
   it("Enter does not apply a range outside the window", async () => {

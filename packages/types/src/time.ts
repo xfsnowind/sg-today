@@ -36,10 +36,15 @@ export interface DayRange {
  * real day is dropped. An inverted pair is dropped WHOLE rather than swapped:
  * `from > to` describes a window that cannot contain anything, and silently
  * swapping it would answer a question nobody asked.
+ *
+ * A bound before the year 1000 is dropped too: no event is that old, and the
+ * picker's month arithmetic loses the zeros of such a year (#555). The rule is
+ * not in `isValidIsoDay`: an admin day input holds 0002, then 0020, while 2026
+ * is typed into it.
  */
 export function parseDayRange(from: unknown, to: unknown): DayRange {
-  const f = isValidIsoDay(from) ? from : null;
-  const t = isValidIsoDay(to) ? to : null;
+  const f = isValidIsoDay(from) && from >= "1000" ? from : null;
+  const t = isValidIsoDay(to) && to >= "1000" ? to : null;
   if (f && t && f > t) return { from: null, to: null };
   return { from: f, to: t };
 }
