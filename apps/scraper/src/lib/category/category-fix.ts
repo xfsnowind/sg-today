@@ -18,7 +18,7 @@ import {
 } from "../deepseek/deepseek.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
 import { anchorText, withOwnFree, type CategoryKeywordRule } from "./categorize.js";
-import { sumReasoning } from "../deepseek/reasoning-usage.js";
+import { addUsage } from "../deepseek/reasoning-usage.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /**
@@ -456,15 +456,7 @@ async function callDeepSeekCategory(
         ...second,
         // Both generations were billed. Reporting only the second would hide
         // the 30k that bought nothing.
-        usage:
-          attempt.usage && second.usage
-            ? {
-                prompt: attempt.usage.prompt + second.usage.prompt,
-                completion: attempt.usage.completion + second.usage.completion,
-                total: attempt.usage.total + second.usage.total,
-                ...sumReasoning(attempt.usage.reasoning, second.usage.reasoning),
-              }
-            : (second.usage ?? attempt.usage),
+        usage: addUsage(attempt.usage, second.usage),
         attempts: attempt.attempts + second.attempts,
       };
     }
