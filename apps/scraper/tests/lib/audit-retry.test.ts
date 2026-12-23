@@ -108,6 +108,49 @@ describe("dateEvidence", () => {
     expect(on(over)).toBe(evidence);
   });
 
+  it.each([
+    ["Sunday, September 5, 2027", "September 5, 2027"],
+    ["September 5 2027", "September 5 2027"],
+    ["Opens September 5 at noon", "September 5"],
+    ["September 5th, 2027", "September 5th, 2027"],
+    ["Sept 5", "Sept 5"],
+    ["SEPTEMBER 5", "SEPTEMBER 5"],
+    ["August 29 September 5 September 12", "September 5"],
+    ["September 27, 2027", "September 27, 2027", "2027-09-27"],
+  ])("month first, by its long name too: %s", (bodyText, found, day = "2027-09-05") => {
+    expect(on({ bodyText }, day)).toBe(`body text contains "${found}" matching DB SGT`);
+  });
+
+  // The stored day is 3 May 2027, or the one given.
+  it.each([
+    ["another day of the month", "May 5, 2027"],
+    ["a day that begins with it", "May 30, 2027"],
+    ["the same day of another year", "May 3, 2026"],
+    ["another month", "March 3, 2027"],
+    ["a word that begins like the month", "Mayor 3"],
+    ["a month and its year", "Karaoke Sessions May 27", "2027-05-27"],
+    ["the year after a day-first date", "10 May 2027", "2027-05-20"],
+    ["the hour after a day-first date", "Fri 14 May 7:30pm", "2027-05-07"],
+    ["the hours after a day-first date", "14th May 7-9pm", "2027-05-07"],
+    ["numbers that end with it", "13/5/2027"],
+    ["numbers that end with it, by dashes", "13-05-2027"],
+  ])("is not confirmed by %s", (_, bodyText, day = "2027-05-03") => {
+    expect(on({ bodyText }, day)).toBeNull();
+  });
+
+  it("goes on past a JSON-LD date that nobody can read", () => {
+    const start = { startDate: "2027-05-30" };
+    expect(on({ jsonldEvents: [{ startDate: "soon" }, start] })).toMatch(/startDate/);
+    expect(on({ jsonldEvents: [{ startDate: "soon" }], bodyText: "May 30" })).toMatch(/^body text/);
+    expect(on({ jsonldEvents: [{ startDate: "2027-05-01", endDate: "TBC" }] })).toBeNull();
+    expect(
+      on({ jsonldEvents: [{ startDate: "2027-05-01", subEvent: [{ startDate: "TBC" }, start] }] }),
+    ).toMatch(/subEvent/);
+    expect(
+      dateEvidence(page({ jsonldEvents: [{ startDate: "soon" }] }), null, "2027-05-01"),
+    ).toBeNull();
+  });
+
   it("gives the first ground in the order JSON-LD, range, daily, written date", () => {
     const all = {
       jsonldEvents: [{ startDate: "2027-05-30" }],
@@ -137,6 +180,9 @@ describe("parseDayMonYear", () => {
     ["5 Sept", undefined, null],
     ["10 Marina 2027", 2027, null],
     ["12 Persons", 2027, null],
+    // Not 1 July: the page names a day that June does not have.
+    ["31 June 2027", undefined, null],
+    ["31 June", 2027, null],
   ])("%s (%s)", (text, year, day) => {
     expect(parseDayMonYear(text, year)).toBe(day);
   });
@@ -193,6 +239,12 @@ describe("classifyRetry", () => {
       retry_outcome: { datetime_issue: "permanently_unverifiable" },
       actual_start: null,
     });
+  });
+
+  it("cannot confirm a stored start that is no date", () => {
+    expect(
+      retry(["dt:unverifiable"], { stored_start: "soon" }, { matchedDate: "2027-05-30" }),
+    ).toMatchObject({ retry_outcome: { datetime_issue: "permanently_unverifiable" } });
   });
 
   it("reports the free price it saw on a paid row", () => {
