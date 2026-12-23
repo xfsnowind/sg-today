@@ -366,15 +366,7 @@ export const EventCard = memo(function EventCard({
     schedulePatternDisplay ??
     (singlePerformance && isSGTMidnight(event.start_time)
       ? formatDay(event.start_time, locale)
-      : formatTime(
-          event.start_time,
-          event.end_time,
-          event.source,
-          dateFilter,
-          event.is_recurring,
-          locale,
-          now,
-        ));
+      : formatTime(event, { dateFilter, locale, now }));
 
   let priceText = "";
   if (sold) priceText = t("soldOut");
