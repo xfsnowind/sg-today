@@ -12,11 +12,13 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 vi.mock("next/navigation", () => ({ useSearchParams: () => nav.params }));
 
-import { useRenderSearchParams, useUrlState } from "@/lib/url-state";
+import { parseRangeParams } from "@/lib/date-range";
+import { useRenderSearchParams, useUrlParam, useUrlRange, useUrlState } from "@/lib/url-state";
 
 afterEach(() => {
   nav.params = new URLSearchParams();
   document.body.innerHTML = "";
+  window.history.replaceState(null, "", "/");
 });
 
 /** renderToString with no query (the build), then hydrateRoot under `query` (the visit). */
@@ -106,5 +108,43 @@ describe("useUrlState", () => {
     const r = await buildThenVisit(<ClickedEarly />, "filter=free");
     expect(r.onRecoverableError).not.toHaveBeenCalled();
     expect(r.container.textContent).toBe("open");
+  });
+});
+
+describe("useUrlParam and useUrlRange", () => {
+  const parseSize = (raw: string | null) => (raw === "s" || raw === "m" ? raw : null);
+  const NO_RANGE = { from: null, to: null };
+  let size: ReturnType<typeof useUrlParam<"s" | "m">>;
+  let range: ReturnType<typeof useUrlRange>;
+  function Page() {
+    size = useUrlParam("size", parseSize);
+    range = useUrlRange();
+    return <p>{JSON.stringify([size[0], range[0]])}</p>;
+  }
+  const shown = (container: HTMLElement) => JSON.parse(container.textContent!);
+  const query = () => window.location.search;
+
+  it("hydrates empty, then reads the address, malformed params left out", async () => {
+    const good = await buildThenVisit(<Page />, "size=m&from=2026-07-01");
+    expect(good.onRecoverableError).not.toHaveBeenCalled();
+    expect(shown(good.container)).toEqual(["m", { from: "2026-07-01", to: null }]);
+
+    const bad = await buildThenVisit(<Page />, "size=xl&from=2026-13-01&to=abc");
+    expect(shown(bad.container)).toEqual([null, NO_RANGE]);
+  });
+
+  it("writes a change to the address and shows it, leaving the other params alone", () => {
+    window.history.replaceState(null, "", "/zh/exhibitions?search=ink");
+    const { container } = render(<Page />);
+    act(() => size[1]("s"));
+    act(() => range[1](parseRangeParams("2026-07-01", "2026-07-03")));
+    expect(query()).toBe("?search=ink&size=s&from=2026-07-01&to=2026-07-03");
+    expect(window.location.pathname).toBe("/zh/exhibitions");
+    expect(shown(container)).toEqual(["s", { from: "2026-07-01", to: "2026-07-03" }]);
+
+    act(() => size[1](null));
+    act(() => range[1](NO_RANGE));
+    expect(query()).toBe("?search=ink");
+    expect(shown(container)).toEqual([null, NO_RANGE]);
   });
 });
