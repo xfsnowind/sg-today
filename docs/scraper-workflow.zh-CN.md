@@ -672,6 +672,10 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 源用的四种固定写法（`Ongoing`、`(Last Admission: 5pm)`、`January 2027 Sessions`、
 `English:` 等导览语言）。遇到第一行有别的词就停，因为它可能是下面各行的标题。没有例外
 词表：要多读一种写法，就把真实文本需要的内容加进这套语法。
+- *全文只有写明日期的场次*时，月份也可以写全称（`Fri, 02 April 2027 8PM - 9PM`），相邻
+  两天加一个时间是每天一场（`Fri, 8 Jan - Sat 9 Jan 2027, 8pm`，#531）。更长的日期范围和
+  `Daily` 一样不给场次：文本没有写出中间的日子。可能只是一个晚上的两天也不给：过了午夜
+  才结束、晚上 9 点或更晚开始、早上 6 点前开始，或者是跨年夜。
 - *休息日*在这里不关掉任何一天（#334）。有 `closed` 的行不是纯日程，只有那几个模式会读：
   `Closed Mon, Tue - Sun: 10am - 6pm` 周一也开。
 - **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
@@ -1555,6 +1559,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   4. 从 `event_date` 字段取时间-only fallback
 - **`is_recurring` 保守** —— 只在 `parseOccurrenceText` 成功时设，
   避免 `is_recurring=true` 但没有 occurrence 的孤儿行。
+- **没有说明文字的页面，场次写在 `event_date` 里（#531）。** 这时 `parseDatedSchedule` 读
+  详情接口的 `event_date`，而且只在它全是写明日期的场次时才读。这个字段也写整段演期
+  （`Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm`），`parseOccurrenceText` 会把它
+  当成两场。
 - **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
   开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
   `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
