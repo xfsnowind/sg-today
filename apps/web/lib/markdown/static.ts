@@ -1,4 +1,4 @@
-import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data.en";
 import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 import { SOURCE_COUNT } from "@/lib/source-utils";
 import { SITE_URL } from "@/lib/page-metadata";
