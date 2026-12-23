@@ -74,7 +74,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `social-variety-lint.ts` | Gate cross-post variety with `checkVariety` | live, `social:variety-lint`, `sg-today-weekly-batch` | none | 54 | 2026-10-19 |
 | `social-repost.ts` | Scaffold a repeat post from its source post | live, `social:repost`, `sg-today-weekly-batch` (Instagram only, paused) | none | 150 | 2026-11-14 |
 | `social-reel.ts` | Compose `reel-{date}.mp4` with `generateReel` | live, `social:reel`, `sg-today-instagram` (paused) | none | 87 | 2026-10-01 |
-| `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 208 | 2026-09-21 |
+| `social-run-stats.ts` | Measure a batch run's token cost from sub-agent transcripts | on demand, `social:run-stats` | none | 129 | 2026-12-24 |
 | `social-fb-pool.ts` | Weekend and week candidate pools for Facebook groups, dropping rows whose sign-up closes before the pool's first post date | live, `social:fb-pool`, `sg-today-fb-groups` | none | 164 | 2026-12-20 |
 | `social-fb-cards.ts` | Render and gate `cards.json` | live, `social:fb-cards`, `sg-today-fb-groups` | none | 55 | 2026-11-03 |
 | `social-fb-photos.ts` | Download post photos from `photos.json` | live, `social:fb-photos`, `sg-today-fb-groups` | none | 79 | 2026-12-23 |
