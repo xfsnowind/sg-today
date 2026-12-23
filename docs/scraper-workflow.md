@@ -1804,17 +1804,26 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   site in front. Which one is first depends on that day's listing. A
   card with no `ctaUrl` uses its title.
 - **Body-text price fallback** — when the venue page's JSON-LD has
-  no `offers`, `extractBodyPrice()` mirrors the audit's
+  no `offers`, `extractBodyPrice()` follows the audit's
   `audit-prices.ts:extractGenericFromHtml` patterns: og:price meta
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
-  solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). "S$35++ per person" is a tier too. Never overrides
-  JSON-LD-supplied price. Free for some visitors ("Free admission for
-  members", "Children aged 12 and below enjoy complimentary entry") and
-  a free extra ("complimentary parking", a shuttle, a drink) are not a
-  free event, so that wording is cut before the free-admission check
-  (#449). "Free admission for Singaporeans" still reads as 0. Code
+  solo `$X` (with a noise-phrase guard for "minimum spending of $50").
+  Never overrides JSON-LD-supplied price. Two readings are the
+  scraper's own, so the audit and the scraper can differ on a page
+  (#449): "$5 off" is a discount, not a price, and a `++` amount is a
+  restaurant's, so "S$88++ per person" is not a ticket tier. Free for
+  some visitors ("Free admission for members", "Children aged 12 and
+  below enjoy complimentary entry") and a free extra ("complimentary
+  parking", a shuttle, a drink) are not a free event, so that wording
+  is cut before the free-admission check. The audience around the word
+  is read in both directions, and the old reading stands unless it
+  names somebody who comes with a limit (children, members, students,
+  an age) and nobody who stands for everybody (the public, all,
+  visitors, guests, adults, non-members, a caregiver). So "Free
+  admission for Singaporeans", "for children and their caregivers",
+  "for members and the public" and an audience the lists do not know
+  ("Friends of the Museum") all still read as 0. Code
   `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still
