@@ -88,8 +88,9 @@ function hasFee(row: { price_min?: number | null; price_max?: number | null }): 
 /** Title, start and the listing's own date text, to tell two events with one id apart. */
 function describeEvent(ev: ScraperEvent): string {
   const start = fromISO(ev.start_time).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
-  const said = ev.raw_date_text ? ` (${truncateWellFormed(ev.raw_date_text, 40)})` : "";
-  return `"${truncateWellFormed(ev.title, 40)}" ${start}${said}`;
+  const oneLine = (s: string) => truncateWellFormed(s.replace(/\s+/g, " ").trim(), 40);
+  const said = ev.raw_date_text ? ` (${oneLine(ev.raw_date_text)})` : "";
+  return `"${oneLine(ev.title)}" ${start}${said}`;
 }
 
 function sameTitleAndTime(a: ScraperEvent, b: ScraperEvent): boolean {
@@ -109,25 +110,25 @@ function sameTitleAndTime(a: ScraperEvent, b: ScraperEvent): boolean {
  */
 function keepFirstPerSourceId(events: ScraperEvent[], source: string): ScraperEvent[] {
   const kept = new Map<string, ScraperEvent>();
-  const different: string[] = [];
   for (const ev of events) {
     const first = kept.get(ev.source_id);
     if (!first) {
       kept.set(ev.source_id, ev);
       continue;
     }
-    const drop = `${ev.source_id} kept ${describeEvent(first)}, dropped ${describeEvent(ev)}`;
+    const dropped = describeEvent(ev);
+    const drop = `${ev.source_id} kept ${describeEvent(first)}, dropped ${dropped}`;
     console.warn(`[${source}] source_id repeated in one batch: ${drop}`);
-    if (!sameTitleAndTime(first, ev)) different.push(drop);
-  }
-  if (different.length > 0) {
+    if (sameTitleAndTime(first, ev)) continue;
+    // One warning per dropped event: a joined list was cut after the second
+    // name, and the digest counts the days in a row per warning.
     recordStructureWarning({
       source,
-      selector: "repeated source_id",
+      selector: `${ev.source_id} dropped ${dropped}`,
       detail:
-        `${different.length} listed event(s) not written, as an earlier event of this run ` +
-        "with another title or time has the same source_id",
-      sample: different.join("; "),
+        "a listed event was not written: an earlier event of this run with another title or " +
+        "time has the same source_id",
+      sample: drop,
       kind: "unwritten",
     });
   }
