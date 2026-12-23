@@ -14,7 +14,13 @@ import { lazy } from "react";
  * 404.html, but puts 1 KB more script (gzipped) on every page.
  */
 const NotFoundPage = lazy(() =>
-  import("@/components/not-found-page").then((m) => ({ default: m.NotFoundPage })),
+  import("@/components/not-found-page").then(
+    (m) => ({ default: m.NotFoundPage }),
+    // The chunk did not load: stay suspended. React then leaves the prerendered
+    // page as it is, with working links, in English also under /zh. An error
+    // would replace it with global-error's "Something went wrong" and no link.
+    () => new Promise<never>(() => {}),
+  ),
 );
 
 // A function, not the lazy() itself: the payload hands React this export as a
