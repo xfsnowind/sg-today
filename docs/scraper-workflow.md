@@ -1634,7 +1634,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 #### eventbrite
 
 - **ToS §3.1 (purge past events).** `purgePastEventbriteEvents()`
-  runs after every fast scrape; `pruneCancelledEventbriteEvents()`
+  runs after every fast scrape and deletes the rows whose event is over,
+  whatever their `status` and `review_status`: §3.1 has no exception for a row
+  the owner confirmed. A row with an end is over when `end_time < now`. A row
+  without one stayed forever until #580. It is over by the site's own rule,
+  `isEventOver` in `packages/types`: `DEFAULT_EVENT_DURATION_MS` after its
+  start, and never when it starts at SGT midnight, which means no known time.
+  All its `event_occurrences` must be over too, because `start_time` can be the
+  first session of many. A row still marked recurring with no stored session is
+  kept; there are few, because the run clears that mark before the purge
+  (`demoteOrphanRecurring`) and the row then goes by its start.
+- **404 sweep.** `pruneCancelledEventbriteEvents()`
   soft-cancels rows whose public URL now 404s. Only a 404 cancels; any
   other non-2xx or a network error on that HEAD check is recorded as an
   `eventbrite` fetch failure (urls are `/e/…` event pages), so a block on
@@ -1661,11 +1671,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   When more than half of the pages, and at least 5, answer 404, the site has
   changed rather than that many events been deleted: the sweep cancels nothing
   and the digest escalates, by the same rule as a sweep of detail pages (#490).
-  A database call either step could not make (the purge's delete, the
+  A database call either step could not make (the purge's read or a delete, the
   sweep's read, a cancel write) is not a fetch failure: it is returned as
   an `EventbriteCleanupFailure`, listed under Needs action with its days
   running, and escalates the subject (#116). Before that it only reached
   the run log, and a refused purge read the same as nothing to delete.
+  The purge deletes the rows with an end and those without one apart. When one
+  of the two fails, the other still runs, and the digest has both the count of
+  the rows deleted and the failure.
 - **A description's own dates.** Where the weekly or dated reading gives
   something, `parseListedSessions` puts the dates the description LISTS in its
   place, each as a session (#266). The list must open the description and begin
@@ -1735,6 +1748,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   keeps the API's end, unless the start read is on its last day: that day's
   08:00 is a placeholder too. An event whose end has a clock keeps it. An end
   that is no time ("26:00") counts as not read.
+- **A start read after the listing's run is not used (#581).** A schedule names
+  its next session by the clock. In the last days of a run "Every Saturday" was
+  a Saturday after it, and an event that was over came back as one still to
+  come. When the start read, by a parser, DeepSeek or the cache, is after the
+  run's last day, the event keeps the API's start and end and gets no new
+  sessions; stored ones stay (#612).
+  The last day is the one the last session starts on (`lastSessionDate`): the
+  last evening of a run that ends on Saturday at 02:00 or 00:00 is Friday's. An
+  end before the start sets no limit, since the API sends 00:00 when it has no
+  closing time, and a run listed 00:00 to 00:00 lasts through its last day. A
+  DeepSeek answer at 80 or more that is dropped here is cached, so it is bought
+  once, and the digest lists it under "Needs review" on the run that bought it.
+  A day before the run's first is still taken from DeepSeek: there the API can
+  be the one that is wrong.
+- **A range in the title that ends before the start is not the event's (#582).**
+  When the API gives one day, the last day comes from a title such as "(22-25
+  June 2026)". "(22-25 June 2025 cohort)" on an event of 2026 names something
+  else. It used to end that event a year before it started, and the ToS purge
+  then deleted the row after every scrape. The API's end is kept instead, also
+  when the month has no such day: "Ages 25-35 June 2026" threw, and no event of
+  that scrape was written (#611).
 - **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
   logged when truncated.
 - **A failed detail request is recorded, not read as "none" (#289).**
