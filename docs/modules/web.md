@@ -181,7 +181,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
-| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 111 |
+| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
