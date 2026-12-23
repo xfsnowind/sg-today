@@ -2,7 +2,7 @@ import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSentosaDate } from "../lib/handlers/sentosa.js";
 import { supabase } from "../lib/store/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -556,7 +556,7 @@ export const scrapeSentosa = defineSource({
   collect: collectSentosa,
 });
 
-async function collectSentosa(): Promise<Collected | null> {
+async function collectSentosa(): Promise<PartlyCollected | null> {
   const now = new Date();
   const currentMonth = now.getMonth() + 1; // 1-12
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;

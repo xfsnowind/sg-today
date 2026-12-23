@@ -29,6 +29,7 @@ vi.mock(
 vi.mock("../../src/lib/store/abandoned-rows.js", () => import("../helpers/wrap-up-record.js"));
 
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
+import { ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 import type { ScraperFn } from "../../src/runner.js";
 import { scrapeActiveSG } from "../../src/sources/activesg.js";
@@ -474,6 +475,11 @@ async function endOf(source: Source, pages: Pages, upsertFails = false): Promise
   const { throws } = outcome as { throws?: string };
   return [...wrapUp.calls, throws ? `throws ${throws}` : `returns ${JSON.stringify(outcome)}`];
 }
+
+it("every scraped source has a row", () => {
+  const missing = ALL_SOURCES.filter(({ source }) => !SOURCES.some(({ name }) => name === source));
+  expect(missing).toEqual([]);
+});
 
 it.each(SOURCES)("$name ends its run as before", async (source) => {
   const runs: Array<[name: string, pages: Pages, upsertFails?: boolean]> = [

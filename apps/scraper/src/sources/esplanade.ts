@@ -24,7 +24,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import {
@@ -315,7 +315,7 @@ export const scrapeEsplanade = defineSource({
   collect: collectEsplanade,
 });
 
-async function collectEsplanade(): Promise<Collected | null> {
+async function collectEsplanade(): Promise<PartlyCollected | null> {
   const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
   if (!sitemap.ok) {
     console.warn("[esplanade] Could not fetch sitemap");

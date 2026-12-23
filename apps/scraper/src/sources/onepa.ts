@@ -1,6 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -283,7 +283,7 @@ export const scrapeOnePA = defineSource({
   collect: collectOnePA,
 });
 
-async function collectOnePA(): Promise<Collected | null> {
+async function collectOnePA(): Promise<PartlyCollected | null> {
   const token = await fetchAnonymousToken();
   if (!token) {
     console.warn("[onepa] no token — skipping run");

@@ -13,10 +13,24 @@ import { persistPendingOccurrences } from "../occurrences/persist-occurrences.js
 import { type ListingCoverage, reportAbandonedRows } from "../store/abandoned-rows.js";
 import { upsertEvents } from "../store/upsert.js";
 
-/** What one run read from the site. */
-export interface Collected {
+/** What one run of a `partial` source read from the site. */
+export interface PartlyCollected {
   /** The rows to write. */
   events: ScraperEvent[];
+  /** Ids whose stored sessions stay as they are, because this run did not read them. */
+  keepSessionsOf?: Set<string>;
+  /** What the run counts as found, when that is not every event. */
+  found?: number;
+  /** What the source itself still does, once its rows are written. */
+  afterwards?: () => Promise<void>;
+  /** For the report that a partial listing does not get. */
+  unwritten?: never;
+  listedIds?: never;
+  coverage?: never;
+}
+
+/** The same of a `complete` source, and what its abandoned-row report needs. */
+export interface Collected extends Omit<PartlyCollected, "unwritten" | "listedIds" | "coverage"> {
   /**
    * Ids that the listing names and this run writes no row for, such as a card whose
    * date we cannot read. Their stored rows are not abandoned, only out of date.
@@ -29,30 +43,27 @@ export interface Collected {
   listedIds?: Set<string>;
   /** How much of the listing was read. Left out when one page holds all of it. */
   coverage?: ListingCoverage;
-  /** Ids whose stored sessions stay as they are, because this run did not read them. */
-  keepSessionsOf?: Set<string>;
-  /** What the run counts as found, when that is not every event. */
-  found?: number;
-  /** What the source itself still does, once its rows are written. */
-  afterwards?: () => Promise<void>;
 }
 
-export interface SourceSpec<Args extends unknown[] = []> {
+/**
+ * `null` when there is nothing to write and nothing to compare: the run ends with 0
+ * found. `args` are for a test that brings its own `fetch` or clock.
+ */
+type Collect<Args extends unknown[], Read> = (...args: Args) => Promise<Read | null>;
+
+/**
+ * `complete`: the listing names every event of the source that is not over, so an
+ * active row that it no longer names is reported as abandoned. `partial`: it names
+ * only some of them (a search, a feed, the next two months), or we read only some of
+ * its pages by design, so nothing is reported.
+ */
+export type SourceSpec<Args extends unknown[] = []> = {
   /** The key of its rows, and of its lines in the digest. */
   source: string;
-  /**
-   * `complete`: the listing names every event of the source that is not over, so an
-   * active row that it no longer names is reported as abandoned. `partial`: it names
-   * only some of them (a search, a feed, the next two months), or we read only some of
-   * its pages by design, so nothing is reported.
-   */
-  listing: "complete" | "partial";
-  /**
-   * `null` when there is nothing to write and nothing to compare: the run ends with 0
-   * found. `args` are for a test that brings its own `fetch` or clock.
-   */
-  collect(...args: Args): Promise<Collected | null>;
-}
+} & (
+  | { listing: "complete"; collect: Collect<Args, Collected> }
+  | { listing: "partial"; collect: Collect<Args, PartlyCollected> }
+);
 
 /** A scraper that `defineSource` made. */
 export type Source<Args extends unknown[] = []> = ((...args: Args) => ReturnType<ScraperFn>) & {

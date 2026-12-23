@@ -1,6 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import type { EventInsert } from "@sg-today/types";
 
 const SUBREDDITS = ["singapore", "askSingapore"];
@@ -12,7 +12,7 @@ export const scrapeReddit = defineSource({
   collect: collectReddit,
 });
 
-async function collectReddit(): Promise<Collected> {
+async function collectReddit(): Promise<PartlyCollected> {
   const allEvents: EventInsert[] = [];
 
   for (const sub of SUBREDDITS) {
