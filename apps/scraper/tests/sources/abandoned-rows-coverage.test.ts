@@ -11,7 +11,7 @@
  * 2026-12-14.
  *
  * The other half matters as much. The check compares the ids this run saw
- * against every future active row, so a listing we only read part of (a page
+ * against every active row that is not over, so a listing we only read part of (a page
  * that failed, a page cap, a detail page that failed) makes live rows look
  * abandoned. A false alarm every day is its own defect, so a partial run must
  * report nothing, and say in the digest that the check did not run.
@@ -27,7 +27,7 @@ type FutureRow = { source_id: string; title: string; start_time: string; updated
 const db = vi.hoisted(() => ({ futureActiveRows: [] as FutureRow[] }));
 
 // Every table reads as empty except `events`, whose paged read returns the
-// source's future active rows: the read `findAbandonedRows` makes.
+// source's active rows that are not over: the read `findAbandonedRows` makes.
 vi.mock("../../src/lib/supabase.js", () => {
   function chain(table: string) {
     const rows = () => (table === "events" ? db.futureActiveRows : []);
@@ -143,7 +143,7 @@ function heldLinesOf(source: string) {
 function expectStaleRowReported(source: string): void {
   const { abandoned, skipped } = warningsOf(source);
   expect(abandoned).toHaveLength(1);
-  expect(abandoned[0].detail).toMatch(/^1 future active rows/);
+  expect(abandoned[0].detail).toMatch(/^1 active rows that are not over/);
   expect(abandoned[0].sample).toContain(STALE_ID);
   expect(skipped).toEqual([]);
 }
@@ -692,7 +692,7 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
 
     const { abandoned } = warningsOf("natgallery");
     expect(abandoned).toHaveLength(1);
-    expect(abandoned[0].detail).toMatch(/^2 future active rows/);
+    expect(abandoned[0].detail).toMatch(/^2 active rows that are not over/);
     expect(abandoned[0].sample).toContain("pop-quiz (");
   });
 });
