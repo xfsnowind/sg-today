@@ -118,7 +118,7 @@ export type DueStep =
       file: string;
       outcome: Extract<Outcome, { status: "failed" }>;
     }
-  /** The week cannot be read, or its folder is not named by a date: nothing more of it goes up. */
+  /** The week cannot be read, or its folder is not named by a Monday: nothing more of it goes up. */
   | { kind: "broken-week"; dir: string; error: unknown };
 
 /**
@@ -131,7 +131,7 @@ export type DueStep =
  * The steps come one at a time and each week is read when the run reaches it,
  * so what a run has decided is on record before it looks further. A week that
  * cannot be read is one `broken-week` step, and the run goes on to the next
- * (#528). A folder not named by a date is broken once a post in it is due: it
+ * (#528). A folder not named by a Monday is broken once a post in it is due: it
  * is most likely someone's copy, whose posts go up from the week itself (#529).
  */
 export function* planDue(
