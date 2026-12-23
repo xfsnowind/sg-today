@@ -1,15 +1,22 @@
 /**
  * What `social:fb-publish` does with a week's posts, decided here and carried
- * out by the script: `planArm` for `--arm`. It reads no file and no clock, so
- * its test covers what goes up unattended.
+ * out by the script: `planArm` for `--arm`, `planDue` for `--due`. Neither
+ * touches a file, the browser or the clock itself, so their test covers what
+ * goes up unattended.
  */
+import { basename } from "node:path";
 import { fridayOfWeek, postByError, type FbGroup } from "./fb-groups.js";
-import { postedOn, type FbFinding, type ReadyPost } from "./fb-lint.js";
+import { postedOn, type FbFinding, type FbPost, type ReadyPost } from "./fb-lint.js";
 import {
+  catchUpUntil,
+  dueTarget,
   lastPostAt,
   publishAtAfterGap,
   repostGapError,
+  stateOf,
+  tooSoon,
   type Armed,
+  type Outcome,
   type PastWeek,
 } from "./fb-schedule.js";
 
@@ -62,4 +69,76 @@ export function planArm(
   });
   if (findings.length) return { ok: false, findings, byHand };
   return { ok: true, armed: planned.map((p) => p.armed), byHand };
+}
+
+/** `Wed, 16 Dec, 10:06 am`: a time in the script's lines and notifications. */
+export const sgt = (iso: string) =>
+  new Date(iso).toLocaleString("en-SG", {
+    timeZone: "Asia/Singapore",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
+/** A week folder with a `_schedule.json`, as `--due` reads it. */
+export interface ArmedWeek {
+  /** Its path. The folder is named by the week's Monday. */
+  dir: string;
+  armed: Armed[];
+  outcomes: Record<string, Outcome>;
+  /** The post file's sha256 now, or null when the file is gone. */
+  shaOf: (file: string) => string | null;
+  postOf: (file: string) => FbPost;
+}
+
+/** One thing a `--due` run does about one armed post. */
+export type DueStep = { dir: string; armed: Armed } & (
+  | { kind: "record-missed"; outcome: Extract<Outcome, { status: "missed" }> }
+  /** The file changed after arming: nothing is recorded, so the post stays due. */
+  | { kind: "skip-changed" }
+  | { kind: "record-skipped"; outcome: Extract<Outcome, { status: "skipped" }> }
+  /** The last post went up too recently: the run stops, and the post stays due. */
+  | { kind: "wait-gap" }
+  | { kind: "send" }
+);
+
+/**
+ * The steps of one `--due` run, in order. At most one is `wait-gap` or `send`,
+ * and it is the last: a run never sends two posts. A post whose group was
+ * dropped after arming is recorded as skipped even when the last post was too
+ * recent, since a skip sends nothing.
+ *
+ * The steps come one at a time and each week is read when the run reaches it,
+ * so what a run has decided is on record before it looks further. A later
+ * folder that cannot be read never holds the posts ahead of it.
+ */
+export function* planDue(
+  weeks: Iterable<ArmedWeek>,
+  recent: Outcome[],
+  now: Date,
+): Generator<DueStep, void> {
+  for (const { dir, armed: posts, outcomes, shaOf, postOf } of weeks)
+    for (const armed of posts) {
+      const { kind } = stateOf(armed, outcomes[armed.file], now);
+      if (kind === "expired") {
+        const error = `not posted by ${sgt(catchUpUntil(armed.at))} (slot ${sgt(armed.at)}): the Mac was off or asleep`;
+        const outcome = { status: "missed", at: now.toISOString(), error } as const;
+        yield { kind: "record-missed", dir, armed, outcome };
+        continue;
+      }
+      if (kind !== "due") continue;
+      if (shaOf(armed.file) !== armed.sha) {
+        yield { kind: "skip-changed", dir, armed };
+        continue;
+      }
+      const to = dueTarget(postOf(armed.file), fridayOfWeek(basename(dir)), now);
+      if ("skipped" in to) {
+        yield { kind: "record-skipped", dir, armed, outcome: to.skipped };
+        continue;
+      }
+      yield { kind: tooSoon(recent, now) ? "wait-gap" : "send", dir, armed };
+      return;
+    }
 }

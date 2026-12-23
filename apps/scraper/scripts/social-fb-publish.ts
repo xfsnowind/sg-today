@@ -22,7 +22,8 @@
 // for a Monday or Tuesday week list, 12pm the next day), and is missed after
 // that. A run with no browser or no network sends nothing
 // and records nothing, so the post stays due. Every result lands in
-// _published.json and in a macOS notification.
+// _published.json and in a macOS notification. What --arm schedules and what one
+// --due run does are decided in src/social/fb-publish.ts and carried out here.
 //
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { createHash } from "node:crypto";
@@ -40,15 +41,13 @@ import {
 import { fridayOfWeek } from "../src/social/fb-groups.js";
 import { armSchedule, disarm, pastWeeks, readOutcomes } from "../src/social/fb-history.js";
 import type { FbPhoto } from "../src/social/fb-photos.js";
-import { planArm } from "../src/social/fb-publish.js";
+import { planArm, planDue, sgt, type ArmedWeek } from "../src/social/fb-publish.js";
 import {
   MIN_GAP_MINUTES,
   catchUpUntil,
-  dueTarget,
   holdAlertDue,
   lateness,
   stateOf,
-  tooSoon,
   type Armed,
   type Outcome,
   type PostState,
@@ -79,15 +78,6 @@ const sha = (f: string) => createHash("sha256").update(readFileSync(f)).digest("
 const readJson = <T>(f: string, d: T): T =>
   existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as T) : d;
 const writeJson = (f: string, v: unknown) => writeFileSync(f, JSON.stringify(v, null, 2) + "\n");
-const sgt = (iso: string) =>
-  new Date(iso).toLocaleString("en-SG", {
-    timeZone: "Asia/Singapore",
-    weekday: "short",
-    day: "numeric",
-    month: "short",
-    hour: "numeric",
-    minute: "2-digit",
-  });
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const log = (s: string) => console.log(`[fb-publish ${new Date().toISOString()}] ${s}`);
 
@@ -152,6 +142,7 @@ const readPost = (dir: string, file: string) => readFileSync(join(dir, file), "u
 const readWeek = (dir: string): WeekPost[] =>
   postFiles(dir).map((f) => ({ file: basename(f), md: readPost(dir, basename(f)) }));
 
+/** What a week, or one post of it, must pass before it is armed or tried in the composer. */
 const check = (dir: string, posts: WeekPost[]) =>
   checkWeek({
     posts,
@@ -447,7 +438,7 @@ function arm(dir: string) {
 /** An outcome's error text, if it has one. */
 const errorOf = (o: Outcome | undefined) => (o && "error" in o ? o.error : "");
 
-/** A state as `--status` names it: a post that may be up is `done`, a miss is `missed` before it is recorded too. */
+/** A state as `--status` prints it. A miss reads `missed` before `--due` has recorded it too. */
 function stateLabel(s: PostState): string {
   if (s.kind === "expired") return "missed";
   if (s.kind !== "settled") return s.kind;
@@ -475,6 +466,50 @@ function status(dirs: string[]) {
   }
 }
 
+/** The armed weeks, each folder read when the run reaches it (see planDue). */
+function* armedWeeks(
+  dirs: string[],
+  outcomes: Record<string, Record<string, Outcome>>,
+): Generator<ArmedWeek> {
+  for (const dir of dirs)
+    yield {
+      dir,
+      armed: readJson<Armed[]>(join(dir, "_schedule.json"), []),
+      outcomes: outcomes[dir],
+      shaOf: (file) => (existsSync(join(dir, file)) ? sha(join(dir, file)) : null),
+      postOf: (file) => parseFbPost(readPost(dir, file)),
+    };
+}
+
+/** Publish a due post and record what became of it, or hold it when nothing can be sent. */
+async function send(dir: string, a: Armed, now: Date, record: (o: Outcome) => void) {
+  // Read before the wait for the browser: the text sent is the text whose hash was just checked.
+  const post = readyPost(a.file, readPost(dir, a.file));
+  if (!post) throw new Error(`${a.file} has no group, text or card`);
+  const notReady = await ready();
+  if (notReady) {
+    // Nothing was sent and nothing is recorded: the next run tries again.
+    hold(dir, a, notReady, now);
+    return;
+  }
+  log(`publishing ${a.file} to ${post.group.name}`);
+  let r: Outcome;
+  try {
+    r = await publish(dir, post, false);
+  } catch (e) {
+    if (!(e instanceof NotSent)) throw e;
+    hold(dir, a, e.message, now);
+    return;
+  }
+  record(r);
+  const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
+  log(`${r.status} ${a.file}${why}`);
+  notify(
+    r.status === "failed" ? "FB post FAILED" : "FB post sent",
+    `${post.group.name}: ${r.status}${why}`,
+  );
+}
+
 async function due() {
   // One run at a time: a stale lock (> 30 min) is from a crashed run.
   if (existsSync(LOCK) && Date.now() - statSync(LOCK).mtimeMs < 30 * 60e3) {
@@ -484,74 +519,37 @@ async function due() {
   writeFileSync(LOCK, String(process.pid));
   try {
     const now = new Date();
-    const scheds = globSync(`${ROOT}/*/_schedule.json`).sort();
-    const recent = scheds.flatMap((f) =>
-      Object.values(readOutcomes(join(dirname(f), "_published.json"))),
+    const dirs = globSync(`${ROOT}/*/_schedule.json`).sort().map(dirname);
+    const outcomes = Object.fromEntries(
+      dirs.map((dir) => [dir, readOutcomes(join(dir, "_published.json"))]),
     );
-    for (const sched of scheds) {
-      const dir = dirname(sched);
-      const pubFile = join(dir, "_published.json");
-      const done = readOutcomes(pubFile);
-      for (const a of readJson<Armed[]>(sched, [])) {
-        const s = stateOf(a, done[a.file], now);
-        if (s.kind === "expired") {
-          done[a.file] = {
-            status: "missed",
-            at: now.toISOString(),
-            error: `not posted by ${sgt(catchUpUntil(a.at))} (slot ${sgt(a.at)}): the Mac was off or asleep`,
-          };
-          writeJson(pubFile, done);
+    const record = (dir: string, file: string, o: Outcome) => {
+      outcomes[dir][file] = o;
+      writeJson(join(dir, "_published.json"), outcomes[dir]);
+    };
+    const recent = Object.values(outcomes).flatMap((week) => Object.values(week));
+    for (const step of planDue(armedWeeks(dirs, outcomes), recent, now)) {
+      const { dir, armed: a } = step;
+      switch (step.kind) {
+        case "record-missed":
+          record(dir, a.file, step.outcome);
           log(`missed ${a.file}`);
           notify("FB post missed", `${a.file} (${sgt(a.at)}) was not posted`);
-          continue;
-        }
-        if (s.kind !== "due") continue;
-        const f = join(dir, a.file);
-        if (!existsSync(f) || sha(f) !== a.sha) {
+          break;
+        case "skip-changed":
           log(`skip ${a.file}: edited since arming — re-run --arm`);
           notify("FB post not sent", `${a.file} changed after arming. Re-arm the week.`);
-          continue;
-        }
-        const md = readPost(dir, a.file);
-        const to = dueTarget(parseFbPost(md), fridayOfWeek(basename(dir)), now);
-        if ("skipped" in to) {
-          done[a.file] = to.skipped;
-          writeJson(pubFile, done);
-          log(`skipped ${a.file}: ${to.skipped.error}`);
-          notify("FB post skipped", `${a.file}: ${to.skipped.error}`);
-          continue;
-        }
-        if (tooSoon(recent, now)) {
+          break;
+        case "record-skipped":
+          record(dir, a.file, step.outcome);
+          log(`skipped ${a.file}: ${step.outcome.error}`);
+          notify("FB post skipped", `${a.file}: ${step.outcome.error}`);
+          break;
+        case "wait-gap":
           log(`hold ${a.file}: less than ${MIN_GAP_MINUTES} min since the last post`);
-          return;
-        }
-        const notReady = await ready();
-        if (notReady) {
-          // Nothing was sent and nothing is recorded: the next run tries again.
-          hold(dir, a, notReady, now);
-          return;
-        }
-        // --arm lets only complete posts through, and this one is as it was then.
-        const post = readyPost(a.file, md);
-        if (!post) throw new Error(`${a.file} has no group, text or card`);
-        log(`publishing ${a.file} to ${post.group.name}`);
-        let r: Outcome;
-        try {
-          r = await publish(dir, post, false);
-        } catch (e) {
-          if (!(e instanceof NotSent)) throw e;
-          hold(dir, a, e.message, now);
-          return;
-        }
-        done[a.file] = r;
-        writeJson(pubFile, done);
-        const why = errorOf(r) ? ` — ${errorOf(r)}` : "";
-        log(`${r.status} ${a.file}${why}`);
-        notify(
-          r.status === "failed" ? "FB post FAILED" : "FB post sent",
-          `${post.group.name}: ${r.status}${why}`,
-        );
-        return; // at most one post per run
+          break;
+        case "send":
+          await send(dir, a, now, (o) => record(dir, a.file, o));
       }
     }
   } finally {
