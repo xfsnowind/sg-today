@@ -141,7 +141,7 @@ Each file exports `scrape<Name>(): Promise<{ found, created, updated }>`. "Listi
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
 - In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rule-engine.ts`. They feed `ScrapeDigest` (`lib/email.ts`).
-- `ExtractionReport` (`lib/extraction-report.ts`). Stored as JSON on the `scraper_runs` row.
+- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
 - `AuditEvent` (`lib/audit-db.ts`). The SQLite row the local audit exports.
 
 ## Invariants and traps

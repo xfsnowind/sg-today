@@ -10,13 +10,21 @@ import { CATEGORY_IDS } from "@sg-today/types";
 
 const MIGRATIONS = new URL("../../../../supabase/migrations/", import.meta.url);
 
-/** The ids of the newest CHECK on `category_keywords.category`. */
+/**
+ * The ids of the newest CHECK on `category_keywords.category`, written as
+ * `in (...)` or as `= any (array[...])`, which is how Postgres exports it.
+ */
 function idsTheDatabaseAccepts(): string[] {
   const checks = readdirSync(MIGRATIONS)
     .sort()
     .map((file) => readFileSync(new URL(file, MIGRATIONS), "utf8"))
-    .filter((sql) => /\bcategory_keywords\b/.test(sql))
-    .flatMap((sql) => [...sql.matchAll(/\bcheck\s*\(\s*category\s+in\s*\(([^)]*)\)/gi)]);
+    .flatMap((sql) => sql.replace(/--.*/g, "").split(";"))
+    .filter((statement) => /\b(create|alter)\s+table\b[^(]*\bcategory_keywords\b/i.test(statement))
+    .flatMap((statement) => [
+      ...statement.matchAll(
+        /\bcheck\s*\(+\s*category\s*(?:in\s*\(|=\s*any\s*\(+\s*array\s*\[)([^)\]]*)/gi,
+      ),
+    ]);
   return [...checks.at(-1)![1].matchAll(/'([^']+)'/g)].map((m) => m[1]);
 }
 
