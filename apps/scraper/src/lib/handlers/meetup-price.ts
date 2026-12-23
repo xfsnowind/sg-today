@@ -21,7 +21,7 @@
  * `feeSettings`-based logic prevail.
  */
 
-import { AMOUNT as NUM, toNumber } from "./_price-base.js";
+import { AMOUNT as NUM, MAX_REASONABLE_PRICE, toNumber } from "./_price-base.js";
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
 // phrases match before single-word substrings. The optional trailing
@@ -168,7 +168,8 @@ function collectLabelledPrices(text: string): RawMatch[] {
 
 /**
  * Pass 2: bare `$N` anywhere, dropping any whose surrounding 50-char window
- * mentions sponsor money, prizes, credits, processing fees, etc.
+ * mentions sponsor money, prizes, credits, processing fees, etc. Without a label
+ * "We raised $50,000" is no price either.
  */
 function collectBareDollarPrices(text: string): RawMatch[] {
   const out: RawMatch[] = [];
@@ -183,7 +184,7 @@ function collectBareDollarPrices(text: string): RawMatch[] {
     if (hasMagnitudeSuffix(text, idx, len)) continue;
     if (hasNonPriceSuffix(text, idx, len)) continue;
     const n = toNumber(m[1]);
-    if (Number.isFinite(n) && n > 0) {
+    if (n > 0 && n <= MAX_REASONABLE_PRICE) {
       out.push({ amount: n, index: idx });
     }
   }
