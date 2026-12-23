@@ -13,6 +13,9 @@ interface SearchBarProps {
   // root layout above any specific page.
   onSearch?: (query: string) => void;
   initialValue?: string;
+  // The page renders this box itself instead of the [locale] layout, so a
+  // search that leaves the page unmounts it.
+  leavesWithPage?: boolean;
 }
 
 /**
@@ -39,7 +42,7 @@ interface TypingInProgress {
  */
 let typingInProgress: TypingInProgress | null = null;
 
-export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
+export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
@@ -51,7 +54,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   // bumps the router which re-renders SearchBar with the lagging
   // `urlSearch` while the user is still typing.
   const lastEmittedRef = useRef<string | null>(initialValue ?? urlSearch);
-  // The search that is taking the visitor to another page, once there is one.
+  // The search that is about to unmount this box (`leavesWithPage`), once there is one.
   const leavingForRef = useRef<string | null>(null);
   // IME composition guard — Chinese / Japanese / Korean input methods
   // fire onChange for every intermediate keystroke (pinyin syllable, etc).
@@ -108,14 +111,16 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
         // useSearchParams/usePathname track native history calls since 14.1.
         window.history.replaceState(null, "", target);
       } else {
-        // The page may take this box with it, which would break the composition
-        // off. Its end arms the search again.
-        if (composingRef.current) return;
-        leavingForRef.current = next;
+        if (leavesWithPage) {
+          // Unmounting the box would break the composition off. Its end arms
+          // the search again.
+          if (composingRef.current) return;
+          leavingForRef.current = next;
+        }
         router.replace(target, { scroll: false });
       }
     },
-    [router, pathname],
+    [router, pathname, leavesWithPage],
   );
 
   const emit = onSearch ?? applyRouteSearch;
