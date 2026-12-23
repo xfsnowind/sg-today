@@ -21,9 +21,7 @@
  * `feeSettings`-based logic prevail.
  */
 
-import { toNumber } from "./_price-base.js";
-
-const NUM = String.raw`\d+(?:\.\d+)?`;
+import { AMOUNT as NUM, toNumber } from "./_price-base.js";
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
 // phrases match before single-word substrings. The optional trailing

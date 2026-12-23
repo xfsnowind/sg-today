@@ -9,9 +9,11 @@
  * the verifier and the scraper read a page the same way.
  */
 import {
+  AMOUNT,
   FREE_ADMISSION_RE,
   extractJsonLdOffers,
   hasFeeContextBefore,
+  toNumber,
 } from "../handlers/_price-base.js";
 import { extractTicketBlock, parseTicketPrice } from "../handlers/natgallery-ticket.js";
 
@@ -35,7 +37,7 @@ export type PriceSource = (typeof PRICE_SOURCES)[number];
 
 export const PRICE_TOLERANCE = 1; // SGD
 
-const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
+const DOLLAR_RE = new RegExp(String.raw`\$\s*(${AMOUNT})`, "g");
 // Phrases where a $ amount is NOT an event price — used by observeGenericHtml
 // to scrub footer/menu noise like "minimum spending of $50".
 const PRICE_NOISE_PHRASES_RE =
@@ -78,6 +80,7 @@ function stripHtml(html: string): string {
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
+    .replace(/&(?:#36|#x24|dollar);/gi, "$$")
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/\s+/g, " ")
@@ -103,7 +106,7 @@ function extractDollarsFromText(text: string): number[] {
     // context so the body-fallback path mirrors the context-priced
     // loop's filter. See 2026-06-21 P1a sportshub re-run.
     if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
-    const n = Number.parseFloat(m[1]);
+    const n = toNumber(m[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 5000) out.push(n);
   }
   return out;
