@@ -194,7 +194,6 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ## Invariants and traps
 
 - Packages ship TypeScript source. `packages/types` must stay free of runtime dependencies, because the edge runtime and the browser import it. Luxon lives only in the scraper (`apps/scraper/src/lib/sgt-time.ts`).
-- `packages/supabase-client` imports `@sg-today/types` at runtime but lists it under `devDependencies`. It works only because the workspace links it.
 - `getEvents()` returns `count` that is not a display count. The reasoning is in the comment above `total` in `events.ts` and in `docs/web-architecture.md` section 2.
 - PostgREST clamps every response at 1000 rows. Page by rows received and stop on the exact count. See `docs/web-architecture.md` section 1.
 - Cache upserts must write `created_at`, and confirming answers must be cached. See `docs/data-pipeline.md` section 3.
