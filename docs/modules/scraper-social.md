@@ -13,11 +13,11 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 | `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `query`, `live-music-io`, `availability-io`, `event-facts`, `cover-signals`, `variety`, `variety-io`, `repost` | `/sg-today-weekly-batch` Phase A |
 | `social:select` | `scripts/social-select.ts` | same set as Phase A, one post | `/sg-today-rednote`, `/sg-today-instagram` |
 | `social:prep` | `scripts/social-prep.ts` | `query`, `post-dir`, `image-enricher` | single-post and batch skills |
-| `social:render-html` | `scripts/social-render-html.ts` | `html-gates` | `sg-today-slide-designer` agent |
+| `social:render-html` | `scripts/social-render-html.ts` | `html-gates`, `image-lint` (`CANVAS` only) | `sg-today-slide-designer` agent |
 | `social:caption-lint` | `scripts/social-caption-lint.ts` | `caption-lint`, `rednote-topics` | Phase D gate |
 | `social:image-lint` | `scripts/social-image-lint.ts` | `image-lint` | Phase D gate |
 | `social:variety-lint` | `scripts/social-variety-lint.ts` | `variety`, `variety-io` | Phase D gate |
-| `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`) | Instagram skill step 5 |
+| `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`, `image-lint`) | Instagram skill step 5 |
 | `social:repost` | `scripts/social-repost.ts` | `repost`, `phase-a` | weekly batch Phase E |
 | `social:run-stats` | `scripts/social-run-stats.ts` | `run-stats-render-re` | ad hoc |
 | `social:fb-pool` | `scripts/social-fb-pool.ts` | `fb-pool`, `fb-groups`, `fb-history`, `fb-schedule`, `availability-io` | `/sg-today-fb-groups` |
@@ -85,7 +85,7 @@ Lines are `wc -l` at `d5e0f666`.
 | `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl` | 180 |
 | `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 249 |
 | `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
-| `image-lint.ts` | Slide count, flat bands, reel audio checks | `lintPostImages`, `maxFlatBand`, `geometryFor` | 304 |
+| `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 305 |
 | `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
 | `reel-audio.ts` | Track pick, mux, usage and assignment ledgers | `pickTrack`, `muxAudio`, `resolveTrack`, `recordUsage`, `classifyAudioOutcome` | 504 |
 | `run-stats-render-re.ts` | Regex for "a slide was rendered" in transcripts | `RENDER_RUN_RE` | 16 |
@@ -175,7 +175,7 @@ Lines are `wc -l` at `d5e0f666`.
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
 - SGT calendar arithmetic is written six ways (SOC-07).
 - The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
-- Canvas sizes are defined four times and `PLATFORM_DIMENSIONS` is stale for Instagram (SOC-09).
+- `CANVAS` in `image-lint.ts` is the canvas size of every live path. `PLATFORM_DIMENSIONS` in `types.ts` still holds the retired 4:5 size for Instagram, and only frozen code reads it (SOC-09).
 - `caption.md` section parsing and post-folder walking repeat across lints and loaders (SOC-10, SOC-11).
 - 7,601 lines at the top level serve only the `-fixed` path (SOC-12).
 - Smaller copies: two exported `liveMusicPool`, type copies, the link regex, the HTML card gate, slot times (SOC-13 to SOC-17).
