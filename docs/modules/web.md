@@ -50,7 +50,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 226 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 103 |
-| `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 110 |
+| `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 108 |
 | `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 143 |
 | `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
 | `_home/use-sticky-engaged.ts`, `_home/use-scroll-depth.ts` | `sticky_filter_engaged` and `scroll_depth` analytics | `useStickyEngaged`, `useScrollDepth` | 37, 33 |
@@ -91,7 +91,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
-| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 228 |
+| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 222 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
 | `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
@@ -104,7 +104,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `contact/route.ts` | Contact form to Resend | `POST` | 97 |
 | `feedback/route.ts` | Feedback with attachments to Resend | `POST` | 137 |
 | `report-event/route.ts` | Event issue report to Resend | `POST` | 173 |
-| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 235 |
+| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 230 |
 
 ### Admin (`app/admin/`)
 
@@ -125,7 +125,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
 | `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 84 |
-| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 159 |
+| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 137 |
 | `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 171 |
 | `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 319 |
 | `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 54 |
@@ -142,8 +142,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 245 |
 | `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 186 |
 | `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 188 |
-| `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 778 |
-| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 399 |
+| `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 771 |
+| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 390 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 29 |
 | `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 788 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
@@ -179,7 +179,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
-| `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 61 |
+| `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
@@ -245,7 +245,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 ## Data shapes
 
-- `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `isValidIsoDay`: `packages/types/src/event.ts` and `time.ts`. `EventFilters.source` takes one source or a list.
+- `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `parseDayRange` and its `DayRange`: `packages/types/src/event.ts` and `time.ts`. `EventFilters.source` takes one source or a list.
 - `getEvents(supabase, EventFilters)` returns `{ data, count, hasMore, nextOffset }`. Recurring rows carry `_occurrence_date` and `_parent_*`. Read `docs/web-architecture.md` section 2 before using `count`.
 - Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`components/date-range-picker.tsx`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
@@ -278,5 +278,5 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Page skeletons: home, date and cell pages repeat one prefetch and the date/category guards (WEB-10). The markdown twins of home and `/events/*` re-read data their HTML pages read differently (WEB-07). `/exhibitions` and its twin share `fetchExhibitionWeek`.
 - Components: concert and exhibition chip filters (WEB-05), focus traps and pill overflow (WEB-17), rail end cards (WEB-19), FAQ scaffolding (WEB-16).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
-- Helpers and config: the site origin (WEB-11), the Resend flow (WEB-12), the SGT day key (WEB-13), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
+- Helpers and config: the site origin (WEB-11), the Resend flow (WEB-12), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
 - Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).

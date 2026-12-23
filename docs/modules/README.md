@@ -100,7 +100,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Job | Copies | Findings |
 | --- | --- | --- |
 | Page through a Supabase table until the count is reached | 10 or more. Three still stop on a short page, which is correct only while the page size equals the server cap of 1,000 | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
-| Convert between SGT and UTC, or get the SGT day | Scraper, social, web, and two workers (`ig-publisher`, `scraper-trigger`) each have hand-written copies | DATE-05, PIPE-11, PCD-13, SOC-07, WEB-13, PWD-04 |
+| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper and the social scripts still have hand-written copies next to `lib/sgt-time.ts` | DATE-05, PIPE-11, PCD-13, SOC-07 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Fetch a page and record the failure | Thirteen source files each carry a copy, and detail-page sweeps add `recordSweepFailures`. eventbrite and meetup throw instead | PIPE-01, PIPE-07, PIPE-08 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
