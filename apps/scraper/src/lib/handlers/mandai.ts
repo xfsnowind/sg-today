@@ -5,6 +5,7 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
+import { ymdOrReport } from "../dates/date-utils.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
 import { SGT, toUtcIso } from "../dates/sgt-time.js";
 
@@ -43,13 +44,10 @@ export interface MandaiDateResult {
   occurrences?: OccurrenceInsert[];
 }
 
-/**
- * Build an ISO timestamp at the given SGT (UTC+8) wall-clock. Counted from
- * 1 January, so a day past the end of its month rolls over: "31 Apr" is 1 May.
- */
+/** Build an ISO timestamp at the given SGT (UTC+8) wall-clock, for a day that `isReal`. */
 function sgtIso(year: number, month: number, day: number, hour = 0, minute = 0): string {
-  const newYear = DateTime.fromObject({ year }, { zone: SGT });
-  return toUtcIso(newYear.plus({ months: month, days: day - 1, hours: hour, minutes: minute }));
+  const at = DateTime.fromObject({ year, month: month + 1, day, hour, minute }, { zone: SGT });
+  return toUtcIso(at);
 }
 
 function normaliseDashes(s: string): string {
@@ -88,6 +86,22 @@ function parseRange(label: string): {
 }
 
 type DateAtom = { y: number; m: number; d: number };
+
+/** Whether the calendar has this day of the label. The digest names one it lacks (#594). */
+function isReal({ y, m, d }: DateAtom, label: string): boolean {
+  return ymdOrReport(y, m, d, label, "mandai") !== null;
+}
+
+/**
+ * The last day of a range. One its month does not have, "31 Apr", is that
+ * month's last day, as on a visitsg card (#269): with no end, a range of months
+ * is listed on its first day only. Null for one that no month has, "45 Apr".
+ */
+function rangeEnd(end: DateAtom, label: string): DateAtom | null {
+  if (isReal(end, label)) return end;
+  if (end.d < 1 || end.d > 31) return null;
+  return { ...end, d: DateTime.utc(end.y, end.m + 1).daysInMonth! };
+}
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
  *  Each segment may be a single day, a "<d>-<d>" same-month range, or a full
@@ -166,7 +180,7 @@ function parseSingleDate(label: string): { y: number; m: number; d: number } | n
   const day = Number(match[1]);
   const month = MONTHS[match[2].toLowerCase()];
   const year = Number(match[3]);
-  if (month === undefined || !Number.isFinite(year) || day < 1 || day > 31) return null;
+  if (month === undefined) return null;
   return { y: year, m: month, d: day };
 }
 
@@ -233,6 +247,7 @@ export function parseMandaiDateLabels(
 
   const single = parseSingleDate(trimmed);
   if (single) {
+    if (!isReal(single, label)) return null;
     const time = timeLabels && timeLabels.length > 0 ? parseClockTime(timeLabels[0]) : null;
     return {
       start_time: sgtIso(single.y, single.m, single.d, time?.h ?? 0, time?.m ?? 0),
@@ -244,20 +259,25 @@ export function parseMandaiDateLabels(
 
   const range = parseRange(trimmed);
   if (range) {
+    const startIsReal = isReal(range.start, label);
+    const end = rangeEnd(range.end, label);
+    if (!startIsReal || !end) return null;
     // Date ranges represent continuous campaigns (a single event spanning many
     // days), not periodic events. is_recurring=false lets the web's Q1 overlap
     // logic surface them via [start_time, end_time]; is_recurring=true would
     // require occurrence rows we don't generate for ranges.
     return {
       start_time: sgtIso(range.start.y, range.start.m, range.start.d),
-      end_time: sgtIso(range.end.y, range.end.m, range.end.d),
+      end_time: sgtIso(end.y, end.m, end.d),
       is_recurring: false,
       raw_date_text: label,
     };
   }
 
-  const atoms = expandAmpersand(trimmed);
-  if (atoms) {
+  // A day the calendar does not have costs only itself: the label names the
+  // others in full, and one session on it fails the insert of them all.
+  const atoms = expandAmpersand(trimmed)?.filter((day) => isReal(day, label));
+  if (atoms?.length) {
     const sorted = [...atoms].sort((a, b) => Date.UTC(a.y, a.m, a.d) - Date.UTC(b.y, b.m, b.d));
     return {
       start_time: sgtIso(sorted[0].y, sorted[0].m, sorted[0].d),
