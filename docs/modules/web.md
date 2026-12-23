@@ -103,7 +103,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `contact/route.ts` | Contact form to Resend | `POST` | 95 |
 | `feedback/route.ts` | Feedback with attachments to Resend | `POST` | 137 |
 | `report-event/route.ts` | Event issue report to Resend | `POST` | 173 |
-| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 222 |
+| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 252 |
 
 ### Admin (`app/admin/`)
 
