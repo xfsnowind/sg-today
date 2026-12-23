@@ -228,3 +228,71 @@ test.describe("Test 14: a filtered full load fetches the events once", () => {
     });
   }
 });
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 4: app/[locale]/error.tsx's script runs while React waits for it (#296).
+// - Next passes that component to the page's router element by value, so the
+//   element is a lazy node until the script has run. The [locale] layout renders
+//   it inside its own <div>.
+// - The React in Next 15.5 claims an element's server HTML twice when a lazy
+//   DIRECT child resolves before React's next task (fixed by
+//   facebook/react#35494), then reports #418 and rebuilds the page.
+// - A normal load hits that moment 1 or 2 times in 100. So the script is held
+//   until React has stopped at the layout's <div>, and React's next task is held
+//   until the script has run.
+// ─────────────────────────────────────────────────────────────────────────────
+const ERROR_BOUNDARY_SCRIPT = /locale(?:%5D|\])[/_]error[-_]/;
+
+async function runErrorBoundaryScriptWhileReactWaits(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.exposeFunction("__releaseScript", () => release());
+  await page.route(ERROR_BOUNDARY_SCRIPT, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.addInitScript((script) => {
+    const w = window as unknown as { __releaseScript: () => void; __reactHeld?: boolean };
+    // React stores its fiber on a DOM node once that element is done. The
+    // layout's second JSON-LD script is the element right before the <div>.
+    const reactIsPastJsonLd = () => {
+      const jsonLd = document.querySelectorAll('body > script[type="application/ld+json"]')[1];
+      return !!jsonLd && Object.keys(jsonLd).some((key) => key.startsWith("__reactFiber$"));
+    };
+    // React's scheduler posts a message to itself for each next task.
+    const post = MessagePort.prototype.postMessage as (this: MessagePort, message: unknown) => void;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+      if (w.__reactHeld || !reactIsPastJsonLd()) return post.call(this, message);
+      w.__reactHeld = true;
+      const onLoad = (e: globalThis.Event) => {
+        if (!(e.target instanceof HTMLScriptElement) || !new RegExp(script).test(e.target.src)) {
+          return;
+        }
+        document.removeEventListener("load", onLoad, true);
+        setTimeout(() => post.call(this, message));
+      };
+      document.addEventListener("load", onLoad, true);
+      w.__releaseScript();
+    };
+  }, ERROR_BOUNDARY_SCRIPT.source);
+}
+
+test.describe("Test 14: the layout hydrates when its error boundary arrives late", () => {
+  test("/concerts hydrates without a mismatch when the script runs while React waits", async ({
+    page,
+  }) => {
+    test.slow();
+    await installHydrationProbe(page);
+    await runErrorBoundaryScriptWhileReactWaits(page);
+
+    await page.goto("/concerts");
+
+    await expectCleanHydration(page);
+    // Without this the test would pass on a build where the hold never happened.
+    expect(
+      await page.evaluate(() => (window as unknown as { __reactHeld?: boolean }).__reactHeld),
+    ).toBe(true);
+  });
+});
