@@ -827,6 +827,56 @@ describe("categorizeEvent", () => {
     });
   });
 
+  // #407: only the singular "sport" was a keyword, and rugby and other sports
+  // were missing.
+  describe("sports — the plural and the missing sports (#407)", () => {
+    const SVNS =
+      "Experience world-class rugby sevens at HSBC SVNS Singapore 2027, the only Southeast Asian stop on the HSBC SVNS Series, featuring two days of thrilling matches, entertainment and family-friendly festivities.";
+
+    it("tags the HSBC SVNS rugby sevens, known only by its description, as sports", () => {
+      const cats = categorizeEvent("HSBC SVNS Singapore 2027", SVNS, false, "visitsg");
+      expect(cats).toEqual(["sports", "family"]);
+    });
+
+    it.each([
+      "Sports Day at Bishan Park",
+      "Kids Sports Carnival",
+      "Rugby Clinic for Beginners",
+      // visitsg's "Sports" pill, as upsertEvents puts it before the title.
+      "Sports Mizuho Blue Challenge",
+      "(Kidz Club) Aikido - N2 to P6",
+      "Fun Games & Archery for Children",
+      "Bouldering with Friends",
+      "Roller Skating Workshop 2026",
+      "Outpost Climbing @ Crawford 2026",
+      "Colugo Trekking at Rifle Range",
+    ])("tags %j as sports", (title) => {
+      expect(categorizeEvent(title, null, false, "onepa")).toContain("sports");
+    });
+
+    // In a description the plural names what to wear or where to go, and
+    // climbing and trekking are often prose.
+    it.each([
+      "Please come in comfortable sports attire and covered sports shoes.",
+      "Meet at the lobby of Delta Sports Hall.",
+      "Ride in a luxury sports car, then enjoy the morning.",
+      "She will share trekking routes in southern Vietnam.",
+      "From climbing Mount Everest to pioneering medicine.",
+    ])("does NOT tag an event as sports for the description %j", (description) => {
+      expect(categorizeEvent("Neighbours Get-Together", description, false, "onepa")).toEqual([
+        "others",
+      ]);
+    });
+
+    it.each([
+      "Blood Donation Drive at Bukit Canberra Sports Hall",
+      "Weekend Outreach @ Jurong West Sports Centre",
+      "Quiz Night at the Sports Bar",
+    ])("does NOT tag %j as sports for its venue", (title) => {
+      expect(categorizeEvent(title, null, false, "onepa")).not.toContain("sports");
+    });
+  });
+
   // Issue #5 — DB-aware categorization (sticky learning).
   // categorizeEvent accepts an optional dbKeywords param. When at least
   // one DB rule matches, the hardcoded keyword block is BYPASSED; only

@@ -156,7 +156,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
 // Snapshot: export Supabase → SQLite
 // ---------------------------------------------------------------------------
 
-async function snapshotToSQLite(filter?: Set<string>): Promise<{
+export async function snapshotToSQLite(filter?: Set<string>): Promise<{
   total: number;
   sources: { source: string; count: number }[];
 }> {
@@ -179,7 +179,9 @@ async function snapshotToSQLite(filter?: Set<string>): Promise<{
     if (filter && filter.size > 0) {
       query = query.in("source", Array.from(filter));
     }
-    const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1);
+    // `id` keeps the order stable across OFFSET pages, or a row can be read
+    // twice and another not at all (#444).
+    const { data, error } = await query.order("id").range(offset, offset + PAGE_SIZE - 1);
 
     if (error) {
       console.error(`[audit] Supabase fetch error: ${error.message}`);
