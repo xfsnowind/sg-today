@@ -148,6 +148,11 @@ function dtColumn(r: Row): keyof DtBucket {
   const issue = DT_COLUMN[r.datetime_issue] ?? r.datetime_issue;
   return issue in emptyDt() ? issue : "unverifiable";
 }
+/**
+ * What the occurrence table counts: the recurring events, and an event that was
+ * given a verdict on its sessions although it does not recur. That is a gap too.
+ */
+const hasSessionVerdict = (r: Row): boolean => r.is_recurring || r.occurrence_issue in emptyOcc();
 const isWrongDate = (r: Row) => ["wrong_date", "wrong_time"].includes(dtColumn(r));
 
 /** One row of each table: a source's, or the TOTAL. */
@@ -155,6 +160,7 @@ function tally(events: Row[]) {
   const t = {
     events: events.length,
     recurring: events.filter((r) => r.is_recurring).length,
+    sessions: events.filter(hasSessionVerdict).length,
     dt: emptyDt(),
     occ: emptyOcc(),
     cat: emptyCat(),
@@ -162,7 +168,7 @@ function tally(events: Row[]) {
   };
   for (const r of events) {
     t.dt[dtColumn(r)]++;
-    if (r.is_recurring) {
+    if (hasSessionVerdict(r)) {
       const oc = r.occurrence_issue ?? "occurrence_unverifiable";
       t.occ[(oc in t.occ ? oc : "occurrence_unverifiable") as keyof OccBucket]++;
     }
@@ -176,7 +182,7 @@ function tally(events: Row[]) {
 
 const dtPerSource: Record<string, DtBucket> = {};
 const occPerSource: Record<string, OccBucket> = {};
-const recurringPerSource: Record<string, number> = {};
+const sessionsPerSource: Record<string, number> = {};
 const catPerSource: Record<string, CatBucket> = {};
 const pxPerSource: Record<string, PxBucket> = {};
 
@@ -186,7 +192,7 @@ for (const src of sourceList) {
   occPerSource[src] = t.occ;
   catPerSource[src] = t.cat;
   pxPerSource[src] = t.px;
-  recurringPerSource[src] = t.recurring;
+  sessionsPerSource[src] = t.sessions;
 }
 
 const totals = tally(rows);
@@ -315,7 +321,7 @@ lines.push(
 );
 
 const occRows = sourceList
-  .filter((src) => recurringPerSource[src] > 0)
+  .filter((src) => sessionsPerSource[src] > 0)
   .map((src) => {
     const b = occPerSource[src];
     const verifiable =
@@ -325,7 +331,7 @@ const occRows = sourceList
       b.occurrence_wrong_time +
       b.occurrence_empty;
     const acc = verifiable > 0 ? b.occurrence_correct / verifiable : 0;
-    return { src, b, recurring: recurringPerSource[src], verifiable, acc };
+    return { src, b, recurring: sessionsPerSource[src], verifiable, acc };
   })
   .sort((a, b) => a.acc - b.acc);
 
@@ -334,7 +340,7 @@ for (const { src, b, recurring, verifiable } of occRows) {
     `| ${src} | ${recurring} | ${b.occurrence_correct} | ${b.occurrence_missing} | ${b.occurrence_extra} | ${b.occurrence_wrong_time} | ${b.occurrence_empty} | ${b.occurrence_unverifiable} | ${b.permanently_unverifiable} | ${b.skipped_datetime_wrong} | ${pct(b.occurrence_correct, verifiable)} |`,
   );
 }
-const totalRecurring = totals.recurring;
+const totalRecurring = totals.sessions;
 const occVerifiable =
   totals.occ.occurrence_correct +
   totals.occ.occurrence_missing +

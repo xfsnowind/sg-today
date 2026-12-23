@@ -1354,8 +1354,8 @@ tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise
 **TOTAL** with bolded values across all numeric columns. Accuracy denominator
 excludes `Unverifiable / Fetch Failed / Permanently Unverifiable` from the
 denominator. `no_source_url` counts as unverifiable, and so does a date,
-occurrence or price verdict that is not in the Phase 2 list. The occurrence table
-counts recurring events only, and one without a verdict is unverifiable.)
+occurrence or price verdict that is not in the Phase 2 list. A recurring event
+without an occurrence verdict is unverifiable too.)
 
 ### Date/Time Issues by Source
 

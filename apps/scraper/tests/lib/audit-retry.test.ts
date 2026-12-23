@@ -99,8 +99,8 @@ describe("dateEvidence", () => {
   });
 
   it.each([
-    [{ bodyText: "Sun, May 30, 2027" }, `body text contains "May 30" of 2027 matching DB SGT`],
-    [{ bodyText: "Sun May 30 2027" }, `body text contains "May 30" of 2027 matching DB SGT`],
+    [{ bodyText: "Sun, May 30, 2027" }, `body text contains "May 30, 2027" matching DB SGT`],
+    [{ bodyText: "Sun May 30 2027" }, `body text contains "May 30 2027" matching DB SGT`],
     [{ bodyText: "Sun May 30" }, `body text contains "May 30" matching DB SGT`],
     [{ bodyText: "30-05-2027" }, "DB SGT date appears as numeric DD/MM/YYYY in body"],
     [{ bodyText: "30/5/2027" }, "DB SGT date appears as numeric DD/MM/YYYY in body"],
@@ -110,21 +110,21 @@ describe("dateEvidence", () => {
   });
 
   it.each([
-    ["Sunday, September 5, 2027", `"September 5" of 2027`],
-    ["September 5 2027", `"September 5" of 2027`],
-    ["Opens September 5 at noon", `"September 5"`],
-    ["September 5th, 2027", `"September 5th" of 2027`],
-    ["Sept 5", `"Sept 5"`],
-    ["SEPTEMBER 5", `"SEPTEMBER 5"`],
-    ["August 29 September 5 September 12", `"September 5"`],
-    ["September 27, 2027", `"September 27" of 2027`, "2027-09-27"],
-    ["September 5 - 20, 2027", `"September 5" of 2027`],
-    ["September 5 to October 3, 2027", `"September 5" of 2027`],
-    ["September 5, 12 & 19, 2027", `"September 5" of 2027`],
-    ["September 5 (2027)", `"September 5" of 2027`],
-    ["2027 September 5", `"2027 September 5"`],
+    ["Sunday, September 5, 2027", "September 5, 2027"],
+    ["September 5 2027", "September 5 2027"],
+    ["Opens September 5 at noon", "September 5"],
+    ["September 5th, 2027", "September 5th, 2027"],
+    ["Sept 5", "Sept 5"],
+    ["SEPTEMBER 5", "SEPTEMBER 5"],
+    ["August 29 September 5 September 12", "September 5"],
+    ["September 27, 2027", "September 27, 2027", "2027-09-27"],
+    ["September 5 - 20, 2027", "September 5 - 20, 2027"],
+    ["September 5 to October 3, 2027", "September 5 to October 3, 2027"],
+    ["September 5, 12 & 19, 2027", "September 5, 12 & 19, 2027"],
+    ["September 5 (2027)", "September 5 (2027"],
+    ["2027 September 5", "2027 September 5"],
   ])("month first, by its long name too: %s", (bodyText, found, day = "2027-09-05") => {
-    expect(on({ bodyText }, day)).toBe(`body text contains ${found} matching DB SGT`);
+    expect(on({ bodyText }, day)).toBe(`body text contains "${found}" matching DB SGT`);
   });
 
   // The stored day is 3 May 2027, or the one given.

@@ -235,7 +235,7 @@ const YEAR_BEHIND = String.raw`(?:\s*(?:[-–—,&]|to|and)\s*(?:${MONTH_NAME} )
  */
 const DAY_FIRST_OR_MONTH_FIRST = new RegExp(
   String.raw`\b(?:\d{1,2}(?:st|nd|rd|th)? ${MONTH_NAME}\b|(?:(20\d{2}) )?(${MONTH_NAME}) ${DAY_OF_MONTH}(?:(?=${YEAR_BEHIND})|))`,
-  "gi",
+  "dgi",
 );
 
 /**
@@ -246,6 +246,7 @@ const monthFirstDate: DateCheck = (page, day) => {
   const [year, month, date] = day.split("-").map(Number);
   for (const found of page.bodyText.matchAll(DAY_FIRST_OR_MONTH_FIRST)) {
     const [text, yearBefore, word, dayOfMonth, yearBehind] = found;
+    const end = found.indices?.[4]?.[1] ?? found.index + text.length;
     const itsYear = yearBehind ?? yearBefore;
     if (
       word &&
@@ -253,7 +254,7 @@ const monthFirstDate: DateCheck = (page, day) => {
       Number(dayOfMonth) === date &&
       (itsYear ? Number(itsYear) === year : date !== year % 100)
     )
-      return `body text contains "${text}"${yearBehind ? ` of ${yearBehind}` : ""} matching DB SGT`;
+      return `body text contains "${page.bodyText.slice(found.index, end)}" matching DB SGT`;
   }
   return null;
 };
