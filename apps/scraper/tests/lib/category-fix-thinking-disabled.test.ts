@@ -20,7 +20,7 @@
  * again.
  *
  * Measured 2026-09-06 against the REAL SYSTEM_PROMPT and the production
- * `VALID_CATEGORIES` filter, thinking disabled vs the thinking-on baseline:
+ * `CATEGORY_IDS` filter, thinking disabled vs the thinking-on baseline:
  *
  *   lane     baseline out/ev   disabled out/ev   valid   illegal cats   bad anchors
  *   anchor   889               31   (-96.5%)     10/10   none           0

@@ -1,3 +1,5 @@
+import { SITE_URL } from "@/lib/page-metadata";
+
 /**
  * Strip the query string from a URL for analytics payloads — keeps origin +
  * pathname only. Audit item #145: avoid sending UTM-stamped 200+ char URLs
@@ -21,7 +23,7 @@ export function buildShareUrl(sourceUrl: string | null, title: string): string {
   const base =
     sourceUrl && sourceUrl.length > 0
       ? sourceUrl
-      : `https://sgtoday.sg/?search=${encodeURIComponent(title)}`;
+      : `${SITE_URL}/?search=${encodeURIComponent(title)}`;
 
   try {
     const url = new URL(base);

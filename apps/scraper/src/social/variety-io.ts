@@ -11,6 +11,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
+import { dayDiff } from "../lib/sgt-time.js";
 import { captionSection, captionTags } from "./caption-lint.js";
 import type { Platform } from "./types.js";
 import { THEMES, type ThemeKey } from "./types.js";
@@ -104,12 +105,11 @@ export function loadPostRecords(
   windowDays: number,
 ): PostRecord[] {
   if (!existsSync(root)) return [];
-  const centre = Date.parse(`${date}T00:00:00Z`);
   const out: PostRecord[] = [];
   for (const d of readdirSync(root)
     .filter((n) => DATE_DIR.test(n))
     .sort()) {
-    if (Math.abs(Date.parse(`${d}T00:00:00Z`) - centre) > windowDays * 86_400_000) continue;
+    if (Math.abs(dayDiff(d, date)) > windowDays) continue;
     const pdir = join(root, d, platform);
     if (!existsSync(pdir)) continue;
     for (const theme of readdirSync(pdir).sort()) {

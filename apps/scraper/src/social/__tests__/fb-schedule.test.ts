@@ -22,8 +22,8 @@ import {
   stateOf,
   tooSoon,
   type Armed,
+  type Outcome,
   type PastWeek,
-  type Result,
 } from "../fb-schedule.js";
 
 const g = (slug: string) => FB_GROUPS.find((x) => x.slug === slug)!;
@@ -115,8 +115,8 @@ describe("stateOf", () => {
   const t = (iso: string) => new Date(iso);
 
   it("waits before the slot and is due from it", () => {
-    expect(stateOf(a, undefined, t("2026-11-04T12:00:00Z"))).toBe("waiting");
-    expect(stateOf(a, undefined, t("2026-11-04T12:07:00Z"))).toBe("due");
+    expect(stateOf(a, undefined, t("2026-11-04T12:00:00Z")).kind).toBe("waiting");
+    expect(stateOf(a, undefined, t("2026-11-04T12:07:00Z")).kind).toBe("due");
   });
 
   // Owner, 2026-11-04: the Mac is not always on. Until then a post more than
@@ -125,11 +125,11 @@ describe("stateOf", () => {
   // Owner, 2026-11-28: moved from Saturday 10am to 12pm. The Mac opens at
   // 10am, so a post missed on Friday had no catch-up window at all.
   it("catches up a late post until Saturday 12pm SGT of its weekend, then misses it", () => {
-    expect(stateOf(a, undefined, t("2026-11-04T15:08:00Z"))).toBe("due"); // Wed, +3h
-    expect(stateOf(a, undefined, t("2026-11-06T15:00:00Z"))).toBe("due"); // Fri 11pm
-    expect(stateOf(a, undefined, t("2026-11-07T02:00:00Z"))).toBe("due"); // Sat 10am
-    expect(stateOf(a, undefined, t("2026-11-07T03:59:00Z"))).toBe("due"); // Sat 11.59am
-    expect(stateOf(a, undefined, t("2026-11-07T04:00:00Z"))).toBe("missed"); // Sat 12pm
+    expect(stateOf(a, undefined, t("2026-11-04T15:08:00Z")).kind).toBe("due"); // Wed, +3h
+    expect(stateOf(a, undefined, t("2026-11-06T15:00:00Z")).kind).toBe("due"); // Fri 11pm
+    expect(stateOf(a, undefined, t("2026-11-07T02:00:00Z")).kind).toBe("due"); // Sat 10am
+    expect(stateOf(a, undefined, t("2026-11-07T03:59:00Z")).kind).toBe("due"); // Sat 11.59am
+    expect(stateOf(a, undefined, t("2026-11-07T04:00:00Z")).kind).toBe("expired"); // Sat 12pm
   });
 
   // Group 12's Saturday slot posts at 10.07am (postTime): the 3h floor, not
@@ -137,8 +137,8 @@ describe("stateOf", () => {
   it("gives a Saturday-morning slot at least three hours", () => {
     const sat: Armed = { ...a, at: "2026-11-07T02:07:00Z" }; // Sat 10.07am SGT
     expect(catchUpUntil(sat.at)).toBe("2026-11-07T05:07:00.000Z");
-    expect(stateOf(sat, undefined, t("2026-11-07T05:00:00Z"))).toBe("due");
-    expect(stateOf(sat, undefined, t("2026-11-07T05:08:00Z"))).toBe("missed");
+    expect(stateOf(sat, undefined, t("2026-11-07T05:00:00Z")).kind).toBe("due");
+    expect(stateOf(sat, undefined, t("2026-11-07T05:08:00Z")).kind).toBe("expired");
   });
 
   // Owner, 2026-12-01: a Monday or Tuesday post lists the whole week. A day
@@ -147,8 +147,8 @@ describe("stateOf", () => {
     expect(catchUpUntil("2026-12-07T02:07:00Z")).toBe("2026-12-08T04:00:00.000Z"); // Mon 10.07am
     expect(catchUpUntil("2026-12-08T02:05:00Z")).toBe("2026-12-09T04:00:00.000Z"); // Tue 10.05am
     const mon: Armed = { ...a, at: "2026-12-07T02:07:00Z" };
-    expect(stateOf(mon, undefined, t("2026-12-08T02:00:00Z"))).toBe("due"); // Tue 10am
-    expect(stateOf(mon, undefined, t("2026-12-08T04:00:00Z"))).toBe("missed"); // Tue 12pm
+    expect(stateOf(mon, undefined, t("2026-12-08T02:00:00Z")).kind).toBe("due"); // Tue 10am
+    expect(stateOf(mon, undefined, t("2026-12-08T04:00:00Z")).kind).toBe("expired"); // Tue 12pm
   });
 
   it("puts the deadline on the post's own weekend, not a later one", () => {
@@ -160,25 +160,36 @@ describe("stateOf", () => {
   // have posted) wins over the clock.
   it("never re-publishes a post that has a result recorded", () => {
     const now = t("2026-11-04T12:30:00Z");
-    expect(stateOf(a, { status: "published", at: "x" }, now)).toBe("done");
-    expect(stateOf(a, { status: "pending-approval", at: "x" }, now)).toBe("done");
-    expect(stateOf(a, { status: "failed", at: "x", error: "e" }, now)).toBe("failed");
+    const outcomes: Outcome[] = [
+      { status: "published", at: "x" },
+      { status: "pending-approval", at: "x" },
+      { status: "failed", at: "x", error: "e" },
+      { status: "missed", at: "x", error: "e" },
+    ];
+    for (const outcome of outcomes)
+      expect(stateOf(a, outcome, now)).toEqual({ kind: "settled", outcome });
   });
 
   // #109: a post whose group was dropped after arming is recorded skipped, so
   // --due moves on to the next post instead of reaching it again every run.
-  it("reads a skipped post as skipped, never due again", () => {
+  it("reads a skipped post as settled, never due again", () => {
     const now = t("2026-11-04T12:30:00Z");
-    const r: Result = { status: "skipped", at: "x", error: "dropped-group: X" };
-    expect(stateOf(a, r, now)).toBe("skipped");
+    const outcome: Outcome = { status: "skipped", at: "x", error: "dropped-group: X" };
+    expect(stateOf(a, outcome, now)).toEqual({ kind: "settled", outcome });
+  });
+
+  it("says until when a due post may still go up", () => {
+    const now = t("2026-11-04T12:30:00Z");
+    expect(stateOf(a, undefined, now)).toEqual({ kind: "due", until: catchUpUntil(a.at) });
   });
 });
 
 describe("tooSoon", () => {
   const now = new Date("2026-11-06T02:00:00Z");
-  const r = (status: Result["status"], minsAgo: number): Result => ({
+  const r = (status: Outcome["status"], minsAgo: number): Outcome => ({
     status,
     at: new Date(now.getTime() - minsAgo * 60e3).toISOString(),
+    error: "x",
   });
 
   // When the Mac wakes with five posts overdue, they go out MIN_GAP_MINUTES
@@ -244,19 +255,19 @@ describe("repost gap at arm time", () => {
   const week = (w: string, over: Partial<PastWeek> = {}): PastWeek => ({
     week: w,
     posts: [{ file, slug: net.slug, postOn: null }],
-    armed: [],
-    results: {},
+    schedule: { kind: "armed", armed: [] },
+    outcomes: {},
     ...over,
   });
 
   it("takes when the group's last post went up from its recorded result", () => {
     const weeks = [
       week("2026-11-09", {
-        results: { [file]: { status: "pending-approval", at: "2026-11-11T02:04:17Z" } },
+        outcomes: { [file]: { status: "pending-approval", at: "2026-11-11T02:04:17Z" } },
       }),
       week("2026-11-16", {
-        armed: [{ file, at: "2026-11-20T13:26:29Z", sha: "x" }],
-        results: { [file]: { status: "pending-approval", at: "2026-11-20T14:13:45Z" } },
+        schedule: { kind: "armed", armed: [{ file, at: "2026-11-20T13:26:29Z", sha: "x" }] },
+        outcomes: { [file]: { status: "pending-approval", at: "2026-11-20T14:13:45Z" } },
       }),
     ];
     expect(lastPostAt(weeks, net, "2026-11-30")).toBe("2026-11-20T14:13:45Z");
@@ -267,27 +278,36 @@ describe("repost gap at arm time", () => {
   it("skips a missed or skipped post, and counts a failed one", () => {
     const weeks = [
       week("2026-11-09", {
-        results: { [file]: { status: "published", at: "2026-11-11T02:04:00Z" } },
+        outcomes: { [file]: { status: "published", at: "2026-11-11T02:04:00Z" } },
       }),
-      week("2026-11-16", { results: { [file]: { status: "missed", at: "2026-11-21T04:00:00Z" } } }),
+      week("2026-11-16", {
+        outcomes: { [file]: { status: "missed", at: "2026-11-21T04:00:00Z", error: "x" } },
+      }),
     ];
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
-    weeks[1].results[file] = { status: "failed", at: "2026-11-20T02:10:00Z" };
+    weeks[1].outcomes[file] = { status: "failed", at: "2026-11-20T02:10:00Z", error: "x" };
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-20T02:10:00Z");
     // #109: a skipped post (its group dropped after arming) never went up either.
-    weeks[1].results[file] = { status: "skipped", at: "2026-11-20T02:10:00Z" };
+    weeks[1].outcomes[file] = { status: "skipped", at: "2026-11-20T02:10:00Z", error: "x" };
     expect(lastPostAt(weeks, net, "2026-11-23")).toBe("2026-11-11T02:04:00Z");
   });
 
   it("uses the armed time while the post has no result yet", () => {
-    const weeks = [week("2026-11-30", { armed: [{ file, at: "2026-12-02T02:06:00Z", sha: "x" }] })];
+    const weeks = [
+      week("2026-11-30", {
+        schedule: { kind: "armed", armed: [{ file, at: "2026-12-02T02:06:00Z", sha: "x" }] },
+      }),
+    ];
     expect(lastPostAt(weeks, net, "2026-12-07")).toBe("2026-12-02T02:06:00Z");
   });
 
   // 2026-10-19 and 2026-10-26 were posted by hand: no schedule, no results.
   it("falls back to the Post on date in a week posted by hand", () => {
     const weeks = [
-      week("2026-10-26", { armed: null, posts: [{ file, slug: net.slug, postOn: "2026-10-31" }] }),
+      week("2026-10-26", {
+        schedule: { kind: "none" },
+        posts: [{ file, slug: net.slug, postOn: "2026-10-31" }],
+      }),
     ];
     expect(lastPostAt(weeks, net, "2026-11-02")).toBe(publishAt(net, "2026-10-31"));
   });
@@ -297,7 +317,7 @@ describe("repost gap at arm time", () => {
     const other = { file: "13-singapore-events.md", at: "2026-11-19T02:06:00Z", sha: "x" };
     const weeks = [
       week("2026-11-16", {
-        armed: [other],
+        schedule: { kind: "armed", armed: [other] },
         posts: [{ file, slug: net.slug, postOn: "2026-11-21" }],
       }),
     ];
@@ -368,14 +388,14 @@ describe("lastPostedDate", () => {
     {
       week: "2026-11-30",
       posts: [{ file, slug: arts.slug, postOn: "2026-12-02" }],
-      armed: [{ file, at: "2026-12-02T06:13:00Z", sha: "x" }],
-      results: { [file]: { status: "pending-approval", at: "2026-12-02T06:21:08.905Z" } },
+      schedule: { kind: "armed", armed: [{ file, at: "2026-12-02T06:13:00Z", sha: "x" }] },
+      outcomes: { [file]: { status: "pending-approval", at: "2026-12-02T06:21:08.905Z" } },
     },
     {
       week: "2026-12-07",
       posts: [{ file, slug: arts.slug, postOn: "2026-12-12" }],
-      armed: [{ file, at: "2026-12-12T06:27:00Z", sha: "x" }],
-      results: { [file]: { status: "missed", at: "2026-12-12T09:33:03.338Z" } },
+      schedule: { kind: "armed", armed: [{ file, at: "2026-12-12T06:27:00Z", sha: "x" }] },
+      outcomes: { [file]: { status: "missed", at: "2026-12-12T09:33:03.338Z", error: "x" } },
     },
   ];
 
@@ -388,7 +408,7 @@ describe("lastPostedDate", () => {
 
   it("is the SGT date the post went up", () => {
     const late: PastWeek[] = [
-      { ...weeks[0], results: { [file]: { status: "published", at: "2026-12-02T16:30:00Z" } } },
+      { ...weeks[0], outcomes: { [file]: { status: "published", at: "2026-12-02T16:30:00Z" } } },
     ];
     expect(lastPostedDate(late, arts, "2026-12-07")).toBe("2026-12-03");
   });

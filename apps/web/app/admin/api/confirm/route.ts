@@ -42,12 +42,19 @@ export async function POST(request: Request) {
 
   // A failed write is answered as a failure, naming the step, or the editor
   // reads it as saved (#286). A failed event write stops before the rule, so
-  // a retry does not hit the rule's unique keys.
-  const eventWrite = await supabase.from("events").update(update).eq("id", eventId);
+  // a retry does not hit the rule's unique keys. An UPDATE that matches no row
+  // is no error, so the ids it wrote say whether the event is still there (#510).
+  const eventWrite = await supabase.from("events").update(update).eq("id", eventId).select("id");
   if (eventWrite.error) {
     return NextResponse.json(
       { error: `event not updated: ${readErrorMessage(eventWrite.error, eventWrite.status)}` },
       { status: 500 },
+    );
+  }
+  if (!eventWrite.data.length) {
+    return NextResponse.json(
+      { error: "event not updated: it is no longer in the database" },
+      { status: 404 },
     );
   }
 

@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { categorizeEvent } from "../lib/categorize.js";
 import { politeFetch } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/listing-failure.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
@@ -92,7 +93,7 @@ export async function scrapeGBTB(): Promise<{ found: number; created: number; up
       });
       if (!res.ok) {
         console.warn(`[gbtb] HTTP ${res.status} on page ${page}`);
-        recordFetchFailure({ source: "gbtb", url, status: res.status });
+        recordListingFailure({ source: "gbtb", url, status: res.status });
         break;
       }
       data = (await res.json()) as GBTBResponse;

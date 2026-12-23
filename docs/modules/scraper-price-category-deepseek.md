@@ -90,7 +90,7 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 977 |
+| `deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. Date, learn and price prompts and their ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 998 |
 | `deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
 | `deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 483 |
 | `reasoning-usage.ts` | Sum two optional reasoning-token counts | `sumReasoning` | 38 |
@@ -99,20 +99,20 @@ Line counts from `wc -l` on 2026-12-20.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 169 |
-| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 218 |
+| `deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 168 |
+| `deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 250 |
 | `deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 167 |
 
 ### Category
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 557 |
-| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 723 |
+| `categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
+| `category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 841 |
 | `category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
-| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 109 |
+| `category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
-| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 106 |
+| `backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
 | `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
 
 ### Price
@@ -120,7 +120,7 @@ Line counts from `wc -l` on 2026-12-20.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
-| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 268 |
+| `price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
 | `price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `extractJsonLdOffers` | 193 |
@@ -140,7 +140,7 @@ Line counts from `wc -l` on 2026-12-20.
 | --- | --- | --- | --- |
 | `onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText` | 352 |
 | `onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale`, `onSaleInstantFromParts` | 395 |
-| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 113 |
+| `on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
 | `upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |
@@ -154,7 +154,7 @@ Types:
 - `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
 - `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
 - `SuspiciousCategoryEvent` in `category-fix.ts` is one queued event.
-- The `category_keywords` row is declared five times (PCD-11).
+- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-fix.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
 - `PricePattern` and `PriceResult` in `price-runner.ts`.
 
 Tables read and written:
@@ -195,8 +195,6 @@ Tables read and written:
 - Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - `stripTags`, `toNumber`, `asNumber` and the 5000 ceiling are copied across price handlers. (PCD-09)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
-- The `category_keywords` row type is declared five times. (PCD-11)
-- The category list is repeated in `category-fix.ts` while `packages/types` already exports it. (PCD-12)
 - The SGT instant builder is written twice for release times. (PCD-13)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
 - Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)

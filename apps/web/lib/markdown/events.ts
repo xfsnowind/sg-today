@@ -1,7 +1,7 @@
 import type { Event } from "@sg-today/types";
 import { formatEventCard } from "./format";
+import { SITE_URL } from "@/lib/page-metadata";
 
-const BASE_URL = "https://sgtoday.sg";
 const SGT = "Asia/Singapore";
 
 const dayHeadingFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -57,7 +57,7 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
     lines.push("_No events match this view right now._");
     if (canonicalPath) {
       lines.push("");
-      lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+      lines.push(`View on the web: ${SITE_URL}${canonicalPath}`);
     }
     return lines.join("\n").trimEnd() + "\n";
   }
@@ -102,7 +102,7 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   if (canonicalPath) {
     lines.push(`---`);
     lines.push("");
-    lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+    lines.push(`View on the web: ${SITE_URL}${canonicalPath}`);
   }
 
   return lines.join("\n").trimEnd() + "\n";

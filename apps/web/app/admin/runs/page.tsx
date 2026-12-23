@@ -4,46 +4,16 @@ export const runtime = "edge";
 
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import type { FailedEvent, ScraperRun } from "@sg-today/types";
 import { adminFetch } from "@/lib/admin-fetch";
-import {
-  Pager,
-  PageSizeSelect,
-  DAY_PAGE_SIZE_OPTIONS,
-  DEFAULT_DAY_PAGE_SIZE,
-} from "@/app/admin/pager";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
+import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
   AdminDateRangeFilter,
   ALL_DATES,
   isInvertedRange,
   type AdminDateRange,
 } from "@/app/admin/date-range-filter";
-
-interface FailedEvent {
-  id: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  start_time: string | null;
-  review_status: string | null;
-  issue: "midnight_utc" | "needs_review" | "no_time_in_source";
-}
-
-interface ExtractionReport {
-  generated_at: string;
-  source: string;
-  total: number;
-  ok: number;
-  midnight_utc: number;
-  needs_review: number;
-  failed_events: FailedEvent[];
-  // set after session-level AI audit
-  ai_resolved?: number;
-  ai_failed?: number;
-  ai_unavailable?: number;
-  ai_write_failed?: number;
-  ai_gone?: number;
-  ai_audited_at?: string;
-}
 
 interface AuditRow {
   source: string;
@@ -82,19 +52,6 @@ interface SessionAuditResult {
   }[];
   audit_rows: AuditRow[];
   report_write_errors?: { source: string; error: string }[];
-}
-
-interface ScraperRun {
-  id: string;
-  source: string;
-  started_at: string;
-  finished_at: string | null;
-  status: string;
-  events_found: number;
-  events_created: number;
-  events_updated: number;
-  error_message: string | null;
-  extraction_report: ExtractionReport | null;
 }
 
 interface Session {

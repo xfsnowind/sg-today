@@ -31,7 +31,7 @@ flowchart LR
 1. **Build.** `app/[locale]/layout.tsx` declares both locales in `generateStaticParams`, mounts `NextIntlClientProvider` with `getMessages({ locale })`, and wraps the tree in `RenderClockProvider` with the build time. Each page's `generateMetadata` calls `pageMetadata()` (`lib/page-metadata.ts`), which emits the per-locale canonical, hreflang and openGraph.
 2. **Data read.** Pages call `getEvents()` from `@sg-today/supabase-client` with `getServerSupabase()`. The home and `/events/*` pages add `fetchHomeConcerts()` for the concert rail. `/exhibitions` calls `fetchExhibitionWeek()` (`lib/fetch-exhibition-week.ts`: `getEvents` with `fetchAll` over `ALL_DAY_SOURCES`, then `dedupExhibitionEvents`) and keeps the `isAllDayEvent` rows. `/concerts` merges a headliner read and ranks with `rankConcertList`. A failed read is caught and renders an empty list, which `check-prerender.mjs` rejects.
 3. **Server markup.** Pages render JSON-LD from `components/json-ld.tsx` (built by `buildEventSchema` and `buildBreadcrumbSchema` in `lib/event-utils.ts`), `StaticEventsForCrawlers` (`components/static-events.tsx`), and `BrowseAllNav`/`RelatedLinks` with an explicit `locale`.
-4. **Hydration.** `HomeClient` (`app/[locale]/home-client.tsx`) owns the date pills, category tabs, range picker, search and time sections. Once the page has hydrated it refetches with `fetchAll: true` (a filtered full load sends one round, with the URL's filters), splits rows with `isAllDayEvent` into `TimeSections` and `ExhibitionRail`, and derives the headline number with `countRenderedEvents`. `ConcertsClient` and `ExhibitionsClient` follow the same pattern for their pages. Clock reads go through `useNow()`/`useRenderClock()`. The three clients and the nav `SearchBar` read the query through `useRenderSearchParams()` and seed filter state with `useUrlState()` (`lib/url-state.ts`): the render that hydrates the prerendered HTML sees the build's empty query, the next render sees the URL's, and a write made before that render wins. The dev-only `?mockDate=` is read raw. Filter state is written with `replaceSearchParams` (`lib/url-state.ts`) or `window.history.replaceState`. All three clients read `from`/`to` through `parseRangeParams`, which drops a malformed bound. On the home page a date change and a category change go through one `applyFilters` call, so a click that changes both writes the URL once.
+4. **Hydration.** `HomeClient` (`app/[locale]/home-client.tsx`) puts the page together from `app/[locale]/_home/`. `useHomeFilters` holds one `HomeFilters` value (a preset or a range, and a category) and is its only URL writer. `useHomeEvents` holds the rows: once the page has hydrated it refetches with `fetchAll: true` (a filtered full load sends one round, with the URL's filters), and again when the view changes. The page splits rows with `isAllDayEvent` into `TimeSections` and `ExhibitionRail`, and derives the headline number with `countRenderedEvents`. `ConcertsClient` and `ExhibitionsClient` follow the same pattern for their pages. Clock reads go through `useNow()`/`useRenderClock()`. The three clients and the nav `SearchBar` read the query through `useRenderSearchParams()` and seed filter state with `useUrlState()` (`lib/url-state.ts`): the render that hydrates the prerendered HTML sees the build's empty query, the next render sees the URL's, and a write made before that render wins. The dev-only `?mockDate=` is read raw (`_home/use-mock-date.ts`) and stops the clock of the whole page through `RenderClockOverride`. Filter state is written with `replaceSearchParams` (`lib/url-state.ts`) or `window.history.replaceState`. All three clients read `from`/`to` through `parseRangeParams`, which drops a malformed bound. On the home page one click is one `apply` or `applyRange` call, so a click that changes the date and the category writes the URL once.
 5. **Per request.** `middleware.ts` redirects localized admin paths, rewrites `Accept: text/markdown` requests for paths in `lib/markdown/paths.ts` to `/api/md/...`, otherwise runs the next-intl middleware. It then sets `Vary: Accept`, the `sg-consent-default` cookie from `cf-ipcountry`, `Link` headers, and `X-Robots-Tag: noindex` on `*.pages.dev`.
 6. **Markdown twin.** `app/api/md/[[...path]]/route.ts` dispatches to `renderEventsMarkdown`, `renderConcertsMarkdown`, `renderExhibitionsMarkdown` and the `static.ts` renderers. Its `/exhibitions` read is `fetchExhibitionWeek()` plus the `isAllDayEvent` filter, the same rows the HTML page lists. Its other reads are its own (see WEB-07). When a read stops at its row limit (`hasMore`), the events markdown says more are listed on the web page instead of printing a total.
 7. **Public forms.** `contact-form.tsx`, `feedback-form.tsx` and `components/report-modal.tsx` post to `app/api/{contact,feedback,report-event}`. Each route checks `rateLimit`, escapes input with `escapeHtml`, and sends one email through the Resend HTTP API.
@@ -45,9 +45,19 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 140 |
+| `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 138 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 105 |
-| `home-client.tsx` | Home and `/events/*` client: filters, fetch, sections, rails, hero | `HomeClient` (default) | 819 |
+| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
+| `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
+| `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 118 |
+| `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 110 |
+| `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 145 |
+| `_home/use-concert-rail.ts` | The concerts the rail shows, by the page's clock. The exhibition rail leaves the same ones out | `useConcertRail` | 22 |
+| `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
+| `_home/use-sticky-engaged.ts`, `_home/use-scroll-depth.ts` | `sticky_filter_engaged` and `scroll_depth` analytics | `useStickyEngaged`, `useScrollDepth` | 37, 33 |
+| `_home/home-filter-bar.tsx` | Sticky filter strip, mobile and desktop | `HomeFilterBar` | 79 |
+| `_home/home-empty-state.tsx` | Failed read, no match, nothing here, and their ways out | `emptyStateOf`, `HomeEmptyState` | 187 |
+| `_home/loading-overlay.tsx` | Loading status over the old cards | `LoadingOverlay` | 33 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
 | `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 113 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 157 |
@@ -62,18 +72,18 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibitions/type-section.tsx` | One type heading plus grid | `TypeSection` | 52 |
 | `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 41 |
 | `about/page.tsx` | Mission page | default | 144 |
-| `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 121 |
+| `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and an English re-export shim | `FAQ_SECTIONS`, `findFaqItem` | 285, 267, 6 |
-| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 161 |
+| `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 159 |
 | `contact/issue-categories.ts` | Categories shared by form and API | `ISSUE_CATEGORIES`, `isValidIssueCategory` | 35 |
 | `feedback/page.tsx`, `feedback/feedback-form.tsx` | Feedback page and multipart form | default, `FeedbackForm` | 29, 284 |
-| `privacy/page.tsx`, `privacy/manage-cookies.tsx` | Privacy page and consent reset | default, `ManageCookies` | 104, 52 |
+| `privacy/page.tsx`, `privacy/manage-cookies.tsx` | Privacy page and consent reset | default, `ManageCookies` | 104, 51 |
 
 ### Root app files (`app/`)
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 48 |
+| `layout.tsx` | Root `<html>`, fonts, GA consent-default inline script | default | 49 |
 | `global-error.tsx` | Root error boundary | default | 30 |
 | `not-found.tsx` | 404 page for a path that matches no route; in every page's payload, so no props | `dynamic`, `metadata`, default | 27 |
 | `globals.css` | Tailwind v4 theme tokens, picker keyframes | n/a | 73 |
@@ -82,10 +92,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
 | `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 149 |
-| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 225 |
+| `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 228 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
-| `llms.txt/route.ts` | LLM index (English) | `GET` | 74 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 37 |
+| `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 36 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
 ### API routes (`app/api/`)
@@ -103,90 +113,91 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 675 |
-| `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 320 |
-| `rules/page.tsx` | `date_format_rules` list | default | 360 |
-| `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 323 |
-| `category-keywords/page.tsx` | `category_keywords` list | default | 375 |
-| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1210 |
+| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 699 |
+| `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
+| `rules/page.tsx` | `date_format_rules` list | default | 366 |
+| `price-patterns/page.tsx` | `price_patterns` list, unpaged render | default | 329 |
+| `category-keywords/page.tsx` | `category_keywords` list | default | 381 |
+| `runs/page.tsx` | Runs grouped into sessions, day paging, AI audit buttons, load-error banner | default | 1223 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
-| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 161 |
+| `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 161 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 93 |
-| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 59 |
-| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 160 |
-| `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 129 |
-| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 259 |
+| `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 84 |
+| `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 159 |
+| `api/ai-fix/route.ts` | DeepSeek date fix for one run's failed events, unanswered rows reported as `unavailable` | `POST` | 171 |
+| `api/session-audit/route.ts` | DeepSeek date fix across a session, patches reports with `ai_resolved`/`ai_failed`/`ai_unavailable` | `POST` | 319 |
 | `api/trigger/route.ts` | Dispatch `scraper.yml` via GitHub API | `POST` | 54 |
 
 ### Components (`components/`)
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `nav.tsx` | Top nav with search and locale switch | `Nav` | 197 |
+| `nav.tsx` | Top nav with search and locale switch | `Nav` | 204 |
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
-| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES` | `SearchBar` | 360 |
+| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 429 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
 | `hero-summary.tsx` | H1 and stat row, "updated ago" | `HeroSummary`, `HeroSummaryInner`, `formatRefreshedAgo` | 174 |
-| `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 227 |
-| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 160 |
-| `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 191 |
-| `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 781 |
-| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 402 |
+| `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 245 |
+| `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 186 |
+| `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 188 |
+| `date-range-picker.tsx` | Range calendar popover (home, exhibitions, concerts) | `DateRangePicker`, `parseRangeParams` | 778 |
+| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 399 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 29 |
-| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 763 |
+| `event-card.tsx` | Event row: time, price, save, share, calendar, report | `EventCard` | 788 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
-| `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 401 |
-| `concert-rail.tsx` | Home concert rail | `ConcertRail`, `CONCERT_RAIL_MAX` | 115 |
+| `report-modal.tsx` | Report sheet and `computeTrapTarget` | `ReportModal`, `computeTrapTarget` | 400 |
+| `concert-rail.tsx` | Home concert rail | `ConcertRail` | 82 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
 | `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
-| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 125 |
+| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 122 |
 | `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 181 |
 | `exhibition-end-card.tsx` | "+N more" exhibition card | `ExhibitionEndCard` | 51 |
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
 | `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 306 |
 | `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
-| `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 66 |
+| `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 76 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
+| `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
 | `faq-details.tsx` | `<details>` item | `FaqDetails` | 39 |
-| `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 102 |
+| `analytics-init.tsx` | GA4 consent, first visit, attribution | `AnalyticsInit` | 103 |
 | `ga4-script.tsx` | Wrapper over `@next/third-parties` GoogleAnalytics | `GA4Script` | 5 |
-| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 73 |
+| `cookie-notice.tsx` | Consent banner | `CookieNotice` | 72 |
 | `html-lang.tsx` | Keeps `<html lang>` on the locale | `HtmlLang` | 19 |
 | `not-found-body.tsx` | 404 copy and link home, for both not-found pages | `NotFoundBody` | 32 |
 | `not-found-page.tsx` | Root 404 page: nav, copy, locale read from the path after hydration | `NotFoundPage` | 64 |
-| `not-found-page-lazy.tsx` | `lazy()` wrapper that keeps it out of every other page | `LazyNotFoundPage` | 24 |
+| `not-found-page-lazy.tsx` | `lazy()` wrapper that keeps it out of every other page | `LazyNotFoundPage` | 30 |
 | `scroll-to-top.tsx` | Floating scroll button | `ScrollToTop` | 43 |
 
 ### Library (`lib/`)
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 610 |
+| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 612 |
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `schedule-pattern.ts` | Cadence text from `schedule_pattern` | `formatSchedulePattern` | 104 |
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 61 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata | `classify`, `EXHIBITION_TYPE_META` | 125 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
-| `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 163 |
+| `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
-| `concert-rail-rank.ts` | Concert ranking, quota, dedup | `rankConcertList`, `fillRailQuota`, `dedupConcerts`, `byStartAsc` | 217 |
+| `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
+| `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
 | `fetch-home-concerts.ts` | Rail reads: main and headliners | `fetchHomeConcerts` | 40 |
-| `fetch-all-rows.ts` | Count-driven page walk for admin and `sitemap.ts` | `fetchAllRows` | 55 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
-| `ssg-constants.ts` | Prerendered dates, categories, labels | `DATES`, `CATEGORIES`, `DATE_LABELS` | 53 |
+| `ssg-constants.ts` | Prerendered dates, categories, labels | `DATES`, `CATEGORIES`, `DATE_LABELS` | 47 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
 | `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
-| `render-clock.tsx` | Build-time clock, then live | `RenderClockProvider`, `useNow`, `useRenderClock` | 99 |
+| `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer | `useRenderSearchParams`, `useUrlState`, `useHydrated`, `replaceSearchParams` | 94 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
-| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 73 |
+| `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
-| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 119 |
+| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 136 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
@@ -194,10 +205,11 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `social-links.ts` | Social profile links | `SOCIAL_LINKS` | 16 |
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
 | `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
-| `require-admin.ts` | Bearer and allow-list guard | `requireAdmin` | 85 |
+| `require-admin.ts` | Bearer and allow-list guard | `requireAdmin` | 79 |
+| `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token | `adminFetch` | 21 |
-| `read-error.ts` | Text for a failed Supabase read, the HTTP status when the message is empty | `readErrorMessage`, `SingleRowRead` | 15 |
-| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 90 |
+| `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, and the type of a `.single()` read | `readErrorMessage`, `SingleRowRead` | 8 |
+| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 92 |
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
@@ -211,9 +223,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `markdown/paths.ts` | Markdown-capable paths and rewrite target | `isMarkdownSupportedPath` | 36 |
 | `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
-| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 97 |
+| `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 71 |
-| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 139 |
+| `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 138 |
 | `markdown/tokens.ts` | `x-markdown-tokens` estimate | `estimateTokens` | 10 |
 
 ### i18n, config, scripts, messages
@@ -221,16 +233,16 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `i18n/routing.ts` | Locales, prefix rule, alternates | `routing`, `localizedPath`, `buildAlternates` | 43 |
-| `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 7 |
+| `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 15 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
 | `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
 | `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 84 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
-| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 168 |
+| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
-| `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 10 |
-| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
+| `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
+| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 572, 572 |
 
 ## Data shapes
 
@@ -239,7 +251,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`components/date-range-picker.tsx`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
 - Tables written, admin routes only: `events` (`confirm`, `ai-fix`, `session-audit`), `date_format_rules` (`confirm` insert, `rule-mutation`), `price_patterns` and `category_keywords` (`rule-mutation`), `scraper_runs.extraction_report` (`session-audit`, which adds `ai_resolved`, `ai_failed`, `ai_unavailable` and `ai_write_failed`).
-- `extraction_report` JSON: written by `apps/scraper/src/lib/extraction-report.ts` and re-declared in `app/admin/runs/page.tsx` and `session-audit/route.ts` (WEB-14).
+- `extraction_report` JSON: `ExtractionReport` in `@sg-today/types`, written by `apps/scraper/src/lib/extraction-report.ts`, read by `app/admin/runs/page.tsx`, `ai-fix` and `session-audit`.
 - Browser state: `sg-consent-default` cookie (middleware), `sg-today-cookie-notice` and `sg-today-first-visit` in localStorage, saved events (`SAVED_EVENTS_STORAGE_KEY`), attribution in sessionStorage.
 - Env: `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_EMAILS`, `ADMIN_EMAIL`, `RESEND_API_KEY`, `RESEND_FROM`, `DEEPSEEK_API_KEY`, `GITHUB_TOKEN`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `NEXT_PUBLIC_IMAGE_PROXY`, `NEXT_PUBLIC_GOOGLE_SITE_VERIFICATION`. The full list is in `docs/data-pipeline.md` section 4.
 
@@ -262,8 +274,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 ## Overlap and duplication
 
 - Admin review: `/admin/review/[id]` is an unlinked copy of the inline editor (WEB-01). Both copies and `RuleResultPreview` run rules through `runRuleInSandbox`.
-- Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Extraction-report types live in four places (WEB-14). Body parsing is inconsistent (WEB-23).
-- Paging: `lib/fetch-all-rows.ts` repeats `fetchAllPages`, and the review occurrence read hand-pages (WEB-06). `/concerts` repeats `fetchHomeConcerts` (WEB-08).
+- Admin lists and routes: the three rule pages are one page written three times (WEB-03). `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
+- Paging: the review occurrence read hand-pages (WEB-06). `/concerts` repeats `fetchHomeConcerts` (WEB-08).
 - Page skeletons: home, date and cell pages repeat one prefetch and the date/category guards (WEB-10). The markdown twins of home and `/events/*` re-read data their HTML pages read differently (WEB-07). `/exhibitions` and its twin share `fetchExhibitionWeek`.
 - Components: concert and exhibition chip filters (WEB-05), focus traps and pill overflow (WEB-17), rail end cards (WEB-19), FAQ scaffolding (WEB-16).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).

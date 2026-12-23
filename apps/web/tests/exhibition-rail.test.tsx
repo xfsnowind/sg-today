@@ -55,6 +55,7 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 import { ExhibitionRail, RAIL_MAX } from "@/components/exhibition-rail";
+import { RenderClockOverride } from "@/lib/render-clock";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(id: string, source = "natgallery"): Event {
@@ -150,7 +151,11 @@ describe("<ExhibitionRail>", () => {
       start_time: "2020-01-01T00:00:00Z",
       end_time: null, // permanent → daily
     };
-    render(<ExhibitionRail events={[daily, urgent, future]} mockNow={now} dateFilter="today" />);
+    render(
+      <RenderClockOverride now={now}>
+        <ExhibitionRail events={[daily, urgent, future]} dateFilter="today" />
+      </RenderClockOverride>,
+    );
     const titles = screen.getAllByText(/(Future|Urgent|Daily) One/).map((n) => n.textContent);
     expect(titles[0]).toContain("Future One");
     expect(titles[1]).toContain("Urgent One");
@@ -171,7 +176,11 @@ describe("<ExhibitionRail>", () => {
       start_time: "2026-05-10T02:00:00Z",
       end_time: "2026-12-31T11:00:00Z",
     };
-    render(<ExhibitionRail events={[farFuture, nearFuture]} mockNow={now} dateFilter="today" />);
+    render(
+      <RenderClockOverride now={now}>
+        <ExhibitionRail events={[farFuture, nearFuture]} dateFilter="today" />
+      </RenderClockOverride>,
+    );
     const titles = screen.getAllByText(/(Near|Far) Future/).map((n) => n.textContent);
     expect(titles[0]).toContain("Near Future");
     expect(titles[1]).toContain("Far Future");

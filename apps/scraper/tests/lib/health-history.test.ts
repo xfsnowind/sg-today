@@ -757,6 +757,38 @@ describe("trackHealthHistory", () => {
   });
 });
 
+/** The digest of the last of these daily runs, after `stored`. */
+async function lastDigest(days: Array<() => void>, stored: HealthSnapshot[] = []) {
+  const snapshots = [...stored];
+  let text = "";
+  for (const [i, day] of days.entries()) {
+    day();
+    const now = runDaysAgo(days.length - 1 - i, []).createdAt;
+    const { fetchFailures, warningHistory } = await trackHealthHistory(
+      { fetchFailures: drainFetchFailures(), structureWarnings: [], failedSources: [], now },
+      {
+        load: async () => ({ snapshots }),
+        save: async (signals) => {
+          snapshots.push(snap(now, signals));
+          return null;
+        },
+      },
+    );
+    ({ text } = await renderHealthDigest({ fetchFailures, warningHistory }));
+  }
+  return text;
+}
+
+/** The lines under a block's heading, up to the next blank line. */
+function block(text: string, heading: RegExp): string[] {
+  const lines = text.split("\n");
+  const at = lines.findIndex((l) => heading.test(l));
+  if (at === -1) return [];
+  const end = lines.findIndex((l, i) => i > at && !l.startsWith(" "));
+  return lines.slice(at + 1, end === -1 ? undefined : end).map((l) => l.trim());
+}
+const CLEARED = /^✅ Cleared since the last run/;
+
 /**
  * PR #470 review: most pages of a sweep answering 404 (`moved`, it escalates)
  * and a few dead links (no action) shared one history, so each took the
@@ -777,39 +809,8 @@ describe("a source whose pages mostly answer 404, day by day (#442)", () => {
   const massGone = () => sweep(["https://e/dead", ...pages("walk", 10)], 12);
   const clean = () => {};
 
-  /** The digest of the last of these daily runs, after `stored`. */
-  async function lastDigest(days: Array<() => void>, stored: HealthSnapshot[] = []) {
-    const snapshots = [...stored];
-    let text = "";
-    for (const [i, day] of days.entries()) {
-      day();
-      const now = runDaysAgo(days.length - 1 - i, []).createdAt;
-      const { fetchFailures, warningHistory } = await trackHealthHistory(
-        { fetchFailures: drainFetchFailures(), structureWarnings: [], failedSources: [], now },
-        {
-          load: async () => ({ snapshots }),
-          save: async (signals) => {
-            snapshots.push(snap(now, signals));
-            return null;
-          },
-        },
-      );
-      ({ text } = await renderHealthDigest({ fetchFailures, warningHistory }));
-    }
-    return text;
-  }
-
-  /** The lines under a block's heading, up to the next blank line. */
-  function block(text: string, heading: RegExp): string[] {
-    const lines = text.split("\n");
-    const at = lines.findIndex((l) => heading.test(l));
-    if (at === -1) return [];
-    const end = lines.findIndex((l, i) => i > at && !l.startsWith(" "));
-    return lines.slice(at + 1, end === -1 ? undefined : end).map((l) => l.trim());
-  }
   const MOVED = /^Fetch failures \(most pages answered 404/;
   const DEAD = /^Dead upstream links/;
-  const CLEARED = /^✅ Cleared since the last run/;
 
   it("reads NEW on its first day, however long the source has had a dead link", async () => {
     const text = await lastDigest([deadLink, deadLink, deadLink, deadLink, deadLink, massGone]);
@@ -891,6 +892,65 @@ describe("a source whose pages mostly answer 404, day by day (#442)", () => {
       expect(text).toContain("so those pages were not read. NEW since the last run.");
       expect(block(text, CLEARED)).toEqual([]);
     });
+  });
+});
+
+/**
+ * #509: one page of 400 timing out (`scattered`, watched) and every page timing out
+ * (a block, it escalates) shared one history, so a block on its first day read
+ * "3 days running" and sent the operator to look for a cause two days back.
+ */
+describe("a source whose pages time out, a few and then all, day by day (#509)", () => {
+  beforeEach(() => resetFetchFailures());
+
+  const timeouts = (pages: number) => () =>
+    recordSweepFailures(
+      Array.from({ length: pages }, (_, i) => ({
+        source: "eventbrite",
+        url: `https://e/${i}`,
+        error: "timeout",
+      })),
+      400,
+    );
+  const few = timeouts(1);
+  const all = timeouts(300);
+
+  it("reads NEW on the block's first day, and does not call the few timeouts cleared", async () => {
+    const text = await lastDigest([few, few, all]);
+
+    expect(text).toContain(
+      "eventbrite: could not reach the site (timeout ×300), so those pages were not read. NEW since the last run.",
+    );
+    expect(block(text, CLEARED)).toEqual([]);
+  });
+
+  it("counts the block's own days", async () => {
+    expect(await lastDigest([few, all, all])).toContain(
+      "(timeout ×300), so those pages were not read. 2 days running.",
+    );
+  });
+
+  it("names the block as cleared once only a few pages time out", async () => {
+    const text = await lastDigest([few, all, few]);
+
+    expect(block(text, CLEARED)).toEqual(["- eventbrite: timeout"]);
+    expect(text).toContain("timeout on 1 of 400 pages checked");
+  });
+
+  it("names the few timeouts as cleared once every page loads", async () => {
+    expect(block(await lastDigest([few, () => {}]), CLEARED)).toEqual([
+      "- eventbrite: timeout on a few pages",
+    ]);
+  });
+
+  // Written out as stored before #509, so a block that is already days old keeps them.
+  it("carries on a block stored before the two were told apart", async () => {
+    const stored = [2, 1].map((d) =>
+      runDaysAgo(d, [
+        { key: "fetch|eventbrite||timeout", label: "eventbrite: timeout", source: "eventbrite" },
+      ]),
+    );
+    expect(await lastDigest([all], stored)).toContain("3+ days running.");
   });
 });
 
