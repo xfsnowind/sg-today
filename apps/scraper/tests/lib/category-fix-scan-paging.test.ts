@@ -58,13 +58,16 @@ describe("runCategoryFix reads every active event (#283)", () => {
     expect((await runCategoryFix()).total).toBe(750);
   });
 
-  it("sends nothing when a later page cannot be read, and logs why", async () => {
+  it.each([
+    ["an error message", { error: { message: "statement timeout" } }, "statement timeout"],
+    ["an empty body", { error: { message: "" }, status: 503 }, "HTTP 503"],
+  ])("sends nothing when a later page fails with %s, and logs why", async (_, fault, reason) => {
     store(1500);
-    db.fault = ({ n }) => (n === 2 ? { error: { message: "statement timeout" } } : undefined);
+    db.fault = ({ n }) => (n === 2 ? fault : undefined);
     expect(await runCategoryFix()).toEqual({ fixed: 0, total: 0 });
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining("Failed to query events"),
-      "statement timeout",
+      reason,
     );
   });
 });

@@ -25,7 +25,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
 
-import { processBatch } from "../../src/lib/category-fix.js";
+import { processBatch, runCategoryFix } from "../../src/lib/category-fix.js";
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { _resetBuffer, flushAll } from "../../src/lib/category-fix-buffer.js";
 import { clearCategoryKeywordCache } from "../../src/lib/category-keyword-cache.js";
@@ -309,6 +309,16 @@ describe("a failed cache write of a paid answer (#408)", () => {
     expect(subject).toContain("ACTION REQUIRED");
     expect(text).toMatch(/onepa: a database step failed \([^)]*cache[^)]*\)\./);
     expect(text).toContain(TIMEOUT);
+  });
+
+  it("keeps the answers the audit's own scan pays for", async () => {
+    db.reset({ events: [{ ...storedRow("row-1", "PA-1"), status: "active" }] });
+
+    await runCategoryFix();
+
+    expect(db.rows("deepseek_category_cache")).toEqual([
+      expect.objectContaining({ source: "onepa", source_id: "PA-1", categories: ["food"] }),
+    ]);
   });
 
   it("counts the lost answers of one source on one line", async () => {
