@@ -1809,7 +1809,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   tag → tier-anchored ("$12 for Singaporeans / $25 for Foreign
   Residents") → "Tickets from $48" → free-admission marker →
   solo `$X` (with a noise-phrase guard for "minimum spending of $50"
-  / "$5 off"). Never overrides JSON-LD-supplied price. Code
+  / "$5 off"). "S$35++ per person" is a tier too. Never overrides
+  JSON-LD-supplied price. Free for some visitors ("Free admission for
+  members", "Children aged 12 and below enjoy complimentary entry") and
+  a free extra ("complimentary parking", a shuttle, a drink) are not a
+  free event, so that wording is cut before the free-admission check
+  (#449). "Free admission for Singaporeans" still reads as 0. Code
   `<script>` blocks are dropped first: a SISTIC event page shows no
   price, and the RSC references `"$1"` and `"$17"` in its inline
   scripts were stored as SGD 1-17 (#345). JSON data scripts are still
