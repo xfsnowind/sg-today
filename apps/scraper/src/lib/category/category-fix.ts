@@ -1,24 +1,16 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { CATEGORY_IDS, LLM_MODEL } from "@sg-today/types";
+import { CATEGORY_IDS } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
-import {
-  CATEGORY_BATCH_SOURCE,
-  recordCallDetail,
-  recordCategoryCall,
-} from "../deepseek/deepseek-stats.js";
+import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
+import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
 import {
   getCachedCategoriesBySourceId,
   putCachedDeepSeekCategory,
 } from "../deepseek/deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
-import {
-  fetchDeepSeekJsonWithUsage,
-  sanitizeUntrusted,
-  UNTRUSTED_NOTE,
-} from "../deepseek/deepseek.js";
+import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
 import { anchorText, withOwnFree, type CategoryKeywordRule } from "./categorize.js";
-import { addUsage } from "../deepseek/reasoning-usage.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /**
@@ -306,7 +298,7 @@ Rules:
  * generation than the plain one and a single number cannot serve both.
  *
  * These values are ~10x the per-event cost measured on 2026-09-06 with
- * `thinking: {type: "disabled"}` (see the call site): 19 output tokens/event in
+ * `thinking: {type: "disabled"}` (see `CATEGORY_SPEC`): 19 output tokens/event in
  * the plain lane, 31 in the anchor lane. 10x is deliberately loose — the
  * ceiling is a runaway guard, not a budget, and it costs nothing when it does
  * not bind.
@@ -372,129 +364,89 @@ export interface SuspiciousCategoryEvent {
   is_free?: boolean;
 }
 
-async function callDeepSeekCategory(
-  // `source_id` is accepted but NOT sent to DeepSeek (no classification signal,
-  // just prompt cost) — it is here only so the call log can record it.
-  events: Array<{
-    id: string;
-    source_id?: string;
-    title: string;
-    description: string | null;
-    source: string;
-  }>,
-  learnAnchor = false,
-): Promise<CategoryFixResult[]> {
-  if (process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true") {
-    return [];
-  }
-  const apiKey = process.env.DEEPSEEK_API_KEY;
-  if (!apiKey) {
-    console.warn("[category-fix] DEEPSEEK_API_KEY not set, skipping");
-    return [];
-  }
+/** One batch, and whether to ask for reusable anchors with the categories. */
+interface CategoryQuestion {
+  events: SuspiciousCategoryEvent[];
+  learnAnchor: boolean;
+}
 
-  // Audit-mode counter (no-op outside audit).
-  recordCategoryCall(events.length);
-
-  try {
-    const ask = (withAnchor: boolean) =>
-      fetchDeepSeekJsonWithUsage(
-        {
-          model: LLM_MODEL,
-          messages: [
-            { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: buildCategoryPrompt(events, withAnchor) },
-          ],
-          temperature: 0.1,
-          response_format: { type: "json_object" },
-          max_tokens: categoryMaxTokens(events.length, withAnchor),
-          // Classification is extraction, not deliberation. `deepseek-flash`
-          // runs thinking mode by default and IGNORES `temperature` while it is
-          // on, so nothing here bounded the model's reasoning volume and the
-          // `temperature: 0.1` above was inert — it starts working now.
-          //
-          // Measured 2026-09-06 against the real SYSTEM_PROMPT and the
-          // CATEGORY_IDS filter: anchor lane 889 -> 31 output tokens/event
-          // (-96.5%), plain lane 394 -> 19 (-95.2%), both 10/10 and 6/6 valid
-          // with zero illegal categories and zero non-verbatim anchors.
-          // Quality held or improved.
-          //
-          // NOT `reasoning_effort: "low"`: DeepSeek maps low -> low, which is
-          // still real reasoning (measured 699/event against a 700 baseline),
-          // and it cannot be combined with disabling thinking.
-          thinking: { type: "disabled" },
-        },
-        apiKey,
-        "category-fix",
-      );
-
-    let attempt = await ask(learnAnchor);
-    let retriedWithoutAnchor = false;
-
-    // A truncated ANCHOR batch is re-asked without the anchor task.
-    //
-    // The classifications are what this call is for; the anchors are a bonus
-    // that buys future `category_keywords` rules. Returning [] here would leave
-    // up to 20 events uncategorised AND uncached, so the same batch would come
-    // back on the next scrape and truncate again — a ceiling turning into a
-    // permanent outage. Dropping the anchor half is what makes the retry fit:
-    // it is the more expensive half (~1,220 vs ~292 output
-    // tokens per event while thinking was on; 31 vs 19 with it disabled since
-    // 2026-09-06, so the anchor task is still the part worth dropping).
-    //
-    // A truncated PLAIN batch gets no retry: there is nothing cheaper left to
-    // ask, and re-issuing the identical request can only truncate again. It
-    // surfaces as `truncated` in the digest, where the ceiling and BATCH_SIZE
-    // are the things to reconsider.
-    if (attempt.failure === "truncated" && learnAnchor) {
-      console.warn(
-        `[category-fix] anchor batch of ${events.length} truncated at ${categoryMaxTokens(events.length, true)} tokens; re-asking without anchors`,
-      );
-      const second = await ask(false);
-      retriedWithoutAnchor = true;
-      attempt = {
-        ...second,
-        // Both generations were billed. Reporting only the second would hide
-        // the 30k that bought nothing.
-        usage: addUsage(attempt.usage, second.usage),
-        attempts: attempt.attempts + second.attempts,
-      };
-    }
-
-    const { parsed, usage, attempts, timedOut, failure } = attempt;
-
-    // Digest call log. The API charge is per BATCH (events span several
-    // sources), so one row under the synthetic `category-batch` source rather
-    // than one row per event. The batch_* arrays carry the members so the digest
-    // can name them below the table; source_id is what makes a repeat
-    // identifiable (it is the deepseek_category_cache key).
-    recordCallDetail({
-      source: CATEGORY_BATCH_SOURCE,
-      kind: "category",
-      title: `${events.length} event${events.length === 1 ? "" : "s"}`,
-      // `truncated` is not `failed`: one says the ceiling cut us off (look at
-      // the ceiling, or at BATCH_SIZE), the other says the provider or the
-      // schema let us down. They were the same word until 2026-09-05.
-      outcome: parsed ? "resolved" : failure === "truncated" ? "truncated" : "failed",
-      ...(usage ? { usage } : {}),
-      attempts,
-      ...(timedOut ? { timed_out: true } : {}),
-      batch_titles: events.map((e) => e.title),
-      batch_sources: events.map((e) => e.source),
-      batch_source_ids: events.map((e) => e.source_id),
-      // Which lane, and whether the anchors were given up. Without these the
-      // digest printed two category rows a reader could not tell apart, one of
-      // which cost 5x the other for 1.7x the events.
-      anchor_lane: learnAnchor,
-      ...(retriedWithoutAnchor ? { retried_without_anchor: true } : {}),
-    });
-
-    if (!parsed) return [];
-
-    // DeepSeek may return { results: [...] } or just [...]
-    const results: CategoryFixResult[] = Array.isArray(parsed)
+const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
+  kind: "category",
+  tag: "category-fix",
+  system: SYSTEM_PROMPT,
+  prompt: ({ events, learnAnchor }) => buildCategoryPrompt(events, learnAnchor),
+  maxTokens: ({ events, learnAnchor }) => categoryMaxTokens(events.length, learnAnchor),
+  // Classification is extraction, not deliberation. `deepseek-flash` runs
+  // thinking mode by default and IGNORES `temperature` while it is on, so
+  // nothing bounded the model's reasoning volume and the 0.1 every call sends
+  // was inert.
+  //
+  // Measured 2026-09-06 against the real SYSTEM_PROMPT and the CATEGORY_IDS
+  // filter: anchor lane 889 -> 31 output tokens/event (-96.5%), plain lane
+  // 394 -> 19 (-95.2%), both 10/10 and 6/6 valid with zero illegal categories
+  // and zero non-verbatim anchors. Quality held or improved.
+  //
+  // NOT `reasoning_effort: "low"`: DeepSeek maps low -> low, which is still
+  // real reasoning (measured 699/event against a 700 baseline), and it cannot
+  // be combined with disabling thinking.
+  thinking: "off",
+  count: ({ events }) => recordCategoryCall(events.length),
+  // A truncated ANCHOR batch is re-asked without the anchor task.
+  //
+  // The classifications are what this call is for; the anchors are a bonus
+  // that buys future `category_keywords` rules. Returning [] here would leave
+  // up to 20 events uncategorised AND uncached, so the same batch would come
+  // back on the next scrape and truncate again — a ceiling turning into a
+  // permanent outage. Dropping the anchor half is what makes the retry fit:
+  // it is the more expensive half (~1,220 vs ~292 output
+  // tokens per event while thinking was on; 31 vs 19 with it disabled since
+  // 2026-09-06, so the anchor task is still the part worth dropping).
+  //
+  // A truncated PLAIN batch gets no retry: there is nothing cheaper left to
+  // ask, and re-issuing the identical request can only truncate again. It
+  // surfaces as `truncated` in the digest, where the ceiling and BATCH_SIZE
+  // are the things to reconsider.
+  onTruncated: ({ events, learnAnchor }) =>
+    learnAnchor
+      ? {
+          question: { events, learnAnchor: false },
+          warning: `anchor batch of ${events.length} truncated at ${categoryMaxTokens(events.length, true)} tokens; re-asking without anchors`,
+          record: { retried_without_anchor: true },
+        }
+      : null,
+  // DeepSeek may return { results: [...] } or just [...]
+  parse: ({ parsed }) => {
+    if (!parsed) return null;
+    return Array.isArray(parsed)
       ? (parsed as CategoryFixResult[])
       : ((parsed as { results?: CategoryFixResult[] }).results ?? []);
+  },
+  // `truncated` is not `failed`: one says the ceiling cut us off (look at the
+  // ceiling, or at BATCH_SIZE), the other says the provider or the schema let
+  // us down. They were the same word until 2026-09-05.
+  outcome: (answer, failure) =>
+    answer ? "resolved" : failure === "truncated" ? "truncated" : "failed",
+  // The API charge is per BATCH (events span several sources), so one row under
+  // the synthetic `category-batch` source rather than one row per event. The
+  // batch_* arrays carry the members so the digest can name them below the
+  // table; source_id is what makes a repeat identifiable (it is the
+  // deepseek_category_cache key, and it is NOT sent to DeepSeek).
+  record: ({ events, learnAnchor }) => ({
+    source: CATEGORY_BATCH_SOURCE,
+    title: `${events.length} event${events.length === 1 ? "" : "s"}`,
+    batch_titles: events.map((e) => e.title),
+    batch_sources: events.map((e) => e.source),
+    batch_source_ids: events.map((e) => e.source_id),
+    // Which lane. Without it the digest printed two category rows a reader could
+    // not tell apart, one of which cost 5x the other for 1.7x the events.
+    anchor_lane: learnAnchor,
+  }),
+};
+
+async function callDeepSeekCategory(question: CategoryQuestion): Promise<CategoryFixResult[]> {
+  try {
+    const { response: results } = await askDeepSeek(CATEGORY_SPEC, question);
+    if (!results) return [];
 
     const valid = results.filter(
       (r) =>
@@ -722,7 +674,10 @@ export async function processBatch(
 ): Promise<{ fixed: number; keywordsLearned: number }> {
   if (batch.length === 0) return { fixed: 0, keywordsLearned: 0 };
 
-  const results = await callDeepSeekCategory(batch, opts.learnAnchor ?? false);
+  const results = await callDeepSeekCategory({
+    events: batch,
+    learnAnchor: opts.learnAnchor ?? false,
+  });
   let fixed = 0;
   let keywordsLearned = 0;
 
