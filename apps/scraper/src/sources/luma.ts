@@ -62,11 +62,8 @@ import { sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
-import {
-  type FetchFailure,
-  recordFetchFailure,
-  recordSweepFailures,
-} from "../lib/health/fetch-failure-stats.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -252,30 +249,28 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
 }
 
 /**
- * One city-scoped category page. Never throws: a non-OK status goes to
- * recordListingFailure, a network error to recordFetchFailure, a page without the
- * events node to recordStructureWarning, and either way the page contributes nothing.
+ * One city-scoped category page. Never throws: a page that fails to load is
+ * recorded by the fetch, a page without the events node goes to
+ * recordStructureWarning, and either way the page contributes nothing.
  */
 async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
   const url = `${CATEGORY_BASE}/${slug}`;
-  let html: string;
-  try {
-    const res = await fetchFn(url, {
+  const page = await fetchTextRecorded(
+    "luma",
+    url,
+    {
       headers: BROWSER_HEADERS,
       signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.error(`[luma] category page ${slug}: HTTP ${res.status} (${url})`);
-      recordListingFailure({ source: "luma", url, status: res.status });
-      return [];
-    }
-    html = await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[luma] category page ${slug}: fetch error: ${message}`);
-    recordFetchFailure({ source: "luma", url, error: message });
+      record: recordListingFailure,
+    },
+    fetchFn,
+  );
+  if (!page.ok) {
+    const why = page.status ? `HTTP ${page.status} (${url})` : `fetch error: ${page.error}`;
+    console.error(`[luma] category page ${slug}: ${why}`);
     return [];
   }
+  const html = page.body;
 
   const selector = `discover/singapore/${slug} __NEXT_DATA__ pageProps.initialEvents`;
   let events: unknown;

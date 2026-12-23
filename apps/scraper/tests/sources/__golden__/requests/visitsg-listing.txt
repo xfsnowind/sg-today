@@ -1,0 +1,75 @@
+=== sends
+
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-encoding: gzip, deflate, br
+  accept-language: en-US,en;q=0.9
+  cache-control: no-cache
+  pragma: no-cache
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.esplanade.com/whats-on/light-festival
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-encoding: gzip, deflate, br
+  accept-language: en-US,en;q=0.9
+  cache-control: no-cache
+  pragma: no-cache
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+=== 200, the page
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+GET https://www.esplanade.com/whats-on/light-festival
+log: [visitsg] Found 1 event cards
+log: [visitsg] Enriched 1 venue events from JSON-LD
+row: {source_id:whats-on-light-festival,start_time:2027-03-05T19:30:00.000+08:00,end_time:2027-03-05T21:30:00.000+08:00,source_url:https://www.esplanade.com/whats-on/light-festival}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+log: [visitsg] Found 0 event cards
+throws: Error: [visitsg] 0 of 0 cards read from a 0-byte listing: expected JSON card objects keyed "cardTitle_t":
+
+=== HTTP 403
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] HTTP 403 fetching https://www.visitsingapore.com/whats-happening/all-happenings/
+digest, fetch failure: {"count":1,"source":"visitsg","status":403,"urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] HTTP 404 fetching https://www.visitsingapore.com/whats-happening/all-happenings/
+digest, structure warning: {"count":1,"detail":"www.visitsingapore.com/whats-happening/all-happenings/ answered HTTP 404","kind":"listing-404","selector":"listing request","source":"visitsg","url":"https://www.visitsingapore.com/whats-happening/all-happenings/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] HTTP 429 fetching https://www.visitsingapore.com/whats-happening/all-happenings/
+digest, fetch failure: {"count":1,"source":"visitsg","status":429,"urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] HTTP 500 fetching https://www.visitsingapore.com/whats-happening/all-happenings/
+digest, fetch failure: {"count":1,"source":"visitsg","status":500,"urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] Failed to fetch page: fetch failed
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"visitsg","urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] Failed to fetch page: The operation was aborted due to timeout
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"visitsg","urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+GET https://www.visitsingapore.com/whats-happening/all-happenings/
+error: [visitsg] Failed to fetch page: The operation was aborted due to timeout
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"visitsg","urls":["https://www.visitsingapore.com/whats-happening/all-happenings/"]}
+returns: {"found":0,"created":0,"updated":0}
+
