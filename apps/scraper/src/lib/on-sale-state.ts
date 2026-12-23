@@ -104,6 +104,8 @@ async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
       .eq("source", source)
       .eq("status", "active")
       .not("on_sale_at", "is", null)
+      // A stable order, or a row can come back on two pages (#466).
+      .order("id")
       .range(offset, offset + PAGE_SIZE - 1);
 
     // A plain object, not an Error, and its message is "" when the answer had no body.

@@ -35,15 +35,13 @@ describe("loadCategoryKeywords", () => {
   // all fit a single page, so `count` is the row total and the walk exits after
   // one round-trip.
   function mockSelect(data: CategoryKeyword[] | null) {
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
-        eq: vi.fn().mockReturnValue({
-          order: vi.fn().mockReturnValue({
-            range: vi.fn().mockResolvedValue({ data, count: data?.length ?? 0 }),
-          }),
-        }),
-      }),
-    });
+    const query = {
+      select: () => query,
+      eq: () => query,
+      order: () => query,
+      range: async () => ({ data, count: data?.length ?? 0 }),
+    };
+    mockFrom.mockReturnValue(query);
   }
 
   it("fetches active rules from category_keywords ordered by priority desc", async () => {
