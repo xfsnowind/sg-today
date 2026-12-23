@@ -65,9 +65,9 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 
 | File | Responsibility | Status and runner | Exports | Lines | Last touched |
 | --- | --- | --- | --- | ---: | --- |
-| `social-phase-a.ts` | Weekly batch selection, serial per job, writes `/tmp/{platform}-{theme}.json` and placeholder `post.json` | live, `social:phase-a`, `sg-today-weekly-batch` | none | 346 | 2026-12-23 |
-| `social-select.ts` | Same selection for one post | live, `social:select`, `sg-today-rednote` | none | 148 | 2026-12-23 |
-| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 114 | 2026-12-23 |
+| `social-phase-a.ts` | Weekly batch selection, serial per job, writes `/tmp/{platform}-{theme}.json` and placeholder `post.json` | live, `social:phase-a`, `sg-today-weekly-batch` | none | 241 | 2026-12-24 |
+| `social-select.ts` | Same selection (`selectPost`) for one post | live, `social:select`, `sg-today-rednote` | none | 90 | 2026-12-24 |
+| `social-prep.ts` | Download Phase A images, write `_persist.json` | live, `social:prep`, `sg-today-weekly-batch`, `sg-today-rednote` | none | 114 | 2026-12-24 |
 | `social-render-html.ts` | Screenshot `slides/*.html`, run `lintHtmlSlide`, write `_render.json` | live, `social:render-html`, `sg-today-slide-designer` agent | none | 173 | 2026-12-23 |
 | `social-caption-lint.ts` | Gate `caption.md` files with `lintCaption`, passing each file's publish-date folder | live, `social:caption-lint`, `sg-today-slide-auditor` agent | none | 37 | 2026-12-21 |
 | `social-image-lint.ts` | Gate slide geometry | live, `social:image-lint`, `sg-today-slide-auditor` agent | none | 185 | 2026-10-04 |
@@ -184,7 +184,6 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - Five per-slice price audits repeat `audit-prices.ts`. jscpd reports 1,964 clone lines that touch this module. The price-audit family holds 1,522 of them, the carousel pair 426, and the R2 scripts 16. See OPS-01.
 - Five Phase 4 retry agents are subsumed by `agent-retry-comprehensive.ts`. `agent-retry-cdp.ts` and `agent-retry-cdp-natgallery-visitsg.ts` share 427 lines. See OPS-02.
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
-- `social-select.ts` repeats the per-post selection in `social-phase-a.ts`, and the copies have already drifted once. See OPS-04.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
 - `PRICE_NOISE_PHRASES_RE` exists in `audit-prices.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

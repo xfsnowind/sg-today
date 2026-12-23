@@ -25,7 +25,7 @@ measure against it).
 | `week` / `week preview` | `week-preview` | week | all | balanced |
 | `tech` | `tech` | week | tech | balanced |
 | `family` | `family` | weekend-lookahead | family | balanced |
-| `live music` / `concert` | `live-music` | next-week (+ ticket-news, `isTicketNews` in `query.ts`) | music | value |
+| `live music` / `concert` | `live-music` | next-week (+ ticket-news, `isTicketNews` in `live-music.ts`) | music | value |
 | `friday night` / `tonight` / `周五晚` | `friday-night` | tonight — the publish day 17:00 to midnight | all | balanced (+2 night-out title lift, `nightOutBonus`) |
 | `next week` | `next-week` | next-week | all | balanced |
 
@@ -68,7 +68,7 @@ cd apps/scraper
 pnpm social:select -- --date {date} --platform rednote --theme {theme}            # add --dry-run to preview
 ```
 
-Same selection as a weekly Phase A job (`queryEvents` at 3× target →
+Same selection as a weekly Phase A job (`selectPost`: `queryEvents` at 3× target →
 `narrowCandidates`: cancelled / networking / online / learn-language / sales-pitch /
 non-SG filters, activity collapse, ≤ 2 per cluster with backfill toward the TARGET →
 `price_fact` + `venue_zh`), hi-res images already resolved by `resolveBestImage`.
