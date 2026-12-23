@@ -591,6 +591,42 @@ describe("getEvents concertsOnly with a run stored as one row without clock time
 
 // #417 review: the runs came back on top of `limit`, so the rail's 16 + 12 rows
 // were 58, all of them written into the prerendered home page.
+describe("getEvents by date: a session whose end is not after its start", () => {
+  // The run of a recurring event ends 17 Jan 2027 at the clock given.
+  const run = (endClock: string) =>
+    concert("run", { recurring: true, end: `2027-01-17T${endClock}:00+08:00` });
+  const saturday = { from: "2027-01-16", to: "2027-01-16" };
+  const session = async () => {
+    const { data } = await getEvents(client, saturday);
+    return data.map((e) => [e.start_time, e.end_time]);
+  };
+
+  it("lists a show that ends past midnight all day, with its end on the next day", async () => {
+    events = [run("00:30")];
+    occurrences = [night("run", "2027-01-16", "22:30:00", "00:30:00")];
+    at("2027-01-16T12:00:00");
+    expect(await session()).toEqual([["2027-01-16T22:30:00+08:00", "2027-01-17T00:30:00+08:00"]]);
+  });
+
+  // The run ends with a matinee, or on a day without a time: 08:00 SGT is UTC midnight.
+  it.each(["15:00", "08:00"])(
+    "gives no end to an evening show when the run's own is %s",
+    async (endClock) => {
+      events = [run(endClock)];
+      occurrences = [night("run", "2027-01-16", "20:00:00", null)];
+      at("2027-01-16T16:00:00");
+      expect(await session()).toEqual([["2027-01-16T20:00:00+08:00", null]]);
+    },
+  );
+
+  it("still borrows the run's end clock when it comes after the start", async () => {
+    events = [run("22:00")];
+    occurrences = [night("run", "2027-01-16", "20:00:00", null)];
+    at("2027-01-16T16:00:00");
+    expect(await session()).toEqual([["2027-01-16T20:00:00+08:00", "2027-01-16T22:00:00+08:00"]]);
+  });
+});
+
 describe("getEvents concertsOnly: limit and paging count the runs", () => {
   // Newest release first: a run, a one-night show, a run, a one-night show.
   const RELEASES = ["2026-12-20", "2026-12-15", "2026-12-10", "2026-12-05"];

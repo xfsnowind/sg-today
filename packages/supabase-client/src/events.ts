@@ -182,20 +182,13 @@ function overlapsFrom(start: string): string {
  * sessions linger in upcoming-date filters.
  */
 function occurrenceRow(event: Event, occ: OccurrenceTimes): Event {
-  const parentStartTime = extractSGTTime(event.start_time);
-  const parentEndTime = extractSGTTime(event.end_time);
+  const start = occ.start_time ?? extractSGTTime(event.start_time) ?? "00:00:00";
+  const end = occ.end_time ?? extractSGTTime(event.end_time);
+  const start_time = `${occ.date}T${start}+08:00`;
   return {
     ...event,
-    start_time: occ.start_time
-      ? `${occ.date}T${occ.start_time}+08:00`
-      : parentStartTime
-        ? `${occ.date}T${parentStartTime}+08:00`
-        : `${occ.date}T00:00:00+08:00`,
-    end_time: occ.end_time
-      ? `${occ.date}T${occ.end_time}+08:00`
-      : parentEndTime
-        ? `${occ.date}T${parentEndTime}+08:00`
-        : null,
+    start_time,
+    end_time: endAfterStart({ start_time, end_time: end && `${occ.date}T${end}+08:00` }),
     _occurrence_date: occ.date,
     // Preserve the parent series boundaries so consumers (e.g. /exhibitions
     // dedup) can recover the campaign window after start/end are overwritten
@@ -209,12 +202,12 @@ const startMs = (e: { start_time: string }) => new Date(e.start_time).getTime();
 const byStart = (a: Event, b: Event) => startMs(a) - startMs(b);
 
 /**
- * A performance's end when the stored one is not after its start. An end clock
+ * A session's end when the one on its own day is not after its start. An end clock
  * before 08:00 is a show past midnight and moves to the next day, the scraper's
  * rule (`endsPastMidnight` in occurrence-generator.ts). Any other is no end
  * time: 08:00 SGT is UTC midnight, which sources stamp on a date-only end.
  */
-function endAfterStart(e: Event): string | null {
+function endAfterStart(e: Pick<Event, "start_time" | "end_time">): string | null {
   if (!e.end_time) return null;
   const endMs = new Date(e.end_time).getTime();
   if (endMs > startMs(e)) return e.end_time;
@@ -284,8 +277,7 @@ function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
   const ahead = performances
     .map((occ) => occurrenceRow(event, occ))
     .filter((e) => isShowAhead(e.start_time, nowMs))
-    .sort(byStart)
-    .map((e) => ({ ...e, end_time: endAfterStart(e) }));
+    .sort(byStart);
   if (ahead.length < 2) return ahead[0] ?? null;
   return {
     ...ahead[0],
