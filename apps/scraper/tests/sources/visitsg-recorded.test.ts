@@ -9,6 +9,9 @@ import { expect, it, vi } from "vitest";
  * reaches `applyPriceAutoFix` and stays priceless. `__golden__/visitsg.json` is
  * the whole output.
  *
+ * NYE at Canopy Changi Village has the start, end and ticket price of its
+ * Eventbrite page, whose JSON-LD event is a `SocialEvent` (#448).
+ *
  * Open defect this output shows, pinned as it is:
  * - #261: a date-only card starts at UTC midnight (08:00 SGT).
  *
