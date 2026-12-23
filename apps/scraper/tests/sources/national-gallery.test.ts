@@ -466,6 +466,12 @@ describe("looksLikePlaceholderStart", () => {
       looksLikePlaceholderStart("2026-04-29T11:00:00.000+08:00", "2026-04-29T11:00:00.000+08:00"),
     ).toBe(false);
   });
+  it.each([
+    ["08:00 to 08:00 the next day", "2026-04-29T08:00", "2026-04-30T08:00"],
+    ["08:30 on both ends of a run", "2026-04-29T08:30", "2026-06-29T08:30"],
+  ])("returns false for %s", (_name, start, end) => {
+    expect(looksLikePlaceholderStart(`${start}:00.000+08:00`, `${end}:00.000+08:00`)).toBe(false);
+  });
   it("returns false for null end", () => {
     expect(looksLikePlaceholderStart("2025-07-18T08:00:00.000+08:00", null)).toBe(false);
   });
@@ -612,6 +618,18 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
     ],
     ["an end at SGT midnight", "2026-08-14T00:00", "2027-10-03T00:00", "14 Aug 2026 – 3 Oct 2027"],
     ["a worded range", "2026-08-14T00:00", "2027-10-03T23:59", "Now till 3 October 2027"],
+    [
+      "weekdays behind the dates",
+      "2026-01-09T00:00",
+      "2027-03-14T23:59",
+      "9 January 2026, Friday – 14 March 2027, Sunday",
+    ],
+    [
+      "a weekday between the date and the dash",
+      "2026-01-09T00:00",
+      "2027-03-14T23:59",
+      "9 Jan Fri – 14 Mar 2027 Sun",
+    ],
   ])("keeps the end: %s", async (_name, start, end, when) => {
     const startDate = `${start}:00.000+08:00`;
     const endDate = `${end}:00.000+08:00`;
@@ -645,6 +663,12 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
       "2025-12-01T00:00",
       "2027-03-14T23:59",
       "Sunday – 14 Mar 2027, 2pm",
+    ],
+    [
+      "the same on the second line",
+      "2025-12-01T00:00",
+      "2027-03-14T23:59",
+      "Artist talk<br />Sunday – 14 Mar 2027, 2pm",
     ],
   ])("still clears the end: %s", async (_name, start, end, when) => {
     const e = await scrapeOne(`${start}:00.000+08:00`, `${end}:00.000+08:00`, when);
@@ -731,6 +755,21 @@ describe("the sessions of a weekly tour (#435, #508)", () => {
 
     expect(sessions(e)).toEqual(["2026-02-21", "2026-02-22", "2026-02-28", "2026-03-01"]);
     expect(e.start_time).toBe("2026-02-21T15:30+08:00");
+  });
+
+  // An exhibition carries the same 08:00 stamps, and its line gives opening hours.
+  it.each([
+    "10 Jan – 1 Mar 2027<br />10am – 7pm (Fri: 10am – 9pm)",
+    "10 Jan – 1 Mar 2027<br />Daily 10am – 7pm, Fri 10am – 9pm",
+    "10 Jan – 1 Mar 2027<br />Mon–Thu: 10am – 7pm<br />Fri–Sun: 10am – 9pm",
+  ])("are not made from the opening hours of an exhibition: %s", async (when) => {
+    scrapeOn("2027-01-20");
+    const [start, end] = [at("2027-01-10", "08:00"), at("2027-03-01", "08:00")];
+    const e = await scrapeOne(start, end, when);
+
+    expect(sessions(e)).toBeUndefined();
+    expect(e.start_time).toBe(start);
+    expect(e.end_time).toBe(end);
   });
 });
 
