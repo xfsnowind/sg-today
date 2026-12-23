@@ -24,6 +24,7 @@
  * repost.test.ts pins that.
  */
 import { resolve } from "node:path";
+import { addDays, fromSGTWallClock } from "../lib/sgt-time.js";
 import type { Platform, ThemeKey } from "./types.js";
 import { SLOT_LEAD_MS } from "./phase-a.js";
 
@@ -60,14 +61,12 @@ export function repostFor(theme: string): Repost | undefined {
 
 /** The repeat's publish date (YYYY-MM-DD, SGT calendar) for a theme published on `date`. */
 export function repostDate(date: string, r: Repost): string {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d + r.dayOffset)).toISOString().slice(0, 10);
+  return addDays(date, r.dayOffset);
 }
 
-/** Epoch ms of the repeat's slot. SGT is fixed UTC+8 (no DST), as in slots.ts. */
+/** Epoch ms of the repeat's slot. */
 export function repostInstant(date: string, r: Repost): number {
-  const [y, m, d] = repostDate(date, r).split("-").map(Number);
-  return Date.UTC(y, m - 1, d, r.hour - 8, r.minute);
+  return fromSGTWallClock(repostDate(date, r)).set({ hour: r.hour, minute: r.minute }).toMillis();
 }
 
 /** Small data files the repeat's designer and auditor read — copied in either mode. */
