@@ -37,7 +37,7 @@ import { loadKnownOnSaleIds } from "../lib/on-sale-state.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/ended-rows.js";
 import { supabase } from "../lib/supabase.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
 import type { OccurrenceInsert } from "@sg-today/types";
 
 // Supabase PostgrestErrors are plain objects, not Error instances, so the
@@ -769,12 +769,43 @@ export function needsTimeEnrichment(startTime: string): boolean {
 }
 
 /**
+ * The SGT time of day of a run's start or end, null when the listing gave only
+ * the day. `parseSisticDate` writes a day as UTC midnight, `…T00:00:00.000Z`,
+ * which an SGT clock reads as 08:00. Every time read from a text is written
+ * with `+08:00`, so a real 8am is kept (#438).
+ */
+function clockTime(iso: string | null | undefined): string | null {
+  return iso?.endsWith("T00:00:00.000Z") ? null : extractTimeFromISO(iso);
+}
+
+/**
  * The last day a listing row names. An end with a time of day can be the morning
  * after the last night; SGT midnight is how a bare date is stored.
  */
 function lastListedDay(startIso: string, endIso: string): string {
   const dateOnly = sgtInstant(endIso).toFormat("HH:mm") === "00:00";
   return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
+}
+
+/**
+ * Put the detail page's times back on a row that DeepSeek dated. An answer with
+ * no time is written at SGT midnight, over the time already read (#443).
+ */
+function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): void {
+  if (read?.start && read.start !== "00:00" && isSGTMidnight(event.start_time)) {
+    const day = sgtDate(event.start_time);
+    const lastDay = event.end_time ? sgtDate(event.end_time) : day;
+    const start = normalizeOverflowTime(day, read.start);
+    event.start_time = `${start.date}T${start.time}:00+08:00`;
+    if (read.end) {
+      const end = normalizeOverflowTime(runEndDay(day, lastDay, read.start, read.end), read.end);
+      event.end_time = `${end.date}T${end.time}:00+08:00`;
+    }
+  }
+  // The answer's end can be the midnight its start day began with.
+  if (event.end_time && new Date(event.end_time) < new Date(event.start_time)) {
+    event.end_time = null;
+  }
 }
 
 /**
@@ -800,6 +831,9 @@ export async function enrichWithDetailTimes(
   // before #60 (time enrichment only), which is how the 78 assertions in
   // tests/sources/sistic.test.ts call it.
   knownOnSaleIds?: Set<string>,
+  // #443 — what each detail page gave, keyed by source_id. Only this says
+  // whether a row's date was read: a time on a placeholder day looks real.
+  readingSink?: Map<string, ScheduleResult>,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
@@ -866,6 +900,7 @@ export async function enrichWithDetailTimes(
         const result = await fetchDetailTime(alias, bounds, rawSink);
         if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
         if (!result || !result.start) return;
+        readingSink?.set(alias, result);
 
         const existing = inserts[idx].start_time;
         const dateObj = new Date(existing);
@@ -987,8 +1022,8 @@ export async function generateSisticOccurrences(
         startDate,
         endDate,
         weekdays: parsed.weekdays,
-        startTime: parsed.startTime ?? extractTimeFromISO(ev.start_time) ?? undefined,
-        endTime: parsed.endTime ?? extractTimeFromISO(ev.end_time) ?? undefined,
+        startTime: parsed.startTime ?? clockTime(ev.start_time) ?? undefined,
+        endTime: parsed.endTime ?? clockTime(ev.end_time) ?? undefined,
       });
     }
 
@@ -1052,8 +1087,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
   // parseDateField BOTH bottomed out (all three of event_date / start_date
-  // / end_date unparseable). enrichWithDetailTimes can still recover real
-  // times from the detail API; the post-enrichment pass below removes
+  // / end_date unparseable). enrichWithDetailTimes can still recover a real
+  // date and time from the detail API; the post-enrichment pass below removes
   // recovered events from this Set (Fix A). After the expired filter,
   // we hand the still-stuck events to applyDateAutoFix (Fix C).
   // Same intent as GBTB / NParks / SportsHub but uses a Set because the
@@ -1323,7 +1358,8 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   );
 
   const detailMap = new Map<string, SisticDetailResponse>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds);
+  const readings = new Map<string, ScheduleResult>();
+  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds, readings);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1390,8 +1426,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // returning true here means enrichment didn't lift a real time.
   // Running applyDateAutoFix on already-enriched rows would risk
   // DeepSeek overwriting the recovered time with a less-accurate guess.
+  //
+  // A page that gives only a time leaves the row on its placeholder day, so the
+  // date is still to be asked (#443). `fetchDetailTime` reads a date from a list
+  // or "From …", not from one lone day. The end it gave is on that day too, and
+  // the expired filter below would drop the row for it. A row without a date
+  // text has nothing to ask and is left as it was.
   for (const event of [...needsAutoFix]) {
-    if (!needsTimeEnrichment(event.start_time)) {
+    if (event.raw_date_text && !readings.get(event.source_id)?.date) {
+      event.end_time = null;
+    } else if (!needsTimeEnrichment(event.start_time)) {
       needsAutoFix.delete(event);
     }
   }
@@ -1447,20 +1491,45 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
   // is not invoked on events that get dropped as expired. PR 6c follow-up:
   // events still in needsAutoFix here are the ones where (a) the pipeline
   // declined, (b) parseDateField also bottomed out, (c) enrichWithDetailTimes
-  // didn't lift a real time, AND (d) they're not expired. applyDateAutoFix
+  // didn't lift a date and a time, AND (d) they're not expired. applyDateAutoFix
   // is a no-op when raw_date_text is empty so events with no signal at all
   // stay as-is.
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
   const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
-  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
-    applyDateAutoFix(event, "sistic"),
-  );
+  const undated: ScraperEvent[] = [];
+  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, async (event) => {
+    const placeholder = event.start_time;
+    const read = readings.get(event.source_id);
+    await applyDateAutoFix(event, "sistic");
+    if (event.raw_date_text && !read?.date && event.start_time === placeholder) undated.push(event);
+    keepPageTimes(event, read);
+  });
+  // The placeholder day may start a new row, for review. Over a row the site
+  // still lists it would take the show off the site (#443).
+  const dated =
+    undated.length > 0
+      ? await loadUnendedRowIds(
+          "sistic",
+          undated.map((e) => e.source_id),
+        )
+      : new Set<string>();
+  for (const e of undated) {
+    if (!dated.has(e.source_id)) continue;
+    recordStructureWarning({
+      source: "sistic",
+      selector: "listing event_date",
+      detail:
+        `${e.source_id}: no date could be read from "${e.raw_date_text}" — stored row left ` +
+        "as it was; check the date parse",
+      url: e.source_url ?? undefined,
+    });
+  }
 
   // Fault-isolated per-event occurrence persistence via the shared helper
   // (round-4 L4 — replaces a hand-rolled copy of the same try/catch loop).
   const writable = [...validInserts, ...corrections].filter(
-    (ev) => !storedRecurring.unread.has(ev.source_id),
+    (ev) => !storedRecurring.unread.has(ev.source_id) && !dated.has(ev.source_id),
   );
   const { created, updated } = await upsertEvents(writable, {
     // It clears `is_recurring` on an event with no pending sessions; those of a
