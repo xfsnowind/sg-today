@@ -50,10 +50,10 @@
  * ────────────────────────────────────────────────────────────────────────────
  */
 import { DateTime } from "luxon";
+import { SGT } from "../sgt-time.js";
 import { recordStructureWarning } from "../structure-warnings.js";
 
 const SOURCE = "sportshub";
-const SGT = "Asia/Singapore";
 
 export interface KallangDatesPanel {
   /** Every day the panel lists, ascending `YYYY-MM-DD`, deduped. */
