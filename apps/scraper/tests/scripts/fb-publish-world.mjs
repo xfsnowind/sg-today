@@ -6,7 +6,8 @@
 //   here by a fake Facebook composer, and the facebook.com HEAD check. Any
 //   other URL is refused.
 // - child_process records the osascript notifications and refuses any other
-//   command.
+//   command. In the "no-browser" scenario the proxy is down, and the check-deps
+//   script that would start it is recorded and fails without running.
 // - every file write outside `root` throws.
 // - the clock stands at `now`, and sleeps return at once.
 //
@@ -79,11 +80,18 @@ guard(fsp, WRITES);
 
 // ---- commands: notifications are recorded, nothing else runs -------------
 
+const isCheckDeps = (file, args) =>
+  file === process.execPath && /\/check-deps\.mjs$/.test(String(args?.[0]));
+
 for (const name of ["execFileSync", "execSync", "spawnSync", "execFile", "exec", "spawn", "fork"]) {
   cp[name] = (file, args) => {
     if (name === "execFileSync" && file === "osascript") {
       record({ kind: "notify", script: args?.[1] ?? "" });
       return Buffer.from("");
+    }
+    if (cfg.scenario === "no-browser" && name === "execFileSync" && isCheckDeps(file, args)) {
+      record({ kind: "check-deps" });
+      throw new Error("Command failed: check-deps.mjs");
     }
     record({ kind: "refused-command", name, file: String(file) });
     throw new Error(`fb-publish world: refused to run ${file}`);
@@ -152,6 +160,7 @@ function proxy(path, body) {
   const json = (value, status = 200) => new Response(JSON.stringify(value), { status });
   switch (route) {
     case "/health":
+      if (cfg.scenario === "no-browser") throw new TypeError("fetch failed");
       return json({ status: "ok" });
     case "/new":
       if (cfg.scenario === "no-tab")

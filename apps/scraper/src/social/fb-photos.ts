@@ -7,7 +7,7 @@
  * from; `social:fb-photos` downloads them. Each post lists its photos on a
  * `- Photos:` line, which the publisher uploads after the card.
  */
-import type { FbPost } from "./fb-lint.js";
+import type { FbFinding, FbPost } from "./fb-lint.js";
 
 /** The card plus three photos fills Facebook's grid; more only adds "+N". */
 export const MAX_PHOTOS = 3;
@@ -27,34 +27,36 @@ export interface FbPhoto {
 
 const FILE = /^photo-(\d+)-(\d+)\.jpg$/;
 
-export function validatePhotos(photos: FbPhoto[], posts: FbPost[]): string[] {
-  const errs: string[] = [];
+export function validatePhotos(photos: FbPhoto[], posts: FbPost[]): FbFinding[] {
+  const errs: FbFinding[] = [];
+  const add = (message: string, group?: number) => errs.push({ rule: "photos", message, group });
   const seen = new Set<string>();
   const byPost = new Map<number, string[]>();
   for (const p of photos) {
     const m = FILE.exec(p.file);
     if (!m) {
-      errs.push(`${p.file}: name must be photo-{n}-{k}.jpg`);
+      add(`${p.file}: name must be photo-{n}-{k}.jpg`);
       continue;
     }
-    if (seen.has(p.file)) errs.push(`${p.file}: duplicate`);
-    seen.add(p.file);
     const n = Number(m[1]);
+    if (seen.has(p.file)) add(`${p.file}: duplicate`, n);
+    seen.add(p.file);
     byPost.set(n, [...(byPost.get(n) ?? []), p.file]);
   }
   const postNs = new Set(posts.flatMap((p) => (p.group ? [p.group.n] : [])));
   for (const [n, files] of byPost) {
-    if (!postNs.has(n)) errs.push(`${files[0]}: no post for group ${n} this week`);
+    if (!postNs.has(n)) add(`${files[0]}: no post for group ${n} this week`, n);
     if (files.length > MAX_PHOTOS)
-      errs.push(`group ${n}: ${files.length} photos, at most ${MAX_PHOTOS}`);
+      add(`group ${n}: ${files.length} photos, at most ${MAX_PHOTOS}`, n);
   }
   for (const p of posts) {
     if (!p.group) continue;
+    const { n } = p.group;
     const listed = new Set(p.photos);
     for (const f of p.photos)
-      if (!seen.has(f)) errs.push(`${f}: listed by post ${p.group.n} but not in photos.json`);
-    for (const f of byPost.get(p.group.n) ?? [])
-      if (!listed.has(f)) errs.push(`${f}: not on its '- Photos:' line (post ${p.group.n})`);
+      if (!seen.has(f)) add(`${f}: listed by post ${n} but not in photos.json`, n);
+    for (const f of byPost.get(n) ?? [])
+      if (!listed.has(f)) add(`${f}: not on its '- Photos:' line (post ${n})`, n);
   }
   return errs;
 }
