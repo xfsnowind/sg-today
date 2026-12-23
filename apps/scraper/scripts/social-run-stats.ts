@@ -25,22 +25,13 @@
 import { readdirSync, readFileSync, statSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import { RENDER_RUN_RE } from "../src/social/run-stats-render-re.js";
+import { phaseOf, statsFromTranscript, sumStats, type RunStats } from "../src/social/run-stats.js";
 
 /** Tokens a 1080x1440 slide costs to look at (Claude bills images by area). */
 const SLIDE_IMAGE_TOKENS = Math.floor((1080 * 1440) / 750);
-const IMAGE_RE = /\.(jpg|jpeg|png|webp)$/i;
 
-interface AgentStats {
+interface AgentStats extends RunStats {
   description: string;
-  outputTokens: number;
-  cacheWrite: number;
-  cacheRead: number;
-  reads: number;
-  imageReads: number;
-  renderRuns: number;
-  edits: number;
-  writes: number;
 }
 
 function sessionsDir(): string {
@@ -85,57 +76,10 @@ function collect(subagents: string): AgentStats[] {
     } catch {
       /* a half-written meta file is not worth failing the report over */
     }
-    const s: AgentStats = {
-      description,
-      outputTokens: 0,
-      cacheWrite: 0,
-      cacheRead: 0,
-      reads: 0,
-      imageReads: 0,
-      renderRuns: 0,
-      edits: 0,
-      writes: 0,
-    };
-    for (const line of readFileSync(transcript, "utf8").split("\n")) {
-      if (line === "") continue;
-      let o: Record<string, unknown>;
-      try {
-        o = JSON.parse(line) as Record<string, unknown>;
-      } catch {
-        continue;
-      }
-      const msg = (o.message ?? {}) as Record<string, unknown>;
-      const usage = (msg.usage ?? {}) as Record<string, number>;
-      s.outputTokens += usage.output_tokens ?? 0;
-      s.cacheWrite += usage.cache_creation_input_tokens ?? 0;
-      s.cacheRead += usage.cache_read_input_tokens ?? 0;
-      const content = msg.content;
-      if (!Array.isArray(content)) continue;
-      for (const c of content) {
-        if (typeof c !== "object" || c === null) continue;
-        const block = c as Record<string, unknown>;
-        if (block.type !== "tool_use") continue;
-        const input = (block.input ?? {}) as Record<string, string>;
-        if (block.name === "Read") {
-          s.reads += 1;
-          if (IMAGE_RE.test(input.file_path ?? "")) s.imageReads += 1;
-        }
-        if (block.name === "Edit" || block.name === "MultiEdit") s.edits += 1;
-        if (block.name === "Write") s.writes += 1;
-        if (block.name === "Bash" && RENDER_RUN_RE.test(input.command ?? "")) s.renderRuns += 1;
-      }
-    }
-    out.push(s);
+    const lines = readFileSync(transcript, "utf8").split("\n");
+    out.push({ description, ...statsFromTranscript(lines) });
   }
   return out;
-}
-
-function phaseOf(d: string): string {
-  if (/^(Render|Re-render|Finish)/.test(d)) return "B render";
-  if (/^Fix/.test(d)) return "Fix";
-  if (/^Re-audit/.test(d)) return "D re-audit";
-  if (/^Audit/.test(d)) return "D audit";
-  return "other";
 }
 
 function main(): void {
@@ -151,7 +95,7 @@ function main(): void {
     return;
   }
 
-  const show = (label: string, r: Omit<AgentStats, "description">): void => {
+  const show = (label: string, r: RunStats): void => {
     const look = r.imageReads * SLIDE_IMAGE_TOKENS;
     console.log(
       `${label.padEnd(30)} out=${String(r.outputTokens).padStart(8)}  ` +
@@ -161,42 +105,19 @@ function main(): void {
     );
   };
 
-  const blank = (): Omit<AgentStats, "description"> => ({
-    outputTokens: 0,
-    cacheWrite: 0,
-    cacheRead: 0,
-    reads: 0,
-    imageReads: 0,
-    renderRuns: 0,
-    edits: 0,
-    writes: 0,
-  });
-  const add = (a: Omit<AgentStats, "description">, b: AgentStats): void => {
-    a.outputTokens += b.outputTokens;
-    a.cacheWrite += b.cacheWrite;
-    a.cacheRead += b.cacheRead;
-    a.reads += b.reads;
-    a.imageReads += b.imageReads;
-    a.renderRuns += b.renderRuns;
-    a.edits += b.edits;
-    a.writes += b.writes;
-  };
-
   if (perAgent) {
     for (const r of rows.sort((a, b) => b.outputTokens - a.outputTokens)) show(r.description, r);
   } else {
-    const byPhase = new Map<string, Omit<AgentStats, "description">>();
+    const byPhase = new Map<string, AgentStats[]>();
     for (const r of rows) {
       const k = phaseOf(r.description);
-      if (!byPhase.has(k)) byPhase.set(k, blank());
-      add(byPhase.get(k) as Omit<AgentStats, "description">, r);
+      byPhase.set(k, [...(byPhase.get(k) ?? []), r]);
     }
-    for (const [k, v] of [...byPhase].sort((a, b) => b[1].outputTokens - a[1].outputTokens))
-      show(k, v);
+    const phases = [...byPhase].map(([k, agents]) => [k, sumStats(agents)] as const);
+    for (const [k, v] of phases.sort((a, b) => b[1].outputTokens - a[1].outputTokens)) show(k, v);
   }
 
-  const total = blank();
-  for (const r of rows) add(total, r);
+  const total = sumStats(rows);
   console.log("─".repeat(118));
   show(`TOTAL (${rows.length} agent${rows.length === 1 ? "" : "s"})`, total);
   console.log(
