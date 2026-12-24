@@ -591,7 +591,7 @@ describe("formatTime — the line a card prints", () => {
 
   // "range": a long-running event under the first day of a custom range needs
   // the same cue as under This Weekend (review F5).
-  it.each([
+  it.each<[DateView, string]>([
     ["today", "2:00 pm"],
     ["weekend", "Wed, 15 Apr · 2:00 pm"],
     ["week", "Wed, 15 Apr · 2:00 pm"],
