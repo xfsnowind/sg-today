@@ -832,7 +832,8 @@ exceptions: to read more, add what a real text needs to that grammar.
   Year's Eve.
 - *Days in a row on a line of a list* are a show on each: "27 - 29 Jan 2027, 8pm" above
   "30 Jan 2027, 3pm & 8pm" (#669). The lines together say which days have a show. They
-  can begin with "- ".
+  can begin with "- ". Not when another line has a date in that run, or the text says
+  "every", "weekly" or "Saturdays": the line can then be the whole run.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
