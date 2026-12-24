@@ -775,9 +775,14 @@ per-process buffer during `upsertEvents`. When every source has finished,
    sessions. The organiser is the name in brackets that ends the event's
    own description, so there is no list to keep. Every word of the anchor
    must be in that name, in full or by its initials: `"bgrn"` is
-   "Blangah Garden RN", `"bbz11"` is "Bukit Batok Zone 11 RN". Not seen: a
-   committee of the club (`"fernvale cc wec"`) or a name the event does not
-   carry (`"hgrc"`).
+   "Blangah Garden RN", `"bbz11"` is "Bukit Batok Zone 11 RN". On a 📍 line
+   the last brackets can be a room ("Zhenghua CC MPH (Level 2)"), so the
+   whole line is read unless they end in CC, RN, RC or NC. An anchor that is
+   a label cut at its dash is refused too: `"[limbang"` from "[Limbang -
+   SMP] …", held by Stagmont Park RN. Not seen: a committee of the club
+   (`"fernvale cc wec"`), or an organiser whose name the event writes in
+   another way (`"hgrc"`). The run's log counts and names what was refused:
+   `keyword(s) not saved, only the name of the organiser`.
 
    **The suffix strip requires whitespace around a dash** (fixed
    2026-08-11). It used to be `/\s*[@—–\-—]\s*[^()]*$/u`, and the optional
