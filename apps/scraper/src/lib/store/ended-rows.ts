@@ -127,14 +127,19 @@ export function notOverFilter(nowIso: string): string {
  * caller writes no ended entry this run, which is what it did before. A caller
  * that would write over a row it was not told about passes its ids. The failure goes
  * to the digest as a structure warning.
+ *
+ * `exceptConfirmed`: leave out the rows whose time the operator confirmed. No write
+ * moves that time (`confirmed-row.ts`), so a caller that asks which rows a guessed
+ * date would harm has nothing to fear for them (#401).
  */
 export async function loadUnendedRowIds(
   source: string,
   ids: readonly string[],
   ifUnread: readonly string[] = [],
+  { exceptConfirmed = false } = {},
 ): Promise<Set<string>> {
   try {
-    return await readUnendedRowIds(source, ids);
+    return await readUnendedRowIds(source, ids, exceptConfirmed);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(
@@ -154,15 +159,23 @@ export async function loadUnendedRowIds(
   }
 }
 
-async function readUnendedRowIds(source: string, ids: readonly string[]): Promise<Set<string>> {
+async function readUnendedRowIds(
+  source: string,
+  ids: readonly string[],
+  exceptConfirmed: boolean,
+): Promise<Set<string>> {
   const now = new Date().toISOString();
   const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
-    const { data, error } = await supabase
+    const listed = supabase
       .from("events")
       .select("source_id")
       .eq("source", source)
       .in("source_id", chunk)
       .or(notOverFilter(now));
+    // `neq` alone would also drop the rows without a status: NULL is not unequal.
+    const { data, error } = await (exceptConfirmed
+      ? listed.or("review_status.is.null,review_status.neq.confirmed")
+      : listed);
     if (error) throw new Error(error.message);
     return data ?? [];
   });
