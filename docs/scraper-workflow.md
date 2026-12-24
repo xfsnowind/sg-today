@@ -408,7 +408,9 @@ can turn a line round, so such a text keeps the old reading. So does one that
 can mean two things: a weekday that is not its date's; a run that begins and
 ends on one weekday, or names a weekday at one end only (a weekly course); a
 list with a year left out that neither `event_date` nor its other dates settle
-("27 Dec 8pm, 10 Jan 2027 8pm"). A text that is only weekdays and times has
+("27 Dec 8pm, 10 Jan 2027 8pm"). A list can write its months in full ("Fri, 02
+April 2027 8PM - 9PM"); the older reading put the first show's 9pm on the last
+day (#834). A text that is only weekdays and times has
 every day it names ("Tue – Sun 10.30AM - 6PM"). A run whose ends are the two
 days of a course ("Tue, 5 Jan 2027 - Thu, 28 Jan 2027: 7pm - 9pm", or Saturday
 to Sunday) is read as every day: nothing in the text tells the two apart, and
@@ -2154,6 +2156,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   was on sale is 436 days (`comedy0727`). A listing of several weeks
   (`clkc2015`, `Fri, 01 Nov - Sun, 01 Dec 2030`) stays as it is, because
   `Daily` does not contradict it.
+- **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
+  ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
+  A show more than half a year (183 days) after the run gives no session and no end, unless
+  no other show is left. The digest names it under Watch. The run ends on the later of the
+  listing's `end_date` and the end in `event_date`, because the listing can be the one that
+  is wrong: it ended `khufu2027` on 30 Nov 2026, and the page says 2 Apr 2027. A show less
+  late than that is the page's word against the listing's, and the page is right (#426).
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`

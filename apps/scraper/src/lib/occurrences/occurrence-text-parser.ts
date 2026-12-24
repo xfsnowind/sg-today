@@ -568,7 +568,8 @@ const TWO_DAYS = new RegExp(
   "i",
 );
 
-const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
+/** "02 April" as `DATED` has it, "02 Apr". */
+export const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
 
 /**
  * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
