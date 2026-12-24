@@ -20,7 +20,7 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 ### PCD-03 On-sale extraction ignores `SKIP_DEEPSEEK`
 - kind: other
 - where: apps/scraper/src/lib/onsale/onsale-extract.ts:275-283
-- evidence: `extractOnSale` checks `SKIP_DEEPSEEK` (onsale-extract.ts:275-277) before it reads `DEEPSEEK_API_KEY`, like the other four gates. The header at `deepseek-stats.ts:6-8` lists `lib/onsale/onsale-extract.ts` beside the other two. `tests/lib/onsale-extract-skip-deepseek.test.ts` pins it.
+- evidence: `extractOnSale` checks `SKIP_DEEPSEEK` (onsale-extract.ts:275-277) before it reads `DEEPSEEK_API_KEY`, like the other four gates. The header at `deepseek-stats.ts:6-8` lists `lib/onsale/onsale-extract.ts` beside the other two. `tests/lib/onsale-extract.test.ts` pins it.
 - verdict: fixed by #76 (PR #114), nothing left.
 
 ### PCD-04 Token usage is summed in four places
