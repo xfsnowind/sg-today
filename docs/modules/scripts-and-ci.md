@@ -186,4 +186,3 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
-- `PRICE_NOISE_PHRASES_RE` exists in `src/lib/audit/price-verify.ts` and in `src/sources/stb.ts`, with different alternatives. See OPS-08.

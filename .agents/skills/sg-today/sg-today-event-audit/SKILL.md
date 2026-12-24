@@ -623,6 +623,9 @@ offers parser. The shared module lives at
   "FOC"). Does NOT match bare `\bfree\b` — "feel free", "free shipping",
   "free membership sign up", "Free Programmes" nav text all must NOT
   trip the detector.
+- `PRICE_NOISE_RE` — minimum spending / gift card / "over $50" / "USD $"
+  / four-digit `S$`. Used by the STB scraper and `observeGenericHtml`; each
+  adds the phrases that only it skips in its own file.
 - `extractJsonLdOffers(html)` — Event.offers / AggregateOffer parser
   returning `{min, max, currency, isFree}`.
 
