@@ -64,7 +64,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 13 |
 | `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 434 |
 | `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `selectBackstopTargets`, `countWritten`, `StoredRow` | 424 |
-| `src/lib/store/confirmed-row.ts` | What a write keeps of an event the operator confirmed, and how this run's reading differs from it | `keepConfirmed`, `agreesWithConfirmed`, `StoredSchedule`, `ConfirmedDrift` | 175 |
+| `src/lib/store/confirmed-row.ts` | What a write keeps of an event the operator confirmed, and how this run's reading differs from it | `keepConfirmed`, `agreesWithConfirmed`, `StoredSchedule`, `ConfirmedDrift` | 174 |
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair, safe truncation, and a short one-line form for a message | `toWellFormedText`, `truncateWellFormed`, `oneLine` | 25 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |

@@ -91,7 +91,7 @@ export function keepConfirmed(
     confirmed: describe(stored),
     read: newText ? `${said} (${oneLine(newText)})` : said,
     textChanged: Boolean(newText),
-    over: isOver(stored, nowMs) && (!read || isOver(read, nowMs)),
+    over: [stored, read].every((times) => !times || isOver(times, row.source, nowMs)),
   };
   return { kept, keepsSessions, drift };
 }
@@ -160,11 +160,10 @@ const asDay = (iso: string): string =>
 const startsAtEight = (text: string | null | undefined): boolean =>
   namedClockTimes(text ?? null).has("08:00") || /T00:00/.test(text ?? "");
 
-/** A day without a clock is over when the day is. */
-function isOver({ start_time, end_time }: Times, nowMs: number): boolean {
-  const last = end_time ?? start_time;
-  const end = isSGTMidnight(last) ? formatSgtIso(sgtDate(last), "24:00") : end_time;
-  return isEventOver({ start_time, end_time: end }, nowMs);
+/** A start that is only a day, without an end, is over when that day is. */
+function isOver({ start_time, end_time }: Times, source: string, nowMs: number): boolean {
+  const end = end_time ?? (isSGTMidnight(start_time) ? start_time : null);
+  return isEventOver({ start_time, end_time: end, source }, nowMs);
 }
 
 /** `2026-12-26 19:30 to 2026-12-26 22:00`. A day without a clock is only the day. */
