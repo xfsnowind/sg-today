@@ -7,6 +7,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
+  // eventbrite reads its key at import, and refuses to run without one.
+  vi.stubEnv("EVENTBRITE_API_KEY", "eb_test_key");
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
@@ -16,6 +18,7 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import type { ScraperFn } from "../../src/runner.js";
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
+import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
@@ -27,6 +30,7 @@ import { EVENTS_URL as KALLANG_LISTING, scrapeSportsHub } from "../../src/source
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import {
   ESPLANADE,
+  EVENTBRITE,
   GBTB,
   KALLANG,
   LUMA,
@@ -39,6 +43,7 @@ import {
   day,
   esplanadePage,
   esplanadeUrl,
+  eventbriteEvent,
   gbtbItem,
   kallangPage,
   kallangShows,
@@ -82,6 +87,7 @@ interface Cap {
 const MEETUP_PAGE = "https://www.meetup.com/sg/events/";
 const VENUE = `${ESPLANADE}/whats-on/`;
 const NPARKS_LIST = `${NPARKS}/EventList/`;
+const EVENTBRITE_SEARCH = `${EVENTBRITE}/destination/search/`;
 
 /** Event `n` of luma, on a day that exists whatever `n` is. */
 const lumaEvent = (n: number) => {
@@ -193,6 +199,61 @@ const CAPS: Cap[] = [
     details: [12, 1].map(
       (month) =>
         `month ${month} lists 92 events but the fetch budget is 10 pages of 9 — 2 not read this run`,
+    ),
+  },
+  {
+    // About 29 pages on 2026-12-24, counted once: the site never says how many.
+    name: "meetup",
+    run: scrapeMeetup,
+    most: 5,
+    chosen: true,
+    site: (listed) => {
+      const [{ node }] = meetupList.data.recommendedEvents.edges;
+      return {
+        [MEETUP_API]: (url, _limit, sent) => {
+          const n = Number(JSON.parse(sent ?? "").variables.after ?? 0) + 1;
+          const pageInfo = { hasNextPage: n < listed, endCursor: `${n}` };
+          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL" } }];
+          return page({ data: { recommendedEvents: { pageInfo, edges } } }, url);
+        },
+      };
+    },
+    read: (asked) => asked.length,
+    selector: "listing pages (MAX_PAGES)",
+    url: MEETUP_API,
+    details: [
+      "read 5 of about 29 listing pages, by choice: two in three events on the rest are in " +
+        "Singapore (counted on 2026-12-24), but more of meetup would change what the home page " +
+        "shows first, which the owner decides",
+    ],
+  },
+  {
+    // Two searches of 50 events a page, each of at most 5 pages. On 2026-12-22 the place search
+    // had 1,728 events, 35 pages.
+    name: "eventbrite",
+    run: scrapeEventbrite,
+    most: 5,
+    chosen: true,
+    site: (listed) => ({
+      [EVENTBRITE_SEARCH]: (url, _limit, sent) => {
+        const { continuation, places } = JSON.parse(sent ?? "").event_search;
+        const n = Number(continuation ?? 0) + 1;
+        const event = { ...eventbriteEvent(n), id: `${places ? "p" : "k"}${n}`, is_free: true };
+        const pagination = {
+          page_size: 50,
+          object_count: listed * 50 - 49,
+          ...(n < listed && { continuation: `${n}` }),
+        };
+        return page({ events: { results: [{ ...event, image_id: undefined }], pagination } }, url);
+      },
+    }),
+    read: (asked) => asked.length / 2,
+    selector: "listing pages (MAX_PAGES)",
+    url: EVENTBRITE_SEARCH,
+    details: ["place", "keyword"].map(
+      (search) =>
+        `read 5 of 7 listing pages of the ${search} search, by choice: each event costs up to two ` +
+        "more requests, and the API limits how many it answers an hour",
     ),
   },
   {
