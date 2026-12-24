@@ -1,3 +1,7 @@
+// The share image of every page, and the only one. It stays although it is a copy of
+// opengraph-image.tsx (WEB-09, checked 2026-12-25): the pages under [locale] set
+// `openGraph` without an image, and Next then drops the one it would inherit, so none
+// of them has an og:image. Without this file they would have no twitter:image either.
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";

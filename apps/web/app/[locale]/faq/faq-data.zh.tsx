@@ -10,7 +10,7 @@
  */
 
 import { Link } from "@/i18n/navigation";
-import { ContactLink, ExtLink, type FaqItem, type FaqSection } from "./faq-data";
+import { ContactLink, ExtLink, type FaqSection } from "./faq-data";
 
 export const FAQ_SECTIONS: readonly FaqSection[] = [
   {
@@ -222,11 +222,3 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
     ],
   },
 ] as const;
-
-export function findFaqItem(id: string): FaqItem | undefined {
-  for (const section of FAQ_SECTIONS) {
-    const found = section.items.find((i) => i.id === id);
-    if (found) return found;
-  }
-  return undefined;
-}

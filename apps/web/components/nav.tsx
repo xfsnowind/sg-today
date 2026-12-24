@@ -11,14 +11,6 @@ import { SearchBar } from "./search-bar";
 import { LocaleSwitcher } from "./locale-switcher";
 
 interface NavProps {
-  // Optional. When passed (typically by `home-client`), search input feeds
-  // the page's local state so its loading overlay reads the new term
-  // immediately. When omitted (default — Nav lives in the root layout),
-  // SearchBar self-routes: in place on /exhibitions (?search= on the same
-  // path — that page filters client-side), to the locale-aware home page
-  // from anywhere else.
-  onSearch?: (query: string) => void;
-  initialSearch?: string;
   // Set by a page that renders its own nav (<NotFoundPage>): its search box is
   // unmounted when a search opens the home page.
   leavesWithPage?: boolean;
@@ -120,7 +112,7 @@ function SavedBadge() {
   );
 }
 
-export function Nav({ onSearch, initialSearch, leavesWithPage }: NavProps) {
+export function Nav({ leavesWithPage }: NavProps) {
   const t = useTranslations("nav");
   const page = usePathname();
 
@@ -147,11 +139,7 @@ export function Nav({ onSearch, initialSearch, leavesWithPage }: NavProps) {
             today
           </span>
         </Link>
-        <SearchBar
-          onSearch={onSearch}
-          initialValue={initialSearch}
-          leavesWithPage={leavesWithPage}
-        />
+        <SearchBar leavesWithPage={leavesWithPage} />
         <div className="flex items-center gap-3 shrink-0">
           <SavedBadge />
           <LocaleSwitcher variant="nav" />

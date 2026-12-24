@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
+import { parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -19,63 +19,63 @@ function freezeClockAt(instant: Date): void {
 }
 
 describe("gbtb handler", () => {
-  describe("parseDateRange", () => {
+  describe("the days parseDateRangeDetailed reads", () => {
     it("parses 'DD Mon YYYY - DD Mon YYYY' range with year on both sides", () => {
-      const [start, end] = parseDateRange("10 Jan 2026 - 20 Feb 2026");
+      const { start, end } = parseDateRangeDetailed("10 Jan 2026 - 20 Feb 2026");
       expect(start).toBe("2026-01-10T00:00:00.000Z");
       expect(end).toBe("2026-02-20T00:00:00.000Z");
     });
 
     it("parses range where start date omits year (uses end year)", () => {
-      const [start, end] = parseDateRange("13 Mar - 15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("13 Mar - 15 Apr 2026");
       expect(start).toBe("2026-03-13T00:00:00.000Z");
       expect(end).toBe("2026-04-15T00:00:00.000Z");
     });
 
     it("parses range with day-of-week prefixes", () => {
-      const [start, end] = parseDateRange("Fri, 13 Mar - Wed, 15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("Fri, 13 Mar - Wed, 15 Apr 2026");
       expect(start).toBe("2026-03-13T00:00:00.000Z");
       expect(end).toBe("2026-04-15T00:00:00.000Z");
     });
 
     it("parses range with en-dash", () => {
-      const [start, end] = parseDateRange("13 Mar 2026 \u2013 15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("13 Mar 2026 \u2013 15 Apr 2026");
       expect(start).toBe("2026-03-13T00:00:00.000Z");
       expect(end).toBe("2026-04-15T00:00:00.000Z");
     });
 
     it("parses range spanning years", () => {
-      const [start, end] = parseDateRange("20 Dec 2025 - 10 Jan 2026");
+      const { start, end } = parseDateRangeDetailed("20 Dec 2025 - 10 Jan 2026");
       expect(start).toBe("2025-12-20T00:00:00.000Z");
       expect(end).toBe("2026-01-10T00:00:00.000Z");
     });
 
     it("parses single date 'DD Mon YYYY'", () => {
-      const [start, end] = parseDateRange("15 May 2026");
+      const { start, end } = parseDateRangeDetailed("15 May 2026");
       expect(start).toBe("2026-05-15T00:00:00.000Z");
       expect(end).toBeNull();
     });
 
     it("parses single date with single-digit day", () => {
-      const [start, end] = parseDateRange("3 Oct 2026");
+      const { start, end } = parseDateRangeDetailed("3 Oct 2026");
       expect(start).toBe("2026-10-03T00:00:00.000Z");
       expect(end).toBeNull();
     });
 
     it("parses 'DD Mon YYYY - DD Mon YYYY' full range", () => {
-      const [start, end] = parseDateRange("13 Mar 2026 - 15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("13 Mar 2026 - 15 Apr 2026");
       expect(start).toContain("2026-03-13");
       expect(end).toContain("2026-04-15");
     });
 
     it("parses single date '15 Apr 2026'", () => {
-      const [start, end] = parseDateRange("15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("15 Apr 2026");
       expect(start).toContain("2026-04-15");
       expect(end).toBeNull();
     });
 
     it("handles em-dash separator in range", () => {
-      const [start, end] = parseDateRange("13 Mar – 15 Apr 2026");
+      const { start, end } = parseDateRangeDetailed("13 Mar – 15 Apr 2026");
       expect(start).toContain("2026-03-13");
       expect(end).toContain("2026-04-15");
     });
@@ -99,16 +99,22 @@ describe("gbtb handler", () => {
         ["Every Saturdays", "2026-12-26"],
         ["Every Wednesday", "2026-12-23"],
       ])("reads %s as the next such day, today included", (text, date) => {
-        expect(parseDateRange(text)).toEqual([`${date}T00:00:00.000Z`, null]);
+        expect(parseDateRangeDetailed(text)).toMatchObject({
+          start: `${date}T00:00:00.000Z`,
+          end: null,
+        });
       });
 
       it.each(["no date here", "", "10 Xyz 2026"])("falls back to the SGT date for %j", (text) => {
-        expect(parseDateRange(text)).toEqual(["2026-12-20T00:00:00.000Z", null]);
+        expect(parseDateRangeDetailed(text)).toMatchObject({
+          start: "2026-12-20T00:00:00.000Z",
+          end: null,
+        });
       });
     });
 
     it("parses range with 'to' separator (audit round 2026-05-01)", () => {
-      const [start, end] = parseDateRange("13 Feb 2026 to 30 Jun 2026");
+      const { start, end } = parseDateRangeDetailed("13 Feb 2026 to 30 Jun 2026");
       expect(start).toBe("2026-02-13T00:00:00.000Z");
       expect(end).toBe("2026-06-30T00:00:00.000Z");
     });
@@ -459,7 +465,10 @@ describe("gbtb: a range whose first day has no year", () => {
     ["29 Feb - 3 Jan 2029", "2028-02-29", "2029-01-03"],
     ["1 May - 31 Apr 2027", "2026-05-01", "2027-04-30"],
   ])("starts '%s' in the year before", (text, start, end) => {
-    expect(parseDateRange(text)).toEqual([`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`]);
+    expect(parseDateRangeDetailed(text)).toMatchObject({
+      start: `${start}T00:00:00.000Z`,
+      end: `${end}T00:00:00.000Z`,
+    });
   });
 
   it.each([
@@ -469,7 +478,10 @@ describe("gbtb: a range whose first day has no year", () => {
     ["3 Jan - 3 Jan 2027", "2027-01-03", "2027-01-03"],
     ["28 Dec 2027 - 3 Jan 2027", "2027-12-28", "2027-01-03"],
   ])("keeps the years of '%s'", (text, start, end) => {
-    expect(parseDateRange(text)).toEqual([`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`]);
+    expect(parseDateRangeDetailed(text)).toMatchObject({
+      start: `${start}T00:00:00.000Z`,
+      end: `${end}T00:00:00.000Z`,
+    });
   });
 });
 

@@ -109,17 +109,9 @@ export function formatVenueLine(venue: Venue | null | undefined): string {
  * day alone, like a past one-off.
  */
 export function formatWhenLine(
-  event: Event & { occurrence_date?: string },
+  event: Event,
   { allDay = false }: { allDay?: boolean } = {},
 ): string {
-  // Recurring events expose the matched session date via occurrence_date.
-  // Use it as the source of truth for "when" — the event's start_time is the
-  // template, not the actual session.
-  if (event.occurrence_date) {
-    const iso = `${event.occurrence_date}T00:00:00+08:00`;
-    return dateFormatter.format(new Date(iso));
-  }
-
   const startMidnight = isSGTMidnight(event.start_time);
   const dateOnlyEnd = isDateOnlyEnd(event);
   const startDay = sgtDateString(event.start_time);
@@ -161,10 +153,7 @@ export function formatWhenLine(
   return `${dayStr} · ${startTime}`;
 }
 
-export function formatEventCard(
-  event: Event & { occurrence_date?: string },
-  options: { allDay?: boolean } = {},
-): string {
+export function formatEventCard(event: Event, options: { allDay?: boolean } = {}): string {
   // A heading ends at a line break, and a meetup title can have some.
   const title = event.title.replace(/\s*[\r\n]\s*/g, " ");
   const lines: string[] = [`### ${title}`, ""];

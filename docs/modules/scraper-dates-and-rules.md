@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,244 lines.
+The slice has 54 files and 12,237 lines.
 
 ### Chain and shared parsers
 
@@ -58,7 +58,7 @@ The slice has 54 files and 12,244 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 48 |
+| `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 47 |
 | `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 1331 |
 | `lib/occurrences/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, first and last day of a schedule, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `scheduleDays`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 249 |
 | `lib/occurrences/pending-occurrences.ts` | Put the sessions of a row's date text on the row, the row's own days and times standing in for what the text leaves out | `attachPendingOccurrences`, `buildPendingOccurrences` | 43 |
@@ -107,7 +107,7 @@ The slice has 54 files and 12,244 lines.
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
 | `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
-| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead`, `attachRunSessions` | 387 |
+| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `handle`, `showsAhead`, `attachRunSessions` | 381 |
 | `handlers/gbtb-listing.ts` | An event of the gbtb calendar API to a row: the text of its spans, the `source_id`, the shows that are free by their title | `gbtbItemToEvent`, `gbtbInfoText`, `gbtbSourceId`, `GBTBItem`, `GBTBResponse`, `GBTB_SITE` | 100 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 256 |
@@ -167,4 +167,3 @@ Full entries are in the findings file for this round.
 - `parseMultiSessionNotes` and `parseOccurrenceText` parse the same SISTIC notes with two grammars. DATE-09.
 - Two JSON-LD walks. `extractEventJsonLd` picks one event of the page. `handlers/sportshub.ts` goes on to the next event when the first has no date it accepts. DATE-10.
 - Two tag-strip chains in `parseMultiSessionNotes` that decode entities differently from `toPlainText`. DATE-12.
-- The gbtb tuple wrapper `parseDateRange` has no production caller. DATE-14.

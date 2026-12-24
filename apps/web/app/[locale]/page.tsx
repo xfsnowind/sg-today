@@ -32,11 +32,6 @@ export async function generateMetadata({
   });
 }
 
-// Inert on Cloudflare — next-on-pages has no ISR, so this does NOT refresh the
-// page (#94's hope). Freshness comes from redeploys; HomeClient also refetches
-// on mount.
-export const revalidate = 1800;
-
 export default async function Home({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
   // The hero greeting in HeroSummary takes a literal date label and

@@ -18,7 +18,7 @@ interface RenderOptions {
   heading: string;
   lead?: string;
   /** In the order they are listed. */
-  events: ReadonlyArray<Event & { occurrence_date?: string }>;
+  events: readonly Event[];
   /** Those of {@link events} that started before the window: their first day gets no heading. */
   running?: ReadonlySet<Event>;
   /**
@@ -35,8 +35,7 @@ interface RenderOptions {
   canonicalPath?: string;
 }
 
-function eventDateKey(event: Event & { occurrence_date?: string }): string {
-  if (event.occurrence_date) return event.occurrence_date;
+function eventDateKey(event: Event): string {
   return sgtDayOf(new Date(event.start_time));
 }
 
@@ -85,7 +84,7 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   lines.push("");
 
   if (groupByDay) {
-    const buckets = new Map<string, Array<Event & { occurrence_date?: string }>>();
+    const buckets = new Map<string, Event[]>();
     for (const e of shown) {
       const key = running?.has(e) ? ONGOING : eventDateKey(e);
       const bucket = buckets.get(key) ?? [];

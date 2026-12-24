@@ -289,7 +289,6 @@ vi.mock("@/components/hero-summary", async (importOriginal) => {
   return {
     ...actual,
     HeroSummary: ({
-      events: _events,
       totalCount,
       variant,
       dateLabel,
@@ -1210,7 +1209,7 @@ describe("HomeClient", () => {
 // ==========================================================================
 describe("HeroSummary", () => {
   it("renders SSR h1 with 'Singapore' for the home variant", () => {
-    render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={0} variant="home" dateLabel="today" />);
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1).toHaveTextContent("Things to do in Singapore");
     expect(h1).toHaveTextContent("today");
@@ -1219,8 +1218,7 @@ describe("HeroSummary", () => {
   it("renders only the totalCount as a tight stat row — no price comparison", () => {
     // SG Today is an indexing page, not a free-vs-paid aggregator. The hero
     // states the count and lets the events themselves carry price details.
-    const events = [makeAfternoonEvent({ is_free: true, updated_at: "2026-04-15T05:50:00Z" })];
-    render(<HeroSummary events={events} totalCount={42} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={42} variant="home" dateLabel="today" />);
     expect(screen.getByText("42")).toBeInTheDocument();
     expect(screen.getByText("events")).toBeInTheDocument();
   });
@@ -1229,8 +1227,7 @@ describe("HeroSummary", () => {
     // Yellow-tilted green-600 #16a34a (vs. emerald-700's blue-tilted #047857),
     // confidently brighter than a deep forest tone so it pops as a data anchor
     // without competing with the H1's bright orange.
-    const events = [makeAfternoonEvent({ is_free: true })];
-    render(<HeroSummary events={events} totalCount={42} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={42} variant="home" dateLabel="today" />);
     const numberEl = screen.getByText("42");
     expect(numberEl.className).toMatch(/text-\[var\(--color-green\)\]/);
     expect(numberEl.className).not.toMatch(
@@ -1239,8 +1236,7 @@ describe("HeroSummary", () => {
   });
 
   it("does not surface free-count, sources, marketing copy, or freshness timestamp visibly", () => {
-    const events = [makeAfternoonEvent({ is_free: true, updated_at: "2026-04-15T05:50:00Z" })];
-    render(<HeroSummary events={events} totalCount={42} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={42} variant="home" dateLabel="today" />);
     expect(screen.queryByText(/free$/)).not.toBeInTheDocument();
     expect(screen.queryByText(/of them free/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/no signup, no tickets sold/i)).not.toBeInTheDocument();
@@ -1249,10 +1245,7 @@ describe("HeroSummary", () => {
   });
 
   it("renders an sr-only citation-friendly sentence for crawlers (count + refresh cadence, no price)", () => {
-    const events = [makeAfternoonEvent({ is_free: true, updated_at: "2026-04-15T05:50:00Z" })];
-    const { container } = render(
-      <HeroSummary events={events} totalCount={42} variant="home" dateLabel="today" />,
-    );
+    const { container } = render(<HeroSummary totalCount={42} variant="home" dateLabel="today" />);
     const srOnly = container.querySelector(".sr-only");
     expect(srOnly).not.toBeNull();
     const text = srOnly?.textContent ?? "";
@@ -1263,14 +1256,14 @@ describe("HeroSummary", () => {
   });
 
   it("renders a compact empty state without source enumeration when totalCount is 0", () => {
-    render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={0} variant="home" dateLabel="today" />);
     expect(screen.getByText(/No events today/i)).toBeInTheDocument();
     expect(screen.queryByText(/sourced from/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/20\+ official sources/i)).not.toBeInTheDocument();
   });
 
   it("renders date variant heading without category", () => {
-    render(<HeroSummary events={[]} totalCount={0} variant="date" dateLabel="This Weekend" />);
+    render(<HeroSummary totalCount={0} variant="date" dateLabel="This Weekend" />);
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1).toHaveTextContent("Singapore Events");
     expect(h1).toHaveTextContent("This Weekend");
@@ -1279,7 +1272,6 @@ describe("HeroSummary", () => {
   it("renders date-category variant with category prefix", () => {
     render(
       <HeroSummary
-        events={[]}
         totalCount={0}
         variant="date-category"
         dateLabel="Today"
@@ -2676,7 +2668,7 @@ describe("Nav", () => {
   });
 
   it("renders search input", () => {
-    render(<Nav onSearch={vi.fn()} />);
+    render(<Nav />);
     expect(screen.getByRole("searchbox", { name: /search events/i })).toBeInTheDocument();
   });
 
@@ -2689,24 +2681,6 @@ describe("Nav", () => {
   it("has main navigation aria-label", () => {
     render(<Nav />);
     expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
-  });
-
-  it("calls onSearch with debounced value", async () => {
-    const onSearch = vi.fn();
-    render(<Nav onSearch={onSearch} />);
-
-    const input = screen.getByRole("searchbox", { name: /search events/i });
-    fireEvent.change(input, { target: { value: "jazz" } });
-
-    // Should not be called immediately
-    expect(onSearch).not.toHaveBeenCalled();
-
-    // Advance timer past the 300ms debounce
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-
-    expect(onSearch).toHaveBeenCalledWith("jazz");
   });
 });
 

@@ -30,8 +30,8 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 import { trackEvent } from "@sg-today/analytics";
 import { SearchBar } from "@/components/search-bar";
 
-// The self-routing path (no onSearch prop — SearchBar lives in the root
-// layout nav). Where a search lands depends on the page:
+// SearchBar lives in the nav of the [locale] layout. Where a search lands
+// depends on the page:
 // - /exhibitions has its own client-side search → stay put, update ?search=
 // - everything else routes to the locale-aware home page (the only other
 //   results surface) — including keeping the /zh prefix, which the old
@@ -160,6 +160,19 @@ describe("<SearchBar> self-routing", () => {
       expect(historySpy).not.toHaveBeenCalled();
     },
   );
+
+  it("waits for a pause of 300 ms, counted from the last key", async () => {
+    mockPathname = "/";
+    render(<SearchBar />);
+    const input = screen.getByRole("searchbox", { name: /search events/i });
+    for (const typed of ["jaz", "jazz"]) {
+      fireEvent.change(input, { target: { value: typed } });
+      await act(async () => void (await vi.advanceTimersByTimeAsync(299)));
+    }
+    expect(historySpy).not.toHaveBeenCalled();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(1)));
+    expect(historySpy.mock.calls).toEqual([[null, "", "/?search=jazz"]]);
+  });
 
   it("home page updates in place (shallow)", async () => {
     mockPathname = "/";
