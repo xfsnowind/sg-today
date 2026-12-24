@@ -826,7 +826,7 @@ const MONTHS_WITHOUT_YEAR = new RegExp(
  */
 function spellMonths(line: string, run: DateSpan): string {
   const [, list = "", year, kind] = MONTHS_WITHOUT_YEAR.exec(line) ?? [];
-  const names = list.match(new RegExp(WHOLE_MONTH, "gi")) ?? [];
+  const names: string[] = list.match(new RegExp(WHOLE_MONTH, "gi")) ?? [];
   const months = names.map((name) => MONTH_MAP[name.slice(0, 3).toLowerCase()]);
   const isRange = new RegExp(`^${WHOLE_MONTH}${DASH}${WHOLE_MONTH}$`, "i").test(list);
   const inARow = months.every((month, i) => i === 0 || month === (months[i - 1] + 1) % 12);
