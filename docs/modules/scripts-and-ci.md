@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 41 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 40 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (41, of which 38 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,735 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (40, of which 37 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,632 lines).
 
 ## Entry points
 
@@ -113,7 +113,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `retire-non-sg-eventbrite.ts` | Cancel overseas Eventbrite rows, dry run by default | one-off 2026-10-02, `retire:non-sg-eventbrite`, `docs/scraper-workflow.md` | none | 99 | 2026-10-02 |
 | `backfill-category.ts` | Add-only category recompute, dry run by default | on demand, `backfill:category` | none | 143 | 2026-08-17 |
 | `seed-tech-keywords.ts` | Seed `tech` and repair rows into `category_keywords` | one-off 2026-08-17, `seed:tech-keywords` | none | 160 | 2026-08-17 |
-| `migrate-residual-flags.ts` | Drain three deprecated `review_status` values, calls DeepSeek | one-off 2026-05-03, `docs/superpowers/plans/2026-05-03-inline-autofix-removal.md` | `migrateResidualFlags` | 103 | 2026-05-03 |
 | `smoke-glm.ts` | Probe the GLM endpoint | one-off 2026-05-05, kept as a re-test tool per its header | none | 183 | 2026-05-05 |
 
 ### Brand generators (`apps/scraper/scripts/`)
@@ -142,13 +141,13 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with one negation and `apps/scraper/scripts/_*` scratch files | n/a | 80 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`).
 
 ## Data shapes
 
 | Shape | Written by | Read by |
 | --- | --- | --- |
-| `events` rows | `retire-*`, `backfill-category.ts`, `migrate-residual-flags.ts` | `audit-prices.ts`, `social-fb-pool.ts`, dump scripts |
+| `events` rows | `retire-*`, `backfill-category.ts` | `audit-prices.ts`, `social-fb-pool.ts`, dump scripts |
 | `category_keywords` rows | `seed-tech-keywords.ts` (upsert on `keyword,category,source,match_scope`) | `audit-dump-rules.ts` |
 | `date_format_rules` rows | `audit-seed-rules.ts` (local only, after a delete-all) | `audit-dump-rules.ts` |
 | `/tmp/{platform}-{theme}.json` `{events, dateRange, releaseDate, cover_template, variety}` | `social-phase-a.ts`, `social-select.ts` | `social-prep.ts` |
@@ -168,7 +167,6 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - The schedule lives in `scraper.yml`, `workers/scraper-trigger/wrangler.toml`, and `scripts/scraper-run-guard.mjs` (`SLOT_UTC_HOUR`). `config-parity.test.ts` pins them. See `docs/deployment-and-ops.md` §1.
 - `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test.
 - Secrets in `ci.yml` are scoped to the steps that need them. Moving them to job level exposes them to `pnpm install` scripts.
-- `migrate-residual-flags.ts` calls `processAutoFix`, which calls DeepSeek. Ask before running it (`CLAUDE.md`).
 - The R2 scripts never sync `_schedule.json` or `_published.json` (`isLocalOnly` in `social-r2-shared.ts`).
 
 ## Overlap and duplication
