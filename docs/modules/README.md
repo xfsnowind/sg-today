@@ -69,7 +69,7 @@ Issue #69 is the overview. The work is split into 35 work units, one ticket and 
 
 | Rule | Where |
 | --- | --- |
-| Dead code is frozen until the last phase | [frozen-dead-code.md](../refactor/frozen-dead-code.md) |
+| Dead code leaves in the last phase, item by item. What stays on purpose is listed | [frozen-dead-code.md](../refactor/frozen-dead-code.md) |
 | Tests assert behavior before a module is reshaped, and the E2E suite is completed | [refactor-test-plan.md](../test-plans/refactor-test-plan.md), [e2e-completion-plan.md](../test-plans/e2e-completion-plan.md) |
 | A defect is fixed on its own branch, never inside a refactor PR | Issue #69, section 缺陷 |
 | Each PR is green on its own and changes no behavior | Issue #69, section 原则与门槛 |
@@ -92,7 +92,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Logic in the wrong layer | Parsing inside source files, decisions inside `main()` of scripts, session models inside admin page files | SSRC-03 to SSRC-10, SSOC-06, SSOC-09, SWL-04 to SWL-07 |
 | A flat directory that hides which files belong together | `apps/web/lib/` (51 files). `apps/scraper/src/lib/` was one too, until SRUN-10 gave each duty a directory | SWL-13, SWL-17 |
 
-**Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 28,800 source lines and about 5,400 test lines. It stayed frozen during the refactor, because some may be kept on purpose, and it leaves item by item in the last phase. What is left, what is kept on purpose and the rules are in [frozen-dead-code.md](../refactor/frozen-dead-code.md). The main blocks are the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
+**Code that nothing runs.** This is the largest group by line count. The estimates in the findings sum to about 28,800 source lines and about 5,400 test lines. It stayed frozen during the refactor, because some may be kept on purpose, and the last phase deleted it item by item. What is kept on purpose is in [frozen-dead-code.md](../refactor/frozen-dead-code.md). The main blocks were the old canvas and SVG social generators and their 17 layouts (SOC-01, SOC-02, SOC-03), the OnePA handlers that lost their caller on 2026-05-20 (DATE-01, PCD-07), and an admin page that no link reaches (WEB-01).
 
 **One job written several times.** The repeats that cross module lines are these:
 
