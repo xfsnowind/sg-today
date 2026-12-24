@@ -13,10 +13,10 @@
  * Returns null when no $ amount is present (free events / "Paid" pills with
  * no numeric).
  */
-import { FEE_CONTEXT_RE, FREE_ADMISSION_RE } from "./_price-base.js";
+import { AMOUNT, FEE_CONTEXT_RE, FREE_ADMISSION_RE, toNumber } from "./_price-base.js";
 
-const PAIR_RE = /\$\s*(\d+(?:\.\d+)?)\s*[-–—]\s*\$?\s*(\d+(?:\.\d+)?)/;
-const SINGLE_RE = /\$\s*(\d+(?:\.\d+)?)/;
+const PAIR_RE = new RegExp(String.raw`\$\s*(${AMOUNT})\s*[-–—]\s*\$?\s*(${AMOUNT})`);
+const SINGLE_RE = new RegExp(String.raw`\$\s*(${AMOUNT})`);
 
 export function extractNparksCostPrice(
   text: string,
@@ -25,8 +25,8 @@ export function extractNparksCostPrice(
 
   const range = PAIR_RE.exec(text);
   if (range) {
-    const a = Number.parseFloat(range[1]);
-    const b = Number.parseFloat(range[2]);
+    const a = toNumber(range[1]);
+    const b = toNumber(range[2]);
     if (Number.isFinite(a) && Number.isFinite(b)) {
       return { min: Math.min(a, b), max: Math.max(a, b), currency: "SGD" };
     }
@@ -34,7 +34,7 @@ export function extractNparksCostPrice(
 
   const single = SINGLE_RE.exec(text);
   if (single) {
-    const n = Number.parseFloat(single[1]);
+    const n = toNumber(single[1]);
     if (Number.isFinite(n)) return { min: n, max: n, currency: "SGD" };
   }
 
