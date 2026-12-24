@@ -1555,11 +1555,12 @@ sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
 `runDedup()` after the scrape, in the same process (separate from
-per-source dedup inside `upsertEvents`).
+per-source dedup inside `upsertEvents`). It reads the rows and writes the
+statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows alone.
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
-their titles on one SGT day (`dateKey`, #183) and `whyApart` finds no
+their titles on one SGT day (#183) and `whyApart` finds no
 reason against it (both in `lib/dedup/dedup-utils.ts`). There are two
 reasons (#728):
 
@@ -1579,8 +1580,9 @@ that is hidden, or `Kept both` with the reason. A pair with a row that
 another pair has hidden already is skipped without a line. The digest
 names none of them, because it is sent before dedup runs.
 
-Two rows of ONE source are a different question, answered by its own
-rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
+Two rows of ONE source are a different question, answered by a pass
+of its own (`sameSource`), which runs between the shared URLs and the
+titles: "Workshop @ Tampines" and "Workshop @ Novena"
 are one series there, and one of them is hidden. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
