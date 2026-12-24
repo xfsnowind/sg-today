@@ -299,7 +299,8 @@ const SOURCES: Source[] = [
   },
   {
     name: "natgallery",
-    run: scrapeNatGallery,
+    // A refused page is asked for again after a pause, which a test does not wait out.
+    run: () => scrapeNatGallery({ sleep: async () => {} }),
     // The third page loads and holds no event.
     goodDay: () => ({
       [NATGALLERY]: sitemap([1, 2, 3].map(natgalleryUrl)),

@@ -25,20 +25,29 @@ export interface PartlyCollected {
   afterwards?: () => Promise<void>;
   /** For the report that a partial listing does not get. */
   unwritten?: never;
+  repeated?: never;
   listedIds?: never;
   coverage?: never;
 }
 
 /** The same of a `complete` source, and what its abandoned-row report needs. */
-export interface Collected extends Omit<PartlyCollected, "unwritten" | "listedIds" | "coverage"> {
+export interface Collected extends Omit<
+  PartlyCollected,
+  "unwritten" | "repeated" | "listedIds" | "coverage"
+> {
   /**
    * Ids that the listing names and this run writes no row for, such as a card whose
    * date we cannot read. Their stored rows are not abandoned, only out of date.
    */
   unwritten?: Set<string>;
   /**
-   * Every id that the listing names. Needed only when it names more than `events` and
-   * `unwritten` together.
+   * Ids that the listing names for an event this run writes under another id. A row
+   * stored under one shows the event a second time.
+   */
+  repeated?: Set<string>;
+  /**
+   * Every id that the listing names. Needed only when it names more than `events`,
+   * `unwritten` and `repeated` together.
    */
   listedIds?: Set<string>;
   /** How much of the listing was read. Left out when one page holds all of it. */
@@ -76,7 +85,8 @@ export function defineSource<Args extends unknown[]>(spec: SourceSpec<Args>): So
   const run = async (...args: Args) => {
     const collected = await spec.collect(...args);
     if (!collected) return { found: 0, created: 0, updated: 0 };
-    const { events, unwritten = new Set<string>(), coverage, keepSessionsOf } = collected;
+    const { events, coverage, keepSessionsOf } = collected;
+    const { unwritten = new Set<string>(), repeated = new Set<string>() } = collected;
 
     // `upsertEvents` looks for the stored rows of all events under the first one's source.
     const foreign = events.find((e) => e.source !== source);
@@ -94,8 +104,9 @@ export function defineSource<Args extends unknown[]>(spec: SourceSpec<Args>): So
 
     if (listing === "complete") {
       const listedIds =
-        collected.listedIds ?? new Set([...events.map((e) => e.source_id), ...unwritten]);
-      await reportAbandonedRows(source, listedIds, coverage, unwritten);
+        collected.listedIds ??
+        new Set([...events.map((e) => e.source_id), ...unwritten, ...repeated]);
+      await reportAbandonedRows(source, listedIds, coverage, unwritten, repeated);
     }
     await collected.afterwards?.();
 

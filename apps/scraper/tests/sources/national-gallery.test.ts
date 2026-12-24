@@ -17,11 +17,23 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("../../src/lib/store/ended-rows.js", () => ({
+  loadEndedRowIds: vi.fn().mockResolvedValue(new Set()),
+}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { loadEndedRowIds } from "../../src/lib/store/ended-rows.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import {
   scrapeNatGallery,
   slugFromUrl,
@@ -88,8 +100,17 @@ const childrensCarnival = {
   image: ["https://www.nationalgallery.sg/content/dam/childrens-carnival.png"],
 };
 
+/** The pauses a run took, in ms. Every test passes this, so none really waits. */
+const pauses: number[] = [];
+const noWait = {
+  sleep: async (ms: number) => {
+    pauses.push(ms);
+  },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  pauses.length = 0;
 });
 
 describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
@@ -217,35 +238,7 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
   // 2026-10-13, when a failed sitemap reached the digest as a bare zero.
   it("throws and does not call upsert when sitemap fetch fails", async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    await expect(scrapeNatGallery()).rejects.toThrow(/Could not fetch sitemap: HTTP 500/);
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros when sitemap is empty", async () => {
-    mockFetch.mockImplementation(async () => ({
-      ok: true,
-      status: 200,
-      url: SITEMAP_URL,
-      text: async () => sitemapXml([]),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros when no URLs survive filtering", async () => {
-    const urls = [
-      "https://www.nationalgallery.sg/sg/en/about.html",
-      "https://www.nationalgallery.sg/sg/en/visit.html",
-    ];
-    mockFetch.mockImplementation(async (url: string) => ({
-      ok: true,
-      status: 200,
-      url,
-      text: async () => sitemapXml(urls),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/Could not fetch sitemap: HTTP 500/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -1153,7 +1146,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
       url,
       text: async () => "Forbidden",
     }));
-    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*403/);
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/sitemap.*403/);
     const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, status: 403 }),
@@ -1165,7 +1158,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
     mockFetch.mockImplementation(async () => {
       throw new Error("fetch failed");
     });
-    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*fetch failed/);
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/sitemap.*fetch failed/);
     const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, error: "fetch failed" }),
@@ -1182,11 +1175,376 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
         return { ok: true, status: 200, url, text: async () => detailHtml(artAliveWorkshop) };
       return { ok: false, status: 503, url, text: async () => "" };
     });
-    const result = await scrapeNatGallery();
+    const result = await scrapeNatGallery(noWait);
     expect(result.found).toBe(1);
     const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: refused, status: 503 }),
     ]);
+  });
+});
+
+/**
+ * 2026-12-24 (SGT): all 262 event pages failed, 1 timeout + 8 HTTP 503 + 253
+ * HTTP 429. The run asked for every page within 37 s of being refused, wrote
+ * nothing, and reported "0 events — may be a quiet day" while the digest called
+ * the source's abandoned-row warning cleared.
+ *
+ * The 429 was not our pace: visitsg asked this site for one page 3.6 s before
+ * the crawl began and got a 429 too, and 23 earlier runs read the same pages at
+ * the same speed without one. So the fix is to wait and ask again, not only to
+ * ask more slowly.
+ */
+describe("a site that refuses us (digest 2026-12-24)", () => {
+  const pageUrl = (i: number) => `https://www.nationalgallery.sg/sg/en/talks/talk-${i}.html`;
+  const pageUrls = (n: number) => Array.from({ length: n }, (_, i) => pageUrl(i));
+  const future = {
+    ...artAliveWorkshop,
+    startDate: "2027-01-16T11:00:00.000+08:00",
+    endDate: "2027-01-16T13:00:00.000+08:00",
+  };
+
+  /** Serves the sitemap; `page` answers the event pages. Returns the pages asked for. */
+  function serve(
+    urls: string[],
+    page: (url: string, nth: number) => { status: number; retryAfter?: string },
+  ): string[] {
+    const asked: string[] = [];
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      asked.push(url);
+      const { status, retryAfter } = page(url, asked.length);
+      return {
+        ok: status === 200,
+        status,
+        url,
+        headers: new Headers(retryAfter ? { "retry-after": retryAfter } : {}),
+        text: async () => (status === 200 ? detailHtml({ ...future, name: url }) : ""),
+      };
+    });
+    return asked;
+  }
+
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  // Not restoreAllMocks: that also drops the module mocks' return values.
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it("stops asking on the first 429, waits, and then reads every page", async () => {
+    const askedBeforePause: number[] = [];
+    let refusing = true;
+    const asked = serve(pageUrls(40), () => ({ status: refusing ? 429 : 200 }));
+    const result = await scrapeNatGallery({
+      sleep: async () => {
+        askedBeforePause.push(asked.length);
+        refusing = false;
+      },
+    });
+
+    expect(askedBeforePause).toEqual([5]); // one batch, not all 40
+    expect(result.found).toBe(40);
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  it("gives up after its pauses: fails, names the cause, and asks for few pages", async () => {
+    const asked = serve(pageUrls(262), () => ({ status: 429 }));
+
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(
+      /none of the 262 event pages.*HTTP 429 ×/s,
+    );
+
+    expect(pauses).toEqual([60_000, 120_000]);
+    expect(asked.length).toBeLessThan(20);
+    expect(vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows)).toEqual([]);
+    // Every page is accounted for: the refused ones, and those we never asked for.
+    const failures = drainFetchFailures();
+    expect(failures.reduce((n, f) => n + (f.count ?? 0), 0)).toBe(262);
+    expect(failures.find((f) => f.status === 429)).toBeDefined();
+    expect(failures.find((f) => f.error?.includes("not requested"))).toBeDefined();
+  });
+
+  it("marks the abandoned-row check skipped, so its last warning is not called cleared", async () => {
+    serve(pageUrls(10), () => ({ status: 429 }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow();
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "natgallery", skippedCheck: "abandonedRows" }),
+    ]);
+  });
+
+  it("retries a page that failed with a 5xx or a timeout, and reports nothing once it loads", async () => {
+    const tries = new Map<string, number>();
+    serve(pageUrls(12), (url) => {
+      const n = (tries.get(url) ?? 0) + 1;
+      tries.set(url, n);
+      return { status: url === pageUrl(3) && n === 1 ? 503 : 200 };
+    });
+    const result = await scrapeNatGallery(noWait);
+    expect(result.found).toBe(12);
+    expect(pauses).toEqual([60_000]);
+    expect(tries.get(pageUrl(4))).toBe(1); // only the failed page is asked for again
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  it("waits as long as Retry-After asks", async () => {
+    let refusing = true;
+    serve(pageUrls(3), () => ({ status: refusing ? 429 : 200, retryAfter: "90" }));
+    const result = await scrapeNatGallery({
+      sleep: async (ms) => {
+        pauses.push(ms);
+        refusing = false;
+      },
+    });
+    expect(pauses).toEqual([90_000]);
+    expect(result.found).toBe(3);
+  });
+
+  it("does not ask again when Retry-After is longer than it can wait", async () => {
+    const asked = serve(pageUrls(30), () => ({ status: 429, retryAfter: "3600" }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/HTTP 429/);
+    expect(pauses).toEqual([]);
+    expect(asked).toHaveLength(5);
+  });
+
+  // Each page is an event. One of 40 is under the share that reads as a block, so
+  // without `fewEscalate` it would be filed under Watch, out of the subject line.
+  it("escalates a single page it could not read, however many it read", async () => {
+    serve(pageUrls(40), (url) => ({ status: url === pageUrl(7) ? 503 : 200 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(39);
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({ status: 503, count: 1, urls: [pageUrl(7)] }),
+    ]);
+    expect(failures[0].scattered).toBeUndefined();
+  });
+
+  it("does not wait for a page that is gone", async () => {
+    serve(pageUrls(2), (url) => ({ status: url === pageUrl(0) ? 404 : 200 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(pauses).toEqual([]);
+  });
+
+  it("reports a changed address when most pages are gone, not a few dead links", async () => {
+    serve(pageUrls(10), (url) => ({ status: url === pageUrl(0) ? 200 : 404 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ status: 404, count: 9, moved: { checked: 10 } }),
+    ]);
+  });
+
+  it("logs what the refusal says about itself, so the next one can be traced", async () => {
+    serve(pageUrls(3), () => ({ status: 429, retryAfter: "3600" }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow();
+    const logged = warn.mock.calls.map((c) => c.join(" "));
+    expect(
+      logged.filter((l) => l.includes("HTTP 429") && l.includes("retry-after=3600")),
+    ).toHaveLength(1);
+  });
+
+  it("fails when every page loaded and none held an event", async () => {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => (url === SITEMAP_URL ? sitemapXml(pageUrls(3)) : "<html></html>"),
+    }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/none of the 3 event pages/);
+  });
+});
+
+// PR #640 review: each of these was a success with 0 events, "may be a quiet day".
+describe("a sitemap that names no event page to read", () => {
+  const about = "https://www.nationalgallery.sg/sg/en/about.html";
+  const over = "https://www.nationalgallery.sg/sg/en/talks/over.html";
+  const moved = Array.from(
+    { length: 300 },
+    (_, i) => `https://www.nationalgallery.sg/sg/en/whats-on/show-${i}.html`,
+  );
+
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it.each([
+    ["is a challenge page", "<html>Just a moment...</html>", "0 total URLs, 0 event URLs"],
+    ["is empty", "", "0 total URLs, 0 event URLs"],
+    ["lists nothing", sitemapXml([]), "0 total URLs, 0 event URLs"],
+    ["has only other pages", sitemapXml([about]), "1 total URLs, 0 event URLs"],
+    ["has only addresses of a new shape", sitemapXml(moved), "300 total URLs, 0 event URLs"],
+    [
+      "has only events that are over",
+      sitemapXml([over]),
+      "1 total URLs, 1 event URLs after filter, 1 skipped",
+    ],
+  ])("fails the run when it %s", async (_name, body, counts) => {
+    vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["over"]));
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => body,
+    }));
+
+    const failure = await scrapeNatGallery(noWait).catch((e: Error) => e);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(counts);
+    expect((failure as Error).message).toContain(`${body.length}-byte sitemap`);
+    // The check learned nothing, so yesterday's abandoned-row warning keeps its day count.
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "natgallery", skippedCheck: "abandonedRows" }),
+    ]);
+  });
+});
+
+// 223 of the 262 pages read on 2026-12-23 were for events that ended long ago.
+describe("pages of ended events", () => {
+  it("are not requested, and do not turn the abandoned-row check off", async () => {
+    resetStructureWarnings();
+    vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["over"]));
+    const live = "https://www.nationalgallery.sg/sg/en/talks/live.html";
+    const over = "https://www.nationalgallery.sg/sg/en/talks/over.html";
+    const asked: string[] = [];
+    mockFetch.mockImplementation(async (url: string) => {
+      asked.push(url);
+      return {
+        ok: true,
+        status: 200,
+        url,
+        text: async () =>
+          url === SITEMAP_URL ? sitemapXml([over, live]) : detailHtml(artAliveWorkshop),
+      };
+    });
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(asked).toEqual([SITEMAP_URL, live]);
+    const skips = drainStructureWarnings().filter((w) => w.detail.includes("(read "));
+    expect(skips).toEqual([]);
+  });
+
+  // A long-running exhibition is stored with no end_time (the page says
+  // "Ongoing"). Its start is long past, and it is still on.
+  it("are only those with a known end", async () => {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () =>
+        url === SITEMAP_URL
+          ? sitemapXml(["https://www.nationalgallery.sg/sg/en/talks/a.html"])
+          : detailHtml(artAliveWorkshop),
+    }));
+    await scrapeNatGallery(noWait);
+    expect(loadEndedRowIds).toHaveBeenCalledWith("natgallery", { knownEndOnly: true });
+  });
+});
+
+// POP! Quiz, 2026-12-24: the workshop page has the hour and the $10 fee, the
+// Light to Night page only the dates. Dedup merges rows of one source only when
+// they start at the same minute, so both would have been on the site.
+describe("a festival programme that also has a page of its own", () => {
+  const workshop = "https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html";
+  const programmes =
+    "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes";
+  const dated = {
+    ...artAliveWorkshop,
+    name: "POP! Quiz",
+    startDate: "2027-01-15T00:00:00.000+08:00",
+    endDate: "2027-01-22T23:59:00.000+08:00",
+  };
+  const timed = { ...dated, startDate: "2027-01-15T20:30:00.000+08:00" };
+
+  async function idsOf(
+    pages: Record<string, Record<string, unknown> & { when?: string }>,
+  ): Promise<string[]> {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () =>
+        url === SITEMAP_URL
+          ? sitemapXml(Object.keys(pages))
+          : detailHtml(pages[url], pages[url].when),
+    }));
+    await scrapeNatGallery(noWait);
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as Array<{ source_id: string }>;
+    return rows.map((r) => r.source_id);
+  }
+
+  it("is written once, from its own page", async () => {
+    expect(await idsOf({ [`${programmes}/pop-quiz.html`]: dated, [workshop]: timed })).toEqual([
+      "POP-Quiz",
+    ]);
+  });
+
+  it("is kept when the other page is for another day or another title", async () => {
+    const otherDay = { ...timed, startDate: "2027-02-15T20:30:00.000+08:00" };
+    expect(
+      await idsOf({
+        [`${programmes}/pop-quiz.html`]: dated,
+        [`${programmes}/social-house.html`]: { ...dated, name: "Social House" },
+        [workshop]: otherDay,
+      }),
+    ).toEqual(["pop-quiz", "social-house", "POP-Quiz"]);
+  });
+
+  // PR #640 review: a week after its end the own page is no longer read, and the
+  // festival page came back as a new row of an event long stored.
+  describe("once its own page is skipped as over", () => {
+    const today = { ...artAliveWorkshop, startDate: "2027-02-10T11:00:00.000+08:00" };
+    const live = "https://www.nationalgallery.sg/sg/en/talks/live.html";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2027-02-10T03:00:00+08:00"), toFake: ["Date"] });
+      vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["POP-Quiz"]));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("is not written as a new row", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: dated,
+          [workshop]: timed,
+          [live]: today,
+        }),
+      ).toEqual(["live"]);
+    });
+
+    it("is written when it is another event: not over, or of another name", async () => {
+      const nextYear = {
+        ...dated,
+        startDate: "2028-01-14T00:00:00.000+08:00",
+        endDate: "2028-01-21T23:59:00.000+08:00",
+      };
+      expect(
+        await idsOf({
+          [`${programmes.replace("2027", "2028")}/pop-quiz.html`]: nextYear,
+          [`${programmes}/social-house.html`]: { ...dated, name: "Social House" },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz", "social-house"]);
+    });
+
+    it("is written while it has a session to come, whatever the end of its first one", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: {
+            ...dated,
+            when: "15 January &amp; 19 February 2027, 8pm",
+          },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz"]);
+    });
   });
 });
