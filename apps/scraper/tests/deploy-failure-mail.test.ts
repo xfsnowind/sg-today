@@ -33,14 +33,15 @@ interface Mail {
 /** Runs the mail step after a deploy in which the steps had these outcomes. */
 async function mailAfter(
   outcomes: Record<string, string>,
-  { env = {}, answer = [200, '{"id":"1"}'] as [number, string] } = {},
+  { env = {}, answer = [200, "{}"] as [number, string] | null } = {},
 ) {
   const mails: Mail[] = [];
   const server = createServer(async (request, response) => {
     let body = "";
     for await (const chunk of request) body += chunk;
     mails.push({ headers: request.headers, body: JSON.parse(body) });
-    response.writeHead(answer[0]).end(answer[1]);
+    if (answer) response.writeHead(answer[0]).end(answer[1]);
+    else request.socket.destroy();
   });
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/emails`;
@@ -118,5 +119,11 @@ describe("the mail after a failed deploy (#591)", () => {
     expect(failed).toBe(true);
     expect(log).toMatch(/^::error::.*no mail was sent.*403.*You can only send/m);
     expect(log).not.toMatch(/re_secret|@example/);
+  });
+
+  it("says in the log that Resend gave no answer", async () => {
+    const { failed, log } = await mailAfter({ build: "failure" }, { answer: null });
+    expect(failed).toBe(true);
+    expect(log).toMatch(/^::error::.*no mail was sent.*no answer/m);
   });
 });
