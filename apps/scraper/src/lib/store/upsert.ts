@@ -256,8 +256,7 @@ async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
 
 /**
  * Send each request of the plan and collect the rows it wrote, with the DB ids
- * the category buffer updates by and the `review_status` that keeps an answer
- * off an admin-confirmed row.
+ * the category buffer updates by.
  *
  * The requests are not one transaction, so a failed one does not stop the rest:
  * every request is sent, the caller's later steps run over the rows that were
@@ -273,7 +272,7 @@ async function sendRequests(
     const { data, error } = await supabase
       .from("events")
       .upsert(request, { onConflict: "source,source_id" })
-      .select("id, source, source_id, title, description, category, is_free, review_status");
+      .select("id, source, source_id, title, description, category, is_free");
     if (error) {
       failures.push(error.message);
       continue;
