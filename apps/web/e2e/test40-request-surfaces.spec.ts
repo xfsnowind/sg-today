@@ -1,6 +1,6 @@
 /**
  * Request-only surfaces (desktop): the consent-default cookie the middleware
- * sets from the visitor's country, and the share images, icons and web
+ * sets from the visitor's country, and the share image, icons and web
  * manifest. Tier-3 cases E2E-45 and E2E-46.
  *
  * No page is opened. The image checks read the PNG header, so a route that
@@ -48,18 +48,24 @@ test.describe("consent-default cookie", () => {
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Group 2: share images, icons, manifest (E2E-46).
-// - The OG and Twitter images are 1200x630 PNGs.
+// Group 2: share image, icons, manifest (E2E-46).
+// - The picture a page names for a shared link is a PNG of the size it states.
 // - The manifest lists its icons, and each one is a PNG of the size it states.
 // ─────────────────────────────────────────────────────────────────────────────
-test.describe("share images, icons and manifest", () => {
-  test("OG and Twitter images are 1200x630 PNGs", async ({ request }) => {
-    for (const path of ["/opengraph-image", "/twitter-image"]) {
-      const res = await request.get(path);
-      expect(res.status(), path).toBe(200);
-      expect(res.headers()["content-type"], path).toBe("image/png");
-      expect(pngSize(await res.body()), path).toEqual({ width: 1200, height: 630 });
-    }
+test.describe("share image, icons and manifest", () => {
+  test("the picture of a shared page is a 1200x630 PNG", async ({ request }) => {
+    const html = await (await request.get("/about")).text();
+    const og = (name: string) =>
+      html.match(new RegExp(`<meta property="og:${name}" content="([^"]*)"`))?.[1];
+    expect(og("image")).toMatch(/^https:\/\/sgtoday\.sg\//);
+    expect([og("image:width"), og("image:height")]).toEqual(["1200", "630"]);
+
+    // The address is production's. The same path is read from this server.
+    const { pathname, search } = new URL(og("image")!);
+    const res = await request.get(`${pathname}${search}`);
+    expect(res.status()).toBe(200);
+    expect(res.headers()["content-type"]).toBe("image/png");
+    expect(pngSize(await res.body())).toEqual({ width: 1200, height: 630 });
   });
 
   test("the manifest lists icons that serve at their stated sizes", async ({ request }) => {
