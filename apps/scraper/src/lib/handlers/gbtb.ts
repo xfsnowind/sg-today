@@ -15,11 +15,17 @@ import {
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
-import { generateOccurrences, OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../occurrences/occurrence-classifier.js";
+import {
+  generateOccurrences,
+  OPEN_RUN_DAYS,
+  scheduleDays,
+} from "../occurrences/occurrence-generator.js";
 import {
   type OccurrenceTextResult,
   parseOccurrenceText,
 } from "../occurrences/occurrence-text-parser.js";
+import { buildPendingOccurrences } from "../occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const WEEKDAY_MAP: Record<string, number> = {
@@ -347,4 +353,35 @@ export function showsAhead(
   });
   if (shows.length === 0) return null;
   return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: shows };
+}
+
+/**
+ * Marks an event as recurring when its text or its length says so, and attaches its sessions
+ * unless `showsAhead` gave them. Unlike `attachPendingOccurrences` it opens a run on every day
+ * of the week when the text has no "every": the weekdays of "Fri, 13 Mar - Wed, 15 Apr" belong
+ * to its dates.
+ */
+export function attachRunSessions(event: ScraperEvent): void {
+  if (event._pendingOccurrences || !shouldGenerateOccurrences(event)) return;
+
+  const text = event.raw_date_text ?? "";
+  event.is_recurring = true;
+  event.recurrence_pattern = text;
+
+  const parsed = parseOccurrenceText(text, text, "gbtb");
+  if (parsed?.occurrences) {
+    event._pendingOccurrences = parsed.occurrences;
+    return;
+  }
+  if (!parsed?.startTime && !parsed?.weekdays) return;
+
+  const days = scheduleDays(event, parsed);
+  // An end without a clock time is midnight of the last day itself.
+  if (event.end_time && !parsed.endTime && !parsed.endDate) days.endDate = sgtDate(event.end_time);
+  const weekdays = (/every/i.test(text) && parsed.weekdays) || [0, 1, 2, 3, 4, 5, 6];
+  const { startTime, endTime } = parsed;
+  const sessions = startTime
+    ? generateOccurrences({ ...days, weekdays, startTime, endTime, slots: parsed.slots })
+    : buildPendingOccurrences(event, { ...days, weekdays });
+  if (sessions?.length) event._pendingOccurrences = sessions;
 }
