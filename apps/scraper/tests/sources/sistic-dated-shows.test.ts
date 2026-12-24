@@ -987,6 +987,27 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       ]);
     });
 
+    // On the site it would be on every day between the two.
+    it("is not on until a later day that the page lists beside others, and the digest names it", async () => {
+      const row = await rowAt("2026-11-20T03:00", {
+        alias: "title0727",
+        start_date: "Sat, 21 Nov 2026",
+        end_date: "Sun, 22 Nov 2026",
+        listed: "Sat, 21 Nov - Sun, 22 Nov 2026",
+        event_date: "Sat, 21 Nov 2026 & Sat, 10 Jul 2027",
+        event_date_notes: null,
+        publish_end_date_time: "2027-07-10T23:59:00",
+      });
+      expect(row.end).toMatch(/^2026-11-22/);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          subject: "title0727",
+          detail: expect.stringMatching(/^title0727: .*2026-11-22.*not one run/),
+          kind: "unwritten",
+        }),
+      ]);
+    });
+
     // Its year can be mistyped.
     it.each([
       ["the page is taken down before", { publish_end_date_time: "2027-01-31T23:59:00" }],
