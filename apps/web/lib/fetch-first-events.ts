@@ -16,7 +16,8 @@ const MAX_STARTING_READS = 4;
  * alone, the events that run for months hid all of today's (#753, #760).
  *
  * `events` can be longer than `limit`: it has every session of the window.
- * `truncated` says that the window holds more than `limit`.
+ * `truncated` says that the window holds more than the list. When that is
+ * because {@link MAX_STARTING_READS} ran out, the list ends where the reading did.
  */
 export async function fetchFirstEvents(
   supabase: Parameters<typeof getEvents>[0],
@@ -26,7 +27,7 @@ export async function fetchFirstEvents(
   /** In the order they are listed. */
   events: Event[];
   /** Those of `events` that started before the window. */
-  running: ReadonlySet<Event>;
+  running?: ReadonlySet<Event>;
   truncated: boolean;
 }> {
   const nowMs = Date.now();
@@ -47,13 +48,17 @@ export async function fetchFirstEvents(
   // The first read brings every session of the window, but only the earliest
   // one-off events. So a row counts once the one-off events are read up to its start.
   let unread = true;
+  let last: Event | undefined; // the latest one-off event so far
+  let inOrder: Event[] = [];
   for (let reads = 0, offset = 0; unread && reads < MAX_STARTING_READS; reads++) {
     const page = await readPart("starting", wanted, offset);
-    const last = page.data.filter((e) => !e._occurrence_date).at(-1);
-    const inOrder = last ? rows.starting.filter((e) => byStartAsc(e, last) <= 0) : [];
+    last = page.data.filter((e) => !e._occurrence_date).at(-1) ?? last;
+    inOrder = rows.starting.filter((e) => last && byStartAsc(e, last) <= 0);
     unread = page.hasMore && inOrder.length < wanted;
     offset = page.nextOffset;
   }
+  // The list ends where the reading did. A later row would hide the gap before it.
+  if (unread) return { events: inOrder.sort(byStartAsc), truncated: true };
   for (const part of ["running", "over"] as const) {
     const room = wanted - rows.starting.length - rows.running.length;
     if (room > 0) await readPart(part, room + inSessions.size);
@@ -64,5 +69,5 @@ export async function fetchFirstEvents(
     ...rows.running,
     ...rows.over.sort(byStartAsc),
   ];
-  return { events, running: new Set(rows.running), truncated: unread || events.length > limit };
+  return { events, running: new Set(rows.running), truncated: events.length > limit };
 }
