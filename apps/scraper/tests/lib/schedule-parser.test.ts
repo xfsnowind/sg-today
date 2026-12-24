@@ -124,8 +124,7 @@ describe("parseRecurringSchedule", () => {
     const r = parseRecurringSchedule(
       "<p>Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("11:00");
+    expect(r).toEqual({ start: "11:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   it("'Every Tuesday & Thursday : 4PM - 6PM / Every Saturday : 10AM - 12PM'", () => {
@@ -172,8 +171,7 @@ describe("parseRecurringSchedule", () => {
     const r = parseRecurringSchedule(
       "<p>Every Monday - Saturday : 10.45AM - 12.30PM &amp; 2PM - 4.30PM</p>",
     );
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:45");
+    expect(r).toEqual({ start: "10:45", end: "12:30", date: "2026-04-13", endDate: null });
   });
 
   it("'Every Friday and Saturday: 10AM - 1PM'", () => {
@@ -280,6 +278,33 @@ describe("parseRecurringSchedule", () => {
     const r = parseRecurringSchedule("<p>Every Saturday : 2PM</p>");
     expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-18", endDate: null });
   });
+
+  // ── More multi-line programmes ──────────────────────────────────────
+
+  it.each([
+    [
+      "parses multi-entry 'Every Tuesday & Thursday : 4PM - 6PM / Every Saturday : 10AM - 12PM' (Peranakan Culture)",
+      "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p><p>Every Saturday : 10AM - 12PM</p>",
+      { start: "16:00", end: "18:00", date: "2026-04-14", endDate: null },
+    ],
+    [
+      "parses multi-slot 'Thursdays: 10AM - 1PM, 2PM - 5PM / Saturdays: 2PM - 5PM' (Clay Relief)",
+      "<p>Thursdays: 10AM - 1PM, 2PM - 5PM</p><p>Saturdays: 2PM - 5PM</p>",
+      { start: "10:00", end: "13:00", date: "2026-04-16", endDate: null },
+    ],
+    [
+      "parses 'Tue - Fri: 7.30pm / Sat : 2.30pm & 7.30pm / Sun : 1.30pm' (Christians)",
+      "<p>Tue - Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p><p>Sun : 1.30pm</p>",
+      { start: "13:30", end: null, date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses multi-day ranges 'Monday - Thursday : 10AM - 9PM / Saturday : 9AM - 7PM / Sunday : 12PM - 7PM' (Guitar Cajon)",
+      "<p>Monday - Thursday : 10AM - 9PM</p><p>Saturday : 9AM - 7PM</p><p>Sunday : 12PM - 7PM</p>",
+      { start: "12:00", end: "19:00", date: "2026-04-12", endDate: null },
+    ],
+  ])("%s", (_title, html, expected) => {
+    expect(parseRecurringSchedule(html)).toEqual(expected);
+  });
 });
 
 describe("parseMultiSessionNotes", () => {
@@ -370,15 +395,12 @@ describe("parseMultiSessionNotes", () => {
 
   it("'Tuesday - Sunday : 11AM - 6PM' (KENGO KUMA exhibition)", () => {
     const r = parseMultiSessionNotes("<p>Tuesday - Sunday : 11AM - 6PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("11:00");
-    expect(r!.end).toBe("18:00");
+    expect(r).toEqual({ start: "11:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Every Wed to Sun, 2PM' (Supermama — was returning null before fix)", () => {
     const r = parseMultiSessionNotes("<p>Every Wed to Sun, 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   it("'Tue – Fri: 7.30pm' em-dash day range (Les Misérables-style)", () => {
@@ -457,6 +479,248 @@ describe("parseMultiSessionNotes", () => {
     const r = parseMultiSessionNotes(html);
     expect(r).not.toBeNull();
     expect(r!.endDate).toBe("2026-04-13");
+  });
+
+  // ── Session notes of real SISTIC events ─────────────────────────────
+  // `end` is the last session's, the day endDate names, so it can be before `start`.
+
+  it.each([
+    [
+      "parses specific-date sessions with time range and picks next upcoming",
+      "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sun, 12 Apr 2026 2.30PM - 5PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>",
+      null,
+      { start: "14:30", end: "18:45", date: "2026-04-12", endDate: "2026-04-25" },
+    ],
+    [
+      "parses sessions separated by <br> tags",
+      "Sat, 28 Feb 2026 6.30PM<br>Fri, 20 Mar 2026 10.30AM<br>Sun, 12 Apr 2026 10.30AM<br>Thu, 30 Apr 2026, 1PM",
+      null,
+      { start: "10:30", end: null, date: "2026-04-12", endDate: "2026-04-30" },
+    ],
+    [
+      "parses sessions separated by <br/> (self-closing) tags",
+      "Fri, 10 Apr 2026 11AM - 12.30PM<br/>Fri, 24 Apr 2026 11AM - 12.30PM",
+      null,
+      { start: "11:00", end: "12:30", date: "2026-04-24", endDate: "2026-04-24" },
+    ],
+    [
+      "handles mixed range and single-time sessions in the same block",
+      "<p>Sat, 11 Apr 2026 10AM - 12.30PM</p><p>Tue, 14 Apr 2026 2PM</p>",
+      null,
+      { start: "14:00", end: null, date: "2026-04-14", endDate: "2026-04-14" },
+    ],
+    [
+      "parses grouped-date format without year",
+      "<p>27 Mar &amp; 24 Jul: 7.30pm<br>28 Mar &amp; 25 Jul: 2pm, 5pm &amp; 7.30pm<br>29 Mar &amp; 26 Jul: 2pm &amp; 5pm</p>",
+      "Fri, 27 Mar - Sun, 29 Mar 2026, Fri, 24 Jul - Sun, 26 Jul 2026",
+      { start: "19:30", end: null, date: "2026-07-24", endDate: "2026-07-26" },
+    ],
+    [
+      "parses Chinese Calligraphy single-time sessions (Group A)",
+      "<p>Sun, 11 Jan 2026 2PM</p><p>Sun, 12 Apr 2026 2PM</p><p>Mon, 13 Apr 2026 2PM</p>",
+      null,
+      { start: "14:00", end: null, date: "2026-04-12", endDate: "2026-04-13" },
+    ],
+    [
+      "parses Landscape Painting two range sessions (Group B)",
+      "<p>Tue, 31 Mar 2026 10AM - 4PM</p><p>Wed, 29 Apr 2026 10AM - 4PM</p>",
+      null,
+      { start: "10:00", end: "16:00", date: "2026-04-29", endDate: "2026-04-29" },
+    ],
+    [
+      "parses Orchids repeating same-weekday single-time sessions (Group C)",
+      "<p>Sat, 14 Mar 2026 10.30AM</p><p>Sat, 21 Mar 2026 10.30AM</p><p>Sat, 04 Apr 2026 10.30AM</p><p>Sat, 25 Apr 2026 10.30AM</p>",
+      null,
+      { start: "10:30", end: null, date: "2026-04-25", endDate: "2026-04-25" },
+    ],
+    [
+      "parses Batik Painting mixed range sessions on different weekdays (Group C)",
+      "<p>Sat, 11 Apr 2026 10AM - 12.30PM</p><p>Tue, 14 Apr 2026 2PM - 4.30PM</p><p>Sat, 09 May 2026 10AM - 12.30PM</p>",
+      null,
+      { start: "14:00", end: "12:30", date: "2026-04-14", endDate: "2026-05-09" },
+    ],
+    [
+      "parses Travel Sketching colour pencils consistent 7PM-10PM range (Group C)",
+      "<p>Fri, 27 Mar 2026 7PM - 10PM</p><p>Fri, 10 Apr 2026 7PM - 10PM</p><p>Fri, 17 Apr 2026 7PM - 10PM</p>",
+      null,
+      { start: "19:00", end: "22:00", date: "2026-04-17", endDate: "2026-04-17" },
+    ],
+    [
+      "parses Whispers single-time monthly sessions (Group C)",
+      "<p>Sat, 04 Apr 2026 4PM</p><p>Sat, 02 May 2026 4PM</p><p>Sat, 13 Jun 2026 4PM</p>",
+      null,
+      { start: "16:00", end: null, date: "2026-05-02", endDate: "2026-06-13" },
+    ],
+    [
+      "parses Letterpress sessions using 'to' in time range (Group B)",
+      "<p>Sat, 10 Jan 2026 2PM to 3.30PM</p><p>Sat, 24 Jan 2026 2PM to 3.30PM</p>",
+      null,
+      { start: "14:00", end: "15:30", date: "2026-01-24", endDate: "2026-01-24" },
+    ],
+    [
+      "parses DJ Workshop sessions with comma before time (Group C)",
+      "<p>Wed, 15 Apr 2026 4PM - 5.30PM</p><p>Sun, 19 Apr 2026, 4PM - 5.30PM</p>",
+      null,
+      { start: "16:00", end: "17:30", date: "2026-04-15", endDate: "2026-04-19" },
+    ],
+    [
+      "parses Art of Caricatures three future sessions (Group C)",
+      "<p>Sat, 11 Apr 2026 3PM - 5PM</p><p>Sat, 09 May 2026 3PM - 5PM</p><p>Sat, 23 May 2026 3PM - 5PM</p>",
+      null,
+      { start: "15:00", end: "17:00", date: "2026-05-09", endDate: "2026-05-23" },
+    ],
+    [
+      "parses Heritage Painting workshop mixed-day range sessions (Group C)",
+      "<p>Sun, 22 Mar 2026 10AM - 4PM</p><p>Sun, 29 Mar 2026 10AM - 4PM</p><p>Wed, 29 Apr 2026 10AM - 4PM</p>",
+      null,
+      { start: "10:00", end: "16:00", date: "2026-04-29", endDate: "2026-04-29" },
+    ],
+    [
+      "parses Beaded Shoes monthly Saturday sessions (Group B)",
+      "<p>Sat, 11 Apr 2026 2PM - 4PM</p><p>Sat, 02 May 2026 2PM - 4PM</p><p>Sat, 06 Jun 2026 2PM - 4PM</p><p>Sat, 15 Aug 2026 2PM - 4PM</p>",
+      null,
+      { start: "14:00", end: "16:00", date: "2026-05-02", endDate: "2026-08-15" },
+    ],
+    [
+      "parses Seascape mixed time ranges with 4:15PM colon format (Group B)",
+      "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p>",
+      null,
+      { start: "10:00", end: "12:30", date: "2026-02-25", endDate: "2026-02-25" },
+    ],
+    [
+      "parses Nanyang Tea two session tour (Group C)",
+      "<p>Fri, 10 Apr 2026 11AM - 12.30PM</p><p>Fri, 24 Apr 2026 11AM - 12.30PM</p>",
+      null,
+      { start: "11:00", end: "12:30", date: "2026-04-24", endDate: "2026-04-24" },
+    ],
+    [
+      "parses Sauce Appreciation grouped dates with day prefix (Group A)",
+      "<p>Sun, 05 Apr &amp; 26 Apr : 2PM - 4PM</p><p>Sun, 17 May &amp; 31 May : 2PM - 4PM</p><p>Sun, 14 Jun &amp; 28 Jun : 2PM - 4PM</p>",
+      "Sat, 06 Sep - Sun, 28 Jun 2026",
+      { start: "14:00", end: "16:00", date: "2026-04-26", endDate: "2026-06-28" },
+    ],
+    [
+      "parses NORTH BY NORTHWEST comma-separated grouped dates (Group C)",
+      "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm</p><p>26 Apr: 5pm</p>",
+      "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
+      { start: "19:30", end: null, date: "2026-04-22", endDate: "2026-04-28" },
+    ],
+    [
+      "parses Heritage in a Cup multi-day multi-slot schedule (Group A)",
+      "<p>Tuesday: 7PM - 10PM</p><p>Friday - Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>",
+      null,
+      { start: "10:00", end: "13:00", date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Paint A Bloom multi-day with different time slots (Group A)",
+      "<p>Every Saturday : 2.30PM - 4.30PM &amp; 4.30PM - 6.30PM</p><p>Every Sunday : 11AM - 1PM</p>",
+      null,
+      { start: "11:00", end: "13:00", date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Tingkat 'Saturdays and Sundays: 1PM, 3PM, 5PM & 7PM' (Group A)",
+      "<p>Saturdays and Sundays: 1PM, 3PM, 5PM &amp; 7PM</p>",
+      null,
+      { start: "13:00", end: null, date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Guitar Cajon multi-day ranges (Group A)",
+      "<p>Monday - Thursday : 10AM - 9PM</p><p>Saturday : 9AM - 7PM</p><p>Sunday : 12PM - 7PM</p>",
+      null,
+      { start: "12:00", end: "19:00", date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Stained Glass 'Tuesdays, Thursdays & Saturdays : 10AM or 2PM' (Group B)",
+      "<p>Tuesdays, Thursdays &amp; Saturdays : 10AM or 2PM</p>",
+      null,
+      { start: "10:00", end: null, date: "2026-04-14", endDate: null },
+    ],
+    [
+      "parses DJ Ministry 'Every Saturday, 2PM - 3PM' (Group B)",
+      "<p>Every Saturday, 2PM - 3PM</p>",
+      null,
+      { start: "14:00", end: "15:00", date: "2026-04-18", endDate: null },
+    ],
+    [
+      "parses Peranakan Culture multi-entry 'Every Tuesday & Thursday : 4PM - 6PM Every Saturday : 10AM - 12PM' (Group B)",
+      "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p><p>Every Saturday : 10AM - 12PM</p>",
+      null,
+      { start: "16:00", end: "18:00", date: "2026-04-14", endDate: null },
+    ],
+    [
+      "parses Clay Relief 'Thursdays: 10AM - 1PM, 2PM - 5PM Saturdays: 2PM - 5PM' (Group C)",
+      "<p>Thursdays: 10AM - 1PM, 2PM - 5PM</p><p>Saturdays: 2PM - 5PM</p>",
+      null,
+      { start: "10:00", end: "13:00", date: "2026-04-16", endDate: null },
+    ],
+    [
+      "parses Capitol Jazz 'Thursdays to Saturdays : 9PM to 11.30PM' (Group C)",
+      "<p>Thursdays to Saturdays : 9PM to 11.30PM</p>",
+      null,
+      { start: "21:00", end: "23:30", date: "2026-04-16", endDate: null },
+    ],
+    [
+      "parses All That Jazz 'Every Friday & Saturday : 8PM' (Group C)",
+      "<p>Every Friday &amp; Saturday : 8PM</p>",
+      null,
+      { start: "20:00", end: null, date: "2026-04-17", endDate: null },
+    ],
+    [
+      "parses Mazu Tour 'Every Friday and Saturday: 10AM - 1PM' (Group C)",
+      "<p>Every Friday and Saturday: 10AM - 1PM</p>",
+      null,
+      { start: "10:00", end: "13:00", date: "2026-04-17", endDate: null },
+    ],
+    [
+      "parses Peranakan Heritage 'Tuesday to Friday: 10AM - 3PM' (Group C)",
+      "<p>Tuesday to Friday: 10AM - 3PM</p>",
+      null,
+      { start: "10:00", end: "15:00", date: "2026-04-14", endDate: null },
+    ],
+    [
+      "parses Gateway Kids 'Every Saturdays : 10AM & 11AM' (Group C)",
+      "<p>Every Saturdays : 10AM &amp; 11AM</p>",
+      null,
+      { start: "10:00", end: null, date: "2026-04-18", endDate: null },
+    ],
+    [
+      "parses Kueh Magnet inline schedule 'Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM' (Group A)",
+      "<p>Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM</p>",
+      null,
+      { start: "13:00", end: "16:00", date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Christians 'Tue - Fri: 7.30pm Sat : 2.30pm & 7.30pm Sun : 1.30pm' (Group A)",
+      "<p>Tue - Fri: 7.30pm</p><p>Sat : 2.30pm &amp; 7.30pm</p><p>Sun : 1.30pm</p>",
+      null,
+      { start: "13:30", end: null, date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Pastries Tour 'Every Monday - Saturday : 10.45AM - 12.30PM' (Group C)",
+      "<p>Every Monday - Saturday : 10.45AM - 12.30PM &amp; 2PM - 4.30PM</p>",
+      null,
+      { start: "10:45", end: "12:30", date: "2026-04-13", endDate: null },
+    ],
+    [
+      "parses Common Touch 'Every Monday, Thursday, Friday, Saturday & Sunday: 11AM & 3PM' (Group A)",
+      "<p>Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM</p>",
+      null,
+      { start: "11:00", end: null, date: "2026-04-12", endDate: null },
+    ],
+    [
+      "parses Nostalgic Foodie 'Saturday & Sunday : 3PM - 5PM' (Group A)",
+      "<p>Saturday &amp; Sunday : 3PM - 5PM</p>",
+      null,
+      { start: "15:00", end: "17:00", date: "2026-04-12", endDate: null },
+    ],
+    [
+      "returns null for time-only pattern '12.30pm & 4.00pm' (Group C)",
+      "<p>12.30pm &amp; 4.00pm</p>",
+      null,
+      null,
+    ],
+  ])("%s", (_title, html, eventDate, expected) => {
+    expect(parseMultiSessionNotes(html, eventDate ?? undefined)).toEqual(expected);
   });
 });
 
