@@ -893,6 +893,89 @@ describe("two events that stay two", () => {
   });
 });
 
+describe("a tour in another language is another event (#837)", () => {
+  const orchids = at("2026-11-21 09:00", "2026-11-21 10:00", "nparks");
+  const heritage = at("2026-09-05 10:00", "2026-09-05 11:00", "nparks");
+  const screening = {
+    by: "Bishan CC",
+    ...at("2026-08-31 19:00", "2026-08-31 21:00"),
+  };
+  const club = ["2026-11-28 14:00", "2026-11-28 18:00"] as const;
+
+  it.each<[string, Listing[]]>([
+    [
+      "one title names the language",
+      [
+        { title: "National Orchid Garden Japanese Tour", ...orchids },
+        { title: "National Orchid Garden Tour", ...orchids },
+      ],
+    ],
+    [
+      "three tours at one time",
+      [
+        { title: "Rain Forest Tour (Heritage Festival 2026)", ...heritage },
+        { title: "Rain Forest Tour (Japanese) (Heritage Festival 2026)", ...heritage },
+        { title: "Rain Forest Tour (Mandarin) (Heritage Festival 2026)", ...heritage },
+      ],
+    ],
+    [
+      "one film in two languages",
+      [
+        { title: "Bishan East-Sin Ming Community Screening 2026 (Mandarin Ver)", ...screening },
+        { title: "Bishan East-Sin Ming Community Screening 2026 (Teochew Ver)", ...screening },
+      ],
+    ],
+    [
+      "a garden that is called after the language of one tour (made up)",
+      [
+        { title: "Japanese Garden Guided Tour", ...orchids },
+        { title: "Japanese Garden Guided Tour (Japanese)", ...orchids },
+      ],
+    ],
+  ])("%s", async (_, listings) => {
+    const titles = listings.map(({ title }) => title);
+    expect(await shown(...listings)).toEqual(titles);
+    expect(await shown(...[...listings].reverse())).toEqual([...titles].reverse());
+  });
+
+  it.each<[string, Listing, Listing]>([
+    [
+      "another source has the event in its own series",
+      { title: "PlayNow Tabletop Games Club", ...at(...club, "meetup") },
+      { title: "PlayNow Tabletop Games Club 桌游活动 | Read Chinese", ...at(...club, "nlb") },
+    ],
+    [
+      "both titles name one language (made up pair)",
+      { title: "Guided Walk in Japanese", ...orchids },
+      { title: "Guided Walk in Japanese: Discover Sungei Buloh", ...orchids },
+    ],
+    ...[
+      "Japanese Garden Guided Tour",
+      "Korean BBQ Night Market",
+      "Full English Breakfast Workshop",
+      "Malay Heritage Centre Open House",
+      "Chinese New Year Light-Up",
+    ].map((title): [string, Listing, Listing] => [
+      `${title}, published twice (made up)`,
+      { title, ...orchids },
+      { title: `${title} 2026`, ...orchids },
+    ]),
+    ...["Chinese New Year", "Chinese Lunar New Year"].map((name): [string, Listing, Listing] => [
+      `one title says ${name} and the other leaves out Chinese (made up pair)`,
+      { title: `${name} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
+      { title: `${name.replace("Chinese ", "")} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
+    ]),
+    [
+      "one series at two gardens, one of them the Chinese Garden (made up pair)",
+      { title: "Edible Garden Tour @ Chinese Garden", ...orchids },
+      { title: "Edible Garden Tour @ Pasir Panjang Park", ...orchids },
+    ],
+  ])("but one card is enough when %s", async (_, first, second) => {
+    expect(await shown(first, second)).toHaveLength(1);
+    expect(await shown(second, first)).toHaveLength(1);
+  });
+});
+
 it("says in the log why one card is enough", async () => {
   await shown(
     {

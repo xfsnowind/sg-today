@@ -1,4 +1,5 @@
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import type { ScraperEvent } from "@sg-today/types";
 
 /**
  * A run that stops before the last page: at a page that failed, or at our own cap when the
@@ -19,7 +20,7 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
-import { scrapeLuma } from "../../src/sources/luma.js";
+import { enrichFromDetailJsonLd, scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
 import { scrapeNLB } from "../../src/sources/nlb.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
@@ -235,6 +236,29 @@ describe("a long walk waits between two pages", () => {
     // A timer may fire up to a millisecond early.
     expect(performance.now() - start).toBeGreaterThanOrEqual(pauses * 39);
   });
+});
+
+// It refused the 98th page of a run that asked for more than one a second (2026-12-25, #835).
+it("luma has a second and a half between two event pages", async () => {
+  vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", undefined);
+  vi.useFakeTimers();
+  onTestFinished(() => {
+    vi.useRealTimers();
+    vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "0");
+  });
+  const asked: string[] = [];
+  const rows = ["a", "b"].map((id) => ({ source_url: `https://luma.com/${id}`, start_time: "" }));
+  const reading = enrichFromDetailJsonLd(rows as ScraperEvent[], async (url) => {
+    asked.push(String(url));
+    return new Response("<html></html>");
+  });
+
+  await vi.advanceTimersByTimeAsync(1_499);
+  expect(asked).toHaveLength(1);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(asked).toHaveLength(2);
+
+  await reading;
 });
 
 describe("the walk ends at the last page that the listing names", () => {
