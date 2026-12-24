@@ -51,7 +51,7 @@ export async function sendAdminEmail(
     return NextResponse.json({ error: failure }, { status: 502 });
   }
   if (!res.ok) {
-    const err = (await res.text()).slice(0, 200);
+    const err = (await res.text().catch(() => "")).slice(0, 200);
     console.error(`[${route}] Resend error ${res.status}: ${err}`);
     return NextResponse.json({ error: failure }, { status: 502 });
   }
