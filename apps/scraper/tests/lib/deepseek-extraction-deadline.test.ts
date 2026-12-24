@@ -86,7 +86,12 @@ describe("DeepSeek extraction deadline", () => {
             {
               message: {
                 content: JSON.stringify({
-                  extracted: { date: "2026-05-09", start: "15:30", end: null, endDate: null },
+                  extracted: {
+                    start_date: "2026-05-09",
+                    start_time: "15:30",
+                    end_date: null,
+                    end_time: null,
+                  },
                   confidence: 90,
                   is_reusable: false,
                   rule: null,
@@ -103,6 +108,6 @@ describe("DeepSeek extraction deadline", () => {
     const result = await callDeepSeek("heritage-fest", "9, 16, 23 May • 03:30pm");
 
     expect(mockFetch).toHaveBeenCalledTimes(2);
-    expect(result?.extracted.date).toBe("2026-05-09");
+    expect(result?.extracted.start_date).toBe("2026-05-09");
   });
 });
