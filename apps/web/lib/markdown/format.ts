@@ -1,5 +1,5 @@
 import type { Event, Venue } from "@sg-today/types";
-import { isSGTMidnight, sgtDayOf, sgtParts } from "@sg-today/types";
+import { eventLastDay, isDateOnlyEnd, isSGTMidnight, sgtDayOf, sgtParts } from "@sg-today/types";
 import { isAllDayEvent, PLACEHOLDER_HOUR_THRESHOLD } from "@/lib/events/classify";
 import { prettySourceName } from "@/lib/source-utils";
 
@@ -121,32 +121,24 @@ export function formatWhenLine(
   }
 
   const startMidnight = isSGTMidnight(event.start_time);
-  const endMidnight = event.end_time ? isSGTMidnight(event.end_time) : false;
+  const dateOnlyEnd = isDateOnlyEnd(event);
   const startDay = sgtDateString(event.start_time);
-  const endDay = event.end_time ? sgtDateString(event.end_time) : startDay;
-  // Postgres-style end is exclusive: next-day 00:00 SGT means "runs through
-  // the previous day".
-  const lastDay =
-    event.end_time && endMidnight
-      ? sgtDayOf(new Date(new Date(event.end_time).getTime() - 1))
-      : endDay;
+  const lastDay = eventLastDay(event);
 
-  const isDateRange =
-    (startMidnight && endMidnight && startDay !== endDay) || (allDay && lastDay > startDay);
-  // A clock start with a midnight end is no run here: what that end means waits for #182.
-  const isTimedRun =
+  const isRun =
     event.end_time != null &&
-    !endMidnight &&
-    startDay !== endDay &&
-    new Date(event.end_time).getTime() - new Date(event.start_time).getTime() >= RUN_MIN_MS;
+    lastDay > startDay &&
+    (allDay ||
+      dateOnlyEnd ||
+      new Date(event.end_time).getTime() - new Date(event.start_time).getTime() >= RUN_MIN_MS);
 
-  if (isDateRange || isTimedRun) {
+  if (isRun) {
     // Long runs cross years: OUTBOUND read "26 May → 26 May" for 2025–2030.
     const formatter =
       startDay.slice(0, 4) === lastDay.slice(0, 4) ? dateNoWeekdayFormatter : dateWithYearFormatter;
     const format = (day: string) => formatter.format(new Date(`${day}T00:00:00+08:00`));
     const range = `${format(startDay)} → ${format(lastDay)}`;
-    if (isDateRange || startMidnight) return range;
+    if (allDay || startMidnight) return range;
     const [from, to] = [event.start_time, event.end_time!].map(minuteOfDay);
     if (isAllDayEvent(event) && from < PLACEHOLDER_HOUR_THRESHOLD * 60) return range;
     // The hours alone, never "daily": no source tells on which weekdays. An end
@@ -158,12 +150,12 @@ export function formatWhenLine(
 
   const dayStr = dateFormatter.format(new Date(event.start_time));
 
-  if (startMidnight && (!event.end_time || endMidnight)) {
+  if (startMidnight && (!event.end_time || dateOnlyEnd)) {
     return `${dayStr} · all day`;
   }
 
   const startTime = formatTime(event.start_time);
-  if (event.end_time && startDay === endDay) {
+  if (event.end_time && startDay === sgtDateString(event.end_time)) {
     return `${dayStr} · ${startTime}–${formatTime(event.end_time)}`;
   }
   return `${dayStr} · ${startTime}`;
@@ -179,6 +171,13 @@ export function formatEventCard(
 
   const when = formatWhenLine(event, options);
   if (when) lines.push(`- **When:** ${when}`);
+
+  // /concerts lists a run once, at its next performance (#506).
+  const later = (event._upcoming_performances ?? []).slice(1);
+  if (later.length > 0) {
+    const dates = later.map((performance) => formatWhenLine({ ...event, ...performance }));
+    lines.push(`- **Also on:** ${dates.join("; ")}`);
+  }
 
   const where = formatVenueLine(event.venue ?? null);
   if (where) lines.push(`- **Where:** ${where}`);
