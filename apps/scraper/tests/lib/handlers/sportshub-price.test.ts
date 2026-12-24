@@ -83,6 +83,12 @@ describe("extractKallangPrice", () => {
     expect(extractKallangPrice(html)).toEqual({ min: 50, max: 50, currency: "SGD" });
   });
 
+  // Bruno Mars, 2026-12-25: the only amount on the page that is not a booking fee.
+  it("parses 'Ticket prices starting from $148'", () => {
+    const html = `<p>Ticket prices starting from $148.</p><p>$10 booking fee per ticket for tickets $301 and above</p>`;
+    expect(extractKallangPrice(html)).toEqual({ min: 148, max: 148, currency: "SGD" });
+  });
+
   it("parses 'Tickets: S$50 - S$120'", () => {
     const html = `<div>Tickets: S$50 - S$120</div>`;
     expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });

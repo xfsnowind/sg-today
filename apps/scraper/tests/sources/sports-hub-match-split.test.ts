@@ -80,7 +80,7 @@ function listingHtml(extra: Listing = {}): string {
   return `<html><body><div data-cmp-is="cardListing" data-props="${escaped}"></div></body></html>`;
 }
 
-function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
+function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing; btsPage?: string } = {}) {
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string) => {
@@ -96,7 +96,8 @@ function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
           text: async () => loadFixture("kallang", "mizuho-detail.html"),
         };
       }
-      return { ok: true, status: 200, text: async () => loadFixture("kallang", "bts-detail.html") };
+      const btsPage = opts.btsPage ?? loadFixture("kallang", "bts-detail.html");
+      return { ok: true, status: 200, text: async () => btsPage };
     }),
   );
 }
@@ -218,6 +219,15 @@ describe("readSportsHubLiveListing — the cleanup script's view of upstream", (
     const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
     const { seenIds } = await readSportsHubLiveListing();
     expect([...seenIds].sort()).toEqual([BTS_ID, SERIES_ID].sort());
+  });
+
+  // An id read here and not by the scrape keeps a stale row on the site, or retires a live one.
+  it("gives no show the matches of another event at the end of its page", async () => {
+    const others = `<div class="cardcarousel">${loadFixture("kallang", "mizuho-detail.html")}</div>`;
+    stubFetch({ btsPage: `<p>BTS returns.</p>${others}` });
+    const { readSportsHubLiveListing } = await import("../../src/sources/sports-hub.js");
+    const { seenIds } = await readSportsHubLiveListing();
+    expect([...seenIds].filter((id) => id.startsWith("bts-"))).toEqual([BTS_ID]);
   });
 
   it("throws on a failed listing fetch rather than returning an empty listing", async () => {
