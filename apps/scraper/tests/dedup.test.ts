@@ -204,6 +204,25 @@ describe("dedup", () => {
     ).toEqual({ x1: "active", x2: "duplicate" });
   });
 
+  it("does not hide a listing behind one that a third source has hidden", async () => {
+    // The short title is in both others, which have little in common.
+    expect(
+      await statusesAfterDedup(
+        makeEvent({
+          id: "y1",
+          title: "Beach Yoga Morning with Breakfast Buffet and Music",
+          source: "sistic",
+        }),
+        makeEvent({ id: "y2", title: "Beach Yoga Morning", source: "visitsg" }),
+        makeEvent({
+          id: "y3",
+          title: "Kids Beach Yoga Morning Class Level One",
+          source: "nparks",
+        }),
+      ),
+    ).toEqual({ y1: "active", y2: "duplicate", y3: "active" });
+  });
+
   it("luma wins over meetup when same canonical URL (luma > meetup despite Meetup syndication)", async () => {
     expect(
       await statusesAfterDedup(

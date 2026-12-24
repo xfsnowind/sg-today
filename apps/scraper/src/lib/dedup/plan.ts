@@ -48,10 +48,11 @@ interface DedupPlan {
  * 2. rows of one source on one UTC day;
  * 3. rows of two sources with one title on one SGT day.
  *
- * The third comes last because it skips every row that is hidden already. A
- * hidden row must hide no other: the session that pass 2 hides behind its own
- * series would hide another source's listing of that session too, and the site
- * would show neither.
+ * The third comes last because it skips every row that is hidden already. Else
+ * the session that pass 2 hides behind its own series would hide another source's
+ * listing of that session too, and the site would show neither. The second does
+ * not skip: a row that it has hidden can still hide another of its source, so
+ * `keeping` in its log line does not say that the row shows.
  */
 export function planDedup(rows: DedupRow[]): DedupPlan {
   const early = [...samePage(rows), ...sameSource(rows)];
