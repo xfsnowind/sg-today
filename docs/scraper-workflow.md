@@ -2185,7 +2185,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `parseOccurrenceText` → `generateOccurrences`.
 - **A week without an end** ("Every Thurs 7.30pm", "Ongoing Wed - Fri: 4.00pm
   …"): `parseDateRangeDetailed` gives its `weekdays`, and `showsAhead()` its shows
-  in the next 30 days, written again on every run. It had the next show only, so
+  in the next 32 days, written again on every run. It had the next show only, so
   the site had it on no later week (#689). Only a text made of `WEEK_WORDS` gets
   them: weekdays, hours and the words of the gardens' places. A date,
   "fortnightly", "No shows on Mondays" or a new place leaves it at its next show,
@@ -2199,7 +2199,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the only show (#662). With another date behind it the text is not this form.
 - **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
   row starts today and has no end, and `showsAhead()` gives it every show of the next
-  30 days, today included, as mandai does. Every run writes them again. Dates in
+  32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
+  picker of the home page goes, #709). Every run writes them again. Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). The additional shows

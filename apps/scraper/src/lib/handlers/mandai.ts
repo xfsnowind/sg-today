@@ -8,6 +8,7 @@ import { DateTime } from "luxon";
 import { MONTH_MAP, rangeEndOrReport, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
 import { readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 import { fromSGTWallClock, SGT, toUtcIso } from "../dates/sgt-time.js";
+import { OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
 
 /** Looked up by the whole word, so that "Marina" is not a month. */
 const MONTHS: Record<string, number> = {
@@ -203,9 +204,9 @@ export function parseMandaiDateLabels(
     const today = DateTime.now().setZone(SGT).startOf("day");
     // Daily events need occurrence rows so the web's dual-path query (Q2 reads
     // event_occurrences for is_recurring events) can surface them on every
-    // date filter. Generate 30 days forward; cron refreshes on each run.
+    // date filter. Generate OPEN_RUN_DAYS forward; cron refreshes on each run.
     const occurrences: OccurrenceInsert[] = [];
-    for (let i = 0; i < 30; i++) {
+    for (let i = 0; i < OPEN_RUN_DAYS; i++) {
       occurrences.push({ date: today.plus({ days: i }).toFormat("yyyy-MM-dd") });
     }
     return {

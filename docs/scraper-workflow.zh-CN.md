@@ -1875,7 +1875,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
 - **没有结束日的每周活动**（`Every Thurs 7.30pm`、`Ongoing Wed - Fri: 4.00pm …`）：
-  `parseDateRangeDetailed` 给出 `weekdays`，`showsAhead()` 给出从今天起 30 天里的
+  `parseDateRangeDetailed` 给出 `weekdays`，`showsAhead()` 给出从今天起 32 天里的
   每一场，每次抓取重新写。以前只有下一场，更后面的几周网站上看不到（#689）。只有整段
   文字都由 `WEEK_WORDS` 组成时才这样：星期几、钟点、园区里的地名。旁边还有日期、
   “fortnightly”、“No shows on Mondays” 或新地名时，只留下一场，日报的 Watch 一栏
@@ -1887,7 +1887,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
 - **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
-  开始，没有结束，`showsAhead()` 给它从今天起 30 天的每一场，和 mandai 一样，每次抓取
+  开始，没有结束，`showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
+  （`OPEN_RUN_DAYS`：首页日期选择器能选到的最远一天，#709），每次抓取
   重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
   网站上消失（#681）。加场本身不存。
