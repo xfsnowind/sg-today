@@ -16,6 +16,7 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+import { classifyPrice } from "../../src/lib/audit/price-verify.js";
 import { observeEvent } from "../../src/lib/audit/price-verify-io.js";
 
 const baseEvent = {
@@ -102,16 +103,19 @@ describe("observeEvent, eventbrite — uses ticket_classes (fee-inclusive bug fi
     expect(observed?.priceMax).toBe(0);
   });
 
-  it("returns isFree=true when ticket_classes empty but classes array present (no paid tiers)", async () => {
-    mockFetch.mockResolvedValueOnce(
-      jsonResp({
-        is_free: false,
-        ticket_classes: [{ donation: false, hidden: true, cost: { value: 100, currency: "SGD" } }],
-      }),
-    );
+  // Read as free until 2026-12-24, which called a row without a price wrong.
+  // The scraper stores no price for these on purpose.
+  it.each([
+    ["only a hidden ticket", { donation: false, hidden: true, cost: { value: 100 } }],
+    ["only a donation", { donation: true, hidden: false }],
+    ["a ticket without a cost", { donation: false, hidden: false }],
+  ])("sees neither a price nor a free event in %s", async (_, ticket) => {
+    mockFetch.mockResolvedValueOnce(jsonResp({ is_free: false, ticket_classes: [ticket] }));
 
     const observed = await observeEvent(baseEvent as never);
-    expect(observed?.isFree).toBe(true);
+    expect(observed).toMatchObject({ priceMin: null, priceMax: null, isFree: null });
+    const row = { ...baseEvent, is_free: false, price_min: null, price_max: null };
+    expect(classifyPrice(row as never, observed)).toBe("UNKNOWN");
   });
 
   it("falls through to HTML fallback when no API key is set", async () => {
