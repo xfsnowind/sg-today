@@ -95,14 +95,14 @@ export async function runSources(
   return summaries;
 }
 
-/** Stops at a source whose run cannot be recorded. */
+/** Would stop at a `runScraper` that rejects, which it does not do. */
 async function runInTurn(sources: Sources): Promise<ScraperRunSummary[]> {
   const summaries: ScraperRunSummary[] = [];
   for (const { source, fn } of sources) summaries.push(await runScraper(source, fn));
   return summaries;
 }
 
-/** Leaves out a source whose run cannot be recorded, and goes on with the others. */
+/** Would leave out a `runScraper` that rejects, which it does not do, and go on with the others. */
 async function runAtOnce(sources: Sources): Promise<ScraperRunSummary[]> {
   const settled = await Promise.allSettled(sources.map((s) => runScraper(s.source, s.fn)));
   return settled.flatMap((s) =>
