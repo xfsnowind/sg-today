@@ -92,7 +92,7 @@ async function readEndedRowIds(source: string, knownEndOnly: boolean): Promise<S
     if (error) throw new Error(error.message);
     return { rows: data ?? [], total: count };
   });
-  return new Set(rows.map((row) => row.source_id as string));
+  return new Set(rows.map((row) => row.source_id));
 }
 
 /**
@@ -166,5 +166,5 @@ async function readUnendedRowIds(source: string, ids: readonly string[]): Promis
     if (error) throw new Error(error.message);
     return data ?? [];
   });
-  return new Set(chunks.flat().map((row) => row.source_id as string));
+  return new Set(chunks.flat().map((row) => row.source_id));
 }

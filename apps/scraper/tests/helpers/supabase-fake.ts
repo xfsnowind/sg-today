@@ -20,6 +20,7 @@
  * - unique keys hold: a repeated key fails with 23505, an upsert whose
  *   `onConflict` names no unique key with 42P10, and an upsert whose rows repeat
  *   one key value with 21000. A failed write changes nothing;
+ * - a row that the table's `refuses` turns down fails its whole request;
  * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
  * - a table named in the schema's `children` can be embedded in a select. A filter
  *   on `child.column` picks the child rows, and drops a parent left without any
@@ -89,6 +90,11 @@ interface TableSchema {
   children?: Record<string, string>;
   /** Runs on every row an update (or an upsert's update) writes, like a BEFORE UPDATE trigger. */
   onUpdate?: (row: Row) => void;
+  /**
+   * Postgres's message for a value it cannot read into its column, such as 27:00
+   * in a timestamptz, or undefined. One such row fails the whole request.
+   */
+  refuses?: (row: Row) => string | undefined;
 }
 
 interface FakeSupabaseOptions {
@@ -306,6 +312,10 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
           ? hits.map((target) => ({ target, row: updatedRow(target, spec.patch ?? {}) }))
           : planInsert(op);
       if ("error" in writes) return failure(writes.error, writes.status);
+      for (const { row } of writes) {
+        const message = schema[table]?.refuses?.(row);
+        if (message) return failure({ code: "22007", message }, 400);
+      }
       const clash = commit(writes);
       if (clash) return failure(clash.error, clash.status);
       const written = writes.map((w) => w.row);

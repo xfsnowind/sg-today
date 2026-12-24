@@ -110,7 +110,8 @@ export async function runValidationAndAutoFix(
       throw new Error(`[audit] could not read events to validate: ${error?.message ?? "no data"}`);
     }
     if (data.length === 0) break;
-    events.push(...data);
+    // The filter above leaves no null `raw_date_text`.
+    events.push(...(data as typeof events));
     if (events.length >= (count ?? 0)) break;
   }
 
@@ -197,7 +198,7 @@ export async function snapshotToSQLite(filter?: Set<string>): Promise<{
 
     if (!data || data.length === 0) break;
 
-    allEvents.push(...(data as AuditEvent[]));
+    allEvents.push(...data);
     if (data.length < PAGE_SIZE) break;
     offset += PAGE_SIZE;
   }
@@ -290,8 +291,9 @@ async function main(): Promise<void> {
 
   const dateFix = await runValidationAndAutoFix(filter);
 
-  // Mirror the production cron's post-scrape fixes so --with-deepseek
-  // exercises the FULL learning loop (date, category, price, occurrence).
+  // Like the validation above, the audit's own passes: production has none after
+  // its scrape, which asks DeepSeek inline. They take every stored event, so
+  // --with-deepseek exercises the FULL learning loop (date, category, price).
   // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
   // the stored answers, as the daily scrape does under that switch.
   await runCategoryFix(filter);

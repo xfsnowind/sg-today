@@ -633,9 +633,8 @@ test.describe("Home — concert rail", () => {
       expect(n).toBeLessThanOrEqual(8);
     });
 
-    // The end card is its OWN component with its own analytics event name —
-    // reusing ExhibitionEndCard would have reported concerts under the
-    // exhibitions metric. Assert the concert copy, and guard the wrong copy.
+    // Both home rails draw this card (components/rail.tsx). Assert the concert
+    // copy, and guard the exhibition rail's.
     await test.step("end card copy + href when overflowing", async () => {
       const endCard = rail.getByRole("link", { name: /Browse all concerts, \d+ more/ });
       if ((await endCard.count()) === 0) return; // total <= rail size, no overflow

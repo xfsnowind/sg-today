@@ -2149,6 +2149,14 @@ describe("a description only DeepSeek can read", () => {
     expect(asked).toBe(1);
   });
 
+  // An end of 26:00 keeps the start (above). A start of 27:00 leaves nothing to take.
+  it("counts an answer with a start of 27:00 as a failed call", async () => {
+    const row = await scrape(answer(95, { start_date: "2026-05-10", start_time: "27:00" }));
+
+    expect(row.start_time).toBe(API_START);
+    expect(deepseek.calls().map((c) => c.outcome)).toEqual(["failed"]);
+  });
+
   it("drops the 08:00 end that an answer cached before #551 carries", async () => {
     const reply = answer(95, { start_date: "2026-05-10", start_time: "19:00" });
     await scrape(reply);
