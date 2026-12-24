@@ -4,7 +4,7 @@
 
 A file verdict names the file's dominant action. Single-test deletes and rewrites inside a KEEP-TIDY or MERGE file are listed in that row's `action`.
 
-State of 2026-12-24 (#146): the merges are done, except `deepseek-cache`. The family table names the file that each one went into. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
+State of 2026-12-24 (#146): the merges are done. The family table names the file that each one went into. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
 
 ## Summary
 
@@ -18,7 +18,7 @@ State of 2026-12-24 (#146): the merges are done, except `deepseek-cache`. The fa
 
 - No whole file is dead. knip lists no dead source file among the subjects. `rg` shows every subject has a live caller (`audit-db` via `src/audit.ts`, `backfill-category` via `scripts/backfill-category.ts`).
 - 38 single tests can be deleted outright: they are exact duplicates or prove nothing. 3 more go once their replacement lands (`category-cache-title-wiring`).
-- 21 files merge into 9 targets and no case is lost. `deepseek-cache-clock-reset` and `deepseek-cache-ttl-value` are left.
+- 21 files merge into 9 targets and no case is lost.
 
 Family splits:
 
@@ -32,7 +32,7 @@ Family splits:
 | `deepseek-category-cache` + `category-cache-ttl` + `-title-fallback` | history | merged into `deepseek-category-cache.test.ts` |
 | `category-keyword-cache` + `-pagination` + `-usage-writeback` | history | merged into `category-keyword-cache.test.ts` |
 | `date-utils` + `date-utils-iso-milliseconds` | history | merged into `date-utils.test.ts`; `date-handler` stays separate (behaviour) |
-| `deepseek-cache` + `-clock-reset` + `-ttl-value` | history | merge |
+| `deepseek-cache` + `-clock-reset` + `-ttl-value` | history | merged into `deepseek-cache.test.ts` |
 | `deepseek-stats` + `-call-kind-buckets` + `-onsale-stats` + `-reasoning-aggregates` | history | merged into `deepseek-stats.test.ts` |
 | `deepseek.ts` transport (`deepseek`, `-throttle`, `-timeout-policy`, `-extraction-deadline`, `-retry-accounting`) | partly behaviour, partly history | `extraction-deadline` merged into `timeout-policy`; keep the rest |
 | `deepseek.ts` truncation (`-failure-kinds`, `-truncation-escalation`, `-date-ceiling-calibration`) | history, identical inputs repeated | merged into `deepseek-truncation-escalation.test.ts` |
@@ -45,7 +45,7 @@ Family splits:
 
 `deepseek.test.ts:445-637`, `category-batch-stats.test.ts` and `auto-fix.test.ts` show the working alternative: `resetStats()` then `getStats()`.
 
-**Pattern 2. Files split by date, with a copied harness and repeated cases.** Left in this slice: the three `deepseek-cache*` files.
+**Pattern 2. Files split by date, with a copied harness and repeated cases.** None is left in this slice.
 
 **Pattern 3. Source-text guards.** These tests regex the TEXT of production files.
 - `autofix-parallelism.test.ts:33-95`: file paths, helper names, and `throttleChain = slot.catch`.
@@ -78,7 +78,6 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
    - `deepseek-cache.test.ts:43`, `:105`, `:130`, `:233`
    - `deepseek-category-cache.test.ts:22`, `:71`, `:93`
    - `deepseek-onsale-cache.test.ts:41`
-   - `deepseek-cache-clock-reset.test.ts:76`, `:113`, `:141`
    - `abandoned-rows.test.ts:33`, `abandoned-rows-retire.test.ts:15`
    - `cleanup-eventbrite.test.ts:21`
    - `category-keyword-cache*.test.ts`, `active-rules.test.ts:17`

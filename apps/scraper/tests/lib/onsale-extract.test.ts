@@ -25,7 +25,7 @@
  * build the instant with `fromObject`, which cannot carry an embedded offset.
  * The bug is removed by construction rather than guarded against.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockFrom = vi.fn();
 vi.mock("../../src/lib/store/supabase.js", () => ({
@@ -594,4 +594,33 @@ describe("extractOnSale", () => {
     expect(r.tiers).toEqual([]);
     expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
   });
+});
+
+/**
+ * `extractOnSale` honours `SKIP_DEEPSEEK` (#76).
+ *
+ * `audit-local.sh` freezes DeepSeek with `SKIP_DEEPSEEK=1` while a key can
+ * still be in the env, so the skip must win over the key: no request, no
+ * counted call, and no cache row, because nothing was learned.
+ */
+describe("extractOnSale under SKIP_DEEPSEEK", () => {
+  afterEach(() => {
+    delete process.env.SKIP_DEEPSEEK;
+  });
+
+  it.each(["1", "true"])(
+    "sends no request, counts no call and caches nothing when SKIP_DEEPSEEK=%s",
+    async (value) => {
+      process.env.SKIP_DEEPSEEK = value;
+      const upsert = mockCacheMiss();
+      modelReturns([]);
+
+      const r = await extractOnSale("sportshub", PROSE_SIG, { title: "Bruno Mars Live" });
+
+      expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+      expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
+      expect(getStats().total_api_calls).toBe(0);
+      expect(upsert).not.toHaveBeenCalled();
+    },
+  );
 });

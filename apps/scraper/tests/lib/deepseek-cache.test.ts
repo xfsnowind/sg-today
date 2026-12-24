@@ -13,6 +13,7 @@ import {
   putCachedDeepSeekDate,
   CACHE_TTL_DAYS,
 } from "../../src/lib/deepseek/deepseek-cache.js";
+import { CATEGORY_CACHE_TTL_DAYS } from "../../src/lib/deepseek/deepseek-category-cache.js";
 
 beforeEach(() => {
   mockFrom.mockReset();
@@ -39,24 +40,25 @@ describe("hashRawText", () => {
   });
 });
 
-describe("getCachedDeepSeekDate", () => {
-  function mockSelect(row: Record<string, unknown> | null) {
-    const update = vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
-    });
-    mockFrom.mockReturnValue({
-      select: vi.fn().mockReturnValue({
+/** The one row that a read finds. */
+function mockSelect(row: Record<string, unknown> | null) {
+  const update = vi.fn().mockReturnValue({
+    eq: vi.fn().mockReturnValue({ eq: vi.fn().mockResolvedValue({ error: null }) }),
+  });
+  mockFrom.mockReturnValue({
+    select: vi.fn().mockReturnValue({
+      eq: vi.fn().mockReturnValue({
         eq: vi.fn().mockReturnValue({
-          eq: vi.fn().mockReturnValue({
-            maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
-          }),
+          maybeSingle: vi.fn().mockResolvedValue({ data: row, error: null }),
         }),
       }),
-      update,
-    });
-    return { update };
-  }
+    }),
+    update,
+  });
+  return { update };
+}
 
+describe("getCachedDeepSeekDate", () => {
   it("returns null on cache miss", async () => {
     mockSelect(null);
     const result = await getCachedDeepSeekDate("sistic", "anything");
@@ -271,5 +273,134 @@ describe("getCachedDeepSeekDate hit_count telemetry", () => {
 
     expect(selectedColumns[0]).toContain("hit_count");
     expect(updatePayloads[0]?.hit_count).toBe(8);
+  });
+});
+
+/**
+ * `putCachedDeepSeekDate` must write `created_at` explicitly so a re-answer
+ * restarts the TTL clock.
+ *
+ * The bug (measured 2026-08-10): the upsert set `last_hit_at` but omitted
+ * `created_at`, whose default only applies on INSERT — so a conflicting upsert
+ * kept the first-ever value forever. Reads expire on `created_at`, so an expired
+ * row could never be revived however often DeepSeek re-answered it: 88/101 rows
+ * (87.1%) past TTL, and two fast runs 10 minutes apart both re-paid for the same
+ * 9 sistic events. Same defect previously fixed in `putCachedDeepSeekCategory`.
+ */
+describe("putCachedDeepSeekDate restarts the TTL clock", () => {
+  const ANSWER = {
+    startTime: "2026-09-27T11:00:00+08:00",
+    endTime: null,
+    confidence: 95,
+  };
+
+  it("writes created_at explicitly", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert });
+
+    const before = Date.now();
+    await putCachedDeepSeekDate("sistic", "Event date range: ...", ANSWER);
+    const after = Date.now();
+
+    const row = upsert.mock.calls[0]![0] as Record<string, unknown>;
+    // The whole fix: without this key the DB default only applies on INSERT, so
+    // a conflicting upsert leaves the original (possibly expired) timestamp.
+    expect(row).toHaveProperty("created_at");
+    const written = new Date(row.created_at as string).getTime();
+    expect(written).toBeGreaterThanOrEqual(before);
+    expect(written).toBeLessThanOrEqual(after);
+  });
+
+  it("keeps created_at and last_hit_at consistent on a fresh answer", async () => {
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert });
+
+    await putCachedDeepSeekDate("sistic", "x", ANSWER);
+
+    const row = upsert.mock.calls[0]![0] as Record<string, string>;
+    // Both describe "answered just now". A drift here would mean the read path
+    // (created_at) and the eviction telemetry (last_hit_at) disagree about age.
+    const delta = Math.abs(
+      new Date(row.created_at).getTime() - new Date(row.last_hit_at).getTime(),
+    );
+    expect(delta).toBeLessThan(1000);
+  });
+
+  it("makes a re-answered row readable again (the production symptom)", async () => {
+    // Simulates the exact production sequence: a row whose created_at is far
+    // past the TTL gets re-answered, and the next read must HIT rather than
+    // expire. Before the fix the re-answer preserved the stale created_at and
+    // this read returned null forever.
+    const staleCreatedAt = new Date(Date.now() - (CACHE_TTL_DAYS + 67) * 86_400_000).toISOString();
+
+    // 1. Read with the stale row -> miss (correctly expired).
+    mockSelect({
+      start_time: ANSWER.startTime,
+      end_time: null,
+      confidence: 95,
+      is_recurring: false,
+      occurrence_dates: null,
+      created_at: staleCreatedAt,
+    });
+    expect(await getCachedDeepSeekDate("sistic", "sto2026 prose")).toBeNull();
+
+    // 2. DeepSeek re-answers; capture what the upsert would persist.
+    const upsert = vi.fn().mockResolvedValue({ error: null });
+    mockFrom.mockReturnValue({ upsert });
+    await putCachedDeepSeekDate("sistic", "sto2026 prose", ANSWER);
+    const persisted = upsert.mock.calls[0]![0] as Record<string, unknown>;
+
+    // Model the DB honestly: `created_at` has a DEFAULT, so when the upsert
+    // payload omits it the conflicting row KEEPS its stale value. Without this,
+    // the read below would see `undefined` -> NaN age -> a false pass.
+    const storedCreatedAt = persisted.created_at ?? staleCreatedAt;
+
+    // 3. Read again with the row as re-written -> must HIT now.
+    mockSelect({
+      start_time: persisted.start_time,
+      end_time: persisted.end_time,
+      confidence: persisted.confidence,
+      is_recurring: persisted.is_recurring,
+      occurrence_dates: persisted.occurrence_dates,
+      created_at: storedCreatedAt,
+    });
+    const hit = await getCachedDeepSeekDate("sistic", "sto2026 prose");
+    expect(hit).not.toBeNull();
+    expect(hit?.startTime).toBe(ANSWER.startTime);
+  });
+});
+
+/**
+ * The date cache TTL is 60 days, and that number is a deliberate choice.
+ *
+ * Every other TTL test in this suite asserts behaviour RELATIVE to
+ * `CACHE_TTL_DAYS` (`Date.now() - (CACHE_TTL_DAYS + 1) * 86_400_000`), so they
+ * stay green whatever the constant holds. Nothing pinned the value, which is the
+ * one thing that decides how often the scraper re-pays for an answer it already
+ * has.
+ *
+ * Raised from 30 on 2026-08-14. The date cache is currently the ONLY mechanism in
+ * this pipeline that reliably avoids repeat DeepSeek spend: the 08-14 fast run
+ * served 19 date answers from cache (sistic 11, eventbrite 8) and made 1 real
+ * call, against 9 calls / 27,302 tokens the run before. The rule layer was
+ * supposed to be the durable fix, but sistic learned 0 rules from 15,402 tokens
+ * of phase-2 spend because its rules are unreachable by construction (trained on
+ * `event_date_notes` prose, executed against `raw_date_text`), so the cache is
+ * carrying the savings alone.
+ *
+ * 60 days rather than "no expiry": an event's date CAN change (postponement,
+ * venue reschedule), and `raw_text` is hashed into the key so a changed source
+ * string re-asks immediately — but an UNCHANGED string whose real-world answer
+ * moved would otherwise be served stale forever. A finite TTL bounds that.
+ * Contrast `deepseek_category_cache` at 365 days, which is longer on purpose: an
+ * event's GENRE doesn't change, while its date does.
+ */
+describe("deepseek_date_cache TTL", () => {
+  it("is 60 days", () => {
+    expect(CACHE_TTL_DAYS).toBe(60);
+  });
+
+  it("is shorter than the category cache, because dates change and genres do not", () => {
+    expect(CACHE_TTL_DAYS).toBeLessThan(CATEGORY_CACHE_TTL_DAYS);
   });
 });
