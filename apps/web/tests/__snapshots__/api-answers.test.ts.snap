@@ -104,88 +104,6 @@ Not 9pm.</p>
 ]
 `;
 
-exports[`a reader posts to /api/'report-event' > 'a number as the start' 1`] = `
-[
-  {
-    "from": "SG Today Reports <onboarding@resend.dev>",
-    "html": "<div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">
-  <div style="background:#fff8f5;border:1px solid #ffe0cc;border-radius:12px;padding:20px">
-    <h2 style="margin:0 0 4px;font-size:18px;color:#1a1a1a">Event Issue Report</h2>
-    <p style="margin:0 0 16px;font-size:13px;color:#a0a0a8">A user reported a problem with this event</p>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:16px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:16px;font-weight:700;color:#1a1a1a">Jazz &amp; &lt;b&gt;Blues&lt;/b&gt;</p>
-      <table style="font-size:13px;color:#64646e;border-collapse:collapse">
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Source</td><td>sistic</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Start</td><td>[epoch]</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">End</td><td>[end]</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Venue</td><td>Esplanade</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">URL</td><td style="word-break:break-all"><a href="https://example.com/e?a=1&amp;b=&quot;2&quot;" style="color:#ff6b35;text-decoration:underline">https://example.com/e?a=1&amp;b=&quot;2&quot;</a></td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">ID</td><td style="font-family:monospace;font-size:11px">ev-1</td></tr>
-      </table>
-    </div>
-
-    <div style="margin-bottom:16px">
-      <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.5px">Reported Issues</p>
-      <div><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">Wrong date</span><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">Already sold out</span></div>
-    </div>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:14px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#1a1a1a">User Details</p>
-      <p style="margin:0;font-size:14px;color:#64646e;white-space:pre-wrap">It starts at 8pm.
-Not 9pm.</p>
-    </div>
-
-    <p style="margin:0;font-size:11px;color:#a0a0a8">Reported at [now]</p>
-  </div>
-</div>",
-    "subject": "[Event Report] Wrong date, Already sold out — Jazz & <b>Blues</b>",
-    "to": "inbox@example.com",
-  },
-]
-`;
-
-exports[`a reader posts to /api/'report-event' > 'an issue inside a list of its own' 1`] = `
-[
-  {
-    "from": "SG Today Reports <onboarding@resend.dev>",
-    "html": "<div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">
-  <div style="background:#fff8f5;border:1px solid #ffe0cc;border-radius:12px;padding:20px">
-    <h2 style="margin:0 0 4px;font-size:18px;color:#1a1a1a">Event Issue Report</h2>
-    <p style="margin:0 0 16px;font-size:13px;color:#a0a0a8">A user reported a problem with this event</p>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:16px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:16px;font-weight:700;color:#1a1a1a">Jazz &amp; &lt;b&gt;Blues&lt;/b&gt;</p>
-      <table style="font-size:13px;color:#64646e;border-collapse:collapse">
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Source</td><td>sistic</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Start</td><td>[start]</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">End</td><td>[end]</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Venue</td><td>Esplanade</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">URL</td><td style="word-break:break-all"><a href="https://example.com/e?a=1&amp;b=&quot;2&quot;" style="color:#ff6b35;text-decoration:underline">https://example.com/e?a=1&amp;b=&quot;2&quot;</a></td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">ID</td><td style="font-family:monospace;font-size:11px">ev-1</td></tr>
-      </table>
-    </div>
-
-    <div style="margin-bottom:16px">
-      <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.5px">Reported Issues</p>
-      <div><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">Wrong date</span></div>
-    </div>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:14px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#1a1a1a">User Details</p>
-      <p style="margin:0;font-size:14px;color:#64646e;white-space:pre-wrap">It starts at 8pm.
-Not 9pm.</p>
-    </div>
-
-    <p style="margin:0;font-size:11px;color:#a0a0a8">Reported at [now]</p>
-  </div>
-</div>",
-    "subject": "[Event Report] Wrong date — Jazz & <b>Blues</b>",
-    "to": "inbox@example.com",
-  },
-]
-`;
-
 exports[`a reader posts to /api/'report-event' > 'an issue the form does not offer, pri…' 1`] = `
 [
   {
@@ -222,6 +140,47 @@ Not 9pm.</p>
   </div>
 </div>",
     "subject": "[Event Report] <i>new</i>, WRONG_DATE — Jazz & <b>Blues</b>",
+    "to": "inbox@example.com",
+  },
+]
+`;
+
+exports[`a reader posts to /api/'report-event' > 'an issue with the name of a property …' 1`] = `
+[
+  {
+    "from": "SG Today Reports <onboarding@resend.dev>",
+    "html": "<div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">
+  <div style="background:#fff8f5;border:1px solid #ffe0cc;border-radius:12px;padding:20px">
+    <h2 style="margin:0 0 4px;font-size:18px;color:#1a1a1a">Event Issue Report</h2>
+    <p style="margin:0 0 16px;font-size:13px;color:#a0a0a8">A user reported a problem with this event</p>
+
+    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:16px;margin-bottom:16px">
+      <p style="margin:0 0 6px;font-size:16px;font-weight:700;color:#1a1a1a">Jazz &amp; &lt;b&gt;Blues&lt;/b&gt;</p>
+      <table style="font-size:13px;color:#64646e;border-collapse:collapse">
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Source</td><td>sistic</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Start</td><td>[start]</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">End</td><td>[end]</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Venue</td><td>Esplanade</td></tr>
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">URL</td><td style="word-break:break-all"><a href="https://example.com/e?a=1&amp;b=&quot;2&quot;" style="color:#ff6b35;text-decoration:underline">https://example.com/e?a=1&amp;b=&quot;2&quot;</a></td></tr>
+        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">ID</td><td style="font-family:monospace;font-size:11px">ev-1</td></tr>
+      </table>
+    </div>
+
+    <div style="margin-bottom:16px">
+      <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.5px">Reported Issues</p>
+      <div><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">constructor</span><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">toString</span><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">__proto__</span></div>
+    </div>
+
+    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:14px;margin-bottom:16px">
+      <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#1a1a1a">User Details</p>
+      <p style="margin:0;font-size:14px;color:#64646e;white-space:pre-wrap">It starts at 8pm.
+Not 9pm.</p>
+    </div>
+
+    <p style="margin:0;font-size:11px;color:#a0a0a8">Reported at [now]</p>
+  </div>
+</div>",
+    "subject": "[Event Report] constructor, toString, __proto__ — Jazz & <b>Blues</b>",
     "to": "inbox@example.com",
   },
 ]
@@ -417,47 +376,6 @@ exports[`a reader posts to /api/'report-event' > 'only the needed fields' 1`] = 
     </div>
 
     
-
-    <p style="margin:0;font-size:11px;color:#a0a0a8">Reported at [now]</p>
-  </div>
-</div>",
-    "subject": "[Event Report] Wrong date, Already sold out — Jazz & <b>Blues</b>",
-    "to": "inbox@example.com",
-  },
-]
-`;
-
-exports[`a reader posts to /api/'report-event' > 'times that are no dates' 1`] = `
-[
-  {
-    "from": "SG Today Reports <onboarding@resend.dev>",
-    "html": "<div style="font-family:'Segoe UI',Tahoma,Geneva,Verdana,sans-serif;max-width:560px;margin:0 auto;padding:20px">
-  <div style="background:#fff8f5;border:1px solid #ffe0cc;border-radius:12px;padding:20px">
-    <h2 style="margin:0 0 4px;font-size:18px;color:#1a1a1a">Event Issue Report</h2>
-    <p style="margin:0 0 16px;font-size:13px;color:#a0a0a8">A user reported a problem with this event</p>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:16px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:16px;font-weight:700;color:#1a1a1a">Jazz &amp; &lt;b&gt;Blues&lt;/b&gt;</p>
-      <table style="font-size:13px;color:#64646e;border-collapse:collapse">
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Source</td><td>sistic</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Start</td><td>Invalid Date</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">End</td><td>Invalid Date</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">Venue</td><td>Esplanade</td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">URL</td><td style="word-break:break-all"><a href="https://example.com/e?a=1&amp;b=&quot;2&quot;" style="color:#ff6b35;text-decoration:underline">https://example.com/e?a=1&amp;b=&quot;2&quot;</a></td></tr>
-        <tr><td style="padding:2px 12px 2px 0;font-weight:600;color:#a0a0a8">ID</td><td style="font-family:monospace;font-size:11px">ev-1</td></tr>
-      </table>
-    </div>
-
-    <div style="margin-bottom:16px">
-      <p style="margin:0 0 8px;font-size:13px;font-weight:600;color:#1a1a1a;text-transform:uppercase;letter-spacing:0.5px">Reported Issues</p>
-      <div><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">Wrong date</span><span style="display:inline-block;padding:3px 10px;margin:2px 4px 2px 0;border-radius:20px;font-size:13px;font-weight:600;background:#fff3ed;color:#ff6b35">Already sold out</span></div>
-    </div>
-
-    <div style="background:white;border:1px solid #f0f0f0;border-radius:10px;padding:14px;margin-bottom:16px">
-      <p style="margin:0 0 6px;font-size:13px;font-weight:600;color:#1a1a1a">User Details</p>
-      <p style="margin:0;font-size:14px;color:#64646e;white-space:pre-wrap">It starts at 8pm.
-Not 9pm.</p>
-    </div>
 
     <p style="margin:0;font-size:11px;color:#a0a0a8">Reported at [now]</p>
   </div>
