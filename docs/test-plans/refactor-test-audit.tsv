@@ -366,7 +366,7 @@ apps/web/tests/lib/concert-badge-presentation.test.ts	5	KEEP	high	Pins tone/word
 apps/web/tests/lib/concert-badge.test.ts	21	KEEP-TIDY	high	Badge priority rules sound; two tests repeat inputs already asserted	Delete 'distinguishes a passed release from one never captured' (:242, dup of :233 and :99) and 'does not claim a not-yet-open sale is on sale' (:258, same input as :170 with a weaker assert)
 apps/web/tests/lib/concert-filters.test.ts	27	KEEP	high	Predicates and scoped counts with named wrong versions	none
 apps/web/tests/lib/concert-rail-rank.test.ts	33	KEEP	high	Quota, ordering, dedup, exclusion with exact id order	none
-apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP-TIDY	medium	Four-surface rule is sound, but sitemap() runs with lib/supabase-server unmocked (sitemap.test.ts:12 mocks it), so the test is not hermetic	Add the supabase-server mock; or fold the sitemap case into tests/sitemap.test.ts
+apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP	high	The route on the three surfaces a crawler reads; sitemap() runs over the in-memory database	none
 apps/web/tests/lib/consent-state.test.ts	6	KEEP	high	Cookie + storage states to derived state	none
 apps/web/tests/lib/events/dedup-exhibition-events.test.ts	6	KEEP	high	Collapse and parent-window restore with exact values	none
 apps/web/tests/lib/events/event-sort.test.ts	14	KEEP	high	Comparator tiers, real sort order, comparator validity	none
