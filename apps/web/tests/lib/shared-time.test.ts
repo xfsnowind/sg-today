@@ -3,6 +3,7 @@ import {
   formatSgtDayShort,
   formatSgtIso,
   formatSgtShort,
+  isEventOver,
   isSGTMidnight,
   isValidIsoDay,
   parseDayRange,
@@ -116,6 +117,48 @@ describe("parseDayRange", () => {
 
   it("drops an inverted pair whole", () => {
     expect(parseDayRange("2026-12-26", "2026-12-24")).toEqual({ from: null, to: null });
+  });
+});
+
+describe("isEventOver, an end at midnight (#182)", () => {
+  const sgt = (at: string) => `${at}:00+08:00`;
+  const overAt = (source: string, start: string, end: string, now: string, session?: string) =>
+    isEventOver(
+      { source, start_time: sgt(start), end_time: sgt(end), _occurrence_date: session },
+      ms(sgt(now)),
+    );
+
+  // The shapes the sources store. The last column is the last day of the event.
+  it.each([
+    ["dates only", "sentosa", "2026-12-04T00:00", "2026-12-31T00:00", "2026-12-31"],
+    ["two days without a clock", "sportshub", "2027-01-30T00:00", "2027-01-31T00:00", "2027-01-31"],
+    ["one day without a clock", "visitsg", "2026-12-25T00:00", "2026-12-25T00:00", "2026-12-25"],
+    ["a run from a clock time", "sistic", "2026-12-23T18:00", "2026-12-30T00:00", "2026-12-30"],
+    ["the same of another source", "nlb", "2026-11-03T09:00", "2026-11-23T00:00", "2026-11-23"],
+    ["two nights at SISTIC", "sistic", "2026-12-30T20:00", "2026-12-31T00:00", "2026-12-31"],
+    ["an end before its start", "nparks", "2026-01-12T09:00", "2026-01-12T00:00", "2026-01-12"],
+  ])("%s: %s from %s to %s is on through its last day", (_, source, start, end, lastDay) => {
+    expect(overAt(source, start, end, `${lastDay}T00:01`)).toBe(false);
+    expect(overAt(source, start, end, `${lastDay}T23:59`)).toBe(false);
+    const nextDay = new Date(ms(sgt(`${lastDay}T00:00`)) + 24 * 3_600_000 + 60_000).toISOString();
+    expect(
+      isEventOver({ source, start_time: sgt(start), end_time: sgt(end) }, Date.parse(nextDay)),
+    ).toBe(true);
+  });
+
+  it.each([
+    ["eventbrite", "2026-12-31T20:00"],
+    ["meetup", "2026-12-31T17:00"],
+    ["onepa", "2026-12-31T09:00"],
+  ])("a party of %s from %s to 12 am is over at midnight", (source, start) => {
+    expect(overAt(source, start, "2027-01-01T00:00", "2026-12-31T23:59")).toBe(false);
+    expect(overAt(source, start, "2027-01-01T00:00", "2027-01-01T00:01")).toBe(true);
+  });
+
+  it("one session ends at its clock time, at SISTIC too", () => {
+    const session = ["sistic", "2026-12-30T22:30", "2026-12-31T00:00"] as const;
+    expect(overAt(...session, "2026-12-30T23:59", "2026-12-30")).toBe(false);
+    expect(overAt(...session, "2026-12-31T00:01", "2026-12-30")).toBe(true);
   });
 });
 

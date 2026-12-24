@@ -1,4 +1,12 @@
-import type { SchedulePattern } from "@sg-today/types";
+import {
+  eventLastDay,
+  isDateOnlyEnd,
+  isSGTMidnight,
+  sgtDayOf,
+  type Event,
+  type EventTimes,
+  type SchedulePattern,
+} from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl } from "@/lib/page-metadata";
 import { timesAreOnRows } from "@/lib/schedule-pattern";
@@ -10,11 +18,25 @@ import {
   type CategoryParam,
 } from "@/lib/ssg-constants";
 
+/**
+ * `endDate`: the last day alone when no end time is known, because a midnight
+ * would end the event before that day (#182). A run of /concerts without a clock
+ * ends on the day of its last performance (#506). One with a clock keeps the end
+ * of its next night, or its nights would read as a single long event.
+ */
+function endDateOf(event: EventTimes & Pick<Event, "_upcoming_performances">): string | null {
+  if (event.end_time) return isDateOnlyEnd(event) ? eventLastDay(event) : event.end_time;
+  const last = event._upcoming_performances?.at(-1);
+  return last && isSGTMidnight(event.start_time) ? sgtDayOf(new Date(last.start_time)) : null;
+}
+
 export function buildEventSchema(event: {
   title: string;
   description?: string | null;
   start_time: string;
   end_time: string | null;
+  _occurrence_date?: string;
+  _upcoming_performances?: Event["_upcoming_performances"];
   venue?: {
     name: string;
     address?: string | null;
@@ -105,6 +127,7 @@ export function buildEventSchema(event: {
           : { scheduleTimezone: "Asia/Singapore" }),
       }
     : null;
+  const endDate = endDateOf(event);
 
   // Build the date / schedule portion conditionally — keep startDate /
   // endDate as plain optional fields on the union so existing tests can
@@ -118,7 +141,7 @@ export function buildEventSchema(event: {
     ? { eventSchedule }
     : {
         startDate: event.start_time,
-        ...(event.end_time ? { endDate: event.end_time } : {}),
+        ...(endDate ? { endDate } : {}),
       };
 
   return {

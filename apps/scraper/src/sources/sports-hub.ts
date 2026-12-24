@@ -106,7 +106,9 @@ async function readStoredShows(): Promise<{ ids: Set<string>; titles: Set<string
     source_id.replace(/-\d{4}-\d{2}-\d{2}(-.+)?$/, ""),
   ]);
   const now = Date.now();
-  const titles = rows.filter((row) => !isEventOver(row, now)).map(({ title }) => titleKey(title));
+  const titles = rows
+    .filter((row) => !isEventOver({ ...row, source: "sportshub" }, now))
+    .map(({ title }) => titleKey(title));
   return { ids: new Set(ids), titles: new Set(titles) };
 }
 
