@@ -83,7 +83,10 @@ export function reportChosenLimit(
   sayChosen({ source, selector: "listing pages (MAX_PAGES)", detail: howFar(walk), url });
 }
 
-/** The first `limit` of `items`, a limit that we chose. `pages` is what they are: "event pages". */
+/**
+ * The first `limit` of `items`, a limit that we chose. `pages` is what they are: "event pages". The
+ * line says "at most", as a refusal can still end the reading before the limit.
+ */
 export function withinChosenLimit<T>(
   items: readonly T[],
   limit: number,
@@ -91,7 +94,7 @@ export function withinChosenLimit<T>(
 ): T[] {
   const { pages, ...of } = what;
   if (items.length > limit) {
-    sayChosen({ ...of, detail: `read ${limit} of ${items.length} ${pages}` });
+    sayChosen({ ...of, detail: `reads at most ${limit} of ${items.length} ${pages}` });
   }
   return items.slice(0, limit);
 }
