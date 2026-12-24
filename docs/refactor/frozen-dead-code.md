@@ -204,7 +204,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
 | DATE-04 | the gate chain in `processAutoFix` and its threshold in `auto-fix.ts`; the two `80` literals in `inline-autofix.ts` | Live: every date backstop runs `processAutoFix` |
 | PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
-| PIPE-18 | `toEventInsert` in `upsert.ts` | Live: it is why the meetup loop does nothing |
+| PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
 | WEB-01 | `EventDetail` in `apps/web/app/admin/review/page.tsx` | Live: the editor that replaced the dead route |

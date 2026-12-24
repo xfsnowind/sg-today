@@ -152,7 +152,7 @@ exports[`'/admin/category-keywords' > filters > active only, from stb: nothing l
             <option value="meetup"> "meetup"
             <option value="stb"> "stb"
           = as before: label "Per page:50100200…"
-      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No category keywords yet"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No category keywords match the filters"
 focus: nowhere
 
 `;
@@ -993,7 +993,7 @@ exports[`'/admin/price-patterns' > filters > active only, from stb: nothing left
             <option value="mandai"> "mandai"
             <option value="sistic"> "sistic"
             <option value="stb"> "stb"
-      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No price patterns yet"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No price patterns match the filters"
 focus: nowhere
 
 `;
@@ -1628,7 +1628,7 @@ exports[`'/admin/rules' > filters > active only, from stb: nothing left 1`] = `
             <option value="sistic"> "sistic"
             <option value="stb"> "stb"
           = as before: label "Per page:50100200…"
-      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No rules yet"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No rules match the filters"
 focus: nowhere
 
 `;

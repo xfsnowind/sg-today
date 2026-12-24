@@ -128,6 +128,21 @@ describe("groupSessions", () => {
   });
 });
 
+describe("a report that an AI audit left with its own fields only (#608)", () => {
+  const audited = run("luma", "2026-08-13T03:00:00Z", { events_found: 10 });
+  audited.extraction_report = {
+    ai_resolved: 0,
+    ai_failed: 0,
+    ai_audited_at: "2026-08-13T09:00:00Z",
+  } as ExtractionReport;
+
+  it("reads as no report", () => {
+    const [session] = groupSessions([audited]);
+    expect(session.runs[0].extraction_report).toBeNull();
+    expect(session.totalEvents).toBe(10);
+  });
+});
+
 describe("mergeRunsBySource", () => {
   const first = run("sistic", "2026-08-13T03:00:00Z", {
     status: "failed",
@@ -151,14 +166,17 @@ describe("mergeRunsBySource", () => {
       events_created: 5,
       events_updated: 8,
       runCount: 2,
+      reportRunId: second.id,
     };
     expect(mergeRunsBySource([first, second])).toEqual([merged]);
     expect(mergeRunsBySource([second, first])).toEqual([merged]);
   });
 
-  it("falls back to an older report when the latest run has none", () => {
+  it("falls back to an older report when the latest run has none, and says whose it is", () => {
     const [merged] = mergeRunsBySource([first, { ...second, extraction_report: null }]);
     expect(merged.extraction_report).toEqual(first.extraction_report);
+    expect(merged.reportRunId).toBe(first.id);
+    expect(merged.id).toBe(second.id);
     expect(merged.status).toBe("success");
   });
 
