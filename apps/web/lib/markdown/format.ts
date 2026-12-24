@@ -1,6 +1,6 @@
 import type { Event, Venue } from "@sg-today/types";
-import { isSGTMidnight, sgtDayOf } from "@sg-today/types";
-import { isAllDayEvent } from "@/lib/events/classify";
+import { isSGTMidnight, sgtDayOf, sgtParts } from "@sg-today/types";
+import { isAllDayEvent, PLACEHOLDER_HOUR_THRESHOLD } from "@/lib/events/classify";
 import { prettySourceName } from "@/lib/source-utils";
 
 const SGT = "Asia/Singapore";
@@ -46,6 +46,11 @@ function sgtDateString(iso: string): string {
   // Not toLocaleDateString: it builds a new Intl formatter per call (~40 µs),
   // which was most of the /exhibitions markdown route's CPU.
   return sgtDayOf(new Date(iso));
+}
+
+function minuteOfDay(iso: string): number {
+  const { hour, minute } = sgtParts(new Date(iso).getTime());
+  return hour * 60 + minute;
 }
 
 /** A tag has a letter right after its `<`. `< SILENCE >` is part of a title (#737). */
@@ -138,10 +143,14 @@ export function formatWhenLine(
       startDay.slice(0, 4) === lastDay.slice(0, 4) ? dateNoWeekdayFormatter : dateWithYearFormatter;
     const format = (day: string) => formatter.format(new Date(`${day}T00:00:00+08:00`));
     const range = `${format(startDay)} → ${format(lastDay)}`;
-    if (isDateRange || startMidnight || isAllDayEvent(event)) return range;
-    // The hours alone, never "daily": no source tells on which weekdays.
-    const [from, to] = [event.start_time, event.end_time!].map(formatTime);
-    return `${range} · ${from === to ? from : `${from}–${to}`}`;
+    if (isDateRange || startMidnight) return range;
+    const [from, to] = [event.start_time, event.end_time!].map(minuteOfDay);
+    if (isAllDayEvent(event) && from < PLACEHOLDER_HOUR_THRESHOLD * 60) return range;
+    // The hours alone, never "daily": no source tells on which weekdays. An end
+    // clock before the start clock stays out: the last day has other hours, as a
+    // matinee after the first night does.
+    const start = formatTime(event.start_time);
+    return `${range} · ${to > from ? `${start}–${formatTime(event.end_time!)}` : start}`;
   }
 
   const dayStr = dateFormatter.format(new Date(event.start_time));
