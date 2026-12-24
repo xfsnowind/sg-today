@@ -300,6 +300,9 @@ async function fetchListing(url: string, label: string): Promise<string | null> 
   return null;
 }
 
+/** A show as a card names it. No date is read from a card. */
+type NamedShow = Pick<LiveListing, "source_id" | "title">;
+
 /**
  * The shows that a page names in cards, as the listing did before the site was rebuilt:
  *   <div class="event-card col-lg-4">
@@ -307,7 +310,7 @@ async function fetchListing(url: string, label: string): Promise<string | null> 
  *     <a class="event-card__title" href="/events/slug">TITLE</a>
  *   </div>
  */
-function showsOnCards(html: string): LiveListing[] {
+function showsOnCards(html: string): NamedShow[] {
   const cards = html.matchAll(
     /<div[^>]+class="event-card col[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="event-card col|$)/gi,
   );
@@ -325,7 +328,7 @@ function showsOnCards(html: string): LiveListing[] {
 }
 
 /** The shows on the cards of the listing, or else on those of the listing before the rebuild. */
-async function readCards(aemHtml: string | null): Promise<LiveListing[]> {
+async function readCards(aemHtml: string | null): Promise<NamedShow[]> {
   const shows = showsOnCards(aemHtml ?? "");
   if (shows.length === 0) {
     console.warn(`[sportshub] AEM listing yielded 0 events — trying legacy ${LEGACY_EVENTS_URL}`);
@@ -419,7 +422,7 @@ async function withoutBlob(aemHtml: string | null): Promise<Collected> {
   if (shows.length === 0) return nothingRead;
 
   const stored = await readStoredShows();
-  const isStored = ({ source_id, title }: LiveListing) =>
+  const isStored = ({ source_id, title }: NamedShow) =>
     stored.ids.has(source_id) || stored.titles.has(titleKey(title));
   const missing = shows.filter((show) => !isStored(show)).map(({ title }) => title);
   for (const title of missing) console.warn(`[sportshub] Not written, no stored row: "${title}"`);
