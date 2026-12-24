@@ -299,7 +299,7 @@ DeepSeek；调用方决定要不要升级。
 
 **日历上不存在的日子不是日期（#269、#594、#598）。** `parseEventDateExplicit`、
 `parseMultiSessionNotes`、`parseOccurrenceText`、visitsg 的卡片日期，以及 mandai、
-gbtb、nparks、sistic、esplanade、sentosa 的日期解析，对平年的 29 Feb、31 Apr、
+gbtb、nparks、sistic、esplanade、sentosa 和 sportshub 卡片的日期解析，对平年的 29 Feb、31 Apr、
 大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
@@ -739,8 +739,24 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   的小标题（`January 2027 Schedule`、`January to March 2027 Schedule`）时，星期只在这几个月、
   并且在演期之内有效。没有这种小标题时，星期在整个演期有效，但全文必须都是日程。写明日期的
   那一天只有它自己那一行的时间。没有年份的小标题（`June Schedule`）不读。
+- *括号里的日期范围*说明它前面的星期几在哪几天有效（#751）：`Tue - Fri (21 Apr - 24 Apr
+  2026): 8pm` 是四天各一场，不超出演期。这一行上面可以有别的日程行，但不能有别的文字，
+  因为那可能是它的标题。全文都是日程时，旁边的 `Sat: 4pm & 8pm` 在整个演期有效。演期取自
+  `event_date`；`event_date` 只写 `Daily` 时，取自列表。活动开始的
+  钟点取自这些场次里演期之内的下一场。演期开始之后，日期也取那一场；在那之前，日期是列表的
+  第一天。活动一直到演期的最后一天才结束：范围里的日子过完了，活动并没有结束。有一行没读出来时
+  （`Sat: 4pm` 旁边有 `Doors open early`），场次是已经读出的那些，活动的开始和结束由旧规则决定。
+  演期超过一年时，没写年份的范围留给旧规则。
+  范围里没有一天是写明的那几个星期几，或者结束早于开始时，仍然只读出第一天。写错了
+  的范围会在摘要邮件里点名，例如从星期四开始的 `Wed & Fri (15 Apr - 16 Apr 2027)`：里面没有
+  星期三，那一场就缺了。
+- *括号里只有日期、没有范围*时，只要全文都是日程，就和别的日期行一样读（#764）。
+  `Sun (18 Apr 2027): 3pm & 8pm` 两场都有，年份用写明的那个；旁边的 `Sat: 4pm` 在整个演期
+  有效。活动同样一直到演期的最后一天才结束。旁边有别的文字时（`Doors open an hour before`），
+  只由旧写法读：只取第一个钟点，年份由演期推出。演期超过一年时，没写年份的日期也由旧写法读。
 - **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
-  会算一场。
+  会算一场。说明哪天没有演出的一行（`No show on Sat, 17 Apr 2027`）不会读，所以范围或星期几
+  里的那一天仍有一场。
 
 **关键文件。**
 - `lib/occurrences/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
@@ -1357,10 +1373,11 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 
 **文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()` 在 scrape
 之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
-内部的单源 dedup）。
+内部的单源 dedup）。它读取各行、写入状态；藏掉哪些行由
+`lib/dedup/plan.ts` 的 `planDedup()` 只凭这些行决定。
 
 **策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
-（不限日期）；或者在同一个 SGT 日里（`dateKey`，#183）`areDuplicates`
+（不限日期）；或者在同一个 SGT 日里（#183）`areDuplicates`
 认为标题相同，并且 `whyApart` 找不到反对的理由（两个函数都在
 `lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
 
@@ -1374,14 +1391,24 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
    别人的节庆的包车出游。onePA 的一行只有在两边同一时刻开始时，才算是
    别的源的那场活动。
 
+`areDuplicates` 比较两个标题的拉丁字母，`é` 和 `e` 算同一个字母。两个标题
+都还含别的文字时，例如中文或泰米尔文，这部分也要对得上（#781）：国家
+图书馆的两场导读，共同的可能只有 `Read Chinese`。只有英文的标题，和双语的
+标题仍然算同一场活动。同一场活动的中文有两种写法时，例如简体和繁体，
+网站上会有两张卡片。
+
 日志里，每做出一次判断就有一行：`Duplicate` 写明藏掉了哪一行，
 `Kept both` 写明保留的理由。如果其中一行已经被别的配对藏掉，这一对
 直接跳过，不打日志。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
 
-同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
+同一个源的两行是另一个问题，由单独的一轮（`sameSource`）处理，排在
+比较 URL 之后、比较标题之前："Workshop @
 Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
 它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
 会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
+这一轮藏掉的行不再参加比较，所以不会再藏同一个源的别的行（#768）：
+三巴旺公园的 "Mid-Autumn Festival" 和每个社区的中秋活动标题都相近，但
+这些社区的活动彼此并不相近。
 不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
 互相藏掉（#742）。
 
@@ -1487,7 +1514,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 只补价格：卡片写 "Free"、没有金额，或标题是捐款的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 100 个；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346） | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
-| **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail 页拿 "Price S$NN - S$MM" 面板 + Event JSON-LD 拿演出时间 | 卡片文本 → `parseDateString` → midnight 时回 JSON-LD | `extractKallangPrice`（锚定"Price"标签） | 流水线失败时内联跑 `applyDateAutoFix` |
+| **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html` 里的 `cardListing` JSON blob；读不到 blob 的那轮什么都不写（#293） | 每个 detail 页：日期和时间、票价、开票文字 | blob 的 `dates[]` → detail 页的 Dates 面板 → 页面上带标签的时间 | `extractKallangPrice`（锚定"Price"标签）→ `extractKallangPriceTable` | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710） | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
@@ -1965,11 +1992,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   范围收在同一个 SGT 日（"9 Jan – 14 Mar 2027"）：那就是真实展期，
   保留结束时间（#429）。结束时间被清空的行，开展第二天起就从网站上
   消失。年份 ≥ 2099 的，即使写在 "When:" 里也照样清空。
-- **每周导览。** 开始时间是占位（SGT 午夜，或首尾都是 08:00），并且
+- **每周导览。** 开始时间是占位（SGT 午夜，或展期首尾都是 08:00
+  或 23:59），并且
   "When:" 写了星期和钟点时，这一行存成系列活动。场次从今天排起，还没
   开展的从开展日排起（#508），排到展期结束。展期结束前已经没有场次的，
   保留最后那一场（已过去），导览就不会一直显示到展期结束（#435）。
-  开始是 08:00 占位、一场又超过 4 小时，那是展览的开放时间，仍存成一行。
+  开始是 08:00 或 23:59 占位、一场又超过 4 小时，那是展览的开放时间，仍
+  存成一行。首尾都是 23:59 又仍是一行的，开始存成第一天的零点，表示钟点
+  未知；结束不动，只有年份 ≥ 2099 的照上面清空（#774）。
 
 #### sentosa / esplanade / nlb / activesg
 
@@ -2039,8 +2069,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2026" 格式。
 - **detail 页同时 enrich 价格 AND 时间。** 卡片 `dates[]` 里的一天没有
   钟点，存为 SGT 午夜（#183；以前存 UTC 午夜，网站显示成 8:00 am）。
-  开始时间是午夜时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
-  "held/scheduled at Xpm" → "Show Time: 7.30PM"。
+  读完日期栏后开始时间仍是午夜时，按下面的顺序问页面的其余部分，第一个
+  钟点算数（`lib/handlers/sportshub-time.ts` 的 `STRATEGIES`）：JSON-LD →
+  “Event Time” 卡片写出连演各晚时取第一晚 → “Event Time” 卡片 →
+  **页面带 `tkg-text-card` 卡片时到此为止** → 正文里的 "Show Time: 7.30PM" →
+  "Doors open time" 之后的第二个钟点（钟上没有的钟点会让查找到此为止）→
+  每日营业时间 → "held/scheduled/happening at … at 8pm"。该文件开头列出了
+  写入 `start_time` 的每一步。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
   门票价格）。
@@ -2052,10 +2087,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
   `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
   实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
-  **偶然发现**的，没有任何告警提到过。现在每轮行来自 AEM blob 的
-  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；行来自
-  兜底解析器的那轮跳过检查并记一条 Watch 行，因为兜底解析器从 href
-  取的 id 和库里的 blob id 永远对不上（#242）。修复用
+  **偶然发现**的，没有任何告警提到过。现在每轮读到 AEM blob 的
+  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；读不到
+  blob 的那轮跳过检查并记一条 Watch 行（#242）。修复用
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
@@ -2067,11 +2101,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
   `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
-- **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
-  跑了"：`parseEventCards`（旧 Drupal DOM）只在
-  `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
-  —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
-  故障，只是会变成永久性的。
+- **不存在的日子或钟点不入库（#777）。** 卡片 `dates[]` 里日历上没有的日子
+  会去掉，并在 Watch 里列出。一个真实的日子都不剩的卡片不产出行，和还没有日期
+  的卡片一样，也不打开它的详情页。钟上没有的钟点（`45PM`、`11.75AM`）不采用。
+  写在日期栏里时，日期栏就只有日子、没有钟点；写在正文里时，在 "Doors open
+  time" 之后查找到此为止，在别处则接着问下一处。以前
+  这样的开始时间会让整轮中断，或者让数据库拒收同一个请求里的所有行。
+- **读不到 AEM blob 的那一轮什么都不写（#293）。** 该页面上的卡片，或者
+  旧的 `/events` 页面上的卡片，仍然能说出有哪些演出（`showsOnCards()`），
+  但旧列表页的 slug 是旧拼法，卡片的内容也比库里的行少。写进去就会给同一场
+  演出多加一行，或者把库里的时间和票价冲掉。所以这一轮不打开活动详情页，
+  found 为 0，算作断更的一天，并只记一条 Watch 行：卡片里有几场演出，其中
+  哪些在库里没有（先按 id、再按标题比对）。这些演出等下一轮读到 blob 时写入。
+  **绝不能两个列表页都写**：每场演出都会以两种 slug 各存一行。
 - **多场次系列赛按场次各存一行（2026-11-06）。** 当 detail 页的价格表
   每个已标日期的场次占一列（Mizuho Blue Challenge：
   `Singapore VS Paraguay | Japan VS Brazil | …`）时，
@@ -2099,6 +2141,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   15 Dec 2026` 在 `The Kallang Pass: 31 Dec 2026` 之上）；如果窗口延伸到
   某个活动日，它可能就是活动本身的档期，所以仍保持 `unrecognised`；窗口
   是该栏唯一一行时，仍然报 "no date parsed"。
+- **日期栏只有一天时，演出就是单场（#779）。** 卡片可能还列着已经过去或取消的
+  日子，网站会在那些天列出演出，真正那天反而没有。现在会去掉卡片的场次，
+  `raw_date_text` 也换成日期栏的那一天：没有钟点的演出会去问 DeepSeek，而它会从
+  "6, 13 & 20 Mar 2027" 或 "6 - 8 Mar 2027" 读出旧的日子。日期栏读不出时，仍用
+  卡片的几天。
 - **连续多天、没有钟点的活动，结束时间是最后一天（#499）。** 日期栏写
   `8 - 10 Jan 2027`、没有时钟行时，存成 1 月 8 日到 10 日，首尾都是新加坡
   零点，也就是“只有日期”的写法。2026-12-23 之前最后一天只靠 DeepSeek 补，

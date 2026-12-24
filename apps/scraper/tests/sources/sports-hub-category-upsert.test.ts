@@ -8,9 +8,8 @@
  * tag never reached a row. That rule's own tests call `categorizeEvent`
  * directly, which is why they stayed green while no row ever got it.
  *
- * Real `parseCardListingJson` / `parseEventCards`, `categorizeEvent` and
- * `upsertEvents`. Offline: supabase and the category caches are mocked and
- * nothing calls fetch.
+ * Real `parseCardListingJson`, `categorizeEvent` and `upsertEvents`. Offline:
+ * supabase and the category caches are mocked and nothing calls fetch.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -44,7 +43,7 @@ vi.mock("../../src/lib/occurrences/occurrence-backstop.js", () => ({
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { parseCardListingJson, parseEventCards } from "../../src/sources/sports-hub.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 
 function aemListing(cards: Record<string, unknown>[]): string {
@@ -104,21 +103,6 @@ describe("sportshub CMS tag survives upsertEvents (#86)", () => {
 
     expect(await storedCategory(events)).toContain("sports");
   });
-
-  it("the legacy listing's tag is honoured the same way", async () => {
-    const events = parseEventCards(`
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner"><span class="tags__item events">Sport</span></div>
-        <div class="event-card__body">
-          <a class="event-card__title" href="/events/hsbc-svns-singapore-2027">HSBC SVNS Singapore 2027</a>
-          <div class="event-card__location">National Stadium</div>
-          <div class="event-card__time">30 Jan 2027</div>
-          <div class="event-card__desc">Two days of world-class rugby action.</div>
-        </div>
-      </div>`);
-
-    expect(await storedCategory(events)).toContain("sports");
-  });
 });
 
 /**
@@ -146,23 +130,9 @@ describe("sportshub's venue survives a long description (#259)", () => {
         },
       ]),
     );
-  const legacyCard = (description: string) =>
-    parseEventCards(`
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner"><span class="tags__item events">Entertainment</span></div>
-        <div class="event-card__body">
-          <a class="event-card__title" href="/events/maroon-5-asia-2027">Maroon 5 Asia 2027</a>
-          <div class="event-card__location">${VENUE}</div>
-          <div class="event-card__time">14 Feb 2027</div>
-          <div class="event-card__desc">${description}</div>
-        </div>
-      </div>`);
 
-  it.each([
-    ["the AEM listing", aemCard],
-    ["the legacy listing", legacyCard],
-  ])("%s: the text makes room for it, and the show is stored as music", async (_from, read) => {
-    const events = read(LONG);
+  it("makes room for it in the text, so the show is stored as music", async () => {
+    const events = aemCard(LONG);
     const { description } = events[0];
     expect(description).toHaveLength(500);
     expect(description).toMatch(/^Get ready .+ \(Singapore Indoor Stadium\)$/);

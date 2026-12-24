@@ -59,10 +59,11 @@ vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
 }));
 
 import { isSGTMidnight } from "@sg-today/types";
-import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
@@ -152,8 +153,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("carries venue, description and image through from the JSON", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
     const tennis = events.find((e) => e.title === "Singapore Tennis Open 2026")!;
-    // Venue is appended to the description, matching the existing
-    // `parseEventCards` convention (EventInsert has no venue_name column).
+    // Venue is appended to the description: EventInsert has no venue_name column.
     expect(tennis.description).toContain("tennis");
     expect(tennis.description).toContain("(OCBC Arena)");
     expect(tennis.image_url).toContain("asset.thekallang.com.sg");
@@ -288,14 +288,14 @@ describe("scrapeSportsHub against the AEM pages", () => {
   it("prefers the structural Event Time panel over the positional prose scan", async () => {
     // The divergence is real and live-shaped. On the AEM detail page the
     // "Doors Open Time" panel comes FIRST and "Event Time" second. The
-    // pre-existing Strategy 1 grabs a 200-character window after the DOORS
+    // `afterDoorsOpen` strategy grabs a 200-character window after the DOORS
     // label and takes the SECOND clock time in it as the show time. That
     // heuristic held on the old Drupal template where the two times were
     // adjacent; on AEM the window spills into whatever panel follows.
     //
     // Here an editor left "Event Time" blank (it happens — 4 of 6 sampled
     // live pages carry no Event Time panel at all) and the next panel is
-    // "Language". Strategy 1 reads [6PM, 8PM] and stamps 20:00 — a time that
+    // "Language". `afterDoorsOpen` reads [6PM, 8PM] and stamps 20:00 — a time that
     // belongs to a different field entirely. The structural reader is bounded
     // by each panel's own </section>, finds no Event Time value, and declines,
     // so the event stays a midnight placeholder and is handed to the DeepSeek

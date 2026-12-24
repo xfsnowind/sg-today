@@ -88,7 +88,7 @@ function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
       if (u === EVENTS_URL) {
         return { ok: true, status: 200, text: async () => listingHtml(opts.listing) };
       }
-      if (u.includes(SERIES_ID)) {
+      if (u.endsWith(`${SERIES_ID}.html`)) {
         const status = opts.mizuhoStatus ?? 200;
         return {
           ok: status === 200,
@@ -177,6 +177,19 @@ describe("sportshub scrape — per-match split", () => {
       ].sort(),
     );
     expect(result.found).toBe(4);
+  });
+
+  it("writes one row when a later card has the id of a match, that of the match", async () => {
+    const twin = {
+      title: "Football Night",
+      dates: ["2026-11-13"],
+      webDetailPath: `${PATH}${SERIES_ID}-2026-11-13.html`,
+    };
+    const { rows } = await runScrape({ cardList: [twin] });
+    const night = rows.filter((r) => r.source_id === `${SERIES_ID}-2026-11-13`);
+    expect(night.map((r) => r.title)).toEqual([
+      "Mizuho Blue Challenge - The Kallang Football Series Singapore: Singapore vs Paraguay",
+    ]);
   });
 });
 
