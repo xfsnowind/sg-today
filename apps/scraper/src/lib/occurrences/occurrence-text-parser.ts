@@ -119,6 +119,7 @@ function parseTimeToHHMM(t: string): string | null {
   if (!m) return null;
   let hours = parseInt(m[1], 10);
   const mins = m[2] ? parseInt(m[2], 10) : 0;
+  if (hours > 23 || mins > 59) return null; // "25PM", "12.75PM" (#635)
   const ampm = m[3].toUpperCase();
   if (ampm === "PM" && hours < 12) hours += 12;
   if (ampm === "AM" && hours === 12) hours = 0;
@@ -649,8 +650,9 @@ function spellDates(text: string): string {
         at(day2, month2) - firstDay === 86_400_000 &&
         (year1 ?? year2) === year2 &&
         (weekday === null || weekday === new Date(firstDay).getUTCDay());
-      const from = parseTimeToHHMM(start)!;
-      const inTheDay = from >= "06:00" && (end ? parseTimeToHHMM(end)! > from : from < "21:00");
+      const from = parseTimeToHHMM(start) ?? "";
+      const inTheDay =
+        from >= "06:00" && (end ? (parseTimeToHHMM(end) ?? "") > from : from < "21:00");
       return inARow && inTheDay ? `${first} & ` : run;
     });
 }
@@ -667,9 +669,10 @@ export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
 }
 
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
-  return list.split(new RegExp(JOIN, "i")).map((time) => {
-    const [start = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
-    return { start_time: parseTimeToHHMM(start)!, end_time: end ? parseTimeToHHMM(end) : null };
+  return list.split(new RegExp(JOIN, "i")).flatMap((time) => {
+    const [first = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
+    const start_time = parseTimeToHHMM(first);
+    return start_time ? [{ start_time, end_time: end ? parseTimeToHHMM(end) : null }] : [];
   });
 }
 

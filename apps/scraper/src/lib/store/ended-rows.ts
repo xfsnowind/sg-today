@@ -30,35 +30,14 @@
  * visible in the digest.
  */
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
-import { fromISO } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
+import { ENDED_GRACE_DAYS } from "./ended-grace.js";
 import { supabase } from "./supabase.js";
 
-/** An event this many days past its end is skipped. */
-export const ENDED_GRACE_DAYS = 7;
-/** ...unless its row has not been written for this many days: then re-read once. */
+/** An ended row (`ENDED_GRACE_DAYS`) not written for this many days is re-read once. */
 export const RECHECK_DAYS = 30;
 
 const DAY_MS = 86_400_000;
-
-/**
- * The test `loadEndedRowIds` runs in SQL, for an event already in memory: it
- * ended (end_time, or start_time when there is no end) more than
- * ENDED_GRACE_DAYS before `nowMs`. Strict, like the query's `lt`.
- *
- * An unreadable or missing time is NOT ended. Callers use this to skip work,
- * so "don't know" has to mean "do what you did before".
- */
-export function hasEndedPastGrace(
-  ev: { start_time?: string | null; end_time?: string | null },
-  nowMs: number = Date.now(),
-): boolean {
-  const last = ev.end_time ?? ev.start_time;
-  if (!last) return false;
-  const dt = fromISO(last);
-  if (!dt.isValid) return false;
-  return dt.toMillis() < nowMs - ENDED_GRACE_DAYS * DAY_MS;
-}
 
 /**
  * Source ids for `source` whose event ended more than ENDED_GRACE_DAYS ago

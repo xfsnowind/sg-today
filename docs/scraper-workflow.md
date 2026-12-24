@@ -504,7 +504,7 @@ read this way (§ eventbrite).
   each still paid 2,293 tokens: the write direction worked (object →
   `upsertEvents` → DB) and the read direction simply did not exist.
   `applyDateAutoFix` gets away with the same pattern only because it
-  runs INSIDE `upsertEvents`, which has already queried `existingMap`.
+  runs INSIDE `upsertEvents`, which has already read the stored rows.
   `hydratePriceAskState(source, events)` does ONE batched read per
   scrape (same shape as that query), never clobbers a
   `raw_price_text` the current run derived, is gated by
@@ -551,7 +551,7 @@ read this way (§ eventbrite).
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
-`lib/store/upsert.ts`.
+`lib/store/upsert-plan.ts`.
 
 ### 2.5 Category Tagging
 
@@ -1711,6 +1711,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   nor the lines after it may say that the event is weekly.
   Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
   (#420, open), and so does a list under a heading.
+- **A row does not end before its last session (#612).** The weekly reading ends
+  the row with the next session, and the daily purge deletes a row by its end.
+  "Every Saturday (5 Dec, 12 Dec, 19 Dec)" has all of its sessions, so the row
+  now ends with the last one within the API's run.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
