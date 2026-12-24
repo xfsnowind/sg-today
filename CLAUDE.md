@@ -90,7 +90,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 
 When changing scraper rules, parsers, allow-lists, regex/keyword tables, source-aware defaults, or handler dispatch in `apps/scraper/`:
 
-- **ADD is safe by default.** New allow-list entries (e.g. `VENUE_PATTERNS` in `stb.ts`, `CATEGORY_KEYWORDS` in `categorize.ts`), new source handlers, new fall-through branches typically widen coverage without disturbing existing rows. Add the entry, add a test, run the suite — green = ship.
+- **ADD is safe by default.** New allow-list entries (e.g. `VENUE_PATTERNS` in `visitsg-venue.ts`, `CATEGORY_KEYWORDS` in `categorize.ts`), new source handlers, new fall-through branches typically widen coverage without disturbing existing rows. Add the entry, add a test, run the suite — green = ship.
 - **MODIFY and REMOVE need a second look.** The current rule almost always exists because a real event tripped over the prior shape. Before touching one:
   1. `git blame` the line and read the introducing commit's body. If it references an audit event, check `docs/audits/event/*.md`.
   2. Search `apps/scraper/tests/` for tests that would fail. A regression test exists for most rules.
