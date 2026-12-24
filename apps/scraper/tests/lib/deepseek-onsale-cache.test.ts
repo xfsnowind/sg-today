@@ -223,6 +223,13 @@ describe("putCachedOnSale", () => {
     expect(payload.raw_text_sample).toBeTruthy();
   });
 
+  it("writes a whole confidence, as the integer column refuses a fraction", async () => {
+    const upsert = mockUpsert();
+    await putCachedOnSale("sportshub", SIG, { onSaleAt: null, tiers: [], confidence: 92.5 });
+
+    expect(upsert.mock.calls[0][0].confidence).toBe(92);
+  });
+
   it("keys on the signature, not the raw body", async () => {
     const upsert = mockUpsert();
     await putCachedOnSale("sportshub", SIG, { onSaleAt: null, tiers: [], confidence: 90 });
