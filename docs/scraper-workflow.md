@@ -858,8 +858,13 @@ exceptions: to read more, add what a real text needs to that grammar.
   24 Apr 2026): 8pm" is a show on each of the four days, within the run. The line can
   stand below other schedule lines, and not below any other text, which can be its
   heading. When the whole text is schedule, "Sat: 4pm & 8pm" beside it holds for the run.
+  That is the run of `event_date`, or of the listing when `event_date` is "Daily".
   The hours of the row are those of the next of these sessions that is in the run. Its day
   is the next one too once the run has begun, and the first day of the listing before that.
+  The row goes on to the last day of the run: a range that is over does not end the event.
+  When a line was not read ("Sat: 4pm" beside "Doors open early"), the sessions are those
+  that were read, and the older patterns say when the row starts and ends. In a run of more
+  than a year, a range without a year is left to the older patterns.
   A range that names none of its weekdays, or ends before it starts, still gives its first
   day alone. The digest names a range with a slip in it, such as "Wed & Fri (15 Apr -
   16 Apr 2027)" from a Thursday: it has no Wednesday, and that show is missing.

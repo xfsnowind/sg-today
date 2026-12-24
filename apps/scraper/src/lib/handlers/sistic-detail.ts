@@ -20,7 +20,7 @@ import {
   scheduleDays,
 } from "../occurrences/occurrence-generator.js";
 import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
-import { listedStart, type RunBounds } from "./sistic-listing.js";
+import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
 export interface SisticDetailResponse {
@@ -238,7 +238,7 @@ export function parseDetailScheduleLocal(
       detail.event_date_notes,
       detail.event_date ?? undefined,
       "sistic",
-      listedStart(bounds),
+      listedRun(bounds),
     );
     if (multiSession) {
       // Reject dates that fall outside the structured run window — they're
@@ -452,7 +452,7 @@ export function detailOccurrences(
   const start = listedStart(bounds);
   // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
   const parsed = notes
-    ? parseOccurrenceText(notes, eventDate, "sistic", start)
+    ? parseOccurrenceText(notes, eventDate, "sistic", listedRun(bounds))
     : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
   if (!parsed) return null;
 
