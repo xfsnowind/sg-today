@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util";
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
 import {
   MONTH_MAP,
@@ -731,11 +730,9 @@ function readPureWeek(
   text: string,
   read: { weekdays: number[]; startTime: string | null; endTime: string | null },
 ): { weekdays: number[]; slots?: WeeklySlot[] } {
-  const slots: WeeklySlot[] = [];
-  for (const slot of readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf)) {
-    // A show can stand under two prices, see `withoutPrices`.
-    if (!slots.some((other) => isDeepStrictEqual(other, slot))) slots.push(slot);
-  }
+  const found = readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf);
+  // A show can stand under two prices, see `withoutPrices`.
+  const slots = [...new Map(found.map((slot) => [JSON.stringify(slot), slot])).values()];
   for (const weekday of read.weekdays) {
     if (slots.some((s) => s.weekday === weekday)) continue;
     slots.push({ weekday, start_time: read.startTime!, end_time: read.endTime });
