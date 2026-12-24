@@ -42,6 +42,3 @@ Category (1 batch, 1 events) — billed per batch, mixed sources
 Category:
 - Batches: 1
 - Events:  1 (avg 1.0/batch)
-
-Price (1 calls) by source:
-- nparks: 1
