@@ -26,7 +26,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
 3. `scheduleToISO` turns a `ScheduleResult` into `YYYY-MM-DDTHH:MM:SS+08:00` through `fromSGTWallClock`. It clamps the hour to 0..23 first.
 4. When the chain returns null or no time, the source calls `applyDateAutoFix`. It skips events that already hold more than one pending occurrence. It shares one call per `(source, raw_date_text)` through `dedupedDeepSeekCall`, then calls `processAutoFix`.
 5. `processAutoFix` asks `askDate` (`lib/deepseek/date-answer.ts`), which reads `deepseek_date_cache` first and on a miss calls DeepSeek once for the date (phase 1). `processAutoFix` applies answers at confidence 70 or higher. At 80 or higher, with `rule_feasible` (or `is_reusable` from an older prompt) and no active rule that already parses the text, `learnDateRule` makes a second call for a rule (phase 2). The rule then passes `checkRuleCandidate` (`isRuleBodySafe`, then `isRegexPatternSafe`) and `validateRuleBeforePersist` before `saveRule` writes it. Then `askDate` stores the answer, positive or negative, as `answerToCache` allows. `applyOccurrenceAutoFix` asks the same way, with its own `DatePolicy` and no rule.
-6. `validateRuleBeforePersist` (`lib/rules/rule-validator.ts`) runs the candidate on its own examples, then on the 25 newest verified `events` rows for the source. A matched sample that resolves to `00:00` or lands more than 30 minutes off rejects the rule.
+6. `validateRuleBeforePersist` (`lib/rules/rule-validator.ts`) runs the candidate on its own examples, then on the 25 newest `events` rows of the source that do not wait for review. A matched sample whose clock time is more than 30 minutes off rejects the rule, unless its row is stored at SGT midnight, a day without its hour (#735). The day the rule reads is not compared, so a wrong date passes. When the rows cannot be read, the rule passes on its own examples and the digest says so.
 7. For recurring events luma, meetup, esplanade, sportshub and eventbrite call `attachPendingOccurrences` (`lib/occurrences/pending-occurrences.ts`), eventbrite only when the description lists no sessions; gbtb and sistic take the same steps with rules of their own, and natgallery reads its "When:" prose instead. The first step is `shouldGenerateOccurrences` (`lib/occurrences/occurrence-classifier.ts`). A yes sets `is_recurring` and `recurrence_pattern`. `parseOccurrenceText` returns either concrete `occurrences` or `weekdays` plus a date range, and `generateOccurrences` expands the weekdays, capped at 366 days. The rows go on `event._pendingOccurrences`.
 8. `upsertEvents` calls `applyOccurrenceAutoFix` for a recurring event with no rows. It asks DeepSeek for one session and applies it at confidence 80 or higher.
 9. After the upsert, `persistPendingOccurrences` looks up each event id and calls `upsertOccurrences`. `defineSource` passes it as `upsertEvents`' `afterWrite` callback, so it gets only the rows that were written. It isolates failures per event. A recurring event with no rows is demoted to `is_recurring: false` so the site still shows it.
@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,133 lines.
+The slice has 54 files and 12,142 lines.
 
 ### Chain and shared parsers
 
@@ -51,7 +51,7 @@ The slice has 54 files and 12,133 lines.
 | `lib/dates/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 213 |
 | `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 297 |
 | `lib/dates/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `fromDate`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate`; on a day string: `sgtMidnightMs`, `addDays`, `weekdayOf`, `dayDiff` | 128 |
-| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear`, `extractDaysFromText` | 1054 |
+| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear` | 1054 |
 | `lib/deepseek/date-thinking-policy.ts` | Decides whether a raw date text needs thinking mode | `dateTextNeedsThinking` | 146 |
 
 ### Occurrences
@@ -73,7 +73,7 @@ The slice has 54 files and 12,133 lines.
 | `lib/rules/learned-rules.ts` | What the learned-rule tables share. `ruleTableReads` is the per-run cached, shared and retried read all three use. `runSandboxedRules` runs a date or price rule, `checkRuleCandidate` is the gate before one is saved. The rule throws and failed reads of the run, for the digest | `ruleTableReads`, `runSandboxedRules`, `checkRuleCandidate`, `drainRuleFailures`, `drainRuleReadFailures`, `MAX_RULE_READS` | 316 |
 | `lib/rules/rule-engine.ts` | Load, run, and save `date_format_rules`, and check what a rule returned | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `clearRuleCache`, `hashSuffix` | 234 |
 | `lib/rules/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 259 |
-| `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
+| `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 279 |
 | `lib/rules/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 44 |
 | `lib/rules/date-rule-learning.ts` | Phase 2 of the date backstop: is a rule worth a call, the call, the gates, the save | `learnDateRule`, `RuleVerdict` | 137 |
 | `lib/autofix/auto-fix.ts` | One raw date text to the dates to apply and the rule learned from it | `processAutoFix`, `AutoFixResult` | 60 |
@@ -112,8 +112,8 @@ The slice has 54 files and 12,133 lines.
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 439 |
 | `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 144 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
-| `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 265 |
-| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 65, 26 |
+| `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 267 |
+| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 70, 26 |
 | `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 273 |
 | `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 482 |
 | `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |

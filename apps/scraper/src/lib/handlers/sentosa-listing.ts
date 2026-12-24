@@ -167,6 +167,8 @@ export const jssTitle = (item: JssEventItem) =>
   item.title?.trim();
 export const jssStart = (item: JssEventItem) =>
   firstString(item.fields?.startDate?.value ?? item.startDate);
+export const jssEnd = (item: JssEventItem) =>
+  firstString(item.fields?.endDate?.value ?? item.endDate);
 
 /** One event of the page's listing, or null when it has no id, title or day. */
 export function jssItemToEvent(item: JssEventItem): ScraperEvent | null {
@@ -180,7 +182,7 @@ export function jssItemToEvent(item: JssEventItem): ScraperEvent | null {
   const rawDescription = rawDescriptionHtml ? stripHtml(rawDescriptionHtml).slice(0, 500) : null;
   const isFree = detectSentosaFreeAdmission(rawDescriptionHtml, title);
 
-  const endRaw = firstString(f.endDate?.value ?? item.endDate);
+  const endRaw = jssEnd(item);
   const startTime = parseSentosaDate(startRaw, title);
   if (startTime === null) return null; // The digest names it.
   const endTime = endRaw ? parseSentosaEnd(endRaw, title) : null;

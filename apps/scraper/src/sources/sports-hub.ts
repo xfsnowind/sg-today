@@ -42,7 +42,7 @@ import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { supabase } from "../lib/store/supabase.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
 import { fetchAllPages, readErrorMessage } from "@sg-today/supabase-client";
-import type { ScraperEvent } from "@sg-today/types";
+import { isEventOver, type ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
 /**
@@ -60,12 +60,12 @@ const MAX_PAGES = 3;
 const MAX_DETAIL_FETCHES = 100;
 const DETAIL_CONCURRENCY = 5;
 
-export function resolveUrl(href: string): string {
+function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
 }
 
 /** The id of a show: `/en/things-to-do/events/good-pet-fair.html` is `good-pet-fair`. */
-export function slugFromHref(href: string, title: string): string {
+function slugFromHref(href: string, title: string): string {
   return slugFromUrl(resolveUrl(href).replace(/\.html$/i, ""), title);
 }
 
@@ -352,13 +352,14 @@ const titleKey = (title: string): string =>
 /**
  * The ids and the titles of the stored shows. A series is stored as a row per match, whose
  * id is that of the series and the day. A cancelled row is not on the site, so its show
- * counts as not stored.
+ * counts as not stored. A show that is over lends its title to nobody: next year's edition
+ * has the same one and another id.
  */
-async function readStoredShows(): Promise<Set<string>> {
+async function readStoredShows(): Promise<{ ids: Set<string>; titles: Set<string> }> {
   const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, count, error, status } = await supabase
       .from("events")
-      .select("source_id, title", { count: "exact" })
+      .select("source_id, title, start_time, end_time", { count: "exact" })
       .eq("source", "sportshub")
       .neq("status", "cancelled")
       .order("id")
@@ -369,13 +370,13 @@ async function readStoredShows(): Promise<Set<string>> {
     }
     return { rows: data, total: count };
   });
-  return new Set(
-    rows.flatMap(({ source_id, title }) => [
-      source_id,
-      source_id.replace(/-\d{4}-\d{2}-\d{2}(-.+)?$/, ""),
-      titleKey(title),
-    ]),
-  );
+  const ids = rows.flatMap(({ source_id }) => [
+    source_id,
+    source_id.replace(/-\d{4}-\d{2}-\d{2}(-.+)?$/, ""),
+  ]);
+  const now = Date.now();
+  const titles = rows.filter((row) => !isEventOver(row, now)).map(({ title }) => titleKey(title));
+  return { ids: new Set(ids), titles: new Set(titles) };
 }
 
 /**
@@ -388,7 +389,7 @@ async function readStoredShows(): Promise<Set<string>> {
  * The Kallang always has a show coming, so no event is a broken scraper. After the rebuild
  * this went unnoticed for 60 days.
  */
-async function withoutBlob(aemHtml: string | null): Promise<Collected | null> {
+async function withoutBlob(aemHtml: string | null): Promise<Collected> {
   const shows = await readCards(aemHtml);
   if (aemHtml === null) {
     // The digest has the failed request already.
@@ -410,11 +411,16 @@ async function withoutBlob(aemHtml: string | null): Promise<Collected | null> {
       url: EVENTS_URL,
     });
   }
-  if (shows.length === 0) return null;
+  // Nothing was read, so the check for abandoned rows is skipped and says so.
+  const nothingRead = {
+    events: [],
+    coverage: { read: 0, total: 1, unit: "AEM cardListing blob" },
+  };
+  if (shows.length === 0) return nothingRead;
 
   const stored = await readStoredShows();
   const isStored = ({ source_id, title }: LiveListing) =>
-    stored.has(source_id) || stored.has(titleKey(title));
+    stored.ids.has(source_id) || stored.titles.has(titleKey(title));
   const missing = shows.filter((show) => !isStored(show)).map(({ title }) => title);
   for (const title of missing) console.warn(`[sportshub] Not written, no stored row: "${title}"`);
   recordStructureWarning({
@@ -426,7 +432,7 @@ async function withoutBlob(aemHtml: string | null): Promise<Collected | null> {
     sample: missing.join("; "),
     kind: "unwritten",
   });
-  return { events: [], coverage: { read: 0, total: 1, unit: "AEM cardListing blob" } };
+  return nothingRead;
 }
 
 export const scrapeSportsHub = defineSource({

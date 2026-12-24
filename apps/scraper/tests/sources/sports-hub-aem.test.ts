@@ -152,8 +152,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("carries venue, description and image through from the JSON", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
     const tennis = events.find((e) => e.title === "Singapore Tennis Open 2026")!;
-    // Venue is appended to the description, matching the existing
-    // `parseEventCards` convention (EventInsert has no venue_name column).
+    // Venue is appended to the description: EventInsert has no venue_name column.
     expect(tennis.description).toContain("tennis");
     expect(tennis.description).toContain("(OCBC Arena)");
     expect(tennis.image_url).toContain("asset.thekallang.com.sg");

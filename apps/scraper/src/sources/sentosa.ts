@@ -4,9 +4,11 @@ import { reportBudgetCap } from "../lib/health/budget-cap.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { isSentosaDay } from "../lib/handlers/sentosa.js";
 import {
   apiEventToEvent,
   findEventListingComponent,
+  jssEnd,
   jssId,
   jssItemToEvent,
   jssStart,
@@ -348,7 +350,9 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
       list: JSS_EVENTS,
       url: EVENTS_PAGE,
       events,
-      fields: { id: jssId, eventName: jssTitle, startDate: jssStart },
+      fields: { id: jssId, eventName: jssTitle, startDate: (e) => isSentosaDay(jssStart(e)) },
+      optional: { endDate: (e) => isSentosaDay(jssEnd(e)) },
+      texts: { startDate: jssStart, endDate: jssEnd },
       nameOf: (e) => jssTitle(e) ?? jssId(e),
     });
 
@@ -382,7 +386,12 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
     list: "eventlisting API data.events",
     url: APIM_URL,
     events: listed,
-    fields: { id: (e) => e.id, eventName: (e) => e.eventName, startDate: (e) => e.startDate },
+    fields: {
+      id: (e) => e.id,
+      eventName: (e) => e.eventName,
+      startDate: (e) => isSentosaDay(e.startDate),
+    },
+    optional: { endDate: (e) => isSentosaDay(e.endDate) },
     nameOf: (e) => e.eventName ?? e.id,
   });
 
