@@ -224,6 +224,24 @@ describe("SISTIC: a week of shows under their prices (#849)", () => {
     expect(row!.shows).toHaveLength(48);
   });
 
+  // The first show that the notes give from Saturday on is that of a Saturday, at 4pm.
+  it.each(["2026-12-25", "2026-12-26"])(
+    "starts with the time of its first show, as read on %s",
+    async (today) => {
+      const row = await rowAt(`${today}T03:00`, {
+        alias: "kumar0527",
+        listed: ["Thu, 06 May 2027", "Sun, 23 May 2027"],
+        event_date: "Thu, 6 May - Sun, 23 May 2027",
+        event_date_notes:
+          "<p>Off-peak pricing<br>Wed - Thu: 8pm (excluding eve of PH &amp; PH)<br><br>" +
+          "Peak pricing<br>Wed - Fri: 8pm (including eve of PH &amp; PH)<br>" +
+          "Sat: 4pm &amp; 8pm<br>Sun: 4pm</p>",
+      });
+      expect(row!.start).toBe("2027-05-06T20:00:00+08:00");
+      expect(row!.shows).toHaveLength(5 + 2 * 6);
+    },
+  );
+
   // The rest of it would be a week with a show too few, or with a wrong time.
   it("has no show of a week that is read in part, and the digest names it", async () => {
     const event_date_notes = MOULIN.event_date_notes!.replace("Sat: 2pm", "Sat matinee: 2pm");
