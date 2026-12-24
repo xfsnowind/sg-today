@@ -110,9 +110,9 @@ const filterOf = (table: string, param: string) =>
 
 describe("getEvents category filter", () => {
   it("filters the events read and the occurrence read by the category", async () => {
-    const { data, count } = await getEvents(client, { date: "week", category: "music" });
+    const { data, dbMatchCount } = await getEvents(client, { date: "week", category: "music" });
     expect(ids(data)).toEqual(["e-music", "r-music"]);
-    expect(count).toBe(2);
+    expect(dbMatchCount).toBe(2);
     expect(filterOf("events", "category")).toEqual([["cs.{music}"]]);
     expect(filterOf("event_occurrences", "event.category")).toEqual([["cs.{music}"]]);
   });

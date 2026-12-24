@@ -5,7 +5,7 @@ import { fetchAllPages } from "./paging";
 export interface EventPage {
   data: Event[];
   /** Rows that matched in the database. NOT a display count: see `getEvents`. */
-  count: number;
+  dbMatchCount: number;
   hasMore: boolean;
   /** The `offset` of the next page. */
   nextOffset: number;
