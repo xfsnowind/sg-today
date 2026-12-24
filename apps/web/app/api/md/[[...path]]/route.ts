@@ -4,6 +4,7 @@ import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
 import { isAllDayEvent } from "@/lib/event-utils";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import { SITE_URL } from "@/lib/page-metadata";
+import { READ_FAILED_HEADERS } from "@/lib/read-error";
 import {
   renderAboutMarkdown,
   renderFaqMarkdown,
@@ -34,6 +35,42 @@ function markdownResponse(body: string, status = 200): Response {
   });
 }
 
+/** A page made from rows. Apart, so that only a failed read asks for a retry. */
+interface ReadPage<T> {
+  read: () => Promise<T>;
+  render: (rows: T) => string;
+}
+
+interface EventRows {
+  events: Event[];
+  truncated: boolean;
+}
+
+/**
+ * A failed read must not look like a day without events: an assistant would
+ * tell its user that nothing is on, and the CDN would repeat it for an hour.
+ */
+async function readMarkdown<T>(path: string, { read, render }: ReadPage<T>): Promise<Response> {
+  let rows: T;
+  try {
+    rows = await read();
+  } catch (error) {
+    console.error(`[api/md] ${path} could not be read:`, error);
+    return new Response(
+      `# Temporarily unavailable\n\nThe event list could not be read just now. Try again in a minute, or open [${SITE_URL}](${SITE_URL}).\n`,
+      {
+        status: 503,
+        headers: {
+          ...READ_FAILED_HEADERS,
+          "Content-Type": "text/markdown; charset=utf-8",
+          Vary: "Accept",
+        },
+      },
+    );
+  }
+  return markdownResponse(render(rows));
+}
+
 function notFoundMarkdown(slug: string): Response {
   const body = `# Not found
 
@@ -57,51 +94,36 @@ async function fetchEventsForDate(
   category?: CategoryParam,
   search?: string,
   range?: DayRange,
-): Promise<{ events: Event[]; truncated: boolean }> {
-  try {
-    const supabase = getServerSupabase();
-    const { data, hasMore } = await getEvents(supabase, {
-      date,
-      category,
-      search,
-      from: range?.from ?? undefined,
-      to: range?.to ?? undefined,
-      limit: 200,
-    });
-    return { events: data, truncated: hasMore };
-  } catch {
-    return { events: [], truncated: false };
-  }
+): Promise<EventRows> {
+  const { data, hasMore } = await getEvents(getServerSupabase(), {
+    date,
+    category,
+    search,
+    from: range?.from ?? undefined,
+    to: range?.to ?? undefined,
+    limit: 200,
+  });
+  return { events: data, truncated: hasMore };
 }
 
 async function fetchExhibitions(): Promise<Event[]> {
-  try {
-    // The rows and the filter the HTML /exhibitions page lists (#79).
-    const week = await fetchExhibitionWeek(getServerSupabase());
-    return week.filter((e) => isAllDayEvent(e));
-  } catch {
-    return [];
-  }
+  // The rows and the filter the HTML /exhibitions page lists (#79).
+  const week = await fetchExhibitionWeek(getServerSupabase());
+  return week.filter((e) => isAllDayEvent(e));
 }
 
 async function fetchConcerts(): Promise<Event[]> {
-  try {
-    const supabase = getServerSupabase();
-    // A bounded server read, since this body is the response. The HTML
-    // page's client refetches; a markdown consumer gets only this, so the
-    // bound sits above the whole catalogue (276 on 2026-12-23, recurring
-    // concerts included).
-    const { data } = await getConcerts(supabase, {
-      orderBy: "start_time",
-      limit: 400,
-    });
-    return data;
-  } catch {
-    return [];
-  }
+  // A bounded server read, since this body is the response. The HTML page's
+  // client refetches; a markdown consumer gets only this, so the bound sits
+  // above the whole catalogue (276 on 2026-12-23, recurring concerts included).
+  const { data } = await getConcerts(getServerSupabase(), {
+    orderBy: "start_time",
+    limit: 400,
+  });
+  return data;
 }
 
-async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
+function homepage(searchParams: URLSearchParams): ReadPage<EventRows> {
   const dateParam = searchParams.get("date");
   const categoryParam = searchParams.get("category");
   const search = searchParams.get("search") ?? undefined;
@@ -111,7 +133,6 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
   // (the middleware rewrite preserves the query).
   const { from, to } = parseDayRange(searchParams.get("from"), searchParams.get("to"));
   const hasRange = !!(from || to);
-  const { events, truncated } = await fetchEventsForDate(date, category, search, { from, to });
 
   const rangeLabel = hasRange
     ? from && to
@@ -140,32 +161,39 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
           ? "/"
           : `/events/${date}`;
 
-  return renderEventsMarkdown({
-    heading,
-    lead,
-    events,
-    truncated,
-    limit: 50,
-    // A custom window spans days like the multi-day presets do.
-    groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
-    canonicalPath,
-  });
+  return {
+    read: () => fetchEventsForDate(date, category, search, { from, to }),
+    render: ({ events, truncated }) =>
+      renderEventsMarkdown({
+        heading,
+        lead,
+        events,
+        truncated,
+        limit: 50,
+        // A custom window spans days like the multi-day presets do.
+        groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
+        canonicalPath,
+      }),
+  };
 }
 
-async function renderEventsPage(date: DateParam, category?: CategoryParam): Promise<string> {
-  const { events, truncated } = await fetchEventsForDate(date, category);
+function eventsPage(date: DateParam, category?: CategoryParam): ReadPage<EventRows> {
   const heading = category
     ? `Singapore ${CATEGORY_LABELS[category]} — ${DATE_LABELS[date]}`
     : `Singapore Events ${DATE_LABELS[date]}`;
   const canonicalPath = category ? `/events/${date}/${category}` : `/events/${date}`;
-  return renderEventsMarkdown({
-    heading,
-    events,
-    truncated,
-    limit: 50,
-    groupByDay: date === "week" || date === "next-week" || date === "weekend",
-    canonicalPath,
-  });
+  return {
+    read: () => fetchEventsForDate(date, category),
+    render: ({ events, truncated }) =>
+      renderEventsMarkdown({
+        heading,
+        events,
+        truncated,
+        limit: 50,
+        groupByDay: date === "week" || date === "next-week" || date === "weekend",
+        canonicalPath,
+      }),
+  };
 }
 
 export async function GET(
@@ -178,8 +206,7 @@ export async function GET(
 
   // /api/md or /api/md/  → homepage
   if (segments.length === 0) {
-    const body = await renderHomepage(url.searchParams);
-    return markdownResponse(body);
+    return readMarkdown(url.pathname + url.search, homepage(url.searchParams));
   }
 
   const [first, ...rest] = segments;
@@ -199,22 +226,25 @@ export async function GET(
       break;
     case "exhibitions":
       if (rest.length === 0) {
-        const events = await fetchExhibitions();
-        return markdownResponse(renderExhibitionsMarkdown({ events }));
+        return readMarkdown(url.pathname, {
+          read: fetchExhibitions,
+          render: (events) => renderExhibitionsMarkdown({ events }),
+        });
       }
       break;
     case "concerts":
       if (rest.length === 0) {
-        const events = await fetchConcerts();
-        return markdownResponse(renderConcertsMarkdown({ events }));
+        return readMarkdown(url.pathname, {
+          read: fetchConcerts,
+          render: (events) => renderConcertsMarkdown({ events }),
+        });
       }
       break;
     case "events": {
       const [dateSeg, categorySeg, ...extra] = rest;
       if (!dateSeg || !isDateParam(dateSeg) || extra.length > 0) break;
       if (categorySeg !== undefined && !isCategoryParam(categorySeg)) break;
-      const body = await renderEventsPage(dateSeg, categorySeg);
-      return markdownResponse(body);
+      return readMarkdown(url.pathname, eventsPage(dateSeg, categorySeg));
     }
   }
 
