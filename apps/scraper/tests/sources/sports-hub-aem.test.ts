@@ -59,10 +59,11 @@ vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
 }));
 
 import { isSGTMidnight } from "@sg-today/types";
-import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
