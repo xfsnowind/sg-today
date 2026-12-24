@@ -2,8 +2,8 @@
 // makes the slide check unskippable.
 //
 // This is NOT shared chrome. Layout stays bespoke — twelve renderers a week
-// deliberately diverge so six days of posts do not converge, and the deprecated
-// `LAYOUTS` module is what a shared visual skeleton looked like ("visibly
+// deliberately diverge so six days of posts do not converge, and the deleted
+// `LAYOUTS` module was what a shared visual skeleton looked like ("visibly
 // templated carousels"). What gets shared is the plumbing nobody should be
 // re-deriving, and the evidence that it needs sharing is what the 2026-09 batch
 // shipped:

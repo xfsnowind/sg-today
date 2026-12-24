@@ -69,16 +69,17 @@ beforeEach(() => resetFetchFailures());
 describe.each(LOOPS)("$source detail-page pass records its fetch failures", (loop) => {
   it("records a 403 and a network error, and a 403 is a block", async () => {
     const fetchFn = vi.fn(async (url: string) => {
-      if (url.endsWith("/a")) return new Response("blocked", { status: 403 });
+      if (url.endsWith("/b")) return new Response("blocked", { status: 403 });
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch;
 
+    // The refusal last: luma asks for nothing after one.
     await loop.run(events(loop, ["a", "b"]), fetchFn);
 
     expect(fetchFn).toHaveBeenCalledTimes(2);
     expect(drainFetchFailures()).toEqual([
-      expect.objectContaining({ source: loop.source, url: loop.url("a"), status: 403 }),
-      expect.objectContaining({ source: loop.source, url: loop.url("b"), error: "fetch failed" }),
+      expect.objectContaining({ source: loop.source, url: loop.url("a"), error: "fetch failed" }),
+      expect.objectContaining({ source: loop.source, url: loop.url("b"), status: 403 }),
     ]);
   });
 

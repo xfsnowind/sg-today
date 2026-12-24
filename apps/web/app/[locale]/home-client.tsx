@@ -52,7 +52,6 @@ interface HomeClientProps {
   heroVariant?: "home" | "date" | "date-category";
   heroDateLabel?: string;
   heroCategoryLabel?: string;
-  lastRefreshedISO?: string | null;
 }
 
 function HomeClientInner({
@@ -66,7 +65,6 @@ function HomeClientInner({
   heroVariant,
   heroDateLabel,
   heroCategoryLabel,
-  lastRefreshedISO,
 }: HomeClientProps) {
   const t = useTranslations("home");
   // Render clock for anything derived from "now" during render — see
@@ -133,7 +131,6 @@ function HomeClientInner({
           variant={heroVariant}
           dateLabel={heroDateLabel}
           categoryLabel={heroCategoryLabel}
-          lastRefreshedISO={lastRefreshedISO}
         />
       )}
       <HomeFilterBar

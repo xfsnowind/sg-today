@@ -93,6 +93,7 @@ import {
   nparksUrl,
   nparksCard,
   nparksPage,
+  nparksPager,
   MANDAI,
   mandaiPage,
   MEETUP,
@@ -383,7 +384,7 @@ const PLACES: Place[] = [
     name: "nparks listing",
     run: scrapeNParks,
     asks: `${NPARKS}/EventList/`,
-    good: nparksCard(1),
+    good: nparksCard(1) + nparksPager(1),
     rest: { [nparksUrl(1)]: nparksPage },
   },
   {
@@ -391,7 +392,7 @@ const PLACES: Place[] = [
     run: scrapeNParks,
     asks: nparksUrl(1),
     good: nparksPage,
-    rest: { [`${NPARKS}/EventList/`]: nparksCard(1) },
+    rest: { [`${NPARKS}/EventList/`]: nparksCard(1) + nparksPager(1) },
   },
   {
     name: "mandai listing",
@@ -539,7 +540,7 @@ const LOOPS: Loop[] = [
     atOnce: 5,
     url: nparksUrl,
     page: nparksPage,
-    rest: { [NPARKS]: all.map(nparksCard).join("") },
+    rest: { [NPARKS]: all.map(nparksCard).join("") + nparksPager(1) },
   },
   {
     name: "sportshub event pages",

@@ -428,11 +428,11 @@ const TITLE_ENTITIES: Record<string, string> = {
 /**
  * Decode HTML entities in scraped text (title, description, venue).
  *
- * Applied at SELECTION time, not in a renderer. `src/social/image.ts` has its
- * own decode, but the reel path runs text through `escapeXml`, which would
- * re-escape an entity and print "&#39;" on the slide — and each post's renderer
- * is bespoke, so relying on 12 of them to remember is how "In a Day&#39;s Work"
- * reached a live selection. Decoding once here covers every downstream path.
+ * Applied at SELECTION time, not in a renderer. A renderer that runs text
+ * through `escapeXml` re-escapes an entity and prints "&#39;" on the slide —
+ * and each post's renderer is bespoke, so relying on 12 of them to remember is
+ * how "In a Day&#39;s Work" reached a live selection. Decoding once here covers
+ * every downstream path.
  *
  * Handles named entities from the table above plus ANY numeric entity
  * (&#8217; / &#x2019;), because the sources mix all three forms. An unknown

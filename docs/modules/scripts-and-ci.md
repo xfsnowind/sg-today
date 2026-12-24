@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 39 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,944 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (39, of which 36 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,477 lines).
 
 ## Entry points
 
@@ -40,6 +40,7 @@ flowchart LR
 3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/` and `apps/scraper/tests/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report. The job's `PROD_DATA` is true only for a push to `main` or a PR into `main`. In any other run `next build` gets an address that refuses, and the Playwright suite is skipped (`scripts/ci-prod-data.test.mjs`).
 4. `deploy.yml` runs `scripts/deploy-scope.mjs <last deployed sha> HEAD`. `needsDeploy` returns false when every changed file matches `NOT_DEPLOYED` (`apps/scraper/`). A `workflow_dispatch` always deploys.
 5. When `deploy=true`, it runs `pnpm --filter @sg-today/web build:cf` and `wrangler pages deploy`.
+6. When a step fails or the job runs out of time, its last step mails the owner through Resend, with the step and the run (#591).
 
 `scripts/audit-gate.mjs` runs `pnpm audit --prod --json` up to three times. `evaluateAudit` blocks a high or critical advisory that reaches the runtime. It only warns when every path runs through `@cloudflare/next-on-pages` (`isToolchainPath`, `classifyAdvisory`). The policy is in `docs/deployment-and-ops.md` §1.
 
@@ -104,11 +105,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
 | `audit-prices.ts` | Price audit: samples rows, writes `docs/audits/prices-<date>.md`. The page reading, the verdict and the report are in `src/lib/audit/price-*.ts`, which the per-audit `agent-N.ts` import | run by path, `tests/scripts/audit-prices.test.ts` | none | 155 | 2026-12-24 |
-| `agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` | Phase 4 to 4f retry rounds of the 2026-05-04 audit, subsumed by `agent-retry-comprehensive.ts` | one-off, kept as "reference implementations" by `sg-today-event-audit` | none | 1,585, 892, 569, 948, 715 | 2026-05-05 |
-| `audit-prices-api.ts`, `audit-prices-html-a.ts`, `-html-b.ts`, `-html-c.ts`, `-html-d.ts` | Per-slice price audits, superseded by `audit-prices.ts` | one-off 2026-04-29, results in `docs/audits/prices-2026-04-29-*.md` | none | 677, 721, 701, 646, 554 | 2026-04-29 |
-| `probe-sistic-wrong.ts` | Print SISTIC API and CDP dates for `wrong_date` rows | one-off 2026-05-03, commit `fcc1f1e0`, `docs/audits/event/2026-05-03.md` | none | 143 | 2026-05-03 |
-| `audit-natgallery.ts` | Count NatGallery placeholder rows before and after a fix | one-off 2026-04-28, reports deleted in `40fdf213` | none | 193 | 2026-04-28 |
-| `../audit-sistic-verify.ts` | Pre-skill SISTIC verifier, reads `./audit.db`, writes `./audit-result-1.json` | dead, cited by `docs/audits/event/2026-05-01-rootcause-C.md` | none | 661 | 2026-04-19 |
 
 ### Data repair and probes (`apps/scraper/scripts/`)
 
@@ -117,18 +113,13 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `retire-abandoned-rows.ts` | Report or retire rows the listing dropped | live, `retire:abandoned`, `CLAUDE.md`, `docs/data-pipeline.md` §5 | none | 161 | 2026-11-06 |
 | `retire-non-sg-eventbrite.ts` | Cancel overseas Eventbrite rows, dry run by default | one-off 2026-10-02, `retire:non-sg-eventbrite`, `docs/scraper-workflow.md` | none | 99 | 2026-10-02 |
 | `backfill-category.ts` | Add-only category recompute, dry run by default | on demand, `backfill:category` | none | 143 | 2026-08-17 |
-| `seed-tech-keywords.ts` | Seed `tech` and repair rows into `category_keywords` | one-off 2026-08-17, `seed:tech-keywords` | none | 160 | 2026-08-17 |
-| `migrate-residual-flags.ts` | Drain three deprecated `review_status` values, calls DeepSeek | one-off 2026-05-03, `docs/superpowers/plans/2026-05-03-inline-autofix-removal.md` | `migrateResidualFlags` | 103 | 2026-05-03 |
-| `smoke-glm.ts` | Probe the GLM endpoint | one-off 2026-05-05, kept as a re-test tool per its header | none | 183 | 2026-05-05 |
+| `smoke-glm.ts` | Probe the GLM endpoint | nothing runs it, kept on purpose as a re-test tool (#705) | none | 188 | 2026-05-05 |
 
 ### Brand generators (`apps/scraper/scripts/`)
 
 | File | Responsibility | Status and runner | Exports | Lines | Last touched |
 | --- | --- | --- | --- | ---: | --- |
 | `generate-brand-images.ts` | Logo icons, profile pictures, banners into `apps/web/public/brand/` | on demand, `generate:brand` | none | 595 | 2026-04-28 |
-| `generate-ig-final.ts` | 7-slide English launch carousel into `public/brand/instagram/` | dead, `generate:carousel`, no other caller | none | 978 | 2026-04-28 |
-| `generate-rednote-carousel.ts` | Chinese copy of the same carousel into `public/brand/rednote/` | dead, `generate:rednote`, no other caller | none | 990 | 2026-04-28 |
-| `generate-exhibitions-launch.ts` | `/exhibitions` launch carousels from `/tmp/exh-raw-*.png` | dead, header says one-off | none | 442 | 2026-05-01 |
 
 ### Root scripts, workflows, and config
 
@@ -139,25 +130,25 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `scripts/scraper-run-guard.mjs` | Skip a backup scrape when the slot already ran | `slotStart`, `shouldSkip`, `runGuard` | 120 |
 | `scripts/e2e-skip-report.mjs` | E2E skip count, list and reasons into the job summary. Fails only on a missing report | `summarizeSkips` | 90 |
 | `.github/workflows/ci.yml` | Audit gate, `pnpm typecheck`, lint, unit, `next build`, E2E, E2E skip count | `paths-ignore: apps/scraper/output/social/**`, `PROD_DATA` | 148 |
-| `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy` | five steps gated on `steps.scope.outputs.deploy` | 81 |
+| `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy`, a mail when one of them fails | five steps gated on `steps.scope.outputs.deploy` | 141 |
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 19 |
 | `apps/scraper/turbo.json` | files outside the package that the scraper's tests depend on | n/a | 19 |
-| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agent in `files`, gitignored scratch in `exclude` | n/a | 14 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
-| `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
+| `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with one negation and `apps/scraper/scripts/_*` scratch files | n/a | 80 |
 
-Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`, `migrate-residual-flags.ts`).
+Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`).
 
 ## Data shapes
 
 | Shape | Written by | Read by |
 | --- | --- | --- |
-| `events` rows | `retire-*`, `backfill-category.ts`, `migrate-residual-flags.ts` | `audit-prices.ts`, `social-fb-pool.ts`, dump scripts |
-| `category_keywords` rows | `seed-tech-keywords.ts` (upsert on `keyword,category,source,match_scope`) | `audit-dump-rules.ts` |
+| `events` rows | `retire-*`, `backfill-category.ts` | `audit-prices.ts`, `social-fb-pool.ts`, dump scripts |
+| `category_keywords` rows | the scraper (`lib/category/`) | `audit-dump-rules.ts` |
 | `date_format_rules` rows | `audit-seed-rules.ts` (local only, after a delete-all) | `audit-dump-rules.ts` |
 | `/tmp/{platform}-{theme}.json` `{events, dateRange, releaseDate, cover_template, variety}` | `social-phase-a.ts`, `social-select.ts` | `social-prep.ts` |
 | `output/social/{date}/{platform}/{theme}/post.json`, `_persist.json`, `_render.json`, `caption.md` | phase-a, select, prep, render-html, the designer | lints, `social-repost.ts`, R2 scripts |
@@ -168,21 +159,16 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. Its `exclude` holds three frozen files that do not compile (`audit-prices-html-b.ts`, `generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
-- `apps/scraper/scripts/agent-*.ts` is gitignored except six names listed in `.gitignore`. A new tracked agent needs a new negation line.
+- `apps/scraper/scripts/agent-*.ts` is gitignored except `agent-retry-comprehensive.ts`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
 - `social-phase-a.ts` never overwrites a finished `post.json` with a placeholder.
 - The schedule lives in `scraper.yml`, `workers/scraper-trigger/wrangler.toml`, and `scripts/scraper-run-guard.mjs` (`SLOT_UTC_HOUR`). `config-parity.test.ts` pins them. See `docs/deployment-and-ops.md` §1.
-- `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test.
+- `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test. `deploy-failure-mail.test.ts` beside it runs the script of the last step as it stands in the file.
 - Secrets in `ci.yml` are scoped to the steps that need them. Moving them to job level exposes them to `pnpm install` scripts.
-- `migrate-residual-flags.ts` calls `processAutoFix`, which calls DeepSeek. Ask before running it (`CLAUDE.md`).
 - The R2 scripts never sync `_schedule.json` or `_published.json` (`isLocalOnly` in `social-r2-shared.ts`).
 
 ## Overlap and duplication
 
-- Five per-slice price audits repeat `audit-prices.ts`. jscpd reports 1,964 clone lines that touch this module. The price-audit family holds 1,522 of them, the carousel pair 426, and the R2 scripts 16. See OPS-01.
-- Five Phase 4 retry agents are subsumed by `agent-retry-comprehensive.ts`. `agent-retry-cdp.ts` and `agent-retry-cdp-natgallery-visitsg.ts` share 427 lines. See OPS-02.
-- `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
-- Four dead one-offs hold 1,439 lines. See OPS-05.
-- The Supabase paging loop is written again in four scripts. See OPS-07.
+- The Supabase paging loop is written again in three scripts. See OPS-07.

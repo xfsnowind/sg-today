@@ -1,27 +1,6 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
-import { downloadImage, createGradientBuffer, hexToRgb } from "../../src/social/image.js";
+import { downloadImage } from "../../src/social/image.js";
 import { resolveBestImage } from "../../src/social/image-enricher.js";
-
-describe("hexToRgb", () => {
-  it("converts hex to rgb", () => {
-    expect(hexToRgb("#FF6B35")).toEqual({ r: 255, g: 107, b: 53 });
-  });
-
-  it("converts black", () => {
-    expect(hexToRgb("#000000")).toEqual({ r: 0, g: 0, b: 0 });
-  });
-});
-
-describe("createGradientBuffer", () => {
-  it("creates a buffer with correct dimensions", async () => {
-    const sharp = (await import("sharp")).default;
-    const buf = await createGradientBuffer(200, 300, "#FF6B35", "#FF8F5C");
-    const meta = await sharp(buf).metadata();
-    expect(meta.width).toBe(200);
-    expect(meta.height).toBe(300);
-    expect(meta.format).toBe("png");
-  });
-});
 
 describe("downloadImage", () => {
   afterEach(() => vi.unstubAllGlobals());

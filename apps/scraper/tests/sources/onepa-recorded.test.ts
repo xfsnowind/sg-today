@@ -2,9 +2,9 @@ import { expect, it, vi } from "vitest";
 
 /**
  * onepa on its carousel API as it answered on 2026-12-22: the anonymous token
- * (its value replaced; the source sends it only as a Bearer header) and the 6
- * listing pages the walk reads, cut to at most 2 items each of a
- * category/free/cancelled kind no earlier page kept. The run goes through the
+ * (its value replaced; the source sends it only as a Bearer header) and the
+ * first 6 of its 39 listing pages, as if they were all, cut to at most 2 items
+ * each of a category/free/cancelled kind no earlier page kept. The run goes through the
  * real SGT slot rewrite, HTML stripping and categorisation.
  * `__golden__/onepa.json` is the whole output.
  *

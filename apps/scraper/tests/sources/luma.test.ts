@@ -506,7 +506,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml([entryWithId("evt-ai-salon"), entryWithId("evt-claude-101")]),
       tech: makeCategoryHtml([entryWithId("evt-qoder-devcon")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     // Popular first, then categories in CATEGORY_SLUGS order (tech before ai).
     expect(ids).toEqual(["p-0", "p-1", "evt-qoder-devcon", "evt-ai-salon", "evt-claude-101"]);
   });
@@ -517,7 +517,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml([shared, entryWithId("evt-ai")]),
       tech: makeCategoryHtml([shared]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-shared", "evt-ai"]);
   });
 
@@ -526,7 +526,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml(range("ai", 24)),
       family: makeCategoryHtml(range("fam", 9)),
     });
-    const entries = await fetchListing();
+    const { entries } = await fetchListing();
     expect(entries).toHaveLength(52);
     expect(drainFetchFailures()).toEqual([]);
     expect(drainStructureWarnings()).toEqual([]);
@@ -559,7 +559,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: { ok: false, status: 503, text: () => Promise.resolve("") },
       tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "p-1", "evt-tech"]);
     const failures = drainFetchFailures();
     expect(failures).toHaveLength(1);
@@ -575,7 +575,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       arts: gone,
       tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "evt-tech"]);
     expect(drainFetchFailures()).toEqual([]);
     const warnings = drainStructureWarnings();
@@ -590,7 +590,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       arts: new Error("ECONNRESET"),
       food: makeCategoryHtml([entryWithId("evt-food")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "evt-food"]);
     const failures = drainFetchFailures();
     expect(failures).toHaveLength(1);
@@ -606,7 +606,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       climate: "<html><body>no hydration blob</body></html>",
       tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "evt-tech"]);
     const warnings = drainStructureWarnings();
     const missing = warnings.filter((w) => /initialEvents/.test(w.selector));
@@ -625,7 +625,7 @@ describe("luma fetchListing — popular page truncation alert", () => {
   it("popular page at the 20-entry SSR page size → console.error + truncation warning", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     routeFetch(makeListingHtml(range("p", 20), PLACE_ID));
-    const entries = await fetchListing();
+    const { entries } = await fetchListing();
     expect(entries).toHaveLength(20);
     const trunc = drainStructureWarnings().find((w) => /truncated/i.test(w.detail));
     expect(trunc).toBeDefined();
@@ -714,14 +714,14 @@ describe("luma __NEXT_DATA__ tag attributes", () => {
     routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), live), {
       ai: withTag(makeCategoryHtml([entryWithId("evt-ai")]), live),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-popular", "evt-ai"]);
   });
 
   it("reads the tag whatever order its attributes come in", async () => {
     const reordered = 'type="application/json" nonce="n0" id="__NEXT_DATA__"';
     routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), reordered));
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-popular"]);
   });
 

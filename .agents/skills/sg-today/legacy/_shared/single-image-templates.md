@@ -2,7 +2,7 @@
 
 Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
 
-This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The legacy `LAYOUTS` module in `apps/scraper/src/social/layouts/` is **deprecated** and should not be used for new posts; image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. Image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
 
 ## Two-layer model
 
@@ -385,7 +385,7 @@ A separate kind of slide from the per-event `P × S` slides. **A cover** is the 
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 
-**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`, `pickCoverTemplate(signals)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
+**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
 
 **Universal cover rules (across all C-templates):**
 
