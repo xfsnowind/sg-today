@@ -52,7 +52,7 @@ vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -134,7 +134,7 @@ describe("processBatch → deepseek_category_cache integration", () => {
     expect(mockPutCachedCategory).not.toHaveBeenCalled();
   });
 
-  // A confirming answer is cached too: category-fix-cache-confirmed.test.ts.
+  // A confirming answer is cached too: category-batch-cache-confirmed.test.ts.
 
   it("survives a cache write throw and continues processing the batch", async () => {
     mockFetchDeepSeekJson.mockResolvedValueOnce({

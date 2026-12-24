@@ -37,7 +37,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 import { callDeepSeek, callDeepSeekWithFailure } from "../../src/lib/deepseek/deepseek.js";
 import { extractOnSale } from "../../src/lib/onsale/onsale-extract.js";

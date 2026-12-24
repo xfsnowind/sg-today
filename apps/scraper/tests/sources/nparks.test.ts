@@ -2,8 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // The real date pipeline runs (`extractDateTime`: DB rules from the fake, then
 // the shared parsers and the nparks handler). DeepSeek stays out: the
-// inline-autofix boundary is mocked, and its behaviour is covered in
-// tests/lib/inline-autofix.test.ts.
+// date-backstop boundary is mocked, and its behaviour is covered in
+// tests/lib/backstops.test.ts.
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
@@ -12,7 +12,7 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -28,7 +28,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { categorizeEvent } from "../../src/lib/category/categorize.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { slugFromPath, parseEventCards } from "../../src/lib/handlers/nparks-listing.js";

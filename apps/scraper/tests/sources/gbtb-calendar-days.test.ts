@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 // The real date pipeline runs, with two of the rules that production has
-// learned for gbtb. DeepSeek stays out: the inline-autofix boundary is mocked.
+// learned for gbtb. DeepSeek stays out: the date-backstop boundary is mocked.
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
@@ -11,14 +11,14 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,

@@ -6,7 +6,7 @@ import type { ScraperEvent } from "@sg-today/types";
 // patterns, then hands the prose to applyPriceAutoFix (DeepSeek, inline).
 // The real price-prose reader and price-pattern runner run; the patterns come
 // from the supabase fake. Only applyPriceAutoFix, the DeepSeek boundary, is
-// mocked. Lives in its own file so the global vi.mock for inline-autofix.js
+// mocked. Lives in its own file so the global vi.mock for price-backstop.js
 // doesn't bleed into the scrape tests.
 
 const db = await vi.hoisted(async () => {
@@ -22,8 +22,7 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
-  applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: applyPriceAutoFixMock,
 }));
 

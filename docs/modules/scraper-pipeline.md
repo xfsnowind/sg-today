@@ -102,8 +102,9 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 317 |
 | `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 339 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 338 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
+| `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
 | `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 533 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
@@ -176,10 +177,10 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 
 - The recurring-occurrence block is pasted into six sources. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
-- Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `category-fix.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
+- Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
-- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/inline-autofix.ts` also implements. PIPE-09.
+- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/date-backstop.ts` also implements. PIPE-09.
 - About fifteen HTML strip and entity decode variants. PIPE-10.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.

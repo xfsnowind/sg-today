@@ -17,10 +17,8 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
   mockGetCachedDate: vi.fn().mockResolvedValue(null),
@@ -61,7 +59,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { lastSessionDate } from "../../src/lib/occurrences/occurrence-generator.js";
 import {
   scrapeSistic,

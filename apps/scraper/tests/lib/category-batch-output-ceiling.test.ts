@@ -31,7 +31,7 @@
  *    31 (anchor) output tokens per event, with the ceilings at 190/310 — ~10x
  *    a bounded, fixed-shape answer rather than a bet on deliberation. The
  *    bounds below track those figures. See
- *    `category-fix-thinking-disabled.test.ts` for the measurements and for why
+ *    `category-batch-thinking-disabled.test.ts` for the measurements and for why
  *    `reasoning_effort: "low"` is not a substitute.
  *
  * 2. A truncation must not lose the batch. The classifications are the point;
@@ -72,7 +72,7 @@ vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 function makeBatch(n: number) {
@@ -125,7 +125,7 @@ describe("category batch output ceiling", () => {
     // Room for each lane's cost with real headroom, at the rates measured with
     // thinking DISABLED (19 plain / 31 anchor per event on 2026-09-06). The
     // earlier 292 and 1,220 figures were reasoning-era measurements and moved
-    // ~2x within a week; see `category-fix-thinking-disabled.test.ts`.
+    // ~2x within a week; see `category-batch-thinking-disabled.test.ts`.
     expect(plain).toBeGreaterThan(15 * 19);
     // The anchor lane still generates more per event, which is why one shared
     // number cannot serve both.

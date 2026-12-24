@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
-// The inline-autofix wrappers run on the real auto-fix, price-auto-fix,
+// The date, price and occurrence backstops run on the real auto-fix, price-auto-fix,
 // deepseek, cache, rule and buffer modules. DeepSeek is stubbed at `fetch`
 // (what the service receives) and Supabase is the shared PostgREST fake, so a
 // case asserts what a caller sees: the event's fields, the calls the digest
@@ -19,11 +19,9 @@ const db = await vi.hoisted(async () => {
 
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import {
-  applyDateAutoFix,
-  applyPriceAutoFix,
-  applyOccurrenceAutoFix,
-} from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import { applyPriceAutoFix } from "../../src/lib/price/price-backstop.js";
+import { applyOccurrenceAutoFix } from "../../src/lib/occurrences/occurrence-backstop.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import { hashRawText } from "../../src/lib/deepseek/deepseek-cache.js";

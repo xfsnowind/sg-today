@@ -411,7 +411,7 @@ export interface CategoryKeywordRule {
 }
 
 /**
- * The text a learned anchor is cut from (`category-fix.ts`) and matched against
+ * The text a learned anchor is cut from (`category-anchor.ts`) and matched against
  * (Step 0 below). One function for both, so an anchor always finds the title it
  * was learned from (#406).
  */
