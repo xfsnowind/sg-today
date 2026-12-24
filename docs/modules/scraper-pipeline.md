@@ -109,7 +109,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
-| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 533 |
+| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 531 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 430 |
@@ -132,7 +132,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 669 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1137 |
-| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 362 |
+| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 357 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 247 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 332 |
@@ -183,7 +183,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
 - eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/date-backstop.ts` also implements. PIPE-09.
-- About fifteen HTML strip and entity decode variants. PIPE-10.
+- HTML strip and entity decode variants, each with another output than `lib/fetch/html-utils.ts` for some text. PIPE-10 replaced the four that had none.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.

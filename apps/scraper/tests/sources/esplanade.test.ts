@@ -772,3 +772,17 @@ describe("scrapeEsplanade — a loaded page that yields no event", () => {
     err.mockRestore();
   });
 });
+
+it("stores the text of a description that is HTML", async () => {
+  const url = "https://www.esplanade.com/whats-on/2026/songs";
+  route({
+    [url]: nextDataPage({
+      EventTitle: "Songs",
+      Description: "<p>Songs</p><p>at\n  <b>sunset</b></p>",
+      DateAndTimeItems: [],
+      DateScheduleByDays: { "2026-08-28": [{ startDateTime: "2026-08-28T12:00:00Z" }] },
+    }),
+  });
+  await scrapeEsplanade();
+  expect(vi.mocked(upsertEvents).mock.calls[0][0][0].description).toBe("Songs at sunset");
+});

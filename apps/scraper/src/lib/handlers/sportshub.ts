@@ -11,6 +11,7 @@
 
 import { DateTime } from "luxon";
 import { MONTH_MAP } from "../dates/date-utils.js";
+import { stripHtmlTags } from "../fetch/html-utils.js";
 import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
@@ -268,10 +269,7 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
   const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
   let m: RegExpExecArray | null;
   while ((m = panelRe.exec(html)) !== null) {
-    const label = m[1]
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const label = stripHtmlTags(m[1]);
     // "Event Time" / "Show Time" only. "Doors Open Time" is explicitly NOT a
     // show time, and the substring "Time" alone would match it.
     if (!/^(?:event|show)\s+time$/i.test(label)) continue;

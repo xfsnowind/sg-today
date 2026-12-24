@@ -235,6 +235,15 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
     // anchoring must keep holding on the new markup.
     expect(extractKallangPrice(loadFixture("sportshub", DETAIL))).toBeNull();
   });
+
+  it("finds the panel when its label has markup and line breaks in it", () => {
+    expect(
+      extractKallangTextCardTime(
+        `<section><div class="tkg-text-card__title"><h4>
+         <b>Event</b><br>Time </h4></div><div class="tkg-text-card__icon-title"><p>8PM</p></div></section>`,
+      ),
+    ).toEqual({ hour: 20, minute: 0 });
+  });
 });
 
 /**
