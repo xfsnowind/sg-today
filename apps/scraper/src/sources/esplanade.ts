@@ -30,6 +30,7 @@ import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import {
   explainEsplanadeMiss,
   filterEsplanadeEventUrls,
+  isEsplanadeEventUrl,
   parseEsplanadeDate,
   extractEsplanadeNextData,
 } from "../lib/handlers/esplanade-event.js";
@@ -307,6 +308,15 @@ async function collectEsplanade(): Promise<PartlyCollected | null> {
   }
 
   const allUrls = parseSitemapXml(sitemap.body);
+  // The sitemap names event pages of past years too. Without any it is another page, or
+  // the site has moved its events: no quiet day (#734).
+  if (!allUrls.some(isEsplanadeEventUrl)) {
+    throw new Error(
+      `[esplanade] no event page in the sitemap, expected <loc> addresses like ` +
+        `${BASE_URL}/whats-on/<year>/<name>; ${sitemap.body.length}-byte sitemap, ` +
+        `${allUrls.length} addresses`,
+    );
+  }
   const minYear = new Date().getUTCFullYear();
   const candidates = filterEsplanadeEventUrls(allUrls, minYear);
   const ended = await loadEndedRowIds("esplanade");

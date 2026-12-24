@@ -18,7 +18,7 @@ GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
-log: [sportshub] Date corrected for "Show 1" → 2027-03-06T00:00:00.000Z
+log: [sportshub] Date corrected for "Show 1" → 2027-03-06T00:00:00+08:00
 row: {source_id:show-1,start_time:2027-03-06T18:00:00+08:00,end_time:2027-03-06T22:00:00+08:00,price_min:48,price_max:88,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
@@ -27,7 +27,7 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 403
@@ -36,7 +36,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"source":"sportshub","status":403,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 404
@@ -45,7 +45,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"source":"sportshub","status":404,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 429
@@ -54,7 +54,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"source":"sportshub","status":429,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 500
@@ -63,7 +63,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"source":"sportshub","status":500,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === no connection
@@ -72,7 +72,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"error":"fetch failed","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === no answer in time
@@ -81,7 +81,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === a body that stops halfway
@@ -90,7 +90,7 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === 200, and the parser throws
@@ -99,6 +99,6 @@ log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 digest, fetch failure: {"count":1,"error":"the parser cannot take this page","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
-row: {source_id:show-1,start_time:2027-03-01T00:00:00.000Z,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 

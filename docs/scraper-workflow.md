@@ -641,7 +641,8 @@ category or event type) hands it over as `_categoryHint`; upsert
 categorizes `${hint} ${title}`. Before #86 it read the bare
 title and every such label was lost: the Kallang `Sport` tag never
 reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
-a row. A venue name alone is not a label: `Esplanade Theatre` matches
+a row. That rule reads the venue at the end of the description, so
+sportshub cuts a long text to make room for it (#259). A venue name alone is not a label: `Esplanade Theatre` matches
 `theatre` and `Expression Workshop` matches `workshop`, so esplanade
 and natgallery pass no hint. A row whose bare title is suspicious but
 whose hint is not still reads `deepseek_category_cache`, and a hit is
@@ -1548,8 +1549,9 @@ per-source dedup inside `upsertEvents`).
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
-their titles on one day and `whyApart` finds no reason against it
-(both in `lib/dedup/dedup-utils.ts`). There are two reasons (#728):
+their titles on one SGT day (`dateKey`, #183) and `whyApart` finds no
+reason against it (both in `lib/dedup/dedup-utils.ts`). There are two
+reasons (#728):
 
 1. **Different places.** `venue_id` is NULL in every row, so dedup knows a
    place from the end of the title (`@ X`, `at X`) or from the source: a
@@ -1569,9 +1571,11 @@ names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by its own
 rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
-are one series there, and one of them is hidden. The same rule hides
-onePA events of different community centres that start at the same minute
-under similar titles (#742).
+are one series there, and one of them is hidden. They are compared
+within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
+hide more separate sessions, such as a 9am screening behind a 5am one.
+The same rule hides onePA events of different community centres that start
+at the same minute under similar titles (#742).
 
 ### 2.10 Run Report — email digest
 
@@ -1705,9 +1709,13 @@ not written: before, nlb, gbtb and sentosa put it on the day of the run. Each
 field is one structure warning, `44 of 44 listed events have no usable
 eventDate.startDateTime`. More than half means that the field was renamed: the
 subject escalates, and the line gives the names that stand there now. Up to
-half is a Watch line with the names of the events. visitsg (#264) and mandai
-(#594) draw the line at the same place. The stored data is far from it: 0 of
-3,739 nlb rows and 2 of 116 gbtb rows came without a date (2026-12-23).
+half is a Watch line with the names of the events. A field that is there but
+cannot be read is given with its text, and past half of the events the line
+says that its format has changed: sentosa's `startDate` (#736). A sentosa
+event without a usable `endDate` is written without an end, and the line says
+that. visitsg (#264) and mandai (#594) draw the line at the same place. The
+stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
+without a date (2026-12-23).
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/run/orchestrator.ts:182`. See
@@ -2310,10 +2318,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   exhibition lists its days in the same shape, all day or for more than
   six hours, and stays one row without sessions. A session on a day the
   calendar does not have costs only itself; a page with no other start is
-  left out and named under Watch (#598).
+  left out and named under Watch (#598). A sitemap without any
+  `/whats-on/<year>/` address fails the run (#734): it was a maintenance page
+  or a site that moved, and read as a day with 0 events.
 - sentosa: no backstop reads its dates, so an event whose `startDate` is not
   on the calendar is not written, and is named under Watch with its title
-  (#598). Its id counts as seen, so the sweep leaves a stored row alone.
+  (#598). Nor is one whose `startDate` names no day, `TBC` or the
+  `0001-01-01` of an unset date: `reportMissingFields` names it with the text
+  (#736). It used to start on the day of the run, and moved on every day. Its
+  id counts as seen, so the sweep leaves a stored row alone. An `endDate` that
+  is missing or names no day costs only the end: the event is written without
+  it and named in the same way. Once it has begun it is off the site, which
+  shows an event without an end on its first day only, and that was silent
+  before: 29 of the 31 rows not over on 2026-12-24 had begun.
 
 #### nparks
 
@@ -2369,8 +2386,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Card text + JSON-LD detail.** Card gives date + venue;
   `parseDateString` handles "31 Jan 2026 - 2 Feb 2026" / "4 Apr
   2026" formats.
-- **Detail-page enrichment for both price AND time.** When card date
-  has midnight UTC, 4 strategies in order: JSON-LD →
+- **Detail-page enrichment for both price AND time.** A day of the
+  card's `dates[]` has no clock and is stored as SGT midnight (#183;
+  until then UTC midnight, which the site showed as 8:00 am). When
+  the start is a midnight, 4 strategies in order: JSON-LD →
   daily-operating-hours → "held/scheduled at Xpm" → "Show Time:
   7.30PM".
 - **`extractKallangPrice`** anchored on the literal "Price" label —

@@ -1,67 +1,14 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from "vitest";
 import {
-  extractDaysFromText,
   parseRecurringSchedule,
   parseMultiSessionNotes,
-  parseGroupedDates,
   parseEventDateExplicit,
-  DAY_MAP,
 } from "../../src/lib/dates/schedule-parser.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-
-describe("DAY_MAP", () => {
-  it("maps sun to 0 and sat to 6", () => {
-    expect(DAY_MAP.sun).toBe(0);
-    expect(DAY_MAP.sat).toBe(6);
-  });
-
-  it("maps full names", () => {
-    expect(DAY_MAP.monday).toBe(1);
-    expect(DAY_MAP.friday).toBe(5);
-  });
-
-  it("maps plural names", () => {
-    expect(DAY_MAP.tuesdays).toBe(2);
-    expect(DAY_MAP.saturdays).toBe(6);
-  });
-});
-
-describe("extractDaysFromText", () => {
-  it("extracts single day", () => {
-    expect(extractDaysFromText("Every Saturday")).toEqual([6]);
-  });
-
-  it("extracts multiple days with &", () => {
-    expect(extractDaysFromText("Fridays & Saturdays")).toEqual([5, 6]);
-  });
-
-  it("extracts day range with 'to'", () => {
-    expect(extractDaysFromText("Tuesday to Sunday")).toEqual([2, 3, 4, 5, 6, 0]);
-  });
-
-  it("extracts day range with dash", () => {
-    expect(extractDaysFromText("Thursday - Saturday")).toEqual([4, 5, 6]);
-  });
-
-  it("extracts day range with em-dash '–'", () => {
-    expect(extractDaysFromText("Tuesday – Friday")).toEqual([2, 3, 4, 5]);
-  });
-
-  it("extracts days with 'and'", () => {
-    expect(extractDaysFromText("Friday and Saturday")).toEqual([5, 6]);
-  });
-
-  it("extracts days Mon-Thu, Fri-Sun ranges", () => {
-    expect(extractDaysFromText("Monday - Thursday")).toEqual([1, 2, 3, 4]);
-  });
-
-  it("returns empty for no day names", () => {
-    expect(extractDaysFromText("no days here")).toHaveLength(0);
-  });
-});
+import { sessionsOfNotes } from "../helpers/sessions-of-notes.js";
 
 // Which session counts as next depends on the day the parser runs. These cases
 // were written around Sunday 12 Apr 2026 ("Apr 5 past → Apr 26 future" below),
@@ -77,7 +24,48 @@ describe("parseRecurringSchedule", () => {
     vi.useRealTimers();
   });
 
-  // ── Standard colon-separated patterns ──────────────────────────────────
+  // ── The weekdays a text names ───────────────────────────────────────
+
+  const WEEK = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  /** The weekdays on which a weekly text has a session. */
+  const weekdaysOf = (text: string, source: string) =>
+    WEEK.filter((_, i) => {
+      vi.setSystemTime(new Date(Date.UTC(2026, 3, 12 + i, 4)));
+      return parseRecurringSchedule(text, source)?.date === `2026-04-${12 + i}`;
+    }).join(" ");
+
+  // An eventbrite text is a description, and is read line by line only.
+  describe.each(["sistic", "eventbrite"])("the weekdays of a text from %s", (source) => {
+    it.each([
+      ["Every Saturday: 8PM", "Sat"],
+      ["Fridays & Saturdays: 8PM", "Fri Sat"],
+      ["Friday and Saturday: 8PM", "Fri Sat"],
+      ["Tuesday to Sunday: 8PM", "Sun Tue Wed Thu Fri Sat"],
+      ["Thursday - Saturday: 8PM", "Thu Fri Sat"],
+      ["Monday - Thursday: 8PM", "Mon Tue Wed Thu"],
+      ["Tuesday – Friday: 8PM", "Tue Wed Thu Fri"],
+      ["Every Wed to Sun, 2PM", "Sun Wed Thu Fri Sat"],
+      ["no days here: 8PM", ""],
+    ])("'%s' is %s", (text, weekdays) => {
+      expect(weekdaysOf(text, source)).toBe(weekdays);
+    });
+
+    it.each([
+      ["Sun", "sun sunday sundays"],
+      ["Mon", "mon monday mondays"],
+      ["Tue", "tue tuesday tuesdays"],
+      ["Wed", "wed wednesday wednesdays"],
+      ["Thu", "thu thur thurs thursday thursdays"],
+      ["Fri", "fri friday fridays"],
+      ["Sat", "sat saturday saturdays"],
+    ])("%s is written as each of: %s", (weekday, names) => {
+      for (const name of names.split(" ")) {
+        expect(weekdaysOf(`Every ${name}: 8PM`, source), name).toBe(weekday);
+      }
+    });
+  });
+
+  // ── Standard colon-separated patterns ─ ──────────────────────────────────
 
   it("'Every Wednesdays: 8PM to 10.30PM'", () => {
     const r = parseRecurringSchedule("<p>Every Wednesdays: 8PM to 10.30PM</p>");
@@ -94,30 +82,22 @@ describe("parseRecurringSchedule", () => {
 
   it("'Thursdays to Saturdays : 9PM to 11.30PM'", () => {
     const r = parseRecurringSchedule("<p>Thursdays to Saturdays : 9PM to 11.30PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("21:00");
-    expect(r!.end).toBe("23:30");
+    expect(r).toEqual({ start: "21:00", end: "23:30", date: "2026-04-16", endDate: null });
   });
 
   it("'Tuesday - Sunday : 11AM - 6PM'", () => {
     const r = parseRecurringSchedule("<p>Tuesday - Sunday : 11AM - 6PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("11:00");
-    expect(r!.end).toBe("18:00");
+    expect(r).toEqual({ start: "11:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Every Friday & Saturday : 8PM' (single time, no end)", () => {
     const r = parseRecurringSchedule("<p>Every Friday &amp; Saturday : 8PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("20:00");
-    expect(r!.end).toBeNull();
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-04-17", endDate: null });
   });
 
   it("'Saturday & Sunday : 3PM - 5PM'", () => {
     const r = parseRecurringSchedule("<p>Saturday &amp; Sunday : 3PM - 5PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("15:00");
-    expect(r!.end).toBe("17:00");
+    expect(r).toEqual({ start: "15:00", end: "17:00", date: "2026-04-12", endDate: null });
   });
 
   it("'Every Monday, Thursday, Friday, Saturday & Sunday: 11AM & 3PM'", () => {
@@ -150,8 +130,7 @@ describe("parseRecurringSchedule", () => {
 
   it("'Tuesdays, Thursdays & Saturdays : 10AM or 2PM'", () => {
     const r = parseRecurringSchedule("<p>Tuesdays, Thursdays &amp; Saturdays : 10AM or 2PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
+    expect(r).toEqual({ start: "10:00", end: null, date: "2026-04-14", endDate: null });
   });
 
   it("'Every Saturday : 2.30PM - 4.30PM / Every Sunday : 11AM - 1PM'", () => {
@@ -163,8 +142,7 @@ describe("parseRecurringSchedule", () => {
 
   it("'Saturdays and Sundays: 1PM, 3PM, 5PM & 7PM'", () => {
     const r = parseRecurringSchedule("<p>Saturdays and Sundays: 1PM, 3PM, 5PM &amp; 7PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("13:00");
+    expect(r).toEqual({ start: "13:00", end: null, date: "2026-04-12", endDate: null });
   });
 
   it("'Every Monday - Saturday : 10.45AM - 12.30PM'", () => {
@@ -176,29 +154,22 @@ describe("parseRecurringSchedule", () => {
 
   it("'Every Friday and Saturday: 10AM - 1PM'", () => {
     const r = parseRecurringSchedule("<p>Every Friday and Saturday: 10AM - 1PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("13:00");
+    expect(r).toEqual({ start: "10:00", end: "13:00", date: "2026-04-17", endDate: null });
   });
 
   it("'Tuesday to Friday: 10AM - 3PM'", () => {
     const r = parseRecurringSchedule("<p>Tuesday to Friday: 10AM - 3PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
-    expect(r!.end).toBe("15:00");
+    expect(r).toEqual({ start: "10:00", end: "15:00", date: "2026-04-14", endDate: null });
   });
 
   it("'Every Saturdays : 10AM & 11AM'", () => {
     const r = parseRecurringSchedule("<p>Every Saturdays : 10AM &amp; 11AM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("10:00");
+    expect(r).toEqual({ start: "10:00", end: null, date: "2026-04-18", endDate: null });
   });
 
   it("'Every Saturday, 2PM - 3PM' (comma before time, single day)", () => {
     const r = parseRecurringSchedule("<p>Every Saturday, 2PM - 3PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
-    expect(r!.end).toBe("15:00");
+    expect(r).toEqual({ start: "14:00", end: "15:00", date: "2026-04-18", endDate: null });
   });
 
   it("'Friday, 2PM to 5PM Saturday and Sunday 1PM to 4PM'", () => {
@@ -216,9 +187,7 @@ describe("parseRecurringSchedule", () => {
 
   it("'Wed to Sun, 2PM - 5PM' — day range comma time range", () => {
     const r = parseRecurringSchedule("<p>Wed to Sun, 2PM - 5PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("14:00");
-    expect(r!.end).toBe("17:00");
+    expect(r).toEqual({ start: "14:00", end: "17:00", date: "2026-04-12", endDate: null });
   });
 
   // ── GAP 2 FIX: em-dash in hasDayNames check ──────────────────────────
@@ -237,10 +206,9 @@ describe("parseRecurringSchedule", () => {
 
   // ── Closed-day pattern ──────────────────────────────────────────────
 
-  it("'Closed on Mondays 10.00am - 6.00pm'", () => {
+  it("reads 'Closed on Mondays 10.00am - 6.00pm' as open on Monday, which is wrong (#334)", () => {
     const r = parseRecurringSchedule("<p>Closed on Mondays 10.00am - 6.00pm</p>");
-    // Today's output, and wrong: 13 Apr is a Monday, the day the text says it
-    // is closed. Pinned so a change shows up.
+    // 13 Apr is a Monday, the day the text says it is closed. Pinned so a change shows up.
     expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-13", endDate: null });
   });
 
@@ -341,8 +309,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "<p>Sat, 14 Mar 2026 10.30AM Sat, 21 Mar 2026 10.30AM Sat, 04 Apr 2026 10.30AM Sat, 25 Apr 2026 10.30AM</p>";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.endDate).toBe("2026-04-25");
+    expect(r).toEqual({ start: "10:30", end: null, date: "2026-04-25", endDate: "2026-04-25" });
   });
 
   it("parses 'Mon, 30 Mar 2026 3PM Wed, 01 Apr 2026 3PM...' (plain text, multiple sessions)", () => {
@@ -356,8 +323,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sat, 11 Apr 2026 2PM - 4PM Sat, 02 May 2026 2PM - 4PM Sat, 06 Jun 2026 2PM - 4PM Sat, 15 Aug 2026 2PM - 4PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.endDate).toBe("2026-08-15");
+    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-05-02", endDate: "2026-08-15" });
   });
 
   it("parses 'Wed, 15 Apr 2026 4PM - 5.30PM Sun, 19 Apr 2026, 4PM - 5.30PM...'", () => {
@@ -380,8 +346,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sat, 04 Apr 2026 4PM Sat, 02 May 2026 4PM Sat, 13 Jun 2026 4PM Sat, 04 Jul 2026 4pm";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.endDate).toBe("2026-07-04");
+    expect(r).toEqual({ start: "16:00", end: null, date: "2026-05-02", endDate: "2026-07-04" });
   });
 
   // ── Recurring schedule formats ───────────────────────────────────────
@@ -424,8 +389,7 @@ describe("parseMultiSessionNotes", () => {
     const html =
       "Sat, 04 Apr &amp; 25 Apr : 3PM to 4PM Sun, 10 May &amp; 24 May : 3PM to 4PM Sun, 07 Jun &amp; 21 Jun : 3PM to 4PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.start).toBe("15:00");
+    expect(r).toEqual({ start: "15:00", end: "16:00", date: "2026-04-25", endDate: "2026-06-21" });
   });
 
   it("grouped list with a weekday prefix: Apr 26 is next, not Sunday 12 Apr (#265)", () => {
@@ -469,16 +433,10 @@ describe("parseMultiSessionNotes", () => {
 
   // ── endDate tracking ────────────────────────────────────────────────
 
-  it("returns endDate as last session date", () => {
-    const html = "<p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
-    expect(parseMultiSessionNotes(html)!.endDate).toBe("2026-04-25");
-  });
-
   it("returns endDate from session list 'Sun, 11 Jan 2026 2PM Sun, 12 Apr 2026 2PM Mon, 13 Apr 2026 2PM'", () => {
     const html = "Sun, 11 Jan 2026 2PM Sun, 12 Apr 2026 2PM Mon, 13 Apr 2026 2PM";
     const r = parseMultiSessionNotes(html);
-    expect(r).not.toBeNull();
-    expect(r!.endDate).toBe("2026-04-13");
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-12", endDate: "2026-04-13" });
   });
 
   // ── Session notes of real SISTIC events ─────────────────────────────
@@ -738,7 +696,7 @@ describe("parseMultiSessionNotes: the upcoming session is judged in SGT", () => 
   it("at 03:00 SGT skips a dated session that was yesterday in SGT", () => {
     vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
     const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
-    expect(r?.date).toBe("2026-12-21");
+    expect(r).toEqual({ start: "19:00", end: null, date: "2026-12-21", endDate: "2026-12-21" });
   });
 
   it("at 03:00 SGT picks tonight's show of a nightly run, not last night's", () => {
@@ -746,25 +704,25 @@ describe("parseMultiSessionNotes: the upcoming session is judged in SGT", () => 
     const r = parseMultiSessionNotes(
       "<p>19 Dec 2026, 8pm</p><p>20 Dec 2026, 8pm</p><p>21 Dec 2026, 8pm</p>",
     );
-    expect(r?.date).toBe("2026-12-20");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-20", endDate: "2026-12-21" });
   });
 
   it("at 03:00 SGT skips yesterday's session in the grouped-dates form", () => {
     vi.useFakeTimers({ now: AT_0300_SGT_20_DEC });
     const r = parseMultiSessionNotes("<p>19 Dec & 21 Dec: 7pm</p>", "Sat, 19 Dec 2026");
-    expect(r?.date).toBe("2026-12-21");
+    expect(r).toEqual({ start: "19:00", end: null, date: "2026-12-21", endDate: "2026-12-21" });
   });
 
   it("at 01:00 SGT on 1 Jan gives a year-less grouped date the SGT year", () => {
     vi.useFakeTimers({ now: AT_0100_SGT_1_JAN });
     const r = parseMultiSessionNotes("<p>2 Jan & 3 Jan: 7pm</p>");
-    expect(r?.date).toBe("2027-01-02");
+    expect(r).toEqual({ start: "19:00", end: null, date: "2027-01-02", endDate: "2027-01-03" });
   });
 
   it("at 12:00 SGT the same list already gave the right answer", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes("<p>19 Dec 2026, 7pm</p><p>21 Dec 2026, 7pm</p>");
-    expect(r?.date).toBe("2026-12-21");
+    expect(r).toEqual({ start: "19:00", end: null, date: "2026-12-21", endDate: "2026-12-21" });
   });
 });
 
@@ -783,22 +741,19 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
   it("event_date with the year only at the end ('30 Dec - 14 Feb 2027', a real SISTIC shape)", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes(NOTES, "30 Dec - 14 Feb 2027");
-    expect(r?.date).toBe("2026-12-30");
-    expect(r?.endDate).toBe("2027-01-03");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-30", endDate: "2027-01-03" });
   });
 
   it("event_date with both years ('Wed, 30 Dec 2026 - Sun, 14 Feb 2027')", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes(NOTES, "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
-    expect(r?.date).toBe("2026-12-30");
-    expect(r?.endDate).toBe("2027-01-03");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-30", endDate: "2027-01-03" });
   });
 
   it("event_date with both years: sessions only in the later year take that year", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes("6 Feb & 7 Feb: 8pm", "Wed, 30 Dec 2026 - Sun, 14 Feb 2027");
-    expect(r?.date).toBe("2027-02-06");
-    expect(r?.endDate).toBe("2027-02-07");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2027-02-06", endDate: "2027-02-07" });
   });
 
   it("lines grouped by showtime, not by date, still get one year each", () => {
@@ -807,9 +762,7 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
       "30 Dec & 2 Jan: 8pm<br>31 Dec & 3 Jan: 2pm",
       "30 Dec - 14 Feb 2027",
     );
-    expect(r?.date).toBe("2026-12-30");
-    expect(r?.start).toBe("20:00");
-    expect(r?.endDate).toBe("2027-01-03");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-30", endDate: "2027-01-03" });
   });
 
   // A run longer than six months: every date of the later year is less than
@@ -820,8 +773,7 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
       "15 May & 16 May: 8pm<br>26 Feb & 27 Feb: 8pm",
       "Fri, 15 May - Sat, 27 Feb 2027",
     );
-    expect(r?.date).toBe("2027-02-26");
-    expect(r?.endDate).toBe("2027-02-27");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2027-02-26", endDate: "2027-02-27" });
   });
 
   // "2000hrs" is a time, not a year: only a 20xx word counts as a year.
@@ -831,8 +783,7 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
       "2 Jan & 3 Jan : 8pm (2000hrs)",
       "Season 2027: 2 Jan & 3 Jan : 8pm (2000hrs)",
     );
-    expect(r?.date?.slice(0, 4)).toBe("2027");
-    expect(r?.endDate).toBe("2027-01-03");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2027-01-02", endDate: "2027-01-03" });
   });
 
   it("a nine-month run ('Sun, 28 Sep - Sun, 21 Jun 2026', 19 live SISTIC rows)", () => {
@@ -841,113 +792,70 @@ describe("parseMultiSessionNotes: grouped dates across New Year", () => {
       "28 Sep & 5 Oct: 3pm<br>14 Jun & 21 Jun: 3pm",
       "Sun, 28 Sep - Sun, 21 Jun 2026",
     );
-    expect(r?.date).toBe("2026-06-14");
-    expect(r?.endDate).toBe("2026-06-21");
+    expect(r).toEqual({ start: "15:00", end: null, date: "2026-06-14", endDate: "2026-06-21" });
   });
 
   it("a session the day before the run starts stays in the run's year", () => {
     vi.useFakeTimers({ now: new Date("2026-04-01T04:00:00Z") });
     const r = parseMultiSessionNotes("17 Apr & 18 Apr: 8pm", "Sat, 18 Apr - Sat, 16 May 2026");
-    expect(r?.date).toBe("2026-04-17");
-    expect(r?.endDate).toBe("2026-04-18");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-04-17", endDate: "2026-04-18" });
   });
 
   it("a session after the run ends keeps the earliest year event_date names", () => {
     vi.useFakeTimers({ now: new Date("2026-12-20T19:00:00Z") });
     const r = parseMultiSessionNotes("26 Feb & 6 Mar: 8pm", "Fri, 15 May - Sat, 27 Feb 2027");
-    expect(r?.date).toBe("2027-02-26");
-    expect(r?.endDate).toBe("2027-03-06");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2027-02-26", endDate: "2027-03-06" });
   });
 
   it("event_date names only the first day: a January session is the next January", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes("30 Dec & 2 Jan: 8pm", "From Wed, 30 Dec 2026");
-    expect(r?.date).toBe("2026-12-30");
-    expect(r?.endDate).toBe("2027-01-02");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2026-12-30", endDate: "2027-01-02" });
   });
 
   it("event_date names only the first day: a session late in that year stays in it", () => {
     vi.useFakeTimers({ now: new Date("2026-03-01T04:00:00Z") });
     const r = parseMultiSessionNotes("7 Mar & 5 Dec: 2pm", "From Sat, 7 Mar 2026");
-    expect(r?.date).toBe("2026-03-07");
-    expect(r?.endDate).toBe("2026-12-05");
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-03-07", endDate: "2026-12-05" });
   });
 
   it("no event_date: a January session seen in December is next January", () => {
     vi.useFakeTimers({ now: AT_1200_SGT_20_DEC });
     const r = parseMultiSessionNotes("2 Jan & 3 Jan: 8pm");
-    expect(r?.date).toBe("2027-01-02");
-    expect(r?.endDate).toBe("2027-01-03");
+    expect(r).toEqual({ start: "20:00", end: null, date: "2027-01-02", endDate: "2027-01-03" });
   });
 
   it("no event_date: a session earlier this year stays in this year", () => {
     vi.useFakeTimers({ now: new Date("2026-06-15T04:00:00Z") });
     const r = parseMultiSessionNotes("13 Mar & 15 Apr: 2pm");
-    expect(r?.date).toBe("2026-04-15");
-    expect(r?.endDate).toBe("2026-04-15");
+    expect(r).toEqual({ start: "14:00", end: null, date: "2026-04-15", endDate: "2026-04-15" });
   });
 });
 
-describe("parseGroupedDates", () => {
-  const YEAR_2026 = () => 2026;
-
-  it("parses '13 Mar & 15 Apr : 2pm' with year [2026] → returns 2 entries with correct dates and start 14:00", () => {
-    const result = parseGroupedDates("13 Mar & 15 Apr : 2pm", YEAR_2026);
-    expect(result).toHaveLength(2);
-    expect(result[0].dateStr).toBe("2026-03-13");
-    expect(result[1].dateStr).toBe("2026-04-15");
-    expect(result[0].start).toBe("14:00");
-    expect(result[1].start).toBe("14:00");
+// A list with one line more than its dates is read by the older reader of grouped
+// dates, a list of nothing else by the newer one (#265). They give the same sessions.
+describe.each([
+  ["a list of grouped dates", ""],
+  ["a list of grouped dates with a remark", "<br>Meet the artist after the show"],
+])("parseMultiSessionNotes: %s", (_what, remark) => {
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
-  it("parses multiple lines with different times", () => {
-    const result = parseGroupedDates("13 Mar : 10am\n15 Apr : 3pm", YEAR_2026);
-    expect(result).toHaveLength(2);
-    expect(result[0].dateStr).toBe("2026-03-13");
-    expect(result[0].start).toBe("10:00");
-    expect(result[1].dateStr).toBe("2026-04-15");
-    expect(result[1].start).toBe("15:00");
-  });
-
-  it("returns empty array for text without colon-separated dates", () => {
-    const result = parseGroupedDates("No dates here at all", YEAR_2026);
-    expect(result).toEqual([]);
-  });
-
-  it("returns empty array for empty string", () => {
-    const result = parseGroupedDates("", YEAR_2026);
-    expect(result).toEqual([]);
-  });
-
-  it("handles HTML tags: '<p>13 Mar : 2pm</p>' → 1 entry", () => {
-    const result = parseGroupedDates("<p>13 Mar : 2pm</p>", YEAR_2026);
-    expect(result).toHaveLength(1);
-    expect(result[0].dateStr).toBe("2026-03-13");
-    expect(result[0].start).toBe("14:00");
-  });
-
-  // Deliberately changed (#122): this used to take a list of years and give
-  // every date the first one, so "15 Jun" with [2025, 2026] was always
-  // 2025-06-15 and a December-to-January run landed in a single year. The
-  // caller now gives each date its own year; the rule is pinned through
-  // parseMultiSessionNotes in "grouped dates across New Year".
-  it("gives each date the year yearOf returns for its month and day", () => {
-    const result = parseGroupedDates("30 Dec & 2 Jan : 8pm", (month) =>
-      month === 0 ? 2027 : 2026,
-    );
-    expect(result.map((r) => r.dateStr)).toEqual(["2026-12-30", "2027-01-02"]);
-  });
-
-  // #269: `Date.UTC` rolled 29 Feb of a common year into 1 Mar, so the notes
-  // produced a session on a day they never named.
-  it("drops a day the calendar does not have instead of rolling it over", () => {
-    expect(parseGroupedDates("29 Feb & 1 Mar : 8pm", () => 2027)).toEqual([
-      { dateStr: "2027-03-01", dateMs: Date.UTC(2027, 2, 1), start: "20:00" },
-    ]);
-    expect(parseGroupedDates("29 Feb & 1 Mar : 8pm", () => 2028).map((r) => r.dateStr)).toEqual([
-      "2028-02-29",
-      "2028-03-01",
-    ]);
+  it.each([
+    ["13 Mar & 15 Apr : 2pm", "2026-03-01", ["2026-03-13 14:00", "2026-04-15 14:00"]],
+    [
+      "13 Mar & 14 Mar : 10am<br>15 Apr : 3pm",
+      "2026-03-01",
+      ["2026-03-13 10:00", "2026-03-14 10:00", "2026-04-15 15:00"],
+    ],
+    ["<p>13 Mar &amp; 14 Mar : 2pm</p>", "2026-03-01", ["2026-03-13 14:00", "2026-03-14 14:00"]],
+    ["30 Dec & 2 Jan : 8pm", "2026-12-20", ["2026-12-30 20:00", "2027-01-02 20:00"]],
+    // #269: 29 Feb of a common year was a session on 1 Mar.
+    ["29 Feb & 3 Mar : 8pm", "2027-02-01", ["2027-03-03 20:00"]],
+    ["29 Feb & 3 Mar : 8pm", "2028-02-01", ["2028-02-29 20:00", "2028-03-03 20:00"]],
+  ])("%s, read on %s", (notes, today, sessions) => {
+    expect(sessionsOfNotes(notes + remark, today)).toEqual(sessions);
   });
 });
 
@@ -984,66 +892,49 @@ describe("parseEventDateExplicit", () => {
     // Legally Blonde — listing API has start_date Tue 28 Jul (preview),
     // event_date is "From Wed, 29 Jul 2026". DB should store 29 Jul.
     const r = parseEventDateExplicit("From Wed, 29 Jul 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-07-29");
-    expect(r!.lastDate).toBeNull();
+    expect(r).toEqual({ firstDate: "2026-07-29", lastDate: null, time: null });
   });
 
   it("parses 'Fri, 15 May & Sat, 16 May 2026' (multi-day discrete)", () => {
     // Beatles — listing API has Thu 14 May (release day), actual shows
     // 15-16 May.
     const r = parseEventDateExplicit("Fri, 15 May & Sat, 16 May 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-05-15");
-    expect(r!.lastDate).toBe("2026-05-16");
+    expect(r).toEqual({ firstDate: "2026-05-15", lastDate: "2026-05-16", time: null });
   });
 
   it("parses 'Thu, 26 Nov - Sun, 29 Nov 2026' (range)", () => {
     // Nutcracker — listing API has Wed 25 Nov; show runs 26-29 Nov.
     const r = parseEventDateExplicit("Thu, 26 Nov - Sun, 29 Nov 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-11-26");
-    expect(r!.lastDate).toBe("2026-11-29");
+    expect(r).toEqual({ firstDate: "2026-11-26", lastDate: "2026-11-29", time: null });
   });
 
   it("parses '8 May 2026 - 24 May 2026' (no weekday prefix)", () => {
     // Odissi Festival — listing API has Mon 4 May; festival runs 8-24 May.
     const r = parseEventDateExplicit("8 May 2026 - 24 May 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-05-08");
-    expect(r!.lastDate).toBe("2026-05-24");
+    expect(r).toEqual({ firstDate: "2026-05-08", lastDate: "2026-05-24", time: null });
   });
 
   it("parses 'Sat, 30 May 2026 - Sun, 31 May 2026, 7.30pm' (range with time)", () => {
     const r = parseEventDateExplicit("Sat, 30 May 2026 - Sun, 31 May 2026, 7.30pm");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-05-30");
-    expect(r!.lastDate).toBe("2026-05-31");
-    expect(r!.time).toBe("19:30");
+    expect(r).toEqual({ firstDate: "2026-05-30", lastDate: "2026-05-31", time: "19:30" });
   });
 
   it("parses 'Tue & Wed, 23 - 24 Jun 2026' (compact range, single year)", () => {
     // Persona 5 — single-month compact range. Existing fullDate regex
     // wouldn't match the first "23" because no year follows it.
     const r = parseEventDateExplicit("Tue & Wed, 23 - 24 Jun 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-06-23");
-    expect(r!.lastDate).toBe("2026-06-24");
+    expect(r).toEqual({ firstDate: "2026-06-23", lastDate: "2026-06-24", time: null });
   });
 
   it("handles '19 May – 14 Jun 2026' (en-dash, missing first year)", () => {
     // Charlie and the Chocolate Factory — first endpoint omits year.
     const r = parseEventDateExplicit("19 May 2026 – 14 Jun 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-05-19");
-    expect(r!.lastDate).toBe("2026-06-14");
+    expect(r).toEqual({ firstDate: "2026-05-19", lastDate: "2026-06-14", time: null });
   });
 
   it("strips HTML tags and entities", () => {
     const r = parseEventDateExplicit("<p>Fri, 15 May &amp; Sat, 16 May 2026</p>");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-05-15");
-    expect(r!.lastDate).toBe("2026-05-16");
+    expect(r).toEqual({ firstDate: "2026-05-15", lastDate: "2026-05-16", time: null });
   });
 
   // P1a-Fix-5: "DD & DD Month YYYY, Xpm" — compact day-list with shared month
@@ -1055,26 +946,17 @@ describe("parseEventDateExplicit", () => {
 
   it("P5 — parses '24 & 25 July 2026, 8pm' with time", () => {
     const r = parseEventDateExplicit("24 & 25 July 2026, 8pm");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-07-24");
-    expect(r!.lastDate).toBe("2026-07-25");
-    expect(r!.time).toBe("20:00");
+    expect(r).toEqual({ firstDate: "2026-07-24", lastDate: "2026-07-25", time: "20:00" });
   });
 
   it("P5 — parses '6 & 7 Jun 2026, 7.30pm' (3-letter month + half-hour)", () => {
     const r = parseEventDateExplicit("6 & 7 Jun 2026, 7.30pm");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-06-06");
-    expect(r!.lastDate).toBe("2026-06-07");
-    expect(r!.time).toBe("19:30");
+    expect(r).toEqual({ firstDate: "2026-06-06", lastDate: "2026-06-07", time: "19:30" });
   });
 
   it("P5 — still parses '24 & 25 July 2026' without time (no regression)", () => {
     const r = parseEventDateExplicit("24 & 25 July 2026");
-    expect(r).not.toBeNull();
-    expect(r!.firstDate).toBe("2026-07-24");
-    expect(r!.lastDate).toBe("2026-07-25");
-    expect(r!.time).toBeNull();
+    expect(r).toEqual({ firstDate: "2026-07-24", lastDate: "2026-07-25", time: null });
   });
 });
 
@@ -1441,16 +1323,12 @@ describe("parseMultiSessionNotes — full month name regression (Chinese Calligr
   // wrong by 6 months.
   it("parses 'Sun, 5 July 2026 2PM - 4PM' (full month)", () => {
     const r = parseMultiSessionNotes("<p>Sun, 5 July 2026 2PM - 4PM</p>");
-    expect(r).not.toBeNull();
-    expect(r!.date).toBe("2026-07-05");
-    expect(r!.start).toBe("14:00");
-    expect(r!.end).toBe("16:00");
+    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-07-05", endDate: "2026-07-05" });
   });
 
   it("still parses 3-letter month 'Sun, 5 Jul 2026, 2pm-4pm'", () => {
     const r = parseMultiSessionNotes("<p>Sun, 5 Jul 2026, 2pm-4pm</p>");
-    expect(r).not.toBeNull();
-    expect(r!.date).toBe("2026-07-05");
+    expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-07-05", endDate: "2026-07-05" });
   });
 });
 
@@ -1540,13 +1418,13 @@ describe("parseMultiSessionNotes: text that is not only dated session lines", ()
     ).toEqual({ date: "2027-01-16", start: "19:00", end: "22:00", endDate: "2027-01-16" });
   });
 
-  it("a weekday-dated ticket-sales line is never taken as a session", () => {
+  it("a weekday-dated ticket-sales line is no session, and makes the session beside it a weekly one", () => {
     vi.useFakeTimers({ now: sgt("2026-11-25T10:00") });
-    const r = parseMultiSessionNotes(
-      "Mon, 01 Dec 2026: 10AM - Ticket sales open<br>Sat, 16 Jan 2027: 7PM - 10PM",
-    );
-    expect(r?.date).not.toBe("2026-12-01");
-    expect(r?.start).not.toBe("10:00");
+    expect(
+      parseMultiSessionNotes(
+        "Mon, 01 Dec 2026: 10AM - Ticket sales open<br>Sat, 16 Jan 2027: 7PM - 10PM",
+      ),
+    ).toEqual({ date: "2026-11-28", start: "19:00", end: "22:00", endDate: null });
   });
 
   it("grouped dates beside one dated line keep the grouped reading across the year end", () => {
@@ -1596,10 +1474,15 @@ describe("parseMultiSessionNotes: text that is not only dated session lines", ()
     expect(next("2026-12-31T16:00:00Z")).toEqual(["2027-01-07", "2027-01-01", "2027-01-06"]);
   });
 
-  it("an impossible date (31 Sep) is never read as a session", () => {
+  it("an impossible date (31 Sep) is no session, and with its weekday every Wednesday", () => {
     vi.useFakeTimers({ now: sgt("2026-09-01T10:00") });
     expect(parseMultiSessionNotes("31 Sep 2026: 8PM")).toBeNull();
-    expect(parseMultiSessionNotes("Wed, 31 Sep 2026: 8PM")?.date).not.toBe("2026-09-31");
+    expect(parseMultiSessionNotes("Wed, 31 Sep 2026: 8PM")).toEqual({
+      date: "2026-09-02",
+      start: "20:00",
+      end: null,
+      endDate: null,
+    });
   });
 
   // Deliberately changed (#426): it was read as every Saturday, with no last day.

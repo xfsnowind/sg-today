@@ -34,7 +34,7 @@ log: [sentosa] API returned 0 events — trying JSS page fallback
 log: [sentosa] JSS fallback — found 1 events (total: 1)
 log: [sentosa] Total events collected (JSS fallback): 1
 digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
-row: {source_id:sen-1,start_time:2026-12-23T16:00:00.000Z,end_time:2026-12-23T16:00:00.000Z,source_url:https://www.sentosa.com.sg/en/things-to-do/events/beach-party/}
+row: {source_id:sen-1,start_time:2027-03-04T16:00:00.000Z,end_time:2027-03-05T16:00:00.000Z,source_url:https://www.sentosa.com.sg/en/things-to-do/events/beach-party/}
 returns: {"found":1,"created":1,"updated":0}
 
 === 200, an empty body

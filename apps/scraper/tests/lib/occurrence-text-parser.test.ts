@@ -8,6 +8,39 @@ import {
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
 
+// Every session a text names. A dated text reads as "2026-04-08 19:30", a
+// weekly one as "Sat 10:00-13:00"; `null` leaves the text to the DeepSeek
+// backstop.
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+function sessionsOf(notes: string, eventDate = ""): string[] | null {
+  const parsed = parseOccurrenceText(notes, eventDate);
+  if (!parsed) return null;
+  const time = (start: string, end?: string | null) => (end ? `${start}-${end}` : start);
+  if (parsed.occurrences) {
+    return parsed.occurrences.map((o) => `${o.date} ${time(o.start_time!, o.end_time)}`);
+  }
+  if (parsed.slots) {
+    return parsed.slots.map(
+      (x) =>
+        `${x.nth ? `${x.nth.join("+")} ` : ""}${DAYS[x.weekday]} ${time(x.start_time, x.end_time)}`,
+    );
+  }
+  return (parsed.weekdays ?? []).map(
+    (d) => `${DAYS[d]} ${time(parsed.startTime!, parsed.endTime)}`,
+  );
+}
+const every = (days: string, hours: string) => days.split(" ").map((d) => `${d} ${hours}`);
+const ALL_WEEK = "Sun Mon Tue Wed Thu Fri Sat";
+
+/** The schema.org schedule of a week with these days and this one time. */
+const weekly = (byDay: string[], startTime: string, endTime?: string) => ({
+  repeatFrequency: "P1W",
+  byDay,
+  startTime,
+  ...(endTime && { endTime }),
+  scheduleTimezone: "Asia/Singapore",
+});
+
 describe("parseOccurrenceText", () => {
   // =========================================================================
   // EXPLICIT FORMAT — individual date+time per session (14 events)
@@ -15,254 +48,225 @@ describe("parseOccurrenceText", () => {
   describe("EXPLICIT format", () => {
     // The `time` columns refuse "12:75" and "25:00", and every session of the event with it (#635).
     it("gives a session no end when its end is no time of day, and drops one without a start", () => {
-      const read = (notes: string) =>
-        parseOccurrenceText(notes, "Sat, 5 Dec - Sat, 26 Dec 2026")?.occurrences;
-      const first = { date: "2026-12-05", start_time: "10:00", end_time: "12:00" };
+      const read = (notes: string) => sessionsOf(notes, "Sat, 5 Dec - Sat, 26 Dec 2026");
       for (const end of ["12.75PM", "25PM"]) {
         expect(read(`5 Dec 2026 10AM - 12PM\n26 Dec 2026 10AM - ${end}`)).toEqual([
-          first,
-          { date: "2026-12-26", start_time: "10:00", end_time: null },
+          "2026-12-05 10:00-12:00",
+          "2026-12-26 10:00",
         ]);
       }
-      const second = { date: "2026-12-12", start_time: "10:00", end_time: null };
       expect(read("5 Dec 2026 10AM - 12PM\n12 Dec 2026 10AM\n26 Dec 2026 25PM")).toEqual([
-        first,
-        second,
+        "2026-12-05 10:00-12:00",
+        "2026-12-12 10:00",
       ]);
     });
 
-    // Variant: standard <p> per session, with/without comma after year
-    // Source: lite_djworkshop28jan
-    it("parses standard explicit list with mixed comma styles", () => {
-      const notes =
-        "<p>Wed, 15 Apr 2026 4PM - 5.30PM</p><p>Sun, 19 Apr 2026, 4PM - 5.30PM</p><p>Wed, 22 Apr 2026, 4PM - 5.30PM</p><p>Sun, 26 Apr 2026, 4PM - 5.30PM</p><p>Fri, 01 May 2026, 1PM - 2.30PM</p><p>Sun, 17 May 2026, 10AM - 11.30AM</p><p>Tue, 19 May 2026, 2PM - 3.30PM</p><p>Sun, 31 May 2026, 10AM - 11.30AM</p>";
-      const result = parseOccurrenceText(notes, "Wed, 28 Jan - Sun, 31 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(8);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-04-15",
-        start_time: "16:00",
-        end_time: "17:30",
-      });
-      expect(result!.occurrences![4]).toEqual({
-        date: "2026-05-01",
-        start_time: "13:00",
-        end_time: "14:30",
-      });
-      expect(result!.occurrences![5]).toEqual({
-        date: "2026-05-17",
-        start_time: "10:00",
-        end_time: "11:30",
+    it("writes a session as its day, its start and its end, null when the text has no end", () => {
+      expect(
+        parseOccurrenceText(
+          "<p>Sun, 01 Feb 2026 2PM</p><p>Sun, 26 Apr 2026 2PM - 4PM</p>",
+          "Sun, 01 Feb - Sun, 26 Apr 2026",
+        ),
+      ).toEqual({
+        occurrences: [
+          { date: "2026-02-01", start_time: "14:00", end_time: null },
+          { date: "2026-04-26", start_time: "14:00", end_time: "16:00" },
+        ],
       });
     });
 
-    // Variant: start time only (no end time)
-    // Source: lite_caricature00008
-    it("parses explicit dates with start time only", () => {
-      const notes =
-        "<p>Sun, 01 Feb 2026 2PM</p><p>Sun, 26 Apr 2026 2PM</p><p>Mon, 27 Apr 2026 2PM</p>";
-      const result = parseOccurrenceText(notes, "Sun, 01 Feb - Mon, 27 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(3);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-02-01",
-        start_time: "14:00",
-        end_time: null,
-      });
-      expect(result!.occurrences![2]).toEqual({
-        date: "2026-04-27",
-        start_time: "14:00",
-        end_time: null,
-      });
+    it.each([
+      {
+        // Source: lite_djworkshop28jan
+        title: "standard explicit list with mixed comma styles",
+        notes:
+          "<p>Wed, 15 Apr 2026 4PM - 5.30PM</p><p>Sun, 19 Apr 2026, 4PM - 5.30PM</p><p>Wed, 22 Apr 2026, 4PM - 5.30PM</p><p>Sun, 26 Apr 2026, 4PM - 5.30PM</p><p>Fri, 01 May 2026, 1PM - 2.30PM</p><p>Sun, 17 May 2026, 10AM - 11.30AM</p><p>Tue, 19 May 2026, 2PM - 3.30PM</p><p>Sun, 31 May 2026, 10AM - 11.30AM</p>",
+        eventDate: "Wed, 28 Jan - Sun, 31 May 2026",
+        sessions: [
+          "2026-04-15 16:00-17:30",
+          "2026-04-19 16:00-17:30",
+          "2026-04-22 16:00-17:30",
+          "2026-04-26 16:00-17:30",
+          "2026-05-01 13:00-14:30",
+          "2026-05-17 10:00-11:30",
+          "2026-05-19 14:00-15:30",
+          "2026-05-31 10:00-11:30",
+        ],
+      },
+      {
+        // Source: lite_caricature00008
+        title: "explicit dates with start time only",
+        notes: "<p>Sun, 01 Feb 2026 2PM</p><p>Sun, 26 Apr 2026 2PM</p><p>Mon, 27 Apr 2026 2PM</p>",
+        eventDate: "Sun, 01 Feb - Mon, 27 Apr 2026",
+        sessions: ["2026-02-01 14:00", "2026-04-26 14:00", "2026-04-27 14:00"],
+      },
+      {
+        // Source: lite_tgpstudiovisit0702
+        title: "'to' time separator with trailing &nbsp;",
+        notes:
+          "<p>Sat, 10 Jan 2026 2PM to 3.30PM</p><p>Sat, 24 Jan 2026 2PM to 3.30PM</p><p>Sat, 28 Feb 2026 2PM to 3.30PM</p><p>Sat, 14 Mar 2026 2PM to 3.30PM</p><p>Sat, 28 Mar 2026 2PM to 3.30PM</p><p>Sat, 11 Apr 2026 2PM to 3.30PM</p><p>Sat, 25 Apr 2026 2PM to 3.30PM</p><p>&nbsp;</p>",
+        eventDate: "Sat, 13 Sep - Sat, 25 Apr 2026",
+        sessions: [
+          "2026-01-10 14:00-15:30",
+          "2026-01-24 14:00-15:30",
+          "2026-02-28 14:00-15:30",
+          "2026-03-14 14:00-15:30",
+          "2026-03-28 14:00-15:30",
+          "2026-04-11 14:00-15:30",
+          "2026-04-25 14:00-15:30",
+        ],
+      },
+      {
+        // Source: lite_seascape1. Colon in the time (4:15PM) and dot in the time (2.30PM).
+        title: "colon-format times and varied time separators",
+        notes:
+          "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p><p>Wed, 18 Mar 2026 10AM - 12.30PM</p><p>Thu, 26 Mar 2026 7PM - 9.30PM</p><p>Thu, 02 Apr 2026 7PM - 9.30PM</p><p>Sat, 18 Apr 2026 4:15PM - 6:45PM</p><p>Sun, 26 Apr 2026 2.30PM - 5PM</p><p>Fri, 01 May 2026 2PM - 4.30PM</p>",
+        eventDate: "Sun, 05 Oct - Fri, 01 May 2026",
+        sessions: [
+          "2026-01-24 16:15-18:45",
+          "2026-02-25 10:00-12:30",
+          "2026-02-26 19:00-21:30",
+          "2026-03-18 10:00-12:30",
+          "2026-03-26 19:00-21:30",
+          "2026-04-02 19:00-21:30",
+          "2026-04-18 16:15-18:45",
+          "2026-04-26 14:30-17:00",
+          "2026-05-01 14:00-16:30",
+        ],
+      },
+      {
+        // Source: lite_woonleng2025
+        title: "<br>-separated sessions within single <p>",
+        notes:
+          "<p>Sat, 14 Mar 2026 10.30AM<br>Sat, 21 Mar 2026 10.30AM<br>Sat, 04 Apr 2026 10.30AM<br>Sat, 25 Apr 2026 10.30AM</p>",
+        eventDate: "Sat, 14 Mar - Sat, 25 Apr 2026",
+        sessions: ["2026-03-14 10:30", "2026-03-21 10:30", "2026-04-04 10:30", "2026-04-25 10:30"],
+      },
+      {
+        // Source: lite_mountainscape1
+        title: "&nbsp; entities between date and time",
+        notes:
+          "<p>Thu, 08 Jan 2026 7PM - 9.30PM</p><p>Sat, 10 Jan 2026 4PM - 6.30PM</p><p>Thu, 29 Jan 2026&nbsp;7PM - 9.30PM</p><p>Sun, 08 Feb 2026&nbsp;2.30PM - 5PM</p><p>Thu, 12 Feb 2026&nbsp;7.30PM - 9PM</p><p>Fri, 13 Feb 2026 10AM - 12.30PM</p><p>Sat, 21 Mar 2026 2.30PM - 5PM</p><p>Fri, 27 Mar 2026 10AM - 12.30PM</p><p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sun, 12 Apr 2026 2.30PM - 5PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>",
+        eventDate: "Sat, 06 Dec - Sat, 25 Apr 2026",
+        sessions: [
+          "2026-01-08 19:00-21:30",
+          "2026-01-10 16:00-18:30",
+          "2026-01-29 19:00-21:30",
+          "2026-02-08 14:30-17:00",
+          "2026-02-12 19:30-21:00",
+          "2026-02-13 10:00-12:30",
+          "2026-03-21 14:30-17:00",
+          "2026-03-27 10:00-12:30",
+          "2026-04-03 10:00-12:30",
+          "2026-04-12 14:30-17:00",
+          "2026-04-25 16:15-18:45",
+        ],
+      },
+      {
+        // Source: lite_mobilephotographyapril26
+        title: "multiple sessions per day as separate occurrences",
+        notes:
+          "<p>Mon, 30 Mar 2026 3PM</p><p>Wed, 01 Apr 2026 3PM</p><p>Sat, 11 Apr 2026 10AM</p><p>Sat, 11 Apr 2026 1PM</p><p>Sat, 11 Apr 2026 4PM</p><p>Sun, 12 Apr 2026 10AM</p><p>Sun, 12 Apr 2026 1PM</p><p>Sun, 12 Apr 2026 4PM</p><p>Sat, 25 Apr 2026, 10AM</p><p>Sat, 25 Apr 2026 1PM</p><p>Sat, 25 Apr 2026 4PM</p>",
+        eventDate: "Mon, 30 Mar - Sat, 25 Apr 2026",
+        sessions: [
+          "2026-03-30 15:00",
+          "2026-04-01 15:00",
+          "2026-04-11 10:00",
+          "2026-04-11 13:00",
+          "2026-04-11 16:00",
+          "2026-04-12 10:00",
+          "2026-04-12 13:00",
+          "2026-04-12 16:00",
+          "2026-04-25 10:00",
+          "2026-04-25 13:00",
+          "2026-04-25 16:00",
+        ],
+      },
+      {
+        // Source: lite_nyttour4
+        title: "2-session explicit list",
+        notes: "<p>Fri, 10 Apr 2026 11AM - 12.30PM</p><p>Fri, 24 Apr 2026 11AM - 12.30PM</p>",
+        eventDate: "Fri, 10 Apr - Fri, 24 Apr 2026",
+        sessions: ["2026-04-10 11:00-12:30", "2026-04-24 11:00-12:30"],
+      },
+      {
+        // Source: lite_kuehclay1. The page's own typo: "9.30AM - 11.30PM".
+        title: "comma-separated date and dot-format times",
+        notes:
+          "<p>Sun, 26 Apr 2026, 10.30AM - 12.30PM</p><p>Thu, 30 Apr 2026, 10AM - 12PM</p><p>Sun, 10 May 2026, 10.30AM - 12.30PM</p><p>Thu, 14 May 2026, 10AM - 12PM</p><p>Sat, 23 May 2026, 9.30AM - 11.30PM</p><p>Fri, 29 May 2026, 10AM - 12PM</p>",
+        eventDate: "Fri, 05 Dec - Fri, 29 May 2026",
+        sessions: [
+          "2026-04-26 10:30-12:30",
+          "2026-04-30 10:00-12:00",
+          "2026-05-10 10:30-12:30",
+          "2026-05-14 10:00-12:00",
+          "2026-05-23 09:30-23:30",
+          "2026-05-29 10:00-12:00",
+        ],
+      },
+      // "Day, DD Mon YYYY: TIME, TIME & TIME": a date, a colon and a list of
+      // times. Source: lite_fctwheels26 (Wheels on the Bus).
+      {
+        title: "single-day single-time colon-list format",
+        notes: "<p>Wed, 05 Aug 2026: 11.30AM</p>",
+        eventDate: "Sat, 01 Aug - Sun, 09 Aug 2026",
+        sessions: ["2026-08-05 11:30"],
+      },
+      {
+        title: "single-day multi-time colon-list format",
+        notes: "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm</p>",
+        eventDate: "Sat, 12 Jul 2026",
+        sessions: ["2026-07-12 10:00", "2026-07-12 13:00", "2026-07-12 16:00"],
+      },
+      {
+        title: "multi-day colon-list format (Wheels on the Bus)",
+        notes:
+          "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>",
+        eventDate: "Sat, 01 Aug - Sun, 09 Aug 2026",
+        sessions: [
+          "2026-08-01 09:30",
+          "2026-08-01 11:30",
+          "2026-08-01 14:30",
+          "2026-08-02 09:30",
+          "2026-08-02 11:30",
+          "2026-08-02 14:30",
+          "2026-08-05 11:30",
+          "2026-08-06 09:30",
+          "2026-08-07 09:30",
+          "2026-08-08 09:30",
+          "2026-08-08 11:30",
+          "2026-08-08 14:30",
+          "2026-08-09 09:30",
+          "2026-08-09 11:30",
+          "2026-08-09 14:30",
+        ],
+      },
+      {
+        title: "mixed AM/PM colon-list format",
+        notes: "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm\nSunday, 13 Jul 2026: 10am, 1pm</p>",
+        eventDate: "Sat, 12 Jul - Sun, 13 Jul 2026",
+        sessions: [
+          "2026-07-12 10:00",
+          "2026-07-12 13:00",
+          "2026-07-12 16:00",
+          "2026-07-13 10:00",
+          "2026-07-13 13:00",
+        ],
+      },
+    ])("parses $title", ({ notes, eventDate, sessions }) => {
+      expect(sessionsOf(notes, eventDate)).toEqual(sessions);
     });
 
-    // Variant: "to" instead of "-" for time range
-    // Source: lite_tgpstudiovisit0702
-    it("parses 'to' time separator with trailing &nbsp;", () => {
-      const notes =
-        "<p>Sat, 10 Jan 2026 2PM to 3.30PM</p><p>Sat, 24 Jan 2026 2PM to 3.30PM</p><p>Sat, 28 Feb 2026 2PM to 3.30PM</p><p>Sat, 14 Mar 2026 2PM to 3.30PM</p><p>Sat, 28 Mar 2026 2PM to 3.30PM</p><p>Sat, 11 Apr 2026 2PM to 3.30PM</p><p>Sat, 25 Apr 2026 2PM to 3.30PM</p><p>&nbsp;</p>";
-      const result = parseOccurrenceText(notes, "Sat, 13 Sep - Sat, 25 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(7);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-01-10",
-        start_time: "14:00",
-        end_time: "15:30",
-      });
-    });
-
-    // Variant: colon in time (4:15PM), dot in time (2.30PM), &nbsp; between date and time
-    // Source: lite_seascape1
-    it("parses colon-format times and varied time separators", () => {
-      const notes =
-        "<p>Sat, 24 Jan 2026 4:15PM - 6:45PM</p><p>Wed, 25 Feb 2026 10AM - 12.30PM</p><p>Thu, 26 Feb 2026 7PM - 9.30PM</p><p>Wed, 18 Mar 2026 10AM - 12.30PM</p><p>Thu, 26 Mar 2026 7PM - 9.30PM</p><p>Thu, 02 Apr 2026 7PM - 9.30PM</p><p>Sat, 18 Apr 2026 4:15PM - 6:45PM</p><p>Sun, 26 Apr 2026 2.30PM - 5PM</p><p>Fri, 01 May 2026 2PM - 4.30PM</p>";
-      const result = parseOccurrenceText(notes, "Sun, 05 Oct - Fri, 01 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(9);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-01-24",
-        start_time: "16:15",
-        end_time: "18:45",
-      });
-      expect(result!.occurrences![7]).toEqual({
-        date: "2026-04-26",
-        start_time: "14:30",
-        end_time: "17:00",
-      });
-    });
-
-    // Variant: <br> instead of separate <p> tags, start-only times with dot format
-    // Source: lite_woonleng2025
-    it("parses <br>-separated sessions within single <p>", () => {
-      const notes =
-        "<p>Sat, 14 Mar 2026 10.30AM<br>Sat, 21 Mar 2026 10.30AM<br>Sat, 04 Apr 2026 10.30AM<br>Sat, 25 Apr 2026 10.30AM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 14 Mar - Sat, 25 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(4);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-03-14",
-        start_time: "10:30",
-        end_time: null,
-      });
-    });
-
-    // Variant: &nbsp; between date and time
-    // Source: lite_mountainscape1
-    it("parses with &nbsp; entities between date and time", () => {
-      const notes =
-        "<p>Thu, 08 Jan 2026 7PM - 9.30PM</p><p>Sat, 10 Jan 2026 4PM - 6.30PM</p><p>Thu, 29 Jan 2026&nbsp;7PM - 9.30PM</p><p>Sun, 08 Feb 2026&nbsp;2.30PM - 5PM</p><p>Thu, 12 Feb 2026&nbsp;7.30PM - 9PM</p><p>Fri, 13 Feb 2026 10AM - 12.30PM</p><p>Sat, 21 Mar 2026 2.30PM - 5PM</p><p>Fri, 27 Mar 2026 10AM - 12.30PM</p><p>Fri, 03 Apr 2026 10AM - 12.30PM</p><p>Sun, 12 Apr 2026 2.30PM - 5PM</p><p>Sat, 25 Apr 2026 4.15PM - 6.45PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 06 Dec - Sat, 25 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(11);
-      expect(result!.occurrences![2]).toEqual({
-        date: "2026-01-29",
-        start_time: "19:00",
-        end_time: "21:30",
-      });
-      expect(result!.occurrences![4]).toEqual({
-        date: "2026-02-12",
-        start_time: "19:30",
-        end_time: "21:00",
-      });
-    });
-
-    // Variant: multiple sessions on same day (different times)
-    // Source: lite_mobilephotographyapril26
-    it("parses multiple sessions per day as separate occurrences", () => {
-      const notes =
-        "<p>Mon, 30 Mar 2026 3PM</p><p>Wed, 01 Apr 2026 3PM</p><p>Sat, 11 Apr 2026 10AM</p><p>Sat, 11 Apr 2026 1PM</p><p>Sat, 11 Apr 2026 4PM</p><p>Sun, 12 Apr 2026 10AM</p><p>Sun, 12 Apr 2026 1PM</p><p>Sun, 12 Apr 2026 4PM</p><p>Sat, 25 Apr 2026, 10AM</p><p>Sat, 25 Apr 2026 1PM</p><p>Sat, 25 Apr 2026 4PM</p>";
-      const result = parseOccurrenceText(notes, "Mon, 30 Mar - Sat, 25 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(11);
-      // Three sessions on Apr 11
-      expect(result!.occurrences![2].date).toBe("2026-04-11");
-      expect(result!.occurrences![3].date).toBe("2026-04-11");
-      expect(result!.occurrences![4].date).toBe("2026-04-11");
-    });
-
-    // Variant: minimal 2-session list
-    // Source: lite_nyttour4
-    it("parses 2-session explicit list", () => {
-      const notes = "<p>Fri, 10 Apr 2026 11AM - 12.30PM</p><p>Fri, 24 Apr 2026 11AM - 12.30PM</p>";
-      const result = parseOccurrenceText(notes, "Fri, 10 Apr - Fri, 24 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(2);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-04-10",
-        start_time: "11:00",
-        end_time: "12:30",
-      });
-    });
-
-    // Variant: commas in date, with &amp; entity in notes
-    // Source: lite_kuehclay1
-    it("parses with comma-separated date and dot-format times", () => {
-      const notes =
-        "<p>Sun, 26 Apr 2026, 10.30AM - 12.30PM</p><p>Thu, 30 Apr 2026, 10AM - 12PM</p><p>Sun, 10 May 2026, 10.30AM - 12.30PM</p><p>Thu, 14 May 2026, 10AM - 12PM</p><p>Sat, 23 May 2026, 9.30AM - 11.30PM</p><p>Fri, 29 May 2026, 10AM - 12PM</p>";
-      const result = parseOccurrenceText(notes, "Fri, 05 Dec - Fri, 29 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(6);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-04-26",
-        start_time: "10:30",
-        end_time: "12:30",
-      });
-    });
-
-    // Variant: "Day, DD Mon YYYY: TIME, TIME & TIME" — date followed by colon
-    // and a list of times. Source: lite_fctwheels26 (Wheels on the Bus)
-    it("parses single-day single-time colon-list format", () => {
-      const notes = "<p>Wed, 05 Aug 2026: 11.30AM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 01 Aug - Sun, 09 Aug 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(1);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-08-05",
-        start_time: "11:30",
-        end_time: null,
-      });
-    });
-
-    it("parses single-day multi-time colon-list format", () => {
-      const notes = "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm</p>";
-      const result = parseOccurrenceText(notes, "Sat, 12 Jul 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(3);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-07-12",
-        start_time: "10:00",
-        end_time: null,
-      });
-      expect(result!.occurrences![1]).toEqual({
-        date: "2026-07-12",
-        start_time: "13:00",
-        end_time: null,
-      });
-      expect(result!.occurrences![2]).toEqual({
-        date: "2026-07-12",
-        start_time: "16:00",
-        end_time: null,
-      });
-    });
-
-    it("parses multi-day colon-list format (Wheels on the Bus)", () => {
-      const notes =
-        "<p>Sat, 01 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 02 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Wed, 05 Aug 2026: 11.30AM<br>Thu, 06 Aug 2026: 9.30AM<br>Fri, 07 Aug 2026: 9.30AM<br>Sat, 08 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM<br>Sun, 09 Aug 2026: 9.30AM, 11.30AM &amp; 2.30PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 01 Aug - Sun, 09 Aug 2026");
-      expect(result).not.toBeNull();
-      // 3 + 3 + 1 + 1 + 1 + 3 + 3 = 15 occurrences across 7 days
-      expect(result!.occurrences).toHaveLength(15);
-
-      const aug1 = result!.occurrences!.filter((o) => o.date === "2026-08-01");
-      expect(aug1).toHaveLength(3);
-      expect(aug1.map((o) => o.start_time)).toEqual(["09:30", "11:30", "14:30"]);
-
-      const aug5 = result!.occurrences!.filter((o) => o.date === "2026-08-05");
-      expect(aug5).toHaveLength(1);
-      expect(aug5[0].start_time).toBe("11:30");
-    });
-
-    it("parses mixed AM/PM colon-list format", () => {
-      const notes =
-        "<p>Saturday, 12 Jul 2026: 10am, 1pm &amp; 4pm\nSunday, 13 Jul 2026: 10am, 1pm</p>";
-      const result = parseOccurrenceText(notes, "Sat, 12 Jul - Sun, 13 Jul 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(5);
-      const jul12 = result!.occurrences!.filter((o) => o.date === "2026-07-12");
-      expect(jul12.map((o) => o.start_time)).toEqual(["10:00", "13:00", "16:00"]);
-      const jul13 = result!.occurrences!.filter((o) => o.date === "2026-07-13");
-      expect(jul13.map((o) => o.start_time)).toEqual(["10:00", "13:00"]);
-    });
-
-    // Variant: theater format with date ranges and preview label (OUTLIER)
     // Source: title0426
-    it("handles theater format with date ranges and labels", () => {
+    it("reads only the first day of a range in brackets, and no show of a line without a date", () => {
       const notes =
         "<p>Preview (15 Apr 2026): 8pm<br>Thu &amp; Fri (16 Apr - 17 Apr 2026): 8pm&nbsp;<br>Sat: 4pm &amp; 8pm&nbsp;<br>Sun (19 Apr 2026): 3pm<br>Tue - Fri (21 Apr - 24 Apr 2026): 8pm</p>";
-      const result = parseOccurrenceText(notes, "Wed, 15 Apr 2026 - Sat, 25 Apr 2026");
-      // This outlier format may fall through to RECURRING or return partial results
-      // At minimum it should not crash and should extract some dates
-      expect(result).not.toBeNull();
+      expect(sessionsOf(notes, "Wed, 15 Apr 2026 - Sat, 25 Apr 2026")).toEqual([
+        "2026-04-15 20:00",
+        "2026-04-16 20:00",
+        "2026-04-19 15:00",
+        "2026-04-21 20:00",
+      ]);
     });
   });
 
@@ -270,263 +274,231 @@ describe("parseOccurrenceText", () => {
   // RECURRING FORMAT — weekday pattern + times (26 events)
   // =========================================================================
   describe("RECURRING format", () => {
-    // Variant: "Every + plural day : TIME to TIME" with multiple lines
-    // Source: lite_coolcats12
-    it("parses 'Every Thursdays : 8PM to 10.30PM' multi-line", () => {
-      const notes =
-        "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>";
-      const result = parseOccurrenceText(notes, "Thu, 04 Dec - Sat, 30 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([4, 5, 6]);
-    });
-
-    // Variant: abbreviated day range "Tue - Fri"
-    // Source: christians0526
-    it("parses abbreviated day range with lowercase pm", () => {
-      const notes = "<p>Tue - Fri: 7.30pm<br>Sat : 2.30pm &amp; 7.30pm<br>Sun : 1.30pm</p>";
-      const result = parseOccurrenceText(notes, "Thu, 09 Apr 2026 - Sat, 2 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 2, 3, 4, 5, 6]);
-    });
-
-    // Variant: full day range "Thursdays to Saturdays"
-    // Source: lite_thecapitoljazzclub02
-    it("parses full day range 'Thursdays to Saturdays'", () => {
-      const notes = "<p>Thursdays to Saturdays : 9PM to 11.30PM</p>";
-      const result = parseOccurrenceText(notes, "Fri, 06 Feb - Sat, 30 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([4, 5, 6]);
-      expect(result!.startTime).toBe("21:00");
-      expect(result!.endTime).toBe("23:30");
-    });
-
-    // Variant: "Mon & Tue" short form with lowercase time
-    // Source: cespw1116
-    it("parses short 'Mon & Tue: 1pm'", () => {
-      const notes = "<p>Mon &amp; Tue: 1pm</p>";
-      const result = parseOccurrenceText(notes, "Apr & May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([1, 2]);
-      expect(result!.startTime).toBe("13:00");
-    });
-
-    // Variant: "Every Saturday, TIME" (comma not colon)
-    // Source: lite_djworkshopmodjs1
-    it("parses 'Every Saturday, 2PM - 3PM' with comma separator", () => {
-      const notes = "<p>Every Saturday, 2PM - 3PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 13 Sep - Sat, 27 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([6]);
-      expect(result!.startTime).toBe("14:00");
-      expect(result!.endTime).toBe("15:00");
-    });
-
-    // Variant: day range "Monday - Thursday" across multiple <p> tags
-    // Source: lite_believermusicvoiceandkeys0256
-    it("parses multi-<p> day schedules with different hours per day", () => {
-      const notes =
-        "<p>Monday - Thursday : 10AM - 9.30PM</p><p>Friday : 10AM - 7PM</p><p>Saturday : 9AM - 7PM, 10AM - 7PM</p><p>Sunday : 12PM - 7PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 20 Dec - Thu, 30 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
-    });
-
-    // Variant: "Tuesdays, Thursdays & Saturdays" with "or" between time slots
-    // Source: lite_hakkostainedglass1
-    it("parses plural day list with 'or' time slots", () => {
-      const notes = "<p>Tuesdays, Thursdays &amp; Saturdays : 10AM - 12.30PM or 2PM - 4.30PM</p>";
-      const result = parseOccurrenceText(notes, "Tue, 23 Sep - Thu, 28 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([2, 4, 6]);
-    });
-
-    // Variant: "Saturdays and Sundays" with multiple start times "1PM, 3PM, 5PM & 7PM"
-    // Source: lite_batikpaintingart1
-    it("parses 'Saturdays and Sundays' with multiple time slots", () => {
-      const notes = "<p>Saturdays and Sundays: 1PM, 3PM, 5PM &amp; 7PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 07 Feb - Sun, 31 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 6]);
-      expect(result!.startTime).toBe("13:00");
-    });
-
-    // Variant: "Every Monday, Thursday, Friday, Saturday & Sunday: 11AM & 3PM"
-    // Source: lite_commonTouchsep25
-    it("parses long day list with & separator", () => {
-      const notes = "<p>Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM</p>";
-      const result = parseOccurrenceText(notes, "Mon, 01 Sep - Sun, 31 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 1, 4, 5, 6]);
-    });
-
-    // Variant: "Tuesday - Sunday" full range
-    // Source: lite_kengokumajan26
-    it("parses full week range 'Tuesday - Sunday'", () => {
-      const notes = "<p>Tuesday - Sunday : 11AM - 6PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 24 Jan - Tue, 30 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 2, 3, 4, 5, 6]);
-      expect(result!.startTime).toBe("11:00");
-      expect(result!.endTime).toBe("18:00");
-    });
-
-    // Variant: "Every Sat & Sun" with separate <p> for each pattern
-    // Source: lite_peranakanculturekebaya1928
-    it("parses multiple recurring patterns in separate <p> tags", () => {
-      const notes =
-        "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p><p>Every Saturday : 10AM - 12PM</p>";
-      const result = parseOccurrenceText(notes, "Tue, 02 Sep - Tue, 30 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([2, 4, 6]);
-    });
-
-    // Variant: multi-section with different schedule per period
-    // Source: lite_make3pastry
-    it("parses multi-period schedule (Jan-Mar vs Apr-Jun)", () => {
-      const notes =
-        "<p>Every Monday - Saturday : 10.45AM - 12.30PM &amp; 2PM - 4.30PM<br><br><strong><u>April to June 2026 Sessions</u></strong><br>Every Monday - Saturday : 10.30AM - 12.45PM &amp; 2PM - 4.30PM</p>";
-      const result = parseOccurrenceText(notes, "Mon, 05 Jan - Tue, 30 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([1, 2, 3, 4, 5, 6]);
-    });
-
-    // Variant: separate June schedule section
-    // Source: lite_botanicalblueprintws0126
-    it("parses schedule with separate June section", () => {
-      const notes =
-        "<p>Every Saturday &amp; Sunday : 11AM - 1PM<br><br><strong>June Schedule</strong><br>Every Wednesday &amp; Friday : 2PM - 4PM<br>Every Saturday &amp; Sunday : 11AM - 1PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 07 Mar - Sun, 28 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 3, 5, 6]);
-    });
-
-    // Variant: specific dates (not weekdays) in recurring section
-    // Source: north0426
-    it("parses specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm' as grouped sessions", () => {
-      const notes = "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm<br>26 Apr: 5pm</p>";
-      const result = parseOccurrenceText(
-        notes,
-        "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
-      );
-      expect(result).toEqual({
-        occurrences: [
-          { date: "2026-04-08", start_time: "19:30", end_time: null },
-          { date: "2026-04-22", start_time: "19:30", end_time: null },
-          { date: "2026-04-28", start_time: "19:30", end_time: null },
-          { date: "2026-04-26", start_time: "17:00", end_time: null },
+    it.each([
+      {
+        // Source: lite_coolcats12
+        title: "'Every Thursdays : 8PM to 10.30PM' multi-line",
+        notes:
+          "<p>Every Thursdays : 8PM to 10.30PM<br>Every Fridays &amp; Saturdays : 9PM to 11.30PM</p>",
+        eventDate: "Thu, 04 Dec - Sat, 30 May 2026",
+        sessions: ["Thu 20:00-22:30", "Fri 21:00-23:30", "Sat 21:00-23:30"],
+      },
+      {
+        // Source: christians0526
+        title: "abbreviated day range with lowercase pm",
+        notes: "<p>Tue - Fri: 7.30pm<br>Sat : 2.30pm &amp; 7.30pm<br>Sun : 1.30pm</p>",
+        eventDate: "Thu, 09 Apr 2026 - Sat, 2 May 2026",
+        sessions: ["Sun 13:30", ...every("Tue Wed Thu Fri", "19:30"), "Sat 14:30", "Sat 19:30"],
+      },
+      {
+        // Source: lite_thecapitoljazzclub02
+        title: "full day range 'Thursdays to Saturdays'",
+        notes: "<p>Thursdays to Saturdays : 9PM to 11.30PM</p>",
+        eventDate: "Fri, 06 Feb - Sat, 30 May 2026",
+        sessions: every("Thu Fri Sat", "21:00-23:30"),
+      },
+      {
+        // Source: cespw1116
+        title: "short 'Mon & Tue: 1pm'",
+        notes: "<p>Mon &amp; Tue: 1pm</p>",
+        eventDate: "Apr & May 2026",
+        sessions: every("Mon Tue", "13:00"),
+      },
+      {
+        // Source: lite_djworkshopmodjs1
+        title: "'Every Saturday, 2PM - 3PM' with comma separator",
+        notes: "<p>Every Saturday, 2PM - 3PM</p>",
+        eventDate: "Sat, 13 Sep - Sat, 27 Jun 2026",
+        sessions: ["Sat 14:00-15:00"],
+      },
+      {
+        // Source: lite_believermusicvoiceandkeys0256
+        title: "multi-<p> day schedules with different hours per day",
+        notes:
+          "<p>Monday - Thursday : 10AM - 9.30PM</p><p>Friday : 10AM - 7PM</p><p>Saturday : 9AM - 7PM, 10AM - 7PM</p><p>Sunday : 12PM - 7PM</p>",
+        eventDate: "Sat, 20 Dec - Thu, 30 Apr 2026",
+        sessions: [
+          "Sun 12:00-19:00",
+          ...every("Mon Tue Wed Thu", "10:00-21:30"),
+          "Fri 10:00-19:00",
+          "Sat 09:00-19:00",
+          "Sat 10:00-19:00",
         ],
-      });
+      },
+      {
+        // Source: lite_hakkostainedglass1
+        title: "plural day list with 'or' time slots",
+        notes: "<p>Tuesdays, Thursdays &amp; Saturdays : 10AM - 12.30PM or 2PM - 4.30PM</p>",
+        eventDate: "Tue, 23 Sep - Thu, 28 May 2026",
+        sessions: [
+          "Tue 10:00-12:30",
+          "Tue 14:00-16:30",
+          "Thu 10:00-12:30",
+          "Thu 14:00-16:30",
+          "Sat 10:00-12:30",
+          "Sat 14:00-16:30",
+        ],
+      },
+      {
+        // Source: lite_batikpaintingart1
+        title: "'Saturdays and Sundays' with multiple time slots",
+        notes: "<p>Saturdays and Sundays: 1PM, 3PM, 5PM &amp; 7PM</p>",
+        eventDate: "Sat, 07 Feb - Sun, 31 May 2026",
+        sessions: [
+          "Sun 13:00",
+          "Sun 15:00",
+          "Sun 17:00",
+          "Sun 19:00",
+          "Sat 13:00",
+          "Sat 15:00",
+          "Sat 17:00",
+          "Sat 19:00",
+        ],
+      },
+      {
+        // Source: lite_commonTouchsep25
+        title: "long day list with & separator",
+        notes: "<p>Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM</p>",
+        eventDate: "Mon, 01 Sep - Sun, 31 May 2026",
+        sessions: ["Sun", "Mon", "Thu", "Fri", "Sat"].flatMap((d) => [`${d} 11:00`, `${d} 15:00`]),
+      },
+      {
+        // Source: lite_kengokumajan26
+        title: "full week range 'Tuesday - Sunday'",
+        notes: "<p>Tuesday - Sunday : 11AM - 6PM</p>",
+        eventDate: "Sat, 24 Jan - Tue, 30 Jun 2026",
+        sessions: every("Sun Tue Wed Thu Fri Sat", "11:00-18:00"),
+      },
+      {
+        // Source: lite_peranakanculturekebaya1928
+        title: "multiple recurring patterns in separate <p> tags",
+        notes: "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p><p>Every Saturday : 10AM - 12PM</p>",
+        eventDate: "Tue, 02 Sep - Tue, 30 Jun 2026",
+        sessions: ["Tue 16:00-18:00", "Thu 16:00-18:00", "Sat 10:00-12:00"],
+      },
+      {
+        // Source: lite_make3pastry. The second schedule holds for some months
+        // only, which a weekly slot cannot say, so only the first is read.
+        title: "multi-period schedule (Jan-Mar vs Apr-Jun)",
+        notes:
+          "<p>Every Monday - Saturday : 10.45AM - 12.30PM &amp; 2PM - 4.30PM<br><br><strong><u>April to June 2026 Sessions</u></strong><br>Every Monday - Saturday : 10.30AM - 12.45PM &amp; 2PM - 4.30PM</p>",
+        eventDate: "Mon, 05 Jan - Tue, 30 Jun 2026",
+        sessions: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].flatMap((d) => [
+          `${d} 10:45-12:30`,
+          `${d} 14:00-16:30`,
+        ]),
+      },
+      {
+        // Source: lite_botanicalblueprintws0126. As above.
+        title: "schedule with separate June section",
+        notes:
+          "<p>Every Saturday &amp; Sunday : 11AM - 1PM<br><br><strong>June Schedule</strong><br>Every Wednesday &amp; Friday : 2PM - 4PM<br>Every Saturday &amp; Sunday : 11AM - 1PM</p>",
+        eventDate: "Sat, 07 Mar - Sun, 28 Jun 2026",
+        sessions: every("Sun Wed Fri Sat", "11:00-13:00"),
+      },
+      {
+        // Source: north0426. Dates, not weekdays, before the time.
+        title: "specific date list '8 Apr, 22 Apr & 28 Apr: 7.30pm' as grouped sessions",
+        notes: "<p>8 Apr, 22 Apr &amp; 28 Apr: 7.30pm<br>26 Apr: 5pm</p>",
+        eventDate: "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm",
+        sessions: ["2026-04-08 19:30", "2026-04-22 19:30", "2026-04-28 19:30", "2026-04-26 17:00"],
+      },
+      {
+        // Source: asmimmnox2026
+        title: "daily hours with weekday/weekend split",
+        notes:
+          "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 5pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>(Last Admission: 7pm)</p>",
+        eventDate: "Daily",
+        sessions: [
+          ...every("Sun Mon Tue Wed Thu", "10:00-19:00"),
+          ...every("Fri Sat", "10:00-21:00"),
+        ],
+      },
+      {
+        // Source: lite_paintabloom123
+        title: "separate recurring patterns per day",
+        notes:
+          "<p>Every Saturday : 2.30PM - 4.30PM &amp; 4.30PM - 6.30PM</p><p>Every Sunday : 11AM - 1PM</p>",
+        eventDate: "Sat, 21 Mar - Sun, 27 Dec 2026",
+        sessions: ["Sun 11:00-13:00", "Sat 14:30-16:30", "Sat 16:30-18:30"],
+      },
+      {
+        // Source: lite_mazutour2026
+        title: "'Every Friday and Saturday'",
+        notes: "<p>Every Friday and Saturday: 10AM - 1PM</p>",
+        eventDate: "Fri, 06 Mar - Sat, 29 Aug 2026",
+        sessions: every("Fri Sat", "10:00-13:00"),
+      },
+      {
+        // Source: lite_coolcatsweekdays01
+        title: "'Every Wednesdays: 8PM to 10.30PM'",
+        notes: "<p>Every Wednesdays: 8PM to 10.30PM</p>",
+        eventDate: "Wed, 07 Jan - Wed, 27 May 2026",
+        sessions: ["Wed 20:00-22:30"],
+      },
+      {
+        // Source: lite_gkc202604. "&" between two starts, not a range.
+        title: "multiple start times with & separator",
+        notes: "<p>Every Saturdays : 10AM &amp; 11AM</p><p>&nbsp;</p>",
+        eventDate: "Sat, 04 Apr - Sat, 25 Apr 2026",
+        sessions: ["Sat 10:00", "Sat 11:00"],
+      },
+      {
+        // Source: lite_supermamaporcelainworkshop2026
+        title: "'Every Wed to Sun, 2PM'",
+        notes: "<p>Every Wed to Sun, 2PM</p>",
+        eventDate: "Wed, 04 Feb - Wed, 30 Dec 2026",
+        sessions: every("Sun Wed Thu Fri Sat", "14:00"),
+      },
+      {
+        // Source: lite_heritageinacup2025
+        title: "mixed single day + day range in separate <p> tags",
+        notes: "<p>Tuesday: 7PM - 10PM</p><p>Friday - Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>",
+        eventDate: "Sat, 06 Sep - Tue, 28 Apr 2026",
+        sessions: [
+          "Sun 10:00-13:00",
+          "Sun 13:00-16:00",
+          "Tue 19:00-22:00",
+          "Fri 10:00-13:00",
+          "Fri 13:00-16:00",
+          "Sat 10:00-13:00",
+          "Sat 13:00-16:00",
+        ],
+      },
+      {
+        // Source: lite_thearthaus2
+        title: "day-specific time slots with <br> separator",
+        notes: "<p>Thursdays: 10AM - 1PM, 2PM - 5PM<br>Saturdays: 2PM - 5PM<br>&nbsp;</p>",
+        eventDate: "Thu, 22 Jan - Sat, 26 Sep 2026",
+        sessions: ["Thu 10:00-13:00", "Thu 14:00-17:00", "Sat 14:00-17:00"],
+      },
+      {
+        // Source: lite_2506300070nftotebag
+        title: "day pattern without 'Every' prefix",
+        notes: "<p>Saturday &amp; Sunday : 3PM - 5PM</p>",
+        eventDate: "Wed, 03 Sep - Sun, 28 Jun 2026",
+        sessions: every("Sun Sat", "15:00-17:00"),
+      },
+      {
+        // Source: lite_kuehmagnetworkshop2025
+        title: "day-specific mixed format with <br>",
+        notes: "<p>Friday, 2PM to 5PM<br />Saturday and Sunday 1PM to 4PM</p>",
+        eventDate: "Sat, 06 Sep - Sun, 26 Apr 2026",
+        sessions: ["Sun 13:00-16:00", "Fri 14:00-17:00", "Sat 13:00-16:00"],
+      },
+    ])("parses $title", ({ notes, eventDate, sessions }) => {
+      expect(sessionsOf(notes, eventDate)).toEqual(sessions);
     });
 
-    // Variant: "Daily" event_date with day-split hours
-    // Source: asmimmnox2026
-    it("parses daily hours with weekday/weekend split", () => {
-      const notes =
-        "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 5pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>(Last Admission: 7pm)</p>";
-      const result = parseOccurrenceText(notes, "Daily");
+    // A pattern holds one start and one end, and the site prints them on every
+    // session: no pattern is better than the wrong hours on Friday.
+    it("gives a daily event with two sets of hours no pattern", () => {
+      const result = parseOccurrenceText(
+        "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 5pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>(Last Admission: 7pm)</p>",
+        "Daily",
+      );
       expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
-      expect(result!.slots).toEqual([
-        { weekday: 0, start_time: "10:00", end_time: "19:00" },
-        { weekday: 1, start_time: "10:00", end_time: "19:00" },
-        { weekday: 2, start_time: "10:00", end_time: "19:00" },
-        { weekday: 3, start_time: "10:00", end_time: "19:00" },
-        { weekday: 4, start_time: "10:00", end_time: "19:00" },
-        { weekday: 5, start_time: "10:00", end_time: "21:00" },
-        { weekday: 6, start_time: "10:00", end_time: "21:00" },
-      ]);
-      // A pattern holds one start and one end, and the site prints them on
-      // every session: no pattern is better than the wrong hours on Friday.
       expect(result!.schedulePattern).toBeUndefined();
-    });
-
-    // Variant: "Every Sat & Sun" with separate time per day
-    // Source: lite_paintabloom123
-    it("parses separate recurring patterns per day", () => {
-      const notes =
-        "<p>Every Saturday : 2.30PM - 4.30PM &amp; 4.30PM - 6.30PM</p><p>Every Sunday : 11AM - 1PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 21 Mar - Sun, 27 Dec 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 6]);
-    });
-
-    // Variant: "Every Friday and Saturday" (and instead of &)
-    // Source: lite_mazutour2026
-    it("parses 'Every Friday and Saturday'", () => {
-      const notes = "<p>Every Friday and Saturday: 10AM - 1PM</p>";
-      const result = parseOccurrenceText(notes, "Fri, 06 Mar - Sat, 29 Aug 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([5, 6]);
-      expect(result!.startTime).toBe("10:00");
-      expect(result!.endTime).toBe("13:00");
-    });
-
-    // Variant: "Every Wednesdays" (plural with s)
-    // Source: lite_coolcatsweekdays01
-    it("parses 'Every Wednesdays: 8PM to 10.30PM'", () => {
-      const notes = "<p>Every Wednesdays: 8PM to 10.30PM</p>";
-      const result = parseOccurrenceText(notes, "Wed, 07 Jan - Wed, 27 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([3]);
-      expect(result!.startTime).toBe("20:00");
-      expect(result!.endTime).toBe("22:30");
-    });
-
-    // Variant: "Every Saturdays : 10AM & 11AM" (& between times, no range)
-    // Source: lite_gkc202604
-    it("parses multiple start times with & separator", () => {
-      const notes = "<p>Every Saturdays : 10AM &amp; 11AM</p><p>&nbsp;</p>";
-      const result = parseOccurrenceText(notes, "Sat, 04 Apr - Sat, 25 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([6]);
-      expect(result!.startTime).toBe("10:00");
-    });
-
-    // Variant: "Every Wed to Sun, 2PM" (day range with "to", comma before time)
-    // Source: lite_supermamaporcelainworkshop2026
-    it("parses 'Every Wed to Sun, 2PM'", () => {
-      const notes = "<p>Every Wed to Sun, 2PM</p>";
-      const result = parseOccurrenceText(notes, "Wed, 04 Feb - Wed, 30 Dec 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 3, 4, 5, 6]);
-      expect(result!.startTime).toBe("14:00");
-    });
-
-    // Variant: "Tuesday: 7PM - 10PM" + "Friday - Sunday : 10AM - 1PM & 1PM - 4PM"
-    // Source: lite_heritageinacup2025
-    it("parses mixed single day + day range in separate <p> tags", () => {
-      const notes = "<p>Tuesday: 7PM - 10PM</p><p>Friday - Sunday : 10AM - 1PM &amp; 1PM - 4PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 06 Sep - Tue, 28 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 2, 5, 6]);
-    });
-
-    // Variant: "Thursdays: 10AM - 1PM, 2PM - 5PM" + "Saturdays: 2PM - 5PM"
-    // Source: lite_thearthaus2
-    it("parses day-specific time slots with <br> separator", () => {
-      const notes = "<p>Thursdays: 10AM - 1PM, 2PM - 5PM<br>Saturdays: 2PM - 5PM<br>&nbsp;</p>";
-      const result = parseOccurrenceText(notes, "Thu, 22 Jan - Sat, 26 Sep 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([4, 6]);
-    });
-
-    // Variant: "Saturday & Sunday : 3PM - 5PM" (no "Every")
-    // Source: lite_2506300070nftotebag
-    it("parses day pattern without 'Every' prefix", () => {
-      const notes = "<p>Saturday &amp; Sunday : 3PM - 5PM</p>";
-      const result = parseOccurrenceText(notes, "Wed, 03 Sep - Sun, 28 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 6]);
-      expect(result!.startTime).toBe("15:00");
-      expect(result!.endTime).toBe("17:00");
-    });
-
-    // Variant: day-specific with "Friday, 2PM to 5PM" + "Saturday and Sunday 1PM to 4PM"
-    // Source: lite_kuehmagnetworkshop2025
-    it("parses day-specific mixed format with <br>", () => {
-      const notes = "<p>Friday, 2PM to 5PM<br />Saturday and Sunday 1PM to 4PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 06 Sep - Sun, 26 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 5, 6]);
     });
   });
 
@@ -534,78 +506,84 @@ describe("parseOccurrenceText", () => {
   // GROUPED FORMAT — specific dates grouped with shared times (7 events)
   // =========================================================================
   describe("GROUPED format", () => {
-    // Variant: "Day, DD Mon & DD Mon : TIME - TIME" in separate <p> tags
-    // Source: lite_saucediscoverytour01
-    it("parses grouped dates with & separator across months", () => {
-      const notes =
-        "<p>Sun, 05 Apr &amp; 26 Apr : 2PM - 3PM</p><p>Sun, 17 May &amp; 31 May : 2PM - 3PM</p><p>Sun, 14 Jun &amp; 28 Jun : 2PM - 3PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 06 Sep - Sun, 28 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(6);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-04-05",
-        start_time: "14:00",
-        end_time: "15:00",
-      });
-      expect(result!.occurrences![5]).toEqual({
-        date: "2026-06-28",
-        start_time: "14:00",
-        end_time: "15:00",
-      });
+    it.each([
+      {
+        // Source: lite_saucediscoverytour01
+        title: "grouped dates with & separator across months",
+        notes:
+          "<p>Sun, 05 Apr &amp; 26 Apr : 2PM - 3PM</p><p>Sun, 17 May &amp; 31 May : 2PM - 3PM</p><p>Sun, 14 Jun &amp; 28 Jun : 2PM - 3PM</p>",
+        eventDate: "Sat, 06 Sep - Sun, 28 Jun 2026",
+        sessions: [
+          "2026-04-05 14:00-15:00",
+          "2026-04-26 14:00-15:00",
+          "2026-05-17 14:00-15:00",
+          "2026-05-31 14:00-15:00",
+          "2026-06-14 14:00-15:00",
+          "2026-06-28 14:00-15:00",
+        ],
+      },
+      {
+        // Source: lite_spiceblendingworkshop01
+        title: "grouped dates with 'to' time separator",
+        notes:
+          "<p>Sat, 04 Apr &amp; 25 Apr : 3PM to 4PM</p><p>Sun, 10 May &amp; 24 May : 3PM to 4PM</p><p>Sun, 07 Jun &amp; 21 Jun : 3PM to 4PM</p>",
+        eventDate: "Sun, 28 Sep - Sun, 21 Jun 2026",
+        sessions: [
+          "2026-04-04 15:00-16:00",
+          "2026-04-25 15:00-16:00",
+          "2026-05-10 15:00-16:00",
+          "2026-05-24 15:00-16:00",
+          "2026-06-07 15:00-16:00",
+          "2026-06-21 15:00-16:00",
+        ],
+      },
+      {
+        // Source: lite_joochiatpopiah25
+        title: "day-name grouped dates with parenthesized lists",
+        notes:
+          "<p>Thursday (12 Mar, 19 Mar, 26 Mar, 2 Apr, 9 Apr &amp; 16 Apr) : 11AM - 12PM<br>Sunday (15 Mar, 22 Mar, 5 Apr, 12 Apr &amp; 19 Apr) : 12PM - 1PM<br>Saturday (28 Mar) : 11AM - 12PM<br>Wednesday (22Apr) : 10.30AM - 11.30AM</p>",
+        eventDate: "Thu, 12 Mar - Wed, 22 Apr 2026",
+        sessions: [
+          "2026-03-12 11:00-12:00",
+          "2026-03-19 11:00-12:00",
+          "2026-03-26 11:00-12:00",
+          "2026-04-02 11:00-12:00",
+          "2026-04-09 11:00-12:00",
+          "2026-04-16 11:00-12:00",
+          "2026-03-15 12:00-13:00",
+          "2026-03-22 12:00-13:00",
+          "2026-04-05 12:00-13:00",
+          "2026-04-12 12:00-13:00",
+          "2026-04-19 12:00-13:00",
+          "2026-03-28 11:00-12:00",
+          "2026-04-22 10:30-11:30",
+        ],
+      },
+      {
+        // Also in lite_joochiatpopiah25.
+        title: "grouped date with no space before month",
+        notes: "<p>Wednesday (22Apr) : 10.30AM - 11.30AM</p>",
+        eventDate: "Thu, 12 Mar - Wed, 22 Apr 2026",
+        sessions: ["2026-04-22 10:30-11:30"],
+      },
+      {
+        // Source: lite_artofnanyangsauce0
+        title: "grouped dates with wider time range",
+        notes:
+          "<p>Sun, 5 Apr &amp; 26 Apr : 2PM - 5PM</p><p>Sun, 17 May &amp; 31 May : 2PM - 5PM</p><p>Sun, 14 Jun &amp; 28 Jun : 2PM - 5PM</p>",
+        eventDate: "Sat, 06 Sep - Sun, 28 Jun 2026",
+        sessions: [
+          "2026-04-05 14:00-17:00",
+          "2026-04-26 14:00-17:00",
+          "2026-05-17 14:00-17:00",
+          "2026-05-31 14:00-17:00",
+          "2026-06-14 14:00-17:00",
+          "2026-06-28 14:00-17:00",
+        ],
+      },
+    ])("parses $title", ({ notes, eventDate, sessions }) => {
+      expect(sessionsOf(notes, eventDate)).toEqual(sessions);
     });
-
-    // Variant: "Day, DD Mon & DD Mon : TIME to TIME" with "to"
-    // Source: lite_spiceblendingworkshop01
-    it("parses grouped dates with 'to' time separator", () => {
-      const notes =
-        "<p>Sat, 04 Apr &amp; 25 Apr : 3PM to 4PM</p><p>Sun, 10 May &amp; 24 May : 3PM to 4PM</p><p>Sun, 07 Jun &amp; 21 Jun : 3PM to 4PM</p>";
-      const result = parseOccurrenceText(notes, "Sun, 28 Sep - Sun, 21 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(6);
-      expect(result!.occurrences![0].date).toBe("2026-04-04");
-    });
-
-    // Variant: "DayName (DD Mon, DD Mon, ...) : TIME - TIME" with <br> separator
-    // Source: lite_joochiatpopiah25
-    it("parses day-name grouped dates with parenthesized lists", () => {
-      const notes =
-        "<p>Thursday (12 Mar, 19 Mar, 26 Mar, 2 Apr, 9 Apr &amp; 16 Apr) : 11AM - 12PM<br>Sunday (15 Mar, 22 Mar, 5 Apr, 12 Apr &amp; 19 Apr) : 12PM - 1PM<br>Saturday (28 Mar) : 11AM - 12PM<br>Wednesday (22Apr) : 10.30AM - 11.30AM</p>";
-      const result = parseOccurrenceText(notes, "Thu, 12 Mar - Wed, 22 Apr 2026");
-      expect(result).not.toBeNull();
-      // 6 Thu + 5 Sun + 1 Sat + 1 Wed = 13
-      expect(result!.occurrences!.length).toBeGreaterThanOrEqual(12);
-      // Verify different times per day group
-      const thu = result!.occurrences!.find((o) => o.date === "2026-03-12");
-      expect(thu?.start_time).toBe("11:00");
-      const sun = result!.occurrences!.find((o) => o.date === "2026-03-15");
-      expect(sun?.start_time).toBe("12:00");
-    });
-
-    // Variant: "DayName (DDMon)" no space before month
-    // Also in lite_joochiatpopiah25: "Wednesday (22Apr) : 10.30AM - 11.30AM"
-    it("parses grouped date with no space before month", () => {
-      const notes = "<p>Wednesday (22Apr) : 10.30AM - 11.30AM</p>";
-      const result = parseOccurrenceText(notes, "Thu, 12 Mar - Wed, 22 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(1);
-      expect(result!.occurrences![0].date).toBe("2026-04-22");
-      expect(result!.occurrences![0].start_time).toBe("10:30");
-    });
-
-    // Variant: larger time range "2PM - 5PM"
-    // Source: lite_artofnanyangsauce0
-    it("parses grouped dates with wider time range", () => {
-      const notes =
-        "<p>Sun, 5 Apr &amp; 26 Apr : 2PM - 5PM</p><p>Sun, 17 May &amp; 31 May : 2PM - 5PM</p><p>Sun, 14 Jun &amp; 28 Jun : 2PM - 5PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 06 Sep - Sun, 28 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(6);
-      expect(result!.occurrences![0].start_time).toBe("14:00");
-      expect(result!.occurrences![0].end_time).toBe("17:00");
-    });
-
-    // Variant: single date in parentheses "Saturday (28 Mar) : 11AM - 12PM"
-    // Already covered in lite_joochiatpopiah25 test above
   });
 
   // #123: grouped notes write their dates without a year. Every date took the
@@ -662,33 +640,76 @@ describe("parseOccurrenceText", () => {
   // =========================================================================
   // NON-SISTIC SOURCES — same parser handles all sources
   // =========================================================================
-  describe("OnePA patterns", () => {
-    // Source: onepa/Fitness Square Dance — "Every Second and Fourth Saturday"
-    it("parses OnePA 'Every Second and Fourth Saturday' pattern", () => {
-      const text =
-        "Every Second and Fourth Saturday of the Month (1 January 2026 to 30 June 2026), 7:30 AM - 8:30 AM";
-      const result = parseOccurrenceText(text, "1 January 2026 - 30 June 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([6]);
-      expect(result!.startTime).toBe("07:30");
-      expect(result!.endTime).toBe("08:30");
+  describe("the texts of other sources", () => {
+    it.each([
+      {
+        // Fitness Square Dance
+        title: "OnePA 'Every Second and Fourth Saturday' pattern",
+        text: "Every Second and Fourth Saturday of the Month (1 January 2026 to 30 June 2026), 7:30 AM - 8:30 AM",
+        eventDate: "1 January 2026 - 30 June 2026",
+        sessions: ["Sat 07:30-08:30"],
+      },
+      {
+        // Chinese Calligraphy
+        title: "OnePA 'Last Friday of the month' pattern",
+        text: "Last Friday of the month, 10:00 AM - 12:00 PM",
+        eventDate: "27 Mar 2026 - 24 Apr 2026",
+        sessions: ["Fri 10:00-12:00"],
+      },
+      {
+        // Dance Fitness
+        title: "OnePA standalone plural day 'Wednesdays'",
+        text: "Wednesdays, 10:00 AM - 11:00 AM",
+        eventDate: "15 Apr 2026 - 03 Jun 2026",
+        sessions: ["Wed 10:00-11:00"],
+      },
+      {
+        // Nature Tours
+        title: "GBTB 'Every Sat & Sun' pattern",
+        text: "Every Sat & Sun, 10:30am - 11:30am",
+        eventDate: "Sat, 18 Apr - Sun, 31 Dec 2026",
+        sessions: every("Sun Sat", "10:30-11:30"),
+      },
+      {
+        // Toastmasters
+        title: "Meetup 'Every 2nd Friday of the month' pattern",
+        text: "Every 2nd Friday of the month, 7:00 PM - 9:45 PM",
+        eventDate: "Friday, May 8, 2026",
+        sessions: ["Fri 19:00-21:45"],
+      },
+      {
+        // Dragon Boat: a day per day of the detail page, each with its times.
+        title: "SportHub explicit multi-day session list",
+        text: "Fri, 22 May 2026 9AM - 6PM Sat, 23 May 2026 9AM - 6PM Sun, 24 May 2026 9AM - 12PM",
+        eventDate: "22 - 24 May 2026, Friday to Sunday",
+        sessions: ["2026-05-22 09:00-18:00", "2026-05-23 09:00-18:00", "2026-05-24 09:00-12:00"],
+      },
+      {
+        // Xinyao
+        title: "SportHub two-show explicit list",
+        text: "Fri, 03 Jul 2026 7:30PM - 10PM Sun, 05 Jul 2026 3PM - 5:30PM",
+        eventDate: "3 Jul 2026 - 5 Jul 2026",
+        sessions: ["2026-07-03 19:30-22:00", "2026-07-05 15:00-17:30"],
+      },
+      {
+        // Meditation
+        title: "Eventbrite recurring day pattern",
+        text: "Every Tuesday and Friday, 12:30 - 1pm",
+        eventDate: "Tue 5 May - Fri 22 May 2026",
+        sessions: every("Tue Fri", "12:30-13:00"),
+      },
+    ])("parses $title", ({ text, eventDate, sessions }) => {
+      expect(sessionsOf(text, eventDate)).toEqual(sessions);
     });
 
-    // Source: onepa/Chinese Calligraphy — "Last Friday of the month"
-    it("parses OnePA 'Last Friday of the month' pattern", () => {
-      const text = "Last Friday of the month, 10:00 AM - 12:00 PM";
-      const result = parseOccurrenceText(text, "27 Mar 2026 - 24 Apr 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([5]);
-    });
-
-    // Source: onepa/Dance Fitness — "Wednesdays"
-    it("parses OnePA standalone plural day 'Wednesdays'", () => {
-      const text = "Wednesdays, 10:00 AM - 11:00 AM";
-      const result = parseOccurrenceText(text, "15 Apr 2026 - 03 Jun 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([3]);
-      expect(result!.startTime).toBe("10:00");
+    // Source: onepa/Dover Fitness Gym
+    it("gives Saturday the hours of Monday when the line ends with its closed days", () => {
+      expect(
+        sessionsOf(
+          "Mon-Fri 6:30pm-9:30pm, Sat 10am-1pm, closed Sun/PH",
+          "01 Jan 2026 - 31 Dec 2026",
+        ),
+      ).toEqual(every("Mon Tue Wed Thu Fri Sat", "18:30-21:30"));
     });
 
     // Source: onepa/Fitness Bootcamp — "Excluding 1 May 2026 (Labour Day)"
@@ -697,25 +718,6 @@ describe("parseOccurrenceText", () => {
       const result = parseOccurrenceText(text, "10 Apr 2026 - 08 May 2026");
       // Parser should extract time; exclusions handled at generator level
       expect(result).toEqual({ startTime: "19:00", endTime: "20:00" });
-    });
-
-    // Source: onepa/Dover Fitness Gym — "Mon-Fri 6:30pm-9:30pm, Sat 10am-1pm, closed Sun/PH"
-    it("parses OnePA multi-day schedule with closed days", () => {
-      const text = "Mon-Fri 6:30pm-9:30pm, Sat 10am-1pm, closed Sun/PH";
-      const result = parseOccurrenceText(text, "01 Jan 2026 - 31 Dec 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([1, 2, 3, 4, 5, 6]);
-    });
-  });
-
-  describe("GBTB patterns", () => {
-    // Source: gbtb/Nature Tours — "Every Sat & Sun"
-    it("parses GBTB 'Every Sat & Sun' pattern", () => {
-      const text = "Every Sat & Sun, 10:30am - 11:30am";
-      const result = parseOccurrenceText(text, "Sat, 18 Apr - Sun, 31 Dec 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 6]); // Sun, Sat
-      expect(result!.startTime).toBe("10:30");
     });
 
     // Source: gbtb/Botero: A Life in Fullness (IMBA Theatre) — venue open
@@ -727,22 +729,15 @@ describe("parseOccurrenceText", () => {
     it("parses en-dash weekday-range opening hours (Mon–Thu / Fri–Sun & PH), each with its hours", () => {
       const text =
         "Sun, 26 Apr - Mon, 31 Aug 2026  \n  Mon–Thu: 10.00am - 7.00pm \n Fri–Sun &amp; PH: 10.00am - 08.00pm  \n  IMBA Theatre (West Lawn, beside Bayfront Plaza)";
-      const result = parseOccurrenceText(text, text);
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
-      expect(result!.startTime).toBe("10:00");
-      expect(result!.startDate).toBe("2026-04-26");
-      expect(result!.endDate).toBe("2026-08-31");
-      expect(result!.slots!.map((x) => `${x.weekday} ${x.start_time}-${x.end_time}`)).toEqual([
-        "0 10:00-20:00",
-        "1 10:00-19:00",
-        "2 10:00-19:00",
-        "3 10:00-19:00",
-        "4 10:00-19:00",
-        "5 10:00-20:00",
-        "6 10:00-20:00",
+      expect(sessionsOf(text, text)).toEqual([
+        "Sun 10:00-20:00",
+        ...every("Mon Tue Wed Thu", "10:00-19:00"),
+        ...every("Fri Sat", "10:00-20:00"),
       ]);
-      expect(result!.schedulePattern).toBeUndefined();
+      const result = parseOccurrenceText(text, text)!;
+      expect(result.weekdays).toEqual([0, 1, 2, 3, 4, 5, 6]);
+      expect(result).toMatchObject({ startDate: "2026-04-26", endDate: "2026-08-31" });
+      expect(result.schedulePattern).toBeUndefined();
     });
 
     // Source: gbtb/Disney Garden of Wonder — plain date range + one daily
@@ -751,78 +746,24 @@ describe("parseOccurrenceText", () => {
     // ("Every Sun & Mon") via the eventDate fallback.
     it("does not mistake date-range weekday prefixes for a weekly cadence", () => {
       const text = "Mon, 8 Jun 2026 - Sun, 14 Mar 2027  \n  10.00am - 9.00pm  \n  Floral Fantasy";
-      const result = parseOccurrenceText(text, text);
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toBeUndefined();
-      expect(result!.startTime).toBe("10:00");
-      expect(result!.endTime).toBe("21:00");
-      expect(result!.schedulePattern?.byDay).toBeUndefined();
+      expect(parseOccurrenceText(text, text)).toEqual({
+        startTime: "10:00",
+        endTime: "21:00",
+        startDate: "2026-06-08",
+        endDate: "2027-03-14",
+      });
     });
 
     // Regression lock: genuine weekday lists ("Every Sat, Sun & Mon" —
     // gbtb/Borealis) must keep their P1W byDay untouched by the fixes above.
     it("keeps 'Every Sat, Sun & Mon' weekday lists intact (Borealis)", () => {
       const text = "Every Sat, Sun &amp; Mon \n  \n  8.00pm - 8.30pm  \n  Supertree Grove";
-      const result = parseOccurrenceText(text, text);
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([0, 1, 6]);
-      expect(result!.schedulePattern!.repeatFrequency).toBe("P1W");
-      expect(result!.schedulePattern!.byDay).toEqual(["SU", "MO", "SA"]);
-    });
-  });
-
-  describe("Meetup patterns", () => {
-    // Source: meetup/Toastmasters — "Every 2nd Friday of the month"
-    it("parses Meetup 'Every 2nd Friday of the month' pattern", () => {
-      const text = "Every 2nd Friday of the month, 7:00 PM - 9:45 PM";
-      const result = parseOccurrenceText(text, "Friday, May 8, 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([5]);
-      expect(result!.startTime).toBe("19:00");
-      expect(result!.endTime).toBe("21:45");
-    });
-  });
-
-  describe("SportHub patterns", () => {
-    // Source: sportshub/Dragon Boat — multi-day with different times
-    // SportHub extracts per-day data as explicit date+time from detail page
-    it("parses SportHub explicit multi-day session list", () => {
-      const text =
-        "Fri, 22 May 2026 9AM - 6PM Sat, 23 May 2026 9AM - 6PM Sun, 24 May 2026 9AM - 12PM";
-      const result = parseOccurrenceText(text, "22 - 24 May 2026, Friday to Sunday");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(3);
-      expect(result!.occurrences![0].date).toBe("2026-05-22");
-      expect(result!.occurrences![2].end_time).toBe("12:00");
-    });
-
-    // Source: sportshub/Xinyao — two shows different dates/times
-    it("parses SportHub two-show explicit list", () => {
-      const text = "Fri, 03 Jul 2026 7:30PM - 10PM Sun, 05 Jul 2026 3PM - 5:30PM";
-      const result = parseOccurrenceText(text, "3 Jul 2026 - 5 Jul 2026");
-      expect(result).not.toBeNull();
-      expect(result!.occurrences).toHaveLength(2);
-      expect(result!.occurrences![0]).toEqual({
-        date: "2026-07-03",
-        start_time: "19:30",
-        end_time: "22:00",
+      expect(parseOccurrenceText(text, text)).toEqual({
+        weekdays: [0, 1, 6],
+        startTime: "20:00",
+        endTime: "20:30",
+        schedulePattern: weekly(["SU", "MO", "SA"], "20:00", "20:30"),
       });
-      expect(result!.occurrences![1]).toEqual({
-        date: "2026-07-05",
-        start_time: "15:00",
-        end_time: "17:30",
-      });
-    });
-  });
-
-  describe("Eventbrite patterns", () => {
-    // Source: eventbrite/Meditation — "Every Tuesday and Friday, 12:30-1pm"
-    it("parses Eventbrite recurring day pattern", () => {
-      const text = "Every Tuesday and Friday, 12:30 - 1pm";
-      const result = parseOccurrenceText(text, "Tue 5 May - Fri 22 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.weekdays).toEqual([2, 5]);
-      expect(result!.startTime).toBe("12:30");
     });
   });
 
@@ -853,13 +794,7 @@ describe("parseOccurrenceText", () => {
         weekdays: [0, 2, 3, 4, 5, 6],
         startTime: "10:00",
         endTime: "18:00",
-        schedulePattern: {
-          repeatFrequency: "P1W",
-          byDay: ["SU", "TU", "WE", "TH", "FR", "SA"],
-          scheduleTimezone: "Asia/Singapore",
-          startTime: "10:00",
-          endTime: "18:00",
-        },
+        schedulePattern: weekly(["SU", "TU", "WE", "TH", "FR", "SA"], "10:00", "18:00"),
       });
     });
   });
@@ -868,39 +803,39 @@ describe("parseOccurrenceText", () => {
   // SCHEDULE PATTERN (I4) — schema.org Schedule on recognised cadences
   // =========================================================================
   describe("schedulePattern (I4)", () => {
-    it("emits weekly P1W pattern for single weekday with time range", () => {
-      const notes = "<p>Every Wednesdays: 7PM to 9PM</p>";
-      const result = parseOccurrenceText(notes, "Wed, 07 Jan - Wed, 27 May 2026");
-      expect(result).not.toBeNull();
-      expect(result!.schedulePattern).toEqual({
-        repeatFrequency: "P1W",
-        byDay: ["WE"],
-        startTime: "19:00",
-        endTime: "21:00",
-        scheduleTimezone: "Asia/Singapore",
-      });
-    });
-
-    it("emits weekly P1W with multiple byDay codes (Tue & Thu)", () => {
-      const notes = "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p>";
-      const result = parseOccurrenceText(notes, "Tue, 02 Sep - Tue, 30 Jun 2026");
-      expect(result).not.toBeNull();
-      const sp = result!.schedulePattern!;
-      expect(sp.repeatFrequency).toBe("P1W");
-      expect(sp.byDay).toEqual(expect.arrayContaining(["TU", "TH"]));
-      expect(sp.byDay).toHaveLength(2);
-      expect(sp.startTime).toBe("16:00");
-      expect(sp.endTime).toBe("18:00");
-    });
-
-    it("emits weekly P1W with a contiguous day range (Tue - Fri)", () => {
-      const notes = "<p>Tue - Fri: 7.30pm</p>";
-      const result = parseOccurrenceText(notes, "Thu, 09 Apr 2026 - Sat, 2 May 2026");
-      expect(result).not.toBeNull();
-      const sp = result!.schedulePattern!;
-      expect(sp.repeatFrequency).toBe("P1W");
-      expect(sp.byDay).toEqual(["TU", "WE", "TH", "FR"]);
-      expect(sp.startTime).toBe("19:30");
+    it.each([
+      {
+        title: "weekly P1W pattern for single weekday with time range",
+        notes: "<p>Every Wednesdays: 7PM to 9PM</p>",
+        eventDate: "Wed, 07 Jan - Wed, 27 May 2026",
+        pattern: weekly(["WE"], "19:00", "21:00"),
+      },
+      {
+        title: "weekly P1W with multiple byDay codes (Tue & Thu)",
+        notes: "<p>Every Tuesday &amp; Thursday : 4PM - 6PM</p>",
+        eventDate: "Tue, 02 Sep - Tue, 30 Jun 2026",
+        pattern: weekly(["TU", "TH"], "16:00", "18:00"),
+      },
+      {
+        title: "weekly P1W with a contiguous day range (Tue - Fri), without an end",
+        notes: "<p>Tue - Fri: 7.30pm</p>",
+        eventDate: "Thu, 09 Apr 2026 - Sat, 2 May 2026",
+        pattern: weekly(["TU", "WE", "TH", "FR"], "19:30"),
+      },
+      {
+        title: "monthly P1M for 'Last Friday of the month'",
+        notes: "Last Friday of the month, 10:00 AM - 12:00 PM",
+        eventDate: "27 Mar 2026 - 24 Apr 2026",
+        pattern: { ...weekly(["FR"], "10:00", "12:00"), repeatFrequency: "P1M" },
+      },
+      {
+        title: "monthly P1M for 'Every 2nd Friday of the month'",
+        notes: "Every 2nd Friday of the month, 7:00 PM - 9:45 PM",
+        eventDate: "Friday, May 8, 2026",
+        pattern: { ...weekly(["FR"], "19:00", "21:45"), repeatFrequency: "P1M" },
+      },
+    ])("emits $title", ({ notes, eventDate, pattern }) => {
+      expect(parseOccurrenceText(notes, eventDate)!.schedulePattern).toEqual(pattern);
     });
 
     it("emits daily P1D when text says Daily and no weekdays", () => {
@@ -909,26 +844,6 @@ describe("parseOccurrenceText", () => {
       expect(result).toEqual({
         schedulePattern: { repeatFrequency: "P1D", scheduleTimezone: "Asia/Singapore" },
       });
-    });
-
-    it("emits monthly P1M for 'Last Friday of the month'", () => {
-      const text = "Last Friday of the month, 10:00 AM - 12:00 PM";
-      const result = parseOccurrenceText(text, "27 Mar 2026 - 24 Apr 2026");
-      expect(result).not.toBeNull();
-      const sp = result!.schedulePattern!;
-      expect(sp.repeatFrequency).toBe("P1M");
-      expect(sp.byDay).toEqual(["FR"]);
-    });
-
-    it("emits monthly P1M for 'Every 2nd Friday of the month'", () => {
-      const text = "Every 2nd Friday of the month, 7:00 PM - 9:45 PM";
-      const result = parseOccurrenceText(text, "Friday, May 8, 2026");
-      expect(result).not.toBeNull();
-      const sp = result!.schedulePattern!;
-      expect(sp.repeatFrequency).toBe("P1M");
-      expect(sp.byDay).toEqual(["FR"]);
-      expect(sp.startTime).toBe("19:00");
-      expect(sp.endTime).toBe("21:45");
     });
 
     it("returns null schedulePattern for explicit occurrence list (no cadence)", () => {
@@ -954,10 +869,15 @@ describe("parseOccurrenceText", () => {
       expect(result).toBeNull();
     });
 
-    it("emits scheduleTimezone defaulting to Asia/Singapore", () => {
-      const notes = "<p>Every Saturday, 2PM - 3PM</p>";
-      const result = parseOccurrenceText(notes, "Sat, 13 Sep - Sat, 27 Jun 2026");
-      expect(result!.schedulePattern?.scheduleTimezone).toBe("Asia/Singapore");
+    // Source: cespw1116
+    it("ends a run of whole months ('Apr & May 2026') on the 28th of the last one", () => {
+      expect(parseOccurrenceText("<p>Mon &amp; Tue: 1pm</p>", "Apr & May 2026")).toEqual({
+        weekdays: [1, 2],
+        startTime: "13:00",
+        startDate: "2026-04-01",
+        endDate: "2026-05-28",
+        schedulePattern: weekly(["MO", "TU"], "13:00"),
+      });
     });
 
     // SISTIC writes the year only at the end of a range, so for a run that
@@ -1143,30 +1063,6 @@ describe("parseOccurrenceText", () => {
       ]);
     });
   });
-
-  // Every session a text names. A dated text reads as "2026-04-08 19:30", a
-  // weekly one as "Sat 10:00-13:00"; `null` leaves the text to the DeepSeek
-  // backstop.
-  const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  function sessionsOf(notes: string, eventDate = ""): string[] | null {
-    const parsed = parseOccurrenceText(notes, eventDate);
-    if (!parsed) return null;
-    const time = (start: string, end?: string | null) => (end ? `${start}-${end}` : start);
-    if (parsed.occurrences) {
-      return parsed.occurrences.map((o) => `${o.date} ${time(o.start_time!, o.end_time)}`);
-    }
-    if (parsed.slots) {
-      return parsed.slots.map(
-        (x) =>
-          `${x.nth ? `${x.nth.join("+")} ` : ""}${DAYS[x.weekday]} ${time(x.start_time, x.end_time)}`,
-      );
-    }
-    return (parsed.weekdays ?? []).map(
-      (d) => `${DAYS[d]} ${time(parsed.startTime!, parsed.endTime)}`,
-    );
-  }
-  const every = (days: string, hours: string) => days.split(" ").map((d) => `${d} ${hours}`);
-  const ALL_WEEK = "Sun Mon Tue Wed Thu Fri Sat";
 
   describe("a list of dates (#333)", () => {
     const APRIL = "Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm";
