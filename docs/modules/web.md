@@ -2,7 +2,7 @@
 
 `apps/web` is the Next.js 15 App Router site at sgtoday.sg, plus its admin panel. Public pages are prerendered at build time in English (`/`) and Chinese (`/zh`). Each reads events once through `getEvents()`, and a client component refetches and filters them in the browser. Per-request edge code covers the middleware, the API routes, machine-readable feeds, OG images and the admin panel. The admin panel lets an allow-listed operator review flagged events, manage learned rules and inspect scraper runs.
 
-Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 222 source files and 22,790 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
+Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 222 source files and 22,805 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
 
 ## Entry points
 
@@ -122,10 +122,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
 | `action-error-notice.tsx` | A failed change, at the bottom of the window until it is dismissed | `ActionErrorNotice` | 22 |
 | `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 308 |
-| `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 72, 133 |
+| `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 72, 139 |
 | `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 227 |
 | `runs/use-action.ts` | The state of a button of `/admin/runs`, and the POST it sends | `useAction`, `postAdmin`, `Refused` | 55 |
-| `runs/audit-report.tsx`, `runs/extraction-bar.tsx` | The AI audit tables, and the green, yellow and red bar | `AuditReport`, `ExtractionBar` | 199, 31 |
+| `runs/audit-report.tsx`, `runs/extraction-bar.tsx` | The AI audit tables, and the green, yellow and red bar | `AuditReport`, `ExtractionBar` | 208, 31 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
