@@ -183,7 +183,7 @@ describe("the event list in the JSON-LD (#783)", () => {
   });
 });
 
-// On 2026-12-24 all five date pages had a list that is cut, and no category page.
+// #810. On 2026-12-24 all five date pages had a list that is cut, and no category page.
 describe("a view with more events than the 200 that started first", () => {
   const PAGES: [string, Parameters<typeof prefetchHome>[1], () => Promise<React.ReactElement>][] = [
     ...TODAY_PAGES.map(([path, category, open]): (typeof PAGES)[number] => [

@@ -1,6 +1,6 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import { firstEventsFirst } from "@/lib/fetch-first-events";
-import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
+import type { Event } from "@sg-today/types";
+import { EMPTY_PREFETCH, eventsForCrawlers, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
@@ -52,8 +52,11 @@ export default async function DatePage({
   if (!isDateParam(date)) notFound();
 
   let prefetched = EMPTY_PREFETCH;
+  let forCrawlers: Event[] = [];
   try {
-    prefetched = await prefetchHome(getServerSupabase(), { date });
+    const supabase = getServerSupabase();
+    prefetched = await prefetchHome(supabase, { date });
+    forCrawlers = await eventsForCrawlers(supabase, { date }, prefetched);
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
@@ -62,7 +65,6 @@ export default async function DatePage({
   const t = await getTranslations({ locale: locale as Locale, namespace: "seo" });
   const dateLabel = t(`dates.${DATE_MESSAGE_KEYS[date]}`);
   const pageTitle = t("dateTitle", { date: dateLabel });
-  const forCrawlers = firstEventsFirst(prefetched.initialEvents, date);
 
   return (
     <>
