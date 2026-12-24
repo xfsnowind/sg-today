@@ -165,7 +165,7 @@ describe("scrapeGBTB: a non-breaking space in the date label", () => {
 
   it.each([
     ["Fri, 13 Nov -&nbsp;Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
-    ["Fri, 13 Nov - &nbsp;Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
+    ["Fri, 13 Nov&nbsp;-&nbsp;Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
     ["Fri, 13 Nov -\u00a0Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
     ["Thu, 11 Dec 2025 -&nbsp;Sun, 31 Jan 2027", "2025-12-11", "2027-01-31"],
     ["Fri, 12 Nov&nbsp;2027 - Sun, 2 Jan 2028", "2027-11-12", "2028-01-02"],
