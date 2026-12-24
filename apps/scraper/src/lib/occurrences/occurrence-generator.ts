@@ -30,6 +30,20 @@ export function lastSessionDate(startIso: string, endIso: string): string {
 }
 
 /**
+ * The first and the last day of a schedule. One that its text does not name is the row's own:
+ * the day the row starts, and the day its last session starts.
+ */
+export function scheduleDays(
+  row: { start_time: string; end_time?: string | null },
+  named: { startDate?: string; endDate?: string },
+): { startDate: string; endDate: string } {
+  const startDate = named.startDate ?? sgtDate(row.start_time);
+  const endDate =
+    named.endDate ?? (row.end_time ? lastSessionDate(row.start_time, row.end_time) : startDate);
+  return { startDate, endDate };
+}
+
+/**
  * The UTC instant a session ends, given the SGT date it starts on and its SGT
  * start and end times ("HH:MM"). The inverse of lastSessionDate, by the same
  * rule: "10pm - 2am" ends the next day (#344).

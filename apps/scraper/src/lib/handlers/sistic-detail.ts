@@ -17,6 +17,7 @@ import {
   generateOccurrences,
   lastSessionDate,
   runEndDay,
+  scheduleDays,
 } from "../occurrences/occurrence-generator.js";
 import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { listedStart, type RunBounds } from "./sistic-listing.js";
@@ -465,15 +466,8 @@ export function detailOccurrences(
     // waits on today for the backstop, and its weeks do not begin there (#598).
     if (!parsed.startDate && parsed.endDate && !start) return null;
     // RECURRING — need to generate via date range expansion
-    // Derive start/end dates from event's start_time/end_time
-    const startDate = parsed.startDate ?? sgtDate(event.start_time);
-    const endDate =
-      parsed.endDate ??
-      (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-
     return generateOccurrences({
-      startDate,
-      endDate,
+      ...scheduleDays(event, parsed),
       weekdays: parsed.weekdays,
       startTime: parsed.startTime ?? clockTime(event.start_time) ?? undefined,
       endTime: parsed.endTime ?? clockTime(event.end_time) ?? undefined,
