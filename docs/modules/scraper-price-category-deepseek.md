@@ -109,7 +109,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 672 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 676 |
 | `category/category-fix.ts` | Category prompt and call, apply, cache and learn | `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 774 |
 | `category/route-suspicious.ts` | A written row with a suspicious category: apply the cached answer, or queue the question | `routeSuspiciousCategories`, `WrittenRow` | 111 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |

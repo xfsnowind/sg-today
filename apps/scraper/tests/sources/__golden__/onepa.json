@@ -2,9 +2,6 @@
   "events": [
     {
       "_soldOutObserved": true,
-      "category": [
-        "others"
-      ],
       "currency": "SGD",
       "description": "📍 Yuhua Zone 4 RN Centre",
       "end_time": "2026-12-28T16:00:00+08:00",
@@ -24,9 +21,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "music"
-      ],
       "currency": "SGD",
       "description": "📍 KG UBI CC LVL 2 (Kampong Ubi CC)",
       "end_time": "2026-12-26T21:30:00+08:00",
@@ -46,9 +40,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others"
-      ],
       "currency": "SGD",
       "description": "📍 The Serangoon CC, MPH",
       "end_time": "2026-12-26T13:00:00+08:00",
@@ -68,10 +59,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "📍 Geylang Serai RN Centre",
       "end_time": "2026-12-28T13:00:00+08:00",
@@ -91,9 +78,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "music"
-      ],
       "currency": "SGD",
       "description": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm) (Yio Chu Kang Court RN)",
       "end_time": "2026-12-27T17:00:00+08:00",
@@ -113,10 +97,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "📍 The Criterion (Criterion-Signature RN)",
       "end_time": "2026-12-26T13:00:00+08:00",
@@ -136,9 +116,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others"
-      ],
       "currency": "SGD",
       "description": "📍 Orchard Rd (Tampines West CC)",
       "end_time": "2026-12-26T21:00:00+08:00",
@@ -158,10 +135,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Toa Payoh East CC SCEC Rummy-O GamesDate: Every SundayTime: 2pm to 5pmVenue: Toa Payoh East CC #01-03 (Toa Payoh East CC)",
       "end_time": "2026-12-27T17:00:00+08:00",
@@ -181,9 +154,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "workshops"
-      ],
       "currency": "SGD",
       "description": "📍 Jade Dew Residents' Network (Jade Dew RN)",
       "end_time": "2026-12-25T17:00:00+08:00",
@@ -203,9 +173,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "others"
-      ],
       "currency": "SGD",
       "description": "📍 Kebun Baru Spring RN centre",
       "end_time": "2026-12-22T23:30:00+08:00",
@@ -225,10 +192,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "sports",
-        "free"
-      ],
       "currency": "SGD",
       "description": "📍 Block 109 Badminton Court, Woodlands St 13 Singapore 730109 (Marsiling Zone 6 RN)",
       "end_time": "2026-12-25T09:30:00+08:00",
@@ -248,9 +211,6 @@
     },
     {
       "_soldOutObserved": true,
-      "category": [
-        "family"
-      ],
       "currency": "SGD",
       "description": "Join the Singapore Christmas Light-Up Tour and see Singapore shine during the holiday season! This non-stop panoramic Singapore Christmas Light-Up Tour takes you through beautifully decorated streets and iconic landmarks. From the festive lights of Orchard Road to the illuminated Fountain of Wealth, the tour is a perfect way to celebrate Christmas with family and friends. (Tampines Central CC)",
       "end_time": "2026-12-26T21:30:00+08:00",

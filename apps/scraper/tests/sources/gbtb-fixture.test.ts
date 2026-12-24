@@ -57,7 +57,6 @@ type InsertedEvent = {
   end_time: string | null;
   is_free: boolean;
   is_recurring?: boolean;
-  category: string[];
   raw_date_text?: string | null;
   source_url?: string | null;
 };

@@ -262,7 +262,13 @@ export interface OccurrenceInsert {
  * Used during scraper runs to carry occurrence data from parsing to persistence.
  * Transient fields (prefixed with _) are stripped before DB upsert.
  */
-export interface ScraperEvent extends EventInsert {
+export interface ScraperEvent extends Omit<EventInsert, "category"> {
+  /**
+   * `upsertEvents` computes the stored category from the title, the description,
+   * the price and `_categoryHint`, and never reads this one. Only sportshub sets
+   * it, to choose the events whose ticket releases it reads.
+   */
+  category?: string[];
   /** Occurrences parsed from source, pending write to event_occurrences table */
   _pendingOccurrences?: OccurrenceInsert[];
   /**
@@ -277,9 +283,9 @@ export interface ScraperEvent extends EventInsert {
   _pendingOnSaleText?: string;
   /**
    * The label the source classifies the event by: a CMS tag, genre, pill
-   * category, event type or venue (#86). `upsertEvents` recomputes every
-   * category and ignores the source's own `category`, so this is how the label
-   * reaches the stored row: it categorizes `${hint} ${title}`. Never stored.
+   * category, event type or venue (#86). `upsertEvents` categorizes
+   * `${hint} ${title}`, so this is how the label reaches the stored row. Never
+   * stored.
    */
   _categoryHint?: string | null;
   /**

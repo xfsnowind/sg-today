@@ -1,5 +1,4 @@
 import { DateTime } from "luxon";
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -19,7 +18,7 @@ import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { supabase } from "../lib/store/supabase.js";
 import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
@@ -226,12 +225,11 @@ async function collectGBTB(): Promise<Collected | null> {
             .replace(/[^a-z0-9]+/g, "-")
             .slice(0, 80);
 
-      const event: EventInsert = {
+      const event: ScraperEvent = {
         title,
         description,
         start_time: resolvedStartTime,
         end_time: resolvedEndTime,
-        category: categorizeEvent(title, description),
         is_free:
           /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${infoText} ${description ?? ""}`) ||
           /\b(rhapsody|hiit|borealis|sustainability|nature.*tour|autism)\b/i.test(title),

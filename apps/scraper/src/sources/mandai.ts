@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -411,7 +410,6 @@ async function collectMandai(): Promise<Collected | null> {
       end_time: dateResult.end_time,
       is_recurring: dateResult.is_recurring,
       raw_date_text: dateResult.raw_date_text,
-      category: categorizeEvent(title, description),
       price_min: priceResult?.price_min ?? null,
       price_max: priceResult?.price_max ?? null,
       currency: "SGD",

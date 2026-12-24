@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
@@ -549,7 +548,6 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         description: eb.summary?.slice(0, 500) ?? null,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
         price_min: null,
         price_max: null,
         is_free: eb.is_free ?? false,

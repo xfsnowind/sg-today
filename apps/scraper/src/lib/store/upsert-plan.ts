@@ -59,6 +59,9 @@ export interface UpsertPlan {
   skippedEnded: number;
 }
 
+/** A row before `categorizeRow` has given it a category. */
+type UncategorizedInsert = Omit<EventInsert, "category">;
+
 /** An event left out because an earlier one of the batch has its `source_id`. */
 export interface RepeatedEvent {
   source_id: string;
@@ -216,7 +219,7 @@ function planRow(
  * that re-arms itself every time a scraper needs to stash something, so the
  * filter now matches the documented contract.
  */
-function toEventInsert(ev: ScraperEvent): EventInsert {
+function toEventInsert(ev: ScraperEvent): UncategorizedInsert {
   const record = ev as unknown as Record<string, unknown>;
   const keys = Object.keys(record);
   const dbFields: Record<string, unknown> = {};
@@ -228,10 +231,10 @@ function toEventInsert(ev: ScraperEvent): EventInsert {
     const v = record[k];
     dbFields[k] = typeof v === "string" ? toWellFormedText(v) : v;
   }
-  // Double assertion: `EventInsert` has required fields a Record cannot prove
+  // Double assertion: the row has required fields a Record cannot prove
   // it carries, and the caller has already built a valid one — we are only
   // removing keys, never adding or dropping a required column.
-  return dbFields as unknown as EventInsert;
+  return dbFields as unknown as UncategorizedInsert;
 }
 
 function hasFee(row: { price_min?: number | null; price_max?: number | null }): boolean {
@@ -245,7 +248,7 @@ function hasFee(row: { price_min?: number | null; price_max?: number | null }): 
  * then sets is_free and the category like a fee read this run. A stored "free"
  * holds too, for a card that says nothing about the price (#441).
  */
-function storedFee(insert: EventInsert, stored: StoredRow): Partial<EventInsert> {
+function storedFee(insert: UncategorizedInsert, stored: StoredRow): Partial<EventInsert> {
   if (!hasFee(stored)) return { is_free: insert.is_free || stored.is_free };
   return {
     price_min: stored.price_min,
@@ -261,28 +264,30 @@ function storedFee(insert: EventInsert, stored: StoredRow): Partial<EventInsert>
  */
 function categorizeRow(
   ev: ScraperEvent,
-  insert: EventInsert,
+  insert: UncategorizedInsert,
   { source, keywords }: UpsertContext,
   firedKeywords: Set<string>,
 ): { category: string[]; lifted: boolean } {
-  const categorize = (title: string, fired?: Set<string>) =>
-    categorizeEvent(
+  const categorize = (title: string) =>
+    categorizeEvent({
       title,
-      insert.description,
-      insert.is_free,
+      description: insert.description,
       source,
-      insert.price_min,
-      insert.price_max,
-      keywords,
-      fired,
-    );
+      isFree: insert.is_free,
+      priceMin: insert.price_min,
+      priceMax: insert.price_max,
+      learnedRules: keywords,
+    });
   // `toEventInsert` stripped the label, so read it from the scraper event.
   const hint = ev._categoryHint?.trim();
-  if (!hint) return { category: categorize(insert.title, firedKeywords), lifted: false };
-  const category = categorize(`${hint} ${insert.title}`, firedKeywords);
+  const { categories: category, fired } = categorize(
+    hint ? `${hint} ${insert.title}` : insert.title,
+  );
+  for (const keyword of fired) firedKeywords.add(keyword);
   const lifted =
+    Boolean(hint) &&
     !isSuspiciousCategory(category, source) &&
-    isSuspiciousCategory(categorize(insert.title), source);
+    isSuspiciousCategory(categorize(insert.title).categories, source);
   return { category, lifted };
 }
 
@@ -293,7 +298,7 @@ function categorizeRow(
  * itself is kept. Returns `null` if no cadence can be recognised — consumers
  * fall back to inferring from the flat `event_occurrences` rows.
  */
-function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
+function deriveSchedulePattern(ev: UncategorizedInsert): SchedulePattern | null {
   if (ev.schedule_pattern) return ev.schedule_pattern;
   if (!ev.is_recurring) return null;
   const notes = ev.recurrence_pattern ?? "";
