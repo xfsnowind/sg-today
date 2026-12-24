@@ -2,7 +2,7 @@
 
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
-import type { RuleTable } from "@/lib/admin/contracts";
+import type { RuleMutationRequest, RuleTable } from "@/lib/admin/contracts";
 import { mutateRule } from "@/lib/admin-fetch";
 import { readErrorMessage } from "@/lib/read-error";
 import { getSupabase } from "@/lib/supabase";
@@ -104,23 +104,20 @@ function useRules<T extends LearnedRule>(table: RuleTable, route: string, noun: 
   // Only service_role may write these tables. A write by this page's own client
   // matches 0 rows and reports no error, so changes go through the server, and
   // the list changes once the write has landed.
-  async function setActive(id: string, active: boolean) {
-    const res = await mutateRule({ table, action: "setActive", id, active });
-    if (!res.ok) {
-      setActionError(`Failed to update the ${noun}. Please retry.`);
-      return;
-    }
-    setRules((prev) => prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)));
+  async function change(request: RuleMutationRequest, verb: string, apply: (rules: T[]) => T[]) {
+    // Without a connection `fetch` throws (#609).
+    const res = await mutateRule(request).catch(() => null);
+    if (res?.ok) setRules(apply);
+    else setActionError(`Failed to ${verb} the ${noun}. Please retry.`);
   }
 
-  async function remove(id: string) {
-    const res = await mutateRule({ table, action: "delete", id });
-    if (!res.ok) {
-      setActionError(`Failed to delete the ${noun}. Please retry.`);
-      return;
-    }
-    setRules((prev) => prev.filter((r) => r.id !== id));
-  }
+  const setActive = (id: string, active: boolean) =>
+    change({ table, action: "setActive", id, active }, "update", (prev) =>
+      prev.map((r) => (r.id === id ? { ...r, is_active: active } : r)),
+    );
+
+  const remove = (id: string) =>
+    change({ table, action: "delete", id }, "delete", (prev) => prev.filter((r) => r.id !== id));
 
   return {
     rules,
@@ -234,7 +231,7 @@ export function RuleListPage<T extends LearnedRule>({
       ) : visible.length === 0 ? (
         loadError === null && (
           <p className="text-[var(--color-text-muted)] py-12 text-center">
-            {`No ${noun.many} yet`}
+            {rules.length === 0 ? `No ${noun.many} yet` : `No ${noun.many} match the filters`}
           </p>
         )
       ) : pager ? (

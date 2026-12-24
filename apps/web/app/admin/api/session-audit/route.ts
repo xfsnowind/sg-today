@@ -18,6 +18,7 @@ import type { ExtractionReport, FailedEvent } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { AuditRow, SessionAuditRequest, SessionAuditResponse } from "@/lib/admin/contracts";
+import { hasExtractionReport } from "@/lib/admin/run-sessions";
 import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer } from "@/lib/admin-deepseek";
 
@@ -43,7 +44,10 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
     data: runs,
     error,
     status,
-  } = await supabase.from("scraper_runs").select("id, source, extraction_report").in("id", run_ids);
+  } = await supabase
+    .from("scraper_runs")
+    .select("id, source, events_found, extraction_report")
+    .in("id", run_ids);
 
   // A failed read is not a missing run (#256).
   if (error) {
@@ -223,17 +227,19 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
   for (const run of runs) {
     const stat = runResults.get(run.id);
     if (!stat) continue;
+    const report = run.extraction_report as ExtractionReport | null;
+    // Nothing of this run was audited, and the page cannot read a report without its events.
+    if (!hasExtractionReport(report)) continue;
     // No answer came back for any of this run's rows, so it was not audited.
     // Keep the report of its last real audit. A row whose write failed did get
     // an answer, so its run was audited, and so did a row whose event was gone.
     const answered = stat.resolved + stat.failed + stat.writeFailed + stat.gone;
     if (stat.unavailable > 0 && answered === 0) continue;
-    const existingReport = (run.extraction_report as ExtractionReport) ?? {};
     const write = await supabase
       .from("scraper_runs")
       .update({
         extraction_report: {
-          ...existingReport,
+          ...report,
           ai_resolved: stat.resolved,
           ai_failed: stat.failed,
           ai_unavailable: stat.unavailable,
@@ -251,11 +257,11 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
     }
   }
 
-  // Aggregate stats across all runs
-  const totalEvents = runs.reduce(
-    (s, r) => s + ((r.extraction_report as ExtractionReport)?.total ?? 0),
-    0,
-  );
+  // Aggregate stats across all runs. A run without a report counts what it found, as on
+  // the page (`groupSessions`).
+  const eventsOf = (run: (typeof runs)[number]): number =>
+    (run.extraction_report as ExtractionReport | null)?.total ?? run.events_found;
+  const totalEvents = runs.reduce((s, r) => s + eventsOf(r), 0);
   const totalByRules = runs.reduce(
     (s, r) => s + ((r.extraction_report as ExtractionReport)?.ok ?? 0),
     0,
@@ -274,7 +280,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
     const stat = runResults.get(run.id)!;
     return {
       source: run.source,
-      total: report?.total ?? 0,
+      total: eventsOf(run),
       by_rules: report?.ok ?? 0,
       midnight_utc: report?.midnight_utc ?? 0,
       needs_review: report?.needs_review ?? 0,
