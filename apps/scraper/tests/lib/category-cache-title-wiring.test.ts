@@ -216,4 +216,18 @@ describe("an answer goes to its own title only (#785)", () => {
       "sports",
     ]);
   });
+
+  it("so does a row under a Chinese title, which the title of its event cannot refute", async () => {
+    // Only a key from before #785 lost words, and such a key has none in Chinese.
+    db.reset({
+      events: [
+        { id: "a", source: "nlb", source_id: "1", title: "亲子故事会（第二季）| Read Chinese" },
+      ],
+      deepseek_category_cache: [storedAnswer("nlb", "1", "亲子故事会 read chinese", ["family"])],
+    });
+
+    const answer = await getCachedDeepSeekCategory("nlb", "2", "亲子故事会 | Read Chinese");
+    expect(answer).toEqual({ categories: ["family"], viaTitleKey: true });
+    expect(db.requests.filter((r) => r.table === "events")).toEqual([]);
+  });
 });
