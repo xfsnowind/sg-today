@@ -20,7 +20,7 @@ Nothing here runs on its own. Callers start it.
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix` (`lib/audit/audit-sweeps.ts`), `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 
-The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/occurrences/occurrence-backstop.ts`, `lib/rules/date-rule-learning.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `askDate` and `callDeepSeek` here.
+The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/occurrences/occurrence-backstop.ts`, `lib/rules/date-rule-learning.ts`) belongs to the date slice. It calls `askDate` and `callDeepSeek` here.
 
 ## How it works
 

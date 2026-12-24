@@ -764,29 +764,13 @@ describe("processAutoFix: phase 2 skipped when an active rule already covers the
 });
 
 /**
- * `processAutoFix` must report its phase-2 verdict too.
+ * `processAutoFix` must report its phase-2 verdict.
  *
- * `auto-fix.ts` is the SECOND `learnRule: true` call site — and by volume the
- * main one, since `applyDateAutoFix` routes every source through it (nparks,
- * gbtb, sports-hub, the `upsert` backstop), whereas
- * `learnRuleFromInlineCall` covers sistic alone.
- *
- * Reporting only the sistic site left the digest self-contradicting. The "Date
- * (N calls, incl. M rule-learning)" label counts learn calls off `kind`, which
- * `callDeepSeek` stamps for BOTH sites, while "Rule learning: N of M saved"
- * counts `learn_outcomes`, which only sistic wrote. So:
- *
- *   - a slow-group run that learns via auto-fix and not via sistic prints
- *     "incl. 3 rule-learning" with NO Rule learning section at all — the exact
- *     ambiguity this feature exists to remove, relocated from sistic to every
- *     other source;
- *   - a mixed run prints "incl. 3 rule-learning" above "1 of 1 saved", two
- *     numbers openly disagreeing about the same run.
- *
- * `processAutoFix` already computes the verdict (`learned`) to return to its
- * caller; this pins that it also reaches the digest, and that
- * each gate maps to the same `reason` vocabulary the sistic path uses — two
- * spellings for one rejection would defeat grouping them.
+ * The digest's "Date (N calls, incl. M rule-learning)" counts learn calls off `kind`,
+ * which `callDeepSeek` stamps, while "Rule learning: N of M saved" counts
+ * `learn_outcomes`. Until 2026-08-14 only a second call site, sistic's, wrote those: a
+ * run that learned here printed "incl. 3 rule-learning" with no Rule learning section,
+ * or above "1 of 1 saved".
  */
 describe("processAutoFix reports its rule-learning verdict", () => {
   const RULE = {
@@ -831,7 +815,7 @@ describe("processAutoFix reports its rule-learning verdict", () => {
     ]);
   });
 
-  it("maps an unsafe body to the same reason the sistic path uses", async () => {
+  it("maps an unsafe body to unsafe-body", async () => {
     answer(PHASE1, { ...PHASE1, rule: { ...RULE, extract_function: "return process.env;" } });
 
     await run();
