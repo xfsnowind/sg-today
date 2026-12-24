@@ -5,7 +5,7 @@ import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { everyDay, handle, parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
+import { handle, parseDateRangeDetailed, showsAhead } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import { generateOccurrences, lastSessionDate } from "../lib/occurrences/occurrence-generator.js";
@@ -237,7 +237,7 @@ async function collectGBTB(): Promise<Collected | null> {
         raw_date_text: infoText || null,
         source_id: sourceId,
         source_url: sourceUrl,
-        ...(detailed.kind === "daily" && everyDay(infoText, detailed.start.slice(0, 10))),
+        ...(detailed.weekdays && showsAhead(infoText, detailed.weekdays)),
       };
       // Deferred: the DeepSeek call is fanned out after pagination completes so
       // one 5-minute timeout can't stall the rest of the parse loop (and the
@@ -312,7 +312,7 @@ async function collectGBTB(): Promise<Collected | null> {
 
   // Generate occurrences for recurring events
   for (const event of inserts) {
-    if (event._pendingOccurrences) continue; // it is on every day
+    if (event._pendingOccurrences) continue; // a week without an end
     // Its first session would be today, where the row waits for the backstop.
     if (undated.has(event) && event.review_status !== "auto_resolved") continue;
     if (
