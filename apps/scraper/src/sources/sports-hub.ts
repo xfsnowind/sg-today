@@ -172,125 +172,43 @@ export const scrapeSportsHub = defineSource({
   collect: collectSportsHub,
 });
 
-async function collectSportsHub(): Promise<Collected | null> {
-  const unwritten: string[] = [];
+async function collectSportsHub(): Promise<Collected> {
   const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
-  if (!aemHtml) return withoutBlob(aemHtml);
-  const cards = parseCardListingJson(aemHtml, unwritten);
-  console.log(
-    `[sportshub] AEM cardListing: ${cards.length} events, ` +
-      `${unwritten.length} listed cards skipped (no dates or no title)`,
-  );
-  if (cards.length === 0) return withoutBlob(aemHtml);
-  const listed = firstOfEachId(cards);
+  const { listed, unwritten } = readListing(aemHtml);
+  if (listed.length === 0) return withoutBlob(aemHtml);
 
-  // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
-  // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
-  // the event over to applyDateAutoFix directly. applyDateAutoFix runs
-  // inline before upsertEvents (in lib/autofix/date-backstop.ts) — DeepSeek runs
-  // during the scrape, subject to throttle + scrape-session dedup, so the
-  // row lands in DB with its corrected start_time/end_time on the same
-  // scrape tick.
-  // Events with no raw_date_text have nothing to feed DeepSeek; leave
-  // review_status null.
-  //
-  // Run ONLY the deterministic extractDateTime pipeline here. The DeepSeek
-  // `applyDateAutoFix` fallback is deferred until AFTER detail enrichment
-  // (below) — for sportshub the card prose carries only a date (no clock
-  // time), so feeding it to DeepSeek pre-enrichment just produced a midnight
-  // answer + a midnight rule that I8 rightly rejected, while the detail-page
-  // JSON-LD supplies the authoritative time anyway (audit 2026-06-23). Autofix
-  // now fires only as a genuine last resort for events the detail page can't
-  // resolve.
-  for (const event of listed) {
-    if (!event.raw_date_text) continue;
-    const extracted = await extractDateTime(event.raw_date_text, "sportshub");
-    const fromPipeline = extracted ? scheduleToISO(extracted) : null;
-    if (fromPipeline && extracted?.start) {
-      [event.start_time, event.end_time] = [fromPipeline[0], fromPipeline[1]];
-    }
-  }
-
+  await applyCardTexts(listed);
   const details = await readDetailPages(listed);
-  const inserts = firstOfEachId(details.flatMap((detail) => detail.rows));
-
-  // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
-  // the authoritative time source for sportshub; only events it could NOT
-  // resolve — still at a date-only midnight placeholder — fall through to
-  // applyDateAutoFix. This is what keeps the daily digest free of midnight
-  // snapshots + I8 rule-rejection noise for concerts whose real time the
-  // detail JSON-LD already supplied.
-  // Bounded parallelism: independent per event, and a `for await` here let one
-  // 5-minute DeepSeek timeout stall every remaining unresolved concert.
-  const autoFixTargets = inserts.filter(
-    (event) => event.raw_date_text && needsTimeEnrichment(event.start_time),
-  );
-  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, (event) =>
-    applyDateAutoFix(event, "sportshub"),
-  );
-
+  const events = firstOfEachId(details.flatMap((detail) => detail.rows));
+  await askForMissingHours(events);
   // A run has one row. DeepSeek was the last that could find its hour.
   for (const { rows, run } of details) if (run) settleClocklessRun(rows[0], run);
+  await readTicketReleases(events);
+  for (const event of events) attachPendingOccurrences(event);
 
-  // #61 — ticket-release extraction.
-  //
-  // 🚨 HERE, NOT IN THE DETAIL LOOP. Every step up to here can still move
-  // `event.start_time` (the list is in `lib/handlers/sportshub-time.ts`). The
-  // listing card's date can be four months wrong (BIGBANG's `dates[]` said
-  // 2027-02-20 for a 17 Oct 2026 show), so gating mid-loop reads a value that
-  // has not settled.
-  //
-  // Note this is an argument, not something today's fixtures prove: on the
-  // current listing an earlier drift correction happens to fix the date before
-  // the signature is stashed, so both placements pass. The hazard is real
-  // regardless of whether a fixture exposes it.
-  //
-  // Category is safe to read either side — it is assigned at parse time.
-  //
-  // The main path is a regex over the stashed signature and costs nothing; the
-  // DeepSeek fallback only fires for label-free prose (1 of 8 sampled pages),
-  // so `mapWithConcurrency` here is about bounding that rare case rather than
-  // the common one.
-  const onSaleTargets = inserts.filter(
-    (event) =>
-      event._pendingOnSaleText &&
-      event.category?.includes("music") &&
-      fromISO(event.start_time) > DateTime.now().setZone(SGT),
+  return { events, unwritten };
+}
+
+/** The shows on the cards of the blob, and the ids of the cards that give no row. */
+function readListing(aemHtml: string | null): { listed: ScraperEvent[]; unwritten: Set<string> } {
+  if (!aemHtml) return { listed: [], unwritten: new Set() };
+  const unwritten: string[] = [];
+  const events = parseCardListingJson(aemHtml, unwritten);
+  console.log(
+    `[sportshub] AEM cardListing: ${events.length} events, ` +
+      `${unwritten.length} listed cards skipped (no dates or no title)`,
   );
+  return { listed: firstOfEachId(events), unwritten: new Set(unwritten) };
+}
 
-  await mapWithConcurrency(onSaleTargets, DEEPSEEK_CONCURRENCY, async (event) => {
-    try {
-      const result = await extractOnSale("sportshub", event._pendingOnSaleText!, {
-        title: event.title,
-        sourceId: event.source_id,
-        url: event.source_url ?? undefined,
-      });
-      if (result.onSaleAt) event.on_sale_at = result.onSaleAt;
-      if (result.tiers.length > 0 && onSaleTiersColumnEnabled()) {
-        event.on_sale_tiers = result.tiers;
-      }
-    } catch (err) {
-      // A release time we could not read is a missing badge; letting this
-      // throw would abort the scrape and lose the whole batch.
-      const message = err instanceof Error ? err.message : String(err);
-      console.error(
-        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${message}`,
-      );
-      recordStructureWarning({
-        source: "sportshub",
-        selector: "on-sale extraction",
-        detail:
-          "the on-sale extraction threw — a music event gets no release time from it this run",
-        sample: message,
-        kind: "database",
-      });
-    }
-  });
-
-  // Generate occurrences for recurring events
-  for (const event of inserts) attachPendingOccurrences(event);
-
-  return { events: inserts, unwritten: new Set(unwritten) };
+/** The day and hour in the text of a card, when a date rule or a parser of ours reads both. */
+async function applyCardTexts(events: ScraperEvent[]): Promise<void> {
+  for (const event of events) {
+    if (!event.raw_date_text) continue;
+    const extracted = await extractDateTime(event.raw_date_text, "sportshub");
+    const times = extracted ? scheduleToISO(extracted) : null;
+    if (times && extracted?.start) [event.start_time, event.end_time] = times;
+  }
 }
 
 /**
@@ -327,6 +245,79 @@ async function readDetailPages(events: ScraperEvent[]): Promise<KallangDetail[]>
 function firstOfEachId(events: ScraperEvent[]): ScraperEvent[] {
   const seen = new Set<string>();
   return events.filter(({ source_id }) => !seen.has(source_id) && seen.add(source_id));
+}
+
+/**
+ * DeepSeek reads the text of a card only for a show that has no hour after its page. The
+ * text of a card has only a day, so before the pages it answered with a midnight and learned
+ * a midnight rule, which `validateRuleBeforePersist` rejected (audit 2026-06-23).
+ *
+ * Some at a time: one after the other, a 5-minute timeout of DeepSeek stalled every show
+ * that was left.
+ */
+async function askForMissingHours(events: ScraperEvent[]): Promise<void> {
+  const targets = events.filter(
+    (event) => event.raw_date_text && needsTimeEnrichment(event.start_time),
+  );
+  await mapWithConcurrency(targets, DEEPSEEK_CONCURRENCY, (event) =>
+    applyDateAutoFix(event, "sportshub"),
+  );
+}
+
+/**
+ * When the tickets of each concert that is still ahead go on sale (#61).
+ *
+ * 🚨 NOT WHILE THE PAGES ARE READ. Every step before this one can still move
+ * `event.start_time` (the list is in `lib/handlers/sportshub-time.ts`). The
+ * listing card's date can be four months wrong (BIGBANG's `dates[]` said
+ * 2027-02-20 for a 17 Oct 2026 show), so an earlier gate reads a value that has
+ * not settled.
+ *
+ * Note this is an argument, not something today's fixtures prove: on the
+ * current listing an earlier drift correction happens to fix the date before
+ * the signature is stashed, so both placements pass. The hazard is real
+ * regardless of whether a fixture exposes it.
+ *
+ * The main path is a regex over the stashed signature and costs nothing; the
+ * DeepSeek fallback only fires for label-free prose (1 of 8 sampled pages),
+ * so `mapWithConcurrency` here is about bounding that rare case rather than
+ * the common one.
+ */
+async function readTicketReleases(events: ScraperEvent[]): Promise<void> {
+  const targets = events.filter(
+    (event) =>
+      event._pendingOnSaleText &&
+      event.category?.includes("music") &&
+      fromISO(event.start_time) > DateTime.now().setZone(SGT),
+  );
+  await mapWithConcurrency(targets, DEEPSEEK_CONCURRENCY, async (event) => {
+    try {
+      const result = await extractOnSale("sportshub", event._pendingOnSaleText!, {
+        title: event.title,
+        sourceId: event.source_id,
+        url: event.source_url ?? undefined,
+      });
+      if (result.onSaleAt) event.on_sale_at = result.onSaleAt;
+      if (result.tiers.length > 0 && onSaleTiersColumnEnabled()) {
+        event.on_sale_tiers = result.tiers;
+      }
+    } catch (err) {
+      // A release time we could not read is a missing badge; letting this
+      // throw would abort the scrape and lose the whole batch.
+      const message = err instanceof Error ? err.message : String(err);
+      console.error(
+        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${message}`,
+      );
+      recordStructureWarning({
+        source: "sportshub",
+        selector: "on-sale extraction",
+        detail:
+          "the on-sale extraction threw — a music event gets no release time from it this run",
+        sample: message,
+        kind: "database",
+      });
+    }
+  });
 }
 
 /**
