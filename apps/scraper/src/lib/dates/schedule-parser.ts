@@ -354,7 +354,7 @@ interface DatedSession {
  */
 function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string): ScheduleResult {
   const last = sessions[sessions.length - 1];
-  const lastDay = runEnd ?? last.dateStr;
+  const lastDay = runEnd && runEnd > last.dateStr ? runEnd : last.dateStr;
   const end = last.end ?? (lastDay > last.dateStr ? last.start : null);
   const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
   return {

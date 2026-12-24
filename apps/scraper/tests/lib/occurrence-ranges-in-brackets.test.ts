@@ -268,6 +268,7 @@ describe("dates in brackets without a range", () => {
       "Mon (15 Apr - 16 Apr 2027): 8pm\nSat: 4pm\nSun (18 Apr 2027): 3pm & 8pm",
       ["2027-04-15 20:00", "2027-04-17 16:00", ...sunday, "2027-04-24 16:00"],
     ],
+    ["a date after the run", "Sat (1 May 2027): 3pm", ["2027-05-01 15:00"]],
   ])("reads %s", (_, notes, shows) => {
     expectShows(notes, RUN, shows);
   });
@@ -284,6 +285,12 @@ describe("dates in brackets without a range", () => {
       "of a date beside a range",
       "Sat (19 Dec 2026): 3pm\nTue & Wed (29 Dec - 30 Dec 2026): 8pm",
       ["2026-12-19 15:00", "2026-12-29 20:00", "2026-12-30 20:00"],
+    ],
+    // Nothing says the year of the 12th. The older pattern gives it the first of the run.
+    [
+      "of a date beside one without a year",
+      "Sun (12 Mar): 11am\nSat (19 Dec 2026): 3pm",
+      ["2023-03-12 11:00", "2026-12-19 15:00"],
     ],
   ])("takes the year %s, in a run of many years", (_, notes, shows) => {
     expectShows(notes, "Wed, 30 Nov 2022 - Fri, 31 Dec 2027", shows);

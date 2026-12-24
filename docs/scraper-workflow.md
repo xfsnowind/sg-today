@@ -870,9 +870,10 @@ exceptions: to read more, add what a real text needs to that grammar.
   16 Apr 2027)" from a Thursday: it has no Wednesday, and that show is missing.
 - *Dates in brackets without a range* are read like the dates of any other line when the
   whole text is schedule (#764). "Sun (18 Apr 2027): 3pm & 8pm" has both shows, in the year
-  that is written, and "Sat: 4pm" beside it holds for the run. With any other text beside
-  it ("Doors open an hour before"), only the older pattern reads it: the first time alone,
-  and the year that the run gives.
+  that is written, and "Sat: 4pm" beside it holds for the run. The row goes on to the last
+  day of the run here too. With any other text beside it ("Doors open an hour before"), only
+  the older pattern reads it: the first time alone, and the year that the run gives. In a run
+  of more than a year that pattern also reads the dates without a year.
 - **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session. A line that takes a day out of a range or of weekdays
   ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session.
