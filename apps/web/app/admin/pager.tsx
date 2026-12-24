@@ -12,7 +12,7 @@
  * per-page: a live "Prev" on page 1 walks to a negative index, and a page index
  * left past the end after a filter change renders an empty list that reads as
  * "no results" when the rows are merely out of view. Callers still own the
- * clamping of their own index — see the `currentPage` computation on each page —
+ * clamping of their own index (`currentPage` in `rule-list-page.tsx`),
  * but the disabled edges live here.
  */
 export function Pager({

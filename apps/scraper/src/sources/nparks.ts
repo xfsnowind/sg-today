@@ -232,7 +232,10 @@ export function parseEventCards(html: string): ScraperEvent[] {
     // applyDateAutoFix answers, at UTC midnight like the parser's dates. The
     // UTC date is yesterday at the 03:00 SGT scrape (#271).
     const [startTime, endTime] = dateText
-      ? (parseDateRange(dateText) ?? [`${sgtDate(new Date().toISOString())}T00:00:00.000Z`, null])
+      ? (parseDateRange(dateText, title) ?? [
+          `${sgtDate(new Date().toISOString())}T00:00:00.000Z`,
+          null,
+        ])
       : [new Date().toISOString(), null];
 
     // Extract daily opening/closing times from "09:00AM - 06:00PM"

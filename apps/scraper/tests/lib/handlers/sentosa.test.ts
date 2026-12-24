@@ -1,5 +1,9 @@
-import { describe, it, expect } from "vitest";
-import { parseSentosaDate, handle } from "../../../src/lib/handlers/sentosa.js";
+import { describe, it, expect, beforeEach } from "vitest";
+import { parseSentosaDate, parseSentosaEnd, handle } from "../../../src/lib/handlers/sentosa.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 describe("parseSentosaDate", () => {
   it("floors a bare SGT date to SGT midnight (date-only)", () => {
@@ -118,5 +122,55 @@ describe("handle", () => {
 
   it("returns null for empty string", () => {
     expect(handle("")).toBeNull();
+  });
+});
+
+/** #598: `Date` reads "2027-02-30" as 2 March. */
+describe("sentosa: a day that is not on the calendar", () => {
+  beforeEach(() => resetStructureWarnings());
+  const named = () =>
+    drainStructureWarnings().map((w) => {
+      expect(w).toMatchObject({ source: "sentosa", kind: "unwritten" });
+      return w.detail;
+    });
+
+  it.each([["2027-02-30T00:00:00"], ["2027-04-31T10:00:00Z"], ["2027-02-29"]])(
+    "gives no start for '%s'",
+    (raw) => {
+      expect(parseSentosaDate(raw)).toBeNull();
+      expect(named()).toEqual([]);
+    },
+  );
+
+  // Two events with the same bad day are two lines: neither is written.
+  it("names each event that has such a start", () => {
+    parseSentosaDate("2027-02-30T00:00:00", "Beach Festival");
+    parseSentosaDate("2027-02-30T00:00:00", "Night Run");
+    expect(named()).toEqual([
+      '"30 Feb 2027" is not on the calendar, so "Beach Festival" was not written',
+      '"30 Feb 2027" is not on the calendar, so "Night Run" was not written',
+    ]);
+  });
+
+  it.each([
+    ["2027-04-31T00:00:00", "2027-04-29T16:00:00.000Z"],
+    ["2027-02-30T10:00:00Z", "2027-02-27T16:00:00.000Z"],
+  ])("ends '%s' on the last day of that month", (raw, end) => {
+    expect(parseSentosaEnd(raw, "Beach Festival")).toBe(end);
+    expect(named()).toEqual([expect.stringMatching(/, so the event ends on 2027-0(4-30|2-28)$/)]);
+  });
+
+  it("reads real days as before", () => {
+    expect(parseSentosaDate("2028-02-29T00:00:00")).toBe("2028-02-28T16:00:00.000Z");
+    expect(parseSentosaEnd("2028-02-29T00:00:00", "Beach Festival")).toBe(
+      "2028-02-28T16:00:00.000Z",
+    );
+    // The placeholder of a date that was never set, and one `Date` refuses.
+    const today = parseSentosaDate("");
+    for (const raw of ["0001-01-01T00:00:00", "2027-02-32T00:00:00", "2027-13-01T00:00:00"]) {
+      expect(parseSentosaDate(raw)).toBe(today);
+      expect(parseSentosaEnd(raw, "Beach Festival")).toBe(today);
+    }
+    expect(named()).toEqual([]);
   });
 });
