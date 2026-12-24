@@ -229,6 +229,8 @@ export function normalizeOverflowTime(
 
 /** The longest that a stored one-night show was on sale is 436 days (comedy0727, 2026-12-23). */
 const LONGEST_SALE_AHEAD_DAYS = 730;
+/** The day that SISTIC lists can be beside the run. moulin0427 has it a week after its last show. */
+const LONGEST_GAP_DAYS = 7;
 
 /** The run of an event whose page knows more of it than the listing. */
 export interface PageRun {
@@ -255,9 +257,12 @@ function boundsOf(startDate: string, endDate: string): RunBounds {
  * | listing | page | run |
  * | --- | --- | --- |
  * | one day | `Daily`, on sale for more than two years before that day | since the sale began (#826) |
+ * | one day | one run with that day in it, or at most `LONGEST_GAP_DAYS` from it | the page's (#849) |
  * | several days | one run that has a day of it and ends later | until the end of the page (#844) |
- * | several days | a list of dates, and its notes have the shows until the last one | the same |
- * | any | later days that are no certain run | the listing, and the digest names it |
+ * | any | a list of dates, and its notes have the shows until the last one | as one run |
+ * | any | other days that are no certain run (`doubtOfRun`) | the listing's |
+ *
+ * The digest names an event whose page is not followed, and one whose listed day is not in its run.
  *
  * SISTIC lists teamLab Future World on 31 Dec 2030 alone. A one-night show is listed the same way
  * ("Sat, 10 Jul - Sat, 10 Jul 2027"), so only the page tells the two apart. When the attraction
@@ -272,7 +277,8 @@ export function pageRun(
   const { startDate, endDate } = listedRun(bounds);
   if (!startDate || !endDate) return null;
   const dateText = notesText(detail.event_date ?? "").trim();
-  if (startDate === endDate && /^daily$/i.test(dateText)) {
+  const isOneDay = startDate === endDate;
+  if (isOneDay && /^daily$/i.test(dateText)) {
     const saleDay = (detail.on_sale_date ?? "").slice(0, 10);
     return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS
       ? { kind: "since", bounds: boundsOf(saleDay, endDate), dateText }
@@ -282,31 +288,38 @@ export function pageRun(
   const { firstDate, lastDate } =
     parseEventDateExplicit(detail.event_date, undefined, startDate) ?? {};
   if (!firstDate || !lastDate) return null;
-  const isSameRun = firstDate <= endDate && lastDate >= startDate;
-  if (isSameRun && lastDate <= endDate) return null;
-  const doubt = isSameRun
-    ? doubtOfRun(detail, dateText, firstDate, lastDate, endDate)
-    : "the two have no day in common";
-  if (!doubt) {
-    const run = { startDate: bounds.startDate, endDate: boundsOf(lastDate, lastDate).endDate };
-    return { kind: "page", bounds: run, dateText };
+  const gap = Math.max(0, dayDiff(firstDate, endDate), dayDiff(startDate, lastDate));
+  if (!isOneDay && gap === 0 && lastDate <= endDate) return null;
+  const doubt =
+    gap > (isOneDay ? LONGEST_GAP_DAYS : 0)
+      ? isOneDay
+        ? `they are ${gap} days apart`
+        : "the two have no day in common"
+      : isOneDay && dayDiff(lastDate, firstDate) > 365
+        ? `the page has it from ${firstDate} on, and longer than a year`
+        : doubtOfRun(detail, dateText, firstDate, lastDate, endDate);
+  if (doubt || gap > 0) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "run of the page",
+      detail:
+        `${event.source_id}: the page says "${dateText}", and the listing ` +
+        `${isOneDay ? startDate : `${startDate} to ${endDate}`}. ` +
+        (doubt
+          ? `The listing stands, because ${doubt}`
+          : "The page stands, and the event is not on the day of the listing"),
+      subject: event.source_id,
+      url: event.source_url ?? undefined,
+      kind: "unwritten",
+    });
   }
-  recordStructureWarning({
-    source: "sistic",
-    selector: "run of the page",
-    detail:
-      `${event.source_id}: the page says "${dateText}", and the listing ${startDate} to ${endDate}. ` +
-      `The listing stands, because ${doubt}`,
-    subject: event.source_id,
-    url: event.source_url ?? undefined,
-    kind: "unwritten",
-  });
-  return null;
+  if (doubt) return null;
+  return { kind: "page", bounds: boundsOf(isOneDay ? firstDate : startDate, lastDate), dateText };
 }
 
 /**
- * Why the run of a page is not certain, or null. An end can be mistyped, and `publish_end_date_time`
- * with it: wizard1226 is up until a year after its last show.
+ * Why a run that has a day of the listing is not certain, or null. An end can be mistyped, and
+ * `publish_end_date_time` with it: wizard1226 is up until a year after its last show.
  */
 function doubtOfRun(
   detail: SisticDetailResponse,
@@ -315,7 +328,7 @@ function doubtOfRun(
   lastDate: string,
   listedEnd: string,
 ): string | null {
-  if (lastDate.slice(4) === listedEnd.slice(4)) {
+  if (lastDate !== listedEnd && lastDate.slice(4) === listedEnd.slice(4)) {
     return `${lastDate} is the last day of the listing in another year`;
   }
   if (isOneRun(dateText)) {
