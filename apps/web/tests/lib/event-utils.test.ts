@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { DateView } from "@sg-today/types";
 import {
   ALL_DAY_SOURCES,
   NO_TIME_SOURCES,
@@ -493,7 +494,7 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
   const show = (start_time: string) =>
     formatTime(
       { start_time, end_time: null, source: "sportshub", is_recurring: false },
-      { dateFilter: "all", locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
+      { locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
     );
 
   it("shows the date and omits the midnight time", () => {
@@ -546,7 +547,7 @@ describe("formatTime / isNew — computed against the caller's clock", () => {
 describe("formatTime — the line a card prints", () => {
   const cardTime = (
     row: { start_time: string; end_time?: string | null; source?: string; is_recurring?: boolean },
-    { dateFilter, locale = "en" }: { dateFilter?: string; locale?: "en" | "zh" } = {},
+    { dateFilter, locale = "en" }: { dateFilter?: DateView; locale?: "en" | "zh" } = {},
   ) =>
     formatTime(
       { end_time: null, source: "eventbrite", is_recurring: false, ...row },

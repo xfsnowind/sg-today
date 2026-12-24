@@ -177,6 +177,9 @@ export interface ScraperRun {
 
 export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week" | "past";
 
+/** The days a list is showing: a preset, or a range that the reader chose. */
+export type DateView = DateFilter | "range";
+
 export interface EventFilters {
   category?: string;
   date?: DateFilter;
