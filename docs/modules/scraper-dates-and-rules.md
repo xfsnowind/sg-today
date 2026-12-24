@@ -19,18 +19,18 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
 1. A source builds a `ScraperEvent` with `raw_date_text`.
 2. The four chain sources call `extractDateTime`. It returns a `ScheduleResult` (SGT date plus `HH:MM`) or null.
    1. Layer 0, `parseISODateTime` (`lib/dates/date-utils.ts`), owns any complete ISO string.
-   2. Layer 1, `loadRules` and `tryRules` (`lib/rules/rule-engine.ts`), runs active rules for the source in priority order. `loadRules` shares one read per source among concurrent callers. A failed read, whether the query returns an error or rejects, is recorded for the digest and rejects, so `extractDateTime` skips the rules for that text, and the next call reads again, up to `MAX_RULE_READS` (3) failed reads per source per run. The cache and the failure count last one run: `runScrapers` calls `clearRuleCache` first. The same reader, `ruleTableReads`, serves `price_patterns` and `category_keywords`. `tryRules` checks each regex with `isRegexPatternSafe` and `safeRegexTest`, then runs `extract_logic` through `runExtractSandboxed`. A result needs a `date`, and `parseRuleResult` takes it only as a calendar date in `YYYY-MM-DD` and times only as `HH:MM` (an `end` of exactly `24:00` is kept, and `clampHHMM` writes it as 23:00), padding a one-digit month, day or hour; any other value is a rule failure for the digest (#400).
+   2. Layer 1, `loadRules` and `tryRules` (`lib/rules/rule-engine.ts`), runs active rules for the source in priority order. `loadRules` shares one read per source among concurrent callers. A failed read, whether the query returns an error or rejects, is recorded for the digest and rejects, so `extractDateTime` skips the rules for that text, and the next call reads again, up to `MAX_RULE_READS` (3) failed reads per source per run. The cache and the failure count last one run: `runScrapers` calls `clearRuleCache` first. The same reader, `ruleTableReads` (`lib/rules/learned-rules.ts`), serves `price_patterns` and `category_keywords`. `tryRules` passes the rules to `runSandboxedRules` (same file, shared with the price rules), which checks each regex with `isRegexPatternSafe` and `safeRegexTest`, then runs `extract_logic` through `runExtractSandboxed`. A result needs a `date`, and `parseRuleResult` takes it only as a calendar date in `YYYY-MM-DD` and times only as `HH:MM` (an `end` of exactly `24:00` is kept, and `clampHHMM` writes it as 23:00), padding a one-digit month, day or hour; any other value is a rule failure for the digest (#400).
    3. Layer 2, `parseMultiSessionNotes` (`lib/dates/schedule-parser.ts`), runs only when the text has no explicit `D Mon YYYY` or `YYYY-MM-DD` date.
    4. Layer 3 loads the handler registered for the source in the `sourceHandlers` map and calls its `handle`.
    5. Layer 3.5 runs `parseMultiSessionNotes` for text that does have an explicit date.
 3. `scheduleToISO` turns a `ScheduleResult` into `YYYY-MM-DDTHH:MM:SS+08:00` through `fromSGTWallClock`. It clamps the hour to 0..23 first.
 4. When the chain returns null or no time, the source calls `applyDateAutoFix`. It skips events that already hold more than one pending occurrence. It shares one call per `(source, raw_date_text)` through `dedupedDeepSeekCall`, then calls `processAutoFix`.
-5. `processAutoFix` reads `deepseek_date_cache` first. On a miss it calls DeepSeek once for the date (phase 1). It applies answers at confidence 70 or higher. At 80 or higher, with `rule_feasible` (or `is_reusable` from an older prompt) and no active rule that already parses the text, it makes a second call for a rule (phase 2). The rule then passes `isRuleBodySafe`, `isRegexPatternSafe`, and `validateRuleBeforePersist` before `saveRule` writes it. Every answer, positive or negative, goes through `answerToCache`.
+5. `processAutoFix` reads `deepseek_date_cache` first. On a miss it calls DeepSeek once for the date (phase 1). It applies answers at confidence 70 or higher. At 80 or higher, with `rule_feasible` (or `is_reusable` from an older prompt) and no active rule that already parses the text, it makes a second call for a rule (phase 2). The rule then passes `checkRuleCandidate` (`isRuleBodySafe`, then `isRegexPatternSafe`) and `validateRuleBeforePersist` before `saveRule` writes it. Every answer, positive or negative, goes through `answerToCache`.
 6. `validateRuleBeforePersist` (`lib/rules/rule-validator.ts`) runs the candidate on its own examples, then on the 25 newest verified `events` rows for the source. A matched sample that resolves to `00:00` or lands more than 30 minutes off rejects the rule.
 7. For recurring events a source calls `shouldGenerateOccurrences` (`lib/occurrences/occurrence-classifier.ts`). A yes sets `is_recurring` and `recurrence_pattern`. `parseOccurrenceText` returns either concrete `occurrences` or `weekdays` plus a date range, and `generateOccurrences` expands the weekdays, capped at 366 days. The rows go on `event._pendingOccurrences`.
 8. `upsertEvents` calls `applyOccurrenceAutoFix` for a recurring event with no rows. It asks DeepSeek for one session and applies it at confidence 80 or higher.
 9. After the upsert, `persistPendingOccurrences` looks up each event id and calls `upsertOccurrences`. `defineSource` passes it as `upsertEvents`' `afterWrite` callback, so it gets only the rows that were written. It isolates failures per event. A recurring event with no rows is demoted to `is_recurring: false` so the site still shows it.
-10. `autofix-buffer.ts`, `occurrence-fallback-stats.ts`, and the rule-failure and rule-read-failure records in `rule-engine.ts` collect what the orchestrator puts in the digest. A rule failure is one record per rule (`kind` date or price, source, `pattern_name`, first error, count), and it reaches Needs action through `health-history.ts`. A rule-read failure is one record per table and source (`kind` date, price or category, the last as source `all sources`), and reaches Needs action the same way. A candidate rule that throws while `validateRuleBeforePersist` judges it is only logged.
+10. `autofix-buffer.ts`, `occurrence-fallback-stats.ts`, and the rule-failure and rule-read-failure records in `learned-rules.ts` collect what the orchestrator puts in the digest. A rule failure is one record per rule (`kind` date or price, source, `pattern_name`, first error, count), and it reaches Needs action through `health-history.ts`. A rule-read failure is one record per table and source (`kind` date, price or category, the last as source `all sources`), and reaches Needs action the same way. A candidate rule that throws while `validateRuleBeforePersist` judges it is only logged.
 
 The handler registry in `date-handler.ts` has ten keys. Only `sistic`, `sportshub`, `gbtb`, and `nparks` are reached in production. `esplanade`, `mandai`, `sentosa`, `national-gallery`, and `stb` return null from a stub `handle`. `national-gallery` and `stb` also do not match any source id (the ids are `natgallery` and `visitsg`). `onepa` has a real `handle`, but no production code calls `extractDateTime` with `onepa`.
 
@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 43 files and 9,654 lines.
+The slice has 44 files and 9,729 lines.
 
 ### Chain and shared parsers
 
@@ -68,16 +68,17 @@ The slice has 43 files and 9,654 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/rules/rule-engine.ts` | Load, run, and save `date_format_rules`. Record rule throws (date and price) and failed reads of the three learned-rule tables. `ruleTableReads` is the per-run cached, shared and retried read those tables use | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `ruleTableReads`, `clearRuleCache`, `recordRuleFailure`, `drainRuleFailures`, `drainRuleReadFailures`, `MAX_RULE_READS`, `hashSuffix` | 479 |
+| `lib/rules/learned-rules.ts` | What the learned-rule tables share. `ruleTableReads` is the per-run cached, shared and retried read all three use. `runSandboxedRules` runs a date or price rule, `checkRuleCandidate` is the gate before one is saved. The rule throws and failed reads of the run, for the digest | `ruleTableReads`, `runSandboxedRules`, `checkRuleCandidate`, `drainRuleFailures`, `drainRuleReadFailures`, `MAX_RULE_READS` | 316 |
+| `lib/rules/rule-engine.ts` | Load, run, and save `date_format_rules`, and check what a rule returned | `loadRules`, `tryRules`, `saveRule`, `isCoveredByActiveRule`, `clearRuleCache`, `hashSuffix` | 234 |
 | `lib/rules/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 259 |
 | `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
 | `lib/rules/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 44 |
-| `lib/autofix/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 347 |
+| `lib/autofix/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 337 |
 | `lib/autofix/inline-autofix.ts` | Mutate an event from the date, price, or occurrence backstop | `applyDateAutoFix`, `applyPriceAutoFix`, `applyOccurrenceAutoFix` | 448 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
 | `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 108 |
 
-`lib/rules/rule-safety.ts` re-exports `isRuleBodySafe` from `packages/rule-safety`. `rule-engine.ts`, `auto-fix.ts`, and `inline-rule-learning.ts` import `isRegexPatternSafe` from that package directly.
+`lib/rules/rule-safety.ts` re-exports `isRuleBodySafe` from `packages/rule-safety`. `learned-rules.ts` and `inline-rule-learning.ts` import `isRegexPatternSafe` from that package directly.
 
 ### JSON-LD
 

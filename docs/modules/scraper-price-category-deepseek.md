@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 36 tracked files, 7,215 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 36 tracked files, 7,206 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -54,7 +54,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 
 ### Category
 
-1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rule-engine.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
+1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rules/learned-rules.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
 2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
 3. `isSuspiciousCategory` in `category-fix.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
 4. A suspicious event is checked against `getCachedDeepSeekCategory`. On a miss it goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
@@ -67,7 +67,7 @@ Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds
 
 The visitsg and mandai prose path:
 
-1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. A rule that throws is recorded with `recordRuleFailure("price", ...)` from `rule-engine.ts` and reaches the digest's Needs action. The rows come from `loadPricePatterns`, which reads through the same `ruleTableReads` as the date rules: cached per source for the run, and a failed read is recorded as a `price` rule-read failure, answers null for that event, and is read again on the next call, up to `MAX_RULE_READS` per source.
+1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. They run through `runSandboxedRules` in `rules/learned-rules.ts`, which records a rule that throws, and it reaches the digest's Needs action. The rows come from `loadPricePatterns`, which reads through the same `ruleTableReads` as the date rules: cached per source for the run, and a failed read is recorded as a `price` rule-read failure, answers null for that event, and is read again on the next call, up to `MAX_RULE_READS` per source.
 2. On a miss, `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
 3. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
 4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
@@ -121,8 +121,8 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
-| `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
+| `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 181 |
+| `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 263 |
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 224 |
