@@ -966,15 +966,10 @@ describe("parseEventCards", () => {
     expect(result[1].title).toBe("Event B");
   });
 
-  // Audit 2026-06-21 — P2a Pattern A. NParks Plant-A-Tree donation events have
-  // a "$300.00" cost pill on the listing card (the suggested donation amount),
-  // but the event itself is FREE to attend / no fee charged — the $300 is a
-  // tax-deductible contribution per tree planted, not a ticket price. The
-  // event-detail page tags these as "Free Admission". Detect the literal
-  // "Donation of $X" pattern in title (or "$X per tree" / "$X per donation"
-  // in description) and force `is_free=true`, while preserving the donation
-  // amount in `price_min`/`price_max` so the UI can still surface it.
-  it("treats 'Donation of $X' titled card as free admission while preserving donation amount", () => {
+  // The 2026-06-21 audit (P2a Pattern A) called these free, because the $300 is a
+  // tax-deductible donation for a tree and not a ticket. The owner decided the
+  // opposite on 2026-12-24: an event that names an amount to donate is paid (#511).
+  it("takes the donation in a card's pill for its fee", () => {
     const html = `
       <div class="card-wrapper event-card">
         <img class="event-card-img" src="/img.jpg" alt="Plant A Tree">
@@ -985,16 +980,13 @@ describe("parseEventCards", () => {
     `;
     const result = parseEventCards(html);
     expect(result).toHaveLength(1);
-    expect(result[0].is_free).toBe(true);
-    // Preserve the donation amount so the UI can render "Donate $300" etc.
+    expect(result[0].is_free).toBe(false);
     expect(result[0].price_min).toBe(300);
     expect(result[0].price_max).toBe(300);
     expect(result[0].currency).toBe("SGD");
   });
 
   it("does not mark non-donation paid workshops as free", () => {
-    // Regression guard: the donation override must not bleed into ordinary
-    // priced events. A normal "$55.05" workshop card stays paid.
     const html = `
       <div class="card-wrapper event-card">
         <img class="event-card-img" src="/img.jpg" alt="Nature Keeper">
@@ -1022,9 +1014,7 @@ describe("parseEventCards", () => {
  * outside each other's context window so the parser can isolate them):
  *   - listing-card-free: plain "Free" pill → is_free=true, no price.
  *   - listing-card-donation: "$300.00" pill but title carries
- *     "Donation of $300 per tree" — the audit-2026-06-21 P2a Pattern A
- *     short-circuit forces is_free=true while preserving the price
- *     fields so the UI can render "Donate $300".
+ *     "Donation of $300 per tree" → is_free=false, as for any fee (#511).
  *   - listing-card-paid: regular paid workshop with "$55.05" pill →
  *     is_free=false, price_min=price_max=55.05.
  */
@@ -1050,16 +1040,14 @@ describe("nparks golden fixtures", () => {
     expect(walk.raw_date_text).toContain("04 Jul 2026");
   });
 
-  it("forces is_free=true on a 'Donation of $300 per tree' title while preserving price_min", () => {
+  it("takes the $300 of a 'Donation of $300 per tree' card for its fee", () => {
     const html = loadFixture("nparks", "listing-card-donation-2026-06-21.html");
     const cards = parseEventCards(html);
 
     expect(cards).toHaveLength(1);
     const tree = cards[0];
     expect(tree.title).toContain("Donation of $300");
-    // Audit 2026-06-21 P2a Pattern A — donation idiom short-circuit.
-    expect(tree.is_free).toBe(true);
-    // Price still captured from the $300 pill (UI can render "Donate $300").
+    expect(tree.is_free).toBe(false);
     expect(tree.price_min).toBe(300);
     expect(tree.price_max).toBe(300);
     expect(tree.currency).toBe("SGD");

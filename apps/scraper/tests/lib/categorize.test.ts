@@ -710,6 +710,20 @@ describe("categorizeEvent", () => {
       });
       expect(cats).not.toContain("free");
     });
+
+    // Owner, 2026-12-24 (#511). The words "free admission" are a keyword of their own.
+    it.each([undefined, true, false])(
+      "does NOT tag as free an event that names a donation, with isFree %s",
+      (isFree) => {
+        const description = "Free admission. Donation of $10 welcome.";
+        expect(categorize("Choir Evening", description, { isFree })).toEqual(["music"]);
+      },
+    );
+
+    it("still tags as free when the donation has no amount", () => {
+      const description = "Free admission. Donations are welcome.";
+      expect(categorize("Choir Evening", description, { isFree: true })).toEqual(["music", "free"]);
+    });
   });
 
   // --- Fix 2: Source-aware gbtb/natgallery → arts ---
