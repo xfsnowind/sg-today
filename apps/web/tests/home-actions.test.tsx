@@ -56,7 +56,7 @@ const ORIGIN = window.location.origin;
 
 const jazz = makeEvent({ id: "jazz", title: "Jazz Tonight", start_time: "2026-04-15T12:00:00Z" });
 const gig = makeEvent({ id: "gig", title: "Late Gig", start_time: "2026-04-15T13:00:00Z" });
-const NONE = { data: [] as Event[], count: 0, hasMore: false };
+const NONE = { data: [] as Event[], dbMatchCount: 0, hasMore: false };
 
 const replaceState = vi.spyOn(window.history, "replaceState");
 const pushState = vi.spyOn(window.history, "pushState");
@@ -462,7 +462,7 @@ describe("home reads", () => {
 
     // Older answers arrive while the newest read is still out.
     await act(async () => {
-      open.tomorrow.answer({ data: [jazz], count: 1, hasMore: true });
+      open.tomorrow.answer({ data: [jazz], dbMatchCount: 1, hasMore: true });
       open.weekend.fail(new Error("dropped"));
     });
     expect(screen.queryByText("Jazz Tonight")).toBeNull();
@@ -470,7 +470,7 @@ describe("home reads", () => {
     expect(events()).toEqual([]);
 
     await act(async () => {
-      open.week.answer({ data: [gig], count: 1, hasMore: false });
+      open.week.answer({ data: [gig], dbMatchCount: 1, hasMore: false });
     });
     expect(screen.getByText("Late Gig")).toBeInTheDocument();
     expect(screen.queryByRole("status")).toBeNull();
@@ -482,8 +482,8 @@ describe("home reads", () => {
     answerList((f) =>
       Promise.resolve(
         f.offset
-          ? { data: [gig], count: 2, hasMore: false }
-          : { data: [jazz], count: 2, hasMore: true, nextOffset: 137 },
+          ? { data: [gig], dbMatchCount: 2, hasMore: false }
+          : { data: [jazz], dbMatchCount: 2, hasMore: true, nextOffset: 137 },
       ),
     );
     render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -511,7 +511,7 @@ describe("home reads", () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
     const offline = () => Promise.reject(new Error("offline"));
     const page = (hasMore: boolean) => () =>
-      Promise.resolve({ data: [jazz], count: 1, hasMore, nextOffset: 200 });
+      Promise.resolve({ data: [jazz], dbMatchCount: 1, hasMore, nextOffset: 200 });
     answerList(filter ? page(true) : offline);
     await openAt("", { initialEvents: [jazz], initialHasMore: true });
     answerList(offline);
@@ -528,11 +528,13 @@ describe("home reads", () => {
 
   it("Load more after a failed Load more asks for the same page again", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    answerList(() => Promise.resolve({ data: [jazz], count: 2, hasMore: true, nextOffset: 137 }));
+    answerList(() =>
+      Promise.resolve({ data: [jazz], dbMatchCount: 2, hasMore: true, nextOffset: 137 }),
+    );
     await openAt("date=past");
     answerList(() => Promise.reject(new Error("offline")));
     await click(button("Show more events ↓"));
-    answerList(() => Promise.resolve({ data: [gig], count: 2, hasMore: false }));
+    answerList(() => Promise.resolve({ data: [gig], dbMatchCount: 2, hasMore: false }));
     await click(button("Show more events ↓"));
 
     expect(mainReads().map((f) => f.offset)).toEqual([137, 137]);
@@ -542,7 +544,7 @@ describe("home reads", () => {
   });
 
   it("strides by the page size when the answer names no next offset", async () => {
-    answerList(() => Promise.resolve({ data: [jazz], count: 9, hasMore: true }));
+    answerList(() => Promise.resolve({ data: [jazz], dbMatchCount: 9, hasMore: true }));
     await openAt("");
     await click(button("Show more events ↓"));
     await click(button("Show more events ↓"));
@@ -565,8 +567,12 @@ describe("home rails", () => {
       start_time: "2026-04-29T16:00:00Z",
       end_time: "2026-04-29T16:00:00Z",
     });
-    answerList(() => Promise.resolve({ data: [bts], count: 9, hasMore: false }));
-    spies.readConcerts.mockResolvedValue({ data: [...concerts, bts], count: 9, hasMore: false });
+    answerList(() => Promise.resolve({ data: [bts], dbMatchCount: 9, hasMore: false }));
+    spies.readConcerts.mockResolvedValue({
+      data: [...concerts, bts],
+      dbMatchCount: 9,
+      hasMore: false,
+    });
     await openAt("");
     const railOf = (name: string) => screen.getByText(name).closest("section");
     const railBefore = railOf("BTS");
@@ -629,7 +635,7 @@ describe("home result area", () => {
     expect(status()).toBeNull();
 
     forget();
-    answerList(() => Promise.resolve({ data: [jazz], count: 1, hasMore: false }));
+    answerList(() => Promise.resolve({ data: [jazz], dbMatchCount: 1, hasMore: false }));
     await click(button("Retry"));
     expect(mainReads().map((f) => [f.offset, f.category])).toEqual([[0, "arts"]]);
     expect(events()).toEqual([["view_search_results", { search_term: "ai", result_count: 1 }]]);
@@ -640,7 +646,7 @@ describe("home result area", () => {
 
   it("a failed read keeps the cards already on screen", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {});
-    answerList(() => Promise.resolve({ data: [jazz], count: 1, hasMore: false }));
+    answerList(() => Promise.resolve({ data: [jazz], dbMatchCount: 1, hasMore: false }));
     await openAt("");
     answerList(() => Promise.reject("offline"));
     await click(button("Tomorrow"));
