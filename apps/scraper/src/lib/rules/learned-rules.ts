@@ -247,7 +247,7 @@ export interface SandboxedRule {
  * `parse` accepts what one returned. `parse` returns null for a result that is
  * no answer, and may throw for one that breaks its table's contract.
  *
- * SECURITY: extract_logic is DeepSeek-generated (see auto-fix.ts and
+ * SECURITY: extract_logic is DeepSeek-generated (see date-rule-learning.ts and
  * price-auto-fix.ts), NOT human-reviewed before activation — treat it as
  * semi-trusted. It is executed in an isolated node:vm context
  * (runExtractSandboxed) with no access to process/require/fetch and a wall-clock
