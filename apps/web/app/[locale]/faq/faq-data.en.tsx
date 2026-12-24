@@ -7,41 +7,7 @@
  */
 
 import { Link } from "@/i18n/navigation";
-import type { ReactNode } from "react";
-
-export interface FaqItem {
-  id: string;
-  question: string;
-  answer: ReactNode;
-  plainAnswer: string;
-}
-
-export interface FaqSection {
-  id: string;
-  title: string;
-  description?: string;
-  items: FaqItem[];
-}
-
-const ContactLink = ({ category, children }: { category?: string; children: ReactNode }) => (
-  <Link
-    href={category ? `/contact?category=${category}` : "/contact"}
-    className="text-[var(--color-orange)] hover:underline font-medium"
-  >
-    {children}
-  </Link>
-);
-
-const ExtLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a
-    href={href}
-    target="_blank"
-    rel="noopener noreferrer"
-    className="text-[var(--color-orange)] hover:underline font-medium"
-  >
-    {children}
-  </a>
-);
+import { ContactLink, ExtLink, type FaqSection } from "./faq-data";
 
 export const FAQ_SECTIONS: readonly FaqSection[] = [
   {
@@ -274,11 +240,3 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
     ],
   },
 ] as const;
-
-export function findFaqItem(id: string): FaqItem | undefined {
-  for (const section of FAQ_SECTIONS) {
-    const found = section.items.find((i) => i.id === id);
-    if (found) return found;
-  }
-  return undefined;
-}
