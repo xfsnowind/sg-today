@@ -2394,9 +2394,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   days untouched, start date a day off the live listing) and were
   found by accident, not by an alert. `reportAbandonedRows` now
   reports these into the digest at the end of every sportshub scrape
-  whose rows came from the AEM blob. A run fed by a fallback parser
-  skips it with a Watch line, because the old listing's ids are not
-  the stored blob ids (#242);
+  that read the AEM blob. A run without it skips the check with a
+  Watch line (#242);
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
@@ -2411,16 +2410,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
-- **The two parse paths are mutually exclusive**, so this was never
-  "both parsers ran": `parseEventCards` (legacy Drupal DOM) runs only
-  when `parseCardListingJson` (AEM, primary) yields zero. Keep it
-  that way — running both would double-insert every event under two
-  slug spellings, which is exactly the fault above but permanent.
-- **A run that a fallback parser fed adds no row (#293).** For the
-  same reason it writes only shows whose id is stored
-  (`onlyStored()`). Each other show gets a Watch line of its own,
-  because it can be a new one; the next run that can read the blob
-  writes it.
+- **A run without the AEM blob writes nothing (#293).** Cards on the
+  page, or else on the old `/events` pages, can still name the shows
+  (`showsOnCards()`), but the old listing spells a slug the old way
+  and a card says less than the stored row. Written, it was a second
+  row of the show, or it took the hours and the price from the stored
+  one. So no event page is opened, the run reports 0 found and counts
+  as a dry day, and one Watch line says how many shows the cards name
+  and which have no stored row (matched by id, then by title). Those
+  are written when the blob can be read again. Never write from both
+  listings: every show would be stored under two slugs.
 - **A multi-match series is one row PER MATCH (2026-11-06).** When a
   detail page's price table has one column per dated match (Mizuho
   Blue Challenge: `Singapore VS Paraguay | Japan VS Brazil | …`),

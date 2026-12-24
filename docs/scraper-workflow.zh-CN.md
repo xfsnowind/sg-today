@@ -2043,10 +2043,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   **新行**、旧行再也不会被碰 —— 而旧行仍是 `status: "active"`、
   `start_time` 仍在未来，于是继续对外展示、永不更新。2026-09-03
   实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
-  **偶然发现**的，没有任何告警提到过。现在每轮行来自 AEM blob 的
-  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；行来自
-  兜底解析器的那轮跳过检查并记一条 Watch 行，因为旧列表页的 id
-  不是库里的 blob id（#242）。修复用
+  **偶然发现**的，没有任何告警提到过。现在每轮读到 AEM blob 的
+  sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；读不到
+  blob 的那轮跳过检查并记一条 Watch 行（#242）。修复用
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
@@ -2058,14 +2057,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
   `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
-- **两条解析路径是互斥的**，所以上面的问题从来不是"两个解析器都
-  跑了"：`parseEventCards`（旧 Drupal DOM）只在
-  `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
-  —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
-  故障，只是会变成永久性的。
-- **兜底解析器供数的那一轮不新增行（#293）。** 同样的原因，它只写 id
-  已在库里的演出（`onlyStored()`）。其余每场演出各记一条 Watch 行，
-  因为它可能是新演出；下一轮能读到 blob 时就会写入。
+- **读不到 AEM blob 的那一轮什么都不写（#293）。** 该页面上的卡片，或者
+  旧的 `/events` 页面上的卡片，仍然能说出有哪些演出（`showsOnCards()`），
+  但旧列表页的 slug 是旧拼法，卡片的内容也比库里的行少。写进去就会给同一场
+  演出多加一行，或者把库里的时间和票价冲掉。所以这一轮不打开活动详情页，
+  found 为 0，算作断更的一天，并只记一条 Watch 行：卡片里有几场演出，其中
+  哪些在库里没有（先按 id、再按标题比对）。这些演出等下一轮读到 blob 时写入。
+  **绝不能两个列表页都写**：每场演出都会以两种 slug 各存一行。
 - **多场次系列赛按场次各存一行（2026-11-06）。** 当 detail 页的价格表
   每个已标日期的场次占一列（Mizuho Blue Challenge：
   `Singapore VS Paraguay | Japan VS Brazil | …`）时，

@@ -160,8 +160,6 @@ interface Place {
   silent?: string;
   /** The odd answers that are normal here, so that the digest must hear nothing of them. */
   fine?: string[];
-  /** Rows in the database before the run. */
-  stored?: Row[];
 }
 
 const PLACES: Place[] = [
@@ -289,9 +287,7 @@ const PLACES: Place[] = [
     run: scrapeSportsHub,
     asks: `${KALLANG}/events`,
     good: kallangCard,
-    rest: { [KALLANG]: "<html></html>", [`${KALLANG}/events/old-show`]: kallangPage },
-    // A show that only the old listing names is written over its stored row, or not at all (#293).
-    stored: [{ source: "sportshub", source_id: "old-show" }],
+    rest: { [KALLANG]: "<html></html>" },
   },
   {
     name: "sportshub event page",
@@ -467,7 +463,7 @@ describe("each request of a source, against each answer of its site", () => {
     const reports: string[] = [];
     let usual: string[] = [];
     for (const [name, answer] of Object.entries(answers)) {
-      const run = await freshRun(place.run, siteOf(place, answer), place.stored);
+      const run = await freshRun(place.run, siteOf(place, answer));
       for (const request of run.requests) requests.add(request);
       reports.push(report(name, run, usual));
       // The first answer is the page. After it, the addresses are only shown when they differ.

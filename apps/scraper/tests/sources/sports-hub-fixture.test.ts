@@ -1,12 +1,8 @@
 /**
  * Sports Hub (Kallang) golden-fixture tests (Improvement Roadmap I7).
  *
- * Three parsers cover the SportsHub pipeline:
+ * Two parsers of a detail page, on its markup before the site was rebuilt:
  *
- *   - `parseEventCards` (sources/sports-hub.ts)             — listing HTML →
- *     EventInsert[]. The card-level parser surfaces start_time as a
- *     date-only UTC midnight ISO; SGT time enrichment happens later in
- *     `scrapeSportsHub` via the detail-page lift.
  *   - `extractKallangJsonLdInstant` (lib/handlers/sportshub.ts)
  *                                                            — detail-page
  *     JSON-LD lift. Returns null on placeholder ISOs (`0001-01-01`,
@@ -17,8 +13,6 @@
  *     credit-card lines).
  *
  * Edge cases captured:
- *   - listing-multi-card: 3 cards covering single-time, multi-day range,
- *     and time-range. Pins title + slug + raw_date_text.
  *   - detail-jsonld-real-time: proper 8pm startDate is lifted; the
  *     labelled-price "S$88 - S$288" parses while the credit-card
  *     "non-refundable fee of S$10" line is correctly ignored.
@@ -30,48 +24,12 @@
  *     so a future regression at the JSON-LD lifter or scraper-side
  *     enrichment fails loud.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
-
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/store/upsert.js", () => ({
-  upsertEvents: vi.fn(),
-  upsertOccurrences: vi.fn(),
-}));
-
-import { parseEventCards } from "../../src/sources/sports-hub.js";
 import { extractKallangJsonLdInstant } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
 describe("sportshub golden fixtures", () => {
-  it("parses 3 listing cards with title + slug + raw date prose", () => {
-    const html = loadFixture("sportshub", "listing-multi-card-2026-06-21.html");
-    const cards = parseEventCards(html);
-
-    // All 3 cards have parseable date prose ("Fri, 12 Jun 2026, 8:00pm" etc.).
-    expect(cards).toHaveLength(3);
-    const titles = cards.map((c) => c.title).sort();
-    expect(titles).toEqual(["Futsal Finals 2026", "Major Concert Night", "Sports Day Out"]);
-
-    const concert = cards.find((c) => c.title === "Major Concert Night")!;
-    expect(concert.source).toBe("sportshub");
-    expect(concert.source_id).toBe("major-concert-night");
-    expect(concert.raw_date_text).toBe("12 Jun 2026");
-    // Card-level parser surfaces date-only UTC midnight; time enrichment
-    // (8:00pm SGT → 12:00 UTC) is the detail-page lifter's responsibility.
-    expect(concert.start_time).toBe("2026-06-12T00:00:00.000Z");
-    expect(concert.image_url).toContain("concert.jpg");
-
-    const futsal = cards.find((c) => c.title === "Futsal Finals 2026")!;
-    expect(futsal.raw_date_text).toBe("13 Jun 2026 - 14 Jun 2026");
-    expect(futsal.start_time).toBe("2026-06-13T00:00:00.000Z");
-    expect(futsal.end_time).toBe("2026-06-14T00:00:00.000Z");
-
-    const sportsDay = cards.find((c) => c.title === "Sports Day Out")!;
-    expect(sportsDay.raw_date_text).toBe("21 Jun 2026");
-    expect(sportsDay.end_time).toBeNull();
-  });
-
   it("lifts a real JSON-LD startDate from the concert detail page", () => {
     const html = loadFixture("sportshub", "detail-jsonld-real-time-2026-06-21.html");
     const instant = extractKallangJsonLdInstant(html);
