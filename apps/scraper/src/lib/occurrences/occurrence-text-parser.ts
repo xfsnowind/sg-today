@@ -622,6 +622,12 @@ export const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+ses
 
 const LONG_MONTH =
   /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
+/** "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm", up to its last hours. */
+const HOURS_OF_A_PERIOD = new RegExp(
+  String.raw`^\s*(every\s+(?:${DAYS}))\s*[,:]?\s*(?:${TIMES})` +
+    String.raw`\s*from\s+${DATE}${DASH}${DATE}\s*:\s*(?=${TIME_TOKEN})`,
+  "i",
+);
 /** "8 Jan - 9 Jan 2027, 8pm" as the whole text: beside other lines it can be their run. */
 const TWO_DAYS = new RegExp(
   String.raw`^(\s*(?:${DAYS},?\s+)?(\d{1,2})(?:\s+(${MONTH})\b)?(?:\s+(\d{4}))?)${DASH}` +
@@ -845,7 +851,10 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  const lines = plainLines(notes);
+  let lines = plainLines(notes);
+  // The last day of the period is no show, though it stands beside a time (#662). With no
+  // other date text the row is that period, so its hours are those of every show.
+  if (notes === eventDate) lines = lines.replace(HOURS_OF_A_PERIOD, "$1 ");
   const plain = lines.replace(/\s+/g, " ").trim();
 
   if (plain.length === 0) return null;
