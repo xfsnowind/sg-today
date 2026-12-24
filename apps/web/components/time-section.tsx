@@ -163,26 +163,22 @@ export function isSectionEnded(
   return dateFilter === "today" && sectionEndHour <= currentHour;
 }
 
+/** The SGT day `n` days on, in steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542). */
+const dayAfter = (now: Date, n: number) => sgtDayOf(new Date(now.getTime() + n * 86_400_000));
+
 function formatDateLabel(
   dateKey: string,
   todayLabel: string,
   tomorrowLabel: string,
   locale: Locale,
-  mockNow?: Date,
+  now: Date,
 ): string {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const d = new Date(year, month - 1, day);
-  const now = mockNow ?? new Date();
-  const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const todayStr = `${sgt.getFullYear()}-${String(sgt.getMonth() + 1).padStart(2, "0")}-${String(sgt.getDate()).padStart(2, "0")}`;
-  const tomorrow = new Date(sgt);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
-
-  if (dateKey === todayStr) return todayLabel;
-  if (dateKey === tomorrowStr) return tomorrowLabel;
+  if (dateKey === dayAfter(now, 0)) return todayLabel;
+  if (dateKey === dayAfter(now, 1)) return tomorrowLabel;
 
   // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
   const tag = localeToBCP47(locale);
   const weekday = d.toLocaleDateString(tag, { weekday: "long" });
   const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
@@ -214,16 +210,12 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
  * boundary should be bucketed under this date, not their actual start date.
  * Returns null when no clamp applies (e.g., today, tomorrow, past).
  */
-export function getRangeStartDateKey(dateFilter: DateView, mockNow?: Date): string | null {
-  const now = (mockNow ?? new Date()).getTime();
-  const { weekday } = sgtParts(now);
-  // In steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542).
-  const inDays = (n: number) => sgtDayOf(new Date(now + n * 86_400_000));
-
-  if (dateFilter === "weekend") return inDays(weekday === 0 ? 0 : 6 - weekday); // Sunday: today
+export function getRangeStartDateKey(dateFilter: DateView, now: Date): string | null {
+  const { weekday } = sgtParts(now.getTime());
+  if (dateFilter === "weekend") return dayAfter(now, weekday === 0 ? 0 : 6 - weekday); // Sunday: today
   // Not this week's Monday: the days before today are over and get no section.
-  if (dateFilter === "week") return inDays(0);
-  if (dateFilter === "next-week") return inDays(weekday === 0 ? 1 : 8 - weekday);
+  if (dateFilter === "week") return dayAfter(now, 0);
+  if (dateFilter === "next-week") return dayAfter(now, weekday === 0 ? 1 : 8 - weekday);
   return null;
 }
 

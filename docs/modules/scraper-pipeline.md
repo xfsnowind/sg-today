@@ -153,13 +153,13 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 ## Data shapes
 
 - `ScraperEvent` and `EventInsert` (`packages/types/src/event.ts`). A source builds `ScraperEvent`, without a `category`: `upsertEvents` computes it. Any key starting with `_` is transient and never reaches the DB (`toEventInsert` in `lib/store/upsert-plan.ts`). `_pendingOccurrences` is the main one. `_categoryHint` carries the source's own label into categorization.
-- `OccurrenceInsert` (`packages/types/src/event.ts:224`). Written by `upsertOccurrences` through the `replace_event_occurrences` RPC, with a non-atomic fallback that the digest counts.
+- `OccurrenceInsert` (`packages/types/src/event.ts`). Written by `upsertOccurrences` through the `replace_event_occurrences` RPC, with a non-atomic fallback that the digest counts.
 - `events`. Read and written by `upsertEvents`, `dedup`, `cleanup-eventbrite.ts`, `abandoned-rows.ts`, `ended-rows.ts`, `extraction-report.ts`, and sentosa's stale-row sweep. Unique on `(source, source_id)`. `updated_at` is set by the `events_updated_at` trigger, not by scraper code.
 - `event_occurrences`. Written per event by `persistPendingOccurrences` (other module) and `upsertOccurrences`.
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
 - In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rules/learned-rules.ts`. They feed `ScrapeDigest` (`lib/digest/report.ts`).
-- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
+- `ExtractionReport` (`packages/types/src/scraper-run.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
 - `AuditEvent` (`lib/audit/audit-db.ts`). The SQLite row the local audit exports.
 
 ## Invariants and traps
