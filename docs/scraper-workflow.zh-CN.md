@@ -1855,6 +1855,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
+- **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
+  8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
+  解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
+  钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
+  不算这种写法。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 
