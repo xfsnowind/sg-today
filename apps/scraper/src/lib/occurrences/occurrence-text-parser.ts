@@ -658,11 +658,13 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
 /**
  * The sessions of the dated lines. A date without a month or a year has those of the
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
+ * `isAlone` says that no pattern above reads the text too.
  */
 export function readPureDates(
   asWritten: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
+  isAlone = false,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
   const text = nameEachDay(asWritten);
   // Another spelling counts only when the whole text is schedule.
@@ -692,7 +694,7 @@ export function readPureDates(
     dates.forEach(({ year, month, day }, i) => {
       // The patterns above report a last date that does not exist, unless it was spelled
       // in a way that they do not read.
-      const reported = !dates[i + 1] && spelling === text;
+      const reported = !isAlone && !dates[i + 1] && spelling === text;
       const date = ymdOrReport(year, month, day, text, reported ? undefined : source);
       if (date) sessions.push(...times.map((time) => ({ date, ...time })));
     });
@@ -992,12 +994,13 @@ function sessionsInRange(
 }
 
 /**
- * The sessions of notes in which a range of dates in brackets says when its weekdays hold
- * (#751), earliest first: "Tue - Fri (21 Apr - 24 Apr 2026): 8pm". Null for other notes.
+ * The sessions of notes with dates in brackets, earliest first, and null for other notes. A
+ * range says when its weekdays hold (#751): "Tue - Fri (21 Apr - 24 Apr 2026): 8pm". It is read
+ * when only schedule stands above it: "Box office" can be its heading.
  *
- * Such a line is read when only schedule stands above it: "Box office" can be its heading.
- * A line of weekdays alone holds for the run, when all lines are schedule, as in
- * `readWeekdaysAndDates`. The other lines have the sessions that the older patterns give.
+ * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Then,
+ * and beside a range, a line of weekdays alone holds for the run, as in `readWeekdaysAndDates`.
+ * In a text with other lines too, the older patterns read what is no range.
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
  * office. `ofRun` is the sessions without those, or all when the run has none of them.
@@ -1005,7 +1008,7 @@ function sessionsInRange(
  * `isWhole` says that every line was read. When it is false the event can have other shows, so
  * the last of these sessions must not end it.
  */
-export function readRangesInBrackets(
+export function readDatesInBrackets(
   notes: string,
   eventDate: string,
   source?: string,
@@ -1029,9 +1032,12 @@ export function readRangesInBrackets(
   };
   const { startDate = "", endDate = "9999" } = run;
   // Each day comes more than once in a run of years, and `yearOf` gives the first.
-  const needsYear =
+  const isOfYears =
     !!written.startDate && !!written.endDate && dayDiff(written.endDate, written.startDate) > 365;
+  const isOfAnyYear = (line: string) => isOfYears && !/\b20\d{2}\b/.test(line);
   const ranged: OccurrenceInsert[] = [];
+  // For `tryParseGrouped`: ranges without a session, and dates that can be of any year.
+  const slips: string[] = [];
   const others: string[] = [];
   let isSchedule = true;
   let hasWeekdays = false;
@@ -1042,28 +1048,40 @@ export function readRangesInBrackets(
     hasWeekdays ||= week.whole && week.found.length > 0;
     let unread = found.length > 0 ? line : asWritten;
     for (const match of isSchedule ? found : []) {
-      if (needsYear && !/\b20\d{2}\b/.test(match[0])) continue;
-      const sessions = sessionsInRange(match, run, yearOf, source);
+      const sessions = isOfAnyYear(match[0]) ? [] : sessionsInRange(match, run, yearOf, source);
       ranged.push(...sessions);
-      if (sessions.length > 0) unread = unread.replace(match[0], " ");
+      if (sessions.length === 0) slips.push(match[0]);
+      unread = unread.replace(match[0], " ");
+    }
+    const bare = line.replace(DATES_IN_BRACKETS, "$1");
+    const isDated = readPureLines(bare, DATED, DATED_REMARK).whole;
+    if (isDated && bare !== line && isOfAnyYear(line)) {
+      slips.push(line);
+      unread = " ";
     }
     others.push(unread);
-    isSchedule &&=
-      whole ||
-      MONTHS_HEADING.test(line) ||
-      week.whole ||
-      readPureLines(line.replace(DATES_IN_BRACKETS, "$1"), DATED, DATED_REMARK).whole;
+    isSchedule &&= whole || MONTHS_HEADING.test(line) || week.whole || isDated;
   }
-  if (ranged.length === 0) return null;
-
   // Another spelling counts only when the whole text is schedule, as in `readPureDates`.
   const rest = isSchedule ? shortMonths(others.join("\n")) : others.join("\n");
   const opened = rest.replace(DATES_IN_BRACKETS, "$1");
+  // `readPureDates` stops at a line of weekdays, which can stand above the dates.
+  const dated = isSchedule
+    ? opened.split("\n").filter((line) => readPureLines(line, DATED, DATED_REMARK).whole)
+    : [opened];
+  const readDated = (from?: string) =>
+    readPureDates(dated.join("\n"), yearOf, from, isSchedule).sessions;
+  const hasDates = isSchedule && opened !== rest && readDated().length > 0;
+  if (ranged.length === 0 && !hasDates) return null;
+
+  const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
   const both = readWeekdaysAndDates(opened, run, yearOf, ranged);
   const read = [
     ...(both ?? ranged),
-    ...readPureDates(opened, yearOf, source).sessions,
-    ...(readDatedPatterns(rest, runText, yearOf, [], source) ?? []),
+    ...readDated(source),
+    ...older(slips.join("\n")),
+    // `tryParseGrouped` does not see the year in brackets, so it reads only what is left (#764).
+    ...(isSchedule ? [] : older(rest)),
   ].sort(byTime);
   const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
   const ofRun = sessions.filter(({ date }) => date >= startDate && date <= endDate);
@@ -1107,7 +1125,7 @@ export function parseOccurrenceText(
 
   if (plain.length === 0) return null;
 
-  const inBrackets = readRangesInBrackets(notes, eventDate, source, listed);
+  const inBrackets = readDatesInBrackets(notes, eventDate, source, listed);
   if (inBrackets) return { occurrences: inBrackets.sessions };
 
   const dropped: string[] = [];

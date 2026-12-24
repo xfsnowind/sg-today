@@ -30,7 +30,7 @@ import {
   parseDateRangeFromEventDate,
   readPureDates,
   readPureLines,
-  readRangesInBrackets,
+  readDatesInBrackets,
   readWeekdaysAndDates,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
@@ -354,7 +354,7 @@ interface DatedSession {
  */
 function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string): ScheduleResult {
   const last = sessions[sessions.length - 1];
-  const lastDay = runEnd ?? last.dateStr;
+  const lastDay = runEnd && runEnd > last.dateStr ? runEnd : last.dateStr;
   const end = last.end ?? (lastDay > last.dateStr ? last.start : null);
   const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
   return {
@@ -427,7 +427,7 @@ export function parseMultiSessionNotes(
   // Ahead of it too: to it "Thu & Fri (16 Apr - 17 Apr 2026)" is every week (#751).
   const inBrackets = isDescription(source)
     ? null
-    : readRangesInBrackets(html, eventDate ?? "", source, listed);
+    : readDatesInBrackets(html, eventDate ?? "", source, listed);
   if (inBrackets?.isWhole) {
     return nextListed(inBrackets.ofRun, todayYmd, inBrackets.run.endDate);
   }
@@ -441,7 +441,7 @@ export function parseMultiSessionNotes(
     parseDateList(text, todayYmd, eventDate) ??
     readWeekdaysAndDates(
       text,
-      parseDateRangeFromEventDate(eventDate ?? ""),
+      parseDateRangeFromEventDate(eventDate ?? "", undefined, listed?.startDate),
       groupedSessionYear(eventDate, todayYmd),
     );
   const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
