@@ -314,6 +314,19 @@ describe.each<[string, string, () => void]>([
   });
 });
 
+describe("scrapeSportsHub, an hour on the Dates panel", () => {
+  // 08:00 in Singapore is midnight in UTC, which `needsTimeEnrichment` takes for no hour.
+  it("is not replaced by one in the text, not even 8 in the morning", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `${datesPanel("15 May 2026, 8am")}<p>Show Time: 8PM</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T08:00:00+08:00");
+  });
+});
+
 describe("scrapeSportsHub, a page with an hour that no clock has", () => {
   const DAILY = "Open daily 11:00AM - 10:00PM.";
 
