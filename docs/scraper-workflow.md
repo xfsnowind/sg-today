@@ -2307,8 +2307,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
-- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
-  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+- **`info` that names no day and has none of the forms below**
+  ("Ongoing 9.00am - 9.00pm 18 Marina Gardens Drive", kind
+  `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes
   to `applyDateAutoFix`: DeepSeek could only answer from the clock,
   and the 60-day answer cache would replay that day, so the row would
@@ -2329,15 +2330,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   them: weekdays, hours and the words of the gardens' places. A date,
   "fortnightly", "No shows on Mondays" or a new place leaves it at its next show,
   and a Watch line of the digest quotes it: add the word if it limits nothing.
-  "Daily" below follows the same rule. "Ongoing" with hours and no weekday
-  (Cloud Forest) stays on the day of the scrape.
+  "Daily" below follows the same rule.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
-- **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
-  row starts today and has no end, and `showsAhead()` gives it every show of the next
+- **"Daily" or "Ongoing" and its hours, without a day** (Garden Rhapsody, and Cloud
+  Forest: "Ongoing 9.00am - 9.00pm", kind `"daily"`): the site lists it on every day.
+  The owner decided that for "Ongoing" on 2026-12-24. The row starts today, its run has
+  no end, and `showsAhead()` gives it every show of the next
   32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
   picker of the home page goes, #709). Every run writes them again. Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`

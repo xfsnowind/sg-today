@@ -51,7 +51,7 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
- * - "daily": "Daily", its hours and no day, today as start
+ * - "daily": "Daily" or "Ongoing", its hours and no day, today as start
  * - "fallback": nothing parseable, today as start
  */
 export type GbtbDateKind =
@@ -69,7 +69,7 @@ export interface GbtbDateResult {
   kind: GbtbDateKind;
   /**
    * True when a day in the text is not on the calendar, the first day of a range
-   * is in the year before the only one written, or the text says "Daily". The
+   * is in the year before the only one written, or the kind is "daily". The
    * rules learned for gbtb run ahead of this parser and know none of these, so
    * the scraper leaves them out.
    */
@@ -95,8 +95,8 @@ const ADDITIONAL_SHOWS = new RegExp(
 );
 const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
 
-/** "Daily 7.45pm & 8.45pm", up to its first hour. */
-const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
+/** "Daily 7.45pm & 8.45pm" or "Ongoing 9.00am - 9.00pm", up to its first hour. */
+const DAILY = new RegExp(String.raw`^\s*(?:daily|ongoing)[\s,:]+(?=${CLOCK})`, "i");
 /** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
 const ONGOING_WEEK =
   /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
@@ -295,7 +295,7 @@ export function handle(rawText: string): ScheduleResult | null {
   // A day this parser cannot read goes on to the pipeline's later layers and
   // the DeepSeek backstop, which can answer it.
   if (kind === "fallback" && DAY_AND_MONTH.test(rawText)) return null;
-  // Text that names no day ("Ongoing", "Daily") is open every day, so it goes on
+  // Text that names no day ("Ongoing", "Daily") is open every day, so it starts on
   // the scrape's SGT date, worked out again on every run. Not the backstop:
   // DeepSeek could only answer from the clock, and a confident answer is cached
   // for 60 days (#88).
@@ -316,8 +316,8 @@ export function handle(rawText: string): ScheduleResult | null {
  * The shows of a week without an end from today on, or null when no weekday is read. Every
  * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
  *
- * "Daily" becomes a week for that parser: a card would print the word "Daily" in place of
- * the time of a show.
+ * "Daily" and "Ongoing" become a week for that parser: a card would print the word "Daily"
+ * in place of the time of a show.
  */
 export function showsAhead(
   raw: string,
