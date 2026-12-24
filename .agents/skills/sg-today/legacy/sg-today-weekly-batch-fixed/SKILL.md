@@ -249,7 +249,7 @@ pnpm social:phase-a -- --themes tech,live-music
 The script derives its 14 jobs from `BATCH_THEMES` + `eventTarget()` in
 `src/social/types.ts`, so **adding or removing a theme needs no change here** —
 edit `types.ts` and the next run picks it up. Selection logic lives in
-`src/social/phase-a.ts` and is unit-tested (`__tests__/phase-a.test.ts`); the
+`src/social/phase-a.ts` and is unit-tested (`tests/social/phase-a.test.ts`); the
 script is just the IO shell. It runs the jobs serially for the dedup reason
 above, and prints an `⚠ UNDER FLOOR` line plus an end-of-run summary for any
 post whose pool could not fill its floor — **surface those to the user; never
@@ -832,10 +832,10 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 
 - Theme set + cadence: `docs/marketing/strategy/overview.md` §2 Social Media Strategy "Content schedule" table.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
-- Cross-post dedup mechanism: `apps/scraper/src/social/post-history.ts` — `loadRecentSelectedUrls`, and the `-5` branch of `scoreEvent` in `score.ts`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
+- Cross-post dedup mechanism: `apps/scraper/src/social/post-history.ts` — `loadRecentSelectedUrls`, and the `-5` branch of `scoreEvent` in `score.ts`. Tests in `apps/scraper/tests/social/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
 - Shared measurement for renderers: `apps/scraper/src/social/text-metrics.ts` (exact width, per-stack calibration) + `render-kit.ts` (type floors; its `visualLen`/`textWidth` are the superseded estimators) + `contrast.ts` (colour) + `glyph-raster.ts` (the librsvg ground-truth instrument). Tests: `__tests__/text-metrics.test.ts`, `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
-- Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.
+- Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `tests/social/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
 - Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.

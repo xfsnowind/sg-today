@@ -125,7 +125,7 @@ describe("sistic detail-API telemetry", () => {
   it("counts an event SISTIC no longer has as a withdrawn page", async () => {
     const gone = readFileSync(
       new URL(
-        "../../src/social/__tests__/fixtures/availability/sistic-gravity1226-2026-11-28.json",
+        "../social/fixtures/availability/sistic-gravity1226-2026-11-28.json",
         import.meta.url,
       ),
     );
