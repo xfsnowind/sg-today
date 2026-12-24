@@ -93,7 +93,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 150 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 50 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 55 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
 ### API routes (`app/api/`)

@@ -2,6 +2,7 @@ import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import { escapeXml } from "@/lib/escape-html";
 import { fetchFirstEvents } from "@/lib/fetch-first-events";
+import { formatWhenLine } from "@/lib/markdown/format";
 import { SITE_URL } from "@/lib/page-metadata";
 import { READ_FAILED_HEADERS } from "@/lib/read-error";
 
@@ -34,9 +35,13 @@ export async function GET() {
     if (!e._occurrence_date && ++oneOffEvents > MAX_ONE_OFF_EVENTS) continue;
     const venue = e.venue?.name ? ` · ${e.venue.name}` : "";
     const link = e.source_url ?? `${SITE_URL}/`;
-    const pub = new Date(e.start_time).toUTCString();
-    const desc = (e.description ?? "").slice(0, 400).trim();
-    xml += `<item>\n<title>${escapeXml(e.title)}${escapeXml(venue)}</title>\n<link>${escapeXml(link)}</link>\n<guid isPermaLink="false">${escapeXml(e.source)}-${escapeXml(e.source_id)}</guid>\n<pubDate>${pub}</pubDate>\n<description>${escapeXml(desc)}</description>\n</item>\n`;
+    // When we stored the event, not when it starts: a reader may hold back an
+    // item until its pubDate (#771). A row can lack the date, and RSS lets us.
+    const pub = e.created_at ? `<pubDate>${new Date(e.created_at).toUTCString()}</pubDate>\n` : "";
+    const desc = [formatWhenLine(e), (e.description ?? "").slice(0, 400).trim()]
+      .filter(Boolean)
+      .join(". ");
+    xml += `<item>\n<title>${escapeXml(e.title)}${escapeXml(venue)}</title>\n<link>${escapeXml(link)}</link>\n<guid isPermaLink="false">${escapeXml(e.source)}-${escapeXml(e.source_id)}</guid>\n${pub}<description>${escapeXml(desc)}</description>\n</item>\n`;
   }
 
   xml += `</channel>\n</rss>\n`;
