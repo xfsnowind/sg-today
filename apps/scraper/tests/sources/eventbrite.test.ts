@@ -1661,7 +1661,7 @@ describe("a described schedule over the listing's run", () => {
     expect(await stored("Saturdays, 10am - 12pm", { name })).toEqual(NEXT_SATURDAY);
   });
 
-  // #266: these two can be the ends of a course. The Saturdays between them are not lost.
+  // #266: these can be the ends of a course. The Saturdays between them are not lost.
   it("keeps the range when a weekly event names only its first and last day", async () => {
     const row = await stored("Sat, 12 Dec 2026, 10am - 12pm & Thu, 24 Dec 2026, 10am - 12pm", {
       start_date: "2026-12-12",
@@ -1684,22 +1684,28 @@ describe("a described schedule over the listing's run", () => {
     });
   });
 
-  it("keeps the last of its listed dates when all are over", async () => {
-    const row = await stored("1 Dec 2026, 10am - 12pm & 5 Dec 2026, 10am - 12pm");
+  it("keeps what it had when all of its dates are over", async () => {
+    const row = await stored("Every Saturday (28 Nov, 5 Dec): 10am - 12pm", {
+      start_date: "2026-11-28",
+    });
 
-    expect(row).toEqual({ start: "2026-12-05 10:00", end: "2026-12-05 12:00", sessions: [] });
+    expect(row).toEqual({
+      start: "2026-12-12 10:00",
+      end: "2026-12-12 12:00",
+      sessions: ["2026-11-28 10:00-12:00", "2026-12-05 10:00-12:00"],
+    });
   });
 
   // The API sends no closing time, and with it no last day.
   it("keeps what it had when the listing has no last day", async () => {
-    const row = await stored("12 Dec 2026, 10am - 12pm & 19 Dec 2026, 10am - 12pm", {
+    const row = await stored("Saturday (12 Dec, 19 Dec): 10am - 12pm", {
       start_date: "2026-12-12",
       start_time: "08:00",
       end_date: "2026-12-12",
       end_time: null,
     });
 
-    expect(row).toEqual({ start: "2026-12-12 10:00", end: "2026-12-19 12:00", sessions: [] });
+    expect(row).toEqual({ start: "2026-12-12 10:00", end: "2026-12-12 12:00", sessions: [] });
   });
 
   // `parseListedSessions` reads these (#266), and goes by the days that the API names.

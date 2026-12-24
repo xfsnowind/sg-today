@@ -1541,8 +1541,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   结束；接口的结束不晚于最后一场的开始时，就不存结束，清理改看场次。
   只有 `readWholeSchedule` 读懂了全部日程才这样做，因为漏掉的部分每周都会再错一次。
   每一句能说明时间的话，都必须只是下面三种之一：星期几加时间
-  （"Fri 7pm - 9pm, Sun 10am - 12pm"）、日期加时间、星期几加它的日期
-  （"Every Saturday (5 Dec, 12 Dec): 10am"）。出现 "closed on Mondays"、"every 1st
+  （"Fri 7pm - 9pm, Sun 10am - 12pm"）、星期几加它的日期
+  （"Every Saturday (5 Dec, 12 Dec): 10am"）、写到活动最后一天之后的日期列表（之后的
+  场次去掉）。没有超出活动的列表仍由 `parseListedSessions` 判断。出现 "closed on Mondays"、"every 1st
   Saturday"、"fortnightly"，或标题是 "Monthly Pottery" 这类时，活动保持原来的结果：只有
   下一场。局限：无害的 "Free entry before 11pm" 也会这样。
 - **读出的开始晚于这次活动的最后一天时不用它（#581）。** 描述里的日程按当前时间推算
