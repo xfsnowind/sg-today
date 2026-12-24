@@ -2301,7 +2301,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   start with sessions over four hours is an exhibition with its opening
   hours, and stays one row. A 23:59 run that stays one row is stored from
   midnight of its first day, which means that no hour is known, and
-  keeps its end (#774).
+  keeps its end, except a year ≥ 2099, which is cleared as above (#774).
 
 #### sentosa / esplanade / nlb / activesg
 
