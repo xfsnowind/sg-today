@@ -115,7 +115,7 @@ The steps run in this order. Steps T1 to T6 finish for a module before its produ
 | T7 | Cover code that deletes data, spends money, or publishes | 6 groups |
 | T8 | Merge history-split files and settle test locations | 54 MERGE files, 36 moved files |
 | T9 | Add the gates | 5 gates |
-| T10 | Remove the tests of frozen dead code with their subject | the test files listed in frozen-dead-code.md, in the last phase of the refactor |
+| T10 | Remove the tests of frozen dead code with their subject | done in the last phase of the refactor (#171) |
 
 ### T1. Remove dead test code
 
@@ -125,7 +125,7 @@ Dead test code does not wait for the dead production code. A test is dead when n
 - [ ] Delete the single tests that the TSV `action` column marks as an exact copy of a test in another file.
 - [ ] Delete the single tests that run no production code (for example `tests/sources/sistic-fixture.test.ts:54` and `:83`).
 - [ ] Delete the zero-on-failure source tests that a fetch-failure test in the same file repeats: `gbtb.test.ts:241` `:253`, `nlb.test.ts:201` `:213`, `nparks.test.ts:136` `:149`, `stb.test.ts:176` `:188`, `sentosa.test.ts:612` `:628`, `mandai.test.ts:245`.
-- [ ] Do not delete the test files listed in frozen-dead-code.md. See T10.
+- [x] Leave the tests of the frozen dead code alone here. T10 removed those whose subject went.
 - [ ] Done when the test count drops by exactly the number of tests removed and coverage of live code does not fall.
 
 ### T2. Repair tests that cannot fail or will expire
@@ -199,7 +199,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 ### T8. Merge history-split files and settle test locations
 
 - [x] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names. A merged file has no row in the TSV any more, and the row of its target has the new count.
-- [x] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
+- [x] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The test files of the `-fixed` renderers stay in the old folder with the code they test, which the owner keeps (SOC-12).
 
 ### T9. Add the gates
 
