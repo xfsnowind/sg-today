@@ -127,7 +127,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
 | `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
-| `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 137 |
+| `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 138 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 87 |
 | `api/confirm/route.ts` | Confirm event times, optionally insert a rule | `POST` | 81 |
 | `api/runs/route.ts` | Day-window paging over `scraper_runs` | `GET` | 134 |
