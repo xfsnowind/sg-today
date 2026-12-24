@@ -5,6 +5,7 @@ import {
   detailOccurrences,
   keepPageTimes,
   mapDetailToTicketFields,
+  openSince,
   parseDetailScheduleLocal,
   parseDetailTimeOnly,
   sisticNeedsDetailTime,
@@ -42,7 +43,7 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { eventEndMs, type ScraperEvent } from "@sg-today/types";
+import { eventEndMs, formatSgtIso, type ScraperEvent } from "@sg-today/types";
 
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
@@ -466,10 +467,12 @@ export async function enrichWithDetailTimes(
 
   const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (row) => {
     const reading = await fetchDetailTime(row, getDetail);
+    const { event } = row;
+    const since = row.detail && openSince(row.detail, row.bounds);
+    if (since) event.start_time = formatSgtIso(since, null);
     if (!reading?.start) return;
     row.reading = reading;
 
-    const { event } = row;
     applyDetailSchedule(event, reading, Date.now());
     const dateInfo = reading.date ? ` [session: ${reading.date}]` : "";
     const endInfo = reading.end ? ` (end: ${reading.end})` : "";
