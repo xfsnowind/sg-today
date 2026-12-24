@@ -146,7 +146,7 @@ async function readStoredRows(
     }
     return data ?? [];
   });
-  return new Map(chunks.flat().map((row) => [row.source_id as string, row as StoredRow]));
+  return new Map(chunks.flat().map((row) => [row.source_id, row]));
 }
 
 /**
