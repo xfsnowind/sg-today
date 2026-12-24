@@ -163,6 +163,37 @@ export async function loadUnendedRowIds(
   }
 }
 
+/**
+ * Of `ids`, those with a stored `source` row, on the site or not. All of them when the read
+ * fails, and that goes to the digest: the caller must not write over a row it does not know.
+ */
+export async function loadStoredRowIds(
+  source: string,
+  ids: readonly string[],
+): Promise<Set<string>> {
+  try {
+    const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
+      const { data, error } = await supabase
+        .from("events")
+        .select("source_id")
+        .eq("source", source)
+        .in("source_id", chunk);
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    });
+    return new Set(chunks.flat().map((row) => row.source_id));
+  } catch (err) {
+    recordStructureWarning({
+      source,
+      selector: "stored-row read",
+      detail: `stored-row read failed, so ${ids.length} events were not written this run, also new ones`,
+      sample: err instanceof Error ? err.message : String(err),
+      kind: "database",
+    });
+    return new Set(ids);
+  }
+}
+
 async function readUnendedRowIds(
   source: string,
   ids: readonly string[],

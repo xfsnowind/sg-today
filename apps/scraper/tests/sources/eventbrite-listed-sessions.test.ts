@@ -102,6 +102,15 @@ describe("eventbrite: a description that opens with the dates of its sessions", 
     });
   });
 
+  // The purge of the next morning deletes an event by its end (#845).
+  it("the end is that of the last session of the last day", async () => {
+    const list =
+      "Sat, 1 Aug 2026: 10am - 11am\nSun, 2 Aug 2026: 10am - 11am & 3pm - 4pm\nSee you there!";
+    const row = await stored("2026-07-20T10:00", "2026-08-01", "2026-08-02", list);
+    expect(row).toMatchObject({ start: "2026-08-01T10:00", end: "2026-08-02T16:00" });
+    expect(row.sessions).toHaveLength(3);
+  });
+
   // The run ends before the session of its last day only when its 00:00 is a time (#581).
   it("starts on the last day it lists when the API ends that day at 00:00", async () => {
     const row = await stored("2026-08-03T03:00", "2026-08-01", "2026-08-15", LISTED, {
