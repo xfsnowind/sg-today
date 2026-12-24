@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,140 lines.
+The slice has 54 files and 12,142 lines.
 
 ### Chain and shared parsers
 
@@ -51,7 +51,7 @@ The slice has 54 files and 12,140 lines.
 | `lib/dates/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 213 |
 | `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 297 |
 | `lib/dates/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `fromDate`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate`; on a day string: `sgtMidnightMs`, `addDays`, `weekdayOf`, `dayDiff` | 128 |
-| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseGroupedDates`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear`, `extractDaysFromText` | 1054 |
+| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear` | 1054 |
 | `lib/deepseek/date-thinking-policy.ts` | Decides whether a raw date text needs thinking mode | `dateTextNeedsThinking` | 146 |
 
 ### Occurrences

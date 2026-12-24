@@ -462,6 +462,16 @@ describe("scrapeSportsHub, a card with the wrong day", () => {
     expect(row.end_time).toBeNull();
   });
 
+  // Dragon Boat Sprint (audit 2026-05-01): the card said 22 May, the page 23 May.
+  it("takes the day of the date line when the card is one day off", async () => {
+    const { row } = await only(
+      { ...major, displayDate: "22 May 2026", dates: ["2026-05-22"] },
+      { event: "<p>Date: 23 May 2026</p>" },
+    );
+
+    expect(row.start_time).toBe("2026-05-23T00:00:00+08:00");
+  });
+
   it("does not take a day that the text names in passing", async () => {
     const { row } = await only(major, {
       event: "<p>Past performances on 1 Jan 2024 were held here.</p>",

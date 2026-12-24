@@ -206,10 +206,9 @@ describe("parseRecurringSchedule", () => {
 
   // ── Closed-day pattern ──────────────────────────────────────────────
 
-  it("'Closed on Mondays 10.00am - 6.00pm'", () => {
+  it("reads 'Closed on Mondays 10.00am - 6.00pm' as open on Monday, which is wrong (#334)", () => {
     const r = parseRecurringSchedule("<p>Closed on Mondays 10.00am - 6.00pm</p>");
-    // Today's output, and wrong: 13 Apr is a Monday, the day the text says it
-    // is closed. Pinned so a change shows up.
+    // 13 Apr is a Monday, the day the text says it is closed. Pinned so a change shows up.
     expect(r).toEqual({ start: "10:00", end: "18:00", date: "2026-04-13", endDate: null });
   });
 
