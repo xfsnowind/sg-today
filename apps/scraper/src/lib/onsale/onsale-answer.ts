@@ -11,27 +11,26 @@ export interface OnSaleAnswer {
   confidence: number;
 }
 
-const DAY_KEYS = ["year", "month", "day"];
-const PART_KEYS = [...DAY_KEYS, "hour", "minute"];
-
 /** Narrow unknown model output to `OnSaleParts` without trusting it. */
 function asParts(v: unknown): OnSaleParts | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  const nums = PART_KEYS.map((k) => o[k]);
+  const nums = ["year", "month", "day", "hour", "minute"].map((k) => o[k]);
   if (nums.some((n) => typeof n !== "number")) return null;
   const [year, month, day, hour, minute] = nums as number[];
   return { year, month, day, hour, minute };
 }
 
 /**
- * A tier the page names without a time ("to be announced"): no start, or a start with
- * a part left empty, as null or as the 0 of the prompt's example.
+ * A tier the page names without a time ("to be announced"): no start, or one without its
+ * month, day or hour. Null is empty, and so is 0 for a month or a day, as in the prompt's
+ * example. A start that lacks only the year is a time, and pages often leave the year out.
  */
 function isUntimed(tier: { start?: Record<string, unknown> | null } | null): boolean {
   const start = tier?.start;
   if (start === null) return true;
-  return PART_KEYS.some((k) => start?.[k] === null) || DAY_KEYS.some((k) => start?.[k] === 0);
+  const { month, day, hour } = start ?? {};
+  return month === null || month === 0 || day === null || day === 0 || hour === null;
 }
 
 /**
