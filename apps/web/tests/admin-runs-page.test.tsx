@@ -99,7 +99,7 @@ function rowsForDay(day: string) {
 }
 
 /** Stands in for the route: filters days, then pages the filtered list. */
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: (url: string) => {
     requested.push(url);
     const p = new URL(url, "https://sgtoday.sg").searchParams;

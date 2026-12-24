@@ -4,16 +4,16 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("./helpers/supabase-fake");
   return fakeSupabase();
 });
-vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 
 // requireAdmin exercised in its own suite; mock here.
 const requireAdmin = vi.fn<(request: Request) => Promise<AdminCheck>>();
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: (request: Request) => requireAdmin(request),
 }));
 
 import { POST } from "@/app/admin/api/confirm/route";
-import type { AdminCheck } from "@/lib/require-admin";
+import type { AdminCheck } from "@/lib/admin/require-admin";
 
 const pending = {
   id: "e1",

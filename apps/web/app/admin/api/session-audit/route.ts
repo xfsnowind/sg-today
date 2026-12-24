@@ -15,12 +15,12 @@ export const runtime = "edge";
 
 import { NextResponse } from "next/server";
 import type { ExtractionReport, FailedEvent } from "@sg-today/types";
-import { getAdminSupabase } from "@/lib/supabase-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { AuditRow, SessionAuditRequest, SessionAuditResponse } from "@/lib/admin/contracts";
 import { hasExtractionReport } from "@/lib/admin/run-sessions";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout

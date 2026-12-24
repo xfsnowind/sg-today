@@ -352,6 +352,20 @@ describe("fakeSupabase embeds", () => {
       { id: "c", event_occurrences: [] },
     ]);
   });
+
+  // `getConcerts` and the abandoned-row check ask for it this way.
+  it("keeps a parent for a matching child, or for another or() branch", async () => {
+    await read("id");
+    const { data } = await db.client
+      .from("events")
+      .select("id, event_occurrences(id)")
+      .or("id.eq.c,event_occurrences.not.is.null")
+      .gte("event_occurrences.date", "2026-09-03");
+    expect(data).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+      { id: "c", event_occurrences: [] },
+    ]);
+  });
 });
 
 describe("fakeSupabase faults", () => {

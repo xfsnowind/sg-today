@@ -5,9 +5,9 @@ export const runtime = "edge";
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
-import { adminFetch } from "@/lib/admin-fetch";
-import { normalizeExtractLogic } from "@/lib/extract-logic";
-import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { adminFetch } from "@/lib/admin/admin-fetch";
+import { normalizeExtractLogic } from "@/lib/admin/extract-logic";
+import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
 
 export default function EventReviewDetail() {
