@@ -50,7 +50,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 - **DeepSeekStats builder**: `statsWith` in email-category-batch-detail:43 and email-learn-section:34, `stats()` in email-call-count-table:24, and inline in email-call-reconciliation:186.
 - **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-64`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
 - **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), source-parsers.test.ts:262 (inline fake timers), sentosa.test.ts:47 (`todaySgtMidnight`).
-- **Fixture loaders**: `fx = (n) => loadFixture("kallang", ...)` is redefined in sportshub-price-table:26, sportshub-match-split:35, kallang-detail-bleed:35 and kallang-onsale-signature:47. Three files hand-roll `readFileSync` instead of using `tests/fixtures/_helpers/load.js`: sportshub-dates-panel:39, nparks-price:10, esplanade-next-data:10.
+- **Fixture loaders**: `fx = (n) => loadFixture("kallang", ...)` is redefined in sportshub-price-table:26, sportshub-match-split:35, and kallang-detail:15. Three files hand-roll `readFileSync` instead of using `tests/fixtures/_helpers/load.js`: sportshub-dates-panel:39, nparks-price:10, esplanade-next-data:10.
 - **The 5 `vi.mock` blocks plus `GOOD_RULE`** are cloned between `inline-rule-learning.test.ts:13-40` and `-visibility.test.ts:23-54`. This goes away if both are deleted.
 - **One table-driven stub test** for the null `handle()` handlers (pattern 3).
 
@@ -72,7 +72,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
   - Untested: no direct test (`rg extractWhenBlock tests` finds nothing). `tests/sources/national-gallery.test.ts:292-364` covers only "Ongoing" and one parsable line. `<br>` → `" | "` session splitting, en/em-dash normalisation and entity decoding are unpinned.
   - Add: unit tests from real NatGallery When-block markup.
 - **`src/lib/handlers/kallang-detail.ts` `dropEscapedDataLayer`.**
-  - Untested directly: only through the `body()` pipeline in `kallang-onsale-signature.test.ts:47` plus one doubling check at :109.
+  - Untested directly: only through the `body()` pipeline in `kallang-detail.test.ts` plus one doubling check.
   - Add: one unit test per input shape: an escaped blob, no blob, and an attribute-only form.
 - **`src/lib/handlers/stb.ts` `parseDate`.**
   - Gap: month and day are not validated, and the test pins the rollover (`15-04-2026` → `2027-03-04`).
