@@ -2,7 +2,7 @@
 
 `apps/web` is the Next.js 15 App Router site at sgtoday.sg, plus its admin panel. Public pages are prerendered at build time in English (`/`) and Chinese (`/zh`). Each reads events once through `getEvents()`, and a client component refetches and filters them in the browser. Per-request edge code covers the middleware, the API routes, machine-readable feeds, OG images and the admin panel. The admin panel lets an allow-listed operator review flagged events, manage learned rules and inspect scraper runs.
 
-Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 161 source files and 21,947 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
+Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 223 source files and 22,828 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
 
 ## Entry points
 
@@ -111,15 +111,16 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 323 |
-| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 292 |
+| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts, saves that failed | default | 356 |
+| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 295 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
 | `price-patterns/page.tsx` | The same for `price_patterns`, with hit counts and no pager | default | 37 |
 | `category-keywords/page.tsx` | The same for `category_keywords`, where a rule without a source is listed under "(any)" | default | 64 |
-| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 452 |
+| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 438 |
 | `regex-rule-body.tsx` | Card body of a date rule and of a price pattern | `RegexRuleBody` | 31 |
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
+| `action-error-notice.tsx` | A failed change, at the bottom of the window until it is dismissed | `ActionErrorNotice` | 22 |
 | `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 308 |
 | `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 133 |
 | `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 227 |
@@ -240,7 +241,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
-| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 101 |
+| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 107 |
 | `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 10 more | 198 |
 | `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 59 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
