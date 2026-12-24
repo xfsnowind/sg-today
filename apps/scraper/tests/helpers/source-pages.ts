@@ -17,11 +17,11 @@ export function siteWith(pages: Record<string, Body | Answer>): Answer {
   // `also` and `fine` stood among the pages once, and their answers never ran.
   const stray = starts.find((start) => !start.startsWith("https:"));
   if (stray !== undefined) throw new Error(`"${stray}" is not an address`);
-  return (url, limit) => {
+  return (url, limit, sent) => {
     const start = starts.find((s) => url.startsWith(s));
     if (start === undefined) throw new Error(`the test has no page for ${url}`);
     const body = pages[start];
-    return typeof body === "function" ? (body as Answer)(url, limit) : page(body, url);
+    return typeof body === "function" ? (body as Answer)(url, limit, sent) : page(body, url);
   };
 }
 
@@ -190,6 +190,9 @@ export const nparksCard = (n: number) => `
     <a class="event-card-title" href="/visit/events/event-detail/walk-${n}" title="Guided Walk ${n}">Guided Walk ${n}</a>
     <div class="event-card-particular">Fri, ${day(n)} Mar 2027 09:00AM - 11:00AM</div>
   </div><!-- ${"x".repeat(1500)} -->`;
+/** The pager under the cards, which names the last page. */
+export const nparksPager = (last: number) =>
+  `<li class="page-item next-last " data-pagerindex="${last}"></li>`;
 export const nparksPage = `<img src="/icons/ticket.png" alt="ticket"/><div><strong>$8.00</strong></div>`;
 
 export const MANDAI = "https://www.mandai.com/en/discover-mandai/events.html";

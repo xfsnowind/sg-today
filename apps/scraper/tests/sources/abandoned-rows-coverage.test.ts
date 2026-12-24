@@ -382,15 +382,27 @@ describe("nparks", () => {
     seed("walk-1");
     stubFetch((url, init) => {
       if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
-      // 16 pages, as the live listing had on 2026-12-20: MAX_PAGES reads 5.
+      return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 40) };
+    });
+
+    expect((await scrapeNParks()).found).toBe(30);
+
+    expect(expectCheckSkipped("nparks").skipped[0].detail).toBe(
+      "abandoned-row check skipped (read 30 of 40 pages)",
+    );
+  });
+
+  // The check could not run while the cap was 5 pages (#262).
+  it("reports a future row missing from a listing of 16 pages, as on 2026-12-20", async () => {
+    seed("walk-1");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
       return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 16) };
     });
 
-    expect((await scrapeNParks()).found).toBe(5);
+    expect((await scrapeNParks()).found).toBe(16);
 
-    expect(expectCheckSkipped("nparks").skipped[0].detail).toBe(
-      "abandoned-row check skipped (read 5 of 16 pages)",
-    );
+    expectStaleRowReported("nparks");
   });
 
   it("reports nothing, and says so, when a page before the pager's last one has no cards", async () => {
