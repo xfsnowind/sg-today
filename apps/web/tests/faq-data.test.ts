@@ -11,7 +11,8 @@ vi.mock("@/i18n/navigation", () => ({
   Link: "a",
 }));
 
-import { FAQ_SECTIONS, findFaqItem } from "@/app/[locale]/faq/faq-data";
+import { findFaqItem } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data.en";
 
 describe("FAQ_SECTIONS", () => {
   it("has three top-level sections: visitors, publishers, partners", () => {
@@ -68,11 +69,11 @@ describe("findFaqItem", () => {
   it("finds an item by its id across all sections", () => {
     // Use the first item of the first section as a known anchor
     const first = FAQ_SECTIONS[0].items[0];
-    const found = findFaqItem(first.id);
+    const found = findFaqItem(FAQ_SECTIONS, first.id);
     expect(found?.id).toBe(first.id);
   });
 
   it("returns undefined for unknown ids", () => {
-    expect(findFaqItem("does-not-exist-xyz")).toBeUndefined();
+    expect(findFaqItem(FAQ_SECTIONS, "does-not-exist-xyz")).toBeUndefined();
   });
 });

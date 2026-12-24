@@ -49,7 +49,7 @@ const REQUEST_TIMEOUT_MS = 15_000;
  *
  * This rejects copy like "Free admission for citizens, S$5 for non-members"
  * which the prior regex would have flagged as is_free=true. The upsert-time
- * price-priority correction in lib/store/upsert.ts is still the bottom-line guard:
+ * price-priority correction in lib/store/upsert-plan.ts is still the bottom-line guard:
  * a price > 0 always wins over an optimistic free flag.
  */
 export function computeIsFree(
