@@ -65,9 +65,10 @@ export function hasEndedPastGrace(
  * (end_time, or start_time when there is no end) and whose row was written in
  * the last RECHECK_DAYS.
  *
- * `knownEndOnly`: leave out a row with no end_time. For a source that stores
- * "still on, no closing date" that way (natgallery's long-running exhibitions),
- * an old start_time does not mean the event is over.
+ * `knownEndOnly`: leave out a row whose end_time does not say that the event is
+ * over. With no end_time it can be an exhibition still on (natgallery stores
+ * "no closing date" that way), and a recurring row's is that of one session:
+ * "16, 23 & 30 Jan" has the end of 16 Jan.
  */
 export async function loadEndedRowIds(
   source: string,
@@ -106,10 +107,11 @@ async function readEndedRowIds(source: string, knownEndOnly: boolean): Promise<S
   let received = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
     const offset = received;
-    const { data, count, error } = await supabase
+    const rows = supabase
       .from("events")
       .select("source_id", { count: "exact" })
-      .eq("source", source)
+      .eq("source", source);
+    const { data, count, error } = await (knownEndOnly ? rows.eq("is_recurring", false) : rows)
       .or(ended)
       .gte("updated_at", checkedSince)
       .range(offset, offset + PAGE_SIZE - 1);

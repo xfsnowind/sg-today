@@ -1758,7 +1758,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Ended events are not re-read.** The sitemap keeps every past event
   (223 of 262 pages on 2026-12-23), so pages whose stored row ended are
   skipped (`loadEndedRowIds`, re-read once per 30 days). A row with no
-  `end_time` is an exhibition still on and is always read.
+  `end_time` is an exhibition still on, and a recurring row's is only its
+  first session's: both are always read.
 - **A refusal stops the crawl.** On 2026-12-24 all 262 pages failed
   (253 × HTTP 429) and the run kept asking. Now the first 429, or a
   batch in which nothing loads, pauses it for 60 s, then 120 s (or the

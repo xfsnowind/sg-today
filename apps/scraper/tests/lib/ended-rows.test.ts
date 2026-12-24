@@ -151,6 +151,17 @@ describe("loadEndedRowIds", () => {
     expect(or?.args[0]).toMatch(/^end_time\.lt\.[^,]+$/);
   });
 
+  // "16, 23 & 30 Jan" is stored with the end of 16 Jan. From 24 Jan its page
+  // would not be read for up to 30 days, with a session still to come.
+  it("knownEndOnly leaves out a recurring row, whose end_time is one session's", async () => {
+    pages = [[], []];
+    await loadEndedRowIds("natgallery", { knownEndOnly: true });
+    expect(calls).toContainEqual({ op: "eq", args: ["is_recurring", false] });
+    calls.length = 0;
+    await loadEndedRowIds("esplanade");
+    expect(calls.some((c) => c.op === "eq" && c.args[0] === "is_recurring")).toBe(false);
+  });
+
   it("a DB error returns an empty set and logs it", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     dbError = { message: "connection reset" };
