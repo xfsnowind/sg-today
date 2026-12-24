@@ -245,3 +245,82 @@ describe("SISTIC: a week of shows under their prices (#849)", () => {
     expect(read?.slots).toBeUndefined();
   });
 });
+
+// The page has the weekdays of each show and not its weekends. Each show has a row and a page too.
+describe("SISTIC: a festival beside its shows (#849)", () => {
+  const WEEKEND = "Fri: 4.30pm &amp; 7pm<br>Sat &amp; Sun: 11am, 2pm &amp; 4.30pm";
+  const SHOWS: [string, string, string, string][] = [
+    ["a", "Room on the Broom", WEEKEND, "Fri, 22 Jan 2027 - Sun, 24 Jan 2027"],
+    [
+      "b",
+      "Horrible Histories: Awful Egyptians",
+      "Fri: 4.30pm &amp; 7pm<br>Sat: 4.30pm<br>Sun: 11am &amp; 2pm",
+      "Fri, 29 Jan 2027 - Sun, 31 Jan 2027",
+    ],
+    [
+      "c",
+      "Horrible Histories: Best of Barmy Britain",
+      "Sat: 11am &amp; 2pm<br>Sun: 4.30pm",
+      "Sat, 30 Jan 2027 - Sun, 31 Jan 2027",
+    ],
+    ["d", "The Gruffalo", WEEKEND, "Fri, 12 Feb 2027 - Sun, 21 Feb 2027"],
+    ["e", "Stick Man", WEEKEND, "Fri, 26 Feb 2027 - Sun, 28 Feb 2027"],
+  ];
+  const festival: Page = {
+    ...KIDSFEST,
+    event_date_notes: `<p>${SHOWS.map(([, title, notes]) => `${title}<br>${notes}`).join("<br><br>")}</p>`,
+  };
+  const shows = SHOWS.map(([letter, title, notes, event_date]): Page => {
+    const [first, last] = event_date.split(" - ");
+    return {
+      alias: `kidsfest0227${letter}`,
+      title,
+      listed: [first, last],
+      event_date,
+      event_date_notes: `<p>${notes}</p>`,
+      publish_end_date_time: "2027-02-28T23:59:00",
+    };
+  });
+  const daysOf = (row?: { shows: string[] }) => [...new Set(row!.shows.map((s) => s.slice(5, 10)))];
+
+  it("is on when one of them is, and not on the weekend between two of them", async () => {
+    const rows = await scrape("2026-12-25T03:00", festival, ...shows);
+    const row = rows.get("kidsfest0227")!;
+    expect(row).toMatchObject({ start: "2027-01-22T16:30:00+08:00", is_recurring: true });
+    expect(row.end).toContain("2027-02-28");
+    expect(daysOf(row)).toEqual([
+      ...["01-22", "01-23", "01-24", "01-29", "01-30", "01-31"],
+      ...["02-12", "02-13", "02-14", "02-19", "02-20", "02-21", "02-26", "02-27", "02-28"],
+    ]);
+    const all = shows.flatMap(({ alias }) => rows.get(alias)!.shows);
+    expect(row.shows).toEqual(all.sort());
+    expect(row.shows).toHaveLength(40);
+    expect(digest()).toEqual([]);
+  });
+
+  it("goes on with the shows that are still to come", async () => {
+    const rows = await scrape("2027-02-22T03:00", festival, shows[4]);
+    const row = rows.get("kidsfest0227")!;
+    expect(row.start).toBe("2027-02-26T16:30:00+08:00");
+    expect(daysOf(row)).toEqual(["02-26", "02-27", "02-28"]);
+  });
+
+  // jason0527 and jason0527a are two evenings of one comedian.
+  it("is not made of another event whose id is longer by a letter", async () => {
+    const evening = (alias: string, listed: string, title: string): Page => ({
+      alias,
+      title,
+      listed,
+      event_date: `${listed}, 8pm`,
+    });
+    const rows = await scrape(
+      "2026-12-25T03:00",
+      evening("jason0527", "Fri, 21 May 2027", "Jason Leong"),
+      evening("jason0527a", "Wed, 19 May 2027", "Jason Leong"),
+    );
+    expect(rows.get("jason0527")).toMatchObject({
+      start: "2027-05-21T20:00:00+08:00",
+      is_recurring: false,
+    });
+  });
+});
