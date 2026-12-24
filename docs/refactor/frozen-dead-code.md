@@ -133,7 +133,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
   - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/page.tsx`.
+  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/event-detail.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
   - `apps/web/app/twitter-image.tsx` (whole file)
 
@@ -207,7 +207,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
-| WEB-01 | `EventDetail` in `apps/web/app/admin/review/page.tsx` | Live: the editor that replaced the dead route |
+| WEB-01 | `EventDetail` in `apps/web/app/admin/review/event-detail.tsx` | Live: the editor that replaced the dead route |
 | WEB-09 | `apps/web/app/opengraph-image.tsx` | Live: the original that `twitter-image.tsx` copies |
 | SWC-16 | the `ReportModal` mount in `event-card.tsx`, the rest of the modal's effects, the `<style>` keyframes | Live. The mount's `open` argument goes with the prop. |
 | SWC-17 | route search, debounce, collapse and shortcut code in `search-bar.tsx` | Live |
