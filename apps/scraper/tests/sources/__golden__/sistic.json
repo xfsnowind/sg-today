@@ -6243,6 +6243,16 @@
     "found": 7,
     "updated": 0
   },
-  "structureWarnings": [],
+  "structureWarnings": [
+    {
+      "count": 1,
+      "detail": "asmimmnox2026: the page says \"Daily\", and the listing 2025-12-28. The listing stands, because that is 359 days ago",
+      "kind": "unwritten",
+      "selector": "run of the page",
+      "source": "sistic",
+      "subject": "asmimmnox2026",
+      "url": "https://www.sistic.com.sg/events/asmimmnox2026"
+    }
+  ],
   "unrecorded": []
 }

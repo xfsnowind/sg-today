@@ -309,6 +309,34 @@ describe("days without a show below the shows of a month", () => {
     expect(december.filter((show) => /^(?:14|21|28)/.test(show))).toEqual(["21 17:00"]);
   });
 
+  // The older patterns took the line for a show, and put it back (review of #848).
+  it.each([
+    "Sat, 26 Dec 2026 11AM: Cancelled",
+    "Cancelled: Sat, 26 Dec 2026, 11AM - 12PM",
+    "No session on Sat, 26 Dec 2026: 11AM",
+    "No sessions on Sat, 26 Dec 2026",
+  ])("are no show with a time and a day either: '%s'", (line) => {
+    const notes =
+      "December 2026 Sessions<br>Saturdays: 11AM - 12PM<br>Sun, 27 Dec 2026 3PM - 4PM<br>" + line;
+    const shows = parseOccurrenceText(notes, "Tue, 01 Dec - Thu, 31 Dec 2026", "sistic");
+    expect(shows?.occurrences?.map(({ date }) => date).sort()).toEqual([
+      "2026-12-05",
+      "2026-12-12",
+      "2026-12-19",
+      "2026-12-27",
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("are named in the digest when no show is at that time", () => {
+    const line = "Closed on 26 Dec, 5pm";
+    expect(read(line)).toEqual({
+      november: 18,
+      december: without(),
+      digest: [`"${line}" is not read, and the shows of the month above it are`],
+    });
+  });
+
   it("are of the year of the month in a run of more than a year", () => {
     const shows = sessionsOf(`${GUITAR}<p>No class on 14 Feb</p>`, GUITAR_RUN)!;
     expect(shows).toHaveLength(3 + 76);
@@ -385,6 +413,31 @@ describe("a heading of months in another form (#845)", () => {
     const days = byDay(`${heading}\nTuesdays : 7PM - 9PM`, "Thu, 12 Feb 2026 - Sun, 31 Jan 2027");
     expect([[...days.keys()][0], [...days.keys()].at(-1), days.size]).toEqual([first, last, count]);
   });
+
+  // The next session had the time below the empty line, and the shows did not (review of #848).
+  it.each(["<br>", "<br><br>", "<br>&nbsp;<br><br>"])(
+    "has the times below the weekdays, after '%s'",
+    (gap) => {
+      const run = "Tue, 01 Dec - Sun, 31 Jan 2027";
+      const notes =
+        `December 2026 Sessions<br>Saturdays${gap}11AM - 12PM<br>` +
+        `January 2027 Sessions<br>Sundays${gap}1PM - 2PM`;
+      const days = byDay(notes, run);
+      expect([...days.keys()]).toEqual([
+        ...["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"],
+        ...["2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24", "2027-01-31"],
+      ]);
+      expect(days.get("2026-12-26")).toEqual(["11:00-12:00"]);
+      expect(days.get("2027-01-31")).toEqual(["13:00-14:00"]);
+      expect(parseMultiSessionNotes(notes, run)).toMatchObject({
+        date: "2026-12-26",
+        start: "11:00",
+        endDate: "2027-01-31",
+      });
+      parseOccurrenceText(notes, run, "sistic");
+      expect(drainStructureWarnings()).toEqual([]);
+    },
+  );
 
   it("goes on below the shows of a month", () => {
     const days = byDay(
