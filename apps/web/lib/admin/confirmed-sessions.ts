@@ -1,48 +1,178 @@
 /**
- * Which stored sessions of an event go with the time that the operator confirms for it.
+ * What the time that the operator confirms does to the rest of an event: its stored
+ * sessions and its weekly pattern.
  *
- * The site lists a recurring event by its sessions (`event_occurrences`); its own time
- * only fills in a clock that a session lacks. The stored sessions come from the reading
- * that the operator may just have corrected, and no later scrape replaces them unless it
- * reads the confirmed time (#401), so what contradicts that time is removed here.
+ * The site lists a recurring event by its sessions (`event_occurrences`), and its card and
+ * its JSON-LD go by `schedule_pattern` before its time. No later scrape replaces them
+ * unless it reads the confirmed time (#401), so they have to agree with it from here on.
  */
-import { isSGTMidnight, sgtDayOf, sgtParts } from "@sg-today/types";
+import {
+  isSGTMidnight,
+  sgtDayOf,
+  sgtParts,
+  type SchedulePattern,
+  type SchedulePatternByDay,
+} from "@sg-today/types";
 
-interface Session {
-  /** An SGT day. */
+/** A row of `event_occurrences`: an SGT day, and `HH:MM:SS` where the source gives a clock. */
+export interface Session {
   date: string;
-  /** `HH:MM:SS`, or null when the source gives no clock. */
   start_time: string | null;
+  end_time: string | null;
 }
 
-const dayOf = (iso: string) => sgtDayOf(new Date(iso));
+export interface StoredTime {
+  start_time: string;
+  end_time: string | null;
+  schedule_pattern: SchedulePattern | null;
+}
+
+const WEEKDAYS: SchedulePatternByDay[] = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+
+/** The SGT day and `HH:MM` of a stored time. Midnight is no clock: the source gave a day. */
+export function dayAndClock(iso: string | null): { day: string | null; clock: string | null } {
+  if (!iso) return { day: null, clock: null };
+  const { hour, minute } = sgtParts(new Date(iso).getTime());
+  return {
+    day: sgtDayOf(new Date(iso)),
+    clock: isSGTMidnight(iso) ? null : toClock(hour * 60 + minute),
+  };
+}
+
+/** The stored time as the first values of a form. An empty string is an empty field. */
+export function timeFields({ start_time, end_time }: Omit<StoredTime, "schedule_pattern">) {
+  const [start, end] = [dayAndClock(start_time), dayAndClock(end_time)];
+  return {
+    startDate: start.day ?? "",
+    startTime: start.clock ?? "",
+    endDate: end.day ?? "",
+    endTime: end.clock ?? "",
+  };
+}
 
 /**
- * `keep`: whether any session goes with the time from `start` to `end`: they lie within
- * its days, and one of them starts at `start`. `outside`: the PostgREST filter for the
- * sessions to remove when some are kept, or null when all of them are. A `start` or
- * `end` of null was not confirmed, so it rules nothing out.
+ * The sessions and the pattern of an event once its time is `start` to `end`.
+ *
+ * Only what the operator changed counts, so an unchanged time changes nothing, however
+ * little the stored sessions agree with it:
+ * - another start day drops the sessions before it, or all of them when none is on it;
+ * - another end day drops the sessions after it;
+ * - another clock drops none. It moves the sessions that had the old clock.
  */
-export function fitSessions(
+export function fitSeries(
+  stored: StoredTime,
   sessions: readonly Session[],
-  start: string | null,
+  start: string,
   end: string | null,
-): { keep: boolean; outside: string | null } {
-  const first = start && dayOf(start);
-  const last = end && dayOf(end);
-  const within = sessions.filter((s) => (!first || s.date >= first) && (!last || s.date <= last));
-  const keep = start
-    ? within.some((s) => s.date === first && startsAt(s, start))
-    : within.length > 0;
-  if (!keep || within.length === sessions.length) return { keep, outside: null };
-  const outside = [first && `date.lt.${first}`, last && `date.gt.${last}`].filter(Boolean);
-  return { keep, outside: outside.join(",") };
+): {
+  sessions: Session[];
+  removed: number;
+  sessionsChanged: boolean;
+  pattern: SchedulePattern | null;
+  patternChanged: boolean;
+} {
+  const [from, to] = [dayAndClock(stored.start_time), dayAndClock(start)];
+  const [until, last] = [dayAndClock(stored.end_time), dayAndClock(end)];
+  const newDay = to.day !== from.day;
+  const newLastDay = last.day !== null && last.day !== until.day;
+
+  let kept = sessions.filter(
+    ({ date }) => (!newDay || date >= to.day!) && (!newLastDay || date <= last.day!),
+  );
+  if (newDay && !kept.some(({ date }) => date === to.day)) kept = [];
+
+  const startClock = newDay || to.clock !== from.clock ? to.clock : null;
+  const endClock = last.clock !== until.clock ? last.clock : null;
+  const firstClocks = clocks(
+    kept.filter(({ date }) => date === to.day),
+    "start_time",
+  );
+  const finalDay = kept.reduce((max, { date }) => (date > max ? date : max), "");
+  const finalClocks = clocks(
+    kept.filter(({ date }) => date === finalDay),
+    "end_time",
+  );
+  // The clock to move away from: the stored one, or what the sessions have in its place.
+  const oldStart = firstClocks.includes(from.clock!) ? from.clock : (firstClocks[0] ?? from.clock);
+  const oldEnd = clocks(kept, "end_time").includes(until.clock!) ? until.clock : finalClocks.at(-1);
+  const startMoves = startClock !== null && !firstClocks.includes(startClock);
+
+  // UNIQUE (event_id, date, start_time)
+  const taken = new Set(kept.map((s) => `${s.date} ${hhmm(s.start_time)}`));
+  const moved = kept.map((s) => {
+    const moves =
+      startMoves && hhmm(s.start_time) === oldStart && !taken.has(`${s.date} ${startClock}`);
+    return withClocks(
+      s,
+      moves ? startClock : null,
+      s.end_time && hhmm(s.end_time) === oldEnd ? endClock : null,
+    );
+  });
+
+  const pattern = fitPattern(stored.schedule_pattern, {
+    weekday: newDay ? WEEKDAYS[sgtParts(new Date(start).getTime()).weekday] : null,
+    startClock,
+    endClock,
+    unlisted: sessions.length > 0 && kept.length === 0,
+  });
+  return {
+    sessions: moved,
+    removed: sessions.length - kept.length,
+    sessionsChanged: !same(moved, sessions),
+    pattern,
+    patternChanged: !same(pattern, stored.schedule_pattern ?? null),
+  };
 }
 
-/** A session without a clock takes the event's, and an event at midnight has none to compare. */
-function startsAt({ start_time }: Session, start: string): boolean {
-  if (!start_time || isSGTMidnight(start)) return true;
-  const { hour, minute } = sgtParts(new Date(start).getTime());
-  const [h, m] = start_time.split(":").map(Number);
-  return h === hour && m === minute;
+/** A pattern names one clock for all its days, so it takes the confirmed one. */
+function fitPattern(
+  pattern: SchedulePattern | null,
+  now: {
+    /** Of a new start day. */
+    weekday: SchedulePatternByDay | null;
+    startClock: string | null;
+    endClock: string | null;
+    /** No session of the pattern is left. */
+    unlisted: boolean;
+  },
+): SchedulePattern | null {
+  if (!pattern || now.unlisted) return null;
+  if (now.weekday && pattern.byDay?.length && !pattern.byDay.includes(now.weekday)) return null;
+  if (!pattern.startTime) return pattern;
+  const { start_time, end_time } = withClocks(
+    { start_time: pattern.startTime, end_time: pattern.endTime ?? null },
+    now.startClock,
+    pattern.endTime ? now.endClock : null,
+  );
+  return { ...pattern, startTime: start_time!, ...(end_time && { endTime: end_time }) };
 }
+
+/**
+ * `times` with a new start and end clock, null to leave one. An end that was not given
+ * keeps the length of the show when a later start would otherwise reach it.
+ */
+function withClocks<T extends Pick<Session, "start_time" | "end_time">>(
+  times: T,
+  start: string | null,
+  end: string | null,
+): T {
+  const was = { start: hhmm(times.start_time), end: hhmm(times.end_time) };
+  const reached = start && was.start && was.end && was.end > was.start && was.end <= start;
+  const length = reached ? minutes(was.end!) - minutes(was.start!) : 0;
+  return {
+    ...times,
+    start_time: start ?? times.start_time,
+    end_time: end ?? (reached ? toClock(minutes(start) + length) : times.end_time),
+  };
+}
+
+/** The clocks that `sessions` have in `field`, earliest first. */
+function clocks(sessions: readonly Session[], field: "start_time" | "end_time"): string[] {
+  return sessions.flatMap((s) => hhmm(s[field]) ?? []).sort();
+}
+
+const hhmm = (clock: string | null) => clock && clock.slice(0, 5);
+const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
+const toClock = (ofDay: number) =>
+  [Math.floor(ofDay / 60) % 24, ofDay % 60].map((n) => String(n).padStart(2, "0")).join(":");
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);

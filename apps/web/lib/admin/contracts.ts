@@ -8,6 +8,7 @@
  */
 import type { FailedEvent, ScraperRun } from "@sg-today/types";
 import type { UnavailableReason } from "@/lib/admin/admin-deepseek";
+import type { ApiError } from "@/lib/api-answers";
 
 export interface ConfirmRequest {
   eventId: string;
@@ -24,6 +25,18 @@ export interface ConfirmRequest {
     extract_function: string;
     example_input: string | null;
   } | null;
+  /** How many sessions the operator agreed to lose, as `ConfirmAsk` asked. */
+  removeSessions?: number;
+}
+
+/**
+ * The 409 of `confirm`: the time given removes sessions for good, and `removeSessions` did
+ * not agree to exactly that many. Nothing was saved.
+ */
+export interface ConfirmAsk extends ApiError {
+  sessionsToRemove: number;
+  /** How many the event has. */
+  sessions: number;
 }
 
 /** The tables that `rule-mutation` may write. */
