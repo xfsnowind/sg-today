@@ -100,21 +100,23 @@ export const AMOUNT = String.raw`\d+(?:,\d{3}(?!\d))*(?:\.\d+)?`;
 const MONEY = String.raw`(?:S?\$|SGD)\s*(${AMOUNT})(?![\d.,]*\s*(?:mil|million|bn|billion)\b)`;
 /** The ways to name an amount to donate. A donation of blood has none. */
 const DONATION_RES = [
-  String.raw`(?<!\bblood\s+)(?:\bdonations?\b|捐款)` +
+  String.raw`(?:\b(?:minimum|suggested|recommended)\s+)?(?<!\bblood\s+)(?:\bdonations?\b|捐款)` +
     String.raw`(?:[\s:：(（–-]|min\.|(?:of|from|is|are|at|least|a|min|minimum|starts?)\b)*${MONEY}`,
   String.raw`\bdonate\s+(?:(?:from|just|at\s+least|a\s+minimum\s+of)\s+)?${MONEY}`,
   String.raw`${MONEY}(?:\s+(?:per|or|more|and|above|as|a|minimum|suggested|voluntary|cash))*\s+donations?\b`,
   String.raw`${MONEY}\s*per\s*(?:tree|contribution)\b`,
 ].map((pattern) => new RegExp(pattern, "gi"));
-/** In front of what somebody else gives, or gave: "raised", "the sponsor makes a", "We'll". */
+/** In front of what others give, or gave: "raised", "the sponsor makes a", "We'll", "total". */
 const GIVEN_BEFORE = new RegExp(
   String.raw`(?:\b(?:raised|makes|made|will\s+make|(?:pledge[sd]|we\s+pledge)(?:\s+to)?(?:\s+make)?)` +
-    String.raw`(?:\s+(?:a|an|the|another|total|generous|cash))*|\b(?:we|will|sponsors?)|` +
+    String.raw`(?:\s+(?:a|an|the|another|total|generous|cash))*|\b(?:we|will|sponsors?|total|match(?:es)?\s+(?:every|each))|` +
     String.raw`['’]ll(?:\s+make\s+a)?)\s+$`,
   "i",
 );
 /** Behind it: "$2 from every book sold", "$10 for every sign-up". */
 const GIVEN_AFTER = /^\s*(?:for|from)\s+every\b/i;
+/** Such an amount is asked of the visitor, also "for every participant". */
+const ASKED = /\b(?:min|minimum|suggested|recommended)\b/i;
 
 /**
  * The amount that a text asks as a donation, or null when it names none. The owner
@@ -126,7 +128,7 @@ export function readDonation(text: string): number | null {
   const amounts = DONATION_RES.flatMap((re) => [...text.matchAll(re)])
     .filter(({ 0: match, index }) => {
       const [before, after] = [text.slice(0, index), text.slice(index + match.length)];
-      return !GIVEN_BEFORE.test(before) && !GIVEN_AFTER.test(after);
+      return !GIVEN_BEFORE.test(before) && (ASKED.test(match) || !GIVEN_AFTER.test(after));
     })
     .map(([, amount]) => toNumber(amount));
   return amounts.find((amount) => amount > 0 && amount <= MAX_REASONABLE_PRICE) ?? null;
