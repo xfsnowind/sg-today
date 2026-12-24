@@ -17,8 +17,7 @@ import {
   type DeepSeekPriceResponse,
 } from "../deepseek/deepseek.js";
 import { savePricePattern, clearPricePatternCache } from "./price-runner.js";
-import { isRuleBodySafe } from "../rules/rule-safety.js";
-import { isRegexPatternSafe } from "@sg-today/rule-safety";
+import { checkRuleCandidate } from "../rules/learned-rules.js";
 
 function isDeepSeekSkipped(): boolean {
   return process.env.SKIP_DEEPSEEK === "1" || process.env.SKIP_DEEPSEEK === "true";
@@ -82,13 +81,10 @@ export async function processPriceAutoFix(
   let ruleSaveError: string | null = null;
   if (rule && confident) {
     const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
-    // SECURITY: reject host-escape bodies before they reach price_patterns;
-    // price-runner.runExtract executes them (sandboxed) on every scrape. Widening
-    // WHEN a rule is saved must not widen WHAT is accepted.
-    if (!isRuleBodySafe(rule.extract_function)) {
-      ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
-    } else if (!isRegexPatternSafe(rule.regex_pattern)) {
-      ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
+    // Widening WHEN a rule is saved must not widen WHAT is accepted.
+    const unsafe = checkRuleCandidate(rule);
+    if (unsafe) {
+      ruleSaveError = unsafe.message;
     } else {
       try {
         await savePricePattern(source, rule, { is_active: shouldBeActive });
