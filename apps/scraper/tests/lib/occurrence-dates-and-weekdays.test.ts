@@ -414,6 +414,31 @@ describe("a heading of months in another form (#845)", () => {
     expect([[...days.keys()][0], [...days.keys()].at(-1), days.size]).toEqual([first, last, count]);
   });
 
+  // The next session had the time below the empty line, and the shows did not (review of #848).
+  it.each(["<br>", "<br><br>", "<br>&nbsp;<br><br>"])(
+    "has the times below the weekdays, after '%s'",
+    (gap) => {
+      const run = "Tue, 01 Dec - Sun, 31 Jan 2027";
+      const notes =
+        `December 2026 Sessions<br>Saturdays${gap}11AM - 12PM<br>` +
+        `January 2027 Sessions<br>Sundays${gap}1PM - 2PM`;
+      const days = byDay(notes, run);
+      expect([...days.keys()]).toEqual([
+        ...["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"],
+        ...["2027-01-03", "2027-01-10", "2027-01-17", "2027-01-24", "2027-01-31"],
+      ]);
+      expect(days.get("2026-12-26")).toEqual(["11:00-12:00"]);
+      expect(days.get("2027-01-31")).toEqual(["13:00-14:00"]);
+      expect(parseMultiSessionNotes(notes, run)).toMatchObject({
+        date: "2026-12-26",
+        start: "11:00",
+        endDate: "2027-01-31",
+      });
+      parseOccurrenceText(notes, run, "sistic");
+      expect(drainStructureWarnings()).toEqual([]);
+    },
+  );
+
   it("goes on below the shows of a month", () => {
     const days = byDay(
       "January 2027 Schedule\nSaturdays : 9AM - 12PM\nFebruary Schedule\nSundays : 1PM - 4PM",
