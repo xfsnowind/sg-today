@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 40 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 39 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (40, of which 37 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,632 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (39, of which 36 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,472 lines).
 
 ## Entry points
 
@@ -112,7 +112,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `retire-abandoned-rows.ts` | Report or retire rows the listing dropped | live, `retire:abandoned`, `CLAUDE.md`, `docs/data-pipeline.md` §5 | none | 161 | 2026-11-06 |
 | `retire-non-sg-eventbrite.ts` | Cancel overseas Eventbrite rows, dry run by default | one-off 2026-10-02, `retire:non-sg-eventbrite`, `docs/scraper-workflow.md` | none | 99 | 2026-10-02 |
 | `backfill-category.ts` | Add-only category recompute, dry run by default | on demand, `backfill:category` | none | 143 | 2026-08-17 |
-| `seed-tech-keywords.ts` | Seed `tech` and repair rows into `category_keywords` | one-off 2026-08-17, `seed:tech-keywords` | none | 160 | 2026-08-17 |
 | `smoke-glm.ts` | Probe the GLM endpoint | one-off 2026-05-05, kept as a re-test tool per its header | none | 183 | 2026-05-05 |
 
 ### Brand generators (`apps/scraper/scripts/`)
@@ -148,7 +147,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 | Shape | Written by | Read by |
 | --- | --- | --- |
 | `events` rows | `retire-*`, `backfill-category.ts` | `audit-prices.ts`, `social-fb-pool.ts`, dump scripts |
-| `category_keywords` rows | `seed-tech-keywords.ts` (upsert on `keyword,category,source,match_scope`) | `audit-dump-rules.ts` |
+| `category_keywords` rows | the scraper (`lib/category/`) | `audit-dump-rules.ts` |
 | `date_format_rules` rows | `audit-seed-rules.ts` (local only, after a delete-all) | `audit-dump-rules.ts` |
 | `/tmp/{platform}-{theme}.json` `{events, dateRange, releaseDate, cover_template, variety}` | `social-phase-a.ts`, `social-select.ts` | `social-prep.ts` |
 | `output/social/{date}/{platform}/{theme}/post.json`, `_persist.json`, `_render.json`, `caption.md` | phase-a, select, prep, render-html, the designer | lints, `social-repost.ts`, R2 scripts |
@@ -171,4 +170,4 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Overlap and duplication
 
-- The Supabase paging loop is written again in four scripts. See OPS-07.
+- The Supabase paging loop is written again in three scripts. See OPS-07.
