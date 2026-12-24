@@ -70,6 +70,7 @@ import {
   enrichWithDetailTimes,
   isScheduleText,
   hasCalendarDate,
+  needsTimeEnrichment,
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
@@ -1471,6 +1472,21 @@ describe("enrichWithDetailTimes", () => {
     // end_time should be cleared because there's no end time from the detail,
     // and the original end (midnight) is before start (8pm)
     expect(inserts[0].end_time).toBeNull();
+  });
+});
+
+describe("needsTimeEnrichment", () => {
+  it.each([
+    ["a day without a time, stored as UTC midnight", "2026-05-15T00:00:00.000Z", true],
+    ["midnight in Singapore", "2026-05-15T00:00:00+08:00", true],
+    ["the last minute before 7am", "2026-05-15T06:59:00+08:00", true],
+    ["7am", "2026-05-15T07:00:00+08:00", false],
+    // The same instant as the first row, and a time that a text gave.
+    ["a real 8am", "2026-05-15T08:00:00+08:00", false],
+    ["11.59pm", "2026-05-15T23:59:00+08:00", false],
+    ["no date at all", "soon", true],
+  ])("%s", (_, startTime, needed) => {
+    expect(needsTimeEnrichment(startTime)).toBe(needed);
   });
 });
 
