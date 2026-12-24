@@ -5,8 +5,9 @@ import { makeEvent } from "./helpers/event";
 
 /**
  * Which 50 events a markdown page lists, and in which order (#753): the page is
- * cut at 50, and an assistant that reads it cannot scroll on. The route runs
- * with the real `getEvents` over an in-memory database.
+ * cut at 50, and an assistant that reads it cannot scroll on. The feed reads the
+ * same way (#760). The routes run with the real `getEvents` over an in-memory
+ * database.
  */
 
 const db = await vi.hoisted(async () => {
@@ -18,6 +19,7 @@ vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.client }))
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 
 import { GET } from "@/app/api/md/[[...path]]/route";
+import { GET as feed } from "@/app/feed.xml/route";
 
 /** `start` and `end` in SGT, like `2026-06-03T19:30`. */
 function put(title: string, start: string, end: string | null, more: Partial<Event> = {}): void {
@@ -257,5 +259,32 @@ describe("the 50 events a markdown page lists (#753)", () => {
     expect(titles).toEqual(["running 0", "running 1", "running 2", "running late"]);
     const reads = db.sent.filter((r) => r.table === "events").map((r) => r.params.get("limit"));
     expect(reads).toEqual(["200"]);
+  });
+});
+
+describe("the events of feed.xml (#760)", () => {
+  const items = async () =>
+    [...(await (await feed()).text()).matchAll(/<item>\n<title>(.*)<\/title>/g)].map((m) => m[1]);
+
+  it("what starts today is in front of what has run for months", async () => {
+    putRunning(60);
+    put("tonight", "2026-06-03T20:00", "2026-06-03T22:00");
+
+    const titles = await items();
+
+    expect(titles).toEqual(["tonight", ...Array.from({ length: 49 }, (_, i) => `running ${i}`)]);
+  });
+
+  it("every session of today is in it, next to 50 one-off events at most", async () => {
+    for (let i = 0; i < 60; i++) put(`today ${i}`, `2026-06-03T10:${pad(i)}`, "2026-06-03T22:00");
+    for (let i = 0; i < 25; i++) {
+      put(`series ${i}`, "2026-05-01T20:00", "2026-06-30T21:00", { is_recurring: true });
+      putSession(`series ${i}`, "2026-06-03", i ? `20:${pad(i)}:00` : "07:00:00", "21:30:00");
+    }
+
+    const titles = await items();
+
+    expect(titles.filter((t) => t.startsWith("today"))).toHaveLength(50);
+    expect(titles.filter((t) => t.startsWith("series"))).toHaveLength(25);
   });
 });

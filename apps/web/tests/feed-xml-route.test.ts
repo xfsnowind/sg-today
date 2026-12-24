@@ -17,19 +17,19 @@ afterEach(() => {
 
 describe("GET /feed.xml", () => {
   it("lists today's events and may be cached for an hour", async () => {
-    getEvents.mockResolvedValue({
-      data: [
-        {
-          title: "Jazz & Blues",
-          description: "An evening.",
-          start_time: "2026-12-24T11:00:00.000Z",
-          source: "sistic",
-          source_id: "abc",
-          source_url: "https://example.com/abc",
-          venue: { name: "Esplanade" },
-        },
-      ],
-    });
+    const jazz = {
+      title: "Jazz & Blues",
+      description: "An evening.",
+      start_time: "2026-12-24T11:00:00.000Z",
+      source: "sistic",
+      source_id: "abc",
+      source_url: "https://example.com/abc",
+      venue: { name: "Esplanade" },
+    };
+    getEvents.mockImplementation(async (_client, { part }) => ({
+      data: part === "starting" ? [jazz] : [],
+      hasMore: false,
+    }));
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/rss+xml; charset=utf-8");
@@ -38,7 +38,7 @@ describe("GET /feed.xml", () => {
   });
 
   it("is an empty feed on a day without events", async () => {
-    getEvents.mockResolvedValue({ data: [] });
+    getEvents.mockResolvedValue({ data: [], hasMore: false });
     const res = await GET();
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe(CACHED);
