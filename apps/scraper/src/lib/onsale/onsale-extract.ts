@@ -272,7 +272,11 @@ export async function extractOnSale(
 
   const cached = await getCachedOnSale(source, signature);
   if (cached) {
-    recordOnSaleCacheHit(source);
+    // Only DeepSeek's answers saved a call. The cache also holds what the code
+    // below reads for free, about nine rows in ten.
+    if (parseOnSaleTiers(signature).length === 0 && minimalOnSaleText(signature)) {
+      recordOnSaleCacheHit(source);
+    }
     return { onSaleAt: cached.onSaleAt, tiers: cached.tiers, cached: true };
   }
 

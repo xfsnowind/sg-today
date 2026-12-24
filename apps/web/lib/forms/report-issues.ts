@@ -16,13 +16,11 @@ export const REPORT_ISSUES = [
 
 export type ReportIssueId = (typeof REPORT_ISSUES)[number]["id"];
 
-const LABELS: Record<string, string> = Object.fromEntries(
-  REPORT_ISSUES.map(({ id, label }) => [id, label]),
-);
+const LABELS = new Map<string, string>(REPORT_ISSUES.map(({ id, label }) => [id, label]));
 
 /** An id the form does not offer is its own label. */
 export function reportIssueLabel(id: string): string {
-  return LABELS[id] ?? id;
+  return LABELS.get(id) ?? id;
 }
 
 export interface ReportPayload {
@@ -38,17 +36,38 @@ export interface ReportPayload {
   details: string | null;
 }
 
+const isText = (v: unknown) => typeof v === "string";
+const isTextOrNone = (v: unknown) => v == null || isText(v);
+/** A timestamp as the database and the sessions write it. `Date.parse` alone reads "room 12" too. */
+const isDate = (v: unknown) =>
+  typeof v === "string" && /^\d{4}-\d\d-\d\dT/.test(v) && !Number.isNaN(Date.parse(v));
+
+/** Whether every field has the type `ReportPayload` gives it. Anyone can post to the route. */
+function hasReportShape(body: ReportPayload): boolean {
+  return (
+    isText(body.event_id) &&
+    isText(body.event_title) &&
+    isText(body.event_source) &&
+    isTextOrNone(body.event_source_url) &&
+    isDate(body.event_start_time) &&
+    (!body.event_end_time || isDate(body.event_end_time)) &&
+    isTextOrNone(body.event_venue) &&
+    isTextOrNone(body.details) &&
+    Array.isArray(body.issues) &&
+    body.issues.every(isText)
+  );
+}
+
 /**
- * Checks that the id, the title and an issue are there and that no field is too
- * long. The payload is otherwise as sent: another field can be missing, and a
- * number in place of a text passes. The route throws on some of those while it
- * writes the mail.
+ * Checks that the id, the title and an issue are there, that no field is too
+ * long, and that each has its type, so the route can write the mail without
+ * looking again.
  */
 export function parseReportPayload(
   raw: unknown,
 ): { ok: true; payload: ReportPayload } | { ok: false; error: string } {
-  const body = raw as ReportPayload;
-  if (!body.event_id || !body.event_title || !body.issues?.length) {
+  const body = raw as ReportPayload | null;
+  if (!body?.event_id || !body.event_title || !body.issues?.length) {
     return { ok: false, error: "Missing required fields" };
   }
 
@@ -62,8 +81,10 @@ export function parseReportPayload(
     (body.event_source?.length ?? 0) > 200 ||
     (body.event_source_url?.length ?? 0) > 2000 ||
     (body.event_id?.length ?? 0) > 200 ||
-    body.issues.length > 20;
+    body.issues.length > 20 ||
+    (Array.isArray(body.issues) && body.issues.some((id) => id?.length > 200));
   if (tooLong) return { ok: false, error: "Field too long" };
+  if (!hasReportShape(body)) return { ok: false, error: "Invalid field" };
 
   return { ok: true, payload: body };
 }
