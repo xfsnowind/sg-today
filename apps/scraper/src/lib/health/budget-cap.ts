@@ -42,6 +42,27 @@ function howFar({ read, total, of }: ListingWalk, ending = ""): string {
   return `${far}, so the events on the rest are not read this run`;
 }
 
+/**
+ * The sources that stop before the end of their listing every day because we decided so, on a
+ * measured cost, and what becomes of the rest. The digest gives the line every run and it never
+ * escalates. A new entry needs that decision first (a guard test pins them); a cap without one
+ * is a budget cap.
+ */
+export const CHOSEN_LIMITS = {
+  onepa: "the rest closes for registration later and comes into reach by itself",
+};
+
+/** For a walk that ended at the `MAX_PAGES` we chose, on a listing that says it is longer. */
+export function reportChosenLimit(
+  walk: ListingWalk & { source: keyof typeof CHOSEN_LIMITS; total: number },
+): void {
+  const { source, url, read, total } = walk;
+  const detail = `read ${read} of ${total} listing pages, by choice: ${CHOSEN_LIMITS[source]}`;
+  console.log(`[${source}] ${detail}`);
+  const selector = "listing pages (MAX_PAGES)";
+  recordStructureWarning({ source, selector, detail, url, truncation: "chosen" });
+}
+
 /** For a walk that ended at `MAX_PAGES`. A listing of just as many pages was read whole. */
 export function reportPageCap(walk: ListingWalk): void {
   if (walk.total !== null && walk.total <= walk.read) return;

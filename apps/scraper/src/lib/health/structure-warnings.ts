@@ -41,9 +41,11 @@ export interface StructureWarning {
    *     run, never escalated — there is nothing to act on.
    *   - "budget": our own fetch cap cut the list, so we drop events we could
    *     fetch. Escalates: raise the cap or narrow the candidates.
+   *   - "chosen": our own limit too, but one we decided on and reach every day (onepa).
+   *     Reported every run, never escalated. Only through `reportChosenLimit`.
    * Absent = a parser structure break.
    */
-  truncation?: "upstream" | "budget";
+  truncation?: "upstream" | "budget" | "chosen";
   /**
    * Set on the line saying a check did not run this time: the selector that
    * check reports under. The digest files the line under Watch, and the health
