@@ -47,7 +47,7 @@ Slice: `apps/scraper/src/lib/` deepseek*, reasoning-usage, categor*, backfill-ca
 - evidence: each declares `PAGE_SIZE = 1000`, `MAX_PAGES = 50`, advances by rows received, and breaks on `count != null && received >= count` or a short page. `rg -n "count != null && \w+(\.length)? >= count" apps/scraper/src` returns all four. Each comment re-tells the same 445-of-1,445 lesson. The `category-keyword-cache.ts` copy is the query callback of `ruleTableReads` (#253): a failed page returns `{ data: null, error }` and fails the whole read.
 - target shape: PIPE-05 governs: the scraper sites call `fetchAllPages` from `packages/supabase-client`. This finding adds only the two sites PIPE-05 does not list, `category-keyword-cache.ts` and `on-sale-state.ts`. The four callers map rows themselves. Once `category-keyword-cache.ts` moves over, a failed page is thrown by `fetchPage` with the same message, and `ruleTableReads` records a thrown error the same way as a returned one, so the digest line does not change.
 - size: ~60 lines removed / 5 files
-- risk: low. Pinned by `category-keyword-cache-pagination.test.ts`, `category-keyword-cache-read-failure.test.ts`, `sistic-on-sale-incremental.test.ts`, and the ended/abandoned-row suites in the pipeline slice.
+- risk: low. Pinned by `category-keyword-cache.test.ts`, `category-keyword-cache-read-failure.test.ts`, `sistic-on-sale-incremental.test.ts`, and the ended/abandoned-row suites in the pipeline slice.
 - verdict: do (P3, group 3a), in the same change as PIPE-05.
 
 ### PCD-07 Dead code with no production caller
