@@ -1753,6 +1753,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Sitemap + JSON-LD pipeline** (no listing API). Filter
   sitemap.xml to `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`,
   then per-detail-page Event JSON-LD via `lib/jsonld-extractor.ts`.
+  A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
+  Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **Ended events are not re-read.** The sitemap keeps every past event
+  (223 of 262 pages on 2026-12-23), so pages whose stored row ended are
+  skipped (`loadEndedRowIds`, re-read once per 30 days). A row with no
+  `end_time` is an exhibition still on and is always read.
+- **A refusal stops the crawl.** On 2026-12-24 all 262 pages failed
+  (253 × HTTP 429) and the run kept asking. Now the first 429, or a
+  batch in which nothing loads, pauses it for 60 s, then 120 s (or the
+  site's `Retry-After`, up to 180 s), and the unread pages are asked for
+  again. Zero events is a failed source, never a quiet day. The CI log
+  line has the refusal's headers, which tell a Cloudflare limit from an
+  Adobe CDN one.
 - **JSON-LD has no `offers`/price.**
   `lib/handlers/natgallery-ticket.ts` lifts prices from the
   "Ticket Information:" block (single amount or range, single OR

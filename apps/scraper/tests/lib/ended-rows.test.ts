@@ -141,12 +141,38 @@ describe("loadEndedRowIds", () => {
   // Best-effort, the `loadKnownOnSaleIds` contract: the skip only SAVES
   // requests, so a failed read degrades to "know nothing" (fetch everything,
   // bounded by the caller's budget) — logged, never swallowed.
+  // natgallery stores a long-running exhibition with no end_time: its start is
+  // months past and it is still on (Lai Foong Moi, 2026-12-24).
+  it("knownEndOnly leaves out a row with no end_time", async () => {
+    pages = [[{ source_id: "a" }]];
+    total = 1;
+    await loadEndedRowIds("natgallery", { knownEndOnly: true });
+    const or = calls.find((c) => c.op === "or");
+    expect(or?.args[0]).toMatch(/^end_time\.lt\.[^,]+$/);
+  });
+
   it("a DB error returns an empty set and logs it", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     dbError = { message: "connection reset" };
     const ids = await loadEndedRowIds("esplanade");
     expect(ids.size).toBe(0);
     expect(err.mock.calls.some((c) => String(c.join(" ")).includes("connection reset"))).toBe(true);
+  });
+
+  // Esplanade's truncation line used to be the only trace of a failing read;
+  // natgallery has no budget, so it would have had none.
+  it("a DB error reaches the digest as a database failure", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    drainStructureWarnings();
+    dbError = { message: "connection reset" };
+    await loadEndedRowIds("natgallery");
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        source: "natgallery",
+        kind: "database",
+        sample: "connection reset",
+      }),
+    ]);
   });
 
   it("a thrown client error returns an empty set and logs it", async () => {

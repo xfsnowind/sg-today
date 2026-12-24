@@ -70,6 +70,22 @@ describe("filterNatGalleryEventUrls", () => {
     expect(filterNatGalleryEventUrls(subs)).toEqual([]);
   });
 
+  // Light to Night 2027 has no event data on its own page; its 22 programmes
+  // (Jasmine Sokko, 16 Jan) sit one level down, and none was ever read.
+  it("keeps the programme pages of a festival, and not its other sub-pages", () => {
+    const festival = "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027";
+    const programme = `${festival}/programmes/jasmine-sokko-live.html`;
+    expect(
+      filterNatGalleryEventUrls([
+        programme,
+        `${festival}/programmes.html`,
+        `${festival}/plan-your-visit.html`,
+        `${festival}/programmes/a/b.html`,
+        "https://www.nationalgallery.sg/sg/en/exhibitions/x/programmes/y.html",
+      ]),
+    ).toEqual([programme]);
+  });
+
   it("drops the category index page itself", () => {
     const indexes = [
       "https://www.nationalgallery.sg/sg/en/exhibitions.html",

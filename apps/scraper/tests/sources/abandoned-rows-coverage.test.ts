@@ -572,7 +572,7 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
       return serverError;
     });
 
-    expect((await scrapeNatGallery()).found).toBe(1);
+    expect((await scrapeNatGallery({ sleep: async () => {} })).found).toBe(1);
 
     expectCheckSkipped("natgallery");
   });

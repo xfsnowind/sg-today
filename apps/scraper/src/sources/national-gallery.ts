@@ -6,7 +6,8 @@
  *
  *   1. Fetch sitemap.xml (publicly advertised in NatGallery's robots.txt)
  *   2. Filter to /sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html
- *   3. For each URL, fetch the public HTML detail page and parse the
+ *      and a festival's programmes, and drop the pages whose stored event is over
+ *   3. For each URL left, fetch the public HTML detail page and parse the
  *      schema.org Event JSON-LD block
  *   4. Map the structured fields directly to EventInsert
  *
@@ -18,10 +19,15 @@ import { politeFetch } from "../lib/fetch.js";
 import { upsertEvents } from "../lib/upsert.js";
 import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
 import { reportAbandonedRows } from "../lib/abandoned-rows.js";
+import { loadEndedRowIds } from "../lib/ended-rows.js";
 import { SGTODAY_UA } from "../lib/fetch.js";
 import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
 import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { parseSitemapXml, filterNatGalleryEventUrls } from "../lib/sitemap-parser.js";
+import {
+  parseSitemapXml,
+  filterNatGalleryEventUrls,
+  isNatGalleryProgrammeUrl,
+} from "../lib/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld-event-safe.js";
 import { extractWhenBlock } from "../lib/handlers/natgallery-when.js";
@@ -37,6 +43,13 @@ const BASE_URL = "https://www.nationalgallery.sg";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
 const FETCH_CONCURRENCY = 5;
 const REQUEST_TIMEOUT_MS = 15_000;
+/** How long to leave the site alone after a refusal, then after a second one. */
+const REFUSAL_PAUSES_MS = [60_000, 120_000];
+/** A `Retry-After` past this is not waited for: the rest of the run is reported unread. */
+const MAX_PAUSE_MS = 180_000;
+
+type Sleep = (ms: number) => Promise<void>;
+const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
  * Decide whether a NatGallery event is genuinely free.
@@ -90,14 +103,14 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-type Fetched = { text: string; finalUrl: string } | { failure: string; status?: number };
+type Page = { text: string; finalUrl: string };
+type Failure = { failure: string; status?: number; retryAfterMs?: number; evidence?: string };
 
-/**
- * Recorded, not swallowed: a refusal and an empty listing both yield 0 events
- * and need opposite fixes. 2026-10-13 the sitemap failed in CI and the digest
- * could only say "ZERO events found", with no status to act on.
- */
-async function fetchText(url: string): Promise<Fetched> {
+/** Who answered, for the log: the site sits behind Cloudflare and Adobe's CDN. */
+const EVIDENCE_HEADERS = ["server", "retry-after", "cf-ray", "cf-mitigated", "x-served-by"];
+
+/** One request. A failure is returned, not recorded: the caller may ask again. */
+async function fetchText(url: string): Promise<Page | Failure> {
   try {
     const res = await politeFetch(url, {
       headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
@@ -105,57 +118,143 @@ async function fetchText(url: string): Promise<Fetched> {
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     });
     if (!res.ok) {
-      recordFetchFailure({ source: "natgallery", url, status: res.status });
-      return { failure: `HTTP ${res.status}`, status: res.status };
+      const retryAfter = Number(res.headers?.get("retry-after"));
+      return {
+        failure: `HTTP ${res.status}`,
+        status: res.status,
+        ...(retryAfter > 0 ? { retryAfterMs: retryAfter * 1000 } : {}),
+        evidence: EVIDENCE_HEADERS.flatMap((h) => {
+          const value = res.headers?.get(h);
+          return value ? [`${h}=${value}`] : [];
+        }).join(" "),
+      };
     }
     return { text: await res.text(), finalUrl: res.url || url };
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    recordFetchFailure({ source: "natgallery", url, error: message });
-    return { failure: message };
+    return { failure: err instanceof Error ? err.message : String(err) };
   }
+}
+
+/** Worth asking again: a rate limit, a server error, a timeout. Not a 403 or a 404. */
+function isTransient(f: Failure): boolean {
+  return f.status === undefined || f.status === 429 || f.status >= 500;
 }
 
 /** A sitemap page that answers 404 or 410 is gone, and its row abandoned for real. */
 const GONE = new Set([404, 410]);
 
 /**
- * `listed` holds the id of every page that loaded, event or not: a page whose
- * event this run dropped is still on the site. `unread` counts the pages a
- * transient failure (network, timeout, 403, 429, 5xx) kept us from reading,
- * whose rows would read as abandoned.
+ * Read every url, `FETCH_CONCURRENCY` at a time, and wait out a site that
+ * refuses us.
+ *
+ * WHY: on 2026-12-24 all 262 pages failed (1 timeout, 8 HTTP 503, 253 HTTP 429)
+ * in 37 s, because a refusal did not stop the crawl. The limit was not about our
+ * pace: visitsg's one request to this site, 3.6 s before the crawl began, got a
+ * 429 too, and 23 earlier runs read the same pages at the same speed without
+ * one. So the first 429, or a batch in which nothing loads, stops the
+ * asking; after a pause the failed and unasked pages are asked for again. Pages
+ * that fail one by one are asked for again the same way, at the end.
+ *
+ * A failure that a later try repairs is only logged. What is still unread after
+ * the last pause is recorded for the digest, pages never asked for included.
  */
-async function processBatch(
+async function readPages(
   urls: string[],
-): Promise<{ events: ScraperEvent[]; listed: Set<string>; unread: number }> {
-  const results: ScraperEvent[] = [];
-  const listed = new Set<string>();
+  sleep: Sleep,
+): Promise<{ pages: Page[]; failures: Failure[]; unread: number }> {
+  const pages: Page[] = [];
+  const failures: Failure[] = [];
   let unread = 0;
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const pages = await Promise.all(batch.map((url) => fetchText(url)));
-    for (const page of pages) {
-      if ("failure" in page) {
-        if (page.status === undefined || !GONE.has(page.status)) unread++;
-        continue;
+  const record = (url: string, f: Failure) => {
+    failures.push(f);
+    if (f.status === undefined || !GONE.has(f.status)) unread++;
+    recordFetchFailure({
+      source: "natgallery",
+      url,
+      ...(f.status === undefined ? { error: f.failure } : { status: f.status }),
+    });
+  };
+
+  let queue = urls;
+  for (let round = 0; ; round++) {
+    const again: Array<{ url: string; failure: Failure }> = [];
+    let next = 0;
+    let refused = false;
+    while (next < queue.length && !refused) {
+      const batch = queue.slice(next, next + FETCH_CONCURRENCY);
+      next += batch.length;
+      const results = await Promise.all(batch.map((url) => fetchText(url)));
+      let transient = 0;
+      for (const [i, result] of results.entries()) {
+        if (!("failure" in result)) {
+          pages.push(result);
+        } else if (isTransient(result)) {
+          transient++;
+          again.push({ url: batch[i], failure: result });
+          if (result.status === 429) refused = true;
+        } else {
+          record(batch[i], result);
+        }
       }
-      const id = slugFromUrl(page.finalUrl);
-      if (id) listed.add(id);
-      try {
-        const event = extractEvent(page);
-        if (event) results.push(event);
-      } catch (err) {
-        recordStructureWarning({
-          source: "natgallery",
-          selector: "event page",
-          detail: "an event page threw while it was parsed",
-          url: page.finalUrl,
-          sample: err instanceof Error ? err.message : String(err),
-        });
-      }
+      if (transient === FETCH_CONCURRENCY) refused = true;
+    }
+    if (again.length === 0) return { pages, failures, unread };
+
+    const unasked = queue.slice(next);
+    const { url, failure } = again.find((a) => a.failure.status === 429) ?? again[0];
+    const asked = Math.max(0, ...again.map((a) => a.failure.retryAfterMs ?? 0));
+    const pause = Math.max(REFUSAL_PAUSES_MS[round] ?? 0, asked);
+    const givingUp = round >= REFUSAL_PAUSES_MS.length || pause > MAX_PAUSE_MS;
+    console.warn(
+      `[natgallery] ${again.length} pages failed, ${unasked.length} not asked for yet: ` +
+        `${failure.failure} from ${url} (${failure.evidence || "no headers"}); ` +
+        (givingUp ? "giving up" : `asking again in ${pause / 1000}s`),
+    );
+    if (givingUp) {
+      for (const a of again) record(a.url, a.failure);
+      const why = `not requested, the site kept refusing (${failure.failure})`;
+      for (const u of unasked) record(u, { failure: why });
+      return { pages, failures, unread };
+    }
+    await sleep(pause);
+    queue = [...again.map((a) => a.url), ...unasked];
+  }
+}
+
+/** `HTTP 429 ×253, HTTP 503 ×8`, most frequent first. */
+function countFailures(failures: Failure[]): string {
+  const counts = new Map<string, number>();
+  for (const f of failures) counts.set(f.failure, (counts.get(f.failure) ?? 0) + 1);
+  return [...counts]
+    .sort((a, b) => b[1] - a[1])
+    .map(([what, n]) => `${what} ×${n}`)
+    .join(", ");
+}
+
+/**
+ * `listed` holds the id of every page that loaded, event or not: a page whose
+ * event this run dropped is still on the site.
+ */
+function extractEvents(pages: Page[]): { events: ScraperEvent[]; listed: Set<string> } {
+  const events: ScraperEvent[] = [];
+  const listed = new Set<string>();
+  for (const page of pages) {
+    const id = slugFromUrl(page.finalUrl);
+    if (id) listed.add(id);
+    try {
+      const event = extractEvent(page);
+      if (event) events.push(event);
+    } catch (err) {
+      recordStructureWarning({
+        source: "natgallery",
+        selector: "event page",
+        detail: "an event page threw while it was parsed",
+        url: page.finalUrl,
+        sample: err instanceof Error ? err.message : String(err),
+      });
     }
   }
-  return { events: results, listed, unread };
+  return { events, listed };
 }
 
 /**
@@ -344,37 +443,73 @@ function extractEvent(fetched: { text: string; finalUrl: string }): ScraperEvent
   return event;
 }
 
-export async function scrapeNatGallery(): Promise<{
+/**
+ * Drop a festival programme that also has a page of its own: same title, same
+ * start day. The own page is the fuller one (POP! Quiz: the hour and the fee,
+ * where the festival page has only dates), and dedup would keep both rows.
+ */
+function dropRepeatedProgrammes(events: ScraperEvent[]): ScraperEvent[] {
+  const isProgramme = (e: ScraperEvent) => isNatGalleryProgrammeUrl(e.source_url ?? "");
+  const key = (e: ScraperEvent) => `${e.title.toLowerCase()}|${sgtDate(e.start_time)}`;
+  const ownPages = new Set(events.filter((e) => !isProgramme(e)).map(key));
+  return events.filter((e) => !isProgramme(e) || !ownPages.has(key(e)));
+}
+
+/** `sleep` is for a test, which must not really wait. */
+export async function scrapeNatGallery({ sleep = realSleep }: { sleep?: Sleep } = {}): Promise<{
   found: number;
   created: number;
   updated: number;
 }> {
-  const sitemap = await fetchText(SITEMAP_URL);
+  const sitemap = await readPages([SITEMAP_URL], sleep);
   // The sitemap is the only listing, so without it a zero is never real.
-  if ("failure" in sitemap) {
-    throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failure}`);
+  if (sitemap.pages.length === 0) {
+    throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failures[0]?.failure}`);
   }
 
-  const allUrls = parseSitemapXml(sitemap.text);
-  const eventUrls = filterNatGalleryEventUrls(allUrls);
+  const allUrls = parseSitemapXml(sitemap.pages[0].text);
+  const listedUrls = filterNatGalleryEventUrls(allUrls);
+  // The sitemap keeps every past event: 223 of the 262 pages read on 2026-12-23
+  // were for events long over. A row with no end_time is an exhibition still on.
+  const ended = await loadEndedRowIds("natgallery", { knownEndOnly: true });
+  const eventUrls = listedUrls.filter((u) => !ended.has(slugFromUrl(u)));
   console.log(
-    `[natgallery] Sitemap: ${allUrls.length} total URLs, ${eventUrls.length} event URLs after filter`,
+    `[natgallery] Sitemap: ${allUrls.length} total URLs, ${listedUrls.length} event URLs after ` +
+      `filter, ${listedUrls.length - eventUrls.length} skipped (row ended)`,
   );
 
   if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
 
-  const { events, listed, unread } = await processBatch(eventUrls);
+  const { pages, failures, unread } = await readPages(eventUrls, sleep);
+  const { events, listed } = extractEvents(pages);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
 
   // Dedup by source_id (in case sitemap contains redirect duplicates)
   const seen = new Set<string>();
-  const unique = events.filter((e) => {
+  const unique = dropRepeatedProgrammes(events).filter((e) => {
     if (seen.has(e.source_id)) return false;
     seen.add(e.source_id);
     return true;
   });
 
-  if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
+  const reportRows = () =>
+    reportAbandonedRows("natgallery", listed, {
+      read: eventUrls.length - unread,
+      total: eventUrls.length,
+      unit: "event pages",
+    });
+
+  if (unique.length === 0) {
+    // Before the throw: a skipped check keeps yesterday's abandoned-row warning
+    // going. On 2026-12-24 it did not run, and the digest called that cleared.
+    await reportRows();
+    // The gallery always has something on, so this zero is a failure too.
+    throw new Error(
+      `[natgallery] none of the ${eventUrls.length} event pages gave an event: ` +
+        `${pages.length} loaded` +
+        (failures.length > 0 ? `; ${countFailures(failures)}` : ""),
+    );
+  }
 
   // Persist pending occurrences for events whose "When:" prose parsed into a
   // recurring schedule (P2 — see lib/handlers/natgallery-when.ts).
@@ -383,11 +518,7 @@ export async function scrapeNatGallery(): Promise<{
     afterWrite: (written) => persistPendingOccurrences("natgallery", written),
   });
 
-  await reportAbandonedRows("natgallery", listed, {
-    read: eventUrls.length - unread,
-    total: eventUrls.length,
-    unit: "event pages",
-  });
+  await reportRows();
 
   return { found: unique.length, created, updated };
 }

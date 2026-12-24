@@ -25,9 +25,7 @@
  *
  * BEST-EFFORT, the `loadKnownOnSaleIds` contract: the skip only SAVES requests,
  * so a failed read degrades to an empty set — "know nothing", fetch every
- * candidate the caller's budget allows — and is logged at error level. The
- * caller's budget-truncation warning is what makes a persistently failing read
- * visible in the digest.
+ * candidate the caller's budget allows — and is reported to the digest.
  */
 import { fromISO } from "./sgt-time.js";
 import { recordStructureWarning } from "./structure-warnings.js";
@@ -66,23 +64,41 @@ export function hasEndedPastGrace(
  * Source ids for `source` whose event ended more than ENDED_GRACE_DAYS ago
  * (end_time, or start_time when there is no end) and whose row was written in
  * the last RECHECK_DAYS.
+ *
+ * `knownEndOnly`: leave out a row with no end_time. For a source that stores
+ * "still on, no closing date" that way (natgallery's long-running exhibitions),
+ * an old start_time does not mean the event is over.
  */
-export async function loadEndedRowIds(source: string): Promise<Set<string>> {
+export async function loadEndedRowIds(
+  source: string,
+  opts: { knownEndOnly?: boolean } = {},
+): Promise<Set<string>> {
   try {
-    return await readEndedRowIds(source);
+    return await readEndedRowIds(source, opts.knownEndOnly ?? false);
   } catch (err) {
     console.error(
       `[ended-rows] read failed for ${source} — skipping nothing, every candidate is fetched:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordStructureWarning({
+      source,
+      selector: "ended-rows skip read",
+      detail: "stored-row read failed, so this run requested the pages of ended events too",
+      sample: err instanceof Error ? err.message : String(err),
+      kind: "database",
+    });
     return new Set();
   }
 }
 
-async function readEndedRowIds(source: string): Promise<Set<string>> {
+async function readEndedRowIds(source: string, knownEndOnly: boolean): Promise<Set<string>> {
   const now = Date.now();
   const endedBefore = new Date(now - ENDED_GRACE_DAYS * DAY_MS).toISOString();
   const checkedSince = new Date(now - RECHECK_DAYS * DAY_MS).toISOString();
+
+  const ended = knownEndOnly
+    ? `end_time.lt.${endedBefore}`
+    : `end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`;
 
   const ids = new Set<string>();
   // Rows RECEIVED, not ids collected — see `on-sale-state.ts` for why a
@@ -94,7 +110,7 @@ async function readEndedRowIds(source: string): Promise<Set<string>> {
       .from("events")
       .select("source_id", { count: "exact" })
       .eq("source", source)
-      .or(`end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`)
+      .or(ended)
       .gte("updated_at", checkedSince)
       .range(offset, offset + PAGE_SIZE - 1);
 

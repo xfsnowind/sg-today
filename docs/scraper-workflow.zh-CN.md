@@ -1555,6 +1555,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **Sitemap + JSON-LD 流水线**（无列表 API）。把 sitemap.xml 过滤到
   `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`，
   然后单 detail 页过 `lib/jsonld-extractor.ts` 取 Event JSON-LD。
+  艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
+  Night 2027 的主页没有 Event JSON-LD，子活动页才有。
+- **已结束的活动不再重读。** sitemap 保留所有过去的活动（2026-12-23
+  的 262 页里有 223 页），所以库里那行已结束的页面会跳过
+  （`loadEndedRowIds`，每 30 天重读一次）。没有 `end_time` 的行是仍在
+  展出的展览，每次都读。
+- **被拒就停。** 2026-12-24 全部 262 页失败（253 次 HTTP 429），当时
+  仍在继续请求。现在遇到第一个 429，或整批都没加载成功，就暂停 60 秒，
+  再次被拒则 120 秒（站点给了 `Retry-After` 就按它，最多 180 秒），
+  然后重新请求没读到的页面。0 个活动一律算抓取失败，不算"平静的一天"。
+  CI 日志那一行带有拒绝响应的响应头，用来区分是 Cloudflare 还是
+  Adobe CDN 在限流。
 - **JSON-LD 无 `offers`/价格。** `lib/handlers/natgallery-ticket.ts`
   从 "Ticket Information:" 块抽价格（单一金额或范围、单一 OR
   free admission/foc/no fee）。块缺失时，**tier-anchored 回退**
