@@ -268,19 +268,19 @@ describe("scrapeNLB", () => {
     expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${"x".repeat(497)}’s `);
   });
 
-  it("falls back to current date when eventDate has no startDateTime", async () => {
-    const evt = makeNLBResult({
-      eventId: "EVT-NODATE",
-      title: "No Date Event",
-      eventDate: {},
+  // #710: the run's clock stood in for the missing start.
+  it("does not write an event whose eventDate has no startDateTime", async () => {
+    const undated = makeNLBResult({ eventId: "EVT-NODATE", eventDate: {} });
+    const open = makeNLBResult({
+      eventId: "EVT-NOEND",
+      eventDate: { startDateTime: "2026-04-15T10:00:00" },
     });
-    serve({ [APRIL]: [makeNLBResponse([evt])] });
+    serve({ [APRIL]: [makeNLBResponse([undated, open])] });
 
     await scrapeNLB();
 
     const insertedEvents = upserted();
-    // The run's clock stands in for the missing start.
-    expect(insertedEvents[0].start_time).toBe(NOW);
+    expect(insertedEvents.map((e: { source_id: string }) => e.source_id)).toEqual(["EVT-NOEND"]);
     expect(insertedEvents[0].end_time).toBeNull();
   });
 
@@ -346,10 +346,6 @@ describe("toSGT", () => {
 
   it("returns unchanged if already has Z", () => {
     expect(toSGT("2026-04-04T11:10:00Z")).toBe("2026-04-04T11:10:00Z");
-  });
-
-  it("falls back to ISO string for empty string", () => {
-    expect(toSGT("")).toBe(NOW);
   });
 });
 
