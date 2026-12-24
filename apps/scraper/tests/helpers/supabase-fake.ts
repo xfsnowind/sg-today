@@ -151,7 +151,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     fault: undefined as ((request: FakeRequest) => Fault | undefined) | undefined,
     maxRows: options.maxRows ?? 1000,
     /** Replace every table with copies of `seed`'s rows. Clears `requests`, `fault`, `maxRows`. */
-    reset(seed: Record<string, Row[]> = {}): void {
+    reset(seed: Record<string, readonly object[]> = {}): void {
       tables.clear();
       inserted.clear();
       for (const [table, seeded] of Object.entries(seed)) {

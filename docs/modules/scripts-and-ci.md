@@ -18,7 +18,7 @@ Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56,
 
 Root `package.json` scripts are thin aliases: `dev`, `build`, `lint`, `typecheck`, and `test` call `turbo`. `test:e2e` and `ig:queue` filter into `@sg-today/web` and `@sg-today/ig-publisher`. `format` runs `oxfmt`. `prepare` installs husky.
 
-`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers the tracked files under `apps/scraper/scripts/`. `test` passes `PLAYWRIGHT_BROWSERS_PATH` through: turbo hides any environment variable a task does not declare, and without it `tests/scripts/social-render-html.test.ts` looks for Chromium under `$HOME` instead of in the CI image's `/ms-playwright`.
+`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers `apps/scraper/tests/` and the tracked files under `apps/scraper/scripts/`. `test` passes `PLAYWRIGHT_BROWSERS_PATH` through: turbo hides any environment variable a task does not declare, and without it `tests/scripts/social-render-html.test.ts` looks for Chromium under `$HOME` instead of in the CI image's `/ms-playwright`.
 
 ## How it works
 
@@ -37,7 +37,7 @@ flowchart LR
 
 1. `ci.yml` runs in the `mcr.microsoft.com/playwright:v1.59.1-noble` container. It installs with `pnpm install --frozen-lockfile`.
 2. It runs the root script tests with `node --test` on the five `scripts/*.test.mjs` files and three in `scripts/refactor/`, then `node scripts/audit-gate.mjs`.
-3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report. The job's `PROD_DATA` is true only for a push to `main` or a PR into `main`. In any other run `next build` gets an address that refuses, and the Playwright suite is skipped (`scripts/ci-prod-data.test.mjs`).
+3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/` and `apps/scraper/tests/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report. The job's `PROD_DATA` is true only for a push to `main` or a PR into `main`. In any other run `next build` gets an address that refuses, and the Playwright suite is skipped (`scripts/ci-prod-data.test.mjs`).
 4. `deploy.yml` runs `scripts/deploy-scope.mjs <last deployed sha> HEAD`. `needsDeploy` returns false when every changed file matches `NOT_DEPLOYED` (`apps/scraper/`). A `workflow_dispatch` always deploys.
 5. When `deploy=true`, it runs `pnpm --filter @sg-today/web build:cf` and `wrangler pages deploy`.
 
@@ -144,7 +144,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
-| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
@@ -167,7 +167,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` is checked by `tsconfig.scripts.json` instead. Its `exclude` holds three frozen files that do not compile (`audit-prices-html-b.ts`, `generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `audit-sistic-verify.ts` and `apps/scraper/tests/` are still not type-checked.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. Its `exclude` holds three frozen files that do not compile (`audit-prices-html-b.ts`, `generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
 - `apps/scraper/scripts/agent-*.ts` is gitignored except six names listed in `.gitignore`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.

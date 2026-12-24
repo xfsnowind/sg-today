@@ -276,8 +276,8 @@ describe("category batch output ceiling", () => {
     const call = stats.calls!.find((c) => c.kind === "category")!;
     expect(call.retried_without_anchor).toBe(true);
     expect(call.usage!.reasoning).toBe(465);
-    expect(stats.token_usage_by_source["category-batch"].category!.reasoning).toBe(465);
-    expect(stats.total_tokens.reasoning).toBe(465);
+    expect(stats.token_usage_by_source?.["category-batch"].category!.reasoning).toBe(465);
+    expect(stats.total_tokens?.reasoning).toBe(465);
   });
 
   it("does not re-ask a truncated PLAIN batch — there is nothing left to drop", async () => {
