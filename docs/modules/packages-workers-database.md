@@ -135,7 +135,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | --- | --- | --- |
 | `supabase/migrations/*.sql` (23 files) | Schema history. One row each in the migration ledger below | 8-93 each |
 | `supabase/database-types.sql` | Prints `packages/types/src/database.ts` from a local database. Run after a new migration; its header says how | 72 |
-| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 56 |
+| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 57 |
 | `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 70 |
 | `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 304 |
 | `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |

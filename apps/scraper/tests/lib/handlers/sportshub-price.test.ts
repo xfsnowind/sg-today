@@ -10,6 +10,8 @@ describe("extractKallangLowestPrice", () => {
     "Ticket prices starting from $148",
     "Ticket prices start at $148",
     "Tickets starting from S$148",
+    "Tickets starting from $148",
+    "Tickets start at S$148",
   ])("parses '%s'", (sentence) => {
     const html = `<p>${sentence}.</p><p>$10 booking fee per ticket for tickets $301 and above</p>`;
     expect(extractKallangLowestPrice(html)).toEqual({ min: 148, max: 148, currency: "SGD" });

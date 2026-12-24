@@ -65,13 +65,13 @@ const TICKETS_FROM_SINGLE_RE = new RegExp(
 // "Ticket prices starting from $98 to $338". Not "Ticket Prices S$240": under that heading
 // stands the table.
 const START_RANGE_RE = new RegExp(
-  String.raw`\bTicket\s+prices?\s+start(?:ing|s)?\s+(?:from|at)\s+S?\$\s*(${NUM})\s*${TO}\s*S?\$\s*(${NUM})`,
+  String.raw`\bTicket(?:s|\s+prices?)\s+start(?:ing|s)?\s+(?:from|at)\s+S?\$\s*(${NUM})\s*${TO}\s*S?\$\s*(${NUM})`,
   "gi",
 );
 
-// "Ticket prices starting from $148" (Bruno Mars, 2026-12-25), "Tickets starting from S$50"
+// "Ticket prices starting from $148" (Bruno Mars, 2026-12-25), "Tickets start at S$50"
 const START_SINGLE_RE = new RegExp(
-  String.raw`(?:\bTicket\s+prices?\s+start(?:ing|s)?\s+(?:from|at)\s+S?|\bstart(?:ing|s)?\s+from\s+S)\$\s*(${NUM})`,
+  String.raw`(?:\bTicket(?:s|\s+prices?)\s+start(?:ing|s)?\s+(?:from|at)\s+S?|\bstart(?:ing|s)?\s+from\s+S)\$\s*(${NUM})`,
   "gi",
 );
 
