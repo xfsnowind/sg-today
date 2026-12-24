@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 44 tracked files, 7,602 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 44 tracked files, 7,648 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -79,7 +79,7 @@ SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and
 
 1. `sources/sports-hub.ts` builds a release-text signature and calls `extractOnSale`.
 2. `extractOnSale` returns a cache hit if one exists. Otherwise `parseOnSaleTiers` in `onsale-parse.ts` reads `Start:` and `End:` markers with no model call.
-3. If the regex finds nothing, `minimalOnSaleText` keeps only date-bearing fragments, and DeepSeek reads those. Every answer, including "nothing upcoming", is cached.
+3. If the regex finds nothing, `minimalOnSaleText` keeps only date-bearing fragments, and DeepSeek reads those. Every answer, including "nothing upcoming", is cached. A cache that fails is in the digest and costs no release time that the regex reads (#708). While it cannot be read, DeepSeek is not asked.
 4. `upcoming-releases-query.ts` reads the next 7 days of `on_sale_at` for the digest. `upcoming-releases.ts` renders it as HTML and text.
 5. SISTIC and Eventbrite write `on_sale_at` from their own APIs. `loadKnownOnSaleIds` in `on-sale-state.ts` lists SISTIC rows that already hold one.
 
@@ -105,7 +105,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `deepseek/deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 176 |
 | `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 252 |
 | `deepseek/answer-cache-failure.ts` | The digest line for stored date, category or price answers that could not be read or written | `recordAnswerCacheFailure` | 25 |
-| `deepseek/deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 164 |
+| `deepseek/deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 169 |
 
 ### Category
 
@@ -148,7 +148,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 355 |
-| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 303 |
+| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 344 |
 | `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 51 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
