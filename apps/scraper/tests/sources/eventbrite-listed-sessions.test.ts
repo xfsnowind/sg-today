@@ -212,6 +212,24 @@ describe("eventbrite: a weekly line that lists its dates", () => {
     expect(dates(row)).toContain("2026-12-26");
   });
 
+  it.each(["12.75PM", "25PM"])("has no end when the last session ends at %s", async (end) => {
+    const notes = `Every Saturday (5 Dec, 12 Dec): 10AM - 12PM & 26 Dec: 10AM - ${end}`;
+    const row = await stored("2026-12-07T12:00", "2026-12-05", "2027-01-30", notes);
+    expect(row).toMatchObject({ start: "2026-12-12T10:00", end: null });
+  });
+
+  it("keeps the end of a next session that is after the last one listed", async () => {
+    const row = await stored("2026-12-27T12:00", "2026-12-05", "2027-01-30", WEEKLY);
+    expect(row).toMatchObject({ start: "2027-01-02T10:00", end: "2027-01-02T12:00" });
+  });
+
+  it("does not take in a night that starts after the run ended that morning", async () => {
+    const nights = "Every Saturday and Sunday (12 Dec, 19 Dec, 20 Dec): 10PM - 2AM";
+    const run = { end_time: "02:00" };
+    const row = await stored("2026-12-19T23:00", "2026-12-12", "2026-12-20", nights, run);
+    expect(row.end).toBe("2026-12-20T02:00");
+  });
+
   it("does not end after the run for a date that the description lists behind it", async () => {
     const row = await stored("2026-12-07T12:00", "2026-12-05", "2026-12-19", WEEKLY);
     expect(row).toMatchObject({ start: "2026-12-12T10:00", end: "2026-12-19T12:00" });
