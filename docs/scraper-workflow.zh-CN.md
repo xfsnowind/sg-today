@@ -1852,7 +1852,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `"fallback"`）：`handle()` 返回 null，条目继续走共享解析器，再进
   `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天的 SGT 零点，
   没有结束时间。
-- **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
+- **"Every Sat & Sun" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
@@ -1860,6 +1860,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
+- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
+  开始，没有结束，`everyDay()` 给它从今天起 30 天的每一场，和 mandai 一样，每次抓取
+  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
+  网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 

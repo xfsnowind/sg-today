@@ -2157,7 +2157,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   year; kind `"fallback"`): `handle()` returns null, so the row goes
   on to the shared parsers and then `applyDateAutoFix`. Until that
   answers, it sits on today's SGT date at SGT midnight with no end.
-- **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
+- **`is_recurring` for "Every Sat & Sun" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
@@ -2165,6 +2165,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
+- **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
+  row starts today and has no end, and `everyDay()` gives it every show of the next
+  30 days, today included, as mandai does. Every run writes them again. Dates in
+  front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
+  takes them out of the text before any date is read. The first of them was read as
+  the run, and the show was off the site when it ended (#681). The additional shows
+  are not stored.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 

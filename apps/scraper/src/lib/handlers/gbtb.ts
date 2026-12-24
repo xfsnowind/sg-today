@@ -13,7 +13,13 @@ import {
   ymdOrReport,
 } from "../dates/date-utils.js";
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
-import { SGT } from "../dates/sgt-time.js";
+import { addDays, SGT } from "../dates/sgt-time.js";
+import { generateOccurrences } from "../occurrences/occurrence-generator.js";
+import {
+  type OccurrenceTextResult,
+  parseOccurrenceText,
+} from "../occurrences/occurrence-text-parser.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -44,21 +50,50 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
+ * - "daily": "Daily", its hours and no day, today as start. `everyDay` gives its shows
  * - "fallback": nothing parseable, today as start
  */
-export type GbtbDateKind = "range" | "until" | "from" | "single" | "recurring" | "fallback";
+export type GbtbDateKind =
+  | "range"
+  | "until"
+  | "from"
+  | "single"
+  | "recurring"
+  | "daily"
+  | "fallback";
 
 export interface GbtbDateResult {
   start: string;
   end: string | null;
   kind: GbtbDateKind;
   /**
-   * True when a day in the text is not on the calendar, or the first day of a
-   * range is in the year before the only one written. The rules learned for gbtb
-   * run ahead of this parser and know neither, so the scraper leaves them out.
+   * True when a day in the text is not on the calendar, the first day of a range
+   * is in the year before the only one written, or the text says "Daily". The
+   * rules learned for gbtb run ahead of this parser and know none of these, so
+   * the scraper leaves them out.
    */
   settled?: boolean;
 }
+
+const DAY = String.raw`(?:[A-Za-z]{2,4},\s*)?\d{1,2}(?:\s+[A-Za-z]{3,9})?(?:\s+\d{4})?`;
+const CLOCK = String.raw`\d{1,2}(?:[.:]\d{2})?\s*[ap]m`;
+const AND = String.raw`\s*(?:[-–,&]|&amp;|\bto\b|\band\b)\s*`;
+/**
+ * "27 Nov - 11 Dec 2026, 28 - 30 Dec: Additional show at 9.35pm": days on which an event
+ * has more shows. They are not its run, and the hours are not those of its other days (#681).
+ */
+const ADDITIONAL_SHOWS = new RegExp(
+  String.raw`\b${DAY}(?:${AND}${DAY})*\s*:\s*additional\s+shows?\b` +
+    String.raw`(?:\s+at\s+${CLOCK}(?:${AND}${CLOCK})*)?`,
+  "gi",
+);
+const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
+
+/** "Daily 7.45pm & 8.45pm", up to its first hour. "Closed on Mondays" is another form. */
+const DAILY = new RegExp(
+  String.raw`^\s*daily[\s,:]+(?=${CLOCK})(?![\s\S]*\b(?:closed|except|excluding)\b)`,
+  "i",
+);
 
 /** In front of the last day of a range, or of an "Until" date. */
 const BEFORE_END = /(?:[-–]|\b(?:to|until|through|till))(?:\s|&nbsp;)*(?:[A-Za-z]{2,4},\s*)?$/i;
@@ -77,7 +112,7 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
 
   // A date with a day that is not on the calendar is not read, and is taken out:
   // the event keeps another date that the text gives (#598).
-  let text = raw;
+  let text = withoutAdditionalShows(raw);
   let unread = false;
   const takeOut = (match: RegExpMatchArray) => {
     text = text.replace(match[0], "|");
@@ -182,6 +217,10 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
     }
   }
 
+  if (DAILY.test(text) && !DAY_AND_MONTH.test(text)) {
+    return { start: fallback, end: null, kind: "daily", settled: true };
+  }
+
   return { start: fallback, end: null, kind: "fallback" };
 }
 
@@ -209,11 +248,40 @@ export function handle(rawText: string): ScheduleResult | null {
   const date = startISO.slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
-  const range = parseTimeRange(rawText);
+  const text = withoutAdditionalShows(rawText);
+  const range = parseTimeRange(text);
   if (range) return { date, start: range.start, endDate: endDate ?? date, end: range.end };
 
-  const single = parseTimeToHHMM(rawText);
+  const single = parseTimeToHHMM(text);
   if (single) return { date, start: single, endDate, end: null };
 
   return { date, start: null, endDate, end: null };
+}
+
+/** As many days as a "Daily" event of mandai has sessions on. */
+const DAYS_AHEAD = 30;
+
+/**
+ * The shows of a "Daily" text from `today` on. It names no end, so every scrape writes them
+ * again. "Daily" becomes a week, whose times `parseOccurrenceText` reads: a card would print
+ * the word "Daily" in place of the time of a show.
+ */
+export function everyDay(
+  raw: string,
+  today: string,
+): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> {
+  const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
+  const parsed: OccurrenceTextResult = parseOccurrenceText(week, week, "gbtb") ?? {};
+  return {
+    is_recurring: true,
+    recurrence_pattern: week,
+    _pendingOccurrences: generateOccurrences({
+      startDate: today,
+      endDate: addDays(today, DAYS_AHEAD - 1),
+      weekdays: [0, 1, 2, 3, 4, 5, 6],
+      startTime: parsed.startTime,
+      endTime: parsed.endTime,
+      slots: parsed.slots,
+    }),
+  };
 }

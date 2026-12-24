@@ -488,7 +488,12 @@ describe("gbtb: days with additional shows", () => {
     });
   });
 
-  it("does not take a daily text for one without days when it names one", () => {
-    expect(handle("Daily from 5 Jan 7.45pm")).toBeNull();
+  it.each([
+    ["Daily 7.45pm", "daily"],
+    ["Daily 7.45pm from 5 Jan", "fallback"],
+    ["Daily Various timings", "fallback"],
+    ["Daily 9.00am - 9.00pm (closed on Mondays)", "fallback"],
+  ])("reads '%s' as kind '%s'", (text, kind) => {
+    expect(parseDateRangeDetailed(text).kind).toBe(kind);
   });
 });
