@@ -12,6 +12,11 @@
  *   - The total and the alerts of the filter before stayed until the new list
  *     came.
  *   - A read from before a save, answered last, replaced the one after it.
+ * Issue #682, the same page after a save:
+ *   - A save that failed after its editor was closed said so nowhere.
+ *   - The last page, once its last event was confirmed, said "No events to
+ *     review" with the pages before it still full.
+ *   - The open row lost its dates when the new list no longer had it.
  * Supabase is the in-memory fake and fetch a stand-in, so nothing leaves the
  * process.
  */
@@ -110,7 +115,9 @@ const startDate = () =>
     ?.parentElement!.querySelector<HTMLInputElement>("input");
 
 let saved: (response: Response) => void;
-const answerSave = () => act(async () => saved(Response.json({ ok: true })));
+const answerSave = (response = Response.json({ ok: true })) => act(async () => saved(response));
+const refuseSave = (reason: string) =>
+  answerSave(Response.json({ error: `event not updated: ${reason}` }, { status: 500 }));
 
 beforeEach(() => {
   held.clear();
@@ -321,6 +328,142 @@ describe("/admin/review, a save answered while another editor is open", () => {
   });
 });
 
+describe("/admin/review, a save that fails after its editor was closed", () => {
+  beforeEach(() =>
+    db.reset({
+      events: [event("a", 0), event("b", 1), event("c", 2, { review_status: "confirmed" })],
+    }),
+  );
+
+  async function saveA() {
+    render(<AdminReviewPage />);
+    await settle();
+    await click("Event a");
+    await press("Save Event Only");
+  }
+
+  it("names the event and the reason beside the editor that is open now", async () => {
+    await saveA();
+    await click("Event b");
+    fireEvent.change(startDate()!, { target: { value: "2026-10-09" } });
+    await refuseSave("statement timeout");
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      'Save failed for "Event a": event not updated: statement timeout',
+    );
+    expect(startDate()?.value).toBe("2026-10-09");
+  });
+
+  it.each([
+    ["its row was closed", () => click("Event a")],
+    ["its row was closed and opened again", () => click("Event a").then(() => click("Event a"))],
+    ["another filter was chosen", () => press("confirmed")],
+  ])("says so when %s", async (_, leave) => {
+    await saveA();
+    await leave();
+    await refuseSave("statement timeout");
+    expect(screen.getByRole("alert").textContent).toContain('Save failed for "Event a"');
+  });
+
+  it("says so for each event until it is dismissed", async () => {
+    await saveA();
+    await click("Event b");
+    await refuseSave("statement timeout");
+    await press("Save Event Only");
+    await click("Event b");
+    await refuseSave("permission denied");
+
+    expect(screen.getByRole("alert").textContent).toMatch(
+      /"Event a".*statement timeout.*"Event b".*permission denied/,
+    );
+    await press("Dismiss");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stops saying so once the event is saved", async () => {
+    await saveA();
+    await click("Event b");
+    await refuseSave("statement timeout");
+    await click("Event a");
+    await press("Save Event Only");
+    db.rows("events")[0].review_status = "confirmed";
+    await answerSave();
+
+    expect(titles()).toEqual(["Event b"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("leaves it to the editor while that is open", async () => {
+    await saveA();
+    await refuseSave("statement timeout");
+    expect(screen.getByRole("alert").textContent).toBe(
+      "Save failed: event not updated: statement timeout",
+    );
+    await click("Event a");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+});
+
+describe("/admin/review, a page whose last event was confirmed", () => {
+  const NOTHING_LEFT = "No events to review";
+  const page1 = Array.from({ length: 50 }, (_, i) => event(`p${i}`, i));
+  const confirmed = (id: string) => {
+    db.rows("events").find((row) => row.id === id)!.review_status = "confirmed";
+  };
+
+  /** Opens page 2 and saves its first event. */
+  async function saveOnPage2(...page2: Row[]) {
+    db.reset({ events: [...page1, ...page2] });
+    render(<AdminReviewPage />);
+    await settle();
+    await press("Next page");
+    expect(titles()).toEqual(page2.map((row) => row.title));
+    await click(String(page2[0].title));
+    await press("Save Event Only");
+    confirmed(String(page2[0].id));
+  }
+
+  it("shows the page before it, and never says that nothing is left", async () => {
+    await saveOnPage2(event("last", 50));
+    let answerPage1 = () => Promise.resolve();
+    db.fault = ({ range }) => {
+      if (range?.[0] === 50) answerPage1 = answerLate("events");
+      return undefined;
+    };
+    await answerSave();
+    expect(screen.queryByText(NOTHING_LEFT)).toBeNull();
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+
+    await answerPage1();
+    expect(titles()).toEqual(page1.map((row) => row.title));
+    expect(screen.getByText("50 total")).toBeInTheDocument();
+  });
+
+  // PostgREST refuses a counted range that starts past the end (416).
+  it("shows the page before it when that one got shorter as well", async () => {
+    await saveOnPage2(event("last", 50));
+    confirmed("p0");
+    confirmed("p1");
+    await answerSave();
+    expect(titles()).toEqual(page1.slice(2).map((row) => row.title));
+    expect(screen.getByText("48 total")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("stays there for an open editor, and shows the page before it when that is closed", async () => {
+    await saveOnPage2(event("last", 50), event("open", 51));
+    await click("Event open");
+    fireEvent.change(startDate()!, { target: { value: "2026-10-09" } });
+    confirmed("open");
+    await answerSave();
+    expect(titles()).toEqual(["Event open"]);
+    expect(startDate()?.value).toBe("2026-10-09");
+
+    await click("Event open");
+    expect(titles()).toEqual(page1.map((row) => row.title));
+  });
+});
+
 describe("/admin/review, the dates of recurring events", () => {
   // 50 events to a page: "first" is on page 1, "second" and "undated" are on page 2.
   const twoPages = () => ({
@@ -403,6 +546,37 @@ describe("/admin/review, the dates of recurring events", () => {
 
     await answerFirst();
     expect(document.body.textContent).toBe(shown);
+  });
+
+  const leaves = () => {
+    db.rows("events")[1].review_status = "confirmed";
+  };
+  it.each([
+    ["the new list no longer has it", leaves],
+    ["the list cannot be read again", () => void (db.fault = () => FAILED)],
+    [
+      "the new list no longer has it and the dates cannot be read again",
+      () => {
+        leaves();
+        db.fault = ({ table }) => (table === "event_occurrences" ? FAILED : undefined);
+      },
+    ],
+  ])("keeps the dates of the open event when %s", async (_, change) => {
+    db.reset({
+      events: ["a", "open", "c"].map((id, age) => event(id, age, { is_recurring: true })),
+      event_occurrences: occurrences("open", [1, 3, 5]),
+    });
+    render(<AdminReviewPage />);
+    await settle();
+    await click("Event a");
+    await press("Save Event Only");
+    await click("Event open");
+    expect(screen.getByText("3 dates")).toBeInTheDocument();
+
+    change();
+    await answerSave();
+    expect(titles()).toContain("Event open");
+    expect(screen.getByText("3 dates")).toBeInTheDocument();
   });
 
   it("asks once for each list and once for its dates", async () => {

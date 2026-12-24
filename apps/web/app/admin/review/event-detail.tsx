@@ -47,8 +47,11 @@ function confirmRequest(event: ReviewEvent, draft: Draft, withRule: boolean): Co
   };
 }
 
+/** Hears how a save ended, also when its editor was closed before: null, or why it failed. */
+type OnDone = (failure: string | null) => void;
+
 /** The editor of an opened row. It reads the event again, whole. */
-export function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void }) {
+export function EventDetail({ eventId, onDone }: { eventId: string; onDone: OnDone }) {
   const [event, setEvent] = useState<ReviewEvent | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -76,7 +79,7 @@ export function EventDetail({ eventId, onDone }: { eventId: string; onDone: () =
   );
 }
 
-function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: () => void }) {
+function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone }) {
   const [draft, setDraft] = useState(() => draftOf(event.deepseek_response));
   const [testOutput, setTestOutput] = useState("");
   const [saving, setSaving] = useState(false);
@@ -116,7 +119,7 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: () => voi
 
     setSaving(false);
     setSaveError(failure);
-    if (failure === null) onDone();
+    onDone(failure);
   }
 
   const ds = event.deepseek_response;
