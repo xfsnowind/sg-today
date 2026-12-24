@@ -128,6 +128,6 @@ export function middleware(req: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|feed.xml|data-sources.txt|sg-icon|opengraph-image|twitter-image|apple-icon|icon|manifest).*)",
+    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|feed.xml|data-sources.txt|sg-icon|opengraph-image|apple-icon|icon|manifest).*)",
   ],
 };

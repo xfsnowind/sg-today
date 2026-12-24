@@ -24,6 +24,7 @@ const ZH_BROWSE = 'aria-label="浏览全部"';
 // What @next/third-parties' <GoogleAnalytics> leaves in a prerendered page.
 const GA_TAG =
   '<link rel="preload" href="https://www.googletagmanager.com/gtag/js?id=G-TEST000001" as="script"/>';
+const PICTURE = "https://sgtoday.sg/opengraph-image";
 
 // `browse` is the server-rendered <BrowseAllNav>: its text comes from the
 // page's own getTranslations call, not from the layout's client messages, so
@@ -31,7 +32,8 @@ const GA_TAG =
 // `head` and `lang` default to what a healthy page of that route carries: a
 // canonical pointing at ITS OWN locale's URL, a <title> in its language and,
 // on /zh, the zh-Hans-SG wrapper (the root <html> is always lang="en").
-// Every page carries the GA4 tag.
+// Every page carries the GA4 tag, and the head its share tags: a picture that is
+// a file of the build, and the page's own title and description for X too.
 function page(
   nav: string,
   items: number | null,
@@ -51,8 +53,19 @@ function page(
 function headFor(route: string, locale: string): string {
   const p = route.slice(locale.length);
   const href = `https://sgtoday.sg${locale === "en" ? "" : "/zh"}${p}`;
-  const title = locale === "zh" ? "新加坡活动 | SG Today" : "Singapore Events | SG Today";
-  return `<title>${title}</title><link rel="canonical" href="${href}"/>`;
+  const title = locale === "zh" ? "新加坡活动" : "Singapore Events";
+  const share = [
+    ["og:title", title],
+    ["og:description", "Every event, refreshed daily."],
+    ["og:image", PICTURE],
+    ["twitter:title", title],
+    ["twitter:description", "Every event, refreshed daily."],
+    ["twitter:image", PICTURE],
+  ].map(([name, content]) => {
+    const key = name.startsWith("og:") ? "property" : "name";
+    return `<meta ${key}="${name}" content="${content}"/>`;
+  });
+  return `<title>${title} | SG Today</title><link rel="canonical" href="${href}"/>${share.join("")}`;
 }
 
 let dir: string | undefined;
@@ -68,6 +81,7 @@ function run(files: Record<string, string>) {
     mkdirSync(path.dirname(file), { recursive: true });
     writeFileSync(file, html);
   }
+  writeFileSync(path.join(dir!, "opengraph-image"), "PNG");
   const res = spawnSync(process.execPath, [SCRIPT, dir!], { encoding: "utf8" });
   return { code: res.status, out: `${res.stdout}${res.stderr}` };
 }
@@ -287,6 +301,81 @@ describe("check-prerender", () => {
     const { code, out } = run(files);
     expect(code).toBe(1);
     expect(out).toMatch(/en\/concerts.*no GA4 tag.*NEXT_PUBLIC_GA4_MEASUREMENT_ID/);
+  });
+
+  // Until #831 no page had an og:image: each sets its own openGraph, and Next
+  // then drops the picture of the layout. Shared on Facebook, WhatsApp,
+  // Telegram or LinkedIn, a link had no picture. The twitter tags came from the
+  // layout, so on X every page had the home page's title and description.
+  it("fails when a page has no og:image", () => {
+    const files = healthy();
+    files["en/faq"] = files["en/faq"].replace(
+      `<meta property="og:image" content="${PICTURE}"/>`,
+      "",
+    );
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (1)");
+    expect(out).toMatch(/en\/faq.*og:image.*\(none\)/);
+  });
+
+  it.each([
+    // What Next prints for an image file above the layout with metadataBase.
+    ["on localhost", "http://localhost:3000/opengraph-image?b4304951db9961f7"],
+    // The file is gone, or a function draws the picture on every request.
+    ["not a file of the build", "https://sgtoday.sg/twitter-image?709184c46b1b8043"],
+  ])("fails when a page's picture is %s", (_name, address) => {
+    const files = healthy();
+    files["zh/about"] = files["zh/about"].replaceAll(PICTURE, address);
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (2)");
+    expect(out).toMatch(/zh\/about.*og:image/);
+    expect(out).toMatch(/zh\/about.*twitter:image/);
+  });
+
+  it("accepts a picture's address with a version in the query", () => {
+    const files = healthy();
+    files["en/faq"] = files["en/faq"].replaceAll(PICTURE, `${PICTURE}?b4304951db9961f7`);
+    const { code, out } = run(files);
+    expect(out).toContain("prerender check passed");
+    expect(code).toBe(0);
+  });
+
+  it("fails when X would show another page's title and description", () => {
+    const files = healthy();
+    files["en/concerts"] = files["en/concerts"]
+      .replace('"twitter:title" content="Singapore Events"', '"twitter:title" content="SG Today"')
+      .replace('"twitter:description" content="Every', '"twitter:description" content="Find every');
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (2)");
+    expect(out).toMatch(/en\/concerts.*twitter:title.*SG Today/);
+    expect(out).toMatch(/en\/concerts.*twitter:description/);
+  });
+
+  it("fails when a page is shared under another page's title", () => {
+    const files = healthy();
+    files["en/about"] = files["en/about"].replaceAll(
+      'title" content="Singapore Events"',
+      'title" content="SG Today"',
+    );
+    const { code, out } = run(files);
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (1)");
+    expect(out).toMatch(/en\/about.*og:title.*SG Today/);
+  });
+
+  // The category cells are not in the list of routes, and are shared as often.
+  it("reads the share tags of every built page, not only the listed ones", () => {
+    const cell = page(ZH_NAV, 0, ZH_BROWSE, { head: headFor("zh/events/week/music", "zh") });
+    const { code, out } = run({
+      ...healthy(),
+      "zh/events/week/music": cell.replace(`<meta property="og:image" content="${PICTURE}"/>`, ""),
+    });
+    expect(code).toBe(1);
+    expect(out).toContain("FAILED (1)");
+    expect(out).toMatch(/zh\/events\/week\/music.*og:image/);
   });
 
   it("reports every problem, not just the first", () => {
