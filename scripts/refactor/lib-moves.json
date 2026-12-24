@@ -66,5 +66,5 @@
   ],
   "audit": ["audit-db.ts", "validator.ts"],
   "handlers": ["kallang-detail.ts"],
-  ".": ["inline-rule-learning.ts", "partition.ts", "seed-tech-keywords.ts"]
+  ".": ["inline-rule-learning.ts", "partition.ts"]
 }

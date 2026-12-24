@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 28 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 27 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -22,7 +22,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-10 | Retire `smoke-glm.ts` and `seed-tech-keywords.ts`, which keep dead `src` code alive | about 340 lines in scripts plus the `src/lib` file and test / 4 to 6 files | Both file headers record a deliberate choice to keep them. |
+| OPS-10 | Retire `smoke-glm.ts`, which keeps the two GLM constants alive | 183 lines / 1 file | Its header records a deliberate choice to keep it. |
 | PIPE-13 | Five unreferenced one-off scripts and an uncalled partition helper | ~830 lines removed / 9 files | `audit-rules.ts` holds real logic. Ask before deleting that one. |
 | SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
@@ -75,9 +75,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 ### Whole files and call chains
 
 - **OPS-10** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/smoke-glm.ts`, `seed-tech-keywords.ts` (whole files)
-  - `apps/scraper/src/lib/seed-tech-keywords.ts` (whole file). Only the frozen script and its test import it.
-  - the `seed:tech-keywords` script in `apps/scraper/package.json`
+  - `apps/scraper/scripts/smoke-glm.ts` (whole file)
 - **PIPE-13** (`docs/refactor/findings/scraper-pipeline.md`)
   - `apps/scraper/src/scripts/audit-dates.ts`, `audit-rules.ts`, `backfill-eventbrite-images.ts`, `export-events.ts`, `latest-run-audit.ts` (whole files)
   - `apps/scraper/src/lib/partition.ts` (whole file)
@@ -199,7 +197,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 28 files, 460 tests.**
+**Whole files: 27 files, 451 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
@@ -210,7 +208,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
 | `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
-| `apps/scraper/tests/lib/seed-tech-keywords.test.ts` | 9 | OPS-10 |
 | `apps/scraper/src/social/__tests__/text.test.ts`, `translate.test.ts` | 21 | SOC-01 |
 | `apps/scraper/src/social/__tests__/layouts.test.ts`, `fit-image.test.ts` | 7 | SOC-02 |
 | `apps/scraper/src/social/__tests__/reel-chassis.test.ts`, `reel-cover.test.ts` | 8 | SOC-03 |
@@ -241,7 +238,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 42 test files, 510 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 41 test files, 501 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
