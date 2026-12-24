@@ -431,7 +431,9 @@ describe("the occurrence backstop", () => {
         rulesSaved: 0,
       });
       expect(requests).toBe(expected);
-      expect(deepseek.stats().date_cache_hits_by_source).toEqual({});
+      expect(deepseek.stats().date_cache_hits_by_source).toEqual(
+        expected === 0 ? { nparks: 1 } : {},
+      );
       expect(storedAnswer("occurrence:nparks")).toEqual(stored);
     }
   });

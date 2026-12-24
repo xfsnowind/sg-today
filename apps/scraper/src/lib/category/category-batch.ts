@@ -4,7 +4,7 @@
  * the learned keyword rules, the digest).
  */
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { CATEGORY_IDS } from "@sg-today/types";
+import { CATEGORY_IDS, type CategoryId } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
 import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
 import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
@@ -172,7 +172,7 @@ function categoryMaxTokens(eventCount: number, learnAnchor: boolean): number {
 
 interface CategoryFixResult {
   id: string;
-  category: string[];
+  category: CategoryId[];
   /**
    * Shortest title phrase justifying the category, for reuse as a
    * `category_keywords` anchor. Optional and untrusted — verified as a real
@@ -417,7 +417,8 @@ export async function processBatch(
     const finalCategory = withOwnFree(newNonFree, original.category);
 
     const confirmsExisting =
-      origNonFree.length === newNonFree.length && origNonFree.every((c) => newNonFree.includes(c));
+      origNonFree.length === newNonFree.length &&
+      origNonFree.every((c) => (newNonFree as string[]).includes(c));
 
     // DeepSeek agrees with what we already have. There is nothing to UPDATE and
     // it is not a "fix" — but the answer was paid for and MUST be cached, or the

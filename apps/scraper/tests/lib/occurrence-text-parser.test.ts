@@ -1388,8 +1388,8 @@ describe("parseOccurrenceText", () => {
       // A source without a rule of its own calls `attachPendingOccurrences`.
       expect(expanding.map((s) => s.file)).toEqual([
         "lib/occurrences/pending-occurrences.ts",
+        "lib/handlers/gbtb.ts",
         "lib/handlers/sistic-detail.ts",
-        "sources/eventbrite.ts",
         "sources/gardens-by-the-bay.ts",
         "sources/national-gallery.ts",
       ]);

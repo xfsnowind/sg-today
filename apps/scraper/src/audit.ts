@@ -1,9 +1,10 @@
-import { runScraper } from "./runner.js";
 // Importing lib/run/orchestrator.js (not index.js) is deliberate: index.js would
 // fire its top-level `cron.schedule(...)` block on import.
 import { ALL_SOURCES } from "./lib/run/orchestrator.js";
+import { runSources } from "./lib/run/run-sources.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/store/supabase.js";
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { validateExtraction } from "./lib/audit/validator.js";
 import { processAutoFix } from "./lib/autofix/auto-fix.js";
 import { clearRuleCache } from "./lib/rules/rule-engine.js";
@@ -55,11 +56,13 @@ async function runAuditScrapers(filter?: Set<string>): Promise<void> {
   const targets = ALL_SOURCES.filter((s) => !filter || filter.has(s.source));
   if (targets.length === 0) return;
   console.log(`\n[audit] Running scrapers (${targets.map((s) => s.source).join(", ")})...`);
-  await Promise.allSettled(targets.map((s) => runScraper(s.source, s.fn)));
+  await runSources(targets, { report: null });
   console.log("[audit] Scrapers complete.");
 }
 
-export async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
+export async function runValidationAndAutoFix(
+  filter?: Set<string>,
+): Promise<{ failedWrites: number }> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
@@ -107,15 +110,17 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
       throw new Error(`[audit] could not read events to validate: ${error?.message ?? "no data"}`);
     }
     if (data.length === 0) break;
-    events.push(...data);
+    // The filter above leaves no null `raw_date_text`.
+    events.push(...(data as typeof events));
     if (events.length >= (count ?? 0)) break;
   }
 
   if (events.length === 0) {
     console.log("[audit] No events to validate");
-    return;
+    return { failedWrites: 0 };
   }
 
+  let failedWrites = 0;
   for (const event of events) {
     const validation = validateExtraction({
       start_time: event.start_time,
@@ -130,28 +135,29 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     const fix = await processAutoFix(event.source, event.raw_date_text);
     const deepseek_response = fix.answer.kind === "answered" ? fix.answer.response : null;
 
-    if (fix.resolved && fix.startTime) {
-      await supabase
-        .from("events")
-        .update({
-          start_time: fix.startTime,
-          end_time: fix.endTime,
-          review_status: "auto_resolved",
-          deepseek_response,
-        })
-        .eq("id", event.id);
-    } else {
-      await supabase
-        .from("events")
-        .update({
-          review_status: "needs_review",
-          deepseek_response,
-        })
-        .eq("id", event.id);
+    const { error, status } = await supabase
+      .from("events")
+      .update(
+        fix.resolved && fix.startTime
+          ? {
+              start_time: fix.startTime,
+              end_time: fix.endTime,
+              review_status: "auto_resolved",
+              deepseek_response,
+            }
+          : { review_status: "needs_review", deepseek_response },
+      )
+      .eq("id", event.id);
+    if (error) {
+      failedWrites++;
+      console.error(
+        `[audit] date fix not written for ${event.id}: ${readErrorMessage(error, status)}`,
+      );
     }
   }
 
   console.log("[audit] Validation and auto-fix complete.");
+  return { failedWrites };
 }
 
 // ---------------------------------------------------------------------------
@@ -192,7 +198,7 @@ export async function snapshotToSQLite(filter?: Set<string>): Promise<{
 
     if (!data || data.length === 0) break;
 
-    allEvents.push(...(data as AuditEvent[]));
+    allEvents.push(...data);
     if (data.length < PAGE_SIZE) break;
     offset += PAGE_SIZE;
   }
@@ -283,10 +289,11 @@ async function main(): Promise<void> {
     console.log("\n[audit] Skipping dedup (--source filter is partial).");
   }
 
-  await runValidationAndAutoFix(filter);
+  const dateFix = await runValidationAndAutoFix(filter);
 
-  // Mirror the production cron's post-scrape fixes so --with-deepseek
-  // exercises the FULL learning loop (date, category, price, occurrence).
+  // Like the validation above, the audit's own passes: production has none after
+  // its scrape, which asks DeepSeek inline. They take every stored event, so
+  // --with-deepseek exercises the FULL learning loop (date, category, price).
   // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
   // the stored answers, as the daily scrape does under that switch.
   await runCategoryFix(filter);
@@ -318,6 +325,9 @@ async function main(): Promise<void> {
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);
   console.log(`Sources: ${sources.length}`);
+  if (dateFix.failedWrites > 0) {
+    console.log(`Date fix: ${dateFix.failedWrites} date writes FAILED`);
+  }
   if ("readError" in priceFix) {
     console.log(`Price fix FAILED: events could not be read (${priceFix.readError})`);
   } else if (priceFix.failedWrites > 0) {

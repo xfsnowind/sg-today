@@ -33,7 +33,7 @@
        │   规则学习        (§2.8) ← 持久化学到的规则       │
        │                                                 │
        ▼                        ▼                        │
-       └─── 运行报告 (§2.10) — 每组摘要邮件 ───────────────┘
+       └─── 运行报告 (§2.10) — 一封摘要邮件 ───────────────┘
                                   + 重置 stats
                                                          │
                                                          ▼
@@ -62,7 +62,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | **LLM 兜底** | 任何解析器漏掉时内联调 DeepSeek；带限流、dedup、计数；日期 + 分类的跨 cron 答案缓存把历史回答 memoize 起来，下次 scrape 跳过 HTTP 调用 | §2.7 |
 | **规则学习** | 把 LLM 的高置信回答持久化到 DB 规则表（`date_format_rules` / `price_patterns` / `category_keywords`），下次 scrape 主路径直接命中，无需 DeepSeek | §2.8 |
 | **跨源去重** | 跨源折叠 `(title, venue, day)` 重复 | §2.9 |
-| **运行报告** | 每组摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
+| **运行报告** | 每次 scrape 一封摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
 | **运营后台** | Admin 页面 —— 待审队列 + 规则浏览器 + 单源手动触发 | §2.11 |
 | **影子环境审计** | 在隔离的本地 Supabase 上跑完整流水线做准确度测量 | §2.12 |
 
@@ -158,8 +158,8 @@ cron（见表格下方的说明）。
 
 ### 1.5 运行节奏总结
 
-- **生产 2 封邮件/天** —— fast 00:00 + slow 03:00 SGT。
-  `dedup` cron 不发邮件。手动 `all` 跑 = 2 封（slow + fast）。
+- **生产每天一封摘要邮件**，由 03:00 SGT 的 scrape 发出。它之后的
+  dedup 步骤不发邮件。手动跑一次 `all` 或 `scrape` 就多一封。
   细节见 §2.10 运行报告。
 - **没有 post-scrape cron。** 日期 / 价格 / 分类 / occurrence 兜底
   全部在抓取期间内联运行（§2.7 LLM 兜底）。
@@ -178,20 +178,21 @@ cron（见表格下方的说明）。
 
 **文件。**
 - `apps/scraper/src/index.ts` —— argv 解析；分发到下列之一：
-  `--source <name>`（单源，跳过后置步骤）、`--mode scrape|dedup`
-  （单 orchestrator 步骤，GitHub Actions 用；`fast`/`slow` 仍作为
+  `--source <name>`（单源，跳过后置步骤）、`--mode all|scrape|dedup`
+  （GitHub Actions 跑 `all`，也就是 scrape → dedup；另外两个只跑一步；`fast`/`slow` 仍作为
   `scrape` 的废弃别名被接受）。`--mode` 的解析放在
   `lib/run/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
   导入（它顶层会初始化 Supabase 并注册 `cron.schedule`），否则别名
   行为将完全没有覆盖。此外还有 `--cron`（自带 `node-cron` 的长驻
-  模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
-  `all` 选项用）。
+  模式）、默认 `once`（scrape → dedup，`start:local` 用）。
 - `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
-  遍历的 `ALL_SOURCES` 清单。顺序：
-  1. `clearScrapeSessionDedup()` —— 重置本 session 的 DeepSeek 调用
-     dedup map（收尾 R7）。
-  2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
-     `runScraper(name, fn)`。
+  交给 `runSources()`（`lib/run/run-sources.ts`）的 `ALL_SOURCES` 清单。
+  一次运行从头到尾都在 `runSources()` 这一个函数里，每个进程内存储何时
+  清空也由它决定。顺序：
+  1. 清空只服务上一次运行的东西：DeepSeek 调用 dedup map
+     （`clearScrapeSessionDedup()`，收尾 R7）、occurrence 回退计数器、
+     三张学习规则表的缓存。
+  2. `Promise.allSettled(...)` 跑每个 `runScraper(name, fn)`。
   3. `runPostScrape()`（`lib/run/post-scrape.ts`）—— 先
      `purgePastEventbriteEvents()`，再
      `pruneCancelledEventbriteEvents()`：Eventbrite ToS §3.1 +
@@ -201,10 +202,17 @@ cron（见表格下方的说明）。
   4. `category-fix-buffer.ts` 的 `flushAll()` —— 把残余的可疑分类
      事件（< 20 一批的尾巴）排到 DeepSeek；buffer 协议见
      §2.5 分类标注。
-  5. `sendScrapeDigest(buildScrapeDigest(), ...)` —— 发邮件
+  5. 把各失败存储和 autofix 存储清空，收成一个 `RunSignals` 值，再
+     `sendScrapeDigest(buildScrapeDigest(...), ...)` —— 发邮件
      （§2.10 运行报告）+ `resetStats()` 清 DeepSeek 计数。每次 scrape
      一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
      `resetStats()` 切成两个半视图。
+
+  `--source` 和 `src/audit.ts` 调 `runSources()` 时传 `report: null`，
+  只剩第 2 步：不清空任何存储，不清理，也不发送。`--source` 还会让各源
+  逐个跑（`inTurn`）。新增存储要在 `run-sources.ts` 里写上它那一行：
+  某个文件有模块级状态而 `run-sources.ts` 没有导入它时，
+  `tests/lib/run-lifecycle.test.ts` 会失败。
 
   `ALL_SOURCES` 被导出，好让 `lib/run/scraper-schedule.ts`（/admin/scrapers
   背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
@@ -213,11 +221,12 @@ cron（见表格下方的说明）。
   `fast` 组里，生产却在 `slow` 组抓。有测试把 schedule 清单钉在
   `ALL_SOURCES` 上。
 - `apps/scraper/src/runner.ts` —— `runScraper(name, fn)` 包装器：
-  打日志、记录到 `scraper_runs` 表、吞掉单源错误以免拖垮整组。
+  打日志、记录到 `scraper_runs` 表、吞掉单源错误，其他源照样跑。
 
 **不变量。**
-- 每个 scraper-group 都重置进程内状态（dedup map + DeepSeek stats +
-  autofix buffer），所以每封摘要邮件正好对应一个 group。
+- 每次 scrape 都会清空进程内的存储（见上面第 1 步和第 5 步），所以一封
+  摘要邮件报告的就是它自己那次 scrape。例外是在发邮件之前抛错的
+  scrape：它发现的东西会出现在同一进程的下一封里。
 - 用 `Promise.allSettled` 而不是 `Promise.all` —— 单个源失败不能
   中止其他源。
 - 即使有 scraper 报错也照样发摘要；`runScraper` 把失败记录到
@@ -556,7 +565,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 **Sticky-learning 闭环**（§2.7 LLM 兜底 → §2.8 规则学习）。
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
-buffer。group 末尾，`flushAll()` 把它排到
+buffer。所有 source 跑完之后，`flushAll()` 把它排到
 `lib/category/category-batch.ts:processBatch()`：
 
 1. 按到达顺序 20 个一批(`chunkCategoryBatches()`,与
@@ -737,13 +746,15 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrences/pending-occurrences.ts` —— `attachPendingOccurrences`（上面
-  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade 和
-  sportshub 使用）和 `buildPendingOccurrences`（它的最后一步：文本没写的日期和
-  时间用这一行自己的）。
+  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade、
+  sportshub 和 eventbrite 使用）和 `buildPendingOccurrences`（它的最后一步：文本
+  没写的日期和时间用这一行自己的）。描述里已经列出场次的 eventbrite 活动直接用
+  那些场次，不走这条流水线。
 - `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
-  网站上完全看不到它（#267）。
+  网站上完全看不到它（#267）。第一天和最后一天由 `scheduleDays` 给出，sistic
+  也用它；sistic 的行把没有时间的日子写成 00:00 UTC，所以时间由它自己读。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
@@ -804,8 +815,8 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ END-OF-GROUP —— 分类修复。                                    │
-│ 在该组所有 scraper 跑完后、摘要邮件之前执行。                   │
+│ 抓取结束时 —— 分类修复。                                      │
+│ 所有 source 跑完后、摘要邮件之前执行一次。                      │
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
@@ -885,9 +896,10 @@ DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超�
 AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-05-02 的
 `--with-deepseek` audit 就是这样卡死的：每批命中 429 → 7s 退避 → 下一批重复）。
 
-**为什么 25 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
-下并行，慢组里有 5 个 source 带 DeepSeek 循环，所以最坏情况是 5 × 5 = 25 个在飞。
-那是 25 个**在等待**的 socket，而不是 25 RPM 的压力：因为发起时刻被串行化为间隔
+**为什么最坏情况仍然安全。** 各 source 本来就在 `Promise.allSettled` 下并行。
+15 个 source 都可能走到 DeepSeek 循环，因为场次兜底在 `upsertEvents` 里；同一个
+source 的几个循环是一个接一个跑的。所以最坏情况是 15 × 5 = 75 个在飞。
+那是 75 个**在等待**的 socket，而不是 75 RPM 的压力：因为发起时刻被串行化为间隔
 1s，**有效 RPM 始终被 `DEEPSEEK_MIN_INTERVAL_MS` 钳在 60，与扇出无关**。稳态在飞数
 为 `min(callers, ceil(fetch / interval))` —— 用复现该 promise 链的探针实测：25 个
 排队调用者、间隔 100ms、每次调用 500ms，在飞峰值自限为 5。**切勿同时调高
@@ -902,7 +914,7 @@ AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-
 
 #### Scrape-session DeepSeek dedup
 
-`lib/run/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
+`lib/run/scrape-session-dedup.ts` 在一次 scrape 内对正在飞的
 DeepSeek 调用做 dedup。Sistic 的 `Promise.all(batch=5)` 和连续跑的
 源都会让共享 `raw_date_text` 的事件烧掉重复 DeepSeek HTTP 请求。
 dedup map 的键是 `(source ‖ rawText)`；第一个调用方的 promise 会
@@ -1194,7 +1206,7 @@ upsertEvents recompute → suspicious 行？
     │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
-    ▼ end-of-group flushAll → processBatch
+    ▼ 抓取结束时 flushAll → processBatch
     │
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
@@ -1318,16 +1330,16 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每个
-scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
+`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每次
+scrape 排干一次，让摘要邮件反映这次 scrape
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
-`recordTotalProcessed`）；orchestrator 调 `drainAutoFix()` 原子地
+`recordTotalProcessed`）；`runSources()` 调 `drainAutoFix()` 原子地
 快照并重置状态。
 
 为什么用 buffer 而不是返回值：`applyDateAutoFix` /
 `applyPriceAutoFix` / `runCategoryFix` 的调用点很多（单源 scraper、
-`upsertEvents`、end-of-group flush）。把返回值穿过每个调用点会动
+`upsertEvents`、scrape 结束时的 flush）。把返回值穿过每个调用点会动
 > 10 个文件；进程级 buffer 让每个 helper 的签名保持稳定。
 
 Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
@@ -1341,18 +1353,18 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 **职责。** 折叠多个源中重复的事件（例如一个 Sistic 列出的演唱会
 也在 Eventbrite 上）。
 
-**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()`（04:00
-SGT cron，独立于 `upsertEvents` 内部的单源 dedup）调用的 `dedup()`
-函数。
+**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()` 在 scrape
+之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
+内部的单源 dedup）。
 
 **策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
 vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
 venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup cron 的工作。
+dedup 步骤的工作。
 
 ### 2.10 运行报告 —— 邮件摘要
 
-**职责。** 每个 scraper-group 一封邮件，包含：处理事件数、
+**职责。** 每次 scrape 一封邮件，包含：处理事件数、
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
@@ -1373,7 +1385,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
+  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），`scraper_runs` 没有记下的运行（#156），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
@@ -1857,7 +1869,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `"fallback"`）：`handle()` 返回 null，条目继续走共享解析器，再进
   `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天的 SGT 零点，
   没有结束时间。
-- **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
+- **"Every Sat & Sun" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
@@ -1865,6 +1877,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
+- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
+  开始，没有结束，`everyDay()` 给它从今天起 30 天的每一场，和 mandai 一样，每次抓取
+  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
+  网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 
