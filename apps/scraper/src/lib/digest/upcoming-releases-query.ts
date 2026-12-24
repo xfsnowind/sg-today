@@ -33,7 +33,9 @@ export async function fetchUpcomingReleases(now: Date): Promise<UpcomingReleases
       .gt("on_sale_at", now.toISOString())
       .lte("on_sale_at", until.toISOString())
       .order("on_sale_at", { ascending: true });
-    return error ? unread(readErrorMessage(error, status)) : (data as UpcomingRelease[]);
+    if (error) return unread(readErrorMessage(error, status));
+    // supabase-js reports an answer without a body as neither rows nor an error.
+    return (data as UpcomingRelease[] | null) ?? unread(`HTTP ${status} without rows`);
   } catch (err) {
     return unread(err instanceof Error ? err.message : String(err));
   }
