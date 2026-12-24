@@ -233,6 +233,23 @@ describe("dates in brackets without a range", () => {
     expectShows(notes, RUN, shows);
   });
 
+  // The run has a December in each of six years, and gave the date the first of them.
+  it.each<[string, string, string[]]>([
+    ["of a date", "Sat (19 Dec 2026): 3pm", ["2026-12-19 15:00"]],
+    [
+      "at the end of a list",
+      "Sat (18 Dec, 25 Dec 2027): 3pm",
+      ["2027-12-18 15:00", "2027-12-25 15:00"],
+    ],
+    [
+      "of a date beside a range",
+      "Sat (19 Dec 2026): 3pm\nTue & Wed (29 Dec - 30 Dec 2026): 8pm",
+      ["2026-12-19 15:00", "2026-12-29 20:00", "2026-12-30 20:00"],
+    ],
+  ])("takes the year %s, in a run of many years", (_, notes, shows) => {
+    expectShows(notes, "Wed, 30 Nov 2022 - Fri, 31 Dec 2027", shows);
+  });
+
   it("names a date that the calendar does not have, once, and reads the others", () => {
     const notes = "Sat (31 Apr 2027): 3pm\nSun (18 Apr 2027): 3pm & 8pm";
     const read = parseOccurrenceText(notes, RUN, "sistic")!;
