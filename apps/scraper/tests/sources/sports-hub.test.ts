@@ -212,6 +212,15 @@ describe("scrapeSportsHub", () => {
     expect(run.rows.map((row) => row.source_id)).toEqual(["hsbc-rugby-sevens-2026"]);
   });
 
+  it("takes the first of two cards with one id, and the log counts both", async () => {
+    const moved = rugby.webDetailPath.replace("things-to-do", "sports");
+
+    const run = await scrapeCards([rugby, { ...rugby, title: "Rugby", webDetailPath: moved }]);
+
+    expect(run.rows.map((row) => row.title)).toEqual(["HSBC Singapore Rugby Sevens"]);
+    expect(run.log[0]).toContain("AEM cardListing: 2 events");
+  });
+
   it("skips a card that has no day yet", async () => {
     const run = await scrapeCards([
       { ...concert, title: "Event Without Date", displayDate: "TBC", dates: [] },
