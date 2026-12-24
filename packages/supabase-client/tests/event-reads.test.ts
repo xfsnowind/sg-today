@@ -252,6 +252,24 @@ describe("getEvents, a last day stored as a midnight (#182)", () => {
     expect(await ids({ date: "week" })).toEqual([]);
   });
 
+  it("a page with a dropped party says where the next one starts", async () => {
+    at("2026-06-03T10:00:00");
+    const pages: string[][] = [];
+    for (let offset = 0, more = true; more; ) {
+      const page = await getEvents(db.client, { date: "today", offset, limit: 2 });
+      pages.push(page.data.map((e) => e.id));
+      more = page.hasMore;
+      offset = page.nextOffset;
+    }
+    // The party of last night was in the second page. Nothing is read twice or missed.
+    expect(pages).toEqual([
+      ["dates until today", "nights until today"],
+      ["two nights"],
+      ["today only", "party tonight"],
+      [],
+    ]);
+  });
+
   it("in the part it belongs to", async () => {
     at("2026-06-03T10:00:00");
     const part = (name: EventFilters["part"], date: EventFilters["date"] = "today") =>

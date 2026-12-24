@@ -78,7 +78,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
 import { sisticRow, sisticRows } from "../helpers/sistic-rows.js";
 
 function makeListResponse(
@@ -729,6 +729,58 @@ describe("scrapeSistic", () => {
         expect(written().map((e) => e.source_id)).toContain("shortened-run");
         expect(drainStructureWarnings().filter((w) => w.source === "sistic")).toEqual([]);
       });
+    });
+  });
+
+  // #182: the end of a run is stored as midnight of its last day, and the run is on
+  // that day. Read as over, the entry was not written, so the 03:00 run of the last
+  // day missed that the show had sold out.
+  describe("a run on its last day", () => {
+    const lastDay = {
+      ...sampleEvents[0],
+      alias: "last-day",
+      start_date: "Sun, 1 Mar 2026",
+      end_date: "Wed, 1 Apr 2026",
+      event_date: "Sun, 1 Mar - Wed, 1 Apr 2026",
+    };
+
+    const run = async () => {
+      mockExtractDateTime.mockResolvedValue({
+        date: "2026-03-01",
+        start: "19:30",
+        endDate: "2026-04-01",
+        end: null,
+      });
+      mockFetch.mockImplementation(async (url: string) => {
+        const u = String(url);
+        const list = () => makeListResponse(u.includes("first=0") ? [lastDay] : [], 1);
+        if (u.includes("/api/events")) return { ok: true, json: async () => list() };
+        if (u.includes("/api/event-detail")) {
+          return { ok: true, json: async () => makeDetailResponse() };
+        }
+        return { ok: false, status: 404 };
+      });
+      const { found } = await scrapeSistic();
+      const calls = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls;
+      return { found, written: calls.flatMap((c) => c[0] as ScraperEvent[]) };
+    };
+
+    afterEach(() => {
+      vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+    });
+
+    it("is written like any other day", async () => {
+      vi.setSystemTime(new Date("2026-04-01T03:00:00+08:00"));
+      const { found, written } = await run();
+      expect(found).toBe(1);
+      expect(written.map((e) => [e.source_id, isSGTMidnight(e.end_time)])).toEqual([
+        ["last-day", true],
+      ]);
+    });
+
+    it("is over the day after", async () => {
+      vi.setSystemTime(new Date("2026-04-02T03:00:00+08:00"));
+      expect(await run()).toEqual({ found: 0, written: [] });
     });
   });
 
