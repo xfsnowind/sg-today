@@ -556,7 +556,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
 upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
-`Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
+`Entertainment` 加场馆的规则也一行都没写进库。这条规则读的是描述末尾的场馆名，
+所以 sportshub 截断长描述时会给它留出位置（#259）。单独的场馆名不算标签：
 `Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
 `workshop`，所以 esplanade 和 natgallery 不传提示。裸标题可疑、加了
 提示后不可疑的行，仍然会读 `deepseek_category_cache`；命中时缓存答案
