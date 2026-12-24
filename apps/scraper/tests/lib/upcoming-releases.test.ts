@@ -108,11 +108,14 @@ describe("fetchUpcomingReleases", () => {
   });
 });
 
+/** An instant as the database gives it: `+00:00`. The tiers are JSON of ours, with `.000Z` (#846). */
+const asRead = (at: Date) => at.toISOString().replace(".000Z", "+00:00");
+
 describe("renderUpcomingReleases", () => {
   const row = (over: Record<string, unknown> = {}) => ({
     title: "Bruno Mars - The Romantic Tour",
     source: "sportshub",
-    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_at: asRead(new Date(NOW.getTime() + 5 * 86_400_000)),
     on_sale_tiers: null,
     ...over,
   });
@@ -179,7 +182,7 @@ describe("renderUpcomingReleasesText", () => {
   const row = (over: Record<string, unknown> = {}) => ({
     title: "Bruno Mars - The Romantic Tour",
     source: "sportshub",
-    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_at: asRead(new Date(NOW.getTime() + 5 * 86_400_000)),
     on_sale_tiers: null,
     ...over,
   });
