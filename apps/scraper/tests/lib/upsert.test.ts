@@ -999,20 +999,29 @@ describe("upsertEvents", () => {
       expect(cacheHits()).toEqual({});
     });
 
-    // Admin edits win. sistic and onepa send `review_status: null` on every
-    // row, and the write keeps the stored confirmation (#272).
-    it.each([
-      ["no review_status", {}],
-      ["a null review_status", { review_status: null }],
-    ])("leaves a confirmed row sent with %s alone: no cached answer, no ask", async (_, sent) => {
+    // Until #402 a confirmed row got neither. But the operator confirms a time and
+    // never sees a category, so the row stayed in `others` for good.
+    it("gives a confirmed row its cached categories, and leaves it confirmed", async () => {
       store({ ...MYSTERY, review_status: "confirmed" });
       cacheAnswer(MYSTERY, ["music"]);
 
-      await upsertEvents([makeEvent({ ...MYSTERY, ...sent })]);
+      await upsertEvents([makeEvent(MYSTERY)]);
 
-      expect(stored("ev-others")?.category).toEqual(["others"]);
-      expect(await askedToClassify()).toEqual([]);
-      expect(cacheHits()).toEqual({});
+      expect(stored("ev-others")).toMatchObject({
+        category: ["music"],
+        review_status: "confirmed",
+      });
+      expect(cacheHits()).toEqual({ meetup: 1 });
+    });
+
+    it("asks DeepSeek about a confirmed row without a cached answer", async () => {
+      store({ ...MYSTERY, review_status: "confirmed" });
+      genres[MYSTERY.title] = ["music"];
+
+      await upsertEvents([makeEvent(MYSTERY)]);
+
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(stored("ev-others")?.category).toEqual(["music"]);
     });
 
     // `free` says what the event is now. The stored row has what it was when the
