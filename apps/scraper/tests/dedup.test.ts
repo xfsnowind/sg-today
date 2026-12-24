@@ -562,6 +562,46 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
   });
 });
 
+describe("a row of one source that is hidden hides no other (#768)", () => {
+  it("leaves the freshest of a series whose neighbours were written less than a day apart", async () => {
+    // Each scrape started five minutes earlier than the one of the day before. Two
+    // neighbours tie and the first is kept, but the last one outdates the first.
+    const session = (id: string, place: string, updated_at: string) =>
+      makeEvent({ id, source: "onepa", title: `Weekend Pottery Workshop @ ${place}`, updated_at });
+    expect(
+      await statusesAfterDedup(
+        session("a", "Tampines", "2026-09-03T20:00:00.000Z"),
+        session("b", "Novena", "2026-09-04T19:55:00.000Z"),
+        session("c", "Bedok", "2026-09-05T19:50:00.000Z"),
+      ),
+    ).toEqual({ a: "duplicate", b: "duplicate", c: "active" });
+  });
+
+  // Three parties of 2026-09-25 at three places. One title names none, so it is like both others.
+  const party = (id: string, title: string, status = "active") =>
+    makeEvent({ id, source: "onepa", title, status });
+
+  it("shows an event that is like a hidden one, but not like the one that is shown", async () => {
+    expect(
+      await statusesAfterDedup(
+        party("a", "KYRN Mid-Autumn Festival 2026"),
+        party("b", "Mid-Autumn Festival"),
+        party("c", "Pasir Ris Elias CC Mid-Autumn Festival 2026"),
+      ),
+    ).toEqual({ a: "active", b: "duplicate", c: "active" });
+  });
+
+  it("shows such an event again that an earlier run hid", async () => {
+    expect(
+      await statusesAfterDedup(
+        party("a", "KYRN Mid-Autumn Festival 2026"),
+        party("b", "Pasir Ris Elias CC Mid-Autumn Festival 2026", "duplicate"),
+        party("c", "Mid-Autumn Festival"),
+      ),
+    ).toEqual({ a: "active", b: "active", c: "duplicate" });
+  });
+});
+
 describe("status writes (#78)", () => {
   // sistic outranks eventbrite, so the eventbrite row is the one hidden.
   const keeper = (overrides: Partial<EventRow> = {}) =>

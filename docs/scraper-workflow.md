@@ -1586,6 +1586,9 @@ titles: "Workshop @ Tampines" and "Workshop @ Novena"
 are one series there, and one of them is hidden. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
+A row that this pass has hidden is not compared again, so it hides no
+other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
+like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles (#742).
 
