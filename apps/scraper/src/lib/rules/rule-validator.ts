@@ -35,6 +35,7 @@
  */
 
 import { sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import { supabase } from "../store/supabase.js";
 import { tryRules, type RuleResult } from "./rule-engine.js";
 import { formatSgtIso, isSGTMidnight, type DateFormatRule } from "@sg-today/types";
@@ -200,13 +201,22 @@ async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[
     // which is what most rows have, so onepa had 19 rows to check against of 14,179 (#735).
     .or("review_status.is.null,review_status.eq.confirmed,review_status.eq.auto_resolved")
     .order("created_at", { ascending: false })
+    // One upsert gives all its rows the same created_at.
+    .order("id")
     .limit(SAMPLE_LIMIT);
 
   if (error) {
     // Non-fatal: log + conservative-accept rather than gate on a transient
     // Supabase blip. This validator is defence-in-depth; the `00:00` guard in
-    // nparks.ts is the primary defence.
+    // nparks.ts is the primary defence. The digest says that the rule went unchecked.
     console.warn(`[rule-validator] fetchHistoricalSamples failed for ${source}:`, error.message);
+    recordStructureWarning({
+      source,
+      selector: "events read, learned rule check",
+      detail: "stored rows not read — a learned date rule was judged without them",
+      sample: error.message,
+      kind: "database",
+    });
     return [];
   }
 
