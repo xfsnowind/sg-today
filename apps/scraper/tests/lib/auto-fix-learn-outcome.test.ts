@@ -18,8 +18,8 @@
  *   - a mixed run prints "incl. 3 rule-learning" above "1 of 1 saved", two
  *     numbers openly disagreeing about the same run.
  *
- * `processAutoFix` already computes the verdict (`ruleSaved` / `ruleSaveError`)
- * to return to its caller; this pins that it also reaches the digest, and that
+ * `processAutoFix` already computes the verdict (`learned`) to return to its
+ * caller; this pins that it also reaches the digest, and that
  * each gate maps to the same `reason` vocabulary the sistic path uses — two
  * spellings for one rejection would defeat grouping them.
  */
@@ -205,6 +205,6 @@ describe("processAutoFix reports its rule-learning verdict", () => {
     const result = await run();
 
     expect(result.startTime).toBeTruthy();
-    expect(result.ruleSaved).toBe(true);
+    expect(result.learned?.saved).toBe(true);
   });
 });

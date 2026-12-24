@@ -8,9 +8,9 @@
  * suite that stubbed the cache module stubbed the POLICY along with it, and a
  * wrong write-gate would have sailed through all of them.
  *
- * The policy exists at all because four call sites (`auto-fix.ts`,
- * `sources/eventbrite.ts`, `sources/sistic.ts`, and the occurrence backstop in
- * `occurrence-backstop.ts`) each grew their own copy of the same gate
+ * The policy exists at all because four call sites (the date and the occurrence
+ * backstop, which now share `date-answer.ts`, `sources/eventbrite.ts` and
+ * `sources/sistic.ts`) each grew their own copy of the same gate
  * (`confidence >= 80 && extracted.start_date`) — so all four inherited the same
  * hole, and fixing three of them would still leak. Measured 2026-09-05: 125
  * rows in `deepseek_date_cache`, zero with a null `start_time`, in the cache's
@@ -80,9 +80,10 @@ export function classifyCachedDate(cached: CachedDeepSeekDate | null): CachedDat
  * about the prompt, and remembering one would suppress the retry that would
  * have worked for up to CACHE_TTL_DAYS (60).
  *
- * `floor` defaults to the ACTIVATE threshold (80) — a shaky answer frozen for
- * two months is worse than re-asking. The occurrence backstop passes 0 because
- * it applies at 80, making the 70-79 band pure waste there.
+ * `floor` depends on where the caller applies an answer. The date backstop applies
+ * from 70 and stores from 80: a shaky answer frozen for two months is worse than
+ * re-asking. The other three apply from 80 and pass 0, as the 70-79 band is pure
+ * waste there.
  */
 export function answerToCache(opts: {
   response: { extracted: { start_date: string | null }; confidence: number } | null;
@@ -95,16 +96,14 @@ export function answerToCache(opts: {
    * the written row only when the caller supplies it, so a date-path row keeps
    * its existing three-column shape. */
   occurrenceDates?: string[] | null;
-  floor?: number;
+  floor: number;
 }): PutCachedDeepSeekDateInput | null {
-  const floor = opts.floor ?? CACHE_WRITE_CONFIDENCE_FLOOR;
-
   if (!opts.response) {
     if (opts.failure !== "truncated") return null;
     return { startTime: null, endTime: null, confidence: TRUNCATED_CONFIDENCE };
   }
 
-  if (opts.response.confidence < floor) return null;
+  if (opts.response.confidence < opts.floor) return null;
 
   return {
     startTime: opts.startTime ?? null,
@@ -113,8 +112,3 @@ export function answerToCache(opts: {
     ...(opts.occurrenceDates !== undefined ? { occurrenceDates: opts.occurrenceDates } : {}),
   };
 }
-
-/** Default `floor` for `answerToCache` — the ACTIVATE threshold shared with
- * `auto-fix.ts`. Duplicated as a literal rather than imported to keep this
- * module free of a cycle back into the autofix layer. */
-const CACHE_WRITE_CONFIDENCE_FLOOR = 80;

@@ -17,10 +17,9 @@ import { recordDateAutoResolved, recordDateNeedsReview } from "./autofix-buffer.
  *
  *   - confident answer (`resolved=true`, `startTime` set):
  *       writes start_time / end_time + sets review_status = "auto_resolved"
- *   - DeepSeek replied but with low confidence (`deepseekResponse !== null`,
- *     `resolved=false`): sets review_status = "needs_review"
- *   - DeepSeek short-circuited (SKIP_DEEPSEEK or no API key →
- *     `deepseekResponse === null`): no-op
+ *   - an answer without a date, or below the bar (`resolved=false`, now or from
+ *     the cache): sets review_status = "needs_review"
+ *   - no answer (SKIP_DEEPSEEK, no API key, a failed or cut-off call): no-op
  *   - no `raw_date_text` to send: no-op
  *
  * Dedup key `(source, raw_date_text)`: two such events share one call AND the
@@ -50,9 +49,9 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
   if ((event._pendingOccurrences?.length ?? 0) > 1) return;
 
   // Only the originator actually ran processAutoFix (siblings got the cached
-  // promise), so `ruleSaved` must be true only there — otherwise `rulesSaved`
-  // counts events instead of unique DB writes. Its title also labels the call in
-  // the digest's per-event log.
+  // promise), so only it reports the rule — otherwise `rulesSaved` counts events
+  // instead of unique DB writes. Its title also labels the call in the digest's
+  // per-event log.
   let isOriginator = false;
   const result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
     isOriginator = true;
@@ -65,36 +64,32 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
       event.end_time = result.endTime;
     }
     event.review_status = "auto_resolved";
+    const learned = isOriginator ? result.learned : null;
     recordDateAutoResolved({
       title: event.title,
       source,
       time: result.startTime,
-      ruleSaved: isOriginator && result.ruleSaved,
-      ruleSaveError: isOriginator ? (result.ruleSaveError ?? undefined) : undefined,
+      ruleSaved: learned?.saved ?? false,
+      ruleSaveError: learned?.saved === false ? learned.error : undefined,
     });
     return;
   }
 
-  // resolved=false → confidence below threshold, or no start_date extracted.
-  //
-  // Gated on `answered`, NOT on `deepseekResponse !== null`. The two agreed
-  // only while a negative answer could never be served from cache: the cached
-  // branch of `processAutoFix` has no response object to replay and returns
-  // null for it, so once "this prose names no single day" became cacheable,
-  // the old test would have read a cache hit as "no call happened" and stopped
-  // queueing the event — silently shrinking /admin/review's digest count while
-  // the row stayed in the table. See date-backstop-cached-negative.test.ts.
-  if (result.answered) {
+  // Answered, but with no date, or below the bar. An answer from the cache
+  // counts, or the event would leave the digest's review count on its second
+  // scrape while /admin/review still lists it. See
+  // date-backstop-cached-negative.test.ts.
+  if (result.answer.kind === "answered") {
     event.review_status = "needs_review";
     recordDateNeedsReview({
       title: event.title,
       source,
       rawText: event.raw_date_text,
-      // Same number whether or not this run paid for it.
-      confidence: result.confidence ?? 0,
+      // Same number whether or not this run paid for it. It is what the model
+      // wrote, and nothing checks that it is not null.
+      confidence: result.answer.confidence ?? 0,
     });
   }
-  // answered === false → SKIP_DEEPSEEK, no API key, or a prompt that truncated
-  // at both ceilings: no verdict exists, so leave the event untouched and record
-  // nothing rather than inventing one.
+  // Skipped or unanswered: no verdict exists, so leave the event untouched and
+  // record nothing rather than inventing one.
 }

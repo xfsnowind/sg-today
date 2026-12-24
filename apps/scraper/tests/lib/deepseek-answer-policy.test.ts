@@ -64,7 +64,9 @@ describe("classifyCachedDate", () => {
 
 describe("answerToCache", () => {
   it("stores a confident dated answer", () => {
-    expect(answerToCache({ response: dated(95), startTime: "2026-10-22T19:30:00+08:00" })).toEqual({
+    expect(
+      answerToCache({ floor: 80, response: dated(95), startTime: "2026-10-22T19:30:00+08:00" }),
+    ).toEqual({
       startTime: "2026-10-22T19:30:00+08:00",
       endTime: null,
       confidence: 95,
@@ -72,7 +74,7 @@ describe("answerToCache", () => {
   });
 
   it("stores a confident dateless answer", () => {
-    expect(answerToCache({ response: dateless(95) })).toEqual({
+    expect(answerToCache({ floor: 80, response: dateless(95) })).toEqual({
       startTime: null,
       endTime: null,
       confidence: 95,
@@ -80,12 +82,12 @@ describe("answerToCache", () => {
   });
 
   it("refuses a borderline answer, dated or not", () => {
-    expect(answerToCache({ response: dated(75), startTime: "x" })).toBeNull();
-    expect(answerToCache({ response: dateless(75) })).toBeNull();
+    expect(answerToCache({ floor: 80, response: dated(75), startTime: "x" })).toBeNull();
+    expect(answerToCache({ floor: 80, response: dateless(75) })).toBeNull();
   });
 
   it("stores a doubly-truncated prompt as unanswerable", () => {
-    expect(answerToCache({ response: null, failure: "truncated" })).toEqual({
+    expect(answerToCache({ floor: 80, response: null, failure: "truncated" })).toEqual({
       startTime: null,
       endTime: null,
       confidence: TRUNCATED_CONFIDENCE,
@@ -97,13 +99,13 @@ describe("answerToCache", () => {
 
   it("refuses every transport failure", () => {
     for (const failure of ["http", "timeout", "network", "unparseable", "no-content"] as const) {
-      expect(answerToCache({ response: null, failure }), failure).toBeNull();
+      expect(answerToCache({ floor: 80, response: null, failure }), failure).toBeNull();
     }
   });
 
   it("refuses a call that never happened", () => {
     // SKIP_DEEPSEEK / no API key: no answer, no failure, nothing to remember.
-    expect(answerToCache({ response: null })).toBeNull();
+    expect(answerToCache({ floor: 80, response: null })).toBeNull();
   });
 
   it("keeps the occurrence backstop's unconditional write", () => {
