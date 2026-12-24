@@ -1294,7 +1294,6 @@ describe("parseOccurrenceText", () => {
         "lib/occurrences/pending-occurrences.ts",
         "lib/handlers/gbtb.ts",
         "lib/handlers/sistic-detail.ts",
-        "sources/gardens-by-the-bay.ts",
         "sources/national-gallery.ts",
       ]);
       const without = expanding.filter(({ code }) => !code.includes("slots: parsed.slots"));

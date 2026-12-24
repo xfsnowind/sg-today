@@ -247,6 +247,37 @@ describe("planUpsert: fee, currency and free", () => {
     expect(pick(row)).toEqual({ is_free: true, price_min: null, price_max: null, currency: "SGD" });
   });
 
+  // Owner, 2026-12-24 (#511). Whatever the source, for the text a reader sees.
+  it.each<[string, Partial<ScraperEvent>]>([
+    ["title", { title: "Donation of $10 per tree: Plant-A-Tree Programme" }],
+    ["description", { description: "Free admission. Donation of $10 welcome." }],
+  ])("asks the donation that the %s of a free event names", (_, text) => {
+    const row = rowFor({ ...text, is_free: true });
+
+    expect(pick(row)).toEqual({ is_free: false, price_min: 10, price_max: 10, currency: "SGD" });
+    expect(row.category).not.toContain("free");
+  });
+
+  it.each<[string, Partial<ScraperEvent>, object]>([
+    [
+      "keeps an event free when the donation has no amount",
+      { is_free: true, description: "Free admission. Donations are welcome." },
+      { is_free: true, price_min: null, price_max: null, currency: "SGD" },
+    ],
+    [
+      "keeps the fee of an event that also takes donations",
+      { price_min: 20, price_max: 40, currency: "SGD", description: "Suggested donation $5" },
+      { is_free: false, price_min: 20, price_max: 40, currency: "SGD" },
+    ],
+    [
+      "takes no donation for the price of a ticket that no page gave",
+      { description: "A suggested donation of $20 supports the elephants" },
+      { is_free: false, ...NO_PRICE_KEYS },
+    ],
+  ])("%s", (_, sent, written) => {
+    expect(pick(rowFor(sent))).toEqual(written);
+  });
+
   it("takes the category's free tag from the corrected flag", () => {
     expect(rowFor({ title: "Jazz Concert", is_free: true }).category).toEqual(["music", "free"]);
     expect(rowFor({ title: "Jazz Concert", is_free: true, price_min: 9 }).category).toEqual([

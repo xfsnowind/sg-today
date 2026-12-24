@@ -567,6 +567,19 @@ read this way (§ eventbrite).
 always wins over an optimistic `is_free=true` flag — see
 `lib/store/upsert-plan.ts`.
 
+**An amount to donate is a fee** (#511, the owner's decision of 2026-12-24).
+"Donation of $300 per tree" and "Free admission. Donation of $10 welcome."
+are paid. `readDonation` in `_price-base.ts` reads the amount from the title
+and the description, and `upsertEvents` stores it as the price of an event
+that its source called free. So the rule holds for every source, and
+`categorizeEvent` keeps such an event out of `free`. "Donations are welcome"
+names no amount and changes nothing, and nor does a donation of blood, or
+what somebody else gives: "raised donations of $4,000", "the sponsor makes a
+donation of $5", "$2 from every book sold". An amount "for every
+participant" counts only as a minimum, suggested or recommended one: else
+nothing tells who pays it. For an event that its source did not call free,
+the amount is not taken for the ticket price.
+
 ### 2.5 Category Tagging
 
 **Responsibility.** Assign one or more category labels to each event.
@@ -628,6 +641,9 @@ always wins over an optimistic `is_free=true` flag — see
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
    "free").
+   A paid event (`is_free: false`, or a price above 0) never gets `free`,
+   whatever the keywords or a learned rule say: a game night for $12 was in
+   that category for its "complimentary welcome drink" (#813).
 3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`). An `@` or an HTML
    entity stands between two words, so it becomes a space, or an apostrophe for `&rsquo;`
    (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
@@ -1814,7 +1830,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710). More than `MAX_PAGES` = 5 pages = **budget** truncation (#262) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
 | **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
-| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form), 9 a page up to the pager's last page, at most `MAX_PAGES` = 30; more = **budget** truncation (#262) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 300 a run (more = **budget** truncation); a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346), and a 403 or 429 ends the sweep | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
+| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form), 9 a page up to the pager's last page, at most `MAX_PAGES` = 30; more = **budget** truncation (#262) | Price only: the detail page of every card that says "Free" or shows no amount, at most `MAX_DETAIL_FETCHES` = 300 a run (more = **budget** truncation); a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346), and a 403 or 429 ends the sweep | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html`, the `cardListing` JSON blob; without it the run writes nothing (#293) | Every detail page, for its days and hours, its price and its release text | Blob `dates[]` → the detail page's Dates panel → its labelled time | `extractKallangPrice` (anchored on "Price" label) → `extractKallangPriceTable` | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710). At most `MAX_PAGES` = 40 pages of 20 a month; more = **budget** truncation (#262). After a 403 or 429 the next month is not asked for | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
@@ -2332,7 +2348,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      `free-roaming` or `free-flow`, and not "free and ticketed
      programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
-     explicit `S$X` / `SGD X` / `$X` → return `false`
+     explicit `S$X` / `SGD X` / `$X` → return `false`. Until #511 a `$`
+     behind a space was not read ("Free gift with every $50 ticket").
+     "$2 off drinks" and "Win $1,000 in prizes" are no price
 - **Upsert price-priority correction.** A non-zero price in DB
   always wins over an optimistic free flag.
 
@@ -2359,8 +2377,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
-- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
-  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+- **`info` that names no day and has none of the forms below**
+  ("Ongoing 9.00am - 9.00pm 18 Marina Gardens Drive", kind
+  `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes
   to `applyDateAutoFix`: DeepSeek could only answer from the clock,
   and the 60-day answer cache would replay that day, so the row would
@@ -2381,17 +2400,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   them: weekdays, hours and the words of the gardens' places. A date,
   "fortnightly", "No shows on Mondays" or a new place leaves it at its next show,
   and a Watch line of the digest quotes it: add the word if it limits nothing.
-  "Daily" below follows the same rule. "Ongoing" with hours and no weekday
-  (Cloud Forest) stays on the day of the scrape.
+  "Daily" below follows the same rule.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
-- **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
-  row starts today and has no end, and `showsAhead()` gives it every show of the next
+- **"Daily" or "Ongoing" and its hours, without a day** (Garden Rhapsody, and Cloud
+  Forest: "Ongoing 9.00am - 9.00pm", kind `"daily"`): the site lists it on every day.
+  The owner decided that for "Ongoing" on 2026-12-24. The row starts today, its run has
+  no end, and `showsAhead()` gives it every show of the next
   32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
-  picker of the home page goes, #709). Every run writes them again. Dates in
+  picker of the home page goes, #709). Every run writes them again. "Ongoing" does
+  not say "daily" where the text names weekdays: "Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" is on six days a week, like "Ongoing Wed - Fri: 4.00pm". Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). The additional shows
