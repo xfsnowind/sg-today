@@ -796,7 +796,7 @@ describe("getEvents", () => {
   // /?date=weekend&category=tech&search=ai: the hero read "5 events" and the
   // list rendered 2. All five matched the DB window; the three missing ones had
   // ENDED earlier that same Saturday, so `isEventOver` stripped them from
-  // `data` while `dbMatchCount` — the pre-filter DB total (see the `total` note at the
+  // `data` while `dbMatchCount` — the pre-filter DB total (see its note at the
   // end of getEvents) — still counted them. Hiding a named thing the user
   // explicitly asked for is the wrong answer to "where is my event": the search
   // path now KEEPS ended rows and the card greys them with an "Ended" badge, so
