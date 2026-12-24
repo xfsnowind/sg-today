@@ -18,11 +18,6 @@
     "scripts/generate-rednote-carousel.ts"
   ],
   "files": [
-    "scripts/agent-retry-comprehensive.ts",
-    "scripts/agent-retry.ts",
-    "scripts/agent-retry-cdp.ts",
-    "scripts/agent-retry-cdp-deep.ts",
-    "scripts/agent-retry-cdp-natgallery-visitsg.ts",
-    "scripts/agent-sistic-recheck.ts"
+    "scripts/agent-retry-comprehensive.ts"
   ]
 }

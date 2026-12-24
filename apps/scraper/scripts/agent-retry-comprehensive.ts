@@ -3,12 +3,11 @@
  *
  * Purpose
  * -------
- * Subsumes the five specialized Phase-4 agents (agent-retry, agent-retry-cdp,
- * agent-retry-cdp-deep, agent-retry-cdp-natgallery-visitsg, agent-sistic-recheck)
- * into ONE script that resolves every `permanently_unverifiable` /
- * `occurrence_empty` candidate in a single pass. Future audits should run
- * THIS script as the canonical Phase-4 step instead of incrementally
- * iterating multiple retry rounds.
+ * ONE script that resolves every `permanently_unverifiable` /
+ * `occurrence_empty` candidate in a single pass. It replaced five specialized
+ * agents, now only in git history (the event-audit skill says how to read
+ * them). Future audits should run THIS script as the canonical Phase-4 step
+ * instead of incrementally iterating multiple retry rounds.
  *
  * Pipeline:
  *   1. Skip-list (social URLs / STB media-release / known-deleted hosts)

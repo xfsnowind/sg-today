@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-02 | Delete the five Phase 4 retry agents that `agent-retry-comprehensive.ts` subsumes | 4,709 lines removed, about 60 skill lines edited / 7 files | The event-audit skill says they are kept as reference implementations. |
 | OPS-03 | Delete the two April launch-carousel generators | 1,968 lines removed / 3 files |  |
 | OPS-05 | Delete four dead one-off audit and launch scripts | 1,439 lines removed / 4 files |  |
 | OPS-09 | Delete `migrate-residual-flags.ts` and its test once prod has no residual rows | 428 lines removed / 2 files | Needs one read-only production query first. |
@@ -78,8 +77,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-02** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` (whole files)
 - **OPS-03** (`docs/refactor/findings/scripts-and-ci.md`)
   - `apps/scraper/scripts/generate-ig-final.ts`, `generate-rednote-carousel.ts` (whole files)
   - the `generate:carousel` and `generate:rednote` scripts in `apps/scraper/package.json`
@@ -189,7 +186,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
-| OPS-02 | the five `.gitignore` negations, the event-audit `SKILL.md` lines, the five agents in the `files` list of `apps/scraper/tsconfig.scripts.json` (left there, `tsc -p` fails with TS6053) | Edited when the agents go |
 | SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
