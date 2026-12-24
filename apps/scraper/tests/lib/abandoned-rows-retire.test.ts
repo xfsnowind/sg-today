@@ -330,6 +330,12 @@ describe("pairAbandonedRows", () => {
       "BIGBANG 2026-2027 World Tour < XX : COSMOS > in Singapore",
       "2027-02-20T00:00:00+08:00",
     ],
+    [
+      "Pokémon RUN 30 Singapore",
+      "2026-10-17T11:00:00+00:00",
+      "Pokemon Run 30 Singapore",
+      "2026-10-24T00:00:00+08:00",
+    ],
   ])("pairs %s with the show of the same title on another day", (title, start_time, ...same) => {
     expect(pairOf({ title, start_time }, listed("new", ...same))).toBe("new");
   });

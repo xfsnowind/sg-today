@@ -362,7 +362,7 @@ export type AbandonedPair = AbandonedRow & {
   liveId: string | null;
 };
 
-/** Entities first (stored titles carry `&#039;`, `&lt;`), then punctuation. */
+/** Entities first (stored titles carry `&#039;`, `&lt;`), then accents and punctuation. */
 function normaliseTitle(t: string): string {
   return t
     .replace(/&#0?39;|&apos;/g, "'")
@@ -370,6 +370,8 @@ function normaliseTitle(t: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
