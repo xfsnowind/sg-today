@@ -110,14 +110,23 @@ describe("extractDateTime", () => {
     expect(result).toEqual({ start: "11:00", end: "18:00", date: "2026-04-12", endDate: null });
   });
 
-  it("calls a registered custom handler", async () => {
-    const answer = { start: "15:00", end: "17:00", date: "2026-05-20", endDate: null };
-    const customHandler = vi.fn().mockReturnValue(answer);
-    registerHandler("custom-source", async () => ({ handle: customHandler }));
+  it("answers what the source's own handler makes of the text and the listing's dates", async () => {
+    registerHandler("custom-source", async () => ({
+      handle: (text, hints) => ({
+        date: hints?.startDate ?? null,
+        start: text === "doors at three" ? "15:00" : null,
+        end: null,
+        endDate: hints?.endDate ?? null,
+      }),
+    }));
+    const hints = { startDate: "2026-05-20", endDate: "2026-05-22" };
 
-    const result = await extractDateTime("some text for custom source", "custom-source");
-    expect(customHandler).toHaveBeenCalledWith("some text for custom source", undefined);
-    expect(result).toEqual(answer);
+    expect(await extractDateTime("doors at three", "custom-source", hints)).toEqual({
+      date: "2026-05-20",
+      start: "15:00",
+      end: null,
+      endDate: "2026-05-22",
+    });
   });
 
   it("catches handler error and continues to next layer", async () => {
@@ -344,6 +353,16 @@ describe("scheduleToISO", () => {
     ["midnight to midnight", "00:00", "00:00", "2026-12-26T00:00:00+08:00"],
   ])("keeps the end on its own day: %s", (_case, start, end, expected) => {
     expect(scheduleToISO({ date: "2026-12-26", start, end, endDate: null })?.[1]).toBe(expected);
+  });
+
+  // A parser that doubles a "18:00 PM" gave 30:00, and Postgres refused the whole batch.
+  it.each([
+    ["24:00", "2026-06-15T23:00:00+08:00"],
+    ["30:15", "2026-06-15T23:15:00+08:00"],
+  ])("writes an hour past 23 as 23: %s", (end, expected) => {
+    expect(
+      scheduleToISO({ date: "2026-06-15", start: "18:00", end, endDate: "2026-06-15" })?.[1],
+    ).toBe(expected);
   });
 
   it("returns null when date is null", () => {

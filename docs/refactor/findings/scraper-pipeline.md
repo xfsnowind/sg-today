@@ -111,7 +111,7 @@ Slice: `apps/scraper/src/{index,runner,dedup,audit}.ts`, `src/sources/*.ts` (17 
 - evidence: `rg -n '!== 12\) \w+ \+= 12' apps/scraper/src` finds 16 sites in apps/scraper/src, 6 in sources. `lib/dates/date-utils.ts:92` already exports `parseTimeToHHMM`. nparks adds a 24-hour guard (`if (h <= 12)`) and clamps hours above 23. sports-hub does neither. The guards differ on purpose (nparks saw "18:00PM" and "30:00PM").
 - target shape: the time regexes and conversions move into `lib/handlers/nparks.ts` and `lib/handlers/sportshub.ts` (or `sportshub-dates-panel.ts`) as named functions, each keeping its own guard. A shared `to24h(h, meridiem)` helper is optional.
 - size: ~40 lines removed / 4 files
-- risk: medium. These are parsers, so the move is MODIFY under CLAUDE.md. Keep the guards per source. Pinned by `tests/sources/nparks.test.ts`, `sports-hub.test.ts`, `sports-hub-fixture.test.ts`.
+- risk: medium. These are parsers, so the move is MODIFY under CLAUDE.md. Keep the guards per source. Pinned by `tests/sources/nparks.test.ts`, `sports-hub.test.ts`.
 - verdict: covered by SSRC-03 (sports-hub) and SSRC-10 (nparks), not done on its own. DATE-07 lists the same six sites and defers to this finding for them.
 
 ### PIPE-13 Five unreferenced one-off scripts and an uncalled partition helper
@@ -184,7 +184,7 @@ Slice: `apps/scraper/src/{index,runner,dedup,audit}.ts`, `src/sources/*.ts` (17 
 - evidence: All three are `for (let i = 0; i < ids.length; i += CHUNK)` around `.in(col, ids.slice(i, i + CHUNK))`, for one reason: the id list travels in the request URL, a few hundred ids exceed the URL length limit, and one answer must stay under PostgREST's 1000-row cap. The comment at ended-rows.ts:115 says "chunked like upsert.ts's stored-row read". Each handles an error differently: upsert throws `UpsertEventsError`, ended-rows throws `Error`, dedup collects the error text, writes the remaining batches and returns the list. `rg 'STORED_ROW_READ_CHUNK|ID_CHUNK'` finds only these sites.
 - target shape: Add `inChunks<T>(ids, size, run: (chunk) => Promise<T>): Promise<T[]>` to `@sg-today/supabase-client`, beside the count-driven `fetchAllPages` (PWD-01 adds that package to the scraper's dependencies). It only slices and runs the chunks in order. What to do on an error stays with the caller: upsert and ended-rows throw inside the callback, dedup returns the error text from it. The chunk size becomes one commented constant, and dedup keeps its 100. `loadStoredStartTimes` in SSRC-07 then uses it and does not become a fourth copy.
 - size: about 15 lines added, about 20 removed / 4 files
-- risk: low. The number of requests, the ids in each request and the error behavior all stay the same. Pinned by `tests/lib/upsert.test.ts:316-369` (a read of 1200 ids in chunks, and a throw when the second chunk fails), `tests/lib/ended-rows.test.ts:251-257` (chunks of 50, 50, 20) and `tests/dedup.test.ts:1104` (batches of 100).
+- risk: low. The number of requests, the ids in each request and the error behavior all stay the same. Pinned by `tests/lib/upsert.test.ts:316-369` (a read of 1200 ids in chunks, and a throw when the second chunk fails), `tests/lib/ended-rows.test.ts:251-257` (chunks of 50, 50, 20) and `tests/dedup.test.ts` ("asks for at most 100 ids per request, which keeps the URL short").
 - depends on: PWD-01 (the scraper depends on `@sg-today/supabase-client` first).
 - verdict: do (3a in P3).
 

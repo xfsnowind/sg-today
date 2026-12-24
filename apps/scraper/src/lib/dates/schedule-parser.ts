@@ -83,7 +83,7 @@ export const DAY_MAP: Record<string, number> = {
   saturdays: 6,
 };
 
-export function extractDaysFromText(text: string): number[] {
+function extractDaysFromText(text: string): number[] {
   const lower = text.toLowerCase();
   const days: number[] = [];
   const rangeMatch = lower.match(
@@ -1021,7 +1021,7 @@ export function groupedSessionYear(
  * Expand grouped sessions ("30 Dec & 31 Dec: 8pm") into dated sessions,
  * each date in the year `yearOf` gives its month (0-11) and day.
  */
-export function parseGroupedDates(
+function parseGroupedDates(
   html: string,
   yearOf: (month: number, day: number) => number,
   source?: string,

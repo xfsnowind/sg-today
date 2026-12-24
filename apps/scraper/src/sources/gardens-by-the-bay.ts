@@ -68,7 +68,7 @@ function infoTextOf(item: GBTBItem): string {
  * Extract a URL slug from a GBTB page path like
  * "/en/things-to-do/calendar-of-events/sakura.html".
  */
-export function slugFromUrl(url: string): string {
+function slugFromUrl(url: string): string {
   return (
     url
       .replace(/\.html$/, "")
