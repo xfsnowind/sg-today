@@ -177,6 +177,8 @@ async function getByTitleKey(
   return { categories, viaTitleKey: true };
 }
 
+const OTHER_SCRIPT = /[^a-z0-9 ]/;
+
 /**
  * Until #785 a key kept Latin letters only: the answer about "Deepa Oli 2026
  * தீப ஒளி 2026" is stored under "deepa oli", where every other "Deepa Oli" finds
@@ -191,6 +193,8 @@ async function keyLostLetters(
   sourceId: string,
   titleKey: string,
 ): Promise<boolean> {
+  // A key with another script in it is from after #785 and lost nothing.
+  if (OTHER_SCRIPT.test(titleKey)) return false;
   const { data, error, status } = await supabase
     .from("events")
     .select("title")
@@ -198,8 +202,7 @@ async function keyLostLetters(
     .eq("source_id", sourceId)
     .maybeSingle();
   if (error) throw new Error(`events title select failed: ${readErrorMessage(error, status)}`);
-  const ownKey = categoryTitleKey(data?.title) ?? "";
-  return ownKey !== titleKey && /[^a-z0-9 ]/.test(ownKey);
+  return OTHER_SCRIPT.test(categoryTitleKey(data?.title) ?? "");
 }
 
 /**
