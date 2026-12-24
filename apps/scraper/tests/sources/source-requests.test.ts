@@ -124,14 +124,17 @@ afterAll(() => vi.unstubAllEnvs());
  * with it, in the same words whichever call that is.
  */
 const brokenPage: Answer = (url) => {
-  const unreadable = new Proxy({} as string, {
-    get(_, key) {
-      if (key === "then") return undefined; // `await` asks for it
-      throw new Error("the parser cannot take this page");
+  const unreadable: unknown = new Proxy(
+    {},
+    {
+      get(_, key) {
+        if (key === "then") return undefined; // `await` asks for it
+        throw new Error("the parser cannot take this page");
+      },
     },
-  });
+  );
   const res = page("", url);
-  vi.spyOn(res, "text").mockResolvedValue(unreadable);
+  vi.spyOn(res, "text").mockResolvedValue(unreadable as string);
   return res;
 };
 

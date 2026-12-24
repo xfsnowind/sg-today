@@ -14,8 +14,8 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("./helpers/supabase-fake");
   return fakeSupabase();
 });
-vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 

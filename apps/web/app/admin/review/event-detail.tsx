@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 import { formatSgtIso } from "@sg-today/types";
 import { getSupabase } from "@/lib/supabase";
-import { adminFetch } from "@/lib/admin-fetch";
+import { adminFetch } from "@/lib/admin/admin-fetch";
 import type { ConfirmRequest } from "@/lib/admin/contracts";
 import type { ReviewEvent } from "@/lib/admin/review-queue";
 import type { ApiError } from "@/lib/api-answers";
-import { normalizeExtractLogic } from "@/lib/extract-logic";
-import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { normalizeExtractLogic } from "@/lib/admin/extract-logic";
+import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 import { readErrorMessage } from "@/lib/read-error";
 import { ReadErrorAlert } from "../read-error-alert";
 

@@ -92,7 +92,7 @@ Each gap was checked with `rg` across `apps/*/tests`, `packages/*/tests`, `worke
 - "Test CI scripts" runs `node --test scripts/*.test.mjs`. apps/scraper/tests/ci-deploy-scope.test.ts:28-35 pins that this step exists.
 - No group in this slice runs in no job.
 - **Why two workers' tests lived in apps/scraper until SWL-16:** workers/ig-publisher/README.md:124-131 said their logic is runtime-free and runs "under the scraper's vitest". Neither worker had vitest or a `test` script, and config-parity/repost-slots import apps/scraper/src as well.
-- **Side effect: worker code is never type-checked in CI.** CI runs tsc only for web and scraper. apps/scraper/tsconfig.json includes only `src`, so neither its tests nor the worker files they import are checked, and the workers' own `typecheck` scripts are never called.
+- **Side effect: worker code is never type-checked in CI.** CI runs tsc only for web and scraper. apps/scraper/tsconfig.json includes only `src`, so neither its tests nor the worker files they import are checked, and the workers' own `typecheck` scripts are never called. Since then `pnpm typecheck` in CI checks all of them (OPS-06, #146).
 - **Workers do not deploy from CI.** A green run does not ship them.
 
 ## Refactor safety
