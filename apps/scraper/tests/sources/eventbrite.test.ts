@@ -847,13 +847,13 @@ describe("scrapeEventbrite", () => {
       return row;
     }
 
-    it("ends a weekly series on the day after its last session starts", async () => {
+    it("ends a weekly session on the day after it starts", async () => {
       const row = await enrichedRow(
         "Every Friday, 10pm - 2am. Free entry before 11pm, DJ all night.",
       );
-      // Fri 8 Jan 22:00 SGT to the last Friday's end, Sat 27 Mar 02:00 SGT.
+      // Fri 8 Jan 22:00 SGT to Sat 9 Jan 02:00 SGT, after the run that stores it.
       expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
-      expect(row.end_time).toBe("2027-03-26T18:00:00.000Z");
+      expect(row.end_time).toBe("2027-01-08T18:00:00.000Z");
       expect(Date.parse(row.end_time)).toBeGreaterThan(RUN.getTime());
     });
 
@@ -1316,82 +1316,6 @@ describe("scrapeEventbrite occurrence integration", () => {
     ]);
   });
 
-  /** A run of the described event, scraped at `now`: its times, SGT, and its sessions. */
-  async function described(
-    run: { from: string; to: string },
-    description: string,
-    now: string,
-  ): Promise<{ start: string; end: string; dates: string[] }> {
-    serveWithDescriptions(
-      [
-        {
-          id: "occ-described",
-          name: "Every Saturday Pottery",
-          summary: "Weekly pottery",
-          start_date: run.from,
-          start_time: "10:00",
-          end_date: run.to,
-          end_time: "12:00",
-          is_free: true,
-          ticket_availability: { is_sold_out: false },
-        },
-      ],
-      { "occ-described": description },
-    );
-    vi.setSystemTime(new Date(now));
-    await scrapeEventbrite();
-    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
-    const sgt = (iso: string) =>
-      new Date(Date.parse(iso) + 8 * 3600_000).toISOString().slice(0, 16).replace("T", " ");
-    return {
-      start: sgt(row.start_time),
-      end: sgt(row.end_time!),
-      dates: pendingDates(row as never),
-    };
-  }
-
-  // The daily purge deletes an eventbrite row by its end_time. With the next
-  // session there, the row went with the sessions of 19 and 26 Dec.
-  it("ends a series with the last date its description lists, not with the next one", async () => {
-    const row = await described(
-      { from: "2026-12-05", to: "2027-01-30" },
-      "Every Saturday (5 Dec, 12 Dec, 19 Dec, 26 Dec): 10AM - 12PM",
-      "2026-12-07T03:00:00+08:00",
-    );
-
-    expect(row).toEqual({
-      start: "2026-12-12 10:00",
-      end: "2026-12-26 12:00",
-      dates: ["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"],
-    });
-  });
-
-  // No sessions are made here: `raw_date_text` has the first 120 characters.
-  it("ends no later than the run when the description lists its dates further on", async () => {
-    const row = await described(
-      { from: "2026-06-20", to: "2026-06-30" },
-      `${"We throw, trim and glaze, and you take your own bowl home with you. ".repeat(2)}
-      20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm`,
-      "2026-06-15T03:00:00+08:00",
-    );
-
-    expect(row).toEqual({ start: "2026-06-20 10:00", end: "2026-06-30 12:00", dates: [] });
-  });
-
-  it("takes no session after the run from a description", async () => {
-    const row = await described(
-      { from: "2026-06-20", to: "2026-06-30" },
-      "20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm",
-      "2026-06-15T03:00:00+08:00",
-    );
-
-    expect(row).toEqual({
-      start: "2026-06-20 10:00",
-      end: "2026-06-20 12:00",
-      dates: ["2026-06-20"],
-    });
-  });
-
   // A schedule with a start and no end leaves end_time as the API gave it, so
   // the occurrence window runs from the SGT day of the start to the SGT day the
   // last session starts (`lastSessionDate`).
@@ -1519,6 +1443,429 @@ describe("scrapeEventbrite occurrence integration", () => {
     expect(inserted[0].is_recurring).toBeUndefined();
     expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
   });
+});
+
+/**
+ * #612: a described schedule gives an event all sessions of its listing's run, but only when
+ * all of it is read. Otherwise the event keeps what it had: the next session, or less.
+ * The listing is a class from Tue 1 Dec to Wed 30 Dec 2026, scraped on Mon 7 Dec.
+ */
+describe("a described schedule over the listing's run", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  async function stored(
+    description: string,
+    listed: Record<string, unknown> = {},
+    now = "2026-12-07T03:00",
+  ) {
+    const pottery = {
+      id: "run-612",
+      name: "Pottery Class",
+      // A description is asked for when the title or the summary sounds recurring.
+      summary: "Learn to throw on the wheel every Saturday",
+      start_date: "2026-12-01",
+      start_time: "10:00",
+      end_date: "2026-12-30",
+      end_time: "12:00",
+      is_free: true,
+      ticket_availability: { is_sold_out: false },
+      ...listed,
+    };
+    serveWithDescriptions([pottery], { "run-612": description });
+    vi.useFakeTimers({ now: new Date(`${now}+08:00`), toFake: ["Date"] });
+    await scrapeEventbrite();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    const sgt = (iso: string | null | undefined) =>
+      iso
+        ? new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 16).replace("T", " ")
+        : null;
+    return {
+      start: sgt(row.start_time),
+      end: sgt(row.end_time),
+      sessions: (row._pendingOccurrences ?? []).map(
+        ({ date, start_time, end_time }) => `${date} ${start_time}-${end_time ?? ""}`,
+      ),
+    };
+  }
+
+  const NEXT_SATURDAY = {
+    start: "2026-12-12 10:00",
+    end: "2026-12-12 12:00",
+    sessions: ["2026-12-12 10:00-12:00"],
+  };
+  const TO_JANUARY = { start_date: "2026-12-05", end_date: "2027-01-30" };
+
+  it.each([
+    [
+      "every weekday at its own time",
+      "Fridays 7pm - 9pm, Sundays 10am - 12pm",
+      {
+        start: "2026-12-11 19:00",
+        end: "2026-12-27 12:00",
+        sessions: [
+          "2026-12-11 19:00-21:00",
+          "2026-12-13 10:00-12:00",
+          "2026-12-18 19:00-21:00",
+          "2026-12-20 10:00-12:00",
+          "2026-12-25 19:00-21:00",
+          "2026-12-27 10:00-12:00",
+        ],
+      },
+    ],
+    [
+      "both times of one day",
+      "Every Saturday, 10am - 12pm & 2pm - 4pm",
+      {
+        start: "2026-12-12 10:00",
+        end: "2026-12-26 16:00",
+        sessions: [
+          "2026-12-12 10:00-12:00",
+          "2026-12-12 14:00-16:00",
+          "2026-12-19 10:00-12:00",
+          "2026-12-19 14:00-16:00",
+          "2026-12-26 10:00-12:00",
+          "2026-12-26 14:00-16:00",
+        ],
+      },
+    ],
+    [
+      "a session without an end on another line",
+      "Every Saturday, 10am - 12pm\nEvery Sunday, 3pm",
+      {
+        start: "2026-12-12 10:00",
+        end: "2026-12-30 12:00",
+        sessions: [
+          "2026-12-12 10:00-12:00",
+          "2026-12-13 15:00-",
+          "2026-12-19 10:00-12:00",
+          "2026-12-20 15:00-",
+          "2026-12-26 10:00-12:00",
+          "2026-12-27 15:00-",
+        ],
+      },
+    ],
+    [
+      "the listing's closing time where the description has none",
+      "Every Saturday, 10am. Bring your own apron.",
+      {
+        start: "2026-12-12 10:00",
+        end: "2026-12-26 12:00",
+        sessions: ["2026-12-12 10:00-12:00", "2026-12-19 10:00-12:00", "2026-12-26 10:00-12:00"],
+      },
+    ],
+  ])("has %s, each week", async (_, description, expected) => {
+    expect(await stored(description)).toEqual(expected);
+  });
+
+  it("has Monday to Friday in the evening and Saturday in the morning", async () => {
+    const row = await stored("Mon - Fri: 6.30pm - 9.30pm, Sat: 10am - 1pm", {
+      end_date: "2026-12-13",
+    });
+
+    expect(row).toEqual({
+      start: "2026-12-07 18:30",
+      end: "2026-12-12 13:00",
+      sessions: [
+        "2026-12-07 18:30-21:30",
+        "2026-12-08 18:30-21:30",
+        "2026-12-09 18:30-21:30",
+        "2026-12-10 18:30-21:30",
+        "2026-12-11 18:30-21:30",
+        "2026-12-12 10:00-13:00",
+      ],
+    });
+  });
+
+  // It was stored on the first day of the run, a Tuesday, at the time of its Saturday.
+  it("starts with the first session when the run has not begun", async () => {
+    const row = await stored(
+      "Every Saturday, 7pm - 9pm. All materials provided.",
+      {},
+      "2026-11-25T03:00",
+    );
+
+    expect(row).toEqual({
+      start: "2026-12-05 19:00",
+      end: "2026-12-26 21:00",
+      sessions: [
+        "2026-12-05 19:00-21:00",
+        "2026-12-12 19:00-21:00",
+        "2026-12-19 19:00-21:00",
+        "2026-12-26 19:00-21:00",
+      ],
+    });
+  });
+
+  // The expected rows are what the event had before #612, right or not.
+  it.each([
+    [
+      "Every first Saturday of the month, 10am - 12pm",
+      { start: "2026-12-07 10:00", end: "2026-12-07 12:00", sessions: [] },
+    ],
+    [
+      "Every 2nd Friday of the month: 7pm - 9pm",
+      { start: "2026-12-07 19:00", end: "2026-12-07 21:00", sessions: [] },
+    ],
+    ["We meet on the 1st and 3rd Saturday, 10am - 12pm", NEXT_SATURDAY],
+    ["Every 1st & 3rd Sat, 10am - 12pm", NEXT_SATURDAY],
+    ["Fortnightly on Saturdays, 10am - 12pm", NEXT_SATURDAY],
+    [
+      "10am - 7pm, closed on Mondays. Free admission.",
+      { start: "2026-12-08 10:00", end: "2026-12-08 19:00", sessions: [] },
+    ],
+    [
+      "Open 10am to 7pm. Closed Monday and Tuesday.",
+      { start: "2026-12-09 10:00", end: "2026-12-09 19:00", sessions: [] },
+    ],
+    ["Box office\n\nEvery Saturday, 10am - 12pm", NEXT_SATURDAY],
+    ["5 Dec 2026 - 19 Dec 2026\nEvery Saturday, 10am - 12pm", NEXT_SATURDAY],
+    [
+      "Fri-Sun & PH: 10am - 8pm",
+      {
+        start: "2026-12-11 10:00",
+        end: "2026-12-11 20:00",
+        sessions: ["2026-12-11 10:00-20:00"],
+      },
+    ],
+  ])("keeps what it had when not all of it is read: %s", async (description, expected) => {
+    expect(await stored(description)).toEqual(expected);
+  });
+
+  it.each([
+    "We meet fortnightly.",
+    "A second group meets at 3pm.",
+    "The studio rests over Christmas.",
+    "Not on the last Sat.",
+    "Starts in January.",
+    "Ends in October.",
+    "Teachers alternate.",
+    "Closed when it rains.",
+    "No class when it rains.",
+    "隔周上课",
+  ])("keeps what it had when another sentence can change the schedule: %s", async (sentence) => {
+    expect(await stored(`Every Saturday, 10am - 12pm. ${sentence}`)).toEqual(NEXT_SATURDAY);
+  });
+
+  it.each([
+    "Monthly Pottery Circle",
+    "Fortnightly Pottery Circle",
+    "Bi-weekly Pottery Circle",
+    "Pottery on Alternate Saturdays",
+    "Pottery Every Other Saturday",
+    "Pottery Every Two Weeks",
+    "Pottery on the Second Saturday",
+    "Pottery except on Public Holidays",
+    "Pottery excluding Boxing Day",
+    "Pottery (Closed 26 Dec)",
+  ])("keeps what it had when the title says that it is not on every week: %s", async (name) => {
+    expect(await stored("Saturdays, 10am - 12pm", { name })).toEqual(NEXT_SATURDAY);
+  });
+
+  // #266: these two can be the ends of a course. The Saturdays between them are not lost.
+  it("keeps the range when a weekly event names only its first and last day", async () => {
+    const row = await stored("Sat, 12 Dec 2026, 10am - 12pm & Thu, 24 Dec 2026, 10am - 12pm", {
+      start_date: "2026-12-12",
+      end_date: "2026-12-24",
+    });
+
+    expect(row).toEqual({ start: "2026-12-12 10:00", end: "2026-12-24 12:00", sessions: [] });
+  });
+
+  it("has the two dates of a weekday, also when they are the ends of its run", async () => {
+    const row = await stored("Saturday (12 Dec, 19 Dec): 10am - 12pm", {
+      start_date: "2026-12-12",
+      end_date: "2026-12-19",
+    });
+
+    expect(row).toEqual({
+      start: "2026-12-12 10:00",
+      end: "2026-12-19 12:00",
+      sessions: ["2026-12-12 10:00-12:00", "2026-12-19 10:00-12:00"],
+    });
+  });
+
+  it("keeps the last of its listed dates when all are over", async () => {
+    const row = await stored("1 Dec 2026, 10am - 12pm & 5 Dec 2026, 10am - 12pm");
+
+    expect(row).toEqual({ start: "2026-12-05 10:00", end: "2026-12-05 12:00", sessions: [] });
+  });
+
+  // The API sends no closing time, and with it no last day.
+  it("keeps what it had when the listing has no last day", async () => {
+    const row = await stored("12 Dec 2026, 10am - 12pm & 19 Dec 2026, 10am - 12pm", {
+      start_date: "2026-12-12",
+      start_time: "08:00",
+      end_date: "2026-12-12",
+      end_time: null,
+    });
+
+    expect(row).toEqual({ start: "2026-12-12 10:00", end: "2026-12-19 12:00", sessions: [] });
+  });
+
+  // `parseListedSessions` reads these (#266), and goes by the days that the API names.
+  it("keeps the dates that it had when they are the ends of its run", async () => {
+    const row = await stored(
+      "5 Dec 2026, 10pm - 2am & 12 Dec 2026, 10pm - 2am & 26 Dec 2026, 10pm - 2am",
+      {
+        name: "Pottery Nights, Dec 2026",
+        summary: "Learn to throw on the wheel",
+        start_date: "2026-12-05",
+        start_time: "22:00",
+        end_date: "2026-12-26",
+        end_time: "02:00",
+      },
+    );
+
+    expect(row).toEqual({
+      start: "2026-12-12 22:00",
+      end: "2026-12-27 02:00",
+      sessions: ["2026-12-05 22:00-02:00", "2026-12-12 22:00-02:00", "2026-12-26 22:00-02:00"],
+    });
+  });
+
+  it("is no series when its description names one date", async () => {
+    const oneDay = { start_date: "2026-12-12", start_time: "08:00", end_date: "2026-12-12" };
+
+    expect(await stored("Saturday (12 Dec): 11am - 1pm", { ...oneDay, end_time: "08:00" })).toEqual(
+      { start: "2026-12-12 11:00", end: "2026-12-12 13:00", sessions: [] },
+    );
+  });
+
+  // The daily purge deletes an eventbrite row by its end_time. With the next session's
+  // there, the row went with the sessions of 19 and 26 Dec.
+  it("ends with the last date its description lists, not with the next one", async () => {
+    const row = await stored(
+      "Every Saturday (5 Dec, 12 Dec, 19 Dec, 26 Dec): 10AM - 12PM",
+      TO_JANUARY,
+    );
+
+    expect(row).toEqual({
+      start: "2026-12-12 10:00",
+      end: "2026-12-26 12:00",
+      sessions: [
+        "2026-12-05 10:00-12:00",
+        "2026-12-12 10:00-12:00",
+        "2026-12-19 10:00-12:00",
+        "2026-12-26 10:00-12:00",
+      ],
+    });
+  });
+
+  it("puts listed dates in order, each in the year of the run", async () => {
+    const row = await stored(
+      "Every Sunday (3 Jan): 3PM - 5PM, Every Saturday (12 Dec, 2 Jan): 10AM - 12PM",
+      TO_JANUARY,
+    );
+
+    expect(row).toEqual({
+      start: "2026-12-12 10:00",
+      end: "2027-01-03 17:00",
+      sessions: ["2026-12-12 10:00-12:00", "2027-01-02 10:00-12:00", "2027-01-03 15:00-17:00"],
+    });
+  });
+
+  it("takes the year from a run that is more than half a year ahead", async () => {
+    const row = await stored("Saturday (7 Aug, 14 Aug): 10am - 12pm", {
+      start_date: "2027-08-01",
+      end_date: "2027-08-31",
+    });
+
+    expect(row).toEqual({
+      start: "2027-08-07 10:00",
+      end: "2027-08-14 12:00",
+      sessions: ["2027-08-07 10:00-12:00", "2027-08-14 10:00-12:00"],
+    });
+  });
+
+  // `raw_date_text` keeps the first 120 characters, so these dates are not in it.
+  it("reads dates that stand further on, and takes none outside the run", async () => {
+    const row = await stored(
+      `${"We throw, trim and glaze, and you take your own bowl home with you. ".repeat(2)}
+      28 Nov 2026, 10am - 12pm & 12 Dec 2026, 10am - 12pm & 9 Jan 2027, 10am - 12pm`,
+    );
+
+    expect(row).toEqual(NEXT_SATURDAY);
+  });
+
+  const LISTED_WITHOUT_TIMES = { start_date: "2026-12-05", start_time: "08:00", end_time: "08:00" };
+  const TEN_O_CLOCK = ["2026-12-12 10:00-", "2026-12-19 10:00-", "2026-12-26 10:00-"];
+
+  it.each([
+    [
+      "the last one has no end",
+      "Every Saturday (12 Dec, 19 Dec): 10AM - 12PM, Every Sunday (27 Dec): 3PM",
+      TO_JANUARY,
+      {
+        start: "2026-12-12 10:00",
+        end: "2027-01-30 12:00",
+        sessions: ["2026-12-12 10:00-12:00", "2026-12-19 10:00-12:00", "2026-12-27 15:00-"],
+      },
+    ],
+    [
+      "the listing has 08:00 for no time",
+      "Every Saturday, 10am",
+      { ...LISTED_WITHOUT_TIMES, end_date: "2026-12-31" },
+      { start: "2026-12-12 10:00", end: "2026-12-31 08:00", sessions: TEN_O_CLOCK },
+    ],
+    [
+      "that 08:00 is on the day of the last one",
+      "Every Saturday, 10am",
+      { ...LISTED_WITHOUT_TIMES, end_date: "2026-12-26" },
+      { start: "2026-12-12 10:00", end: null, sessions: TEN_O_CLOCK },
+    ],
+  ])("never ends before its last session starts: %s", async (_, description, listed, expected) => {
+    expect(await stored(description, listed)).toEqual(expected);
+  });
+
+  it.each(["Every Saturday, 10pm - 2am", "Every Saturday, 10pm. Bring your friends."])(
+    "has no session on the day after its last night: %s",
+    async (description) => {
+      const night = { start_date: "2026-12-04", start_time: "00:30", end_time: "02:00" };
+      const row = await stored(
+        description,
+        { ...night, end_date: "2026-12-26" },
+        "2026-12-26T03:00",
+      );
+
+      expect(row).toEqual({ start: "2026-12-04 00:30", end: "2026-12-26 02:00", sessions: [] });
+    },
+  );
+
+  // Each of these listings starts eight hours before the described session, like one in UTC.
+  it("does not take a listing of 10am to 12pm for one in UTC", async () => {
+    const row = await stored("Every Saturday, 6pm. Bring your own apron.");
+
+    expect(row).toEqual({
+      start: "2026-12-12 18:00",
+      end: "2026-12-30 12:00",
+      sessions: ["2026-12-12 18:00-", "2026-12-19 18:00-", "2026-12-26 18:00-"],
+    });
+  });
+
+  it("has no session on the day that begins as the run ends at 00:00", async () => {
+    const row = await stored("Every Wednesday, 6pm - 9pm", { end_time: "00:00" });
+
+    expect(row).toEqual({
+      start: "2026-12-09 18:00",
+      end: "2026-12-23 21:00",
+      sessions: ["2026-12-09 18:00-21:00", "2026-12-16 18:00-21:00", "2026-12-23 18:00-21:00"],
+    });
+  });
+
+  // "Simply Meditate": 04:30 to 05:00 is 12:30 to 13:00 SGT, given in UTC.
+  it.each(["Every Tuesday: 12:30pm to 1:00pm", "Every Tuesday, 12:30pm. Bring your own mat."])(
+    "keeps the last session of a listing in UTC: %s",
+    async (description) => {
+      const utc = { start_date: "2026-12-01", start_time: "04:30", end_time: "05:00" };
+      const row = await stored(description, { ...utc, end_date: "2026-12-29" }, "2026-12-23T03:00");
+
+      expect(row).toEqual({
+        start: "2026-12-29 12:30",
+        end: "2026-12-29 13:00",
+        sessions: ["2026-12-29 12:30-13:00"],
+      });
+    },
+  );
 });
 
 /**
