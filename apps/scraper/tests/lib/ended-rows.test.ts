@@ -63,11 +63,10 @@ vi.mock("../../src/lib/store/supabase.js", () => {
   };
 });
 
+import { hasEndedPastGrace, ENDED_GRACE_DAYS } from "../../src/lib/store/ended-grace.js";
 import {
   loadEndedRowIds,
   loadUnendedRowIds,
-  hasEndedPastGrace,
-  ENDED_GRACE_DAYS,
   RECHECK_DAYS,
 } from "../../src/lib/store/ended-rows.js";
 import {

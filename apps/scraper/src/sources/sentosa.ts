@@ -3,7 +3,7 @@ import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorde
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import { parseSentosaDate } from "../lib/handlers/sentosa.js";
+import { parseSentosaDate, parseSentosaEnd } from "../lib/handlers/sentosa.js";
 import { supabase } from "../lib/store/supabase.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -486,8 +486,9 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
       const startRaw = firstString(f.startDate?.value ?? item.startDate);
       const endRaw = firstString(f.endDate?.value ?? item.endDate);
-      const startTime = startRaw ? parseSentosaDate(startRaw) : new Date().toISOString();
-      const endTime = endRaw ? parseSentosaDate(endRaw) : null;
+      const startTime = startRaw ? parseSentosaDate(startRaw, title) : new Date().toISOString();
+      if (startTime === null) continue; // The digest names it.
+      const endTime = endRaw ? parseSentosaEnd(endRaw, title) : null;
 
       const rawImage = firstString(f.image?.src ?? f.imageUrl?.value ?? item.imageUrl);
       const imageUrl = rawImage
@@ -578,7 +579,9 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
 
   // If API returned events, use them
   if (allEvents.length > 0) {
-    const inserts: ScraperEvent[] = allEvents.map((ev) => {
+    const inserts: ScraperEvent[] = allEvents.flatMap((ev) => {
+      const startTime = parseSentosaDate(ev.startDate, ev.eventName);
+      if (startTime === null) return []; // The digest names it.
       const rawDescription = stripHtml(ev.description ?? "").slice(0, 500) || null;
       const isFree = detectSentosaFreeAdmission(ev.description, ev.eventName);
 
@@ -595,8 +598,8 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
       return {
         title: ev.eventName,
         description: rawDescription,
-        start_time: parseSentosaDate(ev.startDate),
-        end_time: ev.endDate ? parseSentosaDate(ev.endDate) : null,
+        start_time: startTime,
+        end_time: ev.endDate ? parseSentosaEnd(ev.endDate, ev.eventName) : null,
         category: categorizeEvent(ev.eventName, categoryText),
         _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
         is_free: isFree,
