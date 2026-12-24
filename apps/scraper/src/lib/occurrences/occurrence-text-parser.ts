@@ -542,8 +542,11 @@ export const WEEKLY_REMARK = new RegExp(
   String.raw`\b(?:English|Mandarin|Japanese)[,:]|\(last admission: ${TIME_TOKEN}\)`,
   "gi",
 );
-/** A heading of SISTIC's: "January 2027 Sessions". */
-export const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+sessions\b`, "gi");
+/** A heading of SISTIC's, "January 2027 Sessions", and "(Preview)" behind a show. */
+export const DATED_REMARK = new RegExp(
+  String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+sessions\b|\(preview\)`,
+  "gi",
+);
 
 const LONG_MONTH =
   /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
@@ -1127,16 +1130,24 @@ function reportNotes(notes: string[], source?: string): void {
   });
 }
 
+/** "*Wed, 16 Dec 2026 : 2.30PM - 8PM" without its star, when the rest is schedule alone (#845). */
+export function withoutStars(text: string): string {
+  return text.replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
+    has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
+  );
+}
+
 /** The text without its HTML, a line for each of its own. */
 function plainLines(notes: string): string {
   const isHtml = /<[a-z]/i.test(notes);
-  return (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
+  const text = (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
     .replace(/<br\s*\/?>|<\/(?:p|li|div)>/gi, "\n")
     .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
     .replace(/&amp;amp;/g, "&") // double-encoded &
     .replace(/&amp;/g, "&") // single-encoded &
     .replace(/&nbsp;/g, " ") // non-breaking space
     .replace(/[^\S\n]+/g, " ");
+  return withoutStars(text);
 }
 
 /** A text of that form as a weekly rule with the hours of the period, and the period. */
