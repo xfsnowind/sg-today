@@ -345,6 +345,14 @@ function keepStored(
 }
 
 /**
+ * The most rows of one request. A statement of the database ends after 8 s
+ * (`statement_timeout`) and takes its whole request with it. The largest one that
+ * is known to have gone through held 964 rows (esplanade, 2026-12-07); onepa's
+ * whole listing is ~1,850.
+ */
+const MAX_ROWS_PER_REQUEST = 500;
+
+/**
  * #186 — ONE REQUEST PER KEY SET. A request writes the union of its rows'
  * keys: postgrest-js builds `columns=` from every row, and PostgREST's
  * `DO UPDATE SET` covers each of those columns, NULL where a row lacks the
@@ -362,7 +370,13 @@ function groupByColumns(rows: EventInsert[]): EventInsert[][] {
     if (group) group.push(row);
     else byKeySet.set(keySet, [row]);
   }
-  return [...byKeySet.values()];
+  return [...byKeySet.values()].flatMap((group) => {
+    const requests: EventInsert[][] = [];
+    for (let i = 0; i < group.length; i += MAX_ROWS_PER_REQUEST) {
+      requests.push(group.slice(i, i + MAX_ROWS_PER_REQUEST));
+    }
+    return requests;
+  });
 }
 
 /**
