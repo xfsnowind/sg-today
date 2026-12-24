@@ -6,8 +6,8 @@ This module turns the date text a scraper collects into `start_time`, `end_time`
 
 Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`, dispatched by `workers/scraper-trigger`) calls source scrapers, and those call in here.
 
-- `extractDateTime(rawText, source, context?)` in `lib/dates/date-handler.ts`. Called by `src/sources/nparks.ts:404`, `src/sources/gardens-by-the-bay.ts:180`, `src/sources/sports-hub.ts:503`, `src/sources/sistic.ts:1061`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
-- `applyDateAutoFix(event, source)` in `lib/autofix/inline-autofix.ts`. Called by `sources/nparks.ts:420`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts:964`, and `sources/sistic.ts:1326`.
+- `extractDateTime(rawText, source, context?)` in `lib/dates/date-handler.ts`. Called by `src/sources/nparks.ts:168`, `src/sources/gardens-by-the-bay.ts:180`, `src/sources/sports-hub.ts:503`, `src/sources/sistic.ts:1061`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
+- `applyDateAutoFix(event, source)` in `lib/autofix/inline-autofix.ts`. Called by `sources/nparks.ts:184`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts:964`, and `sources/sistic.ts:1326`.
 - `applyOccurrenceAutoFix(event, source)`. Called from inside `upsertEvents` by `runOccurrenceBackstop` in `lib/store/upsert.ts`.
 - `shouldGenerateOccurrences` (seven sources), `parseOccurrenceText` and `generateOccurrences` (eight sources, see DATE-02), and `persistPendingOccurrences` (`defineSource`, for every source). `lib/store/upsert-plan.ts` also calls `parseOccurrenceText` to derive `schedule_pattern`.
 - Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `cardToEvent` and `readVenuePage` (visitsg), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
@@ -99,6 +99,7 @@ The slice has 45 files and 10,675 lines.
 | `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 294 |
 | `handlers/gbtb.ts` | Range, until, from, single, and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle` | 219 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
+| `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 268 |
 | `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 278 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 443 |

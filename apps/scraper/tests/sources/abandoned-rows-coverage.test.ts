@@ -83,7 +83,8 @@ import { resetFetchFailures } from "../../src/lib/health/fetch-failure-stats.js"
 import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
+import { parseLastPage } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
