@@ -6,17 +6,8 @@ import {
   parseMultiSessionNotes,
   parseRecurringSchedule,
 } from "../lib/dates/schedule-parser.js";
-import {
-  parseOccurrenceText,
-  type OccurrenceTextResult,
-} from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-  sessionEndIso,
-} from "../lib/occurrences/occurrence-generator.js";
-import { sgtDate } from "../lib/dates/sgt-time.js";
+import { sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import {
   appendDescriptionExcerpt,
   applyDescribedTimes,
@@ -33,7 +24,6 @@ import {
   type EventbriteResult,
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
-import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -431,8 +421,6 @@ async function collectEventbrite(): Promise<PartlyCollected> {
     start_time,
     end_time,
   }));
-  /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
-  const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
   // ── Description-based enrichment ────────────────────────────────────────────
   const candidates = selectDescriptionCandidates(rawEvents);
@@ -493,7 +481,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           const listed = parseListedSessions(fullDesc, about, runStart, runEnd);
           if (listed) {
             parsedSchedule = listed.next;
-            listedSessions.set(event, { occurrences: listed.sessions });
+            event._pendingOccurrences = listed.sessions;
           }
         }
 
@@ -507,7 +495,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           // No session is left, so the event stays as the API gave it, without the
           // excerpt: sessions would be made from that. Dates that the description
           // lists are never after the run, as they end on its last day.
-          if (!listedSessions.has(event) && startsAfterRun(event, start)) {
+          if (!event._pendingOccurrences && startsAfterRun(event, start)) {
             console.log(
               `[eventbrite] "${event.title.slice(0, 40)}" (${reason}) has no session left: the next is ${start}, its run ends ${event.end_time}`,
             );
@@ -720,42 +708,14 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
   // Generate occurrences for recurring events
   for (const [i, event] of allEvents.entries()) {
-    const listed = listedSessions.get(event);
-    if (
-      listed ||
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
+    if (event._pendingOccurrences) {
+      // Its description lists them. `raw_date_text` has the first 120 characters of that.
       event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = listed ?? parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-          slots: parsed.slots,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      }
-      endWithLastSession(event, listedRuns[i]);
+      event.recurrence_pattern = event.raw_date_text ?? "";
+    } else {
+      attachPendingOccurrences(event);
     }
+    endWithLastSession(event, listedRuns[i]);
   }
 
   return { events: allEvents };
