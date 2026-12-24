@@ -92,6 +92,7 @@ const MEETUP_PAGE = "https://www.meetup.com/sg/events/";
 const VENUE = `${ESPLANADE}/whats-on/`;
 const NPARKS_LIST = `${NPARKS}/EventList/`;
 const EVENTBRITE_SEARCH = `${EVENTBRITE}/destination/search/`;
+const EVENTBRITE_EVENTS = `${EVENTBRITE}/events`;
 
 /** Event `n` of luma, on a day that exists whatever `n` is. */
 const lumaEvent = (n: number) => {
@@ -101,6 +102,21 @@ const lumaEvent = (n: number) => {
 };
 /** Card `n` of nparks, on a day that exists whatever `n` is. */
 const nparksWalk = (n: number) => nparksCard(n).replace(/\d+ Mar 2027/, "05 Mar 2027");
+/**
+ * Events of eventbrite at 08:00, where the API also puts one without a time. Event `n` is on the
+ * `n`th day of 2027, and the search gives the last one first.
+ */
+const untimedEvents = (listed: number) => {
+  const results = numbers(listed).map((n) => {
+    const date = new Date(Date.UTC(2027, 0, n)).toISOString().slice(0, 10);
+    const times = { start_date: date, start_time: "08:00", end_date: date, end_time: "09:00" };
+    return { ...eventbriteEvent(n), ...times, is_free: true, image_id: undefined };
+  });
+  return {
+    [EVENTBRITE_SEARCH]: { events: { results: results.reverse(), pagination: {} } },
+    [EVENTBRITE_EVENTS]: { description: { text: "" } },
+  };
+};
 
 const CAPS: Cap[] = [
   {
@@ -283,6 +299,20 @@ const CAPS: Cap[] = [
     ),
   },
   {
+    // At most 18 a run up to 2026-12-24.
+    name: "eventbrite",
+    run: scrapeEventbrite,
+    most: 50,
+    site: untimedEvents,
+    read: (asked) => asked.filter((a) => a.includes(EVENTBRITE_EVENTS)).length,
+    selector: "event descriptions (MAX_DESC_FETCHES)",
+    url: EVENTBRITE_EVENTS,
+    details: [
+      "read 50 of 52 event descriptions, so the events that start last, from 2027-02-20 on, " +
+        "have the times of the listing",
+    ],
+  },
+  {
     // Two pages on 2026-12-20.
     name: "gbtb",
     run: scrapeGBTB,
@@ -298,6 +328,24 @@ const CAPS: Cap[] = [
     selector: "listing pages (MAX_PAGES)",
     url: expect.stringContaining(".page.p1."),
     details: ["read 5 of 7 listing pages, so the events on the rest are not read this run"],
+  },
+  {
+    // At most 30 events a run in December 2026.
+    name: "gbtb",
+    run: scrapeGBTB,
+    most: 100,
+    site: (listed) => ({
+      [GBTB]: "<html></html>",
+      [`${GBTB}/_jcr_content`]: {
+        items: numbers(listed).map((n) => ({ ...gbtbItem(n), info: gbtbItem(5).info })),
+        totalPages: 1,
+        currentPageNum: 1,
+      },
+    }),
+    read: (asked) => asked.filter((a) => a.includes("/flower-show-")).length,
+    selector: "event pages (MAX_DETAIL_FETCHES)",
+    url: expect.stringContaining(".page.p1."),
+    details: ["read 100 of 102 event pages, so the prices of the other 2 are not checked this run"],
   },
   {
     // 17 pages on 2026-12-22.
@@ -429,4 +477,11 @@ describe.each(CAPS)("$name: a cap on its $selector", (cap) => {
     expect(warnings).toEqual([]);
     expect(errors(log)).toEqual([]);
   });
+});
+
+it("eventbrite reads the descriptions of the events that start first", async () => {
+  const { asked } = await visit(scrapeEventbrite, siteWith(untimedEvents(52)));
+
+  const read = asked.flatMap((a) => /\/events\/(\d+)\//.exec(a)?.[1] ?? []);
+  expect(read).toEqual(numbers(50).map(String));
 });

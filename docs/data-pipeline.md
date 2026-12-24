@@ -92,9 +92,10 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 | onepa | `MAX_PAGES` 20, of 48 events, **chosen** | 6 | 39 pages, 1,843 events (2026-12-22) |
 | nlb | `MAX_PAGES` 40 a month, of 20 events | 10 | 15 pages for January 2027 (2026-12-22) |
 | luma | `DETAIL_FETCH_LIMIT` 200 event pages | 30 | 87 to 113 events a run (December 2026) |
-| gbtb | `MAX_PAGES` 5 | 5, silent | 2 pages (2026-12-20) |
+| gbtb | `MAX_PAGES` 5, `MAX_DETAIL_FETCHES` 100 | 5 and 100, silent | 2 pages (2026-12-20), at most 30 events a run (December 2026) |
 | meetup | `MAX_PAGES` 5, of 20 events, **chosen** | 5, silent | about 29 pages, 563 events (2026-12-24) |
 | eventbrite | `MAX_PAGES` 5 per search, of 50 events, **chosen** | 5, silent | place search 35 pages, 1,728 events; keyword search 10,000 events, the most that the API counts (2026-12-22) |
+| eventbrite | `MAX_DESC_FETCHES` 50 event descriptions | 20, on the console only | at most 18 a run (89 runs, 2026-09-25 to 2026-12-24) |
 
 **onepa stops at 20 pages by choice (#805 review).** The digest says so every run: `read 20 of 39 listing pages, by choice: the rest closes for registration later and comes into reach by itself`.
 
@@ -121,6 +122,8 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 
 - **Why not more:** each event costs up to two more requests, for its image and its price. The 35 pages would take over 3,000 requests a run, and the API limits how many it answers an hour. The 404 sweep checks 500 rows a run, and the rows that are stored now are already about 400.
 - **No cap on the prices:** the two searches return at most 500 events. A cap of 250 left 60 of 310 events without a price on 2026-12-22, and a price stored before was cleared. A 403 or 429 ends the price requests: the digest says how many were read, and the other events keep the stored price.
+- **The descriptions (#819):** an event needs its full description when it starts at 08:00, where the API also puts one without a time, or when it runs for days and its text names a weekday. The ones that start first are read first. When the cap, a 403 or a 429 ends the reading, the digest says from which day on the events have the times of the listing.
+- **What a description costs:** one request every run, because its cached answer is found by the text, and one DeepSeek call the first time (about 1,100 tokens: two took 2,259 on 2026-09-05), kept for 60 days. In those 89 runs the cache answered 306 of 357.
 
 **A listing read by cursor can lead nowhere** (meetup, eventbrite; `cursorCheck`, `lib/fetch/cursor-check.ts`). A page that is empty, that has only events of the pages before it, or that gives no cursor, although the site says that there is more: the walk ends there, and the digest escalates with what was seen and how far the run read. It is a structure warning, never "by choice". For eventbrite "more" is a `continuation` or an `object_count` beyond the pages read.
 
