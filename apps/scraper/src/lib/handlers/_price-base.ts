@@ -122,14 +122,19 @@ export function asNumber(v: unknown): number | null {
   return null;
 }
 
-/* ---------------- JSON-LD Event.offers ---------------- */
-
-export interface JsonLdOffers {
+/** What a page asks for an event. One amount is both `min` and `max`. */
+export interface PriceRange {
   min: number;
   max: number;
   currency: string;
+}
+
+/** The same from a page that also says when it is free: `isFree` with both amounts 0. */
+export interface PriceOrFree extends PriceRange {
   isFree: boolean;
 }
+
+/* ---------------- JSON-LD Event.offers ---------------- */
 
 function readOfferPrice(
   offer: unknown,
@@ -149,7 +154,7 @@ function readOfferPrice(
   return null;
 }
 
-function scanOffersNode(node: unknown): JsonLdOffers | null {
+function scanOffersNode(node: unknown): PriceOrFree | null {
   if (!node || typeof node !== "object") return null;
   const obj = node as Record<string, unknown>;
   const type = obj["@type"];
@@ -210,7 +215,7 @@ function scanOffersNode(node: unknown): JsonLdOffers | null {
  * Tolerates malformed blocks (silently skipped) so a single broken JSON
  * island doesn't blank the entire page's price signal.
  */
-export function extractJsonLdOffers(html: string): JsonLdOffers | null {
+export function extractJsonLdOffers(html: string): PriceOrFree | null {
   if (!html) return null;
   const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   for (const m of html.matchAll(re)) {
