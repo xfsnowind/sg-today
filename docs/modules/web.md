@@ -207,7 +207,6 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
-| `fetch-all-rows.ts` | A frozen constant nothing reads (WEB-22) | `ADMIN_PAGE_SIZE` | 4 |
 | `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}`, and what these pages name to crawlers | `prefetchHome`, `eventsForCrawlers`, `EMPTY_PREFETCH` | 65 |
 | `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
 | `fetch-home-concerts.ts` | The concert reads of the rail and of `/concerts`: main and headliners, ranked | `fetchHomeConcerts` | 37 |
@@ -320,4 +319,3 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Markdown twins: those of home and `/events/*` read their events with `fetchFirstEvents`, apart from the pages' `prefetchHome`, and in another order (#753). The crawler lists of the pages have the twins' order (#810). `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
-- Dead weight: unused exports (WEB-22).
