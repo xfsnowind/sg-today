@@ -371,14 +371,14 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
     });
   }
 
-  // Clock row: <li> with icon-clock, e.g. "10AM - 8PM". Only consulted when the
-  // date lines carried no inline time.
+  // Clock row: <li> with icon-clock, e.g. "10AM - 8PM" or "11AM till 9PM" (Cheers to 2027,
+  // 2026-12-25). Only consulted when the date lines carried no inline time.
   if (startTime === null) {
     const clockItem = items.find((li) => /icon-clock/i.test(li));
     if (clockItem) {
       const text = stripTags(clockItem);
       const m = text.match(
-        /(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:-|–|—|to)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)/i,
+        /(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s*(?:-|–|—|to|till)\s*(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)/i,
       );
       if (m) {
         startTime = parseClock(m[1]);

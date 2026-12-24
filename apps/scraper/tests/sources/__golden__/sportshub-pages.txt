@@ -62,6 +62,7 @@ row:
   _pendingOccurrences: [{"date":"2027-04-13"},{"date":"2027-04-14"},{"date":"2027-04-17"},{"date":"2027-04-18"}]
   _pendingOnSaleText: "The artist presale and Live Nation presale for Singapore will start on Friday, September 11 from 12pm to 11.59pm, while general onsale happens on Monday, September 14 at 10am. | Start: 11 September 2026, 12PM End : 11 September 2026, 11:59PM General Sale | Start: 14 September 2026, 10AM onwards"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
@@ -70,6 +71,8 @@ row:
   is_sold_out: false
   on_sale_at: "2026-09-11T04:00:00.000Z"
   on_sale_tiers: [{"endsAt":"2026-09-11T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-09-11T04:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-09-14T02:00:00.000Z"}]
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -244,12 +247,15 @@ warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-11-08T00:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -269,6 +275,7 @@ row:
   _pendingOccurrences: [{"date":"2026-10-02","start_time":"20:00"},{"date":"2026-10-03","start_time":"20:00"}]
   _pendingOnSaleText: "Start: 18 May 2026 : 10AM | End: 18 May 2026 : 11PM VISA Presale | Start: 19 May 2026 : 12PM | End: 20 May 2026 : 12PM Trip.com Presale | Start: 20 May 2026 : 12PM | End: 21 May 2026 : 11:59AM Live Nation Presale | Start: 20 May 2026 : 2PM | End: 20 May 2026 : 11:59PM General Sale | Start: 21 May 2026 : 12PM onwards via online and hotline More details on pricing coming soon."
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
@@ -277,6 +284,8 @@ row:
   is_sold_out: false
   on_sale_at: "2026-05-21T04:00:00.000Z"
   on_sale_tiers: [{"endsAt":"2026-05-18T15:00:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-05-18T02:00:00.000Z"},{"endsAt":"2026-05-20T04:00:00.000Z","label":"VISA Presale","showDate":null,"startsAt":"2026-05-19T04:00:00.000Z"},{"endsAt":"2026-05-21T03:59:00.000Z","label":"Trip.com Presale","showDate":null,"startsAt":"2026-05-20T04:00:00.000Z"},{"endsAt":"2026-05-20T15:59:00.000Z","label":"Live Nation Presale","showDate":null,"startsAt":"2026-05-20T06:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-05-21T04:00:00.000Z"}]
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -294,16 +303,71 @@ log: [sportshub] Enriched from Event Time panel "The Show" → 2026-11-25T20:00:
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
   source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
   start_time: "2026-11-25T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-free-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-12-22T19:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-28T12:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-hours-till-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-12-14","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-15","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-16","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-17","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-18","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-19","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-20","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-21","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-22","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-23","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-24","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-25","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-26","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-27","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-28","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-29","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-30","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-31","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-01","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-02","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-03","end_time":"21:00","start_time":"11:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2027-01-03T21:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-12-14T11:00:00+08:00"
   ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
   title: "The Show"
 returns: {"created":1,"found":1,"updated":0}
@@ -344,11 +408,14 @@ digest, structure warning: {"count":1,"detail":"Event Information panel not foun
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-06-21T00:00:00+08:00"
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -365,11 +432,14 @@ log: [sportshub] Date corrected for "The Show" → 2027-04-10T00:00:00+08:00
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -386,12 +456,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-24","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-25","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-12-22T19:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -409,12 +482,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-08-21"},{"date":"2026-08-22"},{"date":"2026-09-04"},{"date":"2026-09-05"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -431,11 +507,14 @@ log: [sportshub] Date corrected for "The Show" → 2026-12-31T00:00:00+08:00
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -452,12 +531,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-09-12","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-03","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-17","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"20:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"20:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"20:00","start_time":"12:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-12-22T20:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -475,12 +557,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-10-03","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-12-22T19:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -499,12 +584,15 @@ warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-10-03T00:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -522,12 +610,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-08-29","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-30","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-31","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-01","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-02","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-03","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-04","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-05","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-06","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-07","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-08","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-09","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-10","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-11","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-12","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-13","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-14","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-15","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-16","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-17","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-18","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-19","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-20","end_time":"21:00","start_time":"17:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-09-20T21:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -546,12 +637,15 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2027-03-06","end_time":"22:00","start_time":"18:00"},{"date":"2027-03-07","end_time":"22:00","start_time":"18:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2027-03-07T22:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -568,17 +662,107 @@ row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-12-17"},{"date":"2026-12-19"},{"date":"2026-12-20"},{"date":"2026-12-22"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
   source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
   start_time: "2026-12-17T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-fees-only-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-03-13T00:00:00+08:00
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+row:
+  _categoryHint: "Entertainment"
+  _pendingOnSaleText: "Start: 4 November 2026, 10AM | End: 24 November 2026, 11:59PM General Sale | Start: 25 November 2026, 10AM onwards via online and hotline Book your tickets HERE !"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2027-03-21T00:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  on_sale_at: "2026-11-04T02:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-11-24T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-11-04T02:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-11-25T02:00:00.000Z"}]
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-03-13T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-from-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Enriched from Event Time panel "The Show" → 2027-04-13T20:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-04-13"},{"date":"2027-04-14"},{"date":"2027-04-17"},{"date":"2027-04-18"}]
+  _pendingOnSaleText: "The artist presale and Live Nation presale for Singapore will start on Friday, September 11 from 12pm to 11.59pm, while general onsale happens on Monday, September 14 at 10am. | Start: 11 September 2026, 12PM End : 11 September 2026, 11:59PM General Sale | Start: 14 September 2026, 10AM onwards"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-09-11T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-09-11T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-09-11T04:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-09-14T02:00:00.000Z"}]
+  price_max: 148
+  price_min: 148
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-04-13T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-table-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-01-08T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-01-08","start_time":"20:00"},{"date":"2027-01-09","start_time":"19:30"},{"date":"2027-01-10","start_time":"19:30"}]
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language Mandarin Promoter Horizon Production KrisFlyer Priority Sale KrisFlyer members can register for priority sale from 4 May 2026 - 10 May 2026, 12PM - 11:59PM via Kris+. | Start: 19 May 2026 : 10AM | End: 19 May 2026 : 11:59PM OCBC Cardmembers Priority Sale All OCBC cardmembers enjoy priority ticket booking. | Start: 20 May 2026 : 10AM | End: 20 May 2026 : 11:59PM"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-05-20T02:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-05-19T15:59:00.000Z","label":"Production KrisFlyer Priority Sale","showDate":null,"startsAt":"2026-05-19T02:00:00.000Z"},{"endsAt":"2026-05-20T15:59:00.000Z","label":"OCBC Cardmembers Priority Sale","showDate":null,"startsAt":"2026-05-20T02:00:00.000Z"}]
+  price_max: 398
+  price_min: 238
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-01-08T20:00:00+08:00"
   ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
   title: "The Show"
 returns: {"created":1,"found":1,"updated":0}

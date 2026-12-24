@@ -1706,6 +1706,15 @@ like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles. That is intended (see below).
 
+Similar titles that name different languages are two events, also at one
+start (#837): the National Orchid Garden has a `Tour` and a `Japanese Tour`
+at 09:00, each with its own page. A title that names no language differs
+from one that does. Between two sources the word does not count: the
+library's `PlayNow Tabletop Games Club 桌游活动 | Read Chinese` is on Meetup
+without the last part. Nor does it in the place at the end of a title whose
+name has 15 characters or more, so "@ Chinese Garden" and "@ Pasir Panjang
+Park" are still one series, nor in "Chinese New Year".
+
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
 one day. But a source that changes its ids also leaves two such rows, and
@@ -1881,7 +1890,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard) for every event, at most `DETAIL_FETCH_LIMIT` = 200 a run (more = **budget** truncation, #280); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
+| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
 | **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
@@ -2664,7 +2673,30 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   that file lists every step that writes `start_time`.
 - **`extractKallangPrice`** anchored on the literal "Price" label —
   ignores body $10 amounts (Stadium's standard non-refundable fee,
-  not ticket prices).
+  not ticket prices). It comes before the table of seat categories.
+  "Ticket prices starting from $148" names no highest price, so it is
+  asked last, after the table, and counts as 148 to 148.
+- 🚨 **No reader sees the cards of other events that end the page
+  (#836).** Every event page ends with one `div.cardcarousel` ("You May
+  Also Like") with three other shows, their prices and their hours.
+  `kallangOwnPart` cuts it off before anything is read. In December
+  2026 one card was ENHYPEN's "priced from $168 to $388", and all 23
+  listed shows were stored at that price.
+- **On a page without that block no sentence is read (#836).** The
+  markup has changed, or the page is a shell, and the cards can stand
+  anywhere. Only what a card never has is read: a price table, the
+  Dates panel, an "Event Time" card. The stored price and ticket
+  release stay, and the digest asks for action (a `div.cardcarousel`
+  structure warning). With the block renamed on 32 recorded pages, no
+  day, hour or price came from a card, and no hour was lost.
+- **A page that names no price clears the stored one (#836).** Without
+  the price keys the upsert keeps the old value for good, so
+  `applyPrice` writes `null`: the price is not known, which is not
+  free (`is_free` comes from the card's `priceType`). The stored price
+  stays when the page could not be fetched, when it has no
+  `div.cardcarousel` and no price table, or when amounts stand under
+  "Ticket Prices" that no reader takes, which is a `Ticket Prices`
+  structure warning.
 - 🚨 **Upstream changed its slug pipeline on 2026-08-24, orphaning
   rows.** It now replaces each punctuation character individually
   instead of collapsing runs, so `'Arirang'` yields two hyphens:

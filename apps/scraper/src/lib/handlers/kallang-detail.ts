@@ -52,6 +52,8 @@ export function detailToText(html: string): string {
  * Remove promo carousels — other events' cards injected into this page's DOM
  * (#61).
  *
+ * For the page of an event use `kallangOwnPart`: it also says when there was no carousel.
+ *
  * 🚨 THE HIGHEST-RISK DEFECT IN THIS FEATURE, because it writes wrong data
  * rather than leaving a field empty. Measured on all 8 captured fixtures:
  * LANY's release prose appears on 8 of 8, including a Pokémon fun run, a
@@ -119,6 +121,40 @@ export function dropPromoCarousels(html: string): string {
   }
   out.push(html.slice(pos));
   return out.join("");
+}
+
+/** What an event page says about its own event. Every reader of the page takes one of these. */
+export interface OwnPart {
+  /** For what a card of another event never has: a table, a Dates panel, an "Event Time" card. */
+  html: string;
+  /** For what its text can say too, a price for one. Empty when the cards were not found. */
+  prose: string;
+}
+
+/**
+ * The page without the cards of other events. Until #836 only the release text was read
+ * that way. On 2026-12-25 one of the three cards was ENHYPEN's ("priced from $168 to $388",
+ * "at 7pm"), and all 23 listed events were stored at S$168 to S$388.
+ *
+ * All 58 pages recorded since the rebuild have the block of cards. On a page without it the
+ * markup has changed or the page is a shell, and the cards can stand anywhere. No sentence
+ * is trusted then, and the digest asks for action. Without a price table the event keeps its
+ * stored price, and it keeps its stored release. An hour that stands only in a sentence is
+ * lost, as `start_time` is written every run; none of the recorded pages has it only there.
+ */
+export function kallangOwnPart(page: string, url?: string): OwnPart {
+  const html = dropPromoCarousels(page);
+  if (html !== page) return { html, prose: html };
+  recordStructureWarning({
+    source: "sportshub",
+    selector: "div.cardcarousel",
+    detail:
+      "the block with cards of other events was not found on an event page, so its sentences " +
+      "are not read: the event keeps the price and the ticket release that are stored, unless " +
+      "the page has a price table",
+    url,
+  });
+  return { html, prose: "" };
 }
 
 /**
