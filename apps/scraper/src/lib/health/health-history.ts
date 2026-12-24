@@ -101,9 +101,9 @@ export interface WarningHistory {
 }
 
 /**
- * Digits out, so a moving count stays one signal: sportshub's "detail-page cap
- * reached (37)" says 41 the next day, and keyed on the raw text a month-old
- * warning would read NEW every morning.
+ * Digits out, so a moving count stays one signal: sportshub's "102 event pages to
+ * read" says 105 the next day, and keyed on the raw text a month-old warning would
+ * read NEW every morning.
  */
 function fold(text: string): string {
   return text.replace(/\d+/g, "#");
