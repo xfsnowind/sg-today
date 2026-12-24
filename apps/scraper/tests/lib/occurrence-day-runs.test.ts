@@ -59,6 +59,30 @@ describe("days in a row on a line of a list of dates", () => {
     ]);
   });
 
+  // "27 - 29 Jan" can be the run, and the other lines the days that have a show.
+  it.each([
+    "27 - 29 Jan 2027, 8pm\n27 Jan 2027, 8pm\n29 Jan 2027, 8pm",
+    "27 Jan 2027, 8pm\n29 Jan 2027, 8pm\n27 - 29 Jan 2027, 8pm",
+    "27 - 29 Jan 2027, 8pm\n27 & 29 Jan 2027, 8pm",
+    "27 - 29 Jan 2027, 8pm\n26 - 27 Jan 2027, 3pm",
+  ])("adds no day to a run when another line has a date in it: %s", (text) => {
+    const read = sessionsOf(text, "Tue, 26 Jan - Fri, 29 Jan 2027");
+    expect(read).toContain("2027-01-29 20:00");
+    expect(read).not.toContain("2027-01-28 20:00");
+  });
+
+  // A weekly rule makes the run weeks long, with a show on one day of each.
+  it.each(["Every Saturday", "Weekly", "Saturdays only"])(
+    "adds no day to a run beside a weekly rule: %s",
+    (rule) => {
+      const text = `2 - 23 Jan 2027, 2pm\n30 Jan 2027, 2pm\n${rule}`;
+      expect(sessionsOf(text, "Sat, 02 Jan - Sat, 30 Jan 2027")).toEqual([
+        "2027-01-23 14:00",
+        "2027-01-30 14:00",
+      ]);
+    },
+  );
+
   // Alone it only names its ends, and does not say that every day between has a show (#531).
   it.each([
     ["27 - 29 Jan 2027, 8pm", undefined],
