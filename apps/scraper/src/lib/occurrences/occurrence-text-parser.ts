@@ -989,6 +989,8 @@ interface DaysOff {
   isOff: (show: OccurrenceInsert) => boolean;
   /** A show with a date of its own is on all the same. */
   ofWeek: boolean;
+  /** It names a time of day, so it is of one show: "Closed on 26 Dec, 5pm". */
+  ofShow: boolean;
 }
 
 /**
@@ -1008,7 +1010,7 @@ function readDaysOff(
     const { startDate = "", endDate = "9999" } = month;
     const isOff = ({ date }: OccurrenceInsert) =>
       date >= startDate && date <= endDate && weekdays.includes(weekdayOf(date));
-    return { isOff, ofWeek: true };
+    return { isOff, ofWeek: true, ofShow: false };
   }
   const { sessions } = readPureDates(`${dates}: ${times ?? "12am"}`, yearOf);
   const from = /\d{4}/.test(dates) ? 0 : "YYYY-".length;
@@ -1016,7 +1018,18 @@ function readDaysOff(
     sessions.some(
       (s) => date.endsWith(s.date.slice(from)) && (!times || s.start_time === start_time),
     );
-  return { isOff, ofWeek: false };
+  return { isOff, ofWeek: false, ofShow: !!times };
+}
+
+/** `text` without its lines of days off, for the older patterns: they take one for a show. */
+function withoutDaysOff(
+  text: string,
+  run: DateSpan,
+  yearOf: (month: number, day: number) => number,
+): string {
+  if (!isUnderMonths(scheduleLines(text, run))) return text;
+  const lines = text.split("\n").filter((line) => !readDaysOff(line, {}, yearOf));
+  return lines.join("\n");
 }
 
 /** The days of a span that are in `run`. The start is after the end when none is. */
@@ -1076,7 +1089,7 @@ export function readWeekdaysAndDates(
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
   const notes: string[] = [];
-  const daysOff: DaysOff[] = [];
+  const daysOff: (DaysOff & { line: string })[] = [];
   for (const [i, line] of lines.entries()) {
     const off = inMonths && readDaysOff(line, span, yearOf);
     const heading = MONTHS_HEADING.exec(line);
@@ -1095,7 +1108,7 @@ export function readWeekdaysAndDates(
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
       isMonthRead = true;
     } else if (off) {
-      daysOff.push(off);
+      daysOff.push({ ...off, line });
     } else if (inMonths && !(isMonthRead ? isAboutShows(line) : hasSchedule(ofMonth(lines, i)))) {
       notes.push(line);
     } else {
@@ -1103,6 +1116,9 @@ export function readWeekdaysAndDates(
     }
   }
   if (weekly.length === 0 || !(inMonths || dated.length > 0)) return null;
+  for (const { line, isOff, ofShow } of daysOff) {
+    if (ofShow && ![...dated, ...weekly].some(isOff)) notes.push(line);
+  }
   reportNotes(notes, source);
   const days = new Set(dated.map((o) => o.date));
   return [
@@ -1338,7 +1354,8 @@ export function readDatesInBrackets(
   const hasDates = isSchedule && opened !== rest && readDated().length > 0;
   if (ranged.length === 0 && !hasDates) return null;
 
-  const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
+  const older = (lines: string) =>
+    readDatedPatterns(withoutDaysOff(lines, run, yearOf), runText, yearOf, [], source) ?? [];
   const both = readWeekdaysAndDates(opened, run, yearOf, ranged, source);
   const read = [
     ...(both ?? ranged),
@@ -1478,9 +1495,10 @@ export function parseOccurrenceText(
 
   const dropped: string[] = [];
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
-  const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
-  const pure = readPureDates(lines, yearOf, source);
   const run = runOf(eventDate, listed);
+  const shows = withoutDaysOff(lines, run, yearOf);
+  const dated = readDatedPatterns(shows, eventDate, yearOf, dropped, source);
+  const pure = readPureDates(lines, yearOf, source);
   const both = readWeekdaysAndDates(lines, run, yearOf, [], source);
   if (dated || pure.isSchedule || both) {
     if (!both) reportWeekdaysNotRead(text, run, source);
