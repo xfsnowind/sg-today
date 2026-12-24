@@ -30,7 +30,7 @@
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { ID_CHUNK, notOverFilter } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
-import { dayDiff, sgtDate } from "../dates/sgt-time.js";
+import { sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /** Rows named in the digest excerpt. The count is always the true total. */
@@ -362,7 +362,7 @@ export type AbandonedPair = AbandonedRow & {
   liveId: string | null;
 };
 
-/** Entities first (stored titles carry `&#039;`, `&lt;`), then punctuation. */
+/** Entities first (stored titles carry `&#039;`, `&lt;`), then accents and punctuation. */
 function normaliseTitle(t: string): string {
   return t
     .replace(/&#0?39;|&apos;/g, "'")
@@ -370,7 +370,9 @@ function normaliseTitle(t: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
-    .replace(/[^a-z0-9]+/gi, " ")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -383,7 +385,7 @@ function normaliseTitle(t: string): string {
  */
 const MIN_TOKEN_LEN = 4;
 const MIN_TOKENS = 2;
-const MAX_DAYS_APART = 1;
+const MAX_APART_MS = 2 * DAY_MS;
 
 function tokens(title: string): string[] {
   return normaliseTitle(title)
@@ -405,16 +407,17 @@ function tokens(title: string): string[] {
  * changed. Titles differ too — the stored ones carry HTML entities where the
  * live listing has real punctuation — so both sides are normalised first.
  *
- * The title alone is not enough (#758). "Sam Lee「One Day」World Tour - Singapore" is left
- * with "world", "tour" and "singapore", which IVE's title has too. So the two must start on
- * the same day, or a day apart, as BTS did when its slug changed. A show that moved further
- * than that is left to a human as well.
+ * A live title that only holds the words of the stored one can be another show (#758).
+ * "Sam Lee「One Day」World Tour - Singapore" is left with "world", "tour" and "singapore",
+ * which IVE's title has too. So these two must also start less than two days apart. The same
+ * title needs no date: a card's date can be wrong, and a run starts later once its first
+ * days are over.
  */
 export function pairAbandonedRows(abandoned: AbandonedRow[], live: LiveListing[]): AbandonedPair[] {
   const listed = live.map((l) => ({
-    id: l.source_id,
+    ...l,
+    key: normaliseTitle(l.title),
     tokens: new Set(tokens(l.title)),
-    day: sgtDate(l.start_time),
   }));
 
   return abandoned.map((row) => {
@@ -422,9 +425,13 @@ export function pairAbandonedRows(abandoned: AbandonedRow[], live: LiveListing[]
     // Too few distinctive words to identify anything — refuse to guess.
     if (want.length < MIN_TOKENS) return { ...row, liveId: null };
 
-    const day = sgtDate(row.start_time);
-    const isNear = (other: string) => Math.abs(dayDiff(other, day)) <= MAX_DAYS_APART;
-    const hit = listed.find((l) => isNear(l.day) && want.every((w) => l.tokens.has(w)));
-    return { ...row, liveId: hit?.id ?? null };
+    const key = normaliseTitle(row.title);
+    // False for a day that cannot be read.
+    const isNear = (start: string) =>
+      Math.abs(Date.parse(start) - Date.parse(row.start_time)) < MAX_APART_MS;
+    const hit =
+      listed.find((l) => l.key === key) ??
+      listed.find((l) => want.every((w) => l.tokens.has(w)) && isNear(l.start_time));
+    return { ...row, liveId: hit?.source_id ?? null };
   });
 }
