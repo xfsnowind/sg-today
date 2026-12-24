@@ -175,7 +175,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 
 ## Overlap and duplication
 
-- The recurring-occurrence block is pasted into six sources. PIPE-02.
+- The recurring-occurrence block is shared by four sources (`lib/occurrences/pending-occurrences.ts`). eventbrite still has a copy, and gbtb a variant. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
 - Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
