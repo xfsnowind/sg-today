@@ -48,7 +48,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
 | SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
 | SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
-| SOC-14 | The `ValueBias` copy in `query.ts` is exported but never imported | 1 keyword / 1 file |  |
 | PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
 | SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
@@ -128,8 +127,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
   - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
-- **SOC-14** (`docs/refactor/findings/scraper-social.md`)
-  - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. Since SSOC-04 moved the scoring to `score.ts`, nothing in the file uses the type either.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
