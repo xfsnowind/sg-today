@@ -212,7 +212,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 48 |
 | `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
 | `fetch-home-concerts.ts` | The concert reads of the rail and of `/concerts`: main and headliners, ranked | `fetchHomeConcerts` | 37 |
-| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents` | 68 |
+| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents` | 73 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 55 |
 | `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |

@@ -220,20 +220,26 @@ describe("the 50 events a markdown page lists (#753)", () => {
     [["until July"], "_Showing the first 1 event; more are listed on the web page._"],
     // Not "no events": tonight's show is one that was not read.
     [[], "_The events of this view are listed on the web page._"],
-  ])("a long past is read four times at most, with %j in it", async (current, count) => {
-    for (let i = 0; i < 300; i++)
-      put(`past ${i}`, `2026-0${1 + (i % 5)}-${pad(1 + (i % 28))}T19:00`, null);
-    for (const title of current) put(title, "2026-01-10T10:00", "2026-07-01T12:00");
-    put("tonight", "2026-06-03T20:00", null);
+  ])(
+    "a long past is read four times, and the list ends there, with %j in it",
+    async (current, count) => {
+      for (let i = 0; i < 300; i++)
+        put(`past ${i}`, `2026-0${1 + (i % 5)}-${pad(1 + (i % 28))}T19:00`, null);
+      for (const title of current) put(title, "2026-01-10T10:00", "2026-07-01T12:00");
+      put("tonight", "2026-06-03T20:00", null);
+      // Both are known, but events before them are not: the page would hide the gap.
+      put("series", "2026-05-01T20:00", "2026-06-30T21:00", { is_recurring: true });
+      putSession("series", "2026-06-03", "21:00:00", "22:00:00");
+      put("since November", "2025-11-01T10:00", "2026-07-01T12:00");
 
-    const page = await open("/?from=2025-12-20&to=2026-06-03");
+      const page = await open("/?from=2025-12-20&to=2026-06-03");
 
-    expect(page.titles).toEqual(current);
-    expect(page.count).toBe(count);
-    // The last one is for what runs already.
-    expect(sent("events")).toEqual(["GET 0", "GET 51", "GET 102", "GET 153", "GET 0"]);
-    expect(sent("event_occurrences")).toEqual(["GET 0"]);
-  });
+      expect(page.titles).toEqual(current);
+      expect(page.count).toBe(count);
+      expect(sent("events")).toEqual(["GET 0", "GET 51", "GET 102", "GET 153"]);
+      expect(sent("event_occurrences")).toEqual(["GET 0"]);
+    },
+  );
 
   it("running events that are on the page with a session cost no request each", async () => {
     for (let i = 0; i < 10; i++) put(`today ${i}`, `2026-06-03T10:0${i}`, "2026-06-03T22:00");
