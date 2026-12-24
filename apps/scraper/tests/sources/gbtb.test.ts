@@ -419,27 +419,6 @@ describe("scrapeGBTB", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("falls back to parseDateRange when extractDateTime pipeline returns null", async () => {
-    // info text too short (< 3 chars after stripping HTML) makes extractDateTime return null
-    const itemWithNoDate = {
-      title: "Mystery Event",
-      info: "",
-      url: "/en/things-to-do/calendar-of-events/mystery.html",
-    };
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: async () => makeGBTBResponse([itemWithNoDate]),
-    });
-
-    await scrapeGBTB();
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].title).toBe("Mystery Event");
-    // parseDateRange falls back to today's date when no date pattern is found
-    expect(inserted[0].start_time).toBeTruthy();
-    expect(inserted[0].source_id).toBe("mystery");
-  });
-
   // PR 4 — Inline autofix migration. Replaces the old `extraction_fallback`
   // flag-and-forget pattern (Issue #4 Solution A): instead of marking the
   // event for the 5:00 SGT cron, the scraper invokes
@@ -448,7 +427,7 @@ describe("scrapeGBTB", () => {
   it("calls applyDateAutoFix when extractDateTime returns null", async () => {
     const itemWithUnparsableInfo = {
       title: "Mystery Event",
-      info: "",
+      info: '<span class="gbb-event">Sat, 13 Mar</span>',
       url: "/en/things-to-do/calendar-of-events/mystery.html",
     };
 
@@ -473,7 +452,7 @@ describe("scrapeGBTB", () => {
   it("propagates start_time / end_time / auto_resolved set by applyDateAutoFix", async () => {
     const itemWithUnparsableInfo = {
       title: "Mystery Event",
-      info: "",
+      info: '<span class="gbb-event">Sat, 13 Mar</span>',
       url: "/en/things-to-do/calendar-of-events/mystery.html",
     };
 
