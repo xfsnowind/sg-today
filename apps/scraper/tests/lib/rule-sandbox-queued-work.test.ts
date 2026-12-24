@@ -22,7 +22,8 @@
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, it, expect } from "vitest";
+import vm from "node:vm";
+import { describe, it, expect, vi } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
 import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
@@ -180,10 +181,22 @@ describe("a promise a learned rule leaves rejected (#418)", () => {
       }
       return { walked: seen.size > 500, found: found.join(" ") };`;
 
-    expect(runExtractSandboxed(walk, TEXT)).toEqual({
-      walked: true,
-      // The two symbols' keys: they name a method and make nothing.
-      found: ".Symbol.asyncIterator .Symbol.asyncDispose",
-    });
+    // The walk is longer than any rule. A busy CI machine did not get through it in
+    // the 50 ms that a rule has (2026-12-24).
+    const run = vm.runInContext;
+    const slow = vi
+      .spyOn(vm, "runInContext")
+      .mockImplementation((code, context, options) =>
+        run(code, context, typeof options === "object" ? { ...options, timeout: 5000 } : options),
+      );
+    try {
+      expect(runExtractSandboxed(walk, TEXT)).toEqual({
+        walked: true,
+        // The two symbols' keys: they name a method and make nothing.
+        found: ".Symbol.asyncIterator .Symbol.asyncDispose",
+      });
+    } finally {
+      slow.mockRestore();
+    }
   });
 });

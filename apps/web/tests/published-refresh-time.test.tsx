@@ -8,7 +8,8 @@ import { renderToStaticMarkup } from "react-dom/server";
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 
 import { SCHEDULE_GROUPS } from "@/lib/scraper-schedule";
-import { findFaqItem as findEn } from "@/app/[locale]/faq/faq-data.en";
+import { findFaqItem } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS as FAQ_EN } from "@/app/[locale]/faq/faq-data.en";
 import { findFaqItem as findZh } from "@/app/[locale]/faq/faq-data.zh";
 import { GET } from "@/app/llms.txt/route";
 
@@ -19,7 +20,7 @@ const clockTimes = (text: string) => text.match(/\d{1,2}:\d{2}/g);
 
 describe("the published refresh time", () => {
   it.each([
-    ["English", findEn],
+    ["English", (id: string) => findFaqItem(FAQ_EN, id)],
     ["Chinese", findZh],
   ])("is the scraper's hour in the %s FAQ, on the page and in its JSON-LD", (_, find) => {
     const item = find("how-often-updated")!;

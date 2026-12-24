@@ -7,7 +7,13 @@ import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { ID_CHUNK } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { stripHtmlTags } from "../lib/fetch/html-utils.js";
-import { MAX_REASONABLE_PRICE } from "../lib/handlers/_price-base.js";
+import {
+  AMOUNT,
+  asNumber,
+  MAX_REASONABLE_PRICE,
+  PRICE_NOISE_RE,
+  toNumber,
+} from "../lib/handlers/_price-base.js";
 import { parseDate } from "../lib/handlers/stb.js";
 import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
@@ -626,8 +632,8 @@ function extractOfferPrice(offers: unknown): {
 
     for (const key of ["price", "lowPrice", "highPrice"] as const) {
       const v = o[key];
-      const n = typeof v === "number" ? v : typeof v === "string" ? Number.parseFloat(v) : NaN;
-      if (Number.isFinite(n) && n >= 0 && n <= MAX_REASONABLE_PRICE) numbers.push(n);
+      const n = asNumber(v);
+      if (n !== null && n >= 0 && n <= MAX_REASONABLE_PRICE) numbers.push(n);
     }
   }
 
@@ -809,7 +815,9 @@ export async function enrichFromVenueJsonLd(
       // its dates in US format, so it is asked about ISO dates only.
       const real = (value: string | undefined) =>
         value && /^\d{4}-/.test(value) && looksLikePlaceholderInstant(value) ? undefined : value;
-      const parse = venue === "esplanade" ? parseEsplanadeDate : parseIsoDate;
+      const parseEsplanade = (raw?: string) =>
+        parseEsplanadeDate(raw, { source: "visitsg", event: ev.title });
+      const parse = venue === "esplanade" ? parseEsplanade : parseIsoDate;
       const newStart = parse(real(ld.startDate));
       const newEnd = parse(real(ld.endDate));
 
@@ -878,9 +886,9 @@ export async function enrichFromVenueJsonLd(
  *      `$X per participant` / `Tickets from $X`
  *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
  *
- * Skips fee-noise phrases (`minimum spending of $50`) the same way
- * `PRICE_NOISE_PHRASES_RE` does there. "$5 off" as a discount is the
- * scraper's own reading, so the audit can differ on a page (#449). ADD-only —
+ * Skips the phrases both share in `PRICE_NOISE_RE` (`minimum spending of $50`).
+ * "$5 off" as a discount is the scraper's own reading, and prize money is only
+ * the audit's, so the two can differ on a page (#449). ADD-only —
  * appended after the existing JSON-LD `offers` extraction; never overrides a
  * JSON-LD price.
  */
@@ -890,8 +898,7 @@ interface ExtractedPrice {
   currency: string;
 }
 
-const NOISE_PHRASES_RE =
-  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
+const US_DOLLAR_RE = /\bUS\$/i;
 
 /**
  * What follows the amount in "$5 off", "$5 off your ticket". A closed list:
@@ -906,14 +913,18 @@ const DISCOUNT_RE =
 // treated as primary prices. Used to skip windows around `LABEL: $X` matches.
 const ADDON_PHRASES_RE = /\badd[-\s]?on\b|\bupgrade\b|\bmerchandise\b|\bmerch\b/i;
 
-const META_PRICE_RE =
-  /<meta\s+(?:property|name)=["']product:price:amount["']\s+content=["'](\d+(?:\.\d+)?)["']/i;
+const META_PRICE_RE = new RegExp(
+  String.raw`<meta\s+(?:property|name)=["']product:price:amount["']\s+content=["'](${AMOUNT})["']`,
+  "i",
+);
 
 const META_CURRENCY_RE =
   /<meta\s+(?:property|name)=["']product:price:currency["']\s+content=["']([A-Z]{3})["']/i;
 
-const TIER_PRICE_RE =
-  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:for|per|\/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)/gi;
+const TIER_PRICE_RE = new RegExp(
+  String.raw`(?:S\$|\$)\s*(${AMOUNT})\s*(?:for|per|/\s*)\s*(?:Singaporean|Permanent\s+Resident|PR\b|Foreign|Tourist|Local|Citizen|adult|child|participant|pax|person|head|ticket|group)`,
+  "gi",
+);
 
 // P1d — mirror of TIER_PRICE_RE but with LABEL BEFORE the price. Captures
 // patterns like "Singapore Citizens & PRs: $15", "Tourists and Foreign
@@ -924,13 +935,18 @@ const TIER_PRICE_RE =
 // `\b` anchors prevent prefix-matches: "Pri" inside "Priority" must NOT match
 // "PRs?". Add-on windows ("Priority Entry Add-On: S$30") are filtered
 // downstream by checking ADDON_PHRASES_RE against the match window.
-const LABEL_PRICE_RE =
-  /\b(?:Singaporeans?|Permanent\s+Residents?|PRs?|Foreigners?|Tourists?|Locals?|Citizens?|Standard|Adults?|Childrens?|Child|Members?|Concession|Students?|Seniors?)\b[^.\n:|]*:\s*(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/gi;
+const LABEL_PRICE_RE = new RegExp(
+  String.raw`\b(?:Singaporeans?|Permanent\s+Residents?|PRs?|Foreigners?|Tourists?|Locals?|Citizens?|Standard|Adults?|Childrens?|Child|Members?|Concession|Students?|Seniors?)\b[^.\n:|]*:\s*(?:S\$|SGD\s*|\$)\s*(${AMOUNT})`,
+  "gi",
+);
 
 /** Not global: `.exec()` on a global regex reads the next page from `lastIndex`. */
-const FROM_PRICE_RE = /(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/i;
+const FROM_PRICE_RE = new RegExp(
+  String.raw`(?:Tickets\s+from|From)\s+(?:S\$|SGD\s*|\$)\s*(${AMOUNT})`,
+  "i",
+);
 
-const SOLO_PRICE_RE = /(?:S\$|SGD\s*|\$)\s*(\d+(?:\.\d+)?)/g;
+const SOLO_PRICE_RE = new RegExp(String.raw`(?:S\$|SGD\s*|\$)\s*(${AMOUNT})`, "g");
 
 const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event)|complimentary|no\s+admission\s+fee)\b/i;
@@ -962,7 +978,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   // 1. og:price meta tags
   const meta = META_PRICE_RE.exec(html);
   if (meta) {
-    const n = Number.parseFloat(meta[1]);
+    const n = toNumber(meta[1]);
     if (Number.isFinite(n) && n > 0) {
       const cur = META_CURRENCY_RE.exec(html)?.[1] ?? "SGD";
       return { price_min: n, price_max: n, currency: cur };
@@ -979,7 +995,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   // distinct tier.
   const tierAmounts: number[] = [];
   for (const m of text.matchAll(TIER_PRICE_RE)) {
-    const n = Number.parseFloat(m[1]);
+    const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
   for (const m of text.matchAll(LABEL_PRICE_RE)) {
@@ -988,7 +1004,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     // strike out legitimate "Standard: S$158" when an unrelated add-on
     // sentence sits in the same paragraph.
     if (ADDON_PHRASES_RE.test(m[0]) || isDiscount(m)) continue;
-    const n = Number.parseFloat(m[1]);
+    const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) tierAmounts.push(n);
   }
   if (tierAmounts.length > 0) {
@@ -1002,7 +1018,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
   // 3. "Tickets from $48"
   const from = FROM_PRICE_RE.exec(text);
   if (from && !isDiscount(from)) {
-    const n = Number.parseFloat(from[1]);
+    const n = toNumber(from[1]);
     if (Number.isFinite(n) && n > 0) {
       return { price_min: n, price_max: n, currency: "SGD" };
     }
@@ -1023,8 +1039,8 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     const start = Math.max(0, (m.index ?? 0) - 60);
     const end = Math.min(text.length, (m.index ?? 0) + 60);
     const window = text.slice(start, end);
-    if (NOISE_PHRASES_RE.test(window) || isDiscount(m)) continue;
-    const n = Number.parseFloat(m[1]);
+    if (PRICE_NOISE_RE.test(window) || US_DOLLAR_RE.test(window) || isDiscount(m)) continue;
+    const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
   }
   if (soloAmounts.length > 0) {

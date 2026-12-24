@@ -1,5 +1,5 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
-import { MONTH_MAP, MONTH_RE, ymdOrReport } from "../dates/date-utils.js";
+import { MONTH_MAP, MONTH_RE, rangeEndOrReport, ymdOrReport } from "../dates/date-utils.js";
 import type { WeeklySlot } from "./occurrence-generator.js";
 import {
   DAY_MAP,
@@ -119,6 +119,7 @@ function parseTimeToHHMM(t: string): string | null {
   if (!m) return null;
   let hours = parseInt(m[1], 10);
   const mins = m[2] ? parseInt(m[2], 10) : 0;
+  if (hours > 23 || mins > 59) return null; // "25PM", "12.75PM" (#635)
   const ampm = m[3].toUpperCase();
   if (ampm === "PM" && hours < 12) hours += 12;
   if (ampm === "AM" && hours === 12) hours = 0;
@@ -226,13 +227,21 @@ function tryParseExplicitWithTimeList(
  * EXPLICIT format: individual date+time per session.
  * Handles: separate <p>, <br>-separated, with/without comma, "to"/"-"/"–" separators,
  * &nbsp; entities, colon times (4:15PM), dot times (2.30PM), start-only times.
+ *
+ * `lastDay` is the "DD Mon YYYY" on which the run of `eventDate` ends. In "Mon, 1
+ * Mar - Fri, 30 Apr 2027 9AM - 9PM" it stands beside a time and is no session.
  */
-function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | null {
+function tryParseExplicit(
+  text: string,
+  source?: string,
+  lastDay?: string,
+): OccurrenceInsert[] | null {
   const re = new RegExp(
     String.raw`(?:\w{3},?\s+)?(\d{1,2})\s+(\w{3})\s+(\d{4}),?\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
     "gi",
   );
   const results: OccurrenceInsert[] = [];
+  const noSuchDay: RegExpExecArray[] = [];
   let listed = 0;
   let m: RegExpExecArray | null;
   while ((m = re.exec(text)) !== null) {
@@ -240,13 +249,19 @@ function tryParseExplicit(text: string, source?: string): OccurrenceInsert[] | n
     const end = m[5] ? parseTimeToHHMM(m[5]) : null;
     if (!start || MONTH_MAP[m[2].toLowerCase()] === undefined) continue;
     listed++;
-    const date = parseDateStr(m[1], m[2], m[3], { text, source });
-    if (!date) continue;
-    results.push({ date, start_time: start, end_time: end });
+    const date = parseDateStr(m[1], m[2], m[3], { text });
+    if (date) results.push({ date, start_time: start, end_time: end });
+    else noSuchDay.push(m);
   }
   // Two sessions make a list, counting one on a day that does not exist: the
   // other is still real ("Sun, 28 Feb 2027 8PM, Mon, 29 Feb 2027 8PM").
-  return listed >= 2 && results.length > 0 ? results : null;
+  const isList = listed >= 2 && results.length > 0;
+  for (const [, day, month, year] of noSuchDay) {
+    // `parseDateRangeFromEventDate` reads the end of a run, and names it (#598).
+    if (!isList && `${day} ${month} ${year}` === lastDay) continue;
+    parseDateStr(day, month, year, { text, source });
+  }
+  return isList ? results : null;
 }
 
 /**
@@ -635,8 +650,9 @@ function spellDates(text: string): string {
         at(day2, month2) - firstDay === 86_400_000 &&
         (year1 ?? year2) === year2 &&
         (weekday === null || weekday === new Date(firstDay).getUTCDay());
-      const from = parseTimeToHHMM(start)!;
-      const inTheDay = from >= "06:00" && (end ? parseTimeToHHMM(end)! > from : from < "21:00");
+      const from = parseTimeToHHMM(start) ?? "";
+      const inTheDay =
+        from >= "06:00" && (end ? (parseTimeToHHMM(end) ?? "") > from : from < "21:00");
       return inARow && inTheDay ? `${first} & ` : run;
     });
 }
@@ -653,9 +669,10 @@ export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
 }
 
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
-  return list.split(new RegExp(JOIN, "i")).map((time) => {
-    const [start = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
-    return { start_time: parseTimeToHHMM(start)!, end_time: end ? parseTimeToHHMM(end) : null };
+  return list.split(new RegExp(JOIN, "i")).flatMap((time) => {
+    const [first = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
+    const start_time = parseTimeToHHMM(first);
+    return start_time ? [{ start_time, end_time: end ? parseTimeToHHMM(end) : null }] : [];
   });
 }
 
@@ -730,6 +747,8 @@ function readPureWeek(
   return { weekdays, ...(times.size > 1 ? { slots } : {}) };
 }
 
+const END_OF_RUN = /-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/;
+
 /**
  * Parse date range from event_date field for RECURRING bounds.
  * Handles:
@@ -746,7 +765,7 @@ function parseDateRangeFromEventDate(
 ): { startDate?: string; endDate?: string } {
   // Standard: "Day, DD Mon [YYYY] - Day, DD Mon YYYY"
   const startDayMatch = eventDate.match(/\w{3},\s+(\d{1,2})\s+(\w{3})(?:\s+(\d{4}))?/);
-  const endDayMatch = eventDate.match(/-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/);
+  const endDayMatch = eventDate.match(END_OF_RUN);
 
   if (startDayMatch && endDayMatch) {
     // SISTIC writes the year only at the end. The start's weekday says how far
@@ -763,7 +782,10 @@ function parseDateRangeFromEventDate(
     const from = { text: eventDate, source };
     return {
       startDate: parseDateStr(startDayMatch[1], startDayMatch[2], startYear, from) ?? undefined,
-      endDate: parseDateStr(endDayMatch[1], endDayMatch[2], endDayMatch[3], from) ?? undefined,
+      endDate:
+        end.month === undefined
+          ? undefined
+          : (rangeEndOrReport(end.year, end.month, end.day, eventDate, source) ?? undefined),
     };
   }
 
@@ -835,7 +857,7 @@ export function parseOccurrenceText(
   const dated =
     tryParseExplicitWithTimeList(plain, dropped, source) ??
     // Try EXPLICIT (individual date+time per session)
-    tryParseExplicit(plain, source) ??
+    tryParseExplicit(plain, source, END_OF_RUN.exec(eventDate)?.slice(1).join(" ")) ??
     // Try GROUPED (specific dates grouped with shared times)
     tryParseGrouped(plain, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);

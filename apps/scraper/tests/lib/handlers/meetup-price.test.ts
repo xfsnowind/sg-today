@@ -342,3 +342,17 @@ describe("extractMeetupPriceFromText — a banknote and '100% free'", () => {
     });
   });
 });
+
+describe("extractMeetupPriceFromText — thousands comma (#593)", () => {
+  it.each([
+    ["Cost: $1,288 for the whole retreat", 1288, 1288],
+    ["Price: $1,200 - $1,500 per person", 1200, 1500],
+    ["Join us for SGD 1,050.50", null, null],
+    ["The retreat is S$2,400 all in", 2400, 2400],
+    ["Entry: $12,50", 12, 12],
+  ])("%s", (text, min, max) => {
+    expect(extractMeetupPriceFromText(text)).toEqual(
+      min === null ? null : { min, max, currency: "SGD", isFree: false },
+    );
+  });
+});

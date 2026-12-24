@@ -350,6 +350,32 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].end_time).toBe("2026-05-09T22:00:00.000+08:00");
   });
 
+  // #598: it was written as "2027-02-30T…", which Postgres refuses with the batch.
+  it("keeps the card's dates when the Esplanade page names a day that does not exist", async () => {
+    resetStructureWarnings();
+    const card = makeVisitSGCard({
+      cardTitle_t: "SOLO",
+      ctaUrl: "https://www.esplanade.com/SomeShow",
+      eventStartDate: "02-27-2027",
+      eventEndDate: "02-28-2027",
+    });
+    const esplanadeHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event",
+       "startDate":"2/30/2027 7:30:00 PM +08:00","endDate":"2/31/2027 10:00:00 PM +08:00"}
+    </script></body></html>`;
+    serve(makePageHtml([card]), esplanadeHtml);
+
+    await scrapeVisitSG();
+
+    const [[row]] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(row.start_time).toBe("2027-02-27T00:00:00.000Z");
+    expect(row.end_time).toBe("2027-02-28T00:00:00.000Z");
+    expect(drainStructureWarnings().map((w) => [w.source, w.kind, w.detail])).toEqual([
+      ["visitsg", "unwritten", expect.stringMatching(/^"30 Feb 2027".*no date was read/)],
+      ["visitsg", "unwritten", expect.stringMatching(/^"31 Feb 2027".*no date was read/)],
+    ]);
+  });
+
   it("lifts AggregateOffer price range from venue JSON-LD", async () => {
     const card = makeVisitSGCard({
       ctaUrl: "https://www.kempinski.com/en/capitol-singapore/events/classics-at-capitol",
@@ -825,6 +851,16 @@ describe("scrapeVisitSG", () => {
     ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 30, 88],
     ["<p>Free entry to the light-up. Festive buffet at S$88++ per person.</p>", 0],
     ["<p>Show ticket $45. Dinner and show S$88++ per person.</p>", 45, 88],
+    // Amounts that are not a ticket price, and hide the ones beside them.
+    ["<p>Minimum order $30 at the bar.</p>", null],
+    ["<p>Gift card $50.</p>", null],
+    ["<p>Free shipping on orders over $50.</p>", null],
+    ["<p>Festival pass US$80.</p>", null],
+    ["<p>Festival pass USD $80.</p>", null],
+    ["<p>Win S$1000 worth of vouchers. Pass $20.</p>", null],
+    // The audit verifier skips these two (`price-verify-generic.test.ts`).
+    ["<p>A prize pool of $500.</p>", 500],
+    ["<p>PLUS$ card accepted. Pass $20.</p>", 20],
   ])("reads the ticket price in %s", async (html, min, max = min) => {
     serve(
       makePageHtml([makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x" })]),
