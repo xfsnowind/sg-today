@@ -554,9 +554,10 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 buffer。group 末尾，`flushAll()` 把它排到
 `lib/category/category-fix.ts:processBatch()`：
 
-1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
-   `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
-   批处理路径都不会漂移成发混合批次。
+1. 按到达顺序 20 个一批(`chunkCategoryBatches()`,与
+   `category-fix-buffer.ts` 共用)。批次里只要有一个事件需要 anchor 就
+   问 anchor,一个都不需要时省略 anchor 任务。2026-11-14 之前这两种
+   事件分成两条 lane 发送 —— 见下面的 anchor 成本说明。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
 4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,写入
@@ -566,7 +567,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    要求每个事件返回一个 `"anchor"` —— 标题中足以支撑该分类的最短短语,
    排除日期/场馆/人名,一次性事件返回 `null`。机械式
    `extractCategoryKeyword()`(剥 `@ Venue` / ` - Venue` / `(May 2026)`、
-   小写化)仍然是回退方案和 short lane 的 anchor,但它
+   小写化)仍然是回退方案和短标题的 anchor,但它
    无法判断**哪几个词**携带信号:在 1,506 条生产行上实测,671 条
    (44.6%) 有 6 个以上词 —— 基本就是整条标题 —— 且 945 个 anchor
    (73.2%) 只匹配一个事件,也就是对下次 scrape 毫无节省。
@@ -579,7 +580,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    在推敲哪些词可复用 —— 延迟也因此从 24s 涨到 36s。推理同样解释了为什么
    裸 baseline 会在 2,555–4,939 之间波动,所以这里的单轮对比都是噪声。
 
-   **为什么用两条 lane 而不是逐事件开关。** 这是**每次调用**的开销,所以
+   **2026-11-14 之前为什么有两条 lane。** thinking 开启时这是**每次调用**的开销,所以
    混合批次即使只有一个事件需要 anchor,也要为全部 20 个付完整推理账 ——
    而 30 个生产批次里没有一个碰巧是同质的。在同一个 prompt 里只问一部分
    (`"只有这些 id 需要 anchor"`)实测**更贵**(+120%/+75% vs 全问的
@@ -608,9 +609,11 @@ buffer。group 末尾，`flushAll()` 把它排到
    (anchor)**(约实测的 10 倍)。
 
    这对上文的影响:「+40% / ~95% 是推理」这组数字和 ±40% 的 run 间波动
-   都已成为**历史**,lane 间差距变为约 1.6 倍而非约 4.5 倍。
-   **两条 lane 依然保留** —— anchor 任务确实仍然更贵,而短 anchor 事件
-   本来就不需要模型做任何事。`reasoning_effort: "low"` 不是替代方案
+   都已成为**历史**,lane 间差距变为约 1.6 倍而非约 4.5 倍,
+   每事件约 12 个 token。**所以 2026-11-14 取消了拆分**(仓库所有者决定):
+   它只会增加调用次数,例如 14 个事件的批次旁边再发一个只有 1 个事件的
+   批次。短 anchor 事件在混合批次里仍用机械 anchor,学到的规则不变。
+   `reasoning_effort: "low"` 不是替代方案
    (DeepSeek 把 `low → low`,实测 699 输出/事件 vs 基线 700,且不能与
    关闭 thinking 同时使用)。`temperature: 0.1` 在 thinking 开启时是
    **无效**的,现在才开始真正生效。
@@ -656,7 +659,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    比过长的更糟:`"k"` 随后会被 `isUsableCategoryKeyword` 以「字母数字少于
    4 个」否决,于是这个事件明明付费做了修正却**什么都没学到**。`@` 保留
    可选空白(它永远不是词的一部分);2,688 个带真正空格 `" - Venue"`
-   后缀的标题不受影响。这同时改善了 lane 路由 ——
+   后缀的标题不受影响。这同时让「哪些事件需要 anchor」判断得更准 ——
    `"Off-the-Beaten-Track Hike"` 现在是 2 词 anchor,因为它确实够具体,
    而不是因为被砍短了。
 5. `clearCategoryKeywordCache()` 让同进程内仍在跑的 scraper 立即
