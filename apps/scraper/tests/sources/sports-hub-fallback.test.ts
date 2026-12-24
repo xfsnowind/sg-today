@@ -1,9 +1,9 @@
 /**
- * #293 — a sportshub run without the listing's data blob is fed by a parser of the cards
- * on a page: of the current listing, or of the one before the site was rebuilt. That one
- * names a stored show by another id, and an upsert under a new id is a second row of the
- * show on the site. So such a run writes only rows that are stored already, and says what
- * it left out.
+ * #293 — a sportshub run that cannot read the listing's data blob. The cards of a page can
+ * still name the shows: of the listing itself, or of the one before the site was rebuilt,
+ * which gives a stored show another id and says less about it. A row made of such a card
+ * was a second row of the show on the site, or took the hours and the price from the
+ * stored one. So the run writes nothing, and the digest names the shows with no stored row.
  *
  * The source, the upsert and the database run for real, so these tests look at the rows.
  */
@@ -27,7 +27,8 @@ import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 import { KALLANG, kallangPage, siteWith } from "../helpers/source-pages.js";
-import { visit } from "../helpers/stub-site.js";
+import { visit, type Answer } from "../helpers/stub-site.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 afterAll(() => vi.unstubAllEnvs());
 beforeEach(() => {
@@ -35,124 +36,163 @@ beforeEach(() => {
   clearRuleCache();
 });
 
-interface Show {
-  title: string;
-  href: string;
+const OLD_LISTING = `${KALLANG}/events`;
+const NOTHING = "<html><body>no listing</body></html>";
+const refused: Answer = () => new Response("", { status: 403 });
+
+const row = (source_id: string, title: string, more: object = {}) => ({
+  source: "sportshub",
+  source_id,
+  title,
+  status: "active",
+  description: "Two nights, with every hit. (National Stadium)",
+  start_time: "2027-03-06T11:00:00+00:00",
+  end_time: "2027-03-06T14:00:00+00:00",
+  is_free: true,
+  price_min: 148,
+  ...more,
+});
+const BTS = row("bts-world-tour--arirang--in-singapore", "BTS World Tour 'ARIRANG' In Singapore");
+
+const card = (href: string, title: string, date = "6 Mar 2027") => `
+  <div class="event-card col-lg-4">
+    <div class="event-card__banner"><a class="event-card__link" href="${href}"><img src="/x.jpg"></a></div>
+    <div class="event-card__body">
+      <a class="event-card__title" href="${href}">${title}</a>
+      <div class="event-card__time">${date}</div>
+    </div>
+  </div>`;
+const oldBts = card(
+  "/events/bts-world-tour-arirang-singapore",
+  "BTS WORLD TOUR &#039;ARIRANG&#039; IN SINGAPORE",
+);
+
+interface Site {
+  listing?: string | Answer;
+  /** The pages of the listing before the rebuild. */
+  oldListing?: string[];
 }
-const current = (slug: string) => `/en/things-to-do/events/${slug}.html`;
-
-const BTS = "bts-world-tour--arirang--in-singapore";
-const bts = { title: "BTS World Tour 'ARIRANG' In Singapore", href: current(BTS) };
-const btsBefore = { ...bts, href: "/events/bts-world-tour-arirang-singapore" };
-const lany = { title: "LANY: Soft World Tour", href: current("lany-soft-world-tour") };
-
-const NO_CARDS = "<html><body>no listing</body></html>";
-const blob = (...shows: Show[]) => {
-  const cardList = shows.map(({ title, href }) => ({
-    title,
-    webDetailPath: href,
-    dates: ["2027-03-06"],
-    displayDate: "6 Mar 2027",
-  }));
-  const props = JSON.stringify({ cardList }).replaceAll('"', "&quot;");
-  return `<div data-cmp-is="cardListing" data-props="${props}"></div>`;
-};
-const cards = (...shows: Show[]) =>
-  shows
-    .map(
-      ({ title, href }) => `
-        <div class="event-card col-lg-4">
-          <a class="event-card__title" href="${href}">${title}</a>
-          <div class="event-card__time">6 Mar 2027</div>
-        </div>`,
-    )
-    .join("");
-
-async function scrape(site: { listing: string; oldListing?: string; page?: string }) {
-  const { listing, oldListing = NO_CARDS, page = kallangPage } = site;
+async function scrape({ listing = NOTHING, oldListing = [] }: Site) {
+  const oldPages = oldListing.map((html, n) => [`${OLD_LISTING}${n ? `?page=${n}` : ""}`, html]);
   const run = await visit(
     scrapeSportsHub,
     siteWith({
-      [KALLANG]: page,
+      [KALLANG]: kallangPage,
       [EVENTS_URL]: listing,
-      [`${KALLANG}/events`]: oldListing,
-      [`${KALLANG}/events/`]: page,
-      [`${KALLANG}/events?page=`]: NO_CARDS,
+      [OLD_LISTING]: NOTHING,
+      [`${OLD_LISTING}?page=`]: NOTHING,
+      ...Object.fromEntries(oldPages),
     }),
   );
-  return { ...run, leftOut: run.warnings.filter((w) => w.kind === "unwritten") };
+  return { ...run, watched: run.warnings.filter((w) => w.kind === "unwritten") };
 }
-const storedIds = () => db.rows("events").map((row) => row.source_id);
-const leftOut = ({ title, href }: Show, id: string) => ({
+const seen = (shows: number, notStored: number, names?: string) => ({
   source: "sportshub",
-  selector: `${id} from a fallback parser`,
+  selector: "event-card",
   detail:
-    "a show was not written, because only a fallback parser read it and no stored row has " +
-    "its id: it is new, or it is stored under another id",
-  sample: `${title} (${id})`,
-  url: `${KALLANG}${href}`,
+    "this run updated no show, because the AEM listing could not be read; cards on a page " +
+    `name ${shows} shows, and ${notStored} of them have no stored row`,
+  ...(names && { sample: names }),
   kind: "unwritten",
   count: 1,
 });
 
-describe("sportshub, a run that a fallback parser fed (#293)", () => {
-  it("updates the stored row of a card on the current listing", async () => {
-    await scrape({ listing: blob(bts) });
-    expect(storedIds()).toEqual([BTS]);
-
-    const run = await scrape({ listing: cards({ ...bts, title: "BTS: ARIRANG" }) });
-
-    expect(run.outcome).toEqual({ found: 1, created: 0, updated: 1 });
-    expect(db.rows("events")).toMatchObject([{ source_id: BTS, title: "BTS: ARIRANG" }]);
-    expect(run.leftOut).toEqual([]);
-  });
-
-  it("writes no second row for a show that the old listing names by another id", async () => {
-    await scrape({ listing: blob(bts) });
+describe("sportshub, a run without the listing's blob (#293)", () => {
+  it.each<[string, Site]>([
+    [
+      "the listing, under the stored id",
+      { listing: card(`/en/things-to-do/events/${BTS.source_id}.html`, "BTS: ARIRANG") },
+    ],
+    ["the old listing, under another id", { oldListing: [oldBts] }],
+    ["the old listing, while the listing is refused", { listing: refused, oldListing: [oldBts] }],
+  ])("leaves the stored row of a card on %s as it is", async (_where, site) => {
+    db.reset({ events: [BTS] });
     const before = structuredClone(db.rows("events"));
 
-    const run = await scrape({ listing: NO_CARDS, oldListing: cards(btsBefore) });
+    const run = await scrape(site);
 
-    expect(run.outcome).toEqual({ found: 1, created: 0, updated: 0 });
+    expect(run.outcome).toEqual({ found: 0, created: 0, updated: 0 });
     expect(db.rows("events")).toEqual(before);
-    expect(run.leftOut).toEqual([leftOut(btsBefore, "bts-world-tour-arirang-singapore")]);
+    expect(run.watched).toEqual([seen(1, 0)]);
+    expect(run.asked.filter((r) => r.includes("/events/"))).toEqual([]);
   });
 
-  it("leaves out a new show, says so, and writes it when the blob is back", async () => {
-    await scrape({ listing: blob(bts) });
+  it("names every show that has no stored row, in one warning", async () => {
+    db.reset({ events: [BTS, row("lany-soft-world-tour", "LANY", { status: "cancelled" })] });
+    const linkOnly = card("/events/gone", "").replace(/<a [^>]*__title[^]*?<\/a>/, "");
 
-    const run = await scrape({ listing: cards(bts, lany) });
+    const cards = [
+      oldBts,
+      card("/events/lany-soft-world-tour", "LANY"),
+      card("/events/fan-swap-zone", "Fan Swap Zone", "Multiple dates"),
+      linkOnly,
+    ];
 
-    expect(run.outcome).toEqual({ found: 2, created: 0, updated: 1 });
-    expect(storedIds()).toEqual([BTS]);
-    expect(run.leftOut).toEqual([leftOut(lany, "lany-soft-world-tour")]);
+    const run = await scrape({ oldListing: [cards.join("")] });
 
-    await scrape({ listing: blob(bts, lany) });
-    expect(storedIds()).toEqual([BTS, "lany-soft-world-tour"]);
+    expect(db.rows("events")).toHaveLength(2);
+    expect(run.watched).toEqual([seen(4, 3, "LANY; Fan Swap Zone; gone")]);
   });
 
-  it("finds the stored row of each match of a series", async () => {
-    const mizuho = { title: "Mizuho Blue Challenge", href: current("mizuho-blue-challenge") };
-    const page = loadFixture("kallang", "mizuho-detail.html");
-    await scrape({ listing: blob(mizuho), page });
-    const matches = storedIds();
-    expect(matches).toHaveLength(3);
+  it("finds a series by the row of one of its matches", async () => {
+    const mizuho = "Mizuho Blue Challenge";
+    db.reset({ events: [row("mizuho-blue-challenge-2026-11-14", `${mizuho}: Japan vs Brazil`)] });
 
-    const run = await scrape({ listing: cards(mizuho), page });
+    const run = await scrape({ listing: card("/events/mizuho-blue-challenge.html", mizuho) });
 
-    expect(run.outcome).toEqual({ found: 3, created: 0, updated: 3 });
-    expect(storedIds()).toEqual(matches);
-    expect(run.leftOut).toEqual([]);
+    expect(run.watched).toEqual([seen(1, 0)]);
   });
 
-  it("fails, and writes nothing, when the stored ids cannot be read", async () => {
+  it("reads the cards of the recorded old listing", async () => {
+    db.reset({ events: [row("futsal-finals-2026", "FUTSAL FINALS 2026")] });
+
+    const run = await scrape({
+      oldListing: [loadFixture("sportshub", "listing-multi-card-2026-06-21.html")],
+    });
+
+    expect(run.watched).toEqual([seen(3, 2, "Major Concert Night; Sports Day Out")]);
+  });
+
+  it("reads three pages at most, and counts a show once", async () => {
+    const run = await scrape({ oldListing: [oldBts, oldBts, oldBts, oldBts] });
+
+    expect(run.asked).toEqual([
+      `GET ${EVENTS_URL}`,
+      `GET ${OLD_LISTING}`,
+      `GET ${OLD_LISTING}?page=1`,
+      `GET ${OLD_LISTING}?page=2`,
+    ]);
+    expect(run.watched).toEqual([seen(1, 1, "BTS WORLD TOUR 'ARIRANG' IN SINGAPORE")]);
+  });
+
+  it("fails when the stored shows cannot be read", async () => {
     db.fault = ({ table }) => (table === "events" ? { error: { message: "timeout" } } : undefined);
 
-    const run = await scrape({ listing: cards(bts) });
+    const run = await scrape({ oldListing: [oldBts] });
 
     expect(run.outcome).toEqual({
-      throws: "Error: [sportshub] reading the stored ids failed: timeout",
+      throws: "Error: [sportshub] reading the stored shows failed: timeout",
     });
-    expect(storedIds()).toEqual([]);
+    // The broken listing is in the digest all the same.
+    expect(run.warnings).toMatchObject([{ selector: "cardListing data-props cardList" }]);
+  });
+
+  it.each<[string, Site, string]>([
+    ["has no blob", {}, "its cardListing blob yielded 0 events"],
+    ["is refused", { listing: refused }, "HTTP 403"],
+  ])("still asks for action when the listing %s", async (_what, site, cause) => {
+    const run = await scrape({ ...site, oldListing: [card("/events/new-show", "New Show")] });
+
+    const { subject, text } = await renderHealthDigest({
+      zeroFoundSources: ["sportshub"],
+      zeroStreaks: { sportshub: 3 },
+      fetchFailures: run.failures,
+      structureWarnings: run.warnings,
+    });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toMatch(/sportshub.* 0 events for 3 days running/);
+    expect(text).toContain(cause);
+    expect(text).toContain("name 1 shows, and 1 of them have no stored row: New Show.");
+    expect(text).toContain("abandoned-row check skipped (read 0 of 1 AEM cardListing blob)");
   });
 });
