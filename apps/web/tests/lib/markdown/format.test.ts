@@ -234,18 +234,17 @@ describe("formatWhenLine", () => {
     });
   });
 
-  it("uses occurrence_date when provided (recurring event)", () => {
-    const ev = makeEvent({
-      start_time: "2026-04-25T11:00:00.000Z",
-      end_time: "2026-04-25T14:00:00.000Z",
+  it("names the session of a recurring event, not its series", () => {
+    // As getEvents lists one: the session's own times, the series' in _parent_*.
+    const session = makeEvent({
+      start_time: "2026-05-02T11:00:00.000Z",
+      end_time: "2026-05-02T14:00:00.000Z",
       is_recurring: true,
-    } as Partial<Event>);
-    // Cast through unknown — occurrence_date is a query-layer-only field
-    const withOccurrence = { ...ev, occurrence_date: "2026-05-02" } as Event & {
-      occurrence_date: string;
-    };
-    const line = formatWhenLine(withOccurrence);
-    expect(line).toContain("2 May");
+      _occurrence_date: "2026-05-02",
+      _parent_start_time: "2026-04-25T11:00:00.000Z",
+      _parent_end_time: "2026-06-27T14:00:00.000Z",
+    });
+    expect(formatWhenLine(session)).toBe("Sat 2 May · 7:00pm–10:00pm");
   });
 });
 
