@@ -77,16 +77,16 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `isRefusal`, `drainFetchFailures` | 208 |
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
-| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), or a page that failed (Watch) | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportPageFailed`, `reportCutShort` | 68 |
+| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), or a page that failed (Watch) | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportCutShort` | 89 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 83 |
-| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 136 |
+| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 138 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
 | `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 540 |
 | `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 437 |
 | `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts over every row the run wrote, read in pages. Null, and a line in the digest, when a page cannot be read (#699) | `buildExtractionReport` | 92 |
 | `src/lib/digest/report.ts` | What a run hands over (`ScrapeDigest`) and the report the email is rendered from (`DigestReport`), or null with nothing to say. Every sum and sort of its lists is here | `buildDigestReport`, `ScrapeDigest`, `DigestReport`, `unaccountedPaidCalls` | 437 |
-| `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 864 |
-| `src/lib/digest/render-text.ts` | Subject and text part of the email, from the report | `renderSubject`, `renderText` | 738 |
+| `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 873 |
+| `src/lib/digest/render-text.ts` | Subject and text part of the email, from the report | `renderSubject`, `renderText` | 744 |
 | `src/lib/digest/render-html.ts` | HTML part, from the report: tiles, tables, and the counters the text part prints | `renderHtml`, `renderDigestTime` | 869 |
 | `src/lib/digest/send.ts` | Read the mail settings from the environment, post to Resend | `sendScrapeDigest` | 77 |
 
@@ -126,16 +126,16 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 734 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 987 |
-| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 361 |
-| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 498 |
+| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 374 |
+| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 528 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 421 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 584 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | Stale-row sweep (a failed UPDATE is a database structure warning); both listings become rows in `lib/handlers/sentosa-listing.ts` | 430 |
-| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 290 |
+| `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 308 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | on-sale extraction; the pages are read in `lib/handlers/sportshub-*.ts`. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 381 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
-| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 267 |
+| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 332 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 323 |
