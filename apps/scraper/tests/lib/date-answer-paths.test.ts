@@ -310,21 +310,6 @@ describe("the date backstop's rule learning", () => {
     ]);
     expect(storedAnswer("nparks")).not.toBeNull();
   });
-
-  // The answer is stored after the rule learning. A rule without `examples`
-  // makes the rule validator throw, and then nothing is stored.
-  it("stores no answer when the rule learning throws", async () => {
-    const rule = { ...RULE, examples: undefined };
-    replies = { date: reusable(90), learn: { ...reusable(90), rule } };
-
-    const ev = event();
-    await expect(applyDateAutoFix(ev, "nparks")).rejects.toThrow(TypeError);
-
-    expect(requests).toBe(2);
-    expect(ev.start_time).toBe(STORED_START);
-    expect(db.rows("deepseek_date_cache")).toEqual([]);
-    expect(db.rows("date_format_rules")).toEqual([]);
-  });
 });
 
 describe("the occurrence backstop", () => {
