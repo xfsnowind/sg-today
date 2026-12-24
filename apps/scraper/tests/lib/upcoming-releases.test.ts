@@ -39,7 +39,8 @@ const NOW = new Date("2026-09-06T12:00:00Z");
 
 /** Mock the query chain `.select().not().gt().lte().order()`. */
 function mockRows(rows: Record<string, unknown>[] | null, error?: { message: string }) {
-  const order = vi.fn().mockResolvedValue({ data: rows, error: error ?? null });
+  const answer = { data: rows, error: error ?? null, status: error ? 400 : 200 };
+  const order = vi.fn().mockResolvedValue(answer);
   const lte = vi.fn().mockReturnValue({ order });
   const gt = vi.fn().mockReturnValue({ lte });
   const not = vi.fn().mockReturnValue({ gt });
@@ -81,9 +82,7 @@ describe("fetchUpcomingReleases", () => {
       { title: "Bruno Mars", source: "sportshub", on_sale_at: soon, on_sale_tiers: null },
     ]);
 
-    const rows = await fetchUpcomingReleases(NOW);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].title).toBe("Bruno Mars");
+    expect(await fetchUpcomingReleases(NOW)).toMatchObject([{ title: "Bruno Mars" }]);
     // Soonest first: the operator reads the top of the list and acts.
     expect(order.mock.calls[0][0]).toBe("on_sale_at");
     expect(order.mock.calls[0][1]).toEqual({ ascending: true });
@@ -94,6 +93,11 @@ describe("fetchUpcomingReleases", () => {
   it("answers with the error, and does not throw, when the query fails", async () => {
     mockRows(null, { message: "column missing" });
     expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "column missing" });
+  });
+
+  it("takes an answer without a body for a failed read", async () => {
+    mockRows(null);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "HTTP 200 without rows" });
   });
 
   it("survives a query that throws", async () => {
