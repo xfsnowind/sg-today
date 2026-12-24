@@ -3,7 +3,7 @@ name: web-design-guidelines
 description: Review UI code for Web Interface Guidelines compliance. Use when asked to "review my UI", "check accessibility", "audit design", "review UX", or "check my site against best practices".
 metadata:
   author: vercel
-  version: "1.0.0"
+  version: "1.1.0"
   argument-hint: <file-or-pattern>
 ---
 
@@ -13,28 +13,31 @@ Review files for compliance with Web Interface Guidelines.
 
 ## How It Works
 
-1. Fetch the latest guidelines from the source URL below
-2. Read the specified files (or prompt user for files/pattern)
-3. Check against all rules in the fetched guidelines
-4. Output findings in the terse `file:line` format
+1. Read all of [`guidelines.md`](guidelines.md) in this folder: the rules and the output format
+2. Read the specified files (if none, ask the user which files to review)
+3. Check against all rules in `guidelines.md`
+4. Output findings in the format it specifies
+
+Do not fetch the rules from the web. The copy is fixed, so that every review uses the same rules.
 
 ## Guidelines Source
 
-Fetch fresh guidelines before each review:
+`guidelines.md` is an unchanged copy:
 
-```
-https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/main/command.md
-```
+|         |                                                                                                                                                                 |
+| ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Source  | https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/4ecfb9fb8d1d3b7009674869b3aaee2f904042e1/command.md                                      |
+| Commit  | `4ecfb9fb8d1d3b7009674869b3aaee2f904042e1` of 2026-10-05, the last one that changed the file. The review for the refactor (#69) read this version on 2026-12-21 |
+| Copied  | 2026-12-24                                                                                                                                                      |
+| Licence | MIT, Copyright (c) 2025 Vercel Labs, in [`LICENSE`](LICENSE)                                                                                                    |
 
-Use WebFetch to retrieve the latest rules. The fetched content contains all the rules and output format instructions.
+### Refresh
 
-## Usage
+Only when the owner asks for newer rules. Run this in this folder:
 
-When a user provides a file or pattern argument:
-
-1. Fetch guidelines from the source URL above
-2. Read the specified files
-3. Apply all rules from the fetched guidelines
-4. Output findings using the format specified in the guidelines
-
-If no files specified, ask the user which files to review.
+1. Get the newest commit of the file:
+   `gh api "repos/vercel-labs/web-interface-guidelines/commits?path=command.md&per_page=1" --jq ".[0].sha"`
+2. Download `command.md` of that commit to `guidelines.md`, and `LICENSE` to `LICENSE`:
+   `curl --fail -o guidelines.md https://raw.githubusercontent.com/vercel-labs/web-interface-guidelines/<commit>/command.md`
+3. Read `git diff guidelines.md`: a new rule can call for changes to pages that passed before.
+4. Update the table above and commit the three files together.
