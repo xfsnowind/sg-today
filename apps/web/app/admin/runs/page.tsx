@@ -6,7 +6,7 @@ import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseDayRange, type ScraperRun } from "@sg-today/types";
 import { adminFetch } from "@/lib/admin-fetch";
-import type { RunsQuery, RunsResponse, TriggerResponse } from "@/lib/admin/contracts";
+import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
 import type { ApiError } from "@/lib/api-answers";
 import { dayLabel, dayTimeLabel, groupSessions, type Session } from "@/lib/admin/run-sessions";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
@@ -19,6 +19,7 @@ import {
 import { ReadErrorAlert } from "@/app/admin/read-error-alert";
 import { SessionDetail } from "./session-detail";
 import { SessionRow } from "./session-row";
+import { postAdmin, useAction } from "./use-action";
 
 export default function RunsPage() {
   return (
@@ -34,10 +35,6 @@ function RunsPageContent() {
   const [runs, setRuns] = useState<ScraperRun[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [triggerState, setTriggerState] = useState<"idle" | "triggering" | "triggered" | "error">(
-    "idle",
-  );
-  const [triggerError, setTriggerError] = useState<string | null>(null);
   const [lastRefreshed, setLastRefreshed] = useState<Date | null>(null);
   // A failed read is not an empty history: without this, a 401 or 500 body has
   // no `runs`, becomes [], and renders "No runs found.".
@@ -134,28 +131,14 @@ function RunsPageContent() {
     loadRuns();
   }, [loadRuns]);
 
-  async function triggerScraper() {
-    setTriggerState("triggering");
-    setTriggerError(null);
-    try {
-      const res = await adminFetch("/admin/api/trigger", { method: "POST" });
-      const body = (await res.json()) as TriggerResponse & Partial<ApiError>;
-      if (res.ok) {
-        setTriggerState("triggered");
-        // By then the page or the dates may be others.
-        setTimeout(() => latestLoadRuns.current(true), 5000);
-        setTimeout(() => setTriggerState("idle"), 12000);
-      } else {
-        setTriggerState("error");
-        setTriggerError(body.error ?? `HTTP ${res.status}`);
-        setTimeout(() => setTriggerState("idle"), 8000);
-      }
-    } catch (e) {
-      setTriggerState("error");
-      setTriggerError(e instanceof Error ? e.message : "Network error");
-      setTimeout(() => setTriggerState("idle"), 8000);
-    }
-  }
+  const [trigger, triggerScraper] = useAction(
+    async () => {
+      await postAdmin("/admin/api/trigger");
+      // By then the page or the dates may be others.
+      setTimeout(() => latestLoadRuns.current(true), 5000);
+    },
+    { done: 12000, error: 8000 },
+  );
 
   const sessions = groupSessions(runs);
   const activeSession = selectedSession ? sessions.find((s) => s.key === selectedSession) : null;
@@ -244,25 +227,25 @@ function RunsPageContent() {
           <div className="flex flex-col items-end gap-1">
             <button
               onClick={triggerScraper}
-              disabled={triggerState !== "idle"}
+              disabled={trigger.status !== "idle"}
               className={`text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed ${
-                triggerState === "triggered"
+                trigger.status === "done"
                   ? "bg-green-100 text-green-700"
-                  : triggerState === "error"
+                  : trigger.status === "error"
                     ? "bg-red-100 text-red-700"
                     : "bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50"
               }`}
             >
-              {triggerState === "triggering"
+              {trigger.status === "running"
                 ? "Triggering…"
-                : triggerState === "triggered"
+                : trigger.status === "done"
                   ? "✓ Triggered"
-                  : triggerState === "error"
+                  : trigger.status === "error"
                     ? "Failed"
                     : "Run Scraper"}
             </button>
-            {triggerError && (
-              <span className="text-xs text-red-600 max-w-xs text-right">{triggerError}</span>
+            {trigger.error && (
+              <span className="text-xs text-red-600 max-w-xs text-right">{trigger.error}</span>
             )}
           </div>
         </div>

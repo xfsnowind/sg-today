@@ -119,9 +119,10 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 452 |
 | `regex-rule-body.tsx` | Card body of a date rule and of a price pattern | `RegexRuleBody` | 31 |
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
-| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 317 |
-| `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 158 |
-| `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 246 |
+| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 300 |
+| `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 133 |
+| `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 227 |
+| `runs/use-action.ts` | The state of a button of `/admin/runs`, and the POST it sends | `useAction`, `postAdmin`, `Refused` | 55 |
 | `runs/audit-report.tsx`, `runs/extraction-bar.tsx` | The AI audit tables, and the green, yellow and red bar | `AuditReport`, `ExtractionBar` | 199, 31 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
