@@ -377,6 +377,16 @@ describe("the series of a confirmed event", () => {
     expect(event().is_recurring).toBe(false);
   });
 
+  // Its start was corrected before, by a scrape or DeepSeek, and the pattern was not.
+  it.each([
+    ["weekday", "2027-01-03T20:00", "2027-01-03T20:00:00+08:00"],
+    ["hour", "2027-01-02T19:00", "SA 19:00-20:30"],
+  ])("keeps no other %s of a pattern than the time confirmed unchanged", async (_, start, said) => {
+    store({ start_time: `${start}:00+08:00` }, []);
+    expect(await confirm(start, "2027-01-30T20:30")).toEqual(SAVED);
+    expect(jsonLd()).toBe(said);
+  });
+
   describe("an end before the start", () => {
     it.each<[string, string | null, string, string, string]>([
       ["the start given", "2027-01-02T20:00", "2026-01-30T20:30", "2026-01-30 20:30", ""],
