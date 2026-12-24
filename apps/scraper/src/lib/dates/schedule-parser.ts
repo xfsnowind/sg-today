@@ -25,6 +25,7 @@ import {
   WEEKLY,
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
+  nameEachDay,
   readPureDates,
   readPureLines,
 } from "../occurrences/occurrence-text-parser.js";
@@ -570,10 +571,11 @@ const DATE_WITHOUT_YEAR = new RegExp(String.raw`\b\d{1,2}\s+${MONTH}\b(?!\s+\d{4
  * in the one year that is written.
  */
 function parseDateList(
-  text: string,
+  asWritten: string,
   todayYmd: string,
   eventDate?: string,
 ): OccurrenceInsert[] | null {
+  const text = nameEachDay(asWritten);
   if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
   const { sessions } = readPureDates(text, groupedSessionYear(eventDate, todayYmd));
   sessions.sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));

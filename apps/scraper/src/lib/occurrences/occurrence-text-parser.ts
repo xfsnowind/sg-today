@@ -680,6 +680,42 @@ export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   return { found, whole: true };
 }
 
+const BULLET = /^\s*[-•●]\s+(?=\d)/gm;
+/** "27 - 29 Jan 2027, 8pm" at the start of a line. */
+const DAYS_IN_A_ROW = new RegExp(
+  String.raw`^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})(?=\s+(${MONTH})\b)`,
+  "gim",
+);
+/** "Every Saturday", "Saturdays only": the run beside it is of weeks. */
+const WEEKLY_RULE = /\b(?:every|weekly|[a-z]+days)\b/i;
+
+/** Whether `text` names the day, alone or in a list or run: 28 Jan in "28 & 29 Jan". */
+function namesDay(text: string, day: number, month: string): boolean {
+  const more = String.raw`(?:(?:${JOIN}|${DASH})(?:(?:${DAYS}),?\s+)?\d{1,2})*`;
+  return new RegExp(String.raw`\b0?${day}${more}\s+${month}`, "i").test(text);
+}
+
+/**
+ * Writes "27 - 29 Jan 2027, 8pm" as the list it is, "27 & 28 & 29 Jan 2027, 8pm", when
+ * the other lines have other dates: together they say which days have a show (#669). On
+ * its own such a line names only its ends, as in `spellDates`. So it does when a date of
+ * the other lines is in it: then it can be the run, and they the shows.
+ */
+export function nameEachDay(text: string): string {
+  if (WEEKLY_RULE.test(text)) return text;
+  let isRun = false;
+  const named = text
+    .replace(BULLET, "")
+    .replace(DAYS_IN_A_ROW, (row, first: string, last: string, month: string, at, all: string) => {
+      const days = Array.from({ length: +last - +first + 1 }, (_, i) => +first + i);
+      const others = `${all.slice(0, at).replace(RUN, "")};${all.slice(at + row.length)}`;
+      isRun ||= days.some((day) => namesDay(others, day, month));
+      return days.length > 1 ? days.join(" & ") : row;
+    });
+  const { found } = readPureLines(named, DATED, DATED_REMARK);
+  return found.length > 1 && !isRun ? named : text;
+}
+
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
   return list.split(new RegExp(JOIN, "i")).flatMap((time) => {
     const [first = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
@@ -693,10 +729,11 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
  */
 export function readPureDates(
-  text: string,
+  asWritten: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
+  const text = nameEachDay(asWritten);
   // Another spelling counts only when the whole text is schedule.
   const spelling = spellDates(text);
   const spelled = readPureLines(spelling, DATED, DATED_REMARK);
