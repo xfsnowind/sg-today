@@ -93,14 +93,11 @@ export default async function DateCategoryPage({
 
   const copy = await cellCopy(locale as Locale, date, category);
   const { dateLabel, categoryLabel } = copy;
+  const forCrawlers = firstEventsFirst(prefetched.initialEvents, date);
 
   return (
     <>
-      <EventListJsonLd
-        events={prefetched.initialEvents}
-        pageTitle={copy.title}
-        locale={locale as Locale}
-      />
+      <EventListJsonLd events={forCrawlers} pageTitle={copy.title} locale={locale as Locale} />
       <BreadcrumbListJsonLd
         date={date}
         category={category}
@@ -113,7 +110,7 @@ export default async function DateCategoryPage({
       />
       {/* English on every locale by design (i18n spec, Decision 7.4). */}
       <StaticEventsForCrawlers
-        events={firstEventsFirst(prefetched.initialEvents, date)}
+        events={forCrawlers}
         heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
       />
       <HomeClient

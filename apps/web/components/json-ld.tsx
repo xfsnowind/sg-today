@@ -43,6 +43,27 @@ export function WebsiteJsonLd({
   );
 }
 
+const MAX_LISTED_EVENTS = 50;
+
+/** The first {@link MAX_LISTED_EVENTS} of `events`, in the order they come. */
+function eventItems(events: Event[]) {
+  const items: ReturnType<typeof buildEventSchema>[] = [];
+  const inSchedule = new Set<string>();
+  for (const event of events) {
+    if (items.length === MAX_LISTED_EVENTS) break;
+    const item = buildEventSchema(event);
+    // A schedule stands for every session of its series, so each session would
+    // be the same item again (#783).
+    if (item.eventSchedule) {
+      if (inSchedule.has(event.id)) continue;
+      inSchedule.add(event.id);
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+/** A date page passes its `events` through `firstEventsFirst`, because the list is cut (#783). */
 export function EventListJsonLd({
   events,
   pageTitle,
@@ -52,7 +73,7 @@ export function EventListJsonLd({
   pageTitle: string;
   locale?: Locale;
 }) {
-  const items = events.slice(0, 50);
+  const items = eventItems(events);
   // Newest event's updated_at acts as the page's freshness signal. When the
   // event list is empty or has no parseable timestamps, OMIT dateModified
   // entirely — falling back to a per-request `new Date()` makes empty cells
@@ -82,11 +103,7 @@ export function EventListJsonLd({
       name: pageTitle,
       numberOfItems: items.length,
       itemListOrder: "https://schema.org/ItemListOrderAscending",
-      itemListElement: items.map((event, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        item: buildEventSchema(event),
-      })),
+      itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item })),
     },
   };
   if (newest > 0) schema.dateModified = new Date(newest).toISOString();

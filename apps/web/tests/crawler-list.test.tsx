@@ -5,8 +5,9 @@ import { transcript } from "../../../packages/supabase-client/tests/helpers/post
 import { makeEvent } from "./helpers/event";
 
 /**
- * Which 20 events the hidden list for crawlers names (#772). The pages run with
- * the real `getEvents` over an in-memory database, without their client part.
+ * Which events a date page names to crawlers when it has more than fit: 20 in
+ * the hidden list (#772), 50 in the JSON-LD (#783). The pages run with the real
+ * `getEvents` over an in-memory database, without their client part.
  */
 
 const db = await vi.hoisted(async () => {
@@ -41,6 +42,36 @@ function put(title: string, start: string, end: string, more: Partial<Event> = {
 
 const datePage = (date: string) => DatePage({ params: Promise.resolve({ locale: "en", date }) });
 
+/** Path, category, and how to open the page. */
+const TODAY_PAGES: [string, "arts" | undefined, () => Promise<React.ReactElement>][] = [
+  ["/", undefined, () => Home({ params: Promise.resolve({ locale: "en" }) })],
+  ["/events/today", undefined, () => datePage("today")],
+  [
+    "/events/today/arts",
+    "arts",
+    () =>
+      DateCategoryPage({
+        params: Promise.resolve({ locale: "en", date: "today", category: "arts" }),
+      }),
+  ],
+];
+
+interface EventList {
+  dateModified: string;
+  mainEntity: {
+    numberOfItems: number;
+    itemListElement: { position: number; item: { name: string } }[];
+  };
+}
+
+/** The JSON-LD event list of a page. */
+async function structured(page: Promise<React.ReactElement>): Promise<EventList> {
+  const html = renderToStaticMarkup(await page);
+  return [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
+    .map((m) => JSON.parse(m[1]))
+    .find((schema) => schema["@type"] === "CollectionPage");
+}
+
 /** The titles in the list of a page. */
 async function listed(page: Promise<React.ReactElement>): Promise<string[]> {
   return [...renderToStaticMarkup(await page).matchAll(/<h3>(.*?)<\/h3>/g)].map((m) => m[1]);
@@ -60,18 +91,7 @@ afterEach(() => {
 });
 
 describe("the hidden list for crawlers (#772)", () => {
-  it.each([
-    ["/", undefined, () => Home({ params: Promise.resolve({ locale: "en" }) })],
-    ["/events/today", undefined, () => datePage("today")],
-    [
-      "/events/today/arts",
-      "arts" as const,
-      () =>
-        DateCategoryPage({
-          params: Promise.resolve({ locale: "en", date: "today", category: "arts" }),
-        }),
-    ],
-  ])(
+  it.each(TODAY_PAGES)(
     "%s names what starts today first, without a request of its own",
     async (_, category, page) => {
       for (let i = 0; i < 30; i++)
@@ -126,5 +146,29 @@ describe("the hidden list for crawlers (#772)", () => {
     expect(renderToStaticMarkup(page)).toContain(
       "<h3>outbound</h3><dl><dt>When</dt><dd>26 May 2025 → 26 May 2030</dd>",
     );
+  });
+});
+
+describe("the event list in the JSON-LD (#783)", () => {
+  it.each(TODAY_PAGES)("%s names what starts today first", async (_, _category, page) => {
+    const running = Array.from({ length: 60 }, (_, i) => `running ${i}`);
+    for (const [i, title] of running.entries()) {
+      const clock = `${10 + Math.floor(i / 30)}:${10 + (i % 30)}`;
+      // The last one is not listed, and still counts for the page's date.
+      const updated_at = i === 59 ? "2026-06-02T19:00:00Z" : "2026-06-01T19:00:00Z";
+      put(title, `2026-04-01T${clock}`, `2026-07-01T${clock}`, { updated_at });
+    }
+    put("tonight", "2026-06-03T20:00", "2026-06-03T22:00");
+
+    const { mainEntity: list, dateModified } = await structured(page());
+    expect(list.itemListElement.map((e) => e.item.name)).toEqual([
+      "tonight",
+      ...running.slice(0, 49),
+    ]);
+    expect(list.itemListElement.map((e) => e.position)).toEqual(
+      running.slice(0, 50).map((_, i) => i + 1),
+    );
+    expect(list.numberOfItems).toBe(50);
+    expect(dateModified).toBe("2026-06-02T19:00:00.000Z");
   });
 });
