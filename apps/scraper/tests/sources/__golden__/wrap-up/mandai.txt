@@ -1,6 +1,6 @@
 === a good day
 upsertEvents: feeding-time, night-safari-run
-persistPendingOccurrences of mandai: feeding-time (30 sessions)
+persistPendingOccurrences of mandai: feeding-time (32 sessions)
 reportAbandonedRows of mandai: listed feeding-time, night-safari-run; read all; not written none
 returns {"found":2,"created":2,"updated":0}
 
@@ -14,5 +14,5 @@ returns {"found":1,"created":1,"updated":0}
 
 === the upsert fails
 upsertEvents: feeding-time, night-safari-run
-persistPendingOccurrences of mandai: feeding-time (30 sessions)
+persistPendingOccurrences of mandai: feeding-time (32 sessions)
 throws UpsertEventsError: upsertEvents failed: no
