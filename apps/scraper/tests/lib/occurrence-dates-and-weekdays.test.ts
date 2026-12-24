@@ -342,6 +342,102 @@ describe("days without a show below the shows of a month", () => {
   });
 });
 
+describe("a heading of months in another form (#845)", () => {
+  const byDay = (notes: string, eventDate: string) => {
+    const days = new Map<string, string[]>();
+    for (const show of sessionsOf(notes, eventDate) ?? []) {
+      const [day, times] = show.split(" ");
+      days.set(day, [...(days.get(day) ?? []), times]);
+    }
+    return days;
+  };
+
+  // lite_sticksnstonesspooncarving42: a Tuesday had the hours of the weekend.
+  it("has two months in a row", () => {
+    const days = byDay(
+      "<p><strong><u>October 2026 Sessions</u></strong><br>Every Sat and Sun : 11AM - 2PM &amp; " +
+        "3PM - 6PM<br><br><strong><u>November &amp; December 2026 Sessions</u></strong><br>" +
+        "Every Mon, Tue, Thu, Fri : 3PM - 6PM &amp; 7.30PM - 10.30PM<br>" +
+        "Every Sat and Sun : 11AM - 2PM &amp; 3PM - 6PM</p>",
+      "Sat, 10 Oct - Thu, 31 Dec 2026",
+    );
+    const weekend = ["11:00-14:00", "15:00-18:00"];
+    const week = ["15:00-18:00", "19:30-22:30"];
+    expect(days.get("2026-10-10")).toEqual(weekend);
+    expect(days.get("2026-10-26")).toBeUndefined();
+    expect(days.get("2026-11-02")).toEqual(week);
+    expect(days.get("2026-11-04")).toBeUndefined();
+    expect(days.get("2026-12-29")).toEqual(week);
+    expect(days.get("2026-12-27")).toEqual(weekend);
+    expect(days.get("2026-12-31")).toEqual(week);
+    expect(days.size).toBe(7 + 25 + 27);
+  });
+
+  it.each([
+    ["November & December Sessions", "2026-11-03", "2026-12-29", 9],
+    ["November and December 2026 Sessions", "2026-11-03", "2026-12-29", 9],
+    ["Nov - Dec Schedule", "2026-11-03", "2026-12-29", 9],
+    ["November, December & January 2027 Schedule", "2026-11-03", "2027-01-26", 13],
+    ["December & January Schedule", "2026-12-01", "2027-01-26", 9],
+    ["December Schedule", "2026-12-01", "2026-12-29", 5],
+    ["January Sessions", "2027-01-05", "2027-01-26", 4],
+  ])("reads '%s' in a run that has each month once", (heading, first, last, count) => {
+    const days = byDay(`${heading}\nTuesdays : 7PM - 9PM`, "Thu, 12 Feb 2026 - Sun, 31 Jan 2027");
+    expect([[...days.keys()][0], [...days.keys()].at(-1), days.size]).toEqual([first, last, count]);
+  });
+
+  it("goes on below the shows of a month", () => {
+    const days = byDay(
+      "January 2027 Schedule\nSaturdays : 9AM - 12PM\nFebruary Schedule\nSundays : 1PM - 4PM",
+      "Sat, 12 Dec - Sun, 28 Feb 2027",
+    );
+    expect(days.size).toBe(5 + 4);
+    expect(days.get("2027-02-07")).toEqual(["13:00-16:00"]);
+  });
+
+  describe("stays unread, with the whole run as before, and the digest names it", () => {
+    it.each([
+      ["February Schedule", "a run with two of them", "Thu, 12 Feb 2026 - Wed, 31 Mar 2027"],
+      ["August Schedule", "a run without one", "Tue, 01 Dec - Sun, 31 Jan 2027"],
+      ["January & March 2027 Sessions", "months apart", "Thu, 12 Feb 2026 - Wed, 31 Mar 2027"],
+      ["December 2026 & January 2027 Sessions", "two years", "Tue, 01 Dec - Sun, 31 Jan 2027"],
+      ["January 2027 Holiday Sessions", "another word", "Tue, 01 Dec - Sun, 31 Jan 2027"],
+      ["Jan/Feb 2027 Weekend Classes", "another sign", "Tue, 01 Dec - Sun, 28 Feb 2027"],
+    ])("%s: %s", (heading, _, run) => {
+      const below = `${heading}\nTuesdays : 7PM - 9PM`;
+      const alone = parseOccurrenceText(below, run, "sistic")!;
+      expect(alone.occurrences).toBeUndefined();
+      expect(alone.weekdays).toEqual([2]);
+      const digest = `"${heading}" cannot be read, so the other lines hold for the whole run`;
+      expect(drainStructureWarnings().map(({ detail }) => detail)).toEqual([digest]);
+
+      // It was passed over as a note, and its weekdays were those of the month above it.
+      const second = parseOccurrenceText(
+        `December 2026 Schedule\nSaturdays : 9AM - 12PM\n${below}`,
+        run,
+        "sistic",
+      )!;
+      expect(second.occurrences).toBeUndefined();
+      expect(second.weekdays).toEqual([2, 6]);
+      expect(drainStructureWarnings().map(({ detail }) => detail)).toEqual([digest]);
+    });
+
+    // lite_botanicalblueprintws0126: the weekdays above it are not of that month.
+    it("a month below the first weekdays", () => {
+      const notes = "Every Saturday : 11AM - 1PM\nJune Schedule\nEvery Friday : 2PM - 4PM";
+      parseOccurrenceText(notes, "Sat, 07 Mar - Sun, 27 Jun 2027", "sistic");
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining('"June Schedule" cannot') }),
+      ]);
+    });
+
+    it("but not a month beside no weekday", () => {
+      parseOccurrenceText("December 2026\nSee the website for the hours", "Daily", "sistic");
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+  });
+});
+
 describe("weekdays and dates of one run", () => {
   it("has every show of the musical, and on its last day only those of that day", () => {
     expect(sessionsOf(MUSICAL, MUSICAL_RUN)).toEqual(
@@ -403,7 +499,7 @@ describe("another text is read as before", () => {
 
     it.each([
       ["a remark on the line itself", "Sundays : 1PM - 4PM (except 10 Jan)", [0, 6]],
-      ["a month without a year", "February Schedule\nSundays : 1PM - 4PM", [0, 6]],
+      ["a month that is not in the run", "June Schedule\nSundays : 1PM - 4PM", [0, 6]],
       ["a month of classes", "February 2027 Classes\nSundays : 1PM - 4PM", [0, 6]],
       ["a remark beside the day", "Sundays (Beginner) : 1PM - 4PM", [0, 6]],
       ["the time on the next line", "Sundays\n1PM - 4PM", [0, 6]],
