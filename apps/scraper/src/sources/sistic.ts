@@ -12,6 +12,7 @@ import {
   parseDetailTimeOnly,
   sisticNeedsDetailTime,
   type SisticDetailResponse,
+  textLines,
 } from "../lib/handlers/sistic-detail.js";
 import {
   contradictsStructuredStartYear,
@@ -46,7 +47,12 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { eventEndMs, formatSgtIso, type ScraperEvent } from "@sg-today/types";
+import {
+  eventEndMs,
+  formatSgtIso,
+  type OccurrenceInsert,
+  type ScraperEvent,
+} from "@sg-today/types";
 
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
@@ -530,22 +536,51 @@ export async function generateSisticOccurrences(
     const detail = row.detail ?? (row.overBudget ? null : await getDetail(ev.source_id));
     const occurrences = detailOccurrences(ev, detail, row.bounds, row.run);
 
-    // Only flip is_recurring after we have at least one materialised
-    // occurrence — otherwise the event would be persisted as recurring
-    // with an empty event_occurrences row set (the occurrence_empty bug).
-    if (occurrences && occurrences.length > 0) {
-      ev.is_recurring = true;
-      ev.recurrence_pattern = ev.raw_date_text ?? null;
-      ev._pendingOccurrences = occurrences;
-      // The time that `fetchDetailTime` read is that of the next show from today on, and the run
-      // can begin on another weekday: MJ opens on a Sunday, at 1.30pm and not at 8pm.
-      const today = sgtDate(new Date().toISOString());
-      const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
-      if (row.run?.kind === "page" && next) {
-        ev.start_time = formatSgtIso(next.date, next.start_time ?? null);
-      }
-    }
+    setSessions(row, occurrences ?? []);
   }
+  for (const row of rows) setSessions(row, showsOfFestival(row, rows));
+}
+
+/**
+ * Only flip is_recurring when there is at least one session: a recurring event without any is
+ * nowhere on the site (the occurrence_empty bug).
+ */
+function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[]): void {
+  if (occurrences.length === 0) return;
+  event.is_recurring = true;
+  event.recurrence_pattern = event.raw_date_text ?? null;
+  event._pendingOccurrences = occurrences;
+  // The time that `fetchDetailTime` read is that of the next show from today on, and the run can
+  // begin on another weekday: MJ opens on a Sunday, at 1.30pm and not at 8pm.
+  const today = sgtDate(new Date().toISOString());
+  const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
+  if (run?.kind === "page" && next) {
+    event.start_time = formatSgtIso(next.date, next.start_time ?? null);
+  }
+}
+
+/**
+ * The sessions of the shows of a festival that has a row too, and none for any other row (#849).
+ *
+ * The page of kidsfest0227 has each show as a heading above its weekdays, and does not say on
+ * which weekends it is. kidsfest0227a to kidsfest0227e are these shows, and their pages do.
+ */
+function showsOfFestival(
+  { event, detail }: SisticRow,
+  rows: readonly SisticRow[],
+): OccurrenceInsert[] {
+  const headings = textLines(detail?.event_date_notes ?? "").map((line) => line.toLowerCase());
+  const shows = rows.filter(
+    ({ event: { source_id, title } }) =>
+      /^[a-z]$/.test(source_id.slice(event.source_id.length)) &&
+      source_id.startsWith(event.source_id) &&
+      headings.includes(title.toLowerCase()),
+  );
+  const sessions = shows.map((show) => show.event._pendingOccurrences ?? []);
+  if (sessions.some((its) => its.length === 0)) return [];
+  const isFirst = (its: OccurrenceInsert, i: number, all: OccurrenceInsert[]) =>
+    i === 0 || byTime(all[i - 1], its) !== 0;
+  return sessions.flat().sort(byTime).filter(isFirst);
 }
 
 /**
