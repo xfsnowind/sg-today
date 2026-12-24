@@ -13,7 +13,7 @@ export interface ConfirmRequest {
   eventId: string;
   /** ISO time. null keeps the event's start. */
   startTime: string | null;
-  /** ISO time. null clears the event's end. */
+  /** ISO time. null clears the event's end, or keeps it when `startTime` is null too. */
   endTime: string | null;
   saveRule: boolean;
   /** Read only when `saveRule` is true. */
