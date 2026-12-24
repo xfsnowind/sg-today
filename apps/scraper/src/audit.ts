@@ -284,8 +284,9 @@ async function main(): Promise<void> {
 
   await runValidationAndAutoFix(filter);
 
-  // Mirror the production cron's post-scrape fixes so --with-deepseek
-  // exercises the FULL learning loop (date, category, price, occurrence).
+  // Like the validation above, the audit's own passes: production has none after
+  // its scrape, which asks DeepSeek inline. They take every stored event, so
+  // --with-deepseek exercises the FULL learning loop (date, category, price).
   // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
   // the stored answers, as the daily scrape does under that switch.
   await runCategoryFix(filter);
