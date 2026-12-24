@@ -732,7 +732,7 @@ function readPureWeek(
 }
 
 /** A run of days, YYYY-MM-DD, each end only when it is known. */
-interface DateSpan {
+export interface DateSpan {
   startDate?: string;
   endDate?: string;
 }
@@ -748,7 +748,7 @@ const END_OF_RUN = /-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/;
  *   "Apr & May 2026"                               (month-only)
  *   "Daily"                                        (no date range)
  */
-function parseDateRangeFromEventDate(
+export function parseDateRangeFromEventDate(
   eventDate: string,
   source?: string,
   listed?: string,
@@ -839,8 +839,7 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
 /**
  * The sessions of a schedule of weekdays and dates (#667), earliest first. Under
  * months ("January 2027 Schedule", then "Saturdays & Sundays : 9AM - 12PM") the weekdays
- * hold for these months, and else for the run of `eventDate`. A date has the times of its
- * own line alone.
+ * hold for these months, and else for `run`. A date has the times of its own line alone.
  *
  * The text begins with its months, and is read up to the first line that is no schedule,
  * when nothing below that line is. Without months it is dates and weekdays and nothing
@@ -850,9 +849,8 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  */
 export function readWeekdaysAndDates(
   text: string,
-  eventDate: string,
+  run: DateSpan,
   yearOf: (month: number, day: number) => number,
-  listed?: string,
   ranged: OccurrenceInsert[] = [],
 ): OccurrenceInsert[] | null {
   const lines = text
@@ -860,7 +858,6 @@ export function readWeekdaysAndDates(
     .filter((line) => SAYS_MORE.test(line))
     .map((line) => line.replace(PREVIEW, "$1"));
   const inMonths = MONTHS_HEADING.test(lines[0] ?? "");
-  const run = parseDateRangeFromEventDate(eventDate, undefined, listed);
   let span = run;
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
@@ -1007,29 +1004,50 @@ function sessionsInRange(
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
  * office. `ofRun` is the sessions without those, or all when the run has none of them.
+ *
+ * `isWhole` says that every line was read. When it is false the event can have other shows, so
+ * the last of these sessions must not end it.
  */
 export function readDatesInBrackets(
   notes: string,
   eventDate: string,
   source?: string,
-  listed?: string,
-): { sessions: OccurrenceInsert[]; ofRun: OccurrenceInsert[] } | null {
+  listed?: DateSpan,
+): {
+  sessions: OccurrenceInsert[];
+  ofRun: OccurrenceInsert[];
+  run: DateSpan;
+  isWhole: boolean;
+} | null {
   const text = plainLines(notes);
   // A source can write its run and its hours in one text. A range of the hours is not the run.
   const dates = eventDate || text;
   const yearOf = groupedSessionYear(dates, sgtDate(new Date().toISOString()));
   const runText = shortMonths(dates).replace(DAYS_IN_RANGE, " ");
-  const run = parseDateRangeFromEventDate(runText, undefined, listed);
+  const written = parseDateRangeFromEventDate(runText, undefined, listed?.startDate);
+  // `eventDate` can be "Daily".
+  const run = {
+    startDate: written.startDate ?? listed?.startDate,
+    endDate: written.endDate ?? listed?.endDate,
+  };
+  const { startDate = "", endDate = "9999" } = run;
+  // Each day comes more than once in a run of years, and `yearOf` gives the first.
+  const needsYear =
+    !!written.startDate && !!written.endDate && dayDiff(written.endDate, written.startDate) > 365;
   const ranged: OccurrenceInsert[] = [];
   const slips: string[] = []; // ranges without a session, which `tryParseGrouped` reads
   const others: string[] = [];
   let isSchedule = true;
-  for (const written of text.split("\n")) {
-    const line = shortMonths(written);
+  let hasWeekdays = false;
+  for (const asWritten of text.split("\n")) {
+    const line = shortMonths(asWritten);
     const { found, whole } = readPureLines(line, DAYS_IN_RANGE, WEEKLY_REMARK);
-    let unread = found.length > 0 ? line : written;
+    const week = readPureLines(line, WEEKLY, WEEKLY_REMARK);
+    hasWeekdays ||= week.whole && week.found.length > 0;
+    let unread = found.length > 0 ? line : asWritten;
     for (const match of isSchedule ? found : []) {
-      const sessions = sessionsInRange(match, run, yearOf, source);
+      const isOfAnyYear = needsYear && !/\b20\d{2}\b/.test(match[0]);
+      const sessions = isOfAnyYear ? [] : sessionsInRange(match, run, yearOf, source);
       ranged.push(...sessions);
       if (sessions.length === 0) slips.push(match[0]);
       unread = unread.replace(match[0], " ");
@@ -1038,7 +1056,7 @@ export function readDatesInBrackets(
     isSchedule &&=
       whole ||
       MONTHS_HEADING.test(line) ||
-      readPureLines(line, WEEKLY, WEEKLY_REMARK).whole ||
+      week.whole ||
       readPureLines(line.replace(DATES_IN_BRACKETS, "$1"), DATED, DATED_REMARK).whole;
   }
   // Another spelling counts only when the whole text is schedule, as in `readPureDates`.
@@ -1054,17 +1072,18 @@ export function readDatesInBrackets(
   if (ranged.length === 0 && !hasDates) return null;
 
   const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
+  const both = readWeekdaysAndDates(opened, run, yearOf, ranged);
   const read = [
-    ...(readWeekdaysAndDates(opened, runText, yearOf, listed, ranged) ?? ranged),
+    ...(both ?? ranged),
     ...readDated(source),
     ...older(slips.join("\n")),
     // `tryParseGrouped` does not see the year in brackets, so it reads only what is left (#764).
     ...(isSchedule ? [] : older(rest)),
   ].sort(byTime);
   const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
-  const { startDate = listed ?? "", endDate = "9999" } = run;
   const ofRun = sessions.filter(({ date }) => date >= startDate && date <= endDate);
-  return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions };
+  const isWhole = both !== null || (isSchedule && !hasWeekdays);
+  return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions, run, isWhole };
 }
 
 /**
@@ -1084,13 +1103,13 @@ export function parseDatedSchedule(
 
 /**
  * `source` names the scraper whose digest line a day not on the calendar goes on.
- * `listed` is the first day of the run `eventDate` writes, for `yearBesideDay`.
+ * `listed` is the run as the source's own fields have it.
  */
 export function parseOccurrenceText(
   notes: string,
   eventDate: string,
   source?: string,
-  listed?: string,
+  listed?: DateSpan,
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
@@ -1110,7 +1129,8 @@ export function parseOccurrenceText(
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
   const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);
-  const both = readWeekdaysAndDates(lines, eventDate, yearOf, listed);
+  const run = parseDateRangeFromEventDate(eventDate, undefined, listed?.startDate);
+  const both = readWeekdaysAndDates(lines, run, yearOf);
   if (dated || pure.isSchedule || both) {
     const read = both ?? pure.sessions;
     const rest = (dated ?? []).filter(
@@ -1124,7 +1144,8 @@ export function parseOccurrenceText(
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
   const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } = period ?? parseDateRangeFromEventDate(eventDate, source, listed);
+    const { startDate, endDate } =
+      period ?? parseDateRangeFromEventDate(eventDate, source, listed?.startDate);
     const { slots, ...week } = readPureWeek(lines, recurring);
     let { weekdays } = week;
 
