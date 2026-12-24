@@ -220,6 +220,21 @@ describe("whyApart (#728)", () => {
       ["esplanade", "Christmas Light Show"],
       ["gbtb", "Christmas Light Show"],
     ],
+    [
+      "the National Gallery and another museum (made up)",
+      ["natgallery", "When Art Meets Nature"],
+      ["visitsg", "When Art Meets Nature at ArtScience Museum"],
+    ],
+    [
+      "the zoo and another park (made up)",
+      ["mandai", "Meet Our Pango-pup!"],
+      ["visitsg", "Meet Our Pango-pup! at Jurong Lake Gardens"],
+    ],
+    [
+      "the Sports Hub and another stadium (made up)",
+      ["sportshub", "Lion City Cup Finals"],
+      ["sistic", "Lion City Cup Finals @ Bishan Stadium"],
+    ],
   ])("different places: %s", (_, a, b) => {
     expect(apart(a, b)).toBe("different places");
   });
@@ -244,6 +259,11 @@ describe("whyApart (#728)", () => {
       "the venue names a hall, the other source the venue (made up)",
       ["sentosa", "BTS THE CITY ARIRANG @ AltitudeX"],
       ["visitsg", "BTS THE CITY ARIRANG at Sentosa"],
+    ],
+    [
+      "the title calls the venue by its short name (made up)",
+      ["gbtb", "Christmas Wonderland Night Market"],
+      ["eventbrite", "Christmas Wonderland Night Market @ GBTB"],
     ],
     [
       "an `at` that is part of the name of the event",
@@ -316,6 +336,11 @@ describe("whyApart (#728)", () => {
       "the park that hosts it lists it too",
       ["nparks", "Harmony in Bloom 2026"],
       ["onepa", "Harmony in Bloom 2026 - National Day Observance Ceremony"],
+    ],
+    [
+      "the library names itself in its title (made up)",
+      ["nlb", "Storytime with Grandma Tan at Pasir Ris Public Library"],
+      ["onepa", "Storytime with Grandma Tan"],
     ],
   ])("one event that a community centre lists as well: %s", (_, a, b) => {
     expect(apart(a, b)).toBeNull();
