@@ -66,6 +66,7 @@ import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
+import { kallangOthers } from "../helpers/source-pages.js";
 
 const LISTING = "listing-aem-cardlisting-2026-08-24.html";
 const DETAIL = "detail-aem-textcard-2026-08-24.html";
@@ -1034,9 +1035,9 @@ describe("scrapeSportsHub — a row that no detail page can time (#183)", () => 
   it("stays at SGT midnight when its page corrects the days", async () => {
     const days = await scraped((url) =>
       url.includes("pet-fair")
-        ? "<p>Date: 29 Aug 2026 - 31 Aug 2026</p>"
+        ? `<p>Date: 29 Aug 2026 - 31 Aug 2026</p>${kallangOthers}`
         : url.includes("power-station")
-          ? "<p>Date: 22 Aug 2026</p>"
+          ? `<p>Date: 22 Aug 2026</p>${kallangOthers}`
           : null,
     );
 

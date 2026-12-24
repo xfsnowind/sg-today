@@ -23,7 +23,8 @@
  */
 
 import { describe, it, expect } from "vitest";
-import { observeGenericHtml } from "../../src/lib/audit/price-verify.js";
+import { HTML_OBSERVERS, observeGenericHtml } from "../../src/lib/audit/price-verify.js";
+import { loadFixture } from "../fixtures/_helpers/load.js";
 
 describe("observeGenericHtml — fee-context filter (P1a sportshub fix)", () => {
   it("ignores the Stadium 'non-refundable fee of S$10 per item' boilerplate when Price range is present", () => {
@@ -161,4 +162,13 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
     });
     expect(observeGenericHtml(`<p>Adult: S&#36;20</p>`)).toMatchObject({ priceMin: 20 });
   });
+});
+
+// With them, the audit agreed with the wrong price of every sportshub row (#836).
+it("does not count the prices of the other events that end a sportshub page", () => {
+  const jayChou = loadFixture("sportshub", "detail-price-table-2026-12-25.html");
+
+  const observed = HTML_OBSERVERS.sportshub!(jayChou);
+
+  expect(observed).toMatchObject({ priceMin: 238, priceMax: 398 });
 });
