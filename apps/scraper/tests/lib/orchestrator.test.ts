@@ -140,7 +140,8 @@ vi.mock("../../src/lib/digest/upcoming-releases-query.js", () => ({
 vi.mock("../../src/lib/rules/active-rules.js", () => ({
   getActiveRuleCount: getActiveRuleCountMock,
 }));
-vi.mock("../../src/lib/health/health-history.js", () => ({
+vi.mock("../../src/lib/health/health-history.js", async (original) => ({
+  ...(await original<typeof import("../../src/lib/health/health-history.js")>()),
   trackHealthHistory: trackHistoryMock,
 }));
 // rule-engine and rule-validator import the service-role client, which throws
@@ -171,6 +172,8 @@ vi.mock("../../src/sources/heritage.js", () => ({
 }));
 
 import { runScrapers, ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
+import { classifyHealth, type ScrapeHealth } from "../../src/lib/digest/health-summary.js";
+import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import {
   recordFetchFailure,
   resetFetchFailures,
@@ -367,6 +370,59 @@ describe("runScrapers", () => {
     runScraperMock.mockImplementation(async (name: string) => {
       callOrder.push(`runScraper:${name}`);
     });
+  });
+
+  // SRUN-12 (#156): `scraper_runs` is what the dry-day counts are read from.
+  it("names the sources whose run was not recorded on one Watch line, which does not escalate", async () => {
+    const healthAfter = async (sources: string[]) => {
+      runScraperMock.mockImplementation((async (name: string) => ({
+        source: name,
+        status: "success",
+        found: name === "activesg" ? 0 : 5,
+        ...(sources.includes(name) && { notRecorded: "update failed: permission denied" }),
+      })) as never);
+      await runScrapers();
+      const [digest] = sendDigestMock.mock.lastCall as unknown as [{ health: ScrapeHealth }];
+      // The database of this file answers no read, which has a line of its own.
+      return { ...digest.health, zeroStreaksReadFailure: undefined };
+    };
+
+    try {
+      const report = classifyHealth(await healthAfter(["nlb", "mandai"]))!;
+      expect(report.watch.map((item) => item.line)).toEqual([
+        "scraper_runs: the end of this run was not recorded for some sources, so the count of " +
+          "their days with 0 events leaves it out, and /admin/runs does not show how it went: " +
+          "nlb, mandai (update failed: permission denied). 3 days running.",
+      ]);
+      expect(report).toMatchObject({ act: [], escalated: false, headline: null });
+
+      // The next day other sources can be hit: the same warning, or it would read NEW again.
+      const warning = async (sources: string[]) =>
+        structureWarningSignal((await healthAfter(sources)).structureWarnings![0]);
+      expect(await warning(["luma"])).toEqual(await warning(["nlb", "mandai"]));
+
+      expect((await healthAfter([])).structureWarnings).toEqual([]);
+    } finally {
+      runScraperMock.mockImplementation(async (name: string) => {
+        callOrder.push(`runScraper:${name}`);
+      });
+    }
+  });
+
+  it("clips the error of a run that was not recorded: a gateway answers with a whole page", async () => {
+    runScraperMock.mockImplementationOnce((async (name: string) => ({
+      source: name,
+      status: "success",
+      found: 5,
+      notRecorded: `insert failed: ${"<p>".repeat(1000)}`,
+    })) as never);
+
+    await runScrapers();
+
+    const [input] = trackHistoryMock.mock.lastCall!;
+    const [{ sample }] = input.structureWarnings as { sample: string }[];
+    expect(sample).toMatch(/^eventbrite \(insert failed: <p>/);
+    expect(sample.length).toBeLessThan(400);
   });
 
   it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {

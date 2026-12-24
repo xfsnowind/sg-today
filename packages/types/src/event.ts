@@ -1,4 +1,4 @@
-import type { IsoDay } from "./time";
+import type { DateFields, IsoDay } from "./time";
 
 /**
  * Structured schema.org `Schedule` for recurring events (I4).
@@ -343,12 +343,7 @@ export interface DateFormatRule {
 }
 
 export interface DeepSeekResponse {
-  extracted: {
-    start_date: string | null;
-    start_time: string | null;
-    end_date: string | null;
-    end_time: string | null;
-  };
+  extracted: DateFields;
   is_reusable: boolean;
   /**
    * Whether a single regex + short JS function could reliably parse this format's

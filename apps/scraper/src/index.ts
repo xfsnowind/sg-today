@@ -56,11 +56,11 @@ const SCRAPERS: Record<string, ScraperFn> = Object.fromEntries(
 const sourceArgIdx = process.argv.indexOf("--source");
 const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 
-// `--mode <scrape|dedup>` runs a single orchestrator step and exits — used by
-// the GitHub Actions workflow to honour the CLAUDE.md cron split (scrape at
-// 03:00 SGT, dedup at 04:00 SGT). Falls back to:
+// `--mode <all|scrape|dedup>` runs and exits. The GitHub Actions workflow runs
+// `all` (scrape → dedup) every day; `scrape` and `dedup` are for a manual run
+// of one step. Falls back to:
 //   --cron  → long-running scheduler (start:local --cron)
-//   default → "once": scrape → dedup (manual / legacy CI invocation)
+//   default → "once": scrape → dedup (manual, `start:local`)
 //
 // `fast` and `slow` are accepted as deprecated aliases for `scrape`: a stale
 // `workflow_dispatch` choice or a bookmarked command line would otherwise exit

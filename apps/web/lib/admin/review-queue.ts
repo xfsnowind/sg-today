@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DeepSeekResponse } from "@sg-today/types";
+import type { Database, DeepSeekResponse } from "@sg-today/types";
 import {
   summarizeOccurrences,
   type OccurrenceRow,
@@ -28,7 +28,7 @@ type Read<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** One page of the events with a review status, newest first, and how many there are in all. */
 export async function readReviewPage(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   { filter, page, pageSize }: { filter: ReviewFilter; page: number; pageSize: number },
 ): Promise<Read<{ events: ReviewEvent[]; total: number }>> {
   const from = page * pageSize;
@@ -63,13 +63,19 @@ export async function readReviewPage(
   // Replaces a hard `.limit(100)`: rows past the ceiling were not merely
   // un-rendered, they were never fetched, and nothing on the page said so.
   const { data, count, error, status } = await query.range(from, from + pageSize - 1);
+  // The list ends before this page starts. PostgREST refuses that range (416) and
+  // gives no count with it.
+  if (error?.code === "PGRST103") {
+    const first = await readReviewPage(supabase, { filter, page: 0, pageSize });
+    return first.ok ? { ...first, events: [] } : first;
+  }
   if (error) return { ok: false, error: readErrorMessage(error, status) };
   return { ok: true, events: (data ?? []) as ReviewEvent[], total: count ?? 0 };
 }
 
 /** The dates of recurring events, summarised for each, also for one that has none. A failed read gives no summary. */
 export async function readOccurrences(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   eventIds: string[],
 ): Promise<Read<{ byEvent: Record<string, OccurrenceSummary> }>> {
   if (eventIds.length === 0) return { ok: true, byEvent: {} };
@@ -91,7 +97,7 @@ export async function readOccurrences(
     // A failed chunk comes back with data null. Read as an empty batch, it
     // ended the loop and the dates read so far showed as the whole series.
     if (error) return { ok: false, error: readErrorMessage(error, status) };
-    const batch = (data ?? []) as Array<OccurrenceRow & { event_id: string }>;
+    const batch = data ?? [];
     for (const row of batch) rows.get(row.event_id)?.push(row);
     if (batch.length < CHUNK) break;
   }

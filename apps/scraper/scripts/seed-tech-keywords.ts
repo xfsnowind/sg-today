@@ -23,6 +23,7 @@
  * Requires migration 20260817000000_add_tech_category.sql (the CHECK constraint
  * rejects category='tech' until then, and a violation fails the whole request).
  */
+import type { CategoryId } from "@sg-today/types";
 import { supabase } from "../src/lib/store/supabase.js";
 import { categorizeEvent } from "../src/lib/category/categorize.js";
 import { loadCategoryKeywords } from "../src/lib/category/category-keyword-cache.js";
@@ -142,7 +143,9 @@ if (!APPLY) {
 // upsert is idempotent and re-running is safe.
 const { error } = await supabase
   .from("category_keywords")
-  .upsert(all, { onConflict: "keyword,category,source,match_scope" });
+  .upsert(all as Array<SeedRule & { category: CategoryId }>, {
+    onConflict: "keyword,category,source,match_scope",
+  });
 
 if (error) {
   console.error(`\n[seed] write failed: ${error.message}`);
