@@ -34,11 +34,16 @@
 //    renders gets no locale from a request either: the related and browse-all
 //    <a>s (#352) and the server-rendered next-intl <Link>s on /zh/faq, about,
 //    privacy and contact (#353) all dropped the /zh prefix.
+// 7. A page that is shared without a picture, or on X with another page's
+//    title. Next replaces the layout's openGraph with the page's, picture
+//    included, and keeps the layout's twitter title on a page that sets none:
+//    until #831 every page had both faults. Every built page is read for this,
+//    not only the list below.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
 //        node scripts/check-prerender.mjs --list        (print the expected routes)
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -123,6 +128,38 @@ function maxItemCount(html) {
   return counts.length ? Math.max(...counts) : 0;
 }
 
+function shareTagProblems(html, staticDir) {
+  const tag = (name) =>
+    html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1] ?? "(none)";
+  const problems = [];
+  for (const name of ["og:image", "twitter:image"]) {
+    // A picture that a function draws on request is not a file either.
+    const address = tag(name);
+    const inBuild =
+      address.startsWith(`${BASE_URL}/`) &&
+      existsSync(path.join(staticDir, new URL(address).pathname));
+    if (!inBuild) problems.push(`${name} is ${address}, not a file of this build at ${BASE_URL}`);
+  }
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  if (!title.startsWith(tag("og:title"))) {
+    problems.push(`og:title is "${tag("og:title")}", not the page's own "${title}"`);
+  }
+  for (const name of ["title", "description"]) {
+    if (tag(`twitter:${name}`) !== tag(`og:${name}`)) {
+      problems.push(
+        `twitter:${name} is "${tag(`twitter:${name}`)}", og:${name} "${tag(`og:${name}`)}"`,
+      );
+    }
+  }
+  return problems;
+}
+
+function builtPages(staticDir) {
+  return readdirSync(staticDir, { recursive: true }).filter((file) =>
+    /^(?:en|zh)(?:\/.*)?\.html$/.test(file),
+  );
+}
+
 export function checkPrerender(staticDir) {
   const markers = localeMarkers();
   const problems = [];
@@ -177,6 +214,11 @@ export function checkPrerender(staticDir) {
         problems.push(`${route}: links to English pages without /zh: ${english.join(", ")}`);
       }
     }
+  }
+  for (const file of builtPages(staticDir)) {
+    const html = readFileSync(path.join(staticDir, file), "utf8");
+    const page = file.slice(0, -".html".length);
+    problems.push(...shareTagProblems(html, staticDir).map((problem) => `${page}: ${problem}`));
   }
   return problems;
 }

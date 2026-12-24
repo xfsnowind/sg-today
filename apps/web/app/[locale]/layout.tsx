@@ -67,11 +67,9 @@ export async function generateMetadata({
       title: t("siteTitle"),
       description: t("siteDescription"),
     },
-    twitter: {
-      card: "summary_large_image",
-      title: t("siteTitle"),
-      description: t("siteDescription"),
-    },
+    // No title or description: every page would keep them on X. Next fills them,
+    // and the picture, from the page's openGraph.
+    twitter: { card: "summary_large_image" },
   };
 }
 

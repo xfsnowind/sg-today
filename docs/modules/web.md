@@ -11,7 +11,8 @@ Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `message
 - `scripts/check-link-imports.sh` fails if user-facing code imports `next/link`. The `lint` script runs it after oxlint, so `pnpm lint` (CI and the precommit skill) fails on such an import.
 - Every request first passes `middleware.ts`. Its matcher excludes `api`, `admin`, static assets and the feed routes.
 - Prerendered routes (`export const dynamic = "force-static"`): `app/[locale]/page.tsx`, `concerts`, `exhibitions`, `events/[date]`, `events/[date]/[category]`, `about`, `faq`, `privacy`, `contact`, `feedback`.
-- Edge routes (`export const runtime = "edge"`): `app/api/{contact,feedback,report-event}/route.ts`, `app/api/md/[[...path]]/route.ts`, `app/admin/api/*/route.ts`, `app/{sitemap.ts,robots.txt,llms.txt,feed.xml,data-sources.txt}`, `app/opengraph-image.tsx`, `app/twitter-image.tsx`.
+- Edge routes (`export const runtime = "edge"`): `app/api/{contact,feedback,report-event}/route.ts`, `app/api/md/[[...path]]/route.ts`, `app/admin/api/*/route.ts`, `app/{sitemap.ts,robots.txt,llms.txt,feed.xml,data-sources.txt}`.
+- Made once, by the build: `app/opengraph-image.tsx`, `app/{icon,icon1,icon2,apple-icon}.tsx`, `app/manifest.ts`. They set no `runtime`: with `runtime = "edge"` a function draws the picture again on every request.
 - The admin panel is the client pages under `app/admin/`. They are not localized, and the middleware 308-redirects `/zh/admin*` to `/admin*`.
 
 ## How it works
@@ -28,7 +29,7 @@ flowchart LR
   A -->|adminFetch + Bearer| AA["admin/api/*<br/>adminRoute"] --> SR[(Supabase service role)]
 ```
 
-1. **Build.** `app/[locale]/layout.tsx` declares both locales in `generateStaticParams`, mounts `NextIntlClientProvider` with `getMessages({ locale })`, and wraps the tree in `RenderClockProvider` with the build time. Each page's `generateMetadata` calls `pageMetadata()` (`lib/page-metadata.ts`), which emits the per-locale canonical, hreflang and openGraph.
+1. **Build.** `app/[locale]/layout.tsx` declares both locales in `generateStaticParams`, mounts `NextIntlClientProvider` with `getMessages({ locale })`, and wraps the tree in `RenderClockProvider` with the build time. Each page's `generateMetadata` calls `pageMetadata()` (`lib/page-metadata.ts`), which emits the per-locale canonical, hreflang and openGraph with the share image. Next fills the twitter tags from that openGraph.
 2. **Data read.** Pages call `getEvents()` from `@sg-today/supabase-client` with `getServerSupabase()`. `/`, `/events/{date}` and `/events/{date}/{category}` read through `prefetchHome()` (`lib/prefetch-home.ts`), which adds `fetchHomeConcerts()` for the concert rail and returns the props `HomeClient` starts with. The JSON-LD and the hidden list of these pages come from `eventsForCrawlers()` in the same file. `/exhibitions` calls `fetchExhibitionWeek()` (`lib/fetch-exhibition-week.ts`: `getEvents` with `fetchAll` over `ALL_DAY_SOURCES`, then `dedupExhibitionEvents`) and keeps the `isAllDayEvent` rows. `/concerts` calls `fetchHomeConcerts()` too, with higher limits. A failed read is caught and renders an empty list, except in `build:cf`, where `stopDeployOnFailedRead()` (`lib/prerender-read.ts`) makes Next retry the page and then stop.
 3. **Server markup.** Pages render JSON-LD from `components/json-ld.tsx` (built by `buildEventSchema` and `buildBreadcrumbSchema` in `lib/seo/event-schema.ts`), `StaticEventsForCrawlers` (`components/static-events.tsx`), and `BrowseAllNav`/`RelatedLinks` with an explicit `locale`.
 4. **Hydration.** `HomeClient` (`app/[locale]/home-client.tsx`) puts the page together from `app/[locale]/_home/`. `useHomeFilters` holds one `HomeFilters` value (a preset or a range, and a category) and is its only URL writer. `useHomeEvents` holds the rows: once the page has hydrated it refetches with `fetchAll: true` (a filtered full load sends one round, with the URL's filters), and again when the view changes. The page splits rows with `isAllDayEvent` into `TimeSections` and `ExhibitionRail`, and derives the headline number with `countRenderedEvents`. `ConcertsClient` and `ExhibitionsClient` follow the same pattern for their pages. Clock reads go through `useNow()`/`useRenderClock()`. The three clients and the nav `SearchBar` read the query through `useRenderSearchParams()` and seed filter state with `useUrlState()` (`lib/url-state.ts`; `/concerts` and `/exhibitions` through `useUrlParam()` and `useUrlRange()`, which also write it back): the render that hydrates the prerendered HTML sees the build's empty query, the next render sees the URL's, and a write made before that render wins. The dev-only `?mockDate=` is read raw (`_home/use-mock-date.ts`) and stops the clock of the whole page through `RenderClockOverride`. Filter state is written with `replaceSearchParams` (`lib/url-state.ts`) or `window.history.replaceState`. All three clients read `from`/`to` through `parseRangeParams`, which drops a malformed bound. On the home page one click is one `apply` or `applyRange` call, so a click that changes the date and the category writes the URL once.
@@ -89,7 +90,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `fonts/*.woff2`, `fonts/OFL-*.txt` | Font files and licences (6 files) | n/a | binary |
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
-| `opengraph-image.tsx`, `twitter-image.tsx` | Identical 1200x630 share image | `alt`, `size`, default | 153, 153 |
+| `opengraph-image.tsx` | The 1200x630 share image of every page, X included | `alt`, `size`, default | 155 |
 | `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 150 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
@@ -215,7 +216,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 58 |
 | `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
-| `page-metadata.ts` | Canonical, hreflang, openGraph | `pageMetadata`, `absoluteUrl`, `SITE_URL` | 50 |
+| `page-metadata.ts` | Canonical, hreflang, openGraph, and the share image's address, size and alt text | `pageMetadata`, `absoluteUrl`, `SHARE_IMAGE`, `SITE_URL` | 67 |
 | `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer, and both as filter state | `useRenderSearchParams`, `useUrlState`, `useUrlParam`, `useUrlRange`, `useHydrated`, `replaceSearchParams` | 120 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
@@ -283,7 +284,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 90 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
-| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |
+| `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 240 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
 | `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
@@ -321,5 +322,5 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin routes: body parsing is inconsistent (WEB-23).
 - Paging: the review occurrence read hand-pages (WEB-06).
 - Markdown twins: those of home and `/events/*` read their events with `fetchFirstEvents`, apart from the pages' `prefetchHome`, and in another order (#753). The crawler lists of the pages have the twins' order (#810). `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
-- Images: `twitter-image.tsx` copies `opengraph-image.tsx` and stays (WEB-09): the pages under `[locale]` have a `twitter:image` and no `og:image`. The four icons are one drawing (WEB-20).
+- Images: the four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
