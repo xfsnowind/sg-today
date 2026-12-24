@@ -1973,9 +1973,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   前面，其中一条会把最后一天的年份给第一天。
 - **`info` 里没有任何文字（#710）**：活动不入库，已存的行算作 `unwritten`，不算
   abandoned。以前它每次运行都被改到当天。
-- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
-  kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
-  营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
+- **`info` 里没有日期，也不是下面几种写法**（"Ongoing 9.00am - 9.00pm
+  18 Marina Gardens Drive"，kind `"fallback"`）：`handle()` 把它放在抓取当天
+  的 SGT 日期，带上营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
   只能按当前时钟回答，而答案缓存 60 天会一直重放那一天，第 2 天行
   就又结束了（sistic 的 `hasCalendarDate` 门是同一个教训）。#88 之前
   它被写成 UTC 日期，03:00 SGT 抓取时就已经结束。
@@ -1992,14 +1992,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   文字都由 `WEEK_WORDS` 组成时才这样：星期几、钟点、园区里的地名。旁边还有日期、
   “fortnightly”、“No shows on Mondays” 或新地名时，只留下一场，日报的 Watch 一栏
   会引用这段文字：那个词如果不限制场次，就把它加进去。下面的 "Daily" 也按这条规则。
-  只写 “Ongoing” 和钟点、没有星期几的（Cloud Forest）仍然只在抓取当天。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
   8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
-- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
-  开始，没有结束，`showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
+- **只写 "Daily" 或 "Ongoing" 和钟点、没有日期**（Garden Rhapsody；Cloud Forest 的
+  `Ongoing 9.00am - 9.00pm`，kind `"daily"`）：网站上每天都有它，其中 "Ongoing" 是
+  所有者 2026-12-24 的决定。行从今天开始，整个活动没有结束日，
+  `showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
   （`OPEN_RUN_DAYS`：首页日期选择器能选到的最远一天，#709），每次抓取
   重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
