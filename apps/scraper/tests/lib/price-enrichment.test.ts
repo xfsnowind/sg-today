@@ -95,6 +95,20 @@ describe.each(SOURCES)("enrichPriceFromProse for $source (PR 6a)", ({ source, de
     expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
   });
 
+  it("marks the event free when the learned pattern reads the prose as free", async () => {
+    const free = {
+      ...learnedPattern(source),
+      regex_pattern: "Free admission",
+      extract_logic: 'return { min: 0, max: 0, currency: "SGD", isFree: true };',
+    };
+    db.reset({ price_patterns: [free] });
+    const ev = makeEvent({ description: "Free admission to the garden." });
+    await enrichPriceFromProse(source, [ev]);
+
+    expect(ev).toMatchObject({ is_free: true, price_min: 0, price_max: 0 });
+    expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
+  });
+
   it("leaves an event that already has a price alone", async () => {
     db.reset({ price_patterns: [learnedPattern(source)] });
     const ev = makeEvent({
