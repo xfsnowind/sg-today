@@ -312,7 +312,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
 - steps:
   1. Move the parsers with re-exports of `parseEventCards` and `parseLastPage`. The debug logging moves with the parser unchanged.
   2. Move to `defineSource` and `ctx`.
-- pinned by: `tests/sources/nparks.test.ts` (44 tests), `tests/sources/nparks-fixture.test.ts`, `tests/sources/abandoned-rows-coverage.test.ts`, `tests/lib/handlers/nparks.test.ts`, `tests/lib/handlers/nparks-price.test.ts`
+- pinned by: `tests/sources/nparks.test.ts` (44 tests), `tests/sources/abandoned-rows-coverage.test.ts`, `tests/lib/handlers/nparks.test.ts`, `tests/lib/handlers/nparks-price.test.ts`
 - depends on: SSRC-01, SSRC-02. #271 (fix first). It changes nparks's use of a UTC date as "today" and as its fallback marker (lib/handlers/nparks.ts:57-61, sources/nparks.ts:238-240 and 416-421), and step 1 moves the card mapper that holds 238-240; it lands on a fix/271 branch and merges into the integration branch before this candidate. This candidate changes no behavior. Step 1 and later wait. #262 (fix first). It makes nparks's page walk record a budget truncation when `MAX_PAGES` cuts it (nparks.ts:357), and step 2 moves that walk onto `ctx`; it lands on a fix/262 branch and merges into the integration branch before this candidate. This candidate changes no behavior. Only step 2 waits.
 - size: about 200 lines moved / 2 files
 - risk: low. Moves only. The free rule and the clock guards move unchanged. Deleting the debug logging at 144-159 and 184-185 would change the Actions run log, which is existing output, and is not done (D10 in #69).

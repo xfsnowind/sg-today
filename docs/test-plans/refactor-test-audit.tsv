@@ -272,8 +272,7 @@ apps/scraper/tests/sources/meetup.test.ts	44	KEEP-TIDY	medium	Good GraphQL-shape
 apps/scraper/tests/sources/natgallery-fixture.test.ts	3	KEEP-TIDY	medium	Parser-only over small hand-made fixtures; overlaps tests/lib/handlers/natgallery-ticket.test.ts	turn into one scrapeNatGallery run that serves the 3 fixtures as detail pages and asserts rows
 apps/scraper/tests/sources/national-gallery.test.ts	58	KEEP	medium	Scrape-level behaviour incl. fetch-failure block :906-:960, placeholder and ticket rules; synthetic JSON-LD	share sitemapXml/detailHtml builders with esplanade.test.ts (skimmed after line 150, uniform)
 apps/scraper/tests/sources/nlb.test.ts	22	KEEP	high	Real html-utils; the failure cases assert the recorded fetch failure	none
-apps/scraper/tests/sources/nparks-fixture.test.ts	3	MERGE	medium	Same parseEventCards contract as nparks.test.ts:706, :787, :805 on hand-written fixture HTML; adds start_time checks	merge into tests/sources/nparks.test.ts parseEventCards block (keep the time assertions and the fixture files)
-apps/scraper/tests/sources/nparks.test.ts	45	KEEP	high	Real date pipeline; the failure cases assert the recorded fetch failure	none
+apps/scraper/tests/sources/nparks.test.ts	68	KEEP	high	Real date pipeline; the failure cases assert the recorded fetch failure	none
 apps/scraper/tests/sources/onepa.test.ts	24	KEEP	high	Token+page flow, URL shape, and a full fetch-failure block (:387-:468)	retitle ':188' (asserts is_sold_out only) or add the status assertion
 apps/scraper/tests/sources/reddit.test.ts	8	KEEP	low	Sound tests of a disabled source (ALL_SOURCES comment 'Temporarily disabled')	delete with src/sources/reddit.ts if the source is retired
 apps/scraper/tests/sources/sentosa.test.ts	66	KEEP	high	Real date parser and html-utils; the sweep asserts which stored rows change	none
