@@ -1358,10 +1358,25 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
 内部的单源 dedup）。
 
-**策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
-vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
-venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup 步骤的工作。
+**策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
+（不限日期）；或者同一天里 `areDuplicates` 认为标题相同，并且
+`whyApart` 找不到反对的理由（两个函数都在
+`lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
+
+1. **地点不同。** 每一行的 `venue_id` 都是 NULL，地点只能从标题结尾
+   （`@ X`、`at X`）或来源得知：来源是场馆自己的网站（`SOURCE_PLACE`），
+   或者是 onePA（社区中心）。两边的地点都已知，并且没有一个名称对得上
+   时，两行都保留。没写地点的列表（visitsg、sistic、meetup）和任何地点
+   都对得上。
+2. **社区活动有自己的开始时间。** onePA 列出的是邻里自己的聚会，以及去
+   别人的节庆的包车出游。onePA 的一行只有在两边同一时刻开始时，才算是
+   别的源的那场活动。
+
+日志里每一对都有一行：`Duplicate` 写明藏掉了哪一行，`Kept both` 写明
+保留的理由。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
+
+同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
+Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
 
 ### 2.10 运行报告 —— 邮件摘要
 

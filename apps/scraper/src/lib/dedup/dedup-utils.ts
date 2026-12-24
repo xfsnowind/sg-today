@@ -88,6 +88,66 @@ export function canonicalUrl(raw: string | null | undefined): string | null {
   return `${u.protocol}//${host}${path}${query ? `?${query}` : ""}`;
 }
 
+/** What says which event a row is, besides its title: who lists it, and when it starts. */
+export interface Listing {
+  title: string;
+  source: string;
+  start_time: string;
+}
+
+/**
+ * Where a source's own listings take place, by the names a title elsewhere may
+ * call it: a venue's own site, or for onePA some community centre. A source
+ * that lists any place is not here. `venue_id` is NULL in every row, so this
+ * and the end of a title are all that says where an event is. A name that is
+ * missing here shows a pair twice; it never hides an event.
+ */
+const SOURCE_PLACE: Record<string, string[]> = {
+  esplanade: ["Esplanade"],
+  gbtb: ["Gardens by the Bay", "Flower Dome", "Cloud Forest", "Supertree"],
+  mandai: ["Mandai", "Singapore Zoo", "Night Safari", "River Wonders", "Bird Paradise"],
+  natgallery: ["National Gallery"],
+  sentosa: ["Sentosa", "Siloso", "Palawan", "Universal Studios", "Adventure Cove", "Oceanarium"],
+  sportshub: ["Kallang", "Sports Hub", "National Stadium", "Indoor Stadium"],
+  onepa: ["CC", "RN", "Community Club", "Community Centre", "Residents Network"],
+};
+
+/** The known names of the place of a listing, each as its words. Empty when nothing names it. */
+function placeNames({ title, source }: Listing): Set<string>[] {
+  const suffix = title.trim().slice(stripVenueSuffix(title).length);
+  return [suffix, ...(SOURCE_PLACE[source] ?? [])]
+    .map((name) => wordSet(normalise(name)))
+    .filter((words) => words.size > 0);
+}
+
+/** "Novena Square" and "Velocity Novena Square": one name has every word of the other. */
+function samePlace(a: Set<string>, b: Set<string>): boolean {
+  return [...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w));
+}
+
+/**
+ * Why two rows of DIFFERENT sources are two events although `areDuplicates`
+ * accepts their titles, or null when nothing says so.
+ *
+ * - Different places: both places are known and no name of one fits the other.
+ *   A listing that does not say where it is (visitsg, sistic, meetup and the
+ *   other aggregators often do not) fits any place.
+ * - Community events: onePA lists what community centres and residents'
+ *   networks run, which includes a neighbourhood's own Mid-Autumn party and a
+ *   bus trip to somebody else's festival. Such a row is another source's event
+ *   only when both start at the same moment.
+ */
+export function whyApart(a: Listing, b: Listing): string | null {
+  const [placesA, placesB] = [placeNames(a), placeNames(b)];
+  const known = placesA.length > 0 && placesB.length > 0;
+  if (known && !placesA.some((x) => placesB.some((y) => samePlace(x, y)))) {
+    return "different places";
+  }
+  const community = a.source === "onepa" || b.source === "onepa";
+  if (community && a.start_time !== b.start_time) return "community event with its own start";
+  return null;
+}
+
 /** Return true if the two titles are likely duplicates */
 export function areDuplicates(titleA: string, titleB: string): boolean {
   const na = normalise(titleA);
