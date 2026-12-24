@@ -68,11 +68,14 @@ export function reportChosenLimit(
   recordStructureWarning({ source, selector, detail, url, truncation: "chosen" });
 }
 
-/** For a walk that ended at `MAX_PAGES`. A listing of just as many pages was read whole. */
-export function reportPageCap(walk: ListingWalk): void {
+/**
+ * For a walk that ended at `MAX_PAGES`. A listing of just as many pages was read whole. `risk` is
+ * a sentence on what is known of the events on the rest.
+ */
+export function reportPageCap(walk: ListingWalk, risk?: string | null): void {
   if (walk.total !== null && walk.total <= walk.read) return;
   const { source, url } = walk;
-  const detail = howFar(walk) + REST_UNREAD;
+  const detail = howFar(walk) + REST_UNREAD + (risk ? `. ${risk}` : "");
   reportBudgetCap({ source, selector: "listing pages (MAX_PAGES)", detail, url });
 }
 

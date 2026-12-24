@@ -22,6 +22,7 @@ const EVENTS_URL = `${BASE_URL}/-api/carousels/recommendation-commerce-tile?prod
  * events came to the site 4 days before their end and nine in ten within 7 (#733). 20 pages reach
  * about 16 days ahead. All of them would put some 200 more running courses into today's list, which
  * every visitor loads, and could take Supabase past the egress of the free plan (#805 review).
+ * `brokenOrder` checks the order.
  */
 const MAX_PAGES = 20;
 
@@ -52,6 +53,8 @@ interface OnepaXp {
   Venue?: string;
   StartDate?: string | null;
   EndDate?: string | null;
+  /** When registration closes. */
+  TicketEndDate?: string | null;
   Slug?: string;
   ProductCode?: number;
   CategoriesLevel1?: string[];
@@ -290,6 +293,33 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   };
 }
 
+/**
+ * What shows that the pages are not in the order of `TicketEndDate`, or null. Without that order
+ * the events past `MAX_PAGES` may never come into reach. An event that a page repeats is no sign
+ * of it: the listing moves on when one is added during the walk.
+ */
+function brokenOrder(pages: OnepaItem[][]): string | null {
+  const seen = new Set<string | undefined>();
+  let last = "";
+  for (const [i, items] of pages.entries()) {
+    const page = `page ${i + 1}`;
+    const fresh = items.filter((item) => !seen.has(item.ID));
+    if (fresh.length === 0) return `${page} has only events of the pages before it`;
+    for (const { ID, Name, xp } of fresh) {
+      seen.add(ID);
+      const closes = xp?.TicketEndDate ?? "";
+      if (Number.isNaN(Date.parse(closes))) {
+        return `"${Name}" on ${page} has no date in TicketEndDate`;
+      }
+      if (last && Date.parse(closes) < Date.parse(last)) {
+        return `"${Name}" on ${page} closes on ${closes}, before the one in front of it, ${last}`;
+      }
+      last = closes;
+    }
+  }
+  return null;
+}
+
 export const scrapeOnePA = defineSource({
   source: "onepa",
   listing: "partial",
@@ -303,7 +333,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
     return null;
   }
 
-  const listed: OnepaItem[] = [];
+  const pages: OnepaItem[][] = [];
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
   const firstPage = EVENTS_URL.replace("{PAGE}", "1");
@@ -328,7 +358,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
       break;
     }
 
-    listed.push(...listing.items);
+    pages.push(listing.items);
     for (const item of listing.items) {
       if (!item.ID || seen.has(item.ID)) continue;
       const ev = mapItemToEvent(item);
@@ -347,8 +377,12 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
     if (total !== null && page >= total && listing.items.length < PAGE_SIZE) break;
     if (page === MAX_PAGES) {
       const walk = { source: "onepa" as const, url: firstPage, read: page };
-      if (total !== null && total > page) reportChosenLimit({ ...walk, total });
-      else reportPageCap({ ...walk, total: tooSmall ? null : total });
+      const outOfOrder = brokenOrder(pages);
+      if (total !== null && total > page && !outOfOrder) reportChosenLimit({ ...walk, total });
+      else {
+        const risk = outOfOrder && `They may never come into reach: ${outOfOrder}`;
+        reportPageCap({ ...walk, total: tooSmall ? null : total }, risk);
+      }
       break;
     }
     await pauseBetweenPages();
@@ -359,7 +393,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
     source: "onepa",
     list: "Items",
     url: firstPage,
-    events: listed,
+    events: pages.flat(),
     fields: {
       ID: (e) => e.ID,
       Name: (e) => e.Name,
