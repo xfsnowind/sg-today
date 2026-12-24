@@ -1083,7 +1083,9 @@ export async function readSportsHubLiveListing(): Promise<UpstreamListing> {
   const live: LiveListing[] = [];
   for (const rows of expanded) {
     if (rows instanceof Error) throw rows;
-    for (const e of rows) live.push({ source_id: e.source_id, title: e.title });
+    for (const { source_id, title, start_time } of rows) {
+      live.push({ source_id, title, start_time });
+    }
   }
   return { seenIds: new Set([...live.map((l) => l.source_id), ...unwritten]), live };
 }
