@@ -6,7 +6,9 @@
  * and counted apart. A failed event write is reported as write_failed, with its
  * error, and counted apart too (ai_write_failed); a report that could not be
  * stored is named in report_write_errors. An event deleted since the run (the
- * write matched no row) is reported as gone and counted apart (ai_gone).
+ * write matched no row) is reported as gone and counted apart (ai_gone), and so
+ * is an event that the operator has confirmed: nothing is asked about it and it
+ * is reported as skipped_confirmed (ai_skipped_confirmed, #124).
  * Without DEEPSEEK_API_KEY the audit does not run (503).
  * Body: { run_ids: string[] }
  */
@@ -21,6 +23,7 @@ import type { AuditRow, SessionAuditRequest, SessionAuditResponse } from "@/lib/
 import { hasExtractionReport } from "@/lib/admin/run-sessions";
 import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer } from "@/lib/admin/admin-deepseek";
+import { readConfirmedIds, updateUnlessConfirmed } from "@/lib/admin/unconfirmed-events";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
@@ -77,6 +80,12 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
   const toProcess = workQueue.slice(0, MAX_EVENTS);
   const skipped = workQueue.length - toProcess.length;
 
+  const confirmed = await readConfirmedIds(
+    supabase,
+    toProcess.map(({ event }) => event.id),
+  );
+  if ("error" in confirmed) return NextResponse.json(confirmed, { status: 500 });
+
   // Track per-run results
   const runResults = new Map<
     string,
@@ -86,6 +95,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
       unavailable: number;
       writeFailed: number;
       gone: number;
+      skippedConfirmed: number;
       source: string;
     }
   >();
@@ -96,6 +106,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
       unavailable: 0,
       writeFailed: 0,
       gone: 0,
+      skippedConfirmed: 0,
       source: run.source,
     });
   }
@@ -108,11 +119,27 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
   let totalAiUnavailable = 0;
   let totalAiWriteFailed = 0;
   let totalAiGone = 0;
+  let totalAiSkippedConfirmed = 0;
 
   for (const { runId, source, event } of toProcess) {
-    const extracted = await askDateAnswer(apiKey, source, event.raw_date_text!);
     const runStat = runResults.get(runId)!;
+    if (confirmed.has(event.id)) {
+      runStat.skippedConfirmed++;
+      totalAiSkippedConfirmed++;
+      auditRows.push({
+        source,
+        title: event.title,
+        source_url: event.source_url,
+        raw_date_text: event.raw_date_text,
+        issue: event.issue,
+        ai_result: "skipped_confirmed",
+        extracted_start: null,
+        confidence: null,
+      });
+      continue;
+    }
 
+    const extracted = await askDateAnswer(apiKey, source, event.raw_date_text!);
     if ("unavailable" in extracted) {
       auditRows.push({
         source,
@@ -131,7 +158,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
     }
 
     const resolve = extracted.confidence >= CONFIDENCE_THRESHOLD && !!extracted.start_date;
-    let write;
+    let update: Record<string, unknown> = { review_status: "needs_review" };
     if (resolve) {
       const startTime = extracted.start_time
         ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
@@ -143,29 +170,18 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
             ? `${extracted.end_date}T00:00:00+08:00`
             : null;
 
-      write = await supabase
-        .from("events")
-        .update({
-          start_time: startTime,
-          ...(endTime ? { end_time: endTime } : {}),
-          review_status: "auto_resolved",
-          deepseek_response: { extracted, confidence: extracted.confidence },
-        })
-        .eq("id", event.id)
-        .select("id");
-    } else {
-      write = await supabase
-        .from("events")
-        .update({ review_status: "needs_review" })
-        .eq("id", event.id)
-        .select("id");
+      update = {
+        start_time: startTime,
+        ...(endTime ? { end_time: endTime } : {}),
+        review_status: "auto_resolved",
+        deepseek_response: { extracted, confidence: extracted.confidence },
+      };
     }
 
-    // A write that fails leaves the event as it was, so the row is counted as
-    // write_failed with the error, never as resolved or failed (#287). The ids
-    // come from the run's report, and the event may have been deleted since:
-    // a write that matched no row is counted as gone (#362).
-    if (write.error) {
+    // An event that was not written is as it was, so its row says why instead of
+    // resolved or failed (#287).
+    const write = await updateUnlessConfirmed(supabase, event.id, update);
+    if (write.status === "write_failed") {
       runStat.writeFailed++;
       totalAiWriteFailed++;
       auditRows.push({
@@ -175,20 +191,25 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
         raw_date_text: event.raw_date_text,
         issue: event.issue,
         ai_result: "write_failed",
-        write_error: readErrorMessage(write.error, write.status),
+        write_error: write.error,
         extracted_start: null,
         confidence: extracted.confidence,
       });
-    } else if (!write.data?.length) {
-      runStat.gone++;
-      totalAiGone++;
+    } else if (write.status !== "written") {
+      if (write.status === "gone") {
+        runStat.gone++;
+        totalAiGone++;
+      } else {
+        runStat.skippedConfirmed++;
+        totalAiSkippedConfirmed++;
+      }
       auditRows.push({
         source,
         title: event.title,
         source_url: event.source_url,
         raw_date_text: event.raw_date_text,
         issue: event.issue,
-        ai_result: "gone",
+        ai_result: write.status,
         extracted_start: null,
         confidence: extracted.confidence,
       });
@@ -245,6 +266,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
           ai_unavailable: stat.unavailable,
           ai_write_failed: stat.writeFailed,
           ai_gone: stat.gone,
+          ai_skipped_confirmed: stat.skippedConfirmed,
           ai_audited_at: auditedAt,
         },
       })
@@ -301,6 +323,7 @@ export const POST = adminRoute<SessionAuditResponse>(async (request) => {
     ai_unavailable: totalAiUnavailable,
     ai_write_failed: totalAiWriteFailed,
     ai_gone: totalAiGone,
+    ai_skipped_confirmed: totalAiSkippedConfirmed,
     skipped,
     by_source: bySource,
     audit_rows: auditRows,

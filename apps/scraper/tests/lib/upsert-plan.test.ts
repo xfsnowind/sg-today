@@ -10,10 +10,13 @@ import {
   countWritten,
   keepFirstPerSourceId,
   planUpsert,
+  selectBackstopTargets,
   type StoredRow,
   type UpsertContext,
 } from "../../src/lib/store/upsert-plan.js";
 import { takesCachedAnswer } from "../../src/lib/category/categorize.js";
+
+const NOW = Date.parse("2026-04-10T00:00:00.000Z");
 
 /** A scraped event that says nothing about price, sale or review. Stored as `others`. */
 function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
@@ -29,8 +32,15 @@ function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
 
 function stored(over: Partial<StoredRow> = {}): StoredRow {
   return {
+    start_time: "2026-04-13T12:00:00+00:00",
+    end_time: null,
+    raw_date_text: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    schedule_pattern: null,
     image_url: null,
     review_status: null,
+    reviewed_at: null,
     is_free: false,
     price_min: null,
     price_max: null,
@@ -52,7 +62,7 @@ function plan(
     stored: new Map(Object.entries(rows)),
     keywords: [],
     onSaleColumns: true,
-    nowMs: Date.parse("2026-04-10T00:00:00.000Z"),
+    nowMs: NOW,
     ...over,
   });
 }
@@ -139,11 +149,18 @@ describe("planUpsert: what a row keeps from the stored one", () => {
       { review_status: "needs_review" },
       { review_status: null },
     ],
+    // Until #401 a verdict replaced the operator's confirmation, and the time with it.
     [
-      "review: a verdict over confirmed",
+      "review: a date from DeepSeek over confirmed",
       { review_status: "auto_resolved" },
       { review_status: "confirmed" },
-      { review_status: "auto_resolved" },
+      { review_status: "confirmed" },
+    ],
+    [
+      "review: a flag over confirmed",
+      { review_status: "needs_review" },
+      { review_status: "confirmed" },
+      { review_status: "confirmed" },
     ],
     ["release: none this run", { on_sale_at: null }, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
     ["release: not mentioned", {}, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
@@ -162,8 +179,11 @@ describe("planUpsert: what a row keeps from the stored one", () => {
   });
 
   // Naming the column would put the row in a request of its own.
-  it("does not name review_status on a confirmed row the source is silent about", () => {
-    expect(rowFor({}, { review_status: "confirmed" })).not.toHaveProperty("review_status");
+  it("does not name review_status or an end on a confirmed row the source is silent about", () => {
+    const row = rowFor({}, { review_status: "confirmed", end_time: "2026-04-13T14:00:00+00:00" });
+
+    expect(row).not.toHaveProperty("review_status");
+    expect(row).not.toHaveProperty("end_time");
   });
 
   it("keeps nothing for an event stored under another id", () => {
@@ -324,16 +344,13 @@ describe("planUpsert: category", () => {
     expect([...firedKeywords]).toEqual(["mystery gathering"]);
   });
 
-  it.each<[string, string[] | null, string | null, boolean, boolean]>([
-    ["suspicious", ["others"], null, false, true],
-    ["suspicious and flagged", ["others"], "needs_review", false, true],
-    ["suspicious but confirmed", ["others"], "confirmed", false, false],
-    ["fine", ["music"], null, false, false],
-    ["lifted by its label", ["workshops"], null, true, true],
-    ["lifted by its label but confirmed", ["workshops"], "confirmed", true, false],
-    ["without a category", null, null, false, false],
-  ])("a cached answer about a row that is %s", (_, category, review_status, lifted, taken) => {
-    expect(takesCachedAnswer({ source: "nlb", category, review_status }, lifted)).toBe(taken);
+  it.each<[string, string[] | null, boolean, boolean]>([
+    ["suspicious", ["others"], false, true],
+    ["fine", ["music"], false, false],
+    ["lifted by its label", ["workshops"], true, true],
+    ["without a category", null, false, false],
+  ])("a cached answer about a row that is %s", (_, category, lifted, taken) => {
+    expect(takesCachedAnswer({ source: "nlb", category }, lifted)).toBe(taken);
   });
 });
 
@@ -370,7 +387,7 @@ describe("planUpsert: requests", () => {
   });
 });
 
-describe("planUpsert: the occurrence backstop", () => {
+describe("selectBackstopTargets", () => {
   const WEEKLY = { is_recurring: true, raw_date_text: "Every Saturday" };
   const ENDED = { start_time: "2026-01-30T01:30:00.000Z", end_time: "2026-02-15T10:00:00.000Z" };
   const SESSION = [{ date: "2026-04-18" }];
@@ -387,10 +404,10 @@ describe("planUpsert: the occurrence backstop", () => {
   ])("an event that is %s", (_, over, outcome) => {
     const ev = event({ ...WEEKLY, ...over });
 
-    const { backstopTargets, skippedEnded } = plan([ev]);
+    const { targets, skippedEnded } = selectBackstopTargets([ev], NOW);
 
     // The event itself, not a copy: the backstop writes its answer onto it.
-    expect(backstopTargets[0]).toBe(outcome === "asked" ? ev : undefined);
+    expect(targets[0]).toBe(outcome === "asked" ? ev : undefined);
     expect(skippedEnded).toBe(outcome === "skipped" ? 1 : 0);
   });
 });

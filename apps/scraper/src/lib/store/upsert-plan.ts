@@ -14,14 +14,17 @@ import { fromISO, SGT } from "../dates/sgt-time.js";
 import { readDonation } from "../handlers/_price-base.js";
 import { parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { tagAffiliateUrl } from "./affiliate.js";
+import { type ConfirmedDrift, keepConfirmed, type StoredSchedule } from "./confirmed-row.js";
 import { hasEndedPastGrace } from "./ended-grace.js";
-import { toWellFormedText, truncateWellFormed } from "./well-formed-text.js";
+import { oneLine, toWellFormedText } from "./well-formed-text.js";
 import type { EventInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
 /** The columns of a stored row that a write may have to keep. */
-export interface StoredRow {
+export interface StoredRow extends StoredSchedule {
   image_url: string | null;
   review_status: string | null;
+  /** When the operator last confirmed the event. No scrape writes it. */
+  reviewed_at: string | null;
   is_free: boolean;
   price_min: number | null;
   price_max: number | null;
@@ -54,10 +57,10 @@ export interface UpsertPlan {
    * answer for such a row went unread and the hint's recompute overwrote it.
    */
   hintLifted: Set<string>;
-  /** The recurring events without occurrences, for DeepSeek to read. */
-  backstopTargets: ScraperEvent[];
-  /** Events the backstop would take, had they not ended. */
-  skippedEnded: number;
+  /** The `source_id`s of the confirmed events whose stored sessions stay. */
+  keepSessionsOf: Set<string>;
+  /** The confirmed events for which this run read another time. */
+  drifts: ConfirmedDrift[];
 }
 
 /** A row before `categorizeRow` has given it a category. */
@@ -103,7 +106,6 @@ export function keepFirstPerSourceId(events: ScraperEvent[]): {
 /** Title, start and the listing's own date text, to tell two events with one id apart. */
 function describeEvent(ev: ScraperEvent): string {
   const start = fromISO(ev.start_time).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
-  const oneLine = (s: string) => truncateWellFormed(s.replace(/\s+/g, " ").trim(), 40);
   const said = ev.raw_date_text ? ` (${oneLine(ev.raw_date_text)})` : "";
   return `"${oneLine(ev.title)}" ${start}${said}`;
 }
@@ -121,17 +123,20 @@ export function planUpsert(events: ScraperEvent[], context: UpsertContext): Upse
   // reports which anchors fired.
   const firedKeywords = new Set<string>();
   const hintLifted = new Set<string>();
+  const keepSessionsOf = new Set<string>();
+  const drifts: ConfirmedDrift[] = [];
   const rows = events.map((ev) => {
     const { row, lifted } = planRow(ev, context, firedKeywords);
     if (lifted) hintLifted.add(ev.source_id);
-    return row;
+    const stored = context.stored.get(ev.source_id);
+    if (stored?.review_status !== "confirmed") return row;
+    const sessions = ev._pendingOccurrences ?? [];
+    const { kept, keepsSessions, drift } = keepConfirmed(row, sessions, stored, context.nowMs);
+    if (keepsSessions) keepSessionsOf.add(ev.source_id);
+    if (drift) drifts.push(drift);
+    return { ...row, ...kept };
   });
-  return {
-    requests: groupByColumns(rows),
-    firedKeywords,
-    hintLifted,
-    ...selectBackstopTargets(events, context.nowMs),
-  };
+  return { requests: groupByColumns(rows), firedKeywords, hintLifted, keepSessionsOf, drifts };
 }
 
 /**
@@ -333,13 +338,6 @@ function keepStored(
 ): Partial<EventInsert> {
   const kept: Partial<EventInsert> = {};
   if (!row.image_url && stored.image_url) kept.image_url = stored.image_url;
-  // #272 — sistic and onepa send `review_status: null` on every row. A null
-  // is no verdict: it clears a flag an earlier run's autofix left, never the
-  // operator's `confirmed`. A verdict this run (auto_resolved, needs_review)
-  // still replaces it.
-  if ("review_status" in row && row.review_status == null && stored.review_status === "confirmed") {
-    kept.review_status = stored.review_status;
-  }
   if (!onSaleColumns) return kept;
   // #60 — a detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff),
   // and the scraper then sends null. Writing that through would oscillate a
@@ -393,7 +391,8 @@ function groupByColumns(rows: EventInsert[]): EventInsert[][] {
 
 /**
  * The recurring events whose scraper's parseOccurrenceText failed to
- * materialise any occurrences.
+ * materialise any occurrences, for DeepSeek to read. `skippedEnded` counts the
+ * ones it would take, had they not ended.
  *
  * 🚨 Not an event that ended more than ENDED_GRACE_DAYS ago: nobody can
  * see its occurrences. The Past archive (`date=past` in getEvents) lists
@@ -404,15 +403,15 @@ function groupByColumns(rows: EventInsert[]): EventInsert[][] {
  * freeze a date we parsed wrong (date autofix still runs on every row).
  * Category is NOT gated the same way — see `routeSuspiciousCategories`.
  */
-function selectBackstopTargets(
+export function selectBackstopTargets(
   events: ScraperEvent[],
   nowMs: number,
-): Pick<UpsertPlan, "backstopTargets" | "skippedEnded"> {
+): { targets: ScraperEvent[]; skippedEnded: number } {
   const missing = events.filter(
     (ev) => ev.is_recurring && ev.raw_date_text && !ev._pendingOccurrences?.length,
   );
-  const backstopTargets = missing.filter((ev) => !hasEndedPastGrace(ev, nowMs));
-  return { backstopTargets, skippedEnded: missing.length - backstopTargets.length };
+  const targets = missing.filter((ev) => !hasEndedPastGrace(ev, nowMs));
+  return { targets, skippedEnded: missing.length - targets.length };
 }
 
 /** A written row counts as created when nothing was stored under its id before the batch. */
