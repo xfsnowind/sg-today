@@ -2307,7 +2307,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
    接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
    url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
-   不能走这两个函数。
+   不能走这两个函数。我们自己的上限让一部分没读到时，用
+   `lib/health/budget-cap.ts` 上报：`withinBudget` 截断一个清单，
+   `reportPageCap` 用于翻页停在上限。要从每个活动自己页面的 JSON-LD 取
+   开始和结束时间，调用 `overrideFromDetailJsonLd`
+   （`lib/jsonld/detail-override.ts`），上限、停顿和失败上报它都包了。
 3. **`ScraperEvent` 必填字段：** `title`、`start_time`、`is_free`、
    `source`、`source_id`（在源内唯一）。不要设 `category`：
    `upsertEvents` 会根据标题、描述和价格算出来。源如果有自己的分类
