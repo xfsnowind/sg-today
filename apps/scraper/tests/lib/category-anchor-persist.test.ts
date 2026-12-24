@@ -50,6 +50,7 @@ vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({ recordCategoryFix: v
 
 import { processBatch } from "../../src/lib/category/category-batch.js";
 import { extractCategoryKeyword } from "../../src/lib/category/category-anchor.js";
+import { putCachedDeepSeekCategory } from "../../src/lib/deepseek/deepseek-category-cache.js";
 
 const TITLE = "20260811 Morning Exercise at Rainbow Ville";
 
@@ -157,6 +158,29 @@ describe("processBatch anchor persistence", () => {
     expect(fixed).toBe(1);
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
     expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("keeps the answer but saves no rule when the anchor only names the organiser (#796)", async () => {
+    respondWith({ id: "e1", category: ["food"] });
+
+    const { fixed, keywordsLearned } = await processBatch(
+      [
+        {
+          id: "e1",
+          source_id: "sid-1",
+          title: "Punggol Gems RN - Egg Boiling Activity",
+          description: "(Punggol Gems RN)",
+          source: "onepa",
+          category: ["others"],
+        },
+      ],
+      { learnAnchor: false },
+    );
+
+    expect(fixed).toBe(1);
+    expect(putCachedDeepSeekCategory).toHaveBeenCalledOnce();
+    expect(keywordsLearned).toBe(0);
+    expect(capturedUpserts).toEqual([]);
   });
 
   it("does not reject a result row just because anchor is a non-string", async () => {
