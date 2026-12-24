@@ -25,13 +25,13 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import {
-  scrapeVisitSG,
   decodeEntities,
   toSourceId,
   extractCards,
   isVisitSgFree,
-} from "../../src/sources/stb.js";
-import type { VisitSGCard } from "../../src/sources/stb.js";
+} from "../../src/lib/handlers/visitsg-cards.js";
+import type { VisitSGCard } from "../../src/lib/handlers/visitsg-cards.js";
+import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
 function makeVisitSGCard(overrides: Record<string, unknown> = {}) {
