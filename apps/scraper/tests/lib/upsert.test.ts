@@ -55,12 +55,11 @@ import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.
 
 type Row = Record<string, unknown>;
 
-/** A scraped event. Its title matches no category keyword, so it is stored as `others`. */
+/** An event as its source builds it. Its title matches no category keyword, so it is stored as `others`. */
 function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
   return {
     title: "Test Event",
     start_time: "2026-04-13T12:00:00.000Z",
-    category: ["arts"],
     is_free: false,
     source: "sistic",
     source_id: "ev-001",
@@ -78,6 +77,7 @@ function store(...rows: Row[]): void {
       review_status: null,
       is_sold_out: false,
       is_sold_out_known: false,
+      category: ["arts"],
       ...makeEvent(),
       ...r,
     })),
@@ -538,8 +538,7 @@ describe("upsertEvents", () => {
   });
 
   // ---- Category recalculation ----
-  it("recalculates category using latest categorizeEvent logic on upsert", async () => {
-    // Event has stale category ["others", "free"] but title clearly says "Jazz Concert"
+  it("stores the category the title gives, not the one the source set", async () => {
     await upsertEvents([
       makeEvent({
         source_id: "ev-stale",

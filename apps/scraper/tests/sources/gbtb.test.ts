@@ -136,7 +136,6 @@ describe("scrapeGBTB", () => {
     expect(ev1.source_url).toContain("gardensbythebay.com.sg");
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toContain("cherry blossoms");
-    expect(Array.isArray(ev1.category)).toBe(true);
     expect(ev1.raw_date_text).toBeTruthy();
 
     // Verify second event — single date, free event

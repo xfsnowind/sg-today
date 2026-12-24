@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
@@ -16,7 +15,7 @@ import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-fail
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 // www.meetup.com/gql2 answers every anonymous POST with a Fastly 403 (empty
 // body) since 2026-11-28 — reproduced from a residential IP too, so it is not a
@@ -142,7 +141,7 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
 }
 
-export function normalizeEvent(node: MeetupEventNode): EventInsert {
+export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
   const feeAmount = node.feeSettings?.amount ?? null;
   const feeCurrency = node.feeSettings?.currency ?? null;
   const rawDescription = node.description ? String(node.description) : null;
@@ -170,12 +169,11 @@ export function normalizeEvent(node: MeetupEventNode): EventInsert {
     }
   }
 
-  const insert: EventInsert = {
+  const insert: ScraperEvent = {
     title: node.title ?? "Untitled",
     description,
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
-    category: categorizeEvent(node.title ?? "", description, isFree, "meetup"),
     price_min: priceMin,
     price_max: priceMax,
     currency,
@@ -225,11 +223,11 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * reports the rest as a budget truncation (#236).
  */
 export async function enrichOnlineEventTimezones(
-  events: EventInsert[],
+  events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
   // _meetupOnline is a transient marker set during normalizeEvent. We can't
-  // re-derive eventType from the EventInsert shape, so the scrapeMeetup
+  // re-derive eventType from the ScraperEvent shape, so the scrapeMeetup
   // pipeline tags online events on the way in.
   const candidates = events.flatMap((ev) =>
     (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline && ev.source_url

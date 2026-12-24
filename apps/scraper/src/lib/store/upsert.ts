@@ -19,6 +19,9 @@ import { toWellFormedText, truncateWellFormed } from "./well-formed-text.js";
 import { UpsertEventsError } from "./upsert-error.js";
 import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
+/** A row before `upsertEvents` has categorized it. */
+type UncategorizedInsert = Omit<EventInsert, "category">;
+
 /**
  * I4 — derive a schema.org-style SchedulePattern from the scraper-provided
  * `recurrence_pattern` (the original cadence prose, e.g. "Every Wednesdays:
@@ -27,7 +30,7 @@ import type { EventInsert, OccurrenceInsert, ScraperEvent, SchedulePattern } fro
  * no cadence can be recognised — consumers fall back to inferring from the
  * flat `event_occurrences` rows.
  */
-function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
+function deriveSchedulePattern(ev: UncategorizedInsert): SchedulePattern | null {
   if (ev.schedule_pattern) return ev.schedule_pattern;
   if (!ev.is_recurring) return null;
   const notes = ev.recurrence_pattern ?? "";
@@ -53,7 +56,7 @@ function deriveSchedulePattern(ev: EventInsert): SchedulePattern | null {
  * that re-arms itself every time a scraper needs to stash something, so the
  * filter now matches the documented contract.
  */
-function toEventInsert(ev: ScraperEvent): EventInsert {
+function toEventInsert(ev: ScraperEvent): UncategorizedInsert {
   const record = ev as unknown as Record<string, unknown>;
   const keys = Object.keys(record);
   const dbFields: Record<string, unknown> = {};
@@ -65,10 +68,10 @@ function toEventInsert(ev: ScraperEvent): EventInsert {
     const v = record[k];
     dbFields[k] = typeof v === "string" ? toWellFormedText(v) : v;
   }
-  // Double assertion: `EventInsert` has required fields a Record cannot prove
+  // Double assertion: the row has required fields a Record cannot prove
   // it carries, and the caller has already built a valid one — we are only
   // removing keys, never adding or dropping a required column.
-  return dbFields as unknown as EventInsert;
+  return dbFields as unknown as UncategorizedInsert;
 }
 
 /**

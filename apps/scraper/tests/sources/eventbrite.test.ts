@@ -148,7 +148,6 @@ describe("scrapeEventbrite", () => {
     expect(ev1.source_url).toContain("eventbrite.sg/e/123456789");
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toContain("tech networking");
-    expect(Array.isArray(ev1.category)).toBe(true);
 
     // Verify second event — free
     const ev2 = inserted[1];

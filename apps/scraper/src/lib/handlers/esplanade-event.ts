@@ -159,7 +159,6 @@ interface EsplanadeSession {
   endDateTime?: string;
   startDate?: string;
   time?: string;
-  venue?: string;
   /** The pages of August 2026. Since then the two below. */
   isAllDay?: boolean;
   isAllDayWithTime?: boolean;
@@ -173,7 +172,6 @@ export interface EsplanadeNextDataEvent {
   endTime: string | null;
   priceMin: number | null;
   priceMax: number | null;
-  venue: string | null;
   /** True when the CMS marks the run as finished — caller may skip these. */
   eventOver: boolean;
   /** Shows on two days or more. */
@@ -363,7 +361,6 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     typeof content.Description === "string" && content.Description.trim()
       ? content.Description.trim()
       : null;
-  const venue = sessions.find((s) => s.venue)?.venue ?? null;
 
   return {
     title,
@@ -372,7 +369,6 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
     endTime,
     priceMin: prices.length > 0 ? Math.min(...prices) : null,
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
-    venue,
     eventOver: content.EventOver === true,
     isRun,
     shows: shows.map(({ start, end }) => ({
