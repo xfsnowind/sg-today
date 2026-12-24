@@ -2155,8 +2155,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `parseOccurrenceText` → `generateOccurrences`.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
-  9.20pm"): the row is that period, and each of its shows gets the
-  period's hours. The period's last day was read as the only show (#662).
+  9.20pm"): the parser gives the period as the bounds, for every source,
+  and its shows have the period's hours. The period's last day was read as
+  the only show (#662). With another date behind it the text is not this form.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 
