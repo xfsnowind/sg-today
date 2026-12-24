@@ -1046,7 +1046,7 @@ export function readRangesInBrackets(
     ...(readDatedPatterns(rest, runText, yearOf, [], source) ?? []),
   ].sort(byTime);
   const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
-  const { startDate = "", endDate = "9999" } = run;
+  const { startDate = listed ?? "", endDate = "9999" } = run;
   const ofRun = sessions.filter(({ date }) => date >= startDate && date <= endDate);
   return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions };
 }
