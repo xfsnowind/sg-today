@@ -87,6 +87,13 @@ export const PRICE_NOISE_RE =
 /** An amount above this is not a ticket price. */
 export const MAX_REASONABLE_PRICE = 5000;
 
+/**
+ * The regex source of an amount: "20", "13.50", "1,288.50". A comma belongs to
+ * it only before exactly three digits, so "$12,50" and "$20,1000 seats" read as
+ * 12 and 20.
+ */
+export const AMOUNT = String.raw`\d+(?:,\d{3}(?!\d))*(?:\.\d+)?`;
+
 /** The text of a page, without its scripts and styles, on one line. */
 export function stripPriceHtml(html: string): string {
   return html
@@ -95,6 +102,7 @@ export function stripPriceHtml(html: string): string {
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
+    .replace(/&(?:#36|#x24|dollar);/gi, "$$")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -104,11 +112,11 @@ export function toNumber(raw: string): number {
   return Number.parseFloat(raw.replace(/,/g, ""));
 }
 
-/** A JSON-LD price, which is a number or a string. */
+/** A JSON-LD price, which is a number or a string. Only a thousands comma is dropped: "12,50" stays 12. */
 export function asNumber(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "string") {
-    const n = Number.parseFloat(v);
+    const n = Number.parseFloat(v.replace(/,(?=\d{3}(?!\d))/g, ""));
     return Number.isFinite(n) ? n : null;
   }
   return null;
