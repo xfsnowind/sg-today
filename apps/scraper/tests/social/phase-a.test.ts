@@ -235,6 +235,17 @@ describe("slotCutoff / dropStartedBeforeSlot", () => {
     ]);
     expect(dropped.map((e) => e.title)).toEqual(["07:30 walk", "09:00 talk", "09:30 walk"]);
   });
+
+  it("starts at midnight for a slot at another hour too", () => {
+    const events = [
+      { start_time: "2026-10-31T00:00:00+08:00" },
+      { start_time: "2026-10-31T07:30:00+08:00" },
+    ];
+    expect(dropStartedBeforeSlot(events, Date.parse("2026-10-31T17:30:00+08:00"))).toEqual({
+      kept: [events[0]],
+      dropped: [events[1]],
+    });
+  });
 });
 
 describe("buildJobs — platform scoping", () => {

@@ -302,7 +302,7 @@ beforeAll(async () => {
     queueMicrotask(fn);
   });
   vi.spyOn(console, "log").mockImplementation(() => {});
-  await import("../../scripts/agent-retry-comprehensive.ts");
+  await import("../../scripts/agent-retry-comprehensive.js");
   output = await vi.waitFor(() => JSON.parse(readFileSync(RESULT, "utf8")));
 });
 

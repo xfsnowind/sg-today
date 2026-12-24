@@ -7,7 +7,7 @@ vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({ auth: { getUser: getUserMock } }),
 }));
 
-import { requireAdmin } from "@/lib/require-admin";
+import { requireAdmin } from "@/lib/admin/require-admin";
 
 beforeEach(() => {
   vi.clearAllMocks();

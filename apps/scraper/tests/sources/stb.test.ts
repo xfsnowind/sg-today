@@ -874,7 +874,7 @@ describe("scrapeVisitSG", () => {
     expect(rows.map((row) => row.price_min)).toEqual([10, 30]);
   });
 
-  it.each([
+  it.each<[html: string, min: number | null, max?: number | null]>([
     ["<p>Adults $20. Concession rate of $5 off for seniors.</p>", 20],
     ["<p>Concession rates of $5 off apply to all pass types. Pass $20.</p>", 20],
     ["<p>Tickets $20. Get $5 off your second ticket.</p>", 20],

@@ -1358,10 +1358,29 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
 内部的单源 dedup）。
 
-**策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
-vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
-venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup 步骤的工作。
+**策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
+（不限日期）；或者同一天里 `areDuplicates` 认为标题相同，并且
+`whyApart` 找不到反对的理由（两个函数都在
+`lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
+
+1. **地点不同。** 每一行的 `venue_id` 都是 NULL，dedup 从标题结尾
+   （`@ X`、`at X`）或来源得知地点：来源是场馆自己的网站
+   （`VENUE_PLACE`）。和这样的场馆比较时，onePA 的活动算在社区中心。
+   两边的地点都已知，并且没有一个名称对得上时，两行都保留。标题没写
+   地点、来源又什么地方都列的，和任何地点都对得上。多数描述里也写着
+   地点，但 dedup 不读描述（#742）。
+2. **社区活动有自己的开始时间。** onePA 列出的是邻里自己的聚会，以及去
+   别人的节庆的包车出游。onePA 的一行只有在两边同一时刻开始时，才算是
+   别的源的那场活动。
+
+日志里，每做出一次判断就有一行：`Duplicate` 写明藏掉了哪一行，
+`Kept both` 写明保留的理由。如果其中一行已经被别的配对藏掉，这一对
+直接跳过，不打日志。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
+
+同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
+Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
+不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
+互相藏掉（#742）。
 
 ### 2.10 运行报告 —— 邮件摘要
 
@@ -2115,7 +2134,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
     （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
     里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
-    一条 Watch（#419）
+    一条 Watch（#419）。列表里的一天没写月份或年份时，取它后面那一天的，年份
+    和 sistic 的列表一样由 `yearBesideDay` 决定（#732）：`31 Dec & 1 Jan 2027`
+    从 2026 年 12 月 31 日开始，`5 Dec 2026, 9 Jan & 13 Feb 2027` 保留自己写的
+    2026。以前每一天都用最后一个年份，那个 12 月 5 日存成了 2027 年
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成
