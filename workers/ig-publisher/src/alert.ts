@@ -16,6 +16,7 @@
  * the message says and when it is worth sending at all.
  */
 
+import { sendResendEmail } from "@sg-today/integrations";
 import { formatSgtShort } from "@sg-today/types";
 import type { ScheduledPost } from "./schedule.js";
 
@@ -171,19 +172,13 @@ export async function sendAlert(alert: Alert, env: SendAlertEnv): Promise<boolea
     return false;
   }
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
-        to: env.ADMIN_EMAIL,
-        subject: alert.subject,
-        text: alert.body,
-      }),
-      signal: AbortSignal.timeout(10_000),
+    const res = await sendResendEmail({
+      apiKey: env.RESEND_API_KEY,
+      from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
+      to: env.ADMIN_EMAIL,
+      subject: alert.subject,
+      text: alert.body,
+      timeoutMs: 10_000,
     });
     if (!res.ok) {
       console.error(`[ig-publisher] alert send failed: HTTP ${res.status}`);
