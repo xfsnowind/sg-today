@@ -276,8 +276,8 @@ describe("a sweep's failures in the digest details", () => {
  * never become the way to quiet a real outage. The judgement lives in ONE
  * place, `recordSweepFailures`, and its callers are listed here:
  *   - the Eventbrite 404 sweep (up to 500 HEADs a run, PR #219);
- *   - the detail-page JSON-LD passes of luma (≤30 pages), meetup (every
- *     online event) and visitsg (≤50 venue pages), #126;
+ *   - the detail-page JSON-LD passes of luma (≤200 pages) and meetup (≤50),
+ *     both through `overrideFromDetailJsonLd`, and visitsg (≤50 venue pages), #126;
  *   - eventbrite's image, price and description API requests, judged as one
  *     sweep a run (≤250 price requests, an image per row without one, ≤20
  *     descriptions): one host and one key, so a block fails all of them, #289;
@@ -315,11 +315,13 @@ describe("scattered fetch-failure callers", () => {
     const callers = files
       .filter(
         (f) =>
-          f.path !== "lib/health/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
+          f.path !== "lib/health/fetch-failure-stats.ts" &&
+          /\b(recordSweepFailures|overrideFromDetailJsonLd)\b/.test(f.text),
       )
       .map((f) => f.path)
       .sort();
     expect(callers).toEqual([
+      "lib/jsonld/detail-override.ts",
       "lib/store/cleanup-eventbrite.ts",
       "sources/eventbrite.ts",
       "sources/gardens-by-the-bay.ts",

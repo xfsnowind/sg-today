@@ -795,17 +795,12 @@ async function listSistic(): Promise<{
   // total_records 346 while 11 × 30 stopped us at 330, so 16 events were
   // dropped every single run with nothing saying so.
   //
-  // Routed through recordStructureWarning (not console) because that is what
-  // reaches the digest email — CLAUDE.md: every failure signal goes in the
-  // digest, and a truncation that reports success is the same class of problem
-  // as the 60-day silent breakage this telemetry was built for.
-  //
   // Only when the walk got there: every `break` above leaves `page` short of
   // MAX_PAGES, and a walk that a failed page ended is not helped by a higher
   // cap (#447).
   const reachable = MAX_PAGES * PAGE_SIZE;
   if (page === MAX_PAGES && (totalRecords === null || totalRecords > reachable)) {
-    recordStructureWarning({
+    reportBudgetCap({
       source: "sistic",
       selector: "listingPagination",
       detail:
@@ -816,7 +811,6 @@ async function listSistic(): Promise<{
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
             `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
-      truncation: "budget",
     });
   }
 
