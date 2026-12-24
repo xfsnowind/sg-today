@@ -64,7 +64,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
-| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, with or without an end, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 351 |
+| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, with or without an end, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 357 |
 | `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 174 |
 
 ### Health reporting
@@ -102,7 +102,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 339 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
-| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 531 |
+| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 534 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 408 |
