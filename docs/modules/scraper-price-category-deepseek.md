@@ -94,7 +94,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `deepseek/deepseek-call.ts` | What a kind of call is, and the one function that makes a call | `DeepSeekCallSpec`, `askDeepSeek` | 142 |
 | `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 904 |
 | `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
-| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 469 |
+| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 428 |
 | `deepseek/reasoning-usage.ts` | Add up the token usage of two generations | `addUsage`, `sumReasoning` | 52 |
 
 ### Answer caches

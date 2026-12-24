@@ -209,6 +209,12 @@ cron（见表格下方的说明）。
      一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
      `resetStats()` 切成两个半视图。
 
+  `--source` 和 `src/audit.ts` 调 `runSources()` 时传 `report: null`，
+  只剩第 2 步：不清空任何存储，不清理，也不发送。`--source` 还会让各源
+  逐个跑（`inTurn`）。新增存储要在 `run-sources.ts` 里写上它那一行：
+  某个文件有模块级状态而 `run-sources.ts` 没有导入它时，
+  `tests/lib/run-lifecycle.test.ts` 会失败。
+
   `ALL_SOURCES` 被导出，好让 `lib/run/scraper-schedule.ts`（/admin/scrapers
   背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
   此前已经飘了：schedule 清单缺 luma / heritage-museum / heritage-fest，

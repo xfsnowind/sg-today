@@ -230,6 +230,13 @@ scrapers in this order, then send the digest."
      email per scrape, and its DeepSeek stats now cover the whole run
      rather than being split into two half-views by `resetStats()`.
 
+  `--source` and `src/audit.ts` call `runSources()` with
+  `report: null`, which leaves only step 2: no store is emptied, nothing
+  is purged or sent. `--source` also runs its sources one after the
+  other (`inTurn`). A new store needs its line in `run-sources.ts`:
+  `tests/lib/run-lifecycle.test.ts` fails on a file with module state
+  that `run-sources.ts` does not import.
+
   `ALL_SOURCES` is exported so `lib/run/scraper-schedule.ts` (the inventory
   behind /admin/scrapers) and `src/audit.ts` can both read from it
   instead of re-listing sources. All three had already drifted: the
