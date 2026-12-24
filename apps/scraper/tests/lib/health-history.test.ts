@@ -82,24 +82,24 @@ describe("signal identity", () => {
     expect(fetchFailureSignal({ source: "x", status: 404, url: "u0" }).urls).toEqual(["u0"]);
   });
 
-  // sportshub's "detail-page cap reached (37)" names a count that moves every
-  // day; keyed on the raw text, a 30-day warning would read NEW every morning.
+  // sportshub's "102 event pages to read" names a count that moves every day;
+  // keyed on the raw text, a 30-day warning would read NEW every morning.
   it("folds digits out of the key so a moving count stays one signal", () => {
     const a = structureWarningSignal({
       source: "sportshub",
-      selector: "MAX_DETAIL_FETCHES",
-      detail: "detail-page cap reached (37); on-sale extraction is truncated",
+      selector: "event detail pages (MAX_DETAIL_FETCHES)",
+      detail: "102 event pages to read but the fetch budget is 100 — 2 not read this run",
       truncation: "budget",
     });
     const b = structureWarningSignal({
       source: "sportshub",
-      selector: "MAX_DETAIL_FETCHES",
-      detail: "detail-page cap reached (41); on-sale extraction is truncated",
+      selector: "event detail pages (MAX_DETAIL_FETCHES)",
+      detail: "105 event pages to read but the fetch budget is 100 — 5 not read this run",
       truncation: "budget",
     });
     expect(a.key).toBe(b.key);
     expect(a.label).toBe(
-      "sportshub: detail-page cap reached (37); on-sale extraction is truncated",
+      "sportshub: 102 event pages to read but the fetch budget is 100 — 2 not read this run",
     );
   });
 
