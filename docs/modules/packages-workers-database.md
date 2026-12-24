@@ -134,12 +134,13 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | --- | --- | --- |
 | `supabase/migrations/*.sql` (23 files) | Schema history. One row each in the migration ledger below | 8-93 each |
 | `supabase/database-types.sql` | Prints `packages/types/src/database.ts` from a local database. Run after a new migration; its header says how | 72 |
-| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 55 |
+| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 56 |
 | `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 70 |
 | `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 304 |
 | `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |
 | `supabase/maintenance/20261223-visitsg-home-page-source-ids.sql` | Rename two visitsg rows to their new `source_id` at the merge into `main` (#263, pending) | 96 |
 | `supabase/maintenance/20261224-karaoke-category-answer.sql` | Correct one guessed category answer and delete a stray one (#790, pending) | 85 |
+| `supabase/maintenance/20261224-organiser-category-rules.sql` | Switch off 117 category rules that are only the name of an organiser (#796, pending) | 93 |
 | `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |
 | `supabase/.gitignore` | CLI temp files | 8 |
 | `wrangler.toml` (root) | Cloudflare Pages project `sg-today`, output dir `apps/web/.vercel/output/static` | 4 |

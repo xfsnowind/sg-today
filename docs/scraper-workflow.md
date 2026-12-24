@@ -767,6 +767,18 @@ per-process buffer during `upsertEvents`. When every source has finished,
    (`"coldplay world tour 2026"`), and short CJK anchors are measured by
    codepoint so `"陪你看报纸"` survives.
 
+   `buildKeywordRules()` also withholds an anchor that is only the
+   organiser of a onePA event (#796). Most onePA titles open with it
+   ("Punggol Gems RN - Egg Boiling Activity"), and a rule for it puts one
+   event's category on everything that club does: `"nee soon" → workshops`
+   decided 400 stored events and took `music` away from the karaoke
+   sessions. The organiser is the name in brackets that ends the event's
+   own description, so there is no list to keep. Every word of the anchor
+   must be in that name, in full or by its initials: `"bgrn"` is
+   "Blangah Garden RN", `"bbz11"` is "Bukit Batok Zone 11 RN". Not seen: a
+   committee of the club (`"fernvale cc wec"`) or a name the event does not
+   carry (`"hgrc"`).
+
    **The suffix strip requires whitespace around a dash** (fixed
    2026-08-11). It used to be `/\s*[@—–\-—]\s*[^()]*$/u`, and the optional
    `\s*` made it strip from the FIRST hyphen to end of string whether or
