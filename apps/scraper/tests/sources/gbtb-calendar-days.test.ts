@@ -56,7 +56,7 @@ const RULES = [
 ];
 
 /** Scrape a listing with this one event, and return its row. */
-async function scrape(days: string) {
+async function scrape(days: string, hours = "9.00am - 9.00pm") {
   mockFetch.mockImplementation(async () => ({
     ok: true,
     text: async () => "<html></html>",
@@ -64,7 +64,7 @@ async function scrape(days: string) {
       items: [
         {
           title: "Orchid Show",
-          info: `<span class="gbb-event">${days}</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Flower Dome</span>`,
+          info: `<span class="gbb-event">${days}</span> <span class="gbb-hours">${hours}</span> <span class="gbb-location">Flower Dome</span>`,
           url: "/en/things-to-do/calendar-of-events/orchid-show.html",
         },
       ],
@@ -155,5 +155,34 @@ describe("scrapeGBTB: a day that is not on the calendar", () => {
 
     const sessions = row._pendingOccurrences!.map((o) => o.date);
     expect([sessions[0], sessions.at(-1)]).toEqual(["2027-02-28", "2027-03-05"]);
+  });
+});
+
+// #620: the listing's `info` is HTML, and its editor puts a non-breaking space
+// beside the dash. No date pattern reads one.
+describe("scrapeGBTB: a non-breaking space in the date label", () => {
+  beforeEach(() => db.reset({ date_format_rules: [] }));
+
+  it.each([
+    ["Fri, 13 Nov -&nbsp;Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
+    ["Fri, 13 Nov&nbsp;-&nbsp;Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
+    ["Fri, 13 Nov -\u00a0Thu, 31 Dec 2026", "2026-11-13", "2026-12-31"],
+    ["Thu, 11 Dec 2025 -&nbsp;Sun, 31 Jan 2027", "2025-12-11", "2027-01-31"],
+    ["Fri, 12 Nov&nbsp;2027 - Sun, 2 Jan 2028", "2027-11-12", "2028-01-02"],
+    ["Sat, 9 Jan -&nbsp;Sun, 10 Jan 2027", "2027-01-09", "2027-01-10"],
+  ])("reads both days of '%s'", async (days, start, end) => {
+    const row = await scrape(days);
+
+    expect(row.start_time).toBe(`${start}T09:00:00+08:00`);
+    expect(row.end_time).toBe(`${end}T21:00:00+08:00`);
+    expect(row.raw_date_text).toMatch(/^[^&\u00a0]+Flower Dome$/);
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  it("reads the closing time behind one", async () => {
+    const row = await scrape("Sat, 9 Jan 2027", "10.00am -&nbsp;5.00pm");
+
+    expect(row.start_time).toBe("2027-01-09T10:00:00+08:00");
+    expect(row.end_time).toBe("2027-01-09T17:00:00+08:00");
   });
 });
