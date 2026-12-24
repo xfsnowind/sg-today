@@ -595,6 +595,7 @@ describe("formatTime — the line a card prints", () => {
     ["today", "2:00 pm"],
     ["weekend", "Wed, 15 Apr · 2:00 pm"],
     ["week", "Wed, 15 Apr · 2:00 pm"],
+    ["next-week", "Wed, 15 Apr · 2:00 pm"],
     ["range", "Wed, 15 Apr · 2:00 pm"],
   ])("under the %s filter, for a row of today: %s", (filter, line) =>
     expect(cardTime({ start_time: at("14:00") }, { dateFilter: filter })).toBe(line),

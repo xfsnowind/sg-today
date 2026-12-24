@@ -20,7 +20,7 @@ The workers proxy and resize event images (`image-proxy`), publish scheduled Ins
 | Schema changes | `supabase db push` or the owner's SQL editor | `supabase/migrations/*.sql` |
 | One-off data repairs | Run by hand, never by `db push` | `supabase/maintenance/*.sql` |
 
-Each worker has its own `tests/` and `vitest.config.ts`. Three tests that pin scraper data against a worker stay in the scraper: `apps/scraper/tests/ig-publisher/repost-slots.test.ts`, `apps/scraper/tests/scraper-trigger/config-parity.test.ts` and `apps/scraper/tests/lib/image-proxy-hosts.test.ts`.
+Each worker has its own `tests/` and `vitest.config.ts`. Four tests that hold scraper code against a worker stay in the scraper: `apps/scraper/tests/ig-publisher/repost-slots.test.ts`, `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, `apps/scraper/tests/lib/image-proxy-hosts.test.ts` and `apps/scraper/tests/lib/resend-senders.test.ts`.
 
 ## How it works
 
@@ -61,7 +61,7 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 92 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 94 files.
 
 ### packages
 
