@@ -289,12 +289,23 @@ describe("the date backstop's rule learning", () => {
       ruleSaved: false,
       says: "timeout",
     },
-  ])("tells the digest about $name", async ({ rule, tableFails, ruleSaved, says }) => {
+    {
+      name: "a rule whose check throws",
+      rule: RULE,
+      checkThrows: true,
+      ruleSaved: false,
+      says: "connection reset",
+    },
+  ])("tells the digest about $name", async ({ rule, tableFails, checkThrows, ruleSaved, says }) => {
     replies = { date: reusable(90), learn: { ...reusable(90), rule } };
-    db.fault = (req) =>
-      tableFails && req.table === "date_format_rules" && req.op === "upsert"
-        ? { error: { message: "timeout" } }
-        : undefined;
+    db.fault = (req) => {
+      if (tableFails && req.table === "date_format_rules" && req.op === "upsert") {
+        return { error: { message: "timeout" } };
+      }
+      // The check replays the rule on the source's stored events.
+      if (checkThrows && req.table === "events") return { reject: new Error("connection reset") };
+      return undefined;
+    };
 
     await applyDateAutoFix(event(), "nparks");
 
