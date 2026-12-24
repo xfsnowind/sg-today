@@ -13,9 +13,9 @@
  * So the write direction worked (in-memory object -> upsertEvents -> DB) and the
  * read direction simply did not exist. `applyDateAutoFix` gets away with the
  * same pattern only because it runs INSIDE `upsertEvents`, which has already
- * queried `existingMap`; the price enrichment runs BEFORE the upsert.
+ * read the stored rows; the price enrichment runs BEFORE the upsert.
  *
- * One request per batch, mirroring `upsertEvents`' own `existingMap` read — a
+ * One request per batch, mirroring `upsertEvents`' own read of the stored rows — a
  * per-event query would add hundreds of round-trips to every scrape for what is
  * only suppression state. Best-effort: a failure leaves the events unhydrated,
  * which merely re-asks DeepSeek, so it must never fail the scrape.
