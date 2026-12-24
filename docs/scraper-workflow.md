@@ -1769,7 +1769,7 @@ The 14 active sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each, merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
@@ -1782,7 +1782,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710). At most `MAX_PAGES` = 40 pages of 20 a month; more = **budget** truncation (#262). After a 403 or 429 the next month is not asked for | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents` (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard) for every event, at most `DETAIL_FETCH_LIMIT` = 200 a run (more = **budget** truncation, #280); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
 | **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
@@ -1960,8 +1960,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   then deleted the row after every scrape. The API's end is kept instead, also
   when the month has no such day: "Ages 25-35 June 2026" threw, and no event of
   that scrape was written (#611).
-- **Per-event price fetch cap.** 250/run (`MAX_PRICE_FETCHES`);
-  logged when truncated.
+- **Five pages a search, by choice (#807).** On 2026-12-22 the place
+  search had 35. An event costs up to two more requests, for its image
+  and its price, and the API limits how many it answers an hour. The
+  digest says how far each search was read, in every run, and does not
+  escalate the subject. A page that leads nowhere although the search goes
+  on (empty, only events seen before, no `continuation`) ends that search
+  and does escalate (`cursorCheck`).
+- **Every paid event is asked for its price.** A cap of 250 left 60 of
+  310 events without one on 2026-12-22. The two searches return at most
+  500 events. A 403 or 429 ends these requests, and the digest says how
+  many prices were read; the other events keep the stored price.
 - **A failed detail request is recorded, not read as "none" (#289).**
   The image (`/v3/media/{id}/`), ticket-class price
   (`/v3/events/{id}/?expand=ticket_classes`) and description
@@ -2661,6 +2670,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   block. Same query, same numeric event ids (`source_id` carries over);
   the one schema difference is `Event.going` → `rsvps`, and an unknown
   field fails validation for the WHOLE query, i.e. zero events.
+- **5 pages, by choice (#807).** On 2026-12-24 the listing had about
+  29 pages, 563 events. The first 5 hold 83 of the 386 events in
+  Singapore and 15 of the 177 online ones, nearly all of which are held
+  abroad. More pages would change what the home page shows first
+  (`docs/data-pipeline.md` §2), so the owner decides that. The digest
+  says how far the run read, every day, and does not escalate the
+  subject. A page that fails after the first one ends the walk and
+  escalates, and what was read is written; a 403 or 429 there also skips
+  the online event pages. A page that leads nowhere although the listing
+  goes on (empty, only events seen before, no cursor) ends the walk and
+  escalates too (`cursorCheck`). Half a second between two pages.
 - **Online-event timezone detection.** gql2 stamped `+08:00`
   regardless of actual host timezone; gql-ext was measured carrying the
   host's real offset (9 of 97 events non-`+08:00` on 2026-11-30), so
@@ -2674,7 +2694,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   A page that fails to load
   (non-2xx, network error, body timeout) is skipped and recorded as a
   `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
-  it is a block (any 403, or more than 10% of the pages) (#126).
+  it is a block (any 403, or more than 10% of the pages) (#126). A 403
+  or 429 ends the reading, and the digest says how far it got (#807).
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
 - **Per-event description price extraction.**

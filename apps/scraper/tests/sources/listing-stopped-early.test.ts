@@ -9,6 +9,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
+  // eventbrite reads its key at import, and refuses to run without one.
+  vi.stubEnv("EVENTBRITE_API_KEY", "eb_test_key");
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
@@ -16,16 +18,22 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
+import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { scrapeLuma } from "../../src/sources/luma.js";
+import { scrapeMeetup } from "../../src/sources/meetup.js";
 import { scrapeNLB } from "../../src/sources/nlb.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeOnePA } from "../../src/sources/onepa.js";
 import {
+  EVENTBRITE,
   LUMA,
+  MEETUP_API,
   NLB_API,
   NPARKS,
   ONEPA,
+  eventbriteEvent,
   lumaEntry,
+  meetupList,
   nextData,
   nlbList,
   nparksCard,
@@ -95,6 +103,35 @@ const lumaSite = (listed: number, answers: Record<number, Answer> = {}) =>
     },
   });
 
+const MEETUP_PAGE = "https://www.meetup.com/g/events/";
+const meetupPageOf = (asked: string) => Number(asked.split(MEETUP_PAGE)[1]?.replace("/", ""));
+/**
+ * meetup's listing of `events` online events a page, without an end. `answers` is by the page
+ * of the listing, `eventAnswers` by the number of the event.
+ */
+const meetupSite = (
+  answers: Record<number, Answer> = {},
+  { events = 1, pages = Infinity, eventAnswers = {} as Record<number, Answer> } = {},
+) =>
+  siteWith({
+    [MEETUP_API]: (url, limit, sent) => {
+      const n = Number(JSON.parse(sent ?? "").variables.after ?? 0) + 1;
+      if (answers[n]) return answers[n](url, limit);
+      const [{ node }] = meetupList.data.recommendedEvents.edges;
+      const edges = numbers(events).map((i) => {
+        const id = `${(n - 1) * events + i}`;
+        return { node: { ...node, id, eventUrl: `${MEETUP_PAGE}${id}/` } };
+      });
+      const pageInfo = { hasNextPage: n < pages, endCursor: `${n}` };
+      return page({ data: { recommendedEvents: { pageInfo, edges } } }, url);
+    },
+    [MEETUP_PAGE]: (url, limit) => {
+      const answer = eventAnswers[meetupPageOf(url)];
+      return answer ? answer(url, limit) : page("<html></html>", url);
+    },
+  });
+const meetupEventPages = ({ asked }: Visit) => asked.filter((a) => a.includes(MEETUP_PAGE)).length;
+
 const NPARKS_LIST = `${NPARKS}/EventList/`;
 const nparksSite = (list: Answer | string, eventPage: Answer | string = nparksPage) =>
   siteWith({ [NPARKS]: eventPage, [NPARKS_LIST]: list });
@@ -138,6 +175,28 @@ describe("a listing page that fails ends the walk, and the digest says how far i
     expect(text).not.toContain("listing pages of 2027-01");
   });
 
+  it.each<[string, Answer, string]>([
+    ["HTTP 500", BAD_ANSWERS["HTTP 500"], "HTTP 500"],
+    ["no answer", BAD_ANSWERS["no answer in time"], "aborted due to timeout"],
+    [
+      "an error in the answer",
+      (url) => page({ errors: [{ message: "Internal server error" }] }, url),
+      "Internal server error",
+    ],
+  ])("meetup: the third page fails with %s, and what was read is kept", async (_no, no, says) => {
+    const run = await visit(scrapeMeetup, meetupSite({ 3: no }));
+
+    expect(run.rows.map((r) => r.source_id)).toEqual(["1", "2"]);
+    expect(meetupEventPages(run)).toBe(2);
+    const { subject, text } = await digestOf(run);
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain(says);
+    expect(text).toContain(
+      "meetup: read 2 listing pages before one failed, and the site does not say how many there " +
+        "are, so the events on the rest are not read this run.",
+    );
+  });
+
   it("onepa: an empty page before the last one is a gap, not the end", async () => {
     const run = await visit(
       scrapeOnePA,
@@ -166,6 +225,8 @@ describe("a long walk waits between two pages", () => {
     ["nparks", scrapeNParks, nparksSite(nparksCard(1) + nparksPager(3)), 2],
     ["nlb", scrapeNLB, nlbTwoPages, 2],
     ["luma, for its event pages", scrapeLuma, lumaSite(3), 2],
+    // Two between the three pages of the listing, two between the three event pages.
+    ["meetup, for both", scrapeMeetup, meetupSite({}, { pages: 3 }), 4],
   ])("%s", async (_name, scrape, site, pauses) => {
     vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "40");
     const start = performance.now();
@@ -282,6 +343,161 @@ describe("onepa's limit of 20 pages", () => {
   });
 });
 
+describe("a limit we chose is in the digest every day, and does not escalate the subject", () => {
+  const eventbriteSite = (pagination: object) => {
+    let n = 0;
+    return siteWith({
+      [`${EVENTBRITE}/destination/search/`]: (url) => {
+        const event = { ...eventbriteEvent(1), id: `${++n}`, is_free: true, image_id: undefined };
+        const events = { results: [event], pagination: { continuation: "more", ...pagination } };
+        return page({ events }, url);
+      },
+    });
+  };
+
+  it.each<[string, () => Promise<unknown>, Answer, string[]]>([
+    [
+      "meetup",
+      scrapeMeetup,
+      meetupSite(),
+      ["meetup: read 5 of about 29 listing pages, by choice: two in three events on the rest are "],
+    ],
+    [
+      "eventbrite",
+      scrapeEventbrite,
+      eventbriteSite({ object_count: 1728, page_size: 50 }),
+      ["place", "keyword"].map(
+        (s) => `eventbrite: read 5 of 35 listing pages of the ${s} search, `,
+      ),
+    ],
+    [
+      "eventbrite, without its count",
+      scrapeEventbrite,
+      eventbriteSite({}),
+      ["place", "keyword"].map(
+        (s) =>
+          `eventbrite: read 5 listing pages of the ${s} search, and the site does not say how ` +
+          "many there are, by choice: ",
+      ),
+    ],
+  ])("%s", async (_name, scrape, site, lines) => {
+    const { subject, text } = await digestOf(await visit(scrape, site));
+    expect(subject).not.toContain("ACTION REQUIRED");
+    for (const line of lines) expect(text.slice(text.indexOf("Listing truncated"))).toContain(line);
+    // The key is in the address of every request.
+    expect(text).not.toContain("eb_test_key");
+  });
+});
+
+describe("a listing read by cursor that leads nowhere, although it says that it goes on", () => {
+  interface Leaf {
+    ids: number[];
+    cursor?: string;
+  }
+  /** Each request gets the next one of `leaves`, and the last one again and again. */
+  const inTurn = (leaves: Leaf[], write: (leaf: Leaf) => object): Answer => {
+    let asked = 0;
+    return (url) => page(write(leaves[Math.min(asked++, leaves.length - 1)]), url);
+  };
+  const [{ node }] = meetupList.data.recommendedEvents.edges;
+  const SITES: Record<string, (leaves: Leaf[]) => [() => Promise<unknown>, Answer, string]> = {
+    meetup: (leaves) => [
+      scrapeMeetup,
+      siteWith({
+        [MEETUP_API]: inTurn(leaves, ({ ids, cursor = null }) => ({
+          data: {
+            recommendedEvents: {
+              pageInfo: { hasNextPage: true, endCursor: cursor },
+              edges: ids.map((id) => ({ node: { ...node, id: `${id}`, eventType: "PHYSICAL" } })),
+            },
+          },
+        })),
+      }),
+      "listing pages, and the site does not say how many there are, so",
+    ],
+    eventbrite: (leaves) => {
+      const placeSearch = inTurn(leaves, ({ ids, cursor }) => ({
+        events: {
+          results: ids.map((n) => ({ ...eventbriteEvent(n), is_free: true, image_id: undefined })),
+          pagination: { page_size: 50, object_count: 1728, continuation: cursor },
+        },
+      }));
+      return [
+        scrapeEventbrite,
+        siteWith({
+          [`${EVENTBRITE}/destination/search/`]: (url, limit, sent) =>
+            sent?.includes('"places"')
+              ? placeSearch(url, limit, sent)
+              : page({ events: { results: [], pagination: { object_count: 0 } } }, url),
+        }),
+        "of 35 listing pages of the place search, so",
+      ];
+    },
+  };
+  /** What the site gives, how many pages are read, what is wrong with the last one, the events. */
+  const BREAKS: [string, Leaf[], number, string, string[]][] = [
+    [
+      "every page is the first one",
+      [{ ids: [1, 2], cursor: "a" }],
+      2,
+      "page 2 has only events of the pages before it",
+      ["1", "2"],
+    ],
+    [
+      "a page gives the cursor to itself",
+      [
+        { ids: [1], cursor: "a" },
+        { ids: [2], cursor: "a" },
+      ],
+      3,
+      "page 3 has only events of the pages before it",
+      ["1", "2"],
+    ],
+    [
+      "a page gives no cursor",
+      [{ ids: [1], cursor: "a" }, { ids: [1, 2] }],
+      2,
+      "page 2 gives no cursor to the next page",
+      ["1", "2"],
+    ],
+    [
+      "a page is empty",
+      [
+        { ids: [1], cursor: "a" },
+        { ids: [], cursor: "b" },
+      ],
+      2,
+      "page 2 is empty",
+      ["1"],
+    ],
+  ];
+
+  describe.each(Object.entries(SITES))("%s", (name, siteOf) => {
+    it.each(BREAKS)("%s", async (_name, leaves, read, seen, ids) => {
+      const [scrape, site, far] = siteOf(leaves);
+      const run = await visit(scrape, site);
+
+      // eventbrite asks for its other search as well.
+      expect(run.asked).toHaveLength(name === "eventbrite" ? read + 1 : read);
+      expect([...new Set(run.rows.map((r) => r.source_id))]).toEqual(ids);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        `${seen}, and the listing goes on: read ${read} ${far} the events on the rest`,
+      );
+      expect(text).not.toContain("by choice");
+    });
+  });
+
+  it("some events that a page repeats are no break, nor is one cursor for the whole walk", async () => {
+    const leaves = numbers(5).map((n) => ({ ids: [n, n + 1], cursor: "scroll" }));
+    const [scrape, site] = SITES.meetup(leaves);
+    const { subject, text } = await digestOf(await visit(scrape, site));
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain("meetup: read 5 of about 29 listing pages, by choice");
+  });
+});
+
 describe("our own cap ends the walk of a listing that does not say how long it is", () => {
   const noTotal = (pages: string) =>
     `${pages}, and the site does not say how many there are, so the events on the rest are not ` +
@@ -360,6 +576,19 @@ describe.each(["HTTP 429", "HTTP 403"])(
       );
     });
 
+    it("meetup: no event page is asked for", async () => {
+      const run = await visit(scrapeMeetup, meetupSite({ 3: BAD_ANSWERS[no] }));
+
+      expect(run.asked).toHaveLength(3);
+      expect(run.rows).toHaveLength(2);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        "meetup: the site refused a listing page, so none of the 2 online event pages was asked " +
+          "for and their timezones are not checked this run.",
+      );
+    });
+
     it("nlb: next month is not asked for", async () => {
       const site = nlbSite({ Total: 60, hasNextPage: true }, { "2026-12-01 20": BAD_ANSWERS[no] });
       const run = await visit(scrapeNLB, site);
@@ -414,6 +643,23 @@ describe("a refused event page ends the reading of event pages", () => {
     expect(text).toContain(
       "luma: read 3 of 10 event pages before the site refused one, so the start times of the " +
         "rest are not checked this run.",
+    );
+  });
+
+  it.each(["HTTP 429", "HTTP 403"])("meetup: %s on the 19th of 20", async (refusal) => {
+    const site = meetupSite(
+      {},
+      { events: 20, pages: 1, eventAnswers: { 19: BAD_ANSWERS[refusal] } },
+    );
+    const run = await visit(scrapeMeetup, site);
+
+    expect(meetupEventPages(run)).toBe(19);
+    expect(run.rows).toHaveLength(20);
+    const { subject, text } = await digestOf(run);
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain(
+      "meetup: read 18 of 20 online event pages before the site refused one, so the timezones of " +
+        "the rest are not checked this run.",
     );
   });
 

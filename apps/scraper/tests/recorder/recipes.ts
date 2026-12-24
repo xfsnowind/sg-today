@@ -440,7 +440,10 @@ export const RECIPES: Record<string, Recipe> = {
     type Result = { id?: string };
     type Search = {
       event_search?: { q?: string };
-      events?: { results?: Result[]; pagination?: { continuation?: string } };
+      events?: {
+        results?: Result[];
+        pagination?: { continuation?: string; object_count?: number };
+      };
     };
     // From the place search's first page: a multi-week course (#266's shape),
     // a date range in the title, a month in the title, two 2-day events, a
@@ -459,7 +462,8 @@ export const RECIPES: Record<string, Recipe> = {
     return {
       hosts: ["www.eventbriteapi.com"],
       note:
-        "Each search's first page with its continuation dropped (so each search reads one page): the " +
+        "Each search's first page with its continuation dropped and object_count set to its results " +
+        "(1,728 and 10,000 as served), so each search reads one page: the " +
         "place search cut to 8 chosen results, the keyword search to its first 2 results the place " +
         "search did not return. Media, event and ticket-class responses as served.",
       trim: (req, text) => {
@@ -476,7 +480,10 @@ export const RECIPES: Record<string, Recipe> = {
           for (const r of picked) kept.add(String(r.id));
           if (d.events) {
             d.events.results = picked;
-            if (d.events.pagination) delete d.events.pagination.continuation;
+            if (d.events.pagination) {
+              delete d.events.pagination.continuation;
+              d.events.pagination.object_count = picked.length;
+            }
           }
         });
       },
