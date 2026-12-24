@@ -20,7 +20,7 @@ The workers proxy and resize event images (`image-proxy`), publish scheduled Ins
 | Schema changes | `supabase db push` or the owner's SQL editor | `supabase/migrations/*.sql` |
 | One-off data repairs | Run by hand, never by `db push` | `supabase/maintenance/*.sql` |
 
-Worker tests live in `apps/scraper/tests/ig-publisher/` and `apps/scraper/tests/scraper-trigger/`, except `image-proxy`, which has its own `workers/image-proxy/tests/`.
+Each worker has its own `tests/` and `vitest.config.ts`. Four tests that hold scraper code against a worker stay in the scraper: `apps/scraper/tests/ig-publisher/repost-slots.test.ts`, `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, `apps/scraper/tests/lib/image-proxy-hosts.test.ts` and `apps/scraper/tests/lib/resend-senders.test.ts`.
 
 ## How it works
 
@@ -61,13 +61,13 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 92 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 94 files.
 
 ### packages
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 414 |
+| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 423 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 189 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 3 |
@@ -112,7 +112,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `StatusPayload`, `QueuePost` | 213 |
 | `src/caption.ts` | Strip markdown emphasis and links | `captionForInstagram` | 35 |
 | `scripts/ig-queue.ts` | CLI shell for `pnpm ig:queue` | none | 83 |
-| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 23, 16 |
+| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json`, `vitest.config.ts` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 23, 16, 8 |
 
 ### workers/scraper-trigger
 
@@ -123,7 +123,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `src/tick.ts` | One tick with injected deps | `runTick`, `TickDeps` | 126 |
 | `src/github.ts` | List runs, dispatch `scraper.yml` | `listRunsSince`, `dispatchScrape`, `GitHubOptions` | 94 |
 | `src/alert.ts` | Missed, queued, backup-only, unverified alerts, Resend send | `renderMissedAlert`, `renderQueuedAlert`, `renderBackupOnlyAlert`, `renderUnverifiedAlert`, `sendAlert` | 206 |
-| `wrangler.toml`, `package.json`, `tsconfig.json` | Crons, `GITHUB_REPO`, secrets list | none | 36, 21, 16 |
+| `wrangler.toml`, `package.json`, `tsconfig.json`, `vitest.config.ts` | Crons, `GITHUB_REPO`, secrets list | none | 36, 21, 16, 8 |
 
 ### supabase and root
 
@@ -193,7 +193,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ### TypeScript shapes
 
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
-- `EventInsert` is the upsert payload. `ScraperEvent` adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
+- `EventInsert` is the upsert payload. `ScraperEvent` is what a source builds: `category` is optional, because `upsertEvents` computes it, and it adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
 - `EventFilters.source` is a list, and becomes `.in()` on both of `getEvents()`'s queries. `ConcertQuery.source` is one source.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
@@ -215,7 +215,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 
 ## Overlap and duplication
 
-- Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `category-fix.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
+- Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
 - Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).

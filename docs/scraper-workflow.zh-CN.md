@@ -225,7 +225,7 @@ cron（见表格下方的说明）。
 
 ### 2.2 抓取流水线 —— fetch / enrich / upsert
 
-**职责。** 对一个源，抓取列表、把每条 item 标准化成 `EventInsert`、
+**职责。** 对一个源，抓取列表、把每条 item 标准化成 `ScraperEvent`、
 有需要就用 detail 页 enrich，最后写库。
 
 **通用结构。** `apps/scraper/src/sources/<source>.ts` 下每个源都
@@ -235,7 +235,7 @@ key、`listing`（`"complete"` 或 `"partial"`）和它的 `collect` 函数生�
 执行，并返回 `{ found, created, updated }`：
 
 ```
-A. 抓取列表                       → 标准化卡片 → EventInsert[]
+A. 抓取列表                       → 标准化卡片 → ScraperEvent[]
 B. detail 页 enrichment          → 就地修改 inserts
 C. 单源 inline autofix            → 主路径漏掉的行调用
                                    applyDateAutoFix / applyPriceAutoFix
@@ -248,14 +248,14 @@ F. reportAbandonedRows           → 只对 complete 的列表：列表不再提
 ```
 
 **EventInsert**（`packages/types/src/event.ts`）—— DB 写入契约；
-必填字段：`title`, `start_time`, `is_free`, `category`（来自
-`categorizeEvent()`）, `is_sold_out`, `source`, `source_id`（在源内
-唯一）。只要有 `raw_date_text` 就一定要赋值 —— 它就是日期管线漏掉时
-DeepSeek 看到的输入。
+必填字段：`title`, `start_time`, `is_free`, `category`, `source`,
+`source_id`（在源内唯一）。只要有 `raw_date_text` 就一定要赋值 ——
+它就是日期管线漏掉时 DeepSeek 看到的输入。
 
-**ScraperEvent extends EventInsert** —— 加了 `_` 前缀的瞬态字段
-（如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
-`upsertEvents` 在写 DB 之前会剥掉这些字段。
+**ScraperEvent** —— 源构造的就是它：同样的字段，但不带 `category`
+（由 `upsertEvents` 用 `categorizeEvent()` 填），另加 `_` 前缀的瞬态
+字段（如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
+`upsertEvents` 在写 DB 之前会剥掉这些瞬态字段。
 
 **同一批里 `source_id` 重复。** `upsertEvents` 只写第一条，后面那条
 丢掉，因为一个请求不能把同一行写两次。2026-12-23 之前丢掉时没有任何
@@ -359,6 +359,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 
 **关键文件。**
 - `lib/dates/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
+- `lib/rules/learned-rules.ts` —— 几张学习规则表共用的执行器、读表和保存前的检查
 - `lib/rules/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
 - `lib/dates/schedule-parser.ts`、`lib/dates/date-utils.ts` —— 共享解析器。
@@ -387,6 +388,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   `catch { return null }`，和「没有规则匹配」无法区分。
 - `lib/price/price-prose.ts` —— `extractPriceProse` 从事件描述里抽 $/SGD/free
   片段。
+- `lib/price/price-enrichment.ts` —— `enrichPriceFromProse`，visitsg 和 mandai
+  的完整路径：片段、库里的询问状态、已学规则，最后才是 DeepSeek。
 - `lib/price/price-auto-fix.ts` —— `processPriceAutoFix` 通过
   `callDeepSeekPrice` 调 DeepSeek；分级置信度阈值（RESOLVE=70 /
   ACTIVATE=80）决定是否持久化 `price_patterns` 行。
@@ -408,13 +411,13 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   不同的问题，所以**不要**靠放宽 `usable` 来「修」这个。
 
   **已知后果：学到的单边规则仍然无法生效。**
-  `price-runner.ts:runExtract` 里有**第二处**同样的「必须双边」假设 ——
+  `price-runner.ts:parsePriceResult` 里有**第二处**同样的「必须双边」假设 ——
   `const min = typeof raw.min === "number" ? raw.min : NaN; if
   (!Number.isFinite(min) || !Number.isFinite(max)) return null`。
   2026-08-11 在生产上逐步追踪：`isRegexPatternSafe` ✅ →
   `safeRegexTest` ✅（正则确实匹配）→ 沙箱返回
   `{min: null, max: 15000, currency: "SGD", isFree: false}` ✅ →
-  `runExtract` 因为 `min` 是 null 把它丢掉。所以规则存下来了、匹配上了、
+  `parsePriceResult` 因为 `min` 是 null 把它丢掉。所以规则存下来了、匹配上了、
   算出了正确数字，最后被丢弃。这是**故意**不修的：放宽它会给那张卡片写入
   `price_max = 15000`，而 15,000 是**展品**售价。因此抑制重问靠的是
   `price_asked_at`，不是规则。（`runExtractSandboxed` 本身没问题 ——
@@ -435,9 +438,9 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 
   **scraper 路径必须先从库里 HYDRATE 这个戳**（`lib/price/price-ask-state.ts`）
   —— 没有这一步整个修复是**空转**的，生产已经证明了。
-  `enrichPriceFromPatterns` / `enrichMandaiPriceFromPatterns` 跑在
+  `enrichPriceFromProse`（`lib/price/price-enrichment.ts`）跑在
   **scraper 里、`upsertEvents` 之前**，处理的是刚从源网页构造出来的
-  `EventInsert` 对象，所以那里的 `event.price_asked_at` **永远是
+  `ScraperEvent` 对象，所以那里的 `event.price_asked_at` **永远是
   undefined**，跳过逻辑根本不可能触发。戳确实写进了库、`price_patterns`
   也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
   （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
@@ -488,7 +491,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 
 **`categorizeEvent()`，位于 `lib/category/categorize.ts`。** 多层匹配：
 
-1. **Step 0（DB 规则）** —— 如果传入了 `dbKeywords`（来自
+1. **Step 0（DB 规则）** —— 如果传入了 `learnedRules`（来自
    `lib/category/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
    匹中一条规则,那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
    让 DeepSeek 修正能在重算后存活下来的机制。读这张表失败不等于「没有
@@ -515,9 +518,9 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
    且集中在流量最大的源上 —— 所以 sticky 闭环对三分之一的规则早已静默
    失效。
 
-   **命中遥测**(2026-08-11):`categorizeEvent` 通过一个可选收集器上报
-   每一个命中的 anchor(它仍是纯函数 —— 规则形状内联重声明正是为了不
-   依赖 supabase),而 `upsertEvents`(唯一传 `dbKeywords` 的调用点)
+   **命中遥测**(2026-08-11):`categorizeEvent` 在返回值的 `fired` 里
+   给出每一个命中的 anchor(它仍是纯函数 —— 规则形状内联重声明正是
+   为了不依赖 supabase),而 `upsertEvents`
    通过 `touchCategoryKeywords()` 每批一次写入 `last_used_at`。这一列
    从建表起就存在,`/admin/category-keywords` 也一直渲染 "last used …"
    一行,但**从来没有任何写入方**:生产 1,506 行全是 null,那一行一次
@@ -537,10 +540,11 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
    `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
 
-每次 upsert 都用完整的价格上下文 **和** `dbKeywords` 重新分类，所以
-源自己算的 `category` 永远到不了库。源如果按自己的标签分类（CMS
+`upsertEvents` 用完整的价格上下文 **和** 学习到的规则给每个事件分类，
+源自己不设 `category`。只有 sportshub 会设，用来挑出要读开售时间的事件。
+源如果按自己的标签分类（CMS
 标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
-upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题，
+upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
 `Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
 `Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
@@ -552,11 +556,12 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
 buffer。group 末尾，`flushAll()` 把它排到
-`lib/category/category-fix.ts:processBatch()`：
+`lib/category/category-batch.ts:processBatch()`：
 
-1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
-   `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
-   批处理路径都不会漂移成发混合批次。
+1. 按到达顺序 20 个一批(`chunkCategoryBatches()`,与
+   `category-fix-buffer.ts` 共用)。批次里只要有一个事件需要 anchor 就
+   问 anchor,一个都不需要时省略 anchor 任务。2026-11-14 之前这两种
+   事件分成两条 lane 发送 —— 见下面的 anchor 成本说明。
 2. 调 `callDeepSeekCategory()`（每批一次 HTTP）。
 3. UPDATE `events.category[]`。
 4. `buildKeywordRules()` 通过 `chooseAnchor()` 选定 anchor,写入
@@ -566,7 +571,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    要求每个事件返回一个 `"anchor"` —— 标题中足以支撑该分类的最短短语,
    排除日期/场馆/人名,一次性事件返回 `null`。机械式
    `extractCategoryKeyword()`(剥 `@ Venue` / ` - Venue` / `(May 2026)`、
-   小写化)仍然是回退方案和 short lane 的 anchor,但它
+   小写化)仍然是回退方案和短标题的 anchor,但它
    无法判断**哪几个词**携带信号:在 1,506 条生产行上实测,671 条
    (44.6%) 有 6 个以上词 —— 基本就是整条标题 —— 且 945 个 anchor
    (73.2%) 只匹配一个事件,也就是对下次 scrape 毫无节省。
@@ -579,7 +584,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    在推敲哪些词可复用 —— 延迟也因此从 24s 涨到 36s。推理同样解释了为什么
    裸 baseline 会在 2,555–4,939 之间波动,所以这里的单轮对比都是噪声。
 
-   **为什么用两条 lane 而不是逐事件开关。** 这是**每次调用**的开销,所以
+   **2026-11-14 之前为什么有两条 lane。** thinking 开启时这是**每次调用**的开销,所以
    混合批次即使只有一个事件需要 anchor,也要为全部 20 个付完整推理账 ——
    而 30 个生产批次里没有一个碰巧是同质的。在同一个 prompt 里只问一部分
    (`"只有这些 id 需要 anchor"`)实测**更贵**(+120%/+75% vs 全问的
@@ -608,9 +613,11 @@ buffer。group 末尾，`flushAll()` 把它排到
    (anchor)**(约实测的 10 倍)。
 
    这对上文的影响:「+40% / ~95% 是推理」这组数字和 ±40% 的 run 间波动
-   都已成为**历史**,lane 间差距变为约 1.6 倍而非约 4.5 倍。
-   **两条 lane 依然保留** —— anchor 任务确实仍然更贵,而短 anchor 事件
-   本来就不需要模型做任何事。`reasoning_effort: "low"` 不是替代方案
+   都已成为**历史**,lane 间差距变为约 1.6 倍而非约 4.5 倍,
+   每事件约 12 个 token。**所以 2026-11-14 取消了拆分**(仓库所有者决定):
+   它只会增加调用次数,例如 14 个事件的批次旁边再发一个只有 1 个事件的
+   批次。短 anchor 事件在混合批次里仍用机械 anchor,学到的规则不变。
+   `reasoning_effort: "low"` 不是替代方案
    (DeepSeek 把 `low → low`,实测 699 输出/事件 vs 基线 700,且不能与
    关闭 thinking 同时使用)。`temperature: 0.1` 在 thinking 开启时是
    **无效**的,现在才开始真正生效。
@@ -656,7 +663,7 @@ buffer。group 末尾，`flushAll()` 把它排到
    比过长的更糟:`"k"` 随后会被 `isUsableCategoryKeyword` 以「字母数字少于
    4 个」否决,于是这个事件明明付费做了修正却**什么都没学到**。`@` 保留
    可选空白(它永远不是词的一部分);2,688 个带真正空格 `" - Venue"`
-   后缀的标题不受影响。这同时改善了 lane 路由 ——
+   后缀的标题不受影响。这同时让「哪些事件需要 anchor」判断得更准 ——
    `"Off-the-Beaten-Track Hike"` 现在是 2 词 anchor,因为它确实够具体,
    而不是因为被砍短了。
 5. `clearCategoryKeywordCache()` 让同进程内仍在跑的 scraper 立即
@@ -752,10 +759,11 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE —— 通用 wrappers（lib/autofix/inline-autofix.ts）。             │
+│ INLINE —— 通用兜底，每种一个模块。                              │
 │ 按"主路径漏掉"的逐行信号触发。                                  │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
+│   所在文件：lib/autofix/date-backstop.ts                     │
 │   被调用方：gbtb, nparks, sportshub, sistic                   │
 │   触发：    extractDateTime 返回 null（gbtb/nparks/            │
 │             sportshub）OR per-run needsAutoFix Set            │
@@ -766,6 +774,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   → 把高置信度规则持久化到 date_format_rules                  │
 │                                                              │
 │  applyPriceAutoFix(event, source, snippet)                   │
+│   所在文件：lib/price/price-backstop.ts                      │
 │   被调用方：stb (visitsg), mandai                             │
 │   触发：    硬编码抽取器 + tryPricePatterns 都漏；             │
 │             snippet 来自 extractPriceProse                    │
@@ -774,6 +783,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   → 把高置信度规则持久化到 price_patterns                     │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
+│   所在文件：lib/occurrences/occurrence-backstop.ts           │
 │   被调用方：upsertEvents (lib/store/upsert.ts)                      │
 │   触发：    is_recurring=true AND _pendingOccurrences         │
 │             数组为空                                          │
@@ -786,7 +796,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category/category-fix.ts:processBatch()                       │
+│   → lib/category/category-batch.ts:processBatch()                     │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -841,7 +851,7 @@ fetchDeepSeekJson(body, apiKey, tag)
 
 #### 有界并行的 autofix 循环
 
-此前每个 inline-autofix 调用点都是 `for await` 循环，因此第 N+1 个事件的
+此前每个兜底调用点都是 `for await` 循环，因此第 N+1 个事件的
 DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超时永不重试的组合下，
 一个含 9 次完全超时的分组会烧掉 **45 分钟**墙钟时间，且期间**没有任何日志输出**
 （2026-08-09 的运行记录）。这些调用按事件彼此独立，串行没有换来任何东西。
@@ -1255,7 +1265,7 @@ upsertEvents recompute → suspicious 行？
     │     ├─ 流水线成功 → review_status = null，跳过 ②
     │     └─ 流水线漏掉 → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/date-backstop.ts)
     │     raw_date_text 为空时短路；否则：
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
@@ -1299,7 +1309,7 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix/autofix-buffer.ts` —— 进程级的 inline-autofix 输出 buffer，每个
+`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每个
 scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
@@ -2081,7 +2091,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    `listing: "complete"`：列表不再提到的已存行会被报成废弃行。搜索、feed、
    只覆盖几个月的列表用 `"partial"`。在 `docs/data-pipeline.md` §5 的表里
    加上这个源。
-2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `EventInsert`，返回
+2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `ScraperEvent`，返回
    `{ events }`；没有可写的就返回 `null`。complete 的列表如果不止一页，
    还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`。不要自己
    调 `upsertEvents`，否则一个测试会变红。每个页面都用 `fetchTextRecorded` 或
@@ -2091,11 +2101,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
    url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
    不能走这两个函数。
-3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
-   `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
-   `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
-   活动类型，不要只用场馆名），同时设 `_categoryHint`：`upsertEvents`
-   会重算分类，只看标题、描述和这个提示。
+3. **`ScraperEvent` 必填字段：** `title`、`start_time`、`is_free`、
+   `source`、`source_id`（在源内唯一）。不要设 `category`：
+   `upsertEvents` 会根据标题、描述和价格算出来。源如果有自己的分类
+   标签（标签、genre、活动类型，不要只用场馆名），用 `_categoryHint`
+   交给它。
 4. 日期解析非平凡时，在 `lib/handlers/<source>.ts` 写 handler，
    通过 `registerHandler`（或 `lib/dates/date-handler.ts:sourceHandlers`
    静态 map）让 date-handler 链选到。
@@ -2115,9 +2125,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      记录源发了什么、打了什么日志、报了什么
    - 运行怎么收尾：在 `SOURCES`（`tests/sources/source-wrap-up.test.ts`）里
      加一行
-   - **inline-autofix 覆盖：** 如果你的 scraper 引了
+   - **兜底覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
-     `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
+     `lib/autofix/date-backstop.js` / `lib/price/price-backstop.js` 并断言：date / price 流水线漏掉时
      helper **被** 调用、happy path 上 **不** 被调用（参考
      `tests/sources/onepa.test.ts` 和 `tests/sources/sistic.test.ts`）。
 8. 如有新约定就更新 CLAUDE.md → "Code Conventions" 节。

@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { DateView } from "@sg-today/types";
 import {
   ALL_DAY_SOURCES,
   NO_TIME_SOURCES,
@@ -493,7 +494,7 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
   const show = (start_time: string) =>
     formatTime(
       { start_time, end_time: null, source: "sportshub", is_recurring: false },
-      { dateFilter: "all", locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
+      { locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
     );
 
   it("shows the date and omits the midnight time", () => {
@@ -546,7 +547,7 @@ describe("formatTime / isNew — computed against the caller's clock", () => {
 describe("formatTime — the line a card prints", () => {
   const cardTime = (
     row: { start_time: string; end_time?: string | null; source?: string; is_recurring?: boolean },
-    { dateFilter, locale = "en" }: { dateFilter?: string; locale?: "en" | "zh" } = {},
+    { dateFilter, locale = "en" }: { dateFilter?: DateView; locale?: "en" | "zh" } = {},
   ) =>
     formatTime(
       { end_time: null, source: "eventbrite", is_recurring: false, ...row },
@@ -590,13 +591,24 @@ describe("formatTime — the line a card prints", () => {
 
   // "range": a long-running event under the first day of a custom range needs
   // the same cue as under This Weekend (review F5).
-  it.each([
+  it.each<[DateView, string]>([
     ["today", "2:00 pm"],
     ["weekend", "Wed, 15 Apr · 2:00 pm"],
     ["week", "Wed, 15 Apr · 2:00 pm"],
+    ["next-week", "Wed, 15 Apr · 2:00 pm"],
     ["range", "Wed, 15 Apr · 2:00 pm"],
   ])("under the %s filter, for a row of today: %s", (filter, line) =>
     expect(cardTime({ start_time: at("14:00") }, { dateFilter: filter })).toBe(line),
+  );
+
+  // Such a row sits under the first day of the view, which is not its start, so
+  // a bare time would read as a start on that day.
+  it.each(["weekend", "week", "next-week", "range"] as const)(
+    "under the %s filter, for a row that started days ago: the date too",
+    (filter) =>
+      expect(cardTime({ start_time: at("14:00", "10") }, { dateFilter: filter })).toBe(
+        "Fri, 10 Apr · 2:00 pm",
+      ),
   );
 
   it("in Chinese: a 24-hour clock and Chinese day names", () => {

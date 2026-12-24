@@ -41,6 +41,14 @@ const json =
     Response.json(body, { status });
 const never: Reply = () => new Promise<Response>(() => {});
 const offline: Reply = () => Promise.reject(new TypeError("Failed to fetch"));
+const errorPage: Reply = () => new Response("<html>Bad gateway</html>", { status: 502 });
+const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+/** A reply that comes when `arrive` is called. */
+function held(reply: Reply) {
+  let arrive = () => {};
+  const here = new Promise<void>((resolve) => (arrive = resolve));
+  return { reply: () => here.then(reply), arrive: () => (arrive(), settle()) };
+}
 
 function fakeFetch(url: string, init: RequestInit = {}) {
   const headers = Object.entries(init.headers ?? {}).map(([name, value]) => `${name}: ${value}`);
@@ -363,7 +371,6 @@ describe("the list", () => {
 describe("Run Scraper", () => {
   const TRIGGER = "POST | /admin/api/trigger | authorization: Bearer admin-token";
   const corner = () => screen.getByRole("button", { name: /Run Scraper|Trigger|Failed/ });
-  const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
   it("asks for a run, reloads the list after 5 seconds and is ready again after 12", async () => {
     let started = (_: Response) => {};
@@ -387,6 +394,7 @@ describe("Run Scraper", () => {
     ["a refusal", json({ error: "GitHub API error: 422" }, 502)],
     ["a refusal without a reason", json({}, 500)],
     ["no connection", offline],
+    ["an error page", errorPage],
   ])("shows %s for 8 seconds", async (_, reply) => {
     replies.trigger = reply;
     await open();
@@ -394,6 +402,23 @@ describe("Run Scraper", () => {
     expect(corner().parentElement!.outerHTML).toMatchSnapshot();
     await later(8_000);
     expect(corner().textContent).toBe("Run Scraper");
+  });
+
+  it("takes no click until it is ready again, and keeps the reason until the next one", async () => {
+    replies.trigger = json({ error: "GitHub API error: 422" }, 502);
+    await open();
+    await click("Run Scraper");
+    await later(7_999);
+    await click("Failed");
+    expect(requests).toEqual([RUNS, TRIGGER]);
+
+    await later(1);
+    expect(corner()).toBeEnabled();
+    expect(corner().parentElement!.textContent).toBe("Run ScraperGitHub API error: 422");
+    replies.trigger = never;
+    await click("Run Scraper");
+    expect(corner().parentElement!.textContent).toBe("Triggering…");
+    expect(requests).toEqual([RUNS, TRIGGER, TRIGGER]);
   });
 });
 
@@ -492,6 +517,7 @@ describe("a session", () => {
     ["a refusal", json({ error: "DEEPSEEK_API_KEY is not set" }, 503)],
     ["a refusal without a reason", json({}, 500)],
     ["no connection", offline],
+    ["an error page", errorPage],
   ])("shows %s of the audit, and keeps the stored one", async (_, reply) => {
     replies.runs = json(answer(mixedRuns(STORED)));
     replies["session-audit"] = reply;
@@ -500,6 +526,29 @@ describe("a session", () => {
     await click("Re-run AI Audit");
     expect(button("Re-run AI Audit").parentElement!.outerHTML).toMatchSnapshot();
     expect(markup().split("AI Audit Report")[1]).toBe(before);
+  });
+
+  it("keeps the report of the last audit while another runs and when it fails", async () => {
+    replies["session-audit"] = json(audit);
+    const markup = await openSession();
+    await click("Run AI Audit");
+    const report = markup().split("AI Audit Report")[1];
+
+    const second = held(json({ error: "DEEPSEEK_API_KEY is not set" }, 503));
+    replies["session-audit"] = second.reply;
+    await click("✓ Audit complete");
+    expect(button("Running AI Audit…")).toBeDisabled();
+    expect(markup().split("AI Audit Report")[1]).toBe(report);
+
+    await second.arrive();
+    expect(button("Run AI Audit").parentElement!.textContent).toBe(
+      "Run AI AuditDEEPSEEK_API_KEY is not set",
+    );
+    expect(markup().split("AI Audit Report")[1]).toBe(report);
+
+    replies["session-audit"] = never;
+    await click("Run AI Audit");
+    expect(button("Running AI Audit…").parentElement!.textContent).toBe("Running AI Audit…");
   });
 });
 
@@ -564,19 +613,15 @@ describe("a run card", () => {
     ["a refusal", json({ error: "Run not found" }, 404)],
     ["a refusal without a reason", json({}, 500)],
     ["no connection", offline],
+    ["an error page", errorPage],
   ])("Run AI Fix with %s", async (_, reply) => {
-    let ready = () => {};
-    const held = new Promise<void>((resolve) => (ready = resolve));
-    replies["ai-fix"] = async () => {
-      await held;
-      return reply();
-    };
+    const fix = held(reply);
+    replies["ai-fix"] = fix.reply;
     await openSession();
     const shut = card("sistic").outerHTML;
     await click("Run AI Fix");
     expect(button("Running AI…")).toBeDisabled();
-    ready();
-    await settle();
+    await fix.arrive();
 
     const line = screen.getByText(/^AI fix:/);
     expect(line.outerHTML).toMatchSnapshot();
@@ -586,5 +631,27 @@ describe("a run card", () => {
       RUNS,
       'POST | /admin/api/ai-fix | Content-Type: application/json | authorization: Bearer admin-token | {"run_id":"sistic@08-12T19:10"}',
     ]);
+  });
+
+  it("drops its last answer when it runs again", async () => {
+    replies["ai-fix"] = json({ error: "Run not found" }, 404);
+    await openSession();
+    await click("Run AI Fix");
+    replies["ai-fix"] = never;
+    await click("Run AI Fix");
+    expect(button("Running AI…")).toBeDisabled();
+    expect(screen.queryByText(/^AI fix:/)).toBeNull();
+  });
+
+  it("is ready again while another button still waits for its answer", async () => {
+    const fix = held(json(fixed));
+    replies["ai-fix"] = fix.reply;
+    await openSession();
+    await click("Run AI Audit");
+    await click("Run AI Fix");
+    await fix.arrive();
+    expect(button("Run AI Fix")).toBeEnabled();
+    expect(screen.getByText(/^AI fix: Processed 7/)).toBeInTheDocument();
+    expect(button("Running AI Audit…")).toBeDisabled();
   });
 });

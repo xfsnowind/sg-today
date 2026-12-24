@@ -16,8 +16,10 @@ const db = await vi.hoisted(async () => {
   return fakeSupabase({ schema: { events: { unique: [["source", "source_id"]] } } });
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/occurrences/occurrence-backstop.js", () => ({
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({ enqueueSuspicious: vi.fn() }));

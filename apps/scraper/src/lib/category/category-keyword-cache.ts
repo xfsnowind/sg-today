@@ -1,6 +1,6 @@
 import { fetchAllPages } from "@sg-today/supabase-client";
 import { supabase } from "../store/supabase.js";
-import { ruleTableReads } from "../rules/rule-engine.js";
+import { ruleTableReads } from "../rules/learned-rules.js";
 import type { CategoryKeywordRule } from "./categorize.js";
 
 /**

@@ -14,7 +14,6 @@
  * See docs/legal-compliance-audit.md for context.
  */
 
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { type Fetched, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
@@ -429,15 +428,12 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
     Array.isArray(ev.image) && ev.image.length > 0 && ev.image[0].startsWith("http")
       ? ev.image[0]
       : null;
-  const venueLabel = ev.location?.name?.trim() || null;
-  const categoryHint = `${title} ${venueLabel ?? ""}`;
 
   const event: ScraperEvent = {
     title,
     description,
     start_time: ev.startDate,
     end_time: ev.endDate,
-    category: categorizeEvent(categoryHint, description, false, "natgallery"),
     is_free: false,
     is_sold_out: false,
     ticket_url: finalUrl,
