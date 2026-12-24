@@ -8,6 +8,7 @@ vi.mock("../src/lib/store/supabase.js", () => ({
 }));
 
 import { dedup, sourcePriority, dateKey } from "../src/dedup.js";
+import { getScraperSchedules } from "../src/lib/run/scraper-schedule.js";
 
 function makeEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -1289,6 +1290,12 @@ describe("dedup", () => {
 });
 
 describe("sourcePriority", () => {
+  // Without a rank a new source gets -1 and loses every tie, and nothing says so.
+  it("ranks every source of the daily run", () => {
+    const daily = getScraperSchedules().filter(({ group }) => group !== "disabled");
+    expect(daily.map(({ source }) => source).filter((s) => sourcePriority(s) === -1)).toEqual([]);
+  });
+
   it("ranks sistic at the top of the priority list", () => {
     // sistic is the last (highest-priority) entry in SOURCE_PRIORITY.
     expect(sourcePriority("sistic")).toBeGreaterThan(sourcePriority("eventbrite"));
