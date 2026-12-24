@@ -1169,12 +1169,23 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   let page = 0;
   // null until page 1 gives a usable count, and after it when it gives none.
   let totalRecords: number | null = null;
-  // Records walked, against upstream's total_records: the abandoned-row check
-  // runs only when the walk reached it (PR #194 review).
-  let recordsRead = 0;
+  // Every id the listing named, against upstream's total_records: the
+  // abandoned-row check runs only when the walk reached it (PR #194 review).
+  // Ids, not rows: a row can come twice and hide another (see `rereads`).
+  const listedIds = new Set<string>();
+  // SISTIC sorts by start date and breaks ties differently per request, so a
+  // tie across a page boundary can repeat one event and skip its neighbour. On
+  // 2026-12-24 `first=210` began with the row that ended the page before, and
+  // `life0227`, on sale, was in no page. A page that repeats an event queues one
+  // read centred on that boundary, made only if events are still missing.
+  const rereads: number[] = [];
 
-  while (page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords)) {
-    const offset = page * PAGE_SIZE;
+  while (true) {
+    const walking = page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords);
+    if (!walking && (totalRecords === null || listedIds.size >= totalRecords)) break;
+    const offset = walking ? page * PAGE_SIZE : rereads.shift();
+    if (offset === undefined) break;
+    const where = walking ? `page ${page + 1}` : `the second read at record ${offset}`;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
     const listing = await fetchRecorded(
@@ -1190,8 +1201,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
             source: "sistic",
             selector: "events API page",
             detail:
-              `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
-              `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
+              `listing ${where} answered HTTP 404 and ended the walk: read ` +
+              `${listedIds.size} of ${totalRecords ?? "an unknown number of"} records`,
             url,
             kind: "listing-404",
           });
@@ -1206,8 +1217,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
       // events per round, Moulin Rouge! never ingested). A console line
       // reaches nobody; the digest has to carry it.
-      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on page ${page + 1}`);
-      else console.error(`[sistic] Fetch error on page ${page + 1}: ${listing.cause}`);
+      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on ${where}`);
+      else console.error(`[sistic] Fetch error on ${where}: ${listing.cause}`);
       break;
     }
     const data = listing.body;
@@ -1239,14 +1250,16 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
           source: "sistic",
           selector: "events API data",
           detail:
-            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `${where} came back empty at record ${offset} of ${totalRecords}, ` +
             `before the listing's last page`,
           url,
         });
       }
       break;
     }
-    recordsRead += events.length;
+    const ids = events.map((ev) => ev.alias || ev.id);
+    if (walking && ids.some((id) => listedIds.has(id))) rereads.push(offset - PAGE_SIZE / 2);
+    for (const id of ids) listedIds.add(id);
     const seenBefore = seen.size;
 
     for (const ev of events) {
@@ -1351,12 +1364,12 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     }
 
     console.log(
-      `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
+      `[sistic] ${walking ? `Page ${page + 1}` : where}: fetched ${events.length} events (total so far: ${inserts.length})`,
     );
     // With no count, the listing ends at a page that brings nothing new. A short
     // page is no end: an upstream can drop a row or cap the page size.
     if (totalRecords === null && seen.size === seenBefore) break;
-    page++;
+    if (walking) page++;
   }
 
   // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
@@ -1380,7 +1393,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       selector: "listingPagination",
       detail:
         totalRecords === null
-          ? `MAX_PAGES stops the listing walk at ${recordsRead} events with no total to check ` +
+          ? `MAX_PAGES stops the listing walk at ${listedIds.size} events with no total to check ` +
             `against and no page that showed the end — the rest may never be reached. ` +
             `Raise MAX_PAGES.`
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
@@ -1592,7 +1605,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     events: writable,
     // Not `validInserts`: an event dropped as expired is still listed.
     listedIds: seen,
-    coverage: { read: recordsRead, total: totalRecords, unit: "records" },
+    coverage: { read: listedIds.size, total: totalRecords, unit: "records" },
     // Their sessions are in the database, and none is on the event: persisting them
     // would clear `is_recurring`.
     keepSessionsOf: storedRecurring.kept,
