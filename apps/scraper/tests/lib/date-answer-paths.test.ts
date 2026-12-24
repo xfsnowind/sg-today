@@ -19,7 +19,14 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({
     schema: {
-      deepseek_date_cache: { unique: [["source", "raw_text_hash"]] },
+      deepseek_date_cache: {
+        unique: [["source", "raw_text_hash"]],
+        // The column is an integer. Postgres rounds no text into it: it refuses "85.5".
+        refuses: ({ confidence }) =>
+          Number.isInteger(confidence)
+            ? undefined
+            : `invalid input syntax for type integer: "${String(confidence)}"`,
+      },
       date_format_rules: { unique: [["source", "regex_pattern"]] },
     },
   });
@@ -149,6 +156,20 @@ describe("the date backstop", () => {
       gets: applied,
       stored: [applied.start_time, applied.end_time, 80, null],
       requestsPerRun: [1, 0],
+    },
+    {
+      name: "a date at 85.5",
+      says: answer(85.5, AFTERNOON),
+      gets: applied,
+      stored: [applied.start_time, applied.end_time, 85, null],
+      requestsPerRun: [1, 0],
+    },
+    {
+      name: "a date at 79.5",
+      says: answer(79.5, AFTERNOON),
+      gets: applied,
+      stored: null,
+      requestsPerRun: [1, 1],
     },
     {
       name: "a date at 70",
@@ -323,6 +344,22 @@ describe("the occurrence backstop", () => {
       says: answer(80, morning),
       gets: [session],
       stored: [...morningRow, 80, ["2026-04-05"]],
+      requestsPerRun: [1, 0],
+    },
+    {
+      name: "a session at 85.5",
+      says: answer(85.5, morning),
+      gets: [session],
+      stored: [...morningRow, 85, ["2026-04-05"]],
+      requestsPerRun: [1, 0],
+    },
+    {
+      // Stored as 80, it would be on the site from the second run on.
+      name: "a session at 79.5",
+      says: answer(79.5, morning),
+      gets: undefined,
+      reported: 79.5,
+      stored: [...morningRow, 79, ["2026-04-05"]],
       requestsPerRun: [1, 0],
     },
     {
