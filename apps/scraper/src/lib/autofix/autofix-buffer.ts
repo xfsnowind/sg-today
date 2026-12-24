@@ -62,22 +62,25 @@ export function recordDateNeedsReview(item: NeedsReviewItem): void {
 }
 
 /**
- * Take back the review that this run asked for of an event the operator has already
- * confirmed: its row stays `confirmed`, so /admin/review does not list it, and the
- * digest would count an event to review that is not there. An item has no id; two with
- * the same title and date text say the same, so either one goes.
+ * Take back what this run recorded about the date of an event the operator has already
+ * confirmed. Its row keeps the confirmed time and stays `confirmed`, so a time from
+ * DeepSeek did not reach it, and /admin/review has no event to review. An item has no
+ * id; two that say the same are the same line, so either one goes. A rule that was
+ * learned on the way stays counted.
  */
-export function withdrawDateReview(
-  event: Pick<ScraperEvent, "source" | "title" | "raw_date_text">,
+export function withdrawDateOutcome(
+  event: Pick<ScraperEvent, "source" | "title" | "raw_date_text" | "start_time">,
 ): void {
-  const { needsReview } = state.date;
-  const at = needsReview.findIndex(
-    (item) =>
-      item.source === event.source &&
-      item.title === event.title &&
-      item.rawText === event.raw_date_text,
-  );
-  if (at !== -1) needsReview.splice(at, 1);
+  const { needsReview, autoResolved } = state.date;
+  const isOf = (item: { source: string; title: string }) =>
+    item.source === event.source && item.title === event.title;
+  drop(needsReview, (item) => isOf(item) && item.rawText === event.raw_date_text);
+  drop(autoResolved, (item) => isOf(item) && item.time === event.start_time);
+}
+
+function drop<T>(items: T[], matches: (item: T) => boolean): void {
+  const at = items.findIndex(matches);
+  if (at !== -1) items.splice(at, 1);
 }
 
 export function recordCategoryFix(item: CategoryFixItem): void {
