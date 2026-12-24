@@ -18,7 +18,7 @@ import {
   type SentosaEvent,
 } from "../lib/handlers/sentosa-listing.js";
 import { supabase } from "../lib/store/supabase.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { startOfSgtDay, type ScraperEvent } from "@sg-today/types";
 
 // P2b (audit 2026-06-21): minimum healthy scrape size before the stale-row
 // sweep is allowed to run. Below this, an API outage (returning 1-2
@@ -34,7 +34,8 @@ const SENTOSA_SWEEP_MIN_HEALTHY = 3;
  * past-end rows stay `status='active'` indefinitely.
  *
  * Behaviour: mark rows whose `source_id` is NOT in the current scrape's seen
- * set AND whose `end_time` is in the past as `status='inactive'`. Guard
+ * set AND whose `end_time` is before today as `status='inactive'`. An end is
+ * stored as midnight of the last day, and the event is on that day (#182). Guard
  * against API outages via SENTOSA_SWEEP_MIN_HEALTHY — only sweep when the
  * scrape returned enough rows to trust the seen set as representative.
  *
@@ -53,14 +54,14 @@ async function sweepStaleSentosaRows(seenSourceIds: Set<string>): Promise<void> 
   // IDs are quoted to defend against ones containing commas (sentosa's IDs
   // are GUID-like but the quoting is cheap insurance).
   const csv = [...seenSourceIds].map((id) => `"${String(id).replace(/"/g, '\\"')}"`).join(",");
-  const nowIso = new Date().toISOString();
+  const endedBefore = startOfSgtDay(new Date()).toISOString();
   const { error } = await supabase
     .from("events")
     .update({ status: "inactive" })
     .eq("source", "sentosa")
     .eq("status", "active")
     .not("source_id", "in", `(${csv})`)
-    .lt("end_time", nowIso);
+    .lt("end_time", endedBefore);
   if (error) {
     // Not thrown: the events are already written, so the run still succeeded.
     const message = error.message ?? String(error);
@@ -74,7 +75,7 @@ async function sweepStaleSentosaRows(seenSourceIds: Set<string>): Promise<void> 
     });
   } else {
     console.log(
-      `[sentosa] Stale-row sweep complete (seen=${seenSourceIds.size}, threshold past=${nowIso}).`,
+      `[sentosa] Stale-row sweep complete (seen=${seenSourceIds.size}, ended before ${endedBefore}).`,
     );
   }
 }

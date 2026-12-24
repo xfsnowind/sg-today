@@ -60,6 +60,36 @@ describe("overlaps", () => {
   });
 });
 
+// #182: a midnight end is the last day of an event without an end time, or the
+// moment a party ends. The week pool and the weekend pool share the rule.
+describe("an end at midnight", () => {
+  const W = weekendWindow("2026-10-30");
+  const row = (source: string, start: string, end: string) =>
+    ev({
+      source,
+      start_time: `2026-10-${start}:00+08:00`,
+      end_time: `2026-10-${end}:00+08:00`,
+    });
+
+  it("a party from Friday 8 pm to 12 am is on the Friday list only", () => {
+    const party = row("eventbrite", "30T20:00", "31T00:00");
+    expect(overlaps(party, W)).toBe(true);
+    expect(toPoolRow(party, W).days).toEqual(["fri"]);
+  });
+
+  it("the party of the night before the weekend is not in the weekend pool", () => {
+    expect(overlaps(row("eventbrite", "29T20:00", "30T00:00"), W)).toBe(false);
+  });
+
+  it("dates only, and two nights at SISTIC, keep their last day", () => {
+    const lastDayFriday = row("sentosa", "01T00:00", "30T00:00");
+    expect(overlaps(lastDayFriday, W)).toBe(true);
+    expect(toPoolRow(lastDayFriday, W).days).toEqual(["fri"]);
+    expect(toPoolRow(row("sistic", "30T20:00", "31T00:00"), W).days).toEqual(["fri", "sat"]);
+    expect(toPoolRow(row("visitsg", "31T00:00", "31T00:00"), W).days).toEqual(["sat"]);
+  });
+});
+
 describe("toPoolRow", () => {
   const W = weekendWindow("2026-10-30");
 

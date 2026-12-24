@@ -863,6 +863,24 @@ describe("scrapeSentosa", () => {
     });
   });
 
+  // #182: an end is stored as midnight of the last day, and the event is on that day.
+  // The first month of the listing can fail while the next one has enough events.
+  it("keeps a row that the listing does not name through its last day", async () => {
+    vi.setSystemTime(new Date("2026-04-30T03:00:00+08:00"));
+    db.reset({
+      events: [
+        stored("last-day-today", "sentosa-a", "2026-04-29T16:00:00+00:00"),
+        stored("last-day-yesterday", "sentosa-b", "2026-04-28T16:00:00+00:00"),
+      ],
+    });
+    const listed = ["1", "2", "3"].map((n) => makeSentosaEvent({ id: `sentosa-fresh-${n}` }));
+    serve({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse(listed)) });
+
+    await scrapeSentosa();
+
+    expect(statuses()).toEqual({ "last-day-today": "active", "last-day-yesterday": "inactive" });
+  });
+
   it("skips sweep when API returns fewer rows than the healthy-floor", async () => {
     // 2 events < MIN_HEALTHY (3) — sweep MUST NOT fire so an API outage
     // can't accidentally deactivate the whole source.
