@@ -663,6 +663,21 @@ buffer。所有 source 跑完之后，`flushAll()` 把它排到
    里则保留(`"coldplay world tour 2026"`),短 CJK anchor 按码点计长
    所以 `"陪你看报纸"` 存活。
 
+   如果 anchor 只是 onePA 活动的主办方,`buildKeywordRules()` 也不写规则
+   (#796)。onePA 的标题多以主办方开头("Punggol Gems RN - Egg Boiling
+   Activity"),把它学成规则,就会把一场活动的分类加到这个机构的所有
+   活动上:`"nee soon" → workshops` 决定了 400 场已存的活动,卡拉 OK 因此
+   丢掉了 `music`。主办方取自这场活动自己的描述末尾的括号,不需要维护
+   名单。anchor 的每个词都要出现在这个名字里,可以是完整的词,也可以是
+   首字母:`"bgrn"` 是 "Blangah Garden RN",`"bbz11"` 是 "Bukit Batok
+   Zone 11 RN"。📍 这一行末尾的括号可能是房间("Zhenghua CC MPH
+   (Level 2)"),所以括号不以 CC、RN、RC、NC 结尾时读整行。anchor 如果是
+   在破折号处被截断的标签,也不写:"[Limbang - SMP] …" 截成 `"[limbang"`,
+   而这场活动写的主办方是 Stagmont Park RN。认不出的有:机构下面的委员会
+   (`"fernvale cc wec"`),以及活动里换了写法的主办方(`"hgrc"`)。运行日志
+   会写出拒绝了几个、是哪些:`keyword(s) not saved, only the name of the
+   organiser`。
+
    **后缀剥离要求破折号两侧有空白**(2026-08-11 修复)。原来是
    `/\s*[@—–\-—]\s*[^()]*$/u`,可选的 `\s*` 让它从**第一个**连字符一路砍
    到行尾,不管那个连字符是不是分隔符 —— 于是连字符复合词被砍断。在

@@ -125,8 +125,71 @@ export function chooseAnchor(title: string, modelAnchor?: string | null): string
   return anchorText(title).includes(anchor) ? anchor : fallback;
 }
 
+/** The fields of an event that decide what is learned from it. */
+interface AnchorEvent {
+  title: string;
+  source: string;
+  description?: string | null;
+}
+
+/** The words of a name; an apostrophe stays inside its word ("st george's"). */
+function wordsOf(text: string): string[] {
+  return anchorText(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
+}
+
+/**
+ * Does `word` spell the start of this name, each word in full or by its initial?
+ * "bgrn" is "Blangah Garden RN", "bbz11" is "Bukit Batok Zone 11 RN".
+ */
+function spells(word: string, [next, ...rest]: string[]): boolean {
+  if (!word) return true;
+  if (!next) return false;
+  return (
+    (word.startsWith(next) && spells(word.slice(next.length), rest)) ||
+    (word[0] === next[0] && spells(word.slice(1), rest))
+  );
+}
+
+/**
+ * Does the anchor say only who runs the event? Most onePA titles open with the
+ * organiser ("Zhenghua CC - Rummy O"), and a rule for it puts one event's
+ * category on everything that club does (#796).
+ *
+ * The organiser is the name in brackets that ends each onePA description. On a 📍
+ * line these can hold a room instead ("Zhenghua CC MPH (Level 2)"): the venue
+ * already names the club then (`onepa.ts`), and the whole line is read.
+ *
+ * A title can also name an organiser that the description does not have, in a
+ * label: "[Limbang - SMP] Yoga", held by Stagmont Park RN. An anchor cut inside
+ * that label is never the activity.
+ *
+ * In the other sources a place name can be the event itself (a ticket for a
+ * museum), and a label the name of a series.
+ */
+function namesOnlyOrganiser(anchor: string, ev: AnchorEvent): boolean {
+  if (ev.source !== "onepa") return false;
+  if (/^\[[^\]]*$/.test(anchor)) return true;
+
+  const description = ev.description ?? "";
+  const brackets = /\(([^()]+)\)\s*$/.exec(description)?.[1] ?? "";
+  const holdRoom = description.startsWith("📍") && !/\b(?:CC|RN|RC|NC)$/.test(brackets);
+  const organiser = wordsOf(holdRoom ? description : brackets);
+  return wordsOf(anchor).every((word) =>
+    organiser.some((_, i) => spells(word, organiser.slice(i))),
+  );
+}
+
+/**
+ * The anchor of this event when `buildKeywordRules` refuses it as the name of the
+ * organiser, for the log.
+ */
+export function refusedOrganiser(ev: AnchorEvent, modelAnchor?: string | null): string | null {
+  const keyword = chooseAnchor(ev.title, modelAnchor);
+  return isUsableCategoryKeyword(keyword) && namesOnlyOrganiser(keyword, ev) ? keyword : null;
+}
+
 export function buildKeywordRules(
-  ev: { title: string; source: string },
+  ev: AnchorEvent,
   categories: (CategoryId | "free")[],
   /** Anchor suggested by DeepSeek in the same call as the classification. */
   modelAnchor?: string | null,
@@ -134,7 +197,7 @@ export function buildKeywordRules(
   const keyword = chooseAnchor(ev.title, modelAnchor);
   // Withhold the reusable rule when the anchor carries no category signal. The
   // DeepSeek correction to events.category still stands — only the rule drops.
-  if (!isUsableCategoryKeyword(keyword)) return [];
+  if (!isUsableCategoryKeyword(keyword) || namesOnlyOrganiser(keyword, ev)) return [];
   // An answer that also says "others" is not sure of the rest (#467): "Board
   // Games for Seniors" came back as family + others once and as others 11 times.
   // The event keeps its answer; a rule would put it on every later title.
