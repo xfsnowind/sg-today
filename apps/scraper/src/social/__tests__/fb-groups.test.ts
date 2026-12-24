@@ -26,6 +26,11 @@ describe("FB_GROUPS", () => {
     expect(uniq(FB_GROUPS.flatMap((g) => g.link?.campaign ?? []))).toBe(true);
   });
 
+  // An empty or odd campaign makes the group's traffic invisible in GA4.
+  it("gives every link a UTM campaign", () => {
+    for (const g of FB_GROUPS) if (g.link) expect(g.link.campaign, g.slug).toMatch(/^[a-z0-9-]+$/);
+  });
+
   // Added 2026-11-02 after the Page joined them; rules read that day.
   it("lists the groups the Page joined", () => {
     expect(FB_GROUPS.map((g) => g.slug)).toEqual([
