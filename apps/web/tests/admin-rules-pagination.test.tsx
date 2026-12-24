@@ -1,9 +1,9 @@
 /**
  * `/admin/rules` paginates its RENDER, mirroring `/admin/category-keywords`.
  *
- * The fetch stays the exhaustive `fetchAllPages` walk — see the note in
- * `app/admin/rules/page.tsx`: the table sits at ~244 rows so the walk exits in
- * one round-trip today, and it is there so growth past PostgREST's db-max-rows
+ * The fetch stays the exhaustive `fetchAllPages` walk (`readRules` in
+ * `app/admin/rule-list-page.tsx`). The table sits at ~244 rows so the walk exits
+ * in one round-trip today, and it is there so growth past PostgREST's db-max-rows
  * cap cannot silently hide rules.
  *
  * Render pagination matters more here than the row count suggests: each card
