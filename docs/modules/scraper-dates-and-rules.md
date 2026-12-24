@@ -91,6 +91,7 @@ The slice has 43 files and 9,654 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
+| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; ticket-class price; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `priceFromTicketClasses`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 343 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 396 |
 | `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 398 |
