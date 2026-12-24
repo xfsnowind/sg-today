@@ -54,7 +54,7 @@ let report: string;
 beforeAll(async () => {
   writeFileSync(MERGED, JSON.stringify({ results: EVENTS }));
   vi.spyOn(console, "log").mockImplementation(() => {});
-  await import("../../scripts/generate-audit-report.ts");
+  await import("../../scripts/generate-audit-report.js");
   const out = join(dir, "docs/audits/event");
   report = readFileSync(join(out, readdirSync(out)[0]), "utf8");
 });

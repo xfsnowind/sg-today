@@ -239,6 +239,7 @@ describe("validateExtraction", () => {
           start_time: "2026-07-04T00:00:00+00:00",
           end_time: null,
           source: "gbtb",
+          created_at: null,
           raw_date_text,
         });
         expect(r.issues).toHaveLength(0);

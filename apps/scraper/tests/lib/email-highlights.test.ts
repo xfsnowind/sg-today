@@ -17,6 +17,7 @@
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("digest highlights", () => {
   const originalFetch = globalThis.fetch;
@@ -75,7 +76,7 @@ describe("digest highlights", () => {
       },
       price: { fixed: [], rulesSaved: 0 },
       ruleSaveFailures: [],
-      deepseek: {
+      deepseek: deepseekStats({
         total_api_calls: 4,
         date_calls_by_source: {},
         price_calls_by_source: {},
@@ -84,7 +85,7 @@ describe("digest highlights", () => {
         total_tokens: { total: 35_384, prompt: 8_268, completion: 27_116 },
         date_cache_hits_by_source: { sistic: 10, eventbrite: 9, sportshub: 7 },
         category_cache_hits_by_source: { sistic: 45, eventbrite: 37, meetup: 21 },
-      } as ScrapeDigest["deepseek"],
+      }),
       ...overrides,
     };
   }
@@ -436,7 +437,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -459,7 +460,7 @@ describe("digest highlights", () => {
                 usage: { total: 400, prompt: 200, completion: 200 },
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -566,7 +567,7 @@ describe("digest highlights", () => {
         const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 1,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -582,7 +583,7 @@ describe("digest highlights", () => {
                   usage: { total: 12_306, prompt: 2_800, completion: 9_506 },
                 },
               ],
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -599,7 +600,7 @@ describe("digest highlights", () => {
         const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 4,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -611,7 +612,7 @@ describe("digest highlights", () => {
                   category: { calls: 4, total: 35_384, prompt: 8_268, completion: 27_116 },
                 },
               },
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -629,7 +630,7 @@ describe("digest highlights", () => {
         const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 1,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -637,7 +638,7 @@ describe("digest highlights", () => {
               category_events: 0,
               date_cache_hits_by_source: { sistic: 1 },
               calls: [{ source: "sistic", title: "A", kind: "date", outcome: "resolved" }],
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -829,7 +830,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -852,7 +853,7 @@ describe("digest highlights", () => {
                 usage: { total: 1_947, prompt: 413, completion: 1_534 },
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -871,7 +872,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 3,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -884,7 +885,7 @@ describe("digest highlights", () => {
               },
               sistic: { date: { calls: 1, total: 1_470, prompt: 587, completion: 883 } },
             },
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -955,7 +956,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 1,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -963,7 +964,7 @@ describe("digest highlights", () => {
             category_events: 0,
             category_cache_hits_by_source: { eventbrite: 36, meetup: 21 },
             category_cache_title_hits_by_source: { eventbrite: 4, meetup: 2 },
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -978,13 +979,13 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 4,
             date_calls_by_source: { sistic: 3, onepa: 1 },
             price_calls_by_source: { nlb: 2 },
             category_batches: 0,
             category_events: 0,
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -1001,7 +1002,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -1011,7 +1012,7 @@ describe("digest highlights", () => {
               { source: "sistic", title: "A", saved: true, pattern_name: "sistic-dmy" },
               { source: "onepa", title: "B", saved: false, reason: "failed-validation" },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -1028,7 +1029,7 @@ describe("digest highlights", () => {
       const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 1,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -1046,7 +1047,7 @@ describe("digest highlights", () => {
                 batch_source_ids: ["5913768", "nutcracker1226"],
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 

@@ -6,7 +6,7 @@
  * browser and is covered by e2e/test15-admin-rule-sandbox.spec.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 
 const flags = globalThis as Record<string, unknown>;
 

@@ -30,11 +30,11 @@ const db = await vi.hoisted(async () => {
 const network = vi.hoisted(() => ({ answer: null as null | (() => Response) }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => db.client }));
-vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: async (url: string, init: RequestInit) => {
     if (network.answer) return network.answer();
     const { POST } = await import("@/app/admin/api/confirm/route");
