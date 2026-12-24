@@ -67,6 +67,7 @@ import type { AutoFixSnapshot } from "../autofix/autofix-buffer.js";
 import { getActiveRuleCount } from "../rules/active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "../health/zero-streaks.js";
 import { trackHealthHistory } from "../health/health-history.js";
+import type { StructureWarning } from "../health/structure-warnings.js";
 
 /**
  * Surface every per-item `ruleSaveError` into the digest's flat
@@ -116,6 +117,27 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
 }
 
 /**
+ * The sources whose run `scraper_runs` did not record, as one warning: a refused column
+ * hits all of them at once. It is under Watch and does not escalate. The sources and the
+ * error are the sample and not the detail, which the warning history knows it by.
+ */
+function unrecordedRuns(summaries: ScraperRunSummary[]): StructureWarning[] {
+  const lost = summaries.filter((s) => s.notRecorded !== undefined);
+  if (lost.length === 0) return [];
+  return [
+    {
+      source: "scraper_runs",
+      selector: "run row",
+      detail:
+        "the end of this run was not recorded for some sources, so the count of their days with " +
+        "0 events leaves it out, and /admin/runs does not show how it went",
+      sample: `${lost.map((s) => s.source).join(", ")} (${lost[0].notRecorded?.slice(0, 200)})`,
+      kind: "unwritten",
+    },
+  ];
+}
+
+/**
  * Build the health block.
  *
  * Zero-found sources are split into real candidates and `KNOWN_EMPTY_SOURCES`
@@ -156,7 +178,7 @@ async function buildHealth(
     warningHistory,
   } = await trackHealthHistory({
     fetchFailures: signals.fetchFailures,
-    structureWarnings: signals.structureWarnings,
+    structureWarnings: [...signals.structureWarnings, ...unrecordedRuns(summaries)],
     ruleFailures: signals.ruleFailures,
     ruleReadFailures: signals.ruleReadFailures,
     cleanupFailures: cleanup.failures,

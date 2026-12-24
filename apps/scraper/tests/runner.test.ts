@@ -230,6 +230,75 @@ describe("runScraper", () => {
     expect(fn).not.toHaveBeenCalled();
   });
 
+  // SRUN-12 (#156). supabase-js resolves a failed request with `{ error }`, and nobody
+  // read it: the row was missing, or said "running" for ever, and the digest did not
+  // know. `zero-streaks.ts` counts only finished rows, so that day was lost as well.
+  describe("a scraper_runs write that fails", () => {
+    const refused = { data: null, error: { message: "permission denied" }, status: 403 };
+    const found5 = async () => ({ found: 5, created: 2, updated: 3 });
+    const siteDown = async () => {
+      throw new Error("site down");
+    };
+
+    it("is named in the outcome when the insert fails, and the source still runs", async () => {
+      mockInsertChain.single.mockResolvedValue(refused);
+
+      expect(await runScraper("nlb", found5)).toEqual({
+        source: "nlb",
+        status: "success",
+        found: 5,
+        notRecorded: "insert failed: permission denied",
+      });
+    });
+
+    it("is named when the update after a good run fails, which stays a success", async () => {
+      mockUpdateChain.eq.mockResolvedValue(refused);
+
+      expect(await runScraper("nlb", found5)).toEqual({
+        source: "nlb",
+        status: "success",
+        found: 5,
+        notRecorded: "update failed: permission denied",
+      });
+    });
+
+    it("is named when the update after a failed run fails", async () => {
+      mockUpdateChain.eq.mockResolvedValue(refused);
+
+      expect(await runScraper("nlb", siteDown)).toEqual({
+        source: "nlb",
+        status: "failed",
+        found: 0,
+        notRecorded: "update failed: permission denied",
+      });
+    });
+
+    // A gateway's 502 has no body, and postgrest-js then gives an empty message.
+    it("is named by its HTTP status when the answer has no message", async () => {
+      mockInsertChain.single.mockResolvedValue({ data: null, error: { message: "" }, status: 502 });
+
+      expect(await runScraper("nlb", siteDown)).toMatchObject({
+        status: "failed",
+        notRecorded: "insert failed: HTTP 502",
+      });
+    });
+
+    it("is logged as an error, for a run without a digest (--source, the audit)", async () => {
+      const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+      mockUpdateChain.eq.mockResolvedValue(refused);
+
+      await runScraper("nlb", found5);
+
+      expect(logged.mock.calls).toEqual([["[nlb] scraper_runs update failed: permission denied"]]);
+      logged.mockRestore();
+    });
+
+    it("is not named when both writes land", async () => {
+      expect((await runScraper("nlb", found5)).notRecorded).toBeUndefined();
+      expect((await runScraper("nlb", siteDown)).notRecorded).toBeUndefined();
+    });
+  });
+
   it("does not update run on failure if insert returned no data", async () => {
     mockInsertChain.single.mockResolvedValue({ data: null, error: null });
 
