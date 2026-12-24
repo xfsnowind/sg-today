@@ -1,8 +1,9 @@
 /**
  * What `upsertEvents` writes for one batch, decided from the scraped events and
- * the rows an earlier run stored. Nothing here reads the database, the clock or
- * the environment, or writes a log line: `upsert.ts` hands those in, sends the
- * requests, and reports what the plan left out.
+ * the rows an earlier run stored. Nothing here reads the database or the
+ * environment, or writes a log line: `upsert.ts` hands those in, sends the
+ * requests, and reports what the plan left out. `nowMs` decides only which events
+ * are over: `parseOccurrenceText` reads the clock itself for a date without a year.
  */
 import {
   categorizeEvent,

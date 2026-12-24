@@ -800,6 +800,16 @@ describe("upsertEvents", () => {
       expect(await askedToClassify()).toEqual(["Random Mystery Gathering", "Theatre Show"]);
     });
 
+    it("asks about a suspicious row behind one that its label gave a category", async () => {
+      const row = { source: "nlb", title: "Random Mystery Gathering" };
+      await upsertEvents([
+        makeEvent({ ...row, source_id: "lifted", _categoryHint: "Workshop" }),
+        makeEvent({ ...row, source_id: "plain", title: "Another Mystery Gathering" }),
+      ]);
+
+      expect(await askedToClassify()).toEqual(["Another Mystery Gathering"]);
+    });
+
     it("stores each answer on the row it is about, and keeps that row's free tag", async () => {
       genres = { "string quartet": ["music"], "sourdough loaf": ["food"] };
       const evening = { source: "meetup", title: "Random Mystery Gathering" };

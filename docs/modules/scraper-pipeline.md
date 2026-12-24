@@ -61,7 +61,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
 | `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 269 |
-| `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `countWritten`, `StoredRow` | 393 |
+| `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `countWritten`, `StoredRow` | 394 |
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
