@@ -1,6 +1,15 @@
 import { dayTimeLabel, pct, type AuditSummary } from "@/lib/admin/run-sessions";
 
-export function AuditReport({ summary, skipped }: { summary: AuditSummary; skipped: number }) {
+export function AuditReport({
+  summary,
+  reported,
+  skipped,
+}: {
+  summary: AuditSummary;
+  /** The events that a report covers: what every count below the total is a part of. */
+  reported: number;
+  skipped: number;
+}) {
   return (
     <div className="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
       <div className="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
@@ -30,7 +39,7 @@ export function AuditReport({ summary, skipped }: { summary: AuditSummary; skipp
         </thead>
         <tbody>
           {[
-            { label: "Total events audited", value: summary.total, color: "" },
+            { label: "Total events audited", value: summary.total, color: "", of: summary.total },
             {
               label: "Extracted by rule chain",
               value: summary.byRules,
@@ -83,12 +92,12 @@ export function AuditReport({ summary, skipped }: { summary: AuditSummary; skipp
                   },
                 ]
               : []),
-          ].map(({ label, value, color }) => (
+          ].map(({ label, value, color, of = reported }) => (
             <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
               <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
               <td className={`px-4 py-2 text-right font-medium ${color}`}>{value}</td>
               <td className="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">
-                {pct(value, summary.total)}
+                {pct(value, of)}
               </td>
             </tr>
           ))}
