@@ -30,14 +30,12 @@ vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
 vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
-  invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { mockFetchWithUsage } = vi.hoisted(() => ({
   mockFetchWithUsage: vi.fn(),
 }));
 vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
-  fetchDeepSeekJson: vi.fn(),
   fetchDeepSeekJsonWithUsage: mockFetchWithUsage,
   sanitizeUntrusted: (t: string) => t.replace(/<\/?untrusted_data>/gi, ""),
   UNTRUSTED_NOTE: "",

@@ -10,7 +10,6 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
 import {
   getCachedDeepSeekCategory,
   putCachedDeepSeekCategory,
-  invalidateCachedDeepSeekCategory,
   CATEGORY_CACHE_TTL_DAYS,
 } from "../../src/lib/deepseek/deepseek-category-cache.js";
 
@@ -360,27 +359,5 @@ describe("unapplied-migration safety", () => {
     await expect(
       getCachedDeepSeekCategory("onepa", "PA-1", "WVRN Karaoke IG (29 Jun 2026)"),
     ).rejects.toThrow(/title_key/);
-  });
-});
-
-describe("invalidateCachedDeepSeekCategory", () => {
-  it("deletes by (source, source_id)", async () => {
-    const eq2 = vi.fn().mockResolvedValue({ error: null });
-    const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
-    const del = vi.fn().mockReturnValue({ eq: eq1 });
-    mockFrom.mockReturnValue({ delete: del });
-
-    await invalidateCachedDeepSeekCategory("sistic", "abc123");
-
-    expect(mockFrom).toHaveBeenCalledWith("deepseek_category_cache");
-    expect(del).toHaveBeenCalledOnce();
-  });
-
-  it("throws when supabase returns an error", async () => {
-    const eq2 = vi.fn().mockResolvedValue({ error: { message: "no privilege" } });
-    const eq1 = vi.fn().mockReturnValue({ eq: eq2 });
-    mockFrom.mockReturnValue({ delete: vi.fn().mockReturnValue({ eq: eq1 }) });
-
-    await expect(invalidateCachedDeepSeekCategory("sistic", "x")).rejects.toThrow(/no privilege/);
   });
 });

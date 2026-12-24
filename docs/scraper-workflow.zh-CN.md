@@ -488,8 +488,7 @@ heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，�
   另外八个仍用硬编码提取器的源，跨事件重复 prose 变得常见，那时再考虑。
 - `lib/handlers/{source}-price.ts` —— 非平凡的单源价格解析器
   （mandai-price.ts、gbtb-price.ts、natgallery-ticket.ts、
-  nparks-price.ts、sportshub-price.ts、onepa-price.ts、
-  meetup-price.ts）。
+  nparks-price.ts、sportshub-price.ts、meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
 乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
@@ -900,22 +899,22 @@ Eventbrite 是唯一一个完全自己拥有内联 DeepSeek 调用点的源
 （直接设 `review_status="auto_resolved"`，从不走
 `applyDateAutoFix`）。
 
-#### `fetchDeepSeekJson` —— 单一汇聚点
+#### `fetchDeepSeekJsonWithUsage` —— 单一汇聚点
 
 每个入口（`callDeepSeek` / `callDeepSeekPrice` /
 `callDeepSeekCategory` / `extractOnSale`）都把自己的调用写成一个
 `DeepSeekCallSpec`，交给 `lib/deepseek/deepseek-call.ts` 里的
 `askDeepSeek`，后者最终调 `lib/deepseek/deepseek.ts` 里的
-`fetchDeepSeekJson`。这个函数是横切关注点的居所：
+`fetchDeepSeekJsonWithUsage`。这个函数是横切关注点的居所：
 
 ```
-fetchDeepSeekJson(body, apiKey, tag)
+fetchDeepSeekJsonWithUsage(body, apiKey, tag)
   for attempt in 0..maxRetries:
     ① acquireThrottleSlot(minIntervalMs)         ─── ★ 限流
     ② AbortController(timeoutMs).fetch(API_URL)  ─── 超时
     ③ if 408 / 425 / 429 / 5xx → 指数退避，         ─── 重试
        sleep(retryBaseMs · 2^attempt), continue
-    ④ 否则返回解析后的 JSON 或 null
+    ④ 否则返回解析后的 JSON 或 null，以及 token 数
 ```
 
 限流闸门管的是请求的**发起时刻**，而不是完成时刻：`acquireThrottleSlot`
@@ -990,7 +989,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 `SKIP_DEEPSEEK=1` 只在 **一个** 地方强制：发出每一次调用的
 `askDeepSeek()`（对 `extractOnSale()` 只拦模型兜底；免费的正则那一步
-照常跑）。`fetchDeepSeekJson` 自身**不**检查 —— 别的模块一旦直接调它，
+照常跑）。`fetchDeepSeekJsonWithUsage` 自身**不**检查 —— 别的模块一旦直接调它，
 `tests/lib/deepseek-call-spec.test.ts` 就会失败。
 
 #### 计数 + 报告

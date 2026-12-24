@@ -559,8 +559,7 @@ read this way (§ eventbrite).
   where duplicate prose across events becomes likely.
 - `lib/handlers/{source}-price.ts` — non-trivial per-source price
   parsers (mandai-price.ts, gbtb-price.ts, natgallery-ticket.ts,
-  nparks-price.ts, sportshub-price.ts, onepa-price.ts,
-  meetup-price.ts).
+  nparks-price.ts, sportshub-price.ts, meetup-price.ts).
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
@@ -1033,23 +1032,23 @@ Eventbrite is the one source that owns its inline DeepSeek call site
 end-to-end (sets `review_status="auto_resolved"` directly, never
 routes through `applyDateAutoFix`).
 
-#### `fetchDeepSeekJson` — single sink
+#### `fetchDeepSeekJsonWithUsage` — single sink
 
 Every entry point (`callDeepSeek` / `callDeepSeekPrice` /
 `callDeepSeekCategory` / `extractOnSale`) describes its call as a
 `DeepSeekCallSpec` and hands it to `askDeepSeek` in
-`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJson`
+`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJsonWithUsage`
 in `lib/deepseek/deepseek.ts`. That function is where the cross-cutting
 concerns live:
 
 ```
-fetchDeepSeekJson(body, apiKey, tag)
+fetchDeepSeekJsonWithUsage(body, apiKey, tag)
   for attempt in 0..maxRetries:
     ① acquireThrottleSlot(minIntervalMs)         ─── ★ throttle
     ② AbortController(timeoutMs).fetch(API_URL)  ─── timeout
     ③ if 408 / 425 / 429 / 5xx → exp backoff,    ─── retry
        sleep(retryBaseMs · 2^attempt), continue
-    ④ otherwise return parsed JSON or null
+    ④ otherwise return parsed JSON or null, and the tokens
 ```
 
 The throttle gates request **starts**, not completions: `acquireThrottleSlot`
@@ -1132,7 +1131,7 @@ Read at every call so tests can override:
 
 `SKIP_DEEPSEEK=1` is enforced in **one** place, `askDeepSeek()`, which makes
 every call (for `extractOnSale()` that is its model fallback only; the free
-regex pass still runs). `fetchDeepSeekJson` itself does **not** check it —
+regex pass still runs). `fetchDeepSeekJsonWithUsage` itself does **not** check it —
 `tests/lib/deepseek-call-spec.test.ts` fails when any other module calls it.
 
 #### Counting + reporting

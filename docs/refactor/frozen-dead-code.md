@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The one test file and the 4 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 3 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
 | WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~320 lines removed / 1 file |  |
 | WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
 
@@ -58,11 +57,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **PCD-07** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
-  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
-  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
-  - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
   - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/event-detail.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
@@ -110,7 +104,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | --- | --- | --- |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
-| PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
 | WEB-01 | `EventDetail` in `apps/web/app/admin/review/event-detail.tsx` | Live: the editor that replaced the dead route |
 | WEB-09 | `apps/web/app/opengraph-image.tsx` | Live: the original that `twitter-image.tsx` copies |
@@ -122,24 +115,17 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 1 file, 10 tests.**
-
-| Test file | Tests | Subject |
-| --- | --- | --- |
-| `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
-
-**Groups inside live test files: 4 groups, 5 tests.** The rest of each file is live.
+**Groups inside live test files: 3 groups, 3 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
-| `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
 | `apps/web/tests/lib/markdown/format.test.ts` | `it("uses occurrence_date when provided (recurring event)")` | 1 | SWL-12 |
 | `apps/web/tests/admin-review-load-error.test.tsx` | `it("shows the error on /admin/review/[id] instead of Loading... forever")` and the `EventReviewDetail` import | 1 | WEB-01 |
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 5 test files, 15 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 3 test files, 3 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 

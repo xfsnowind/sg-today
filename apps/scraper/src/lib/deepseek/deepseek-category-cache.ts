@@ -12,9 +12,9 @@
  * short clock protects no correctness and just discards paid-for answers — at
  * the previous 30 days, 74.5% of production rows were expired. Correctness is
  * guarded independently of the TTL: admin edits win via
- * `review_status='confirmed'` (`takesCachedAnswer`), re-corrections overwrite
- * `categories`, and `invalidateCachedDeepSeekCategory` evicts explicitly. Kept
- * finite so a bad unnoticed classification still ages out.
+ * `review_status='confirmed'` (`takesCachedAnswer`), and re-corrections
+ * overwrite `categories`. Kept finite so a bad unnoticed classification still
+ * ages out.
  *
  * Errors: get/put both throw on Supabase error. The callers report it with
  * `recordAnswerCacheFailure` and go on (the upsert path asks DeepSeek instead).
@@ -257,21 +257,4 @@ export async function putCachedDeepSeekCategory(
   }
 
   throw new Error(`deepseek_category_cache upsert failed: ${readErrorMessage(error, status)}`);
-}
-
-/**
- * Drop a cached entry. Reserved for admin invalidation flows; on the normal
- * scrape path `review_status='confirmed'` is what stops stale cache from
- * clobbering admin edits.
- */
-export async function invalidateCachedDeepSeekCategory(
-  source: string,
-  sourceId: string,
-): Promise<void> {
-  const { error } = await supabase
-    .from("deepseek_category_cache")
-    .delete()
-    .eq("source", source)
-    .eq("source_id", sourceId);
-  if (error) throw new Error(`deepseek_category_cache delete failed: ${error.message}`);
 }
