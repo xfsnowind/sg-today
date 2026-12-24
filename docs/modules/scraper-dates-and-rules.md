@@ -84,7 +84,7 @@ The slice has 43 files and 9,654 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/jsonld/jsonld-extractor.ts` | First `@type: "Event"` node of an HTML page, or its one node of an Event subtype | `extractEventJsonLd` | 88 |
-| `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate, plus a typed parser with no production caller | `looksLikePlaceholderInstant`, `safeParseEvent` | 265 |
+| `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate, plus a typed parser with no production caller | `looksLikePlaceholderInstant`, `safeParseEvent` | 271 |
 | `lib/jsonld/json-ld-authoritative-sources.ts` | Sources that `src/audit.ts` keeps out of DeepSeek autofix | `JSON_LD_AUTHORITATIVE_SOURCES` | 20 |
 
 ### Per-source handlers
@@ -102,7 +102,7 @@ The slice has 43 files and 9,654 lines.
 | `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 296 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 384 |
-| `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 150 |
+| `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 160 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 53, 26 |
 | `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |
