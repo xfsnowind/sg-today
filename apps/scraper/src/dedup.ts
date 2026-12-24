@@ -4,7 +4,7 @@
  * and writes the statuses that change.
  */
 import { inChunks } from "@sg-today/supabase-client";
-import { type DedupRow, planDedup } from "./lib/dedup/plan.js";
+import { type DedupRow, planDedup, type SourceRun } from "./lib/dedup/plan.js";
 import { supabase } from "./lib/store/supabase.js";
 
 export async function dedup(): Promise<void> {
@@ -17,7 +17,7 @@ export async function dedup(): Promise<void> {
   }
   console.log(`[dedup] Fetched ${rows.length} active and duplicate events`);
 
-  const { decisions, duplicates, toHide, toShow } = planDedup(rows);
+  const { decisions, duplicates, toHide, toShow } = planDedup(rows, await readRuns());
   for (const { line } of decisions) console.log(`[dedup] ${line}`);
 
   // Write only the rows whose status changes. Every write fires the
@@ -70,7 +70,9 @@ async function readRows(): Promise<DedupRow[]> {
   for (;;) {
     const { data, error, count } = await supabase
       .from("events")
-      .select("id, title, source, start_time, status, source_url, updated_at", { count: "exact" })
+      .select("id, title, source, start_time, status, source_url, updated_at, created_at", {
+        count: "exact",
+      })
       .in("status", ["active", "duplicate"])
       .order("start_time", { ascending: true })
       // Breaks ties: many events start at the same moment, and without it a row
@@ -90,6 +92,17 @@ async function readRows(): Promise<DedupRow[]> {
   // onto the next one. Read twice, that row paired with itself and was hidden
   // (#769). The offset counts it twice, so it is dropped only here.
   return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+/** The last runs, the newest first: 100 are about six daily runs of every source. */
+async function readRuns(): Promise<SourceRun[]> {
+  const { data, error } = await supabase
+    .from("scraper_runs")
+    .select("source, started_at, finished_at")
+    .order("started_at", { ascending: false })
+    .limit(100);
+  if (error) throw new Error(`[dedup] Failed to fetch the runs: ${error.message}`);
+  return data ?? [];
 }
 
 /** Writes every batch and returns the errors of the ones that failed. */

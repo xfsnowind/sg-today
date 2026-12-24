@@ -602,6 +602,154 @@ describe("a row of one source that is hidden hides no other (#768)", () => {
   });
 });
 
+describe("two sessions of one source with one title on one UTC day (#789)", () => {
+  const event = (id: string, start_time: string, overrides: Partial<EventRow> = {}) =>
+    makeEvent({
+      id,
+      source: "nlb",
+      title: "原来我也很厉害！| Read Chinese",
+      start_time,
+      ...overrides,
+    });
+  const noon = event("noon", "2027-01-16T04:00:00+00:00");
+  const three = event("three", "2027-01-16T07:00:00+00:00");
+
+  /**
+   * A run of the source that lists `listed`, and then dedup. It stores each event ten
+   * seconds after the one before, as a run does that sends several requests.
+   */
+  async function run(started_at: string, listed: EventRow[], outcome: object = {}) {
+    const after = (seconds: number) =>
+      new Date(Date.parse(started_at) + seconds * 1000).toISOString();
+    for (const [i, row] of listed.entries()) {
+      const updated_at = after(10 + 10 * i);
+      const stored = db.rows("events").find(({ id }) => id === row.id);
+      if (stored) stored.updated_at = updated_at;
+      else db.rows("events").push({ ...row, created_at: updated_at, updated_at });
+    }
+    db.rows("scraper_runs").push({
+      id: started_at,
+      source: "nlb",
+      started_at,
+      finished_at: after(60),
+      events_found: listed.length,
+      status: "success",
+      ...outcome,
+    });
+    trigger.now = after(300);
+    await dedup();
+    return statuses();
+  }
+  /** Dedup once more on the same day, twenty minutes later. */
+  async function dedupAgain() {
+    trigger.now = new Date(Date.parse(trigger.now) + 20 * 60_000).toISOString();
+    await dedup();
+    return statuses();
+  }
+  const both = { noon: "active", three: "active" };
+
+  it("shows both on the day they are new, and on the days after", async () => {
+    expect(await run("2026-12-18T19:01:13Z", [noon, three])).toEqual(both);
+    expect(vi.mocked(console.log)).toHaveBeenCalledWith(
+      `[dedup] Kept both on 2027-01-16 (two sessions): "${noon.title}" (nlb/noon and nlb/three)`,
+    );
+    expect(await dedupAgain()).toEqual(both);
+    expect(await run("2026-12-19T19:01:06Z", [noon, three])).toEqual(both);
+  });
+
+  it("shows both when another source's run ends between the two writes", async () => {
+    // All sources run at once: this one ends 15 seconds in, the events are stored at 10 and 20.
+    const started_at = "2026-12-18T19:01:13Z";
+    const finished_at = "2026-12-18T19:01:28Z";
+    db.rows("scraper_runs").push({ id: "other", source: "mandai", started_at, finished_at });
+    expect(await run(started_at, [noon, three])).toEqual(both);
+  });
+
+  it("shows the one again that an earlier run hid", async () => {
+    const created_at = "2026-12-18T19:01:26Z";
+    const updated_at = "2026-12-18T19:06:23Z";
+    db.reset({
+      events: [
+        { ...noon, created_at, updated_at },
+        { ...three, created_at, updated_at, status: "duplicate" },
+      ],
+    });
+    expect(await run("2026-12-19T19:01:06Z", [noon, three])).toEqual(both);
+    expect(await dedupAgain()).toEqual(both);
+  });
+
+  it("shows both when a listing leaves one out of a daily run", async () => {
+    // A meetup pair of 2026-12-25: the run of 10am on the 23rd found only the later one.
+    await run("2026-12-22T19:01:06Z", [noon, three]);
+    expect(await run("2026-12-23T02:03:33Z", [three])).toEqual(both);
+    expect(await run("2026-12-23T19:01:10Z", [three])).toEqual(both);
+    expect(await run("2026-12-24T19:01:10Z", [noon, three])).toEqual(both);
+  });
+
+  it("shows both when a run fails after it stored one, and when a run finds nothing", async () => {
+    await run("2026-12-18T19:01:13Z", [noon, three]);
+    expect(await run("2026-12-19T19:01:06Z", [three], { status: "failed" })).toEqual(both);
+    expect(await run("2026-12-20T19:01:10Z", [], { status: "failed" })).toEqual(both);
+    expect(await run("2026-12-21T19:01:10Z", [])).toEqual(both);
+  });
+
+  // A source that changes its ids (#60) stores the event a second time, here with another
+  // start. The old row was never listed together with the new one.
+  it.each([
+    ["starts first", noon, three],
+    ["starts last", three, noon],
+  ])("hides the row of an old id on every run, when it %s", async (_, old, current) => {
+    const hidden = { [old.id]: "duplicate", [current.id]: "active" };
+    await run("2026-12-18T19:01:13Z", [old]);
+    // The first is seconds short of a day after the last one that listed the old row.
+    // The second comes 43 minutes later, soon after dedup wrote to that row.
+    for (const started of [
+      "2026-12-19T19:01:06Z",
+      "2026-12-19T19:43:56Z",
+      "2026-12-20T19:01:10Z",
+      "2026-12-21T19:01:10Z",
+      "2026-12-22T19:01:06Z",
+    ]) {
+      expect(await run(started, [current]), started).toEqual(hidden);
+      expect(await dedupAgain(), `again after ${started}`).toEqual(hidden);
+    }
+  });
+
+  it("hides the one that the source has dropped, for good", async () => {
+    await run("2026-12-18T19:01:13Z", [noon, three]);
+    const hidden = { noon: "duplicate", three: "active" };
+    for (const day of [20, 21, 22, 23]) {
+      expect(await run(`2026-12-${day}T19:01:10Z`, [three])).toEqual(hidden);
+      expect(await dedupAgain()).toEqual(hidden);
+    }
+  });
+
+  it.each([
+    ["with one start", three.title, three.title, three.start_time],
+    [
+      "whose titles name two places",
+      "Pottery Workshop @ Bedok",
+      "Pottery Workshop @ Novena",
+      noon.start_time,
+    ],
+  ])("still shows one of two %s", async (_, title, otherTitle, start_time) => {
+    expect(
+      await run("2026-12-18T19:01:13Z", [
+        event("a", start_time, { title: title }),
+        event("b", three.start_time, { title: otherTitle }),
+      ]),
+    ).toEqual({ a: "active", b: "duplicate" });
+  });
+
+  it("writes nothing when it cannot read the runs", async () => {
+    await run("2026-12-18T19:01:13Z", [noon]);
+    db.rows("events").push({ ...noon, id: "again" });
+    db.fault = ({ table: name }) => (name === "scraper_runs" ? { error: READ_TIMEOUT } : undefined);
+    await expect(dedup()).rejects.toThrow(READ_TIMEOUT.message);
+    expect(statuses()).toEqual({ noon: "active", again: "active" });
+  });
+});
+
 describe("status writes (#78)", () => {
   // sistic outranks eventbrite, so the eventbrite row is the one hidden.
   const keeper = (overrides: Partial<EventRow> = {}) =>

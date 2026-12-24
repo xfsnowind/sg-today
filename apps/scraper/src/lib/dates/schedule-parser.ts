@@ -27,11 +27,11 @@ import {
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
   nameEachDay,
-  parseDateRangeFromEventDate,
   readPureDates,
   readPureLines,
   readDatesInBrackets,
   readWeekdaysAndDates,
+  runOf,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -441,7 +441,7 @@ export function parseMultiSessionNotes(
     parseDateList(text, todayYmd, eventDate) ??
     readWeekdaysAndDates(
       text,
-      parseDateRangeFromEventDate(eventDate ?? "", undefined, listed?.startDate),
+      runOf(eventDate ?? "", listed),
       groupedSessionYear(eventDate, todayYmd),
     );
   const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
