@@ -208,7 +208,6 @@ describe("scrapeVisitSG", () => {
   });
 });
 
-// The page often gives the weeks it features an event, not the run of the event itself.
 // #261, #182: the row says "no time" and is on until its last day has passed.
 describe("scrapeVisitSG, how long the event of a card is on", () => {
   it.each([
@@ -225,6 +224,7 @@ describe("scrapeVisitSG, how long the event of a card is on", () => {
   });
 });
 
+// The page often gives the weeks it features an event, not the run of the event itself.
 describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
   it.each([
     {
