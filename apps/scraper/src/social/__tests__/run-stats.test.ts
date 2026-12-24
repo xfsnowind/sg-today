@@ -105,6 +105,8 @@ describe("statsFromTranscript", () => {
 
 describe("phaseOf", () => {
   it.each([
+    ["Design RN tech", "B render"],
+    ["Design rednote/family", "B render"],
     ["Render RN tech", "B render"],
     ["Re-render RN tech", "B render"],
     ["Finish RN tech", "B render"],
