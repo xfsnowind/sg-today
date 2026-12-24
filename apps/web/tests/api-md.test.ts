@@ -179,12 +179,23 @@ describe("GET /api/md", () => {
     });
   });
 
-  it("an empty list is still an answer that may be cached", async () => {
+  it.each([
+    ["/", undefined, "No events match this view right now"],
+    ["/events/today", ["events", "today"], "No events match this view right now"],
+    ["/exhibitions", ["exhibitions"], "No exhibitions match this view right now"],
+    ["/concerts", ["concerts"], "No upcoming concerts right now"],
+  ])("%s without rows is still an answer that may be cached", async (path, segments, says) => {
     mockedGetEvents.mockResolvedValue({ data: [], hasMore: false });
-    const res = await callGet("/events/today", ["events", "today"]);
+    mockedGetConcerts.mockResolvedValue({ data: [], hasMore: false });
+    const res = await callGet(path, segments);
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("public, max-age=3600, s-maxage=3600");
-    expect(await res.text()).toContain("No events match this view right now");
+    expect(await res.text()).toContain(says);
+  });
+
+  it("a row that cannot be written out is an error of ours, not a read to try again", async () => {
+    mockedGetConcerts.mockResolvedValue({ data: [null], hasMore: false });
+    await expect(callGet("/concerts", ["concerts"])).rejects.toThrow(TypeError);
   });
 
   it("returns 404 markdown for unknown paths", async () => {
