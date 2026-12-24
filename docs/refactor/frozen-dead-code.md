@@ -35,7 +35,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | WEB-21 | `revalidate` exports are inert and disagree | ~12 lines removed / 5 files |  |
 | WEB-22 | Unused exports and one unused dependency | ~20 lines removed / 4 files plus the lockfile |  |
 | PWD-07 | Dead shared exports and a dead table | about 25 lines removed / 2 files, plus an optional migration | The `categories` table part deletes data. |
-| DATE-11 | `NO_TIME_SOURCES` in the occurrence classifier has no effect | 4 lines / 1 file |  |
 | DATE-14 | The gbtb tuple wrapper `parseDateRange` has no production caller | 5 lines removed, about 21 test calls changed / 3 files | The tests that call it test live parsing. They are re-pointed, not deleted. |
 | PIPE-18 | meetup strips a field `upsertEvents` already strips | ~6 lines removed / 1 file |  |
 | SWC-16 | ReportModal: the `open` prop is always true | ~35 lines removed / 4 files |  |
@@ -85,8 +84,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`
   - the database table `categories` and its seed rows. No code reads it.
-- **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
 - **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
@@ -134,7 +131,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 1 files, 10 tests.**
+**Whole files: 1 file, 10 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
