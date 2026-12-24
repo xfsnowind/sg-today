@@ -2,7 +2,7 @@
  * `social:fb-publish`: what each mode prints, what it writes, and the order in
  * which one `--due` run settles the armed posts. The clock rules behind it
  * (`publishAt`, `catchUpUntil`, `repostGapError`) have their own tests in
- * src/social/__tests__/. fb-week-run.ts says how a run is kept away from the
+ * tests/social/. fb-week-run.ts says how a run is kept away from the
  * real Chrome, network and week folders.
  */
 import { existsSync, mkdirSync } from "node:fs";

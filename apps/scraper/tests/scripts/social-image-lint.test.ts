@@ -2,7 +2,7 @@
  * `social:image-lint` end to end over small post folders: which files it
  * measures, in which order, and which ones it calls stray. Every image here is
  * 40×60, so each file it measures shows up as a size error. The rules have
- * their own tests (src/social/__tests__/image-lint.test.ts).
+ * their own tests (tests/social/image-lint.test.ts).
  */
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
