@@ -1501,6 +1501,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
   每周的。限制：日期**区间**保留原来的读法，即其中的一个周六或最后一天（#420，未修）；
   前面有标题行的列表也保留。
+- **一行的结束不早于它的最后一场（#612）。** 每周读法把行的结束写成下一场的结束，而每日的
+  purge 按结束时间删行。“Every Saturday (5 Dec, 12 Dec, 19 Dec)”的场次是全的，所以现在
+  行的结束是 API 范围内最后一场的结束。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。
