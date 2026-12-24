@@ -10,7 +10,7 @@ import {
   parseMultiSessionNotes,
   type ScheduleResult,
 } from "../dates/schedule-parser.js";
-import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
+import { dayDiff, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import {
   extractTimeFromISO,
@@ -208,6 +208,25 @@ export function normalizeOverflowTime(
     date: newDate,
     time: `${String(normalizedHours).padStart(2, "0")}:${minutesStr ?? "00"}`,
   };
+}
+
+/** The longest that a stored one-night show was on sale is 436 days (comedy0727, 2026-12-23). */
+const LONGEST_SALE_AHEAD_DAYS = 730;
+
+/**
+ * The day (YYYY-MM-DD) since when an attraction is on that the listing puts on one day years
+ * ahead, or null for any other event (#826).
+ *
+ * SISTIC lists teamLab Future World on 31 Dec 2030 alone. A one-night show is listed the same
+ * way ("Sat, 10 Jul - Sat, 10 Jul 2027"), so only the page tells the two apart: this one is
+ * open "Daily" and has sold tickets since 2021. When the attraction opened, no field says.
+ */
+export function openSince(detail: SisticDetailResponse, bounds: RunBounds): string | null {
+  const { startDate, endDate } = listedRun(bounds);
+  if (!startDate || startDate !== endDate) return null;
+  if (!/^daily$/i.test(notesText(detail.event_date ?? "").trim())) return null;
+  const saleDay = (detail.on_sale_date ?? "").slice(0, 10);
+  return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS ? saleDay : null;
 }
 
 /** The notes as text. The time-only readers below strip the tags alone. */
@@ -448,11 +467,14 @@ export function detailOccurrences(
   bounds: RunBounds,
 ): OccurrenceInsert[] | null {
   const notes = detail?.event_date_notes;
-  const eventDate = event.raw_date_text ?? "";
+  const since = detail && openSince(detail, bounds);
+  // The date text of such a row names one day, and the run is not that day.
+  const eventDate = since ? "Daily" : (event.raw_date_text ?? "");
+  const run = since ? { ...listedRun(bounds), startDate: since } : listedRun(bounds);
   const start = listedStart(bounds);
   // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
   const parsed = notes
-    ? parseOccurrenceText(notes, eventDate, "sistic", listedRun(bounds))
+    ? parseOccurrenceText(notes, eventDate, "sistic", run)
     : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
   if (!parsed) return null;
 

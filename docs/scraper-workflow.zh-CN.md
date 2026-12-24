@@ -1832,6 +1832,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   详情接口的 `event_date`，而且只在它全是写明日期的场次时才读。这个字段也写整段演期
   （`Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm`），`parseOccurrenceText` 会把它
   当成两场。
+- **一直开着的景点，listing 可能只写几年后的一天（#826）。** teamLab Future World 的
+  `start_date` 和 `end_date` 都是 2030-12-31，所以网站以前只在那一天列出它。只看日期原文
+  分不出来：2026-12-23 存着的 1,119 行里有 666 行也是同一天写两遍，大多是只演一晚的演出。
+  详情页能分出来：它的 `event_date` 是 `Daily`，`on_sale_date` 是 2021 年。`openSince` 让这样
+  的行从开售那天开始；说明文字按星期写开放时间时，场次也按这段展期生成。开售必须比 listing
+  写的那天早两年以上：库里只演一晚的演出，最长提前 436 天开售（`comedy0727`）。listing 写了
+  几周的（`clkc2015`，`Fri, 01 Nov - Sun, 01 Dec 2030`）保持原样，因为 `Daily` 和它不矛盾。
 - **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
   开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
   `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
