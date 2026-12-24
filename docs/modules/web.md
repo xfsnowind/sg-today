@@ -167,13 +167,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-card/icons.tsx` | Icons of the buttons | `BookmarkIcon`, `FlagIcon`, `CalendarIcon`, 2 more | 72 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
 | `report-modal.tsx` | Report sheet | `ReportModal` | 317 |
-| `concert-rail.tsx` | Home concert rail | `ConcertRail` | 82 |
+| `concert-rail.tsx` | Home concert rail | `ConcertRail` | 61 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
-| `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
-| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 122 |
+| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 100 |
 | `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 159 |
-| `exhibition-end-card.tsx` | "+N more" exhibition card | `ExhibitionEndCard` | 51 |
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
+| `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
 | `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 306 |
 | `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
@@ -319,7 +318,6 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin routes: `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
 - Paging: the review occurrence read hand-pages (WEB-06).
 - Markdown twins: those of home and `/events/*` read their events in the route, apart from the pages' `prefetchHome`. `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
-- Components: rail end cards (WEB-19).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
 - Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).

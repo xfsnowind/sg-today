@@ -2,7 +2,7 @@ import React from "react";
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 
-// Mock next-intl — ExhibitionRail, ExhibitionCard, ExhibitionTimeLine, ExhibitionEndCard use useTranslations
+// Mock next-intl — ExhibitionRail, Rail, ExhibitionCard, ExhibitionTimeLine use useTranslations
 vi.mock("next-intl", () => ({
   useLocale: () => "en",
   useTranslations: (ns: string) => (key: string, params?: Record<string, unknown>) => {
