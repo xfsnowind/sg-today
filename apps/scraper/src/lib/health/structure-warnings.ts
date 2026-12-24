@@ -82,9 +82,10 @@ export interface StructureWarning {
    * confirmed (#401), the later shows of a gbtb week whose text says more
    * than the parser knows (#689), the weekly shows of notes that also have dates and a
    * line that cannot be read (#797), the months of such notes that hold for the whole run
-   * (#833), a sistic show in a mistyped year (#834), the shows that cards name while the data blob of
-   * sportshub's listing cannot be read (#293), or what is on the pages after one that failed
-   * (`reportCutShort`, #733). Filed under Watch and never escalates: a show
+   * (#833) or cannot be placed (#845), a note below the shows of a month (#833), a sistic show in a
+   * mistyped year (#834), a sistic run that its page and the listing date differently (#844), the
+   * shows that cards name while the data blob of sportshub's listing cannot be read (#293), or what
+   * is on the pages after one that failed (`reportCutShort`, #733). Filed under Watch and never escalates: a show
    * postponed to "To be announced" can stay so for weeks (PR #327 review).
    *
    * "listing-404": a page of the listing itself answered 404, so nothing was
