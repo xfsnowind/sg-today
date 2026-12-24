@@ -33,6 +33,7 @@ import {
   type EventbriteResult,
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
+import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
@@ -550,6 +551,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
               `[eventbrite] deepseek_date_cache read failed:`,
               err instanceof Error ? err.message : String(err),
             );
+            recordAnswerCacheFailure("eventbrite", "date", "read", err);
           }
           // Asked before, and the answer was "this description names no usable
           // time". Skip the call and leave the event as the API gave it — the row
@@ -697,6 +699,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
                 `[eventbrite] deepseek_date_cache write failed:`,
                 err instanceof Error ? err.message : String(err),
               );
+              recordAnswerCacheFailure("eventbrite", "date", "write", err);
             }
           }
         } catch (err) {

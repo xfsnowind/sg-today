@@ -16,8 +16,8 @@
  * `categories`, and `invalidateCachedDeepSeekCategory` evicts explicitly. Kept
  * finite so a bad unnoticed classification still ages out.
  *
- * Errors: get/put both throw on Supabase error so callers decide whether to
- * swallow (the upsert path swallows and falls through to enqueueSuspicious).
+ * Errors: get/put both throw on Supabase error. The callers report it with
+ * `recordAnswerCacheFailure` and go on (the upsert path asks DeepSeek instead).
  */
 import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "../store/supabase.js";
@@ -53,14 +53,16 @@ export async function getCachedDeepSeekCategory(
   sourceId: string,
   title?: string | null,
 ): Promise<CachedCategoryAnswer | null> {
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("deepseek_category_cache")
     .select("categories, created_at, hit_count")
     .eq("source", source)
     .eq("source_id", sourceId)
     .maybeSingle();
 
-  if (error) throw new Error(`deepseek_category_cache select failed: ${error.message}`);
+  if (error) {
+    throw new Error(`deepseek_category_cache select failed: ${readErrorMessage(error, status)}`);
+  }
 
   const ttlMs = CATEGORY_CACHE_TTL_DAYS * 86_400_000;
 
@@ -145,7 +147,7 @@ async function getByTitleKey(
   const titleKey = categoryTitleKey(title);
   if (!titleKey) return null;
 
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("deepseek_category_cache")
     .select("categories, created_at")
     .eq("source", source)
@@ -156,10 +158,10 @@ async function getByTitleKey(
   if (error) {
     // Deliberately NOT swallowed into a cache miss: a silent miss is
     // indistinguishable from a cold cache, so an unapplied migration would
-    // never be noticed. The caller logs it (and the digest's fetch-failure
-    // style reporting makes it visible) rather than the feature dying quietly.
+    // never be noticed. The caller logs it and puts it in the digest rather than
+    // the feature dying quietly.
     throw new Error(
-      `deepseek_category_cache title_key select failed: ${error.message}` +
+      `deepseek_category_cache title_key select failed: ${readErrorMessage(error, status)}` +
         (isMissingTitleKeyColumn(error.message)
           ? " — apply 20260824000000_add_category_cache_title_key.sql"
           : ""),
