@@ -6,7 +6,7 @@ import {
   renderUnverifiedAlert,
   sendAlert,
   type Alert,
-} from "../../../../workers/scraper-trigger/src/alert.js";
+} from "../src/alert.js";
 
 const REPO = "owner/repo";
 const SLOT = Date.parse("2026-12-07T19:00:00Z");

@@ -193,7 +193,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 - [ ] The sistic detail-budget structure warning reaching the digest.
 - [ ] Admin routes `ai-fix`, `session-audit`, and `trigger`: the 401 path. What each sends is tested (`admin-ai-fix-unavailable`, `admin-session-audit-unavailable`, `admin-deepseek-ceiling`, `api-admin-trigger`), and so is the answer of `ai-fix` and `session-audit` to a failed run read (`admin-run-read-error`).
 - [ ] `requireAdmin` unmocked in one test per admin route.
-- [ ] `workers/ig-publisher/src/index.ts`: a publish that succeeds, pending to published through the Graph API. The interrupted and stuck paths are tested (`apps/scraper/tests/ig-publisher/stuck-publishing.test.ts`). Also `packages/analytics` `sanitizeParams` and `apps/web/middleware.ts`.
+- [ ] `workers/ig-publisher/src/index.ts`: a publish that succeeds, pending to published through the Graph API. The interrupted and stuck paths are tested (`workers/ig-publisher/tests/stuck-publishing.test.ts`). Also `packages/analytics` `sanitizeParams` and `apps/web/middleware.ts`.
 - [ ] `scripts/social-fb-publish.ts`: the publish step that writes `_published.json`. Arming is tested through `armSchedule` (`fb-history.test.ts`) and the due decisions through `stateOf` and `dueTarget` (`fb-schedule.test.ts`). Also `scripts/social-render-html.ts` measurement, and the selection that `social-phase-a.ts` and `social-select.ts` share.
 
 ### T8. Merge history-split files and settle test locations

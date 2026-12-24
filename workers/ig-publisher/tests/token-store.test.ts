@@ -18,7 +18,7 @@ import {
   needsRefresh,
   REFRESH_AFTER_DAYS,
   type StoredToken,
-} from "../../../../workers/ig-publisher/src/token-store.js";
+} from "../src/token-store.js";
 
 const NOW = 1_800_000_000_000;
 const DAY = 86_400_000;

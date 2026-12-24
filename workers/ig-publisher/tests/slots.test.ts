@@ -21,13 +21,7 @@
  * than infer it.
  */
 import { describe, expect, it } from "vitest";
-import {
-  slotFor,
-  slotsFor,
-  publishAtFor,
-  THEME_SLOTS,
-  REPEAT_SLOTS,
-} from "../../../../workers/ig-publisher/src/slots.js";
+import { slotFor, slotsFor, publishAtFor, THEME_SLOTS, REPEAT_SLOTS } from "../src/slots.js";
 
 describe("THEME_SLOTS", () => {
   it("covers all seven cadence themes", () => {
