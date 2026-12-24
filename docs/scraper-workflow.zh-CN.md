@@ -1467,8 +1467,9 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
 胡姬花园 09:00 有 `Tour` 和 `Japanese Tour`，各有自己的页面。一个标题写了
 语言、另一个没写，也算不同。两个源之间不看这个词：图书馆的
 `PlayNow Tabletop Games Club 桌游活动 | Read Chinese`，在 Meetup 上就没有后面
-那部分。标题结尾的地点里也不看，所以 "@ Chinese Garden" 和
-"@ Pasir Panjang Park" 仍然是一个系列。
+那部分。标题结尾的地点里也不看（地点前面的名称不少于 15 个字符时），所以
+"@ Chinese Garden" 和 "@ Pasir Panjang Park" 仍然是一个系列。
+"Chinese New Year" 里的 Chinese 也不算语言。
 
 标题完全相同、开始时间不同的两行是两个场次，两行都保留（#789）：国家
 图书馆的 `原来我也很厉害！` 同一天 12:00 和 15:00 各有一场。但是源站更换 id
