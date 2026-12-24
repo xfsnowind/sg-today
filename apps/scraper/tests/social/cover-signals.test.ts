@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import type { Event } from "@sg-today/types";
 import { coverSignalsFor, rankCoverTemplates } from "../../src/social/cover-signals.js";
-import { COVERS, assignCoverTemplates, pickCoverTemplate } from "../../src/social/ps/covers.js";
+import { COVERS } from "../../src/social/ps/covers.js";
 import { COVER_TEMPLATES } from "../../src/social/variety.js";
 
 const ev = (
@@ -62,7 +62,7 @@ describe("coverSignalsFor — proxies from what Phase A has", () => {
   });
 });
 
-describe("rankCoverTemplates / assignCoverTemplates", () => {
+describe("rankCoverTemplates", () => {
   const base = {
     nDistinct: 8,
     nSimilar: 0,
@@ -70,14 +70,23 @@ describe("rankCoverTemplates / assignCoverTemplates", () => {
     lowPhotoAppeal: false,
     countHeadline: false,
   };
-  it("ranks the catalog's rules in order, first choice = pickCoverTemplate", () => {
+  it("puts the first of the catalog's seven rules that applies first", () => {
+    const first = (over: Partial<typeof base>) => rankCoverTemplates({ ...base, ...over })[0];
+    expect(first({ nDistinct: 1 })).toBe("C03-duotone-type");
+    expect(first({ nDistinct: 3, hasMarqueeHero: true })).toBe("C04-editorial-masthead");
+    expect(first({ lowPhotoAppeal: true })).toBe("C05-programme-listing");
+    expect(first({ nDistinct: 5, nSimilar: 3 })).toBe("C06-photo-grid-stacked");
+    expect(first({ countHeadline: true })).toBe("C07-swiss-color-block");
+    expect(first({})).toBe("C02-grid-overlay");
+    expect(first({ nDistinct: 4 })).toBe("C06-photo-grid-stacked");
+  });
+  it("ranks the catalog's rules in order", () => {
     const s = { ...base, nDistinct: 5, nSimilar: 3, countHeadline: true };
     expect(rankCoverTemplates(s).slice(0, 3)).toEqual([
       "C06-photo-grid-stacked",
       "C07-swiss-color-block",
       "C04-editorial-masthead",
     ]);
-    expect(pickCoverTemplate(s)).toBe("C06-photo-grid-stacked");
     expect(new Set(rankCoverTemplates(base)).size).toBe(rankCoverTemplates(base).length);
   });
   it("keeps a photo-poor post off the photo grids", () => {
@@ -109,14 +118,6 @@ describe("rankCoverTemplates / assignCoverTemplates", () => {
   it("ranks only covers the variety plan and the renderer both know", () => {
     expect(Object.keys(COVERS)).toEqual([...COVER_TEMPLATES]);
     expect(rankCoverTemplates(base).filter((t) => !COVER_TEMPLATES.includes(t))).toEqual([]);
-  });
-  it("no two consecutive themes share a template", () => {
-    const r = rankCoverTemplates(base); // C02 first for all three
-    expect(assignCoverTemplates([r, r, r])).toEqual([
-      "C02-grid-overlay",
-      "C06-photo-grid-stacked",
-      "C02-grid-overlay",
-    ]);
   });
 });
 

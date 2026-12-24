@@ -118,7 +118,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `ps/contract.ts` | Treatment and style contract | `composeSlide`, `PhotoTreatment`, `StyleExample` | 152 |
 | `ps/slide-data.ts` | Slide data shape | `SlideData`, `ComboPalette` | 87 |
 | `ps/type-helpers.ts` | Shared type measurement for styles | `fitBlock`, `stackRows`, `metaRows`, `measureBlock` | 181 |
-| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover`, `assignCoverTemplates` | 1030 |
+| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover` | 1030 |
 | `render-harness.ts` | `writeSlide` choke point, XML escape, wrapping | `writeSlide`, `escapeXml`, `wrapByWidth`, `containRect` | 274 |
 | `render-kit.ts` | Width estimator and type floors | `visualLen`, `textWidth`, `fitFontSize`, `HERO_TITLE_MIN_PX` | 201 |
 | `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 456 |
