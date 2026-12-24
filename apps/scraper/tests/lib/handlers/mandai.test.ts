@@ -229,6 +229,24 @@ describe("parseMandaiDateLabels — 2026-08 AEM label forms", () => {
     expect(result!.end_time).toBe("2026-08-14T16:00:00.000Z");
   });
 
+  // #732: every day took the last year of the label, so the quiet morning of
+  // 5 Dec 2026 was stored for 5 Dec 2027.
+  it.each([
+    ["5 Dec 2026, 9 Jan & 13 Feb 2027", ["2026-12-05", "2027-01-09", "2027-02-13"]],
+    ["31 Dec 2026 & 1 Jan 2027", ["2026-12-31", "2027-01-01"]],
+    ["31 Dec & 1 Jan 2027", ["2026-12-31", "2027-01-01"]],
+    ["30 – 31 Dec & 2 Jan 2027", ["2026-12-30", "2026-12-31", "2027-01-02"]],
+    // A day with neither month nor year takes both from the day after it.
+    ["5, 12 Dec 2026 & 9 Jan 2027", ["2026-12-05", "2026-12-12", "2027-01-09"]],
+    // Out of order, but in one year: the nearer year is the one written.
+    ["20 Jun & 9 May 2026", ["2026-05-09", "2026-06-20"]],
+  ])("reads the year of each day of a list: %s", (label, days) => {
+    const result = parseMandaiDateLabels(label)!;
+    expect(result.occurrences!.map((o) => o.date)).toEqual(days);
+    expect(sgtDate(result.start_time)).toBe(days[0]);
+    expect(sgtDate(result.end_time!)).toBe(days.at(-1));
+  });
+
   it("still returns null for unparseable labels (normaliser is not a catch-all)", () => {
     // Regression guard: these were null before the normaliser and must stay
     // null after it. A parenthetical alone carries no date.
