@@ -2,6 +2,8 @@
  * A show that is on every day, with more shows on some days: "Daily 7.45pm & 8.45pm.
  * 27 Nov - 11 Dec 2026: Additional show at 9.35pm". The days with more shows were read as
  * the run of the event, so Garden Rhapsody was off the site from 11 December on (#681).
+ * And a sight that says only "Ongoing 9.00am - 9.00pm": the owner decided on 2026-12-24
+ * that the site lists it on every day.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
@@ -107,10 +109,26 @@ describe("a gbtb show that is on every day", () => {
     expect(storedPattern(row)).toBeNull();
   });
 
-  it("has its opening hours in the pattern", async () => {
+  it.each([
+    ["Daily", "Flower Dome"],
+    // Cloud Forest, as stored on 2026-12-23. It was on the day of the scrape only.
+    ["Ongoing", "Cloud Forest"],
+  ])("has its opening hours on every day, and in the pattern: %s", async (event, place) => {
     const row = await scrape(
-      '<span class="gbb-event">Daily</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Flower Dome</span>',
+      `<p><span class="gbb-event">${event}</span></p>\n<p><span class="gbb-hours">9.00am - 9.00pm</span></p>\n \n<p><span class="gbb-location">${place}</span></p>`,
     );
+
+    // The abandoned-row check keeps a recurring row, whatever its own end.
+    expect(row).toMatchObject({
+      is_recurring: true,
+      start_time: "2026-12-24T09:00:00+08:00",
+      end_time: "2026-12-24T21:00:00+08:00",
+    });
+    expect(row._pendingOccurrences![0]).toEqual({
+      date: "2026-12-24",
+      start_time: "09:00",
+      end_time: "21:00",
+    });
 
     expect(row._pendingOccurrences).toHaveLength(32);
     expect(row._pendingOccurrences![31]).toEqual({

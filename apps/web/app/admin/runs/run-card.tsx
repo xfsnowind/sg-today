@@ -46,7 +46,10 @@ export function RunCard({ run }: { run: MergedRun }) {
         : "";
       // A row whose event was deleted since the run was not changed either (#362).
       const vanished = data.gone ? `, ${data.gone} skipped (event no longer exists)` : "";
-      return `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`;
+      const confirmed = data.skipped_confirmed
+        ? `, ${data.skipped_confirmed} skipped (already confirmed)`
+        : "";
+      return `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}${confirmed}`;
     } catch (e) {
       return e instanceof Refused ? e.message : "Request failed";
     }

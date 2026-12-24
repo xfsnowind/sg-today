@@ -15,11 +15,17 @@ import {
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
-import { generateOccurrences, OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../occurrences/occurrence-classifier.js";
+import {
+  generateOccurrences,
+  OPEN_RUN_DAYS,
+  scheduleDays,
+} from "../occurrences/occurrence-generator.js";
 import {
   type OccurrenceTextResult,
   parseOccurrenceText,
 } from "../occurrences/occurrence-text-parser.js";
+import { buildPendingOccurrences } from "../occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const WEEKDAY_MAP: Record<string, number> = {
@@ -51,7 +57,7 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
- * - "daily": "Daily", its hours and no day, today as start
+ * - "daily": "Daily" or "Ongoing" and its hours, today as start
  * - "fallback": nothing parseable, today as start
  */
 export type GbtbDateKind =
@@ -69,7 +75,7 @@ export interface GbtbDateResult {
   kind: GbtbDateKind;
   /**
    * True when a day in the text is not on the calendar, the first day of a range
-   * is in the year before the only one written, or the text says "Daily". The
+   * is in the year before the only one written, or the kind is "daily". The
    * rules learned for gbtb run ahead of this parser and know none of these, so
    * the scraper leaves them out.
    */
@@ -95,8 +101,15 @@ const ADDITIONAL_SHOWS = new RegExp(
 );
 const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
 
-/** "Daily 7.45pm & 8.45pm", up to its first hour. */
-const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
+/** "Daily 7.45pm & 8.45pm" or "Ongoing 9.00am - 9.00pm", up to its first hour. */
+const DAILY = new RegExp(String.raw`^\s*(?:daily|ongoing)[\s,:]+(?=${CLOCK})`, "i");
+const WEEKDAY_NAME = new RegExp(String.raw`\b(?:${Object.keys(WEEKDAY_MAP).join("|")})s?\b`, "i");
+/**
+ * "Daily" says so. "Ongoing" says only that it is on, and that is every day where no weekday
+ * follows: "Ongoing 10.00am - 5.00pm Tue - Sun" is closed on Mondays.
+ */
+const isEveryDay = (text: string) =>
+  DAILY.test(text) && (/^\s*daily/i.test(text) || !WEEKDAY_NAME.test(text));
 /** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
 const ONGOING_WEEK =
   /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
@@ -262,13 +275,14 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
     }
   }
 
-  const isDaily = DAILY.test(text);
+  const isDaily = isEveryDay(text);
   if (isDaily && isWholeWeek) {
     const weekdays = [0, 1, 2, 3, 4, 5, 6];
     return { start: fallback, end: null, kind: "daily", settled: true, weekdays };
   }
 
-  const isWeek = ONGOING_WEEK.test(text);
+  // Its hours can also stand in front of the weekdays: "Ongoing 10.00am - 5.00pm Tue - Sun".
+  const isWeek = ONGOING_WEEK.test(text) || (isWholeWeek && !isDaily && DAILY.test(text));
   if (isDaily || isWeek) reportPartWeek();
   return {
     start: fallback,
@@ -295,7 +309,7 @@ export function handle(rawText: string): ScheduleResult | null {
   // A day this parser cannot read goes on to the pipeline's later layers and
   // the DeepSeek backstop, which can answer it.
   if (kind === "fallback" && DAY_AND_MONTH.test(rawText)) return null;
-  // Text that names no day ("Ongoing", "Daily") is open every day, so it goes on
+  // Text that names no day ("Ongoing", "Daily") is open every day, so it starts on
   // the scrape's SGT date, worked out again on every run. Not the backstop:
   // DeepSeek could only answer from the clock, and a confident answer is cached
   // for 60 days (#88).
@@ -316,14 +330,15 @@ export function handle(rawText: string): ScheduleResult | null {
  * The shows of a week without an end from today on, or null when no weekday is read. Every
  * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
  *
- * "Daily" becomes a week for that parser: a card would print the word "Daily" in place of
- * the time of a show.
+ * "Daily" and "Ongoing" become a week for that parser: a card would print the word "Daily"
+ * in place of the time of a show.
  */
 export function showsAhead(
   raw: string,
   weekdays: number[],
 ): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
-  const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
+  const text = withoutAdditionalShows(raw);
+  const week = isEveryDay(text) ? text.replace(DAILY, "Mon - Sun ") : text;
   // That parser reads a list of times only from a line that says nothing else.
   const lines = week.replace(SHOW_TIMES, "$&\n");
   const parsed: OccurrenceTextResult = parseOccurrenceText(lines, lines, "gbtb") ?? {};
@@ -338,4 +353,35 @@ export function showsAhead(
   });
   if (shows.length === 0) return null;
   return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: shows };
+}
+
+/**
+ * Marks an event as recurring when its text or its length says so, and attaches its sessions
+ * unless `showsAhead` gave them. Unlike `attachPendingOccurrences` it opens a run on every day
+ * of the week when the text has no "every": the weekdays of "Fri, 13 Mar - Wed, 15 Apr" belong
+ * to its dates.
+ */
+export function attachRunSessions(event: ScraperEvent): void {
+  if (event._pendingOccurrences || !shouldGenerateOccurrences(event)) return;
+
+  const text = event.raw_date_text ?? "";
+  event.is_recurring = true;
+  event.recurrence_pattern = text;
+
+  const parsed = parseOccurrenceText(text, text, "gbtb");
+  if (parsed?.occurrences) {
+    event._pendingOccurrences = parsed.occurrences;
+    return;
+  }
+  if (!parsed?.startTime && !parsed?.weekdays) return;
+
+  const days = scheduleDays(event, parsed);
+  // An end without a clock time is midnight of the last day itself.
+  if (event.end_time && !parsed.endTime && !parsed.endDate) days.endDate = sgtDate(event.end_time);
+  const weekdays = (/every/i.test(text) && parsed.weekdays) || [0, 1, 2, 3, 4, 5, 6];
+  const { startTime, endTime } = parsed;
+  const sessions = startTime
+    ? generateOccurrences({ ...days, weekdays, startTime, endTime, slots: parsed.slots })
+    : buildPendingOccurrences(event, { ...days, weekdays });
+  if (sessions?.length) event._pendingOccurrences = sessions;
 }

@@ -43,7 +43,7 @@ import type { CachedDeepSeekDate, PutCachedDeepSeekDateInput } from "./deepseek-
 export const TRUNCATED_CONFIDENCE = 0;
 
 /** What a cached row means to a call site that wants a date. */
-export type CachedDateClass = "answer" | "no-date" | "miss";
+type CachedDateClass = "answer" | "no-date" | "miss";
 
 /**
  * Classify a row read from the cache.

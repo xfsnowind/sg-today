@@ -19,15 +19,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { loadJsonFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/store/supabase.js", () => {
-  const chain = {
-    eq: () => chain,
-    single: () => Promise.resolve({ data: null }),
-    maybeSingle: () => Promise.resolve({ data: null }),
-  };
-  return {
-    supabase: { from: () => ({ select: () => chain }) },
-  };
+vi.mock("../../src/lib/store/supabase.js", async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return { supabase: fakeSupabase().client };
 });
 vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),

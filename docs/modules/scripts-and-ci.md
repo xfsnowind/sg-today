@@ -138,7 +138,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `apps/scraper/turbo.json` | files outside the package that the scraper's tests depend on | n/a | 19 |
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agent in `files`, gitignored scratch in `exclude` | n/a | 14 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
-| `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
+| `.oxfmtrc.json` | Ignore `docs` | n/a | 9 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with one negation and `apps/scraper/scripts/_*` scratch files | n/a | 80 |
 
 Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root scripts), `apps/scraper/tests/ci-*.test.ts` (vitest, wiring of the workflow text), `apps/scraper/tests/scraper-trigger/config-parity.test.ts`, and `apps/scraper/tests/scripts/*.test.ts` (R2 scripts, `social-fb-publish.ts`, `social-fb-lint.ts`, `social-run-stats.ts`, `audit-prices.ts`, `agent-retry-comprehensive.ts`).

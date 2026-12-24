@@ -1062,6 +1062,22 @@ describe("scrapeSistic", () => {
       },
     );
 
+    // #401: `upsertEvents` keeps the time of a confirmed row, so the placeholder
+    // day does not reach it, and its price and ticket state go on updating.
+    it("is written over a row whose time the operator confirmed", async () => {
+      mockLoadUnendedRowIds.mockImplementation(
+        async (
+          _source: string,
+          ids: string[],
+          _ifUnread,
+          opts: { exceptConfirmed?: boolean } = {},
+        ) => new Set(opts.exceptConfirmed ? [] : ids),
+      );
+
+      expect(await scrapeUndated("7.30pm - 9.30pm")).toBeDefined();
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+
     it("is not written when the stored rows cannot be read", async () => {
       mockLoadUnendedRowIds.mockImplementation(
         async (_source: string, _ids: string[], ifUnread: string[] = []) => new Set(ifUnread),

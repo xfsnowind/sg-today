@@ -19,7 +19,6 @@ export interface WrittenRow {
   description: string | null;
   category: string[] | null;
   is_free: boolean | null;
-  review_status: string | null;
 }
 
 /**
@@ -34,7 +33,8 @@ export interface WrittenRow {
  *
  * Ended events are asked about, unlike in the occurrence backstop: the Past
  * archive lists them and filters by category, and the 365-day answer cache
- * means a re-read of an ended row costs nothing.
+ * means a re-read of an ended row costs nothing. So are confirmed ones (#402):
+ * the operator confirms the time of an event on /admin/review, never its category.
  */
 export async function routeSuspiciousCategories(
   rows: WrittenRow[],

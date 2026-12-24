@@ -15,9 +15,6 @@ import { UPCOMING_RELEASE_DAYS, type UpcomingRelease } from "./upcoming-releases
  *
  * Returns `[]` on ANY failure rather than throwing. This is a section of a
  * report ABOUT failures; it must not be the reason the report fails to send.
- * The `try` also covers the column not being deployed — this reads
- * `on_sale_tiers`, added in a migration that may not have run yet, and
- * PostgREST rejects the whole request for an unknown column.
  */
 export async function fetchUpcomingReleases(now: Date): Promise<UpcomingRelease[]> {
   const until = new Date(now.getTime() + UPCOMING_RELEASE_DAYS * 86_400_000);
