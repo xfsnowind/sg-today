@@ -89,9 +89,9 @@ const ADDITIONAL_SHOWS = new RegExp(
 );
 const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
 
-/** "Daily 7.45pm & 8.45pm", up to its first hour. "Closed on Mondays" is another form. */
+/** "Daily 7.45pm & 8.45pm", up to its first hour, and with no closed day or year beside it. */
 const DAILY = new RegExp(
-  String.raw`^\s*daily[\s,:]+(?=${CLOCK})(?![\s\S]*\b(?:closed|except|excluding)\b)`,
+  String.raw`^\s*daily[\s,:]+(?=${CLOCK})(?![\s\S]*\b(?:closed|except|excluding|20\d{2})\b)`,
   "i",
 );
 
