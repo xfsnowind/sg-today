@@ -488,12 +488,10 @@ export async function enrichWithDetailTimes(
  * Saturdays was on every day of the last two weeks (#788).
  */
 function shouldHaveSessions({ event, bounds }: SisticRow): boolean {
-  const { source, start_time, end_time, raw_date_text } = event;
-  if (shouldGenerateOccurrences({ source, start_time, end_time, raw_date_text })) return true;
+  if (shouldGenerateOccurrences(event)) return true;
   const { startDate, endDate } = listedRun(bounds);
   if (!startDate || !endDate) return false;
   return shouldGenerateOccurrences({
-    source,
     start_time: `${startDate}T00:00:00+08:00`,
     end_time: `${endDate}T23:59:00+08:00`,
   });
