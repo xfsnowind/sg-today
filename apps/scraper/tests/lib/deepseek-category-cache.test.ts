@@ -304,33 +304,9 @@ describe("putCachedDeepSeekCategory — stores the title key", () => {
   });
 });
 
-describe("unapplied-migration safety", () => {
-  it("degrades to exact-key behaviour when title_key is missing from the schema", async () => {
-    // Verified on production 2026-08-24: the column did not exist yet, and
-    // PostgREST fails the WHOLE request when a query names an unknown column.
-    // The write must still land its answer (losing the reusable key is a
-    // missed optimisation; losing the cached answer means re-paying DeepSeek).
-    const upsert = vi
-      .fn()
-      .mockResolvedValueOnce({
-        error: { message: "column deepseek_category_cache.title_key does not exist" },
-      })
-      .mockResolvedValueOnce({ error: null });
-    mockFrom.mockReturnValue({ upsert });
-
-    await putCachedDeepSeekCategory("onepa", "PA-1", ["music"], "WVRN Karaoke IG (29 Jun 2026)");
-
-    // Retried without title_key rather than throwing the answer away.
-    expect(upsert).toHaveBeenCalledTimes(2);
-    expect(upsert.mock.calls[0][0]).toHaveProperty("title_key");
-    expect(upsert.mock.calls[1][0]).not.toHaveProperty("title_key");
-    expect(upsert.mock.calls[1][0].categories).toEqual(["music"]);
-  });
-
-  it("reports a missing-column read as a schema problem, not a cache miss", async () => {
-    // A silent miss here would look exactly like a cold cache, so the operator
-    // would never learn the migration is unapplied — the failure mode this
-    // whole change set exists to remove.
+describe("a failed title_key read", () => {
+  it("is reported, not read as a cache miss", async () => {
+    // A silent miss here would look exactly like a cold cache.
     let call = 0;
     mockFrom.mockImplementation(() => ({
       update: vi.fn().mockImplementation(noopUpdate),
@@ -347,7 +323,7 @@ describe("unapplied-migration safety", () => {
               order: () => ({
                 limit: async () => ({
                   data: null,
-                  error: { message: "column deepseek_category_cache.title_key does not exist" },
+                  error: { message: "canceling statement due to statement timeout" },
                 }),
               }),
             }),
@@ -358,6 +334,6 @@ describe("unapplied-migration safety", () => {
 
     await expect(
       getCachedDeepSeekCategory("onepa", "PA-1", "WVRN Karaoke IG (29 Jun 2026)"),
-    ).rejects.toThrow(/title_key/);
+    ).rejects.toThrow(/title_key select failed: canceling statement/);
   });
 });

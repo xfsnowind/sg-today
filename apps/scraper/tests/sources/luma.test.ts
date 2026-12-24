@@ -292,17 +292,6 @@ describe("luma price + sold-out", () => {
     expect(ev.is_sold_out).toBe(false);
     expect(ev.is_sold_out_known).toBe(false);
   });
-
-  // Pre-migration schema: an unknown column fails the whole upsert request.
-  it("does not set is_sold_out_known when ON_SALE_COLUMN is off", () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      const ev = normalizeEvent(makeEntry());
-      expect(ev).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
 });
 
 describe("luma filterSeriesParents", () => {

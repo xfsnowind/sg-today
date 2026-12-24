@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 42 tracked files, 7,599 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 40 tracked files, 7,491 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -15,8 +15,8 @@ Nothing here runs on its own. Callers start it.
 | Digest build | `lib/run/run-sources.ts`, then `lib/run/orchestrator.ts` | `getStats`, then `fetchUpcomingReleases` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
 | `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/price/price-backstop.ts` |
-| `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
-| `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
+| `sources/sports-hub.ts` | release ladders | `extractOnSale` |
+| `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `callDeepSeekWithFailure` |
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix` (`lib/audit/audit-sweeps.ts`), `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 
@@ -102,7 +102,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `deepseek/deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 176 |
-| `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory` | 260 |
+| `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory` | 224 |
 | `deepseek/answer-cache-failure.ts` | The digest line for stored date, category or price answers that could not be read or written | `recordAnswerCacheFailure` | 25 |
 | `deepseek/deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 169 |
 
@@ -125,9 +125,9 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 181 |
-| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 135 |
+| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 130 |
 | `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag | `processPriceAutoFix`, `PRICE_ASK_TTL_DAYS` | 128 |
-| `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 81 |
+| `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 62 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
 | `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `FREE_WORD_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 240 |
@@ -147,9 +147,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 355 |
 | `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 351 |
 | `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 68 |
-| `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
-| `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
-| `onsale/on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |
+| `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 94 |
 | `digest/upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 131 |
 | `digest/upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 46 |
 
@@ -195,7 +193,6 @@ Tables read and written:
 
 - The three caches repeat one get/put skeleton. (PCD-05)
 - Four copies of the count-driven Supabase pager, two of them in this slice. (PCD-06)
-- Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
 - Two ledgers count the same calls in `deepseek-stats.ts`. (PCD-15)

@@ -132,19 +132,6 @@ describe("sportshub on-sale wiring", () => {
     expect(rows.filter((e) => e.on_sale_at != null || e.on_sale_tiers != null)).toEqual([]);
   });
 
-  // Mirrors `onSaleColumnEnabled` (#60): an upsert carrying an unknown column
-  // does NOT degrade — PostgREST rejects the WHOLE request and the entire batch
-  // is lost. Verified in production 2026-08-11. The two columns ship in
-  // different migrations, so the flags are separate and on_sale_at still goes.
-  it("sends no on_sale_tiers, and still on_sale_at, while that column is not deployed", async () => {
-    vi.stubEnv("ON_SALE_TIERS_COLUMN", "0");
-    // Bruno Mars' artist presale is in the future, so on_sale_at is set.
-    const rows = await scrape(kallang("brunomars-detail.html"));
-
-    expect(rows.filter((e) => "on_sale_tiers" in e)).toEqual([]);
-    expect(rows.filter((e) => e.on_sale_at != null).map((e) => e.source_id)).toEqual(MUSIC);
-  });
-
   // 🚨 THE N4 CONCERN: the gate must not read `start_time` while the detail
   // loop is still rewriting it.
   //

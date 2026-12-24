@@ -38,7 +38,6 @@ import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { fromISO, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
@@ -832,10 +831,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // fetched. `prior` is intentionally omitted: upsert.ts owns the no-clobber
   // fallback via its stored-row read, so this pass writes only what THIS run
   // actually observed.
-  if (onSaleColumnEnabled()) {
-    for (const { event, detail } of rows) {
-      Object.assign(event, mapDetailToTicketFields(detail));
-    }
+  for (const { event, detail } of rows) {
+    Object.assign(event, mapDetailToTicketFields(detail));
   }
 
   for (const { event, detail } of rows) {

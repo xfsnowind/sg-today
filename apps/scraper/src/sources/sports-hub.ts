@@ -23,7 +23,6 @@ import { fromISO, SGT } from "../lib/dates/sgt-time.js";
 import { withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
-import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { supabase } from "../lib/store/supabase.js";
 import { fetchAllPages, readErrorMessage } from "@sg-today/supabase-client";
@@ -300,9 +299,7 @@ async function readTicketReleases(events: ScraperEvent[]): Promise<void> {
         url: event.source_url ?? undefined,
       });
       if (result.onSaleAt) event.on_sale_at = result.onSaleAt;
-      if (result.tiers.length > 0 && onSaleTiersColumnEnabled()) {
-        event.on_sale_tiers = result.tiers;
-      }
+      if (result.tiers.length > 0) event.on_sale_tiers = result.tiers;
     } catch (err) {
       // A release time we could not read is a missing badge; letting this
       // throw would abort the scrape and lose the whole batch.

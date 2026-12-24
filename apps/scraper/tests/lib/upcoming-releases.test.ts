@@ -96,9 +96,7 @@ describe("fetchUpcomingReleases", () => {
     expect(await fetchUpcomingReleases(NOW)).toEqual([]);
   });
 
-  it("survives the column not being deployed yet", async () => {
-    // Same reasoning as `onSaleTiersColumnEnabled`: this reads a column added
-    // in a migration that may not have run.
+  it("survives a query that throws", async () => {
     mockFrom.mockImplementation(() => {
       throw new Error("relation does not exist");
     });

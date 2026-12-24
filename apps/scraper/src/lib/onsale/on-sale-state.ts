@@ -42,28 +42,20 @@
  */
 import { fetchAllPages, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "../store/supabase.js";
-import { onSaleColumnEnabled } from "./on-sale-column.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /**
  * Source ids for `source` whose release time is already stored.
  *
- * Returns an empty set when the column is disabled — filtering on a column the
- * deployed schema lacks makes the whole query FAIL, not degrade, and an empty
- * set is the safe answer because it means "know nothing", so every event gets
- * fetched exactly as it did before #60.
- *
- * BEST-EFFORT for the same reason: this gate only SAVES requests, so a DB
- * failure must degrade to "fetch everything" rather than kill the scrape of a
- * whole source. Same contract as `price-ask-state.ts`, whose header records
+ * BEST-EFFORT: this gate only SAVES requests, so a DB failure must degrade to
+ * "fetch everything" (an empty set, "know nothing") rather than kill the scrape
+ * of a whole source. Same contract as `price-ask-state.ts`, whose header records
  * that a failure "merely re-asks DeepSeek, so it must never fail the scrape".
  * The failure goes to the digest as a database warning, because nothing else
  * shows it: fetching every detail of a few hundred events stays far below
  * MAX_DETAIL_FETCHES, so the budget alert never fires (#447).
  */
 export async function loadKnownOnSaleIds(source: string): Promise<Set<string>> {
-  if (!onSaleColumnEnabled()) return new Set();
-
   try {
     return await readKnownOnSaleIds(source);
   } catch (err) {

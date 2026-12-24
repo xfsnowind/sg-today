@@ -148,10 +148,7 @@ function titleRangeEndDate(title: string): string | null {
   return mm ? ymdIfReal(Number(titleRange[4]), Number(mm) - 1, Number(titleRange[2])) : null;
 }
 
-export function eventbriteToEvent(
-  eb: EventbriteResult,
-  { onSaleColumn }: { onSaleColumn: boolean },
-): ScraperEvent {
+export function eventbriteToEvent(eb: EventbriteResult): ScraperEvent {
   const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
   let endTime = eb.end_date
     ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
@@ -185,9 +182,7 @@ export function eventbriteToEvent(
     // A real upstream answer when present — the web badges "Sold out"
     // only on is_sold_out_known. The search often omits
     // ticket_availability, and the `?? false` above is then a guess.
-    ...(onSaleColumn && {
-      is_sold_out_known: typeof eb.ticket_availability?.is_sold_out === "boolean",
-    }),
+    is_sold_out_known: typeof eb.ticket_availability?.is_sold_out === "boolean",
     ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
     image_url: eb.image?.url ?? null,
     source: "eventbrite",

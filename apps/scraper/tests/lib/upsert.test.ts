@@ -519,57 +519,6 @@ describe("upsertEvents", () => {
       expect(stored("pa-1")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
       expect(stored("pa-1")).not.toHaveProperty("_soldOutObserved");
     });
-
-    // The OLD behaviour, deliberately preserved behind the flag: naming a column
-    // the deployed schema lacks fails the WHOLE request (verified in production
-    // 2026-08-11), so a pre-migration deploy must neither read nor write one.
-    // This database answers like that one. review_status (#272) and the price
-    // columns (#346) predate the migration, so the other fallbacks still work.
-    it("reads and writes none of the new columns when ON_SALE_COLUMN is off", async () => {
-      vi.stubEnv("ON_SALE_COLUMN", "0");
-      const NEW_COLUMNS = ["on_sale_at", "is_sold_out_known"];
-      db.reset({
-        events: [
-          {
-            id: "stored-1",
-            ...makeEvent({ source_id: "s-1" }),
-            image_url: "https://cdn.example.com/a.jpg",
-            review_status: "confirmed",
-          },
-        ],
-      });
-      let missing: string | undefined;
-      const from = db.client.from;
-      vi.spyOn(db.client, "from").mockImplementation((table) => {
-        const requests = from(table);
-        const name = (columns: string[]) => {
-          missing ??= NEW_COLUMNS.find((c) => table === "events" && columns.includes(c));
-        };
-        return {
-          ...requests,
-          select: (columns, opts) => {
-            name((columns ?? "").split(",").map((c) => c.trim()));
-            return requests.select(columns, opts);
-          },
-          upsert: (values, opts) => {
-            name([values].flat().flatMap((v) => Object.keys(v)));
-            return requests.upsert(values, opts);
-          },
-        };
-      });
-      db.fault = () => (missing ? DB_ERROR(`column events.${missing} does not exist`) : undefined);
-
-      await upsertEvents([
-        makeEvent({ source_id: "s-1", image_url: null, review_status: null }),
-        makeEvent({ source_id: "s-2" }),
-      ]);
-
-      expect(stored("s-1")).toMatchObject({
-        image_url: "https://cdn.example.com/a.jpg",
-        review_status: "confirmed",
-      });
-      expect(stored("s-2")).toBeDefined();
-    });
   });
 
   // ---- Category recalculation ----
@@ -664,12 +613,7 @@ describe("upsertEvents", () => {
   // ---- Fee and free ----
   describe("the fee, its currency and the free flag", () => {
     // #346, #441 — the source marks a row whose fee it could not read this run.
-    describe.each([
-      ["on", ""],
-      ["off", "0"],
-    ])("a row marked _feeUnread, ON_SALE_COLUMN %s", (_, flag) => {
-      beforeEach(() => vi.stubEnv("ON_SALE_COLUMN", flag));
-
+    describe("a row marked _feeUnread", () => {
       it("keeps the stored fee and its currency over what the card says", async () => {
         store({ source_id: "s-1", price_min: 50, price_max: 80, currency: "USD" });
 

@@ -26,11 +26,6 @@ import { ID_CHUNK } from "../store/ended-rows.js";
 
 export const CATEGORY_CACHE_TTL_DAYS = 365;
 
-/** True when a PostgREST error is "the title_key column isn't deployed yet". */
-function isMissingTitleKeyColumn(message: string | undefined): boolean {
-  return !!message && /title_key/.test(message) && /does not exist|column/i.test(message);
-}
-
 export interface CachedCategoryAnswer {
   categories: string[];
   /**
@@ -153,14 +148,10 @@ async function getByTitleKey(
 
   if (error) {
     // Deliberately NOT swallowed into a cache miss: a silent miss is
-    // indistinguishable from a cold cache, so an unapplied migration would
-    // never be noticed. The caller logs it and puts it in the digest rather than
-    // the feature dying quietly.
+    // indistinguishable from a cold cache. The caller logs it and puts it in the
+    // digest rather than the feature dying quietly.
     throw new Error(
-      `deepseek_category_cache title_key select failed: ${readErrorMessage(error, status)}` +
-        (isMissingTitleKeyColumn(error.message)
-          ? " — apply 20260824000000_add_category_cache_title_key.sql"
-          : ""),
+      `deepseek_category_cache title_key select failed: ${readErrorMessage(error, status)}`,
     );
   }
   const row = data?.[0];
@@ -215,46 +206,19 @@ export async function putCachedDeepSeekCategory(
   categories: string[],
   title?: string | null,
 ): Promise<void> {
-  const base = {
-    source,
-    source_id: sourceId,
-    categories,
-    created_at: new Date().toISOString(),
-    last_hit_at: new Date().toISOString(),
-  };
-
   const { error, status } = await supabase.from("deepseek_category_cache").upsert(
     {
-      ...base,
+      source,
+      source_id: sourceId,
+      categories,
+      created_at: new Date().toISOString(),
+      last_hit_at: new Date().toISOString(),
       // Null when the title carries no reusable signal — see getByTitleKey.
       title_key: categoryTitleKey(title),
     },
     { onConflict: "source,source_id" },
   );
-
-  if (!error) return;
-
-  // MIGRATION ESCAPE HATCH. PostgREST fails the WHOLE request when a query
-  // names a column the deployed schema lacks, and this was hit for real on
-  // 2026-08-24 (the column existed in the migration but not yet in prod).
-  // Retry without title_key rather than losing the answer: forfeiting the
-  // reusable key is a missed optimisation, but dropping the row means paying
-  // DeepSeek again for something already bought.
-  if (isMissingTitleKeyColumn(error.message)) {
-    console.warn(
-      "[category-cache] title_key column missing — falling back to exact-key-only write. " +
-        "Apply 20260824000000_add_category_cache_title_key.sql to enable title reuse.",
-    );
-    const { error: retryErr, status: retryStatus } = await supabase
-      .from("deepseek_category_cache")
-      .upsert(base, { onConflict: "source,source_id" });
-    if (retryErr) {
-      throw new Error(
-        `deepseek_category_cache upsert failed: ${readErrorMessage(retryErr, retryStatus)}`,
-      );
-    }
-    return;
+  if (error) {
+    throw new Error(`deepseek_category_cache upsert failed: ${readErrorMessage(error, status)}`);
   }
-
-  throw new Error(`deepseek_category_cache upsert failed: ${readErrorMessage(error, status)}`);
 }

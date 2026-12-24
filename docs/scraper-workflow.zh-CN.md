@@ -457,8 +457,7 @@ heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，�
   **内部**，那时已经读过已存的行。
   `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
   （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
-  和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
-  只是重问一次。
+  失败只记日志 —— 丢掉抑制只是重问一次。
 
   为什么单元测试当时全绿：它们**手动**构造了带戳的事件，而那个状态生产
   根本produce不出来。现在 `tests/lib/price-enrich-hydrates.test.ts`
@@ -475,12 +474,8 @@ heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，�
 
   **部署顺序很关键**（在生产上实测过，不是推断）：upsert 或过滤条件里出现
   部署 schema 中不存在的列，会让**整个请求失败**而不是降级，而
-  `upsertEvents` 遇到该错误会抛异常 —— 整批事件都写不进去。所以要么在这段
-  代码参与 scrape 之前先应用
-  `20260811000000_add_price_asked_at.sql`，要么在此期间设
-  `PRICE_ASKED_COLUMN=0`（它同时关掉写入和 `runPriceFix` 的过滤）。该开关
-  默认开启，因为稳定状态是「migration 已应用」，而静默默认关闭会悄悄把重付
-  循环又放回来。
+  `upsertEvents` 遇到该错误会抛异常 —— 整批事件都写不进去。所以新列的
+  migration 要先应用，引用它的代码才能参与 scrape。
 
   完整的 `deepseek_price_cache` 表（按 snippet 哈希做键、允许跨事件复用）
   写过又**回滚**了：10,732 个 active 事件里目前只有 2 个会走到这条路径，
