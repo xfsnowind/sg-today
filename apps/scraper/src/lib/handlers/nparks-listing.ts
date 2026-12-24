@@ -4,6 +4,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { sgtDate } from "../dates/sgt-time.js";
+import { decodeEntities } from "../fetch/html-utils.js";
 import { extractNparksCostPrice } from "./nparks-price.js";
 import { parseDateRange } from "./nparks.js";
 
@@ -73,7 +74,10 @@ export function parseLastPage(html: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-/** A card's title link, and the HTML around it that holds the rest of the card. */
+/**
+ * A card's title link, and the HTML around it that holds the rest of the card. All of
+ * it is as the page writes it, entities included ("Coco &amp; Friends Programme").
+ */
 interface NparksCardLink {
   href: string;
   title: string;
@@ -136,17 +140,19 @@ function findNparksCardLinks(html: string): NparksCardLink[] {
 function nparksCardToEvent(link: NparksCardLink): ScraperEvent | null {
   const wrapper = link.context;
   const href = link.href;
-  const title = link.title.trim();
+  const rawTitle = link.title.trim();
+  const title = decodeEntities(rawTitle).trim();
   if (!title) return null;
 
   const sourceUrl = href.startsWith("http")
     ? href
     : `${BASE_URL}${href.startsWith("/") ? "" : "/"}${href}`;
-  const sourceId = slugFromPath(href, title);
+  // From the title as the page writes it: a stored id must not change (#636).
+  const sourceId = slugFromPath(href, rawTitle);
 
   // Image
   const imgMatch = wrapper.match(/<img[^>]+src="([^"]+)"/i);
-  const rawSrc = imgMatch ? imgMatch[1] : "";
+  const rawSrc = imgMatch ? decodeEntities(imgMatch[1]) : "";
   const imageUrl = rawSrc
     ? rawSrc.startsWith("http")
       ? rawSrc

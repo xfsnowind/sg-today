@@ -94,7 +94,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 107 |
-| `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
+| `src/lib/fetch/html-utils.ts` | Tag strip, entity decode, URL resolve, slug | `stripHtmlTags`, `decodeEntities`, `htmlToText`, `resolveUrl`, `slugFromUrl` | 110 |
 | `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 52 |
 
 ### Dedup and audit
