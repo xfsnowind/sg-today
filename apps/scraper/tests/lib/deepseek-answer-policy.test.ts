@@ -4,7 +4,7 @@
  *
  * `deepseek_date_cache` is written from four call sites — `auto-fix.ts`,
  * `sources/eventbrite.ts`, `sources/sistic.ts`, and the occurrence backstop in
- * `inline-autofix.ts`. Each grew its own copy of the same gate
+ * `occurrence-backstop.ts`. Each grew its own copy of the same gate
  * (`confidence >= 80 && extracted.start_date`), and every copy therefore
  * inherited the same hole: an answer with no date was never stored. Measured
  * 2026-09-05 on the live table — 125 rows, 0 with a null `start_time`, in the

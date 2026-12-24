@@ -10,7 +10,7 @@
  *
  * The policy exists at all because four call sites (`auto-fix.ts`,
  * `sources/eventbrite.ts`, `sources/sistic.ts`, and the occurrence backstop in
- * `inline-autofix.ts`) each grew their own copy of the same gate
+ * `occurrence-backstop.ts`) each grew their own copy of the same gate
  * (`confidence >= 80 && extracted.start_date`) — so all four inherited the same
  * hole, and fixing three of them would still leak. Measured 2026-09-05: 125
  * rows in `deepseek_date_cache`, zero with a null `start_time`, in the cache's

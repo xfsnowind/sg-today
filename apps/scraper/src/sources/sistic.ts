@@ -30,7 +30,7 @@ import {
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import {
   fromISO,

@@ -48,7 +48,8 @@ vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
 }));
 vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
 
-import { processBatch, extractCategoryKeyword } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
+import { extractCategoryKeyword } from "../../src/lib/category/category-anchor.js";
 
 const TITLE = "20260811 Morning Exercise at Rainbow Ville";
 

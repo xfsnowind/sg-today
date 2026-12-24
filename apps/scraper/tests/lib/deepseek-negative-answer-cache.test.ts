@@ -22,7 +22,7 @@
  * "Needs review" count would fall to 0 while /admin/review still held the row.
  * So the caching fix is only safe together with a flag that says an answer
  * exists, whatever its provenance. That is pinned in
- * `inline-autofix-cached-negative.test.ts`.
+ * `date-backstop-cached-negative.test.ts`.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -32,7 +32,7 @@ const { callDeepSeekWithFailure } = vi.hoisted(() => ({ callDeepSeekWithFailure:
 vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekWithFailure,
   // Existing suites set up `callDeepSeek`; keep it delegating so both shapes
-  // stay usable from one mock (same adapter trick as category-fix-cache.test.ts).
+  // stay usable from one mock (same adapter trick as category-batch-cache.test.ts).
   callDeepSeek: async (...a: unknown[]) => (await callDeepSeekWithFailure(...a)).response,
 }));
 vi.mock("../../src/lib/rules/rule-engine.js", () => ({

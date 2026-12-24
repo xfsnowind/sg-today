@@ -1,138 +1,20 @@
+/**
+ * One DeepSeek call that classifies a batch of suspicious events: the prompt,
+ * the call, and what an answer writes (the event's category, the answer cache,
+ * the learned keyword rules, the digest).
+ */
 import { readErrorMessage } from "@sg-today/supabase-client";
 import { CATEGORY_IDS } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
 import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
 import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
-import {
-  getCachedCategoriesBySourceId,
-  putCachedDeepSeekCategory,
-} from "../deepseek/deepseek-category-cache.js";
+import { putCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
-import { anchorText, withOwnFree, type CategoryKeywordRule } from "./categorize.js";
+import { buildKeywordRules, needsAnchorSuggestion } from "./category-anchor.js";
+import { withOwnFree } from "./categorize.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
-
-/**
- * Extract a generalizable keyword from an event title for the
- * `category_keywords` table, by stripping venue and parenthetical suffixes. The
- * goal: when DeepSeek corrects "Toastmasters Public Speaking Club @ Bishan CC"
- * to ["workshops"], the keyword "toastmasters public speaking club" matches the
- * same series at any other venue without a per-event correction.
- */
-export function extractCategoryKeyword(title: string): string {
-  return anchorText(
-    title
-      // "@ Venue" / " - Venue". Whitespace is REQUIRED around the separator,
-      // otherwise a joint hyphenated word is cut mid-word: `\s*` truncated 573 of
-      // 10,726 production anchors, "K-bridge Social Mix" -> "k" (which
-      // isUsableCategoryKeyword then vetoes, so the event learned nothing at all)
-      // and "Building Multi-Agent AI Systems" -> "building multi". `@` keeps
-      // optional whitespace — it is never part of a word.
-      .replace(/(?:\s*@\s*|\s+[—–-]\s+)[^()]*$/u, "")
-      .replace(/\s*\([^)]*\)\s*$/u, ""), // "(May 2026)" / "(Beginner)"
-  );
-}
-
-/**
- * Rows built from a DeepSeek correction. Skips 'others' / 'free' (former is
- * fallback noise; latter is a flag, not a category). One row per non-skip
- * category; empty when keyword extraction fails.
- */
-export interface BuiltKeywordRule extends CategoryKeywordRule {
-  is_active: boolean;
-  auto_generated: boolean;
-  source_event_count: number;
-}
-
-const MONTH_OR_DAY =
-  /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
-
-/**
- * Admission guard for a learned anchor. An anchor derived from a noise-only
- * title carries no category signal, and because a Step 0 hit skips the hardcoded
- * block entirely (see `categorize.ts`), such a rule REPLACES a classification
- * the hardcoded rules would have got right rather than merely adding a tag.
- *
- * The guard must be on the WRITE side: production's worst case was `"2026"` ->
- * `sports`, matching 3,247 events by title alone, and word-boundary matching
- * cannot help because `"2026"` IS a whole word.
- *
- * A year inside a longer anchor is fine (`"coldplay world tour 2026"`) — the
- * anchor still identifies the event. Length is counted in CODEPOINTS so CJK
- * clears an ASCII-shaped floor: `"音乐会"` is 3 real words' worth of signal.
- */
-export function isUsableCategoryKeyword(keyword: string): boolean {
-  const kw = keyword.trim().toLowerCase();
-  if (!kw) return false;
-
-  const alnum = kw.replace(/[^\p{L}\p{N}]/gu, "");
-  if (!alnum) return false;
-
-  // Pure numbers carry no category signal.
-  if (/^\d+(st|nd|rd|th)?$/.test(alnum)) return false;
-
-  // A bare month/weekday, optionally carrying a year.
-  const noYear = kw
-    .replace(/['’]?\d{2,4}\b/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
-  if (MONTH_OR_DAY.test(noYear)) return false;
-
-  // A 2-3 character Chinese anchor is a real word, unlike a 2-3 letter ASCII
-  // acronym ("co", "m3", "wec", ... all seen in production).
-  if (/[^\p{ASCII}]/u.test(alnum)) return [...alnum].length >= 2;
-
-  return alnum.length >= 4;
-}
-
-/**
- * Detect events whose computed category is "suspicious" enough to send to
- * DeepSeek for reclassification. Two signals:
- *
- *   1. `["others"]` is the only non-free category — no keyword matched at all,
- *      so the event landed in the fallback bucket.
- *   2. `sistic` / `sportshub` with `["arts"]` only — those venues host plenty of
- *      music concerts that miss the music keyword block.
- *
- * Shared by `runCategoryFix` and `lib/store/upsert.ts` so the two stay in sync.
- */
-export function isSuspiciousCategory(category: string[], source: string): boolean {
-  const nonFree = category.filter((c) => c !== "free");
-
-  if (nonFree.length === 1 && nonFree[0] === "others") return true;
-
-  if (
-    (source === "sistic" || source === "sportshub") &&
-    nonFree.length === 1 &&
-    nonFree[0] === "arts"
-  ) {
-    return true;
-  }
-
-  return false;
-}
-
-/**
- * Longest mechanical anchor we accept as-is. At or below this, the anchor is
- * already specific enough to reuse and asking DeepSeek to shorten it would buy
- * nothing — see `ANCHOR_WORD_LIMIT` usage in `category-fix-buffer.ts`.
- */
-export const ANCHOR_WORD_LIMIT = 3;
-
-/**
- * Does this event need DeepSeek to propose a reusable anchor, or is the
- * mechanical one already short enough?
- *
- * Measured over 581 suspicious production events: 27.7% land at <=3 words. Such
- * an event keeps its mechanical anchor (processBatch ignores a model anchor for
- * it), and a batch made only of such events omits the anchor task
- * (`chunkCategoryBatches`).
- */
-export function needsAnchorSuggestion(title: string): boolean {
-  const words = extractCategoryKeyword(title).split(/\s+/).filter(Boolean).length;
-  return words > ANCHOR_WORD_LIMIT;
-}
 
 /**
  * Chunk events to `size` in arrival order. A chunk asks for anchors when ANY of
@@ -156,57 +38,6 @@ export function chunkCategoryBatches<T extends { title: string }>(
     out.push({ batch, learnAnchor: batch.some((e) => needsAnchorSuggestion(e.title)) });
   }
   return out;
-}
-
-/**
- * Pick the anchor to learn from: the model's suggestion when it genuinely occurs
- * in the title, otherwise the mechanical `extractCategoryKeyword` fallback.
- *
- * The substring check is the load-bearing part. A learned anchor is only useful
- * if it matches the text `categorizeEvent` will later be given, so a paraphrase
- * ("fitness class" for "Morning Exercise") produces a row that can never fire —
- * the same unreachable-by-construction failure as the inline date rules that
- * were trained on the DeepSeek prompt rather than the trigger text and matched 0
- * of 6. Verifying is cheap and makes model hallucination a non-issue.
- *
- * Both sides go through `anchorText`, which is also what `categorizeEvent` matches
- * the anchor against.
- */
-export function chooseAnchor(title: string, modelAnchor?: string | null): string {
-  const fallback = extractCategoryKeyword(title);
-  if (!modelAnchor) return fallback;
-
-  const anchor = anchorText(modelAnchor);
-  if (!anchor) return fallback;
-
-  return anchorText(title).includes(anchor) ? anchor : fallback;
-}
-
-export function buildKeywordRules(
-  ev: { title: string; source: string },
-  categories: string[],
-  /** Anchor suggested by DeepSeek in the same call as the classification. */
-  modelAnchor?: string | null,
-): BuiltKeywordRule[] {
-  const keyword = chooseAnchor(ev.title, modelAnchor);
-  // Withhold the reusable rule when the anchor carries no category signal. The
-  // DeepSeek correction to events.category still stands — only the rule drops.
-  if (!isUsableCategoryKeyword(keyword)) return [];
-  // An answer that also says "others" is not sure of the rest (#467): "Board
-  // Games for Seniors" came back as family + others once and as others 11 times.
-  // The event keeps its answer; a rule would put it on every later title.
-  if (categories.includes("others")) return [];
-  const useful = categories.filter((c) => c !== "free");
-  return useful.map((category) => ({
-    keyword,
-    category,
-    source: ev.source,
-    match_scope: "both",
-    priority: 5,
-    is_active: true,
-    auto_generated: true,
-    source_event_count: 1,
-  }));
 }
 
 const SYSTEM_PROMPT = `You are a category classifier for Singapore events. Return JSON only, no markdown fences.
@@ -466,128 +297,6 @@ async function callDeepSeekCategory(question: CategoryQuestion): Promise<Categor
 }
 
 /**
- * Settle the events whose answer is already stored: write it where the category
- * differs, leave the event alone where it confirms it. Returns how many changed
- * and the events that still have to be asked about.
- */
-async function applyStoredAnswers(
-  events: SuspiciousCategoryEvent[],
-): Promise<{ fixed: number; unanswered: SuspiciousCategoryEvent[] }> {
-  const unanswered: SuspiciousCategoryEvent[] = [];
-  let fixed = 0;
-  for (const source of new Set(events.map((ev) => ev.source))) {
-    const group = events.filter((ev) => ev.source === source);
-    const answers = await getCachedCategoriesBySourceId(
-      source,
-      group.flatMap((ev) => ev.source_id ?? []),
-    );
-    for (const ev of group) {
-      const answer = ev.source_id ? answers.get(ev.source_id) : undefined;
-      if (!answer) {
-        unanswered.push(ev);
-        continue;
-      }
-      const current = ev.category ?? [];
-      const category = withOwnFree(answer, current);
-      if ([...category].sort().join() === [...current].sort().join()) continue;
-      const { error, status } = await supabase.from("events").update({ category }).eq("id", ev.id);
-      if (error) {
-        console.error(
-          `[category-fix] stored answer not written for ${ev.id}: ${readErrorMessage(error, status)}`,
-        );
-      } else {
-        fixed++;
-      }
-    }
-  }
-  return { fixed, unanswered };
-}
-
-/**
- * Detect events with suspicious categories (see `isSuspiciousCategory`) and fix
- * them via DeepSeek. `sources` limits the scan, as `audit --source` does.
- */
-export async function runCategoryFix(
-  sources?: Set<string>,
-): Promise<{ fixed: number; total: number }> {
-  // PostgREST answers at most 1000 rows per request, so read page by page
-  // (#283). Ordered by id, or pages could repeat rows and miss others.
-  const PAGE_SIZE = 1000;
-  const events: Array<SuspiciousCategoryEvent & { review_status?: string | null }> = [];
-  for (;;) {
-    let query = supabase
-      .from("events")
-      .select("id, source_id, title, description, source, category, is_free, review_status", {
-        count: "exact",
-      })
-      .eq("status", "active");
-    if (sources?.size) query = query.in("source", [...sources]);
-    const { data, error, count, status } = await query
-      .order("id", { ascending: true })
-      .range(events.length, events.length + PAGE_SIZE - 1);
-    if (error || !data) {
-      console.error("[category-fix] Failed to query events:", error?.message || `HTTP ${status}`);
-      return { fixed: 0, total: 0 };
-    }
-    events.push(...(data as typeof events));
-    if (data.length === 0 || events.length >= (count ?? 0)) break;
-  }
-
-  // A category an admin confirmed is final, as in the scrape (upsert.ts).
-  const suspicious = events.filter(
-    (ev) => ev.review_status !== "confirmed" && isSuspiciousCategory(ev.category ?? [], ev.source),
-  );
-
-  if (suspicious.length === 0) {
-    return { fixed: 0, total: 0 };
-  }
-
-  let stored: Awaited<ReturnType<typeof applyStoredAnswers>>;
-  try {
-    stored = await applyStoredAnswers(suspicious);
-  } catch (err) {
-    // Without the stored answers the scan would pay for each of them again.
-    console.error("[category-fix] Failed to read stored answers, nothing sent:", err);
-    return { fixed: 0, total: suspicious.length };
-  }
-
-  console.log(
-    `[category-fix] Found ${suspicious.length} suspicious events, ` +
-      `${suspicious.length - stored.unanswered.length} answered before, ` +
-      `sending ${stored.unanswered.length} to DeepSeek...`,
-  );
-
-  // Batch to stay under token limits.
-  const BATCH_SIZE = 20;
-  let totalFixed = stored.fixed;
-  let totalKeywords = 0;
-
-  // Partitioned so a batch never mixes anchor-needing with already-short events
-  // — the anchor cost is per-CALL reasoning, so a mixed batch would pay it for
-  // all 20.
-  for (const { batch, learnAnchor } of chunkCategoryBatches(stored.unanswered, BATCH_SIZE)) {
-    const { fixed, keywordsLearned } = await processBatch(batch, { learnAnchor });
-    totalFixed += fixed;
-    totalKeywords += keywordsLearned;
-  }
-
-  console.log(
-    `[category-fix] Done: ${totalFixed} categories updated, ${totalKeywords} keyword rules persisted`,
-  );
-  return { fixed: totalFixed, total: suspicious.length };
-}
-
-/**
- * Send one batch (≤ 20 events) to DeepSeek and persist the corrections.
- *
- * Shared with the inline `lib/category/category-fix-buffer.ts` flush path. No batch
- * orchestration and no "find suspicious" query — the caller decides which events
- * go in.
- *
- * Returns `{ fixed, keywordsLearned }`. Invalidates the keyword cache here when
- * any row was written, so callers don't need to remember to.
- */
-/**
  * Persist a DeepSeek answer to the cross-cron answer cache so a later scrape
  * with the same (source, source_id) skips the batch entirely.
  *
@@ -663,6 +372,16 @@ function reportUnwrittenCorrection(
   }
 }
 
+/**
+ * Send one batch (≤ 20 events) to DeepSeek and persist the corrections.
+ *
+ * Shared with the inline `lib/category/category-fix-buffer.ts` flush path. No batch
+ * orchestration and no "find suspicious" query — the caller decides which events
+ * go in.
+ *
+ * Returns `{ fixed, keywordsLearned }`. Invalidates the keyword cache here when
+ * any row was written, so callers don't need to remember to.
+ */
 export async function processBatch(
   batch: SuspiciousCategoryEvent[],
   /**

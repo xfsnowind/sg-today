@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { categorizeEvent } from "../../src/lib/category/categorize.js";
+import { categorizeEvent, isSuspiciousCategory } from "../../src/lib/category/categorize.js";
 
 describe("categorizeEvent", () => {
   // Music
@@ -1120,5 +1120,37 @@ describe("categorizeEvent", () => {
       // DB rules fired (skip-hardcoded semantics)
       expect(cats).not.toContain("workshops");
     });
+  });
+});
+
+describe("isSuspiciousCategory (PR 5)", () => {
+  it("returns true when 'others' is the only non-free category", () => {
+    expect(isSuspiciousCategory(["others"], "meetup")).toBe(true);
+    expect(isSuspiciousCategory(["others", "free"], "meetup")).toBe(true);
+  });
+
+  it("returns true for sistic/sportshub with only 'arts'", () => {
+    expect(isSuspiciousCategory(["arts"], "sistic")).toBe(true);
+    expect(isSuspiciousCategory(["arts", "free"], "sportshub")).toBe(true);
+  });
+
+  it("returns false for healthy multi-category events", () => {
+    expect(isSuspiciousCategory(["music", "arts"], "sistic")).toBe(false);
+    expect(isSuspiciousCategory(["family", "workshops"], "nparks")).toBe(false);
+    expect(isSuspiciousCategory(["arts", "workshops"], "sistic")).toBe(false);
+    expect(isSuspiciousCategory(["others", "family"], "meetup")).toBe(false);
+  });
+
+  it("returns false for non-sistic/sportshub sources with only 'arts'", () => {
+    // 'arts' alone is the legitimate categorization for esplanade /
+    // natgallery / nlb art programmes — not suspicious there.
+    expect(isSuspiciousCategory(["arts"], "esplanade")).toBe(false);
+    expect(isSuspiciousCategory(["arts"], "natgallery")).toBe(false);
+    expect(isSuspiciousCategory(["arts"], "nlb")).toBe(false);
+  });
+
+  it("returns false for empty / free-only category arrays", () => {
+    expect(isSuspiciousCategory([], "sistic")).toBe(false);
+    expect(isSuspiciousCategory(["free"], "sistic")).toBe(false);
   });
 });

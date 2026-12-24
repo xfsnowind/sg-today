@@ -39,8 +39,8 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
 }));
 // PR 4: mock applyDateAutoFix at the source-test boundary so the gbtb
 // scraper test verifies the call shape, not the inline-autofix
-// behaviour (covered by tests/lib/inline-autofix.test.ts).
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+// behaviour (covered by tests/lib/backstops.test.ts).
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
@@ -56,7 +56,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { scrapeGBTB, slugFromUrl } from "../../src/sources/gardens-by-the-bay.js";
 
 function makeGBTBResponse(

@@ -12,7 +12,7 @@
  * `fetchDeepSeekJsonWithUsage`, the second question in `askDeepSeek`, and per run
  * inside `recordCallDetail`'s aggregation. Each used to write the sum by hand.
  * The first cut of the reasoning field implemented the per-attempt half and
- * forgot the aggregate, which is how `category-fix.ts` and CLAUDE.md came to
+ * forgot the aggregate, which is how `category-batch.ts` and CLAUDE.md came to
  * tell readers to "check `reasoning` in the digest" against a field the digest
  * never carried. The anchor re-ask dropped it the same way until #77.
  */

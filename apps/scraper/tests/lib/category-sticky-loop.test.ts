@@ -1,10 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
-
-// supabase init throws on missing env — mock to bypass.
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
-  clearCategoryKeywordCache: vi.fn(),
-}));
+import { describe, it, expect } from "vitest";
 
 /**
  * Issue #5 + #7 — sticky-learning loop integration test.
@@ -27,7 +21,7 @@ vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
  * tick 2 reproduces the correction — no override needed (closes #7).
  */
 import { categorizeEvent } from "../../src/lib/category/categorize.js";
-import { buildKeywordRules } from "../../src/lib/category/category-fix.js";
+import { buildKeywordRules } from "../../src/lib/category/category-anchor.js";
 
 describe("category sticky-learning loop (issue #5 + #7)", () => {
   it("simulates cron 1 → DeepSeek fix → cron 2 → output reproduces correction", () => {

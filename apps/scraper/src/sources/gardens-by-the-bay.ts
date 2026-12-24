@@ -15,7 +15,7 @@ import {
   lastSessionDate,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { supabase } from "../lib/store/supabase.js";
 import { SGT, sgtDate, toUtcIso } from "../lib/dates/sgt-time.js";
@@ -148,7 +148,7 @@ async function collectGBTB(): Promise<Collected | null> {
       // PR 4 of inline-autofix-removal: flip when the scraper takes the
       // ad-hoc parseDateRange fallback so we know to call applyDateAutoFix
       // below. applyDateAutoFix runs inline before upsertEvents (in
-      // lib/autofix/inline-autofix.ts) — DeepSeek runs during the scrape, subject
+      // lib/autofix/date-backstop.ts) — DeepSeek runs during the scrape, subject
       // to throttle + scrape-session dedup, so the row lands in DB with
       // its corrected start_time/end_time on the same scrape tick.
       let needsAutoFix = false;

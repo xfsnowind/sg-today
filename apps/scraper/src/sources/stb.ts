@@ -16,7 +16,7 @@ import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price/price-prose.js";
 import { tryPricePatterns } from "../lib/price/price-runner.js";
-import { applyPriceAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyPriceAutoFix } from "../lib/price/price-backstop.js";
 import { hydratePriceAskState } from "../lib/price/price-ask-state.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 
