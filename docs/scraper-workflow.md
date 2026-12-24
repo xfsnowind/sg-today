@@ -915,6 +915,13 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
+- *"Daily" under a heading with months* is every day of those months (#833). "December 2026
+  Sessions", then "Daily: 11AM & 3PM", has two shows on each of the 31 days. So has "Every
+  day" or "11AM & 3PM daily". It counts only as the first line under the heading and with no
+  weekdays below it. The text is read up to the first line that is no schedule. When a clock,
+  a weekday with a time or another month comes from that line on, the headings are not used
+  at all, because half of the months is worse than the older reading: weekdays then hold for
+  the whole run, or are left out beside dates. The digest names the line under Watch.
 - *A remark below that schedule* is passed over (#797) when each word of it is in a short
   list of remarks that never move a show (`REMARKS`): when the doors open, the length, an
   interval, ages, a rating, latecomers, ticket prices, the language, photography. "Doors open

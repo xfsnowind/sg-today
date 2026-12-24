@@ -81,7 +81,8 @@ export interface StructureWarning {
    * `scraper_runs` (#156), another time read for an event that the operator
    * confirmed (#401), the later shows of a gbtb week whose text says more
    * than the parser knows (#689), the weekly shows of notes that also have dates and a
-   * line that cannot be read (#797), the shows that cards name while the data blob of
+   * line that cannot be read (#797), the months of such notes that hold for the whole run
+   * (#833), the shows that cards name while the data blob of
    * sportshub's listing cannot be read (#293), or what is on the pages after one that failed
    * (`reportCutShort`, #733). Filed under Watch and never escalates: a show
    * postponed to "To be announced" can stay so for weeks (PR #327 review).
