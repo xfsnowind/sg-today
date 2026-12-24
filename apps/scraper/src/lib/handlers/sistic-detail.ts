@@ -682,8 +682,8 @@ function showsByDate(detail: SisticDetailResponse, eventDate: string) {
 }
 
 /**
- * The sessions of a run by its detail page: from `event_date_notes`, or from the page's
- * `event_date` when it has no notes. Null when neither says.
+ * The sessions of a run by its detail page: from `event_date_notes`, or with the page's
+ * `event_date` when the notes name no day. Null when neither says.
  */
 export function detailOccurrences(
   event: ScraperEvent,
@@ -699,10 +699,11 @@ export function detailOccurrences(
   const eventDate = isDaily ? "Daily" : (event.raw_date_text ?? "");
   const run = listedRun(bounds);
   const start = listedStart(bounds);
-  // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
-  const parsed =
-    showsByDate(detail, eventDate) ??
-    (notes ? parseOccurrenceText(notes, eventDate, "sistic", run) : null);
+  const inNotes = notes ? parseOccurrenceText(notes, eventDate, "sistic", run) : null;
+  const hasDays = inNotes?.occurrences || inNotes?.weekdays?.length;
+  // The shows can stand in `event_date`, "Fri, 8 Jan - Sat 9 Jan 2027, 8pm", or in both: the days
+  // there, and "7.30pm" in the notes.
+  const parsed = hasDays ? inNotes : (showsByDate(detail, eventDate) ?? inNotes);
   if (byPage?.kind === "ahead" && !parsed?.occurrences && !parsed?.weekdays) {
     return generateOccurrences({
       startDate: run.startDate!,
