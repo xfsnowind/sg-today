@@ -552,13 +552,14 @@ function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[])
   event.is_recurring = true;
   event.recurrence_pattern = event.raw_date_text ?? null;
   event._pendingOccurrences = occurrences;
-  // The time that `fetchDetailTime` read is that of the next show from today on, and the run can
-  // begin on another weekday: MJ opens on a Sunday, at 1.30pm and not at 8pm.
+  // The time that `fetchDetailTime` read is that of the next weekday with a show, and the run can
+  // begin on another one: MJ opens on a Sunday, at 1.30pm and not at 8pm.
   const today = sgtDate(new Date().toISOString());
   const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
-  if (run && run.kind !== "since" && next) {
-    event.start_time = formatSgtIso(next.date, next.start_time ?? null);
-  }
+  const startsNext = run
+    ? run.kind !== "since"
+    : next?.start_time && next.date === sgtDate(event.start_time);
+  if (next && startsNext) event.start_time = formatSgtIso(next.date, next.start_time ?? null);
   if (run?.kind === "ahead") event.end_time = null; // no field has the last day
 }
 
