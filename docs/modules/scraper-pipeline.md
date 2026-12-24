@@ -119,7 +119,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 1000 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1602 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block, occurrences | 1229 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 316 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 510 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1050 |

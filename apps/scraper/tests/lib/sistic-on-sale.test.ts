@@ -8,7 +8,7 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 
-import { parseOnSaleDate, mapDetailToTicketFields } from "../../src/sources/sistic.js";
+import { parseOnSaleDate, mapDetailToTicketFields } from "../../src/lib/handlers/sistic-detail.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
