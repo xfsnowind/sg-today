@@ -125,8 +125,48 @@ export function chooseAnchor(title: string, modelAnchor?: string | null): string
   return anchorText(title).includes(anchor) ? anchor : fallback;
 }
 
+/** The words of a name; an apostrophe stays inside its word ("st george's"). */
+function wordsOf(text: string): string[] {
+  return anchorText(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
+}
+
+/**
+ * Does `word` spell the start of this name, each word in full or by its initial?
+ * "bgrn" is "Blangah Garden RN", "bbz11" is "Bukit Batok Zone 11 RN".
+ */
+function spells(word: string, [next, ...rest]: string[]): boolean {
+  if (!word) return true;
+  if (!next) return false;
+  return (
+    (word.startsWith(next) && spells(word.slice(next.length), rest)) ||
+    (word[0] === next[0] && spells(word.slice(1), rest))
+  );
+}
+
+/**
+ * Does the anchor say only who runs the event? Most onePA titles open with the
+ * organiser ("Zhenghua CC - Rummy O"), and a rule for it puts one event's
+ * category on everything that club does (#796).
+ *
+ * The organiser is the name in brackets that ends each onePA description, or the
+ * whole 📍 line when the venue already names the club (`onepa.ts`). In the other
+ * sources a place name can be the event itself: a ticket for a museum.
+ */
+function namesOnlyOrganiser(
+  anchor: string,
+  ev: { source: string; description?: string | null },
+): boolean {
+  if (ev.source !== "onepa") return false;
+  const description = ev.description ?? "";
+  const name = /\(([^()]+)\)\s*$/.exec(description) ?? /^📍(.+)$/u.exec(description);
+  const organiser = wordsOf(name?.[1] ?? "");
+  return wordsOf(anchor).every((word) =>
+    organiser.some((_, i) => spells(word, organiser.slice(i))),
+  );
+}
+
 export function buildKeywordRules(
-  ev: { title: string; source: string },
+  ev: { title: string; source: string; description?: string | null },
   categories: (CategoryId | "free")[],
   /** Anchor suggested by DeepSeek in the same call as the classification. */
   modelAnchor?: string | null,
@@ -134,7 +174,7 @@ export function buildKeywordRules(
   const keyword = chooseAnchor(ev.title, modelAnchor);
   // Withhold the reusable rule when the anchor carries no category signal. The
   // DeepSeek correction to events.category still stands — only the rule drops.
-  if (!isUsableCategoryKeyword(keyword)) return [];
+  if (!isUsableCategoryKeyword(keyword) || namesOnlyOrganiser(keyword, ev)) return [];
   // An answer that also says "others" is not sure of the rest (#467): "Board
   // Games for Seniors" came back as family + others once and as others 11 times.
   // The event keeps its answer; a rule would put it on every later title.
