@@ -854,8 +854,18 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
-- **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
-  then "doors open") is a session.
+- *A range of dates in brackets* says when its weekdays hold (#751): "Tue - Fri (21 Apr -
+  24 Apr 2026): 8pm" is a show on each of the four days, within the run. The line can
+  stand below other schedule lines, and not below any other text, which can be its
+  heading. When the whole text is schedule, "Sat: 4pm & 8pm" beside it holds for the run.
+  The hours of the row are those of the next of these sessions that is in the run. Its day
+  is the next one too once the run has begun, and the first day of the listing before that.
+  A range that names none of its weekdays, or ends before it starts, still gives its first
+  day alone. The digest names a range with a slip in it, such as "Wed & Fri (15 Apr -
+  16 Apr 2027)" from a Thursday: it has no Wednesday, and that show is missing.
+- **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
+  then "doors open") is a session. A line that takes a day out of a range or of weekdays
+  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session.
 
 **Key files.**
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the

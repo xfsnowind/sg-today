@@ -28,6 +28,7 @@ import {
   nameEachDay,
   readPureDates,
   readPureLines,
+  readRangesInBrackets,
   readWeekdaysAndDates,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
@@ -396,11 +397,15 @@ function parseDatedSessionLines(html: string): DatedSession[] {
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
 
-/** `source` names the scraper whose digest line a dropped day goes on. */
+/**
+ * `source` names the scraper whose digest line a dropped day goes on. `listed` is the first
+ * day of the run `eventDate` writes, for `yearBesideDay`.
+ */
 export function parseMultiSessionNotes(
   html: string,
   eventDate?: string,
   source?: string,
+  listed?: string,
 ): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
@@ -416,15 +421,21 @@ export function parseMultiSessionNotes(
   const dated = parseDatedSessionLines(html);
   if (dated.length > 0) return nextSession(dated, todayYmd);
 
+  // Ahead of it too: to it "Thu & Fri (16 Apr - 17 Apr 2026)" is every week (#751).
+  const inBrackets = isDescription(source)
+    ? null
+    : readRangesInBrackets(html, eventDate ?? "", source, listed);
+  if (inBrackets) return nextListed(inBrackets.ofRun, todayYmd);
+
   // The readings below take the weekday of a date for "every Sunday", and the last date
   // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
   const text = isDescription(source) ? "" : toLines(html).join("\n");
-  const listed =
+  const shows =
     parseDateList(text, todayYmd, eventDate) ??
     readWeekdaysAndDates(text, eventDate ?? "", groupedSessionYear(eventDate, todayYmd));
-  const dates = listed ? nextListed(listed, todayYmd) : parseDailyRun(text);
+  const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
