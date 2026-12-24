@@ -72,10 +72,6 @@ export async function getCachedDeepSeekCategory(
     return getByTitleKey(source, title, ttlMs);
   }
 
-  const createdAt = new Date(data.created_at).getTime();
-  const ageMs = Date.now() - createdAt;
-  if (ageMs > ttlMs) return null;
-
   // Telemetry — fire-and-forget. A separate UPDATE (not UPSERT) so a hot row
   // with concurrent readers doesn't deadlock. `.then(noop, noop)` is what
   // actually fires it: PostgrestBuilder is a lazy thenable, so `void <builder>`

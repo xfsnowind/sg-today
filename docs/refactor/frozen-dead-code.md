@@ -43,7 +43,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
 | SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
 | SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
-| PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
 | SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
 | SWL-13 | The SGT-midnight `sistic` branch in `formatTime` is unreachable | 1 line removed / 1 file |  |
@@ -102,8 +101,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
   - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
-- **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
   - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
@@ -150,7 +147,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 7 test files, 20 tests. The other new dead pieces (PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 7 test files, 20 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
