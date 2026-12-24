@@ -104,7 +104,7 @@ beforeEach(() => {
   state.failRead = false;
   state.orders = [];
   state.selects = [];
-  processAutoFixMock.mockResolvedValue({ resolved: false, deepseekResponse: null });
+  processAutoFixMock.mockResolvedValue({ resolved: false, answer: { kind: "skipped" } });
 });
 
 describe("runValidationAndAutoFix paging", () => {
