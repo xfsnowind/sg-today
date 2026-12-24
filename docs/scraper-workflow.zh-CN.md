@@ -225,20 +225,25 @@ cron（见表格下方的说明）。
 ### 2.2 抓取流水线 —— fetch / enrich / upsert
 
 **职责。** 对一个源，抓取列表、把每条 item 标准化成 `EventInsert`、
-有需要就用 detail 页 enrich，最后把数组交给 `upsertEvents`。
+有需要就用 detail 页 enrich，最后写库。
 
 **通用结构。** `apps/scraper/src/sources/<source>.ts` 下每个源都
-导出一个 async `scrape<Source>()`，返回 `{ found, created, updated }`。
-内部：
+导出 `scrape<Source>`，由 `defineSource`（`lib/run/source-run.ts`）用源的
+key、`listing`（`"complete"` 或 `"partial"`）和它的 `collect` 函数生成。
+`collect` 负责 A 到 C，返回活动；D 到 F 每个源都一样，由 `defineSource`
+执行，并返回 `{ found, created, updated }`：
 
 ```
 A. 抓取列表                       → 标准化卡片 → EventInsert[]
 B. detail 页 enrichment          → 就地修改 inserts
 C. 单源 inline autofix            → 主路径漏掉的行调用
                                    applyDateAutoFix / applyPriceAutoFix
-D. upsertEvents(inserts)         → DB 写入 + 重新分类 +
+D. upsertEvents(events)          → DB 写入 + 重新分类 +
                                    applyOccurrenceAutoFix +
                                    buffer 可疑分类
+E. persistPendingOccurrences     → 已写入的行的场次
+F. reportAbandonedRows           → 只对 complete 的列表：列表不再提到的
+                                   active 行
 ```
 
 **EventInsert**（`packages/types/src/event.ts`）—— DB 写入契约；
@@ -1441,7 +1446,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 #### eventbrite
 
 - **ToS §3.1（清理过期事件）。** 每次 fast scrape 后跑
-  `purgePastEventbriteEvents()`；`pruneCancelledEventbriteEvents()`
+  `purgePastEventbriteEvents()`，删除活动已结束的行，不看 `status` 和
+  `review_status`：§3.1 对 owner 确认过的行没有例外。有结束时间的行，
+  `end_time < now` 就算结束。没有结束时间的行在 #580 之前永远不删，现在按网站
+  自己的规则判断，即 `packages/types` 的 `isEventOver`：开始后过了
+  `DEFAULT_EVENT_DURATION_MS` 算结束；从新加坡时间零点开始的行表示不知道几点，
+  永远不算结束。它的 `event_occurrences` 也必须全部结束，因为 `start_time` 可能
+  只是很多场里的第一场。仍标着 recurring 却没有存任何场次的行保留；这种行很少，
+  因为同一轮在 purge 之前就清掉这个标记（`demoteOrphanRecurring`），之后按它的开始
+  时间判断。
+- **404 巡检。** `pruneCancelledEventbriteEvents()`
   软取消公开 URL 已 404 的行。只有 404 才取消；这次 HEAD 检查遇到其他
   非 2xx 或网络错误时，记为 `eventbrite` 的 fetch failure（url 是 `/e/…`
   活动页），所以出口 IP 被封会出现在 digest 里，而不是被当成"还在"。
@@ -1461,10 +1475,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   同一批，其余的行一句不提。
   超过一半、并且至少 5 个页面答 404 时，是网站变了，不是真有这么多活动被删：
   这一轮一条都不下架，digest 标题升级，门槛和详情页的巡检相同（#490）。
-  两步里数据库调用失败（purge 的删除、巡检的读取、取消写入）不算 fetch
+  两步里数据库调用失败（purge 的读取和删除、巡检的读取、取消写入）不算 fetch
   failure：作为 `EventbriteCleanupFailure` 返回，带持续天数列在 Needs action
   里，标题升级（#116）。以前只进运行日志，purge 被数据库拒绝和"没东西可删"
-  看起来一样。
+  看起来一样。purge 把有结束时间的行和没有结束时间的行分开删：一边失败，另一边
+  照样执行，digest 里既有已删除的行数，也有这次失败。
 - **描述里写的日期。** 每周读法或按日期的读法读到东西时，`parseListedSessions`
   用描述里**逐个列出**的日期取代它，每个日期是一场（#266）。列表必须在描述开头，首尾
   正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
@@ -2015,10 +2030,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 ### 4.1 添加新源
 
-1. 创建 `apps/scraper/src/sources/<source>.ts`。导出 async
-   `scrape<Source>(): Promise<{found, created, updated}>`。
-2. 内部抓列表端点，把每条 item 标准化成 `EventInsert`，最后调
-   `upsertEvents(inserts)`。每个页面都用 `fetchTextRecorded` 或
+1. 创建 `apps/scraper/src/sources/<source>.ts`。导出
+   `scrape<Source> = defineSource({ source, listing, collect })`
+   （`lib/run/source-run.ts`）。列表会列出所有还没结束的活动时用
+   `listing: "complete"`：列表不再提到的已存行会被报成废弃行。搜索、feed、
+   只覆盖几个月的列表用 `"partial"`。在 `docs/data-pipeline.md` §5 的表里
+   加上这个源。
+2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `EventInsert`，返回
+   `{ events }`；没有可写的就返回 `null`。complete 的列表如果不止一页，
+   还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`。不要自己
+   调 `upsertEvents`，否则一个测试会变红。每个页面都用 `fetchTextRecorded` 或
    `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
    `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的
    代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
@@ -2047,6 +2068,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      （`tests/sources/source-requests.test.ts`）里加一行，它会用 200、空
      body、403、404、429、500、网络错误、超时、中断的 body 各回答一次，
      记录源发了什么、打了什么日志、报了什么
+   - 运行怎么收尾：在 `SOURCES`（`tests/sources/source-wrap-up.test.ts`）里
+     加一行
    - **inline-autofix 覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
      `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
