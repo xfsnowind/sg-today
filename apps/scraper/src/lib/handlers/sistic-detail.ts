@@ -6,6 +6,7 @@
 import { isSGTMidnight, sgtParts, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
 import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
 import {
+  nextListed,
   parseEventDateExplicit,
   parseMultiSessionNotes,
   type ScheduleResult,
@@ -19,7 +20,11 @@ import {
   runEndDay,
   scheduleDays,
 } from "../occurrences/occurrence-generator.js";
-import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
+import {
+  parseDatedSchedule,
+  parseOccurrenceText,
+  runOf,
+} from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
@@ -229,6 +234,31 @@ export function openSince(detail: SisticDetailResponse, bounds: RunBounds): stri
   return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS ? saleDay : null;
 }
 
+/** A day later than this after a run is nearer to it in the year before. */
+const LONGEST_OVERRUN_DAYS = 183;
+
+/**
+ * Whether the year of a show is mistyped (#834). "Wed, 09 Dec 2029" in a run until March 2027 kept
+ * its event on the site until then. The listing can end a run months too early (khufu2027), and
+ * then the page is right, so the day has to be more than half a year late, by `event_date` too.
+ */
+function isInMistypedYear(date: string, detail: SisticDetailResponse, bounds: RunBounds): boolean {
+  const { endDate } = listedRun(bounds);
+  if (!endDate) return false;
+  const written = runOf(detail.event_date ?? "", { endDate }).endDate ?? endDate;
+  return [endDate, written].every((end) => dayDiff(date, end) > LONGEST_OVERRUN_DAYS);
+}
+
+/** The shows without those in a mistyped year, or all when no other is left. */
+function withoutMistypedYears(
+  shows: OccurrenceInsert[],
+  detail: SisticDetailResponse,
+  bounds: RunBounds,
+): OccurrenceInsert[] {
+  const kept = shows.filter(({ date }) => !isInMistypedYear(date, detail, bounds));
+  return kept.length > 0 ? kept : shows;
+}
+
 /** The notes as text. The time-only readers below strip the tags alone. */
 function notesText(html: string): string {
   return html
@@ -253,12 +283,23 @@ export function parseDetailScheduleLocal(
   // 1. Try multi-session parsing from event_date_notes (most precise)
   //    Handles recurring, specific sessions, grouped dates
   if (detail.event_date_notes) {
-    const multiSession = parseMultiSessionNotes(
+    const run = listedRun(bounds);
+    let multiSession = parseMultiSessionNotes(
       detail.event_date_notes,
       detail.event_date ?? undefined,
       "sistic",
-      listedRun(bounds),
+      run,
     );
+    if (multiSession?.endDate && isInMistypedYear(multiSession.endDate, detail, bounds)) {
+      const read = parseOccurrenceText(
+        detail.event_date_notes,
+        detail.event_date ?? "",
+        undefined, // `detailOccurrences` names them in the digest
+        run,
+      );
+      const shows = withoutMistypedYears(read?.occurrences ?? [], detail, bounds);
+      if (shows.length > 0) multiSession = nextListed(shows, sgtDate(new Date().toISOString()));
+    }
     if (multiSession) {
       // Reject dates that fall outside the structured run window — they're
       // either museum gallery opening hours mistakenly matched as sessions
@@ -466,8 +507,9 @@ export function detailOccurrences(
   detail: SisticDetailResponse | null,
   bounds: RunBounds,
 ): OccurrenceInsert[] | null {
-  const notes = detail?.event_date_notes;
-  const since = detail && openSince(detail, bounds);
+  if (!detail) return null;
+  const notes = detail.event_date_notes;
+  const since = openSince(detail, bounds);
   // The date text of such a row names one day, and the run is not that day.
   const eventDate = since ? "Daily" : (event.raw_date_text ?? "");
   const run = since ? { ...listedRun(bounds), startDate: since } : listedRun(bounds);
@@ -475,12 +517,26 @@ export function detailOccurrences(
   // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
   const parsed = notes
     ? parseOccurrenceText(notes, eventDate, "sistic", run)
-    : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
+    : parseDatedSchedule(detail.event_date ?? "", eventDate, "sistic");
   if (!parsed) return null;
 
   if (parsed.occurrences) {
     // EXPLICIT or GROUPED — occurrences are already materialized
-    return parsed.occurrences;
+    const shows = withoutMistypedYears(parsed.occurrences, detail, bounds);
+    const left = parsed.occurrences.filter((show) => !shows.includes(show));
+    if (left.length > 0) {
+      recordStructureWarning({
+        source: "sistic",
+        selector: "show after the run",
+        detail:
+          `${event.source_id}: the show of ${left.map(({ date }) => date).join(", ")} is left out, ` +
+          `because its run ends on ${run.endDate} and the year looks mistyped`,
+        subject: event.source_id,
+        url: event.source_url ?? undefined,
+        kind: "unwritten",
+      });
+    }
+    return shows;
   }
   if (parsed.weekdays && parsed.weekdays.length > 0) {
     // The run's first day is not on the calendar, in either field. The row

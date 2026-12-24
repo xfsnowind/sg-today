@@ -568,7 +568,8 @@ const TWO_DAYS = new RegExp(
   "i",
 );
 
-const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
+/** "02 April" as `DATED` has it, "02 Apr". */
+export const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
 
 /**
  * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
@@ -807,6 +808,9 @@ const MONTH_LINE = new RegExp(
   String.raw`^\s*${WHOLE_MONTH}(?:${DASH}${WHOLE_MONTH})?(?:\s+\d{4})?(?:\s+\w+)?\s*$`,
   "im",
 );
+/** Whether a schedule begins with the months that it is of. */
+export const isUnderMonths = (lines: string[]) =>
+  MONTHS_HEADING.test(lines.find((line) => SAYS_MORE.test(line)) ?? "");
 /** "Preview (Wed, 14 Apr 2027): 8pm". */
 const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
 
@@ -846,10 +850,13 @@ const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)\b`;
 const OPENING_HOURS = String.raw`(?:daily\s+)?(?:opening|operating)\s+hours\b`;
 /** Times without a date: "Opening hours: 10am - 6pm", "Daily: 8pm", "10am - 6pm daily", "8pm". */
 const HOURS = new RegExp(
-  String.raw`^\s*(?!.*\d\s*${WHOLE_MONTH})(${EVERY_DAY}|${OPENING_HOURS})?\s*[,:]?\s*` +
+  String.raw`^\s*(?!.*\d\s*${WHOLE_MONTH})(?:(${EVERY_DAY})|(${OPENING_HOURS}))?\s*[,:]?\s*` +
     String.raw`(${TIMES})(\s*,?\s*${EVERY_DAY})?`,
   "i",
 );
+/** A time of day in more forms than are read: "3PM", "3 p.m.", "15:00", "1500 hrs", "noon". */
+const CLOCK =
+  /\d\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b\d{3,4}\s*h(?:ou)?rs?\b|\b(?:noon|midday|midnight)\b/i;
 
 /**
  * One range of four hours or more within a day: an exhibition is open so long, and few shows
@@ -863,29 +870,42 @@ function areOpeningHours(list: string): boolean {
 }
 
 /**
- * The lines of a schedule, without the remarks below it (#797). Above it or in it a remark stays,
- * because it can be the heading of the lines below: "Free admission".
- *
  * Hours of every day on the first line, beside dates alone, are written as those of "Mon - Sun".
  * Below a date they are often those of the venue. "8pm" can be the time of the dates below it.
+ * Under a month the line has to say that they are of every day: "Daily: 11AM & 3PM" (#833).
  */
-function scheduleLines(text: string): string[] {
-  const schedule = text.split("\n");
-  while (schedule.length > 0 && NO_WORD.test(schedule.at(-1)!.replace(REMARKS, ""))) schedule.pop();
-  if (schedule.some((line) => line.search(WEEKLY) >= 0)) return schedule;
-  const first = schedule.findIndex((line) => SAYS_MORE.test(line));
-  return schedule.map((line, i) =>
+function nameEveryDay(lines: string[], underMonth: boolean): string[] {
+  if (lines.some((line) => line.search(WEEKLY) >= 0)) return lines;
+  const first = lines.findIndex((line) => SAYS_MORE.test(line));
+  return lines.map((line, i) =>
     i !== first
       ? line
-      : line.replace(HOURS, (written, before?: string, times = "", behind?: string) =>
-          before || behind || areOpeningHours(times) ? `Mon - Sun: ${times}` : written,
+      : line.replace(HOURS, (written, daily?: string, opening?: string, times = "", behind = "") =>
+          daily || behind || (!underMonth && (opening || areOpeningHours(times)))
+            ? `Mon - Sun: ${times}`
+            : written,
         ),
   );
 }
 
-/** Whether another reading would find shows in `text`. */
+/**
+ * The lines of a schedule, without the remarks below it (#797). Above it or in it a remark stays,
+ * because it can be the heading of the lines below: "Free admission".
+ */
+function scheduleLines(text: string): string[] {
+  const schedule = text.split("\n");
+  while (schedule.length > 0 && NO_WORD.test(schedule.at(-1)!.replace(REMARKS, ""))) schedule.pop();
+  const parts: string[][] = [[]];
+  for (const line of schedule) {
+    parts.at(-1)!.push(line);
+    if (MONTHS_HEADING.test(line)) parts.push([]);
+  }
+  return parts.flatMap((part, i) => nameEveryDay(part, i > 0));
+}
+
+/** Whether `text` says when there are shows. A clock is enough, in whatever words (#833). */
 const hasSchedule = (text: string) =>
-  text.search(DATED) >= 0 ||
+  CLOCK.test(text) ||
   MONTH_LINE.test(text) ||
   !!tryParseRecurring(text.replace(/\n/g, " "))?.weekdays.length;
 
@@ -938,7 +958,7 @@ export function readWeekdaysAndDates(
   const lines = scheduleLines(text)
     .filter((line) => SAYS_MORE.test(line))
     .map((line) => line.replace(PREVIEW, "$1"));
-  const inMonths = MONTHS_HEADING.test(lines[0] ?? "");
+  const inMonths = isUnderMonths(lines);
   let span = run;
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
@@ -1175,34 +1195,40 @@ const NAMES_WEEKDAYS = new RegExp(
   "i",
 );
 
+/** The lines of `text` as the grammars have them, each at its own index. */
+const spelledLines = (text: string) =>
+  scheduleLines(text).map((line) => shortMonths(line).replace(DATES_IN_BRACKETS, "$1"));
+
+const has = (line: string, grammar: RegExp, remark: RegExp) =>
+  readPureLines(line, grammar, remark).found.length > 0;
+
+/** Whether no show is read of `line`, which is no heading of months. */
+const isUnread = (line: string) =>
+  SAYS_MORE.test(line) &&
+  !MONTHS_HEADING.test(line) &&
+  !has(line, WEEKLY, WEEKLY_REMARK) &&
+  !has(line, DATED, DATED_REMARK) &&
+  !has(line, DAYS_IN_RANGE, WEEKLY_REMARK);
+
 /**
  * The digest line for weekdays beside dates that were left out (#797): the site lists the event
  * on its dates alone. Most often a line is there that can be neither read nor passed over.
  */
 function reportWeekdaysNotRead(text: string, source?: string): void {
   const written = text.split("\n");
-  const lines = scheduleLines(text).map((line) =>
-    shortMonths(line).replace(DATES_IN_BRACKETS, "$1"),
-  );
-  const has = (line: string, grammar: RegExp, remark: RegExp) =>
-    readPureLines(line, grammar, remark).found.length > 0;
+  const lines = spelledLines(text);
   const first = lines.findIndex((line) => SAYS_MORE.test(line));
+  const inMonths = isUnderMonths(lines);
   // Times alone below a date are most often its own.
   const weekly = lines.findIndex(
     (line, i) =>
       has(line, WEEKLY, WEEKLY_REMARK) ||
       NAMES_WEEKDAYS.test(line) ||
-      (i === first && HOURS.test(line)),
+      (i === first && HOURS.test(line)) ||
+      (inMonths && CLOCK.test(line) && isUnread(line)),
   );
   if (!source || weekly < 0) return;
-  const unread = lines.findIndex(
-    (line) =>
-      SAYS_MORE.test(line) &&
-      !MONTHS_HEADING.test(line) &&
-      !has(line, WEEKLY, WEEKLY_REMARK) &&
-      !has(line, DATED, DATED_REMARK) &&
-      !has(line, DAYS_IN_RANGE, WEEKLY_REMARK),
-  );
+  const unread = lines.findIndex(isUnread);
   const [week, other] = [weekly, unread].map((i) => `"${written[i]?.trim()}"`);
   const cause =
     unread < 0
@@ -1212,6 +1238,25 @@ function reportWeekdaysNotRead(text: string, source?: string): void {
     source,
     selector: "weekdays beside dates",
     detail: `no show was read for ${week}${cause}`,
+    kind: "unwritten",
+  });
+}
+
+/**
+ * The digest line for weekdays under months that `readWeekdaysAndDates` gives up (#833). The older
+ * patterns then have them in every month of the run.
+ */
+function reportMonthsNotRead(text: string, source?: string): void {
+  const lines = spelledLines(text);
+  const unread = lines.findIndex(isUnread);
+  if (!source || !isUnderMonths(lines) || unread < 0) return;
+  if (!hasSchedule(lines.slice(unread).join("\n"))) return;
+  recordStructureWarning({
+    source,
+    selector: "weekdays under months",
+    detail:
+      `"${text.split("\n")[unread].trim()}" cannot be read, ` +
+      "so the other lines hold for the whole run",
     kind: "unwritten",
   });
 }
@@ -1271,6 +1316,7 @@ export function parseOccurrenceText(
     );
     return { occurrences: [...read, ...rest] };
   }
+  reportMonthsNotRead(text, source);
 
   // Try RECURRING (weekday patterns) on what is left. A line whose only day does
   // not exist gave no session, and its weekday is no weekly rule either:
