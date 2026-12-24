@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
 import {
   MONTH_MAP,
@@ -730,7 +731,11 @@ function readPureWeek(
   text: string,
   read: { weekdays: number[]; startTime: string | null; endTime: string | null },
 ): { weekdays: number[]; slots?: WeeklySlot[] } {
-  const slots = readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf);
+  const slots: WeeklySlot[] = [];
+  for (const slot of readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf)) {
+    // A show can stand under two prices, see `withoutPrices`.
+    if (!slots.some((other) => isDeepStrictEqual(other, slot))) slots.push(slot);
+  }
   for (const weekday of read.weekdays) {
     if (slots.some((s) => s.weekday === weekday)) continue;
     slots.push({ weekday, start_time: read.startTime!, end_time: read.endTime });
@@ -1160,13 +1165,25 @@ const DAYS_ABOVE_TIMES = new RegExp(
   "gim",
 );
 
+/** A heading over the shows of one price: "Off-peak pricing", "Super Peak pricing" (#849). */
+const PRICE_HEADING = /^\W*(?:(?:off|non)[\s-]*|super\s+)?peak\s+pricing\W*$/im;
+/** Which price a show has on a holiday, "(excluding eve of PH & PH)". It is on all the same. */
+const HOLIDAY_PRICE = /\((?:in|ex)cluding\s+(?:eve\s+of\s+)?PH(?:\s*&\s*PH)?\)/gi;
+
+/** `text` without the headings of its prices, each an empty line, and without what they say. */
+function withoutPrices(text: string): string {
+  if (!PRICE_HEADING.test(text)) return text;
+  const lines = text.split("\n").map((line) => (PRICE_HEADING.test(line) ? "" : line));
+  return lines.join("\n").replace(HOLIDAY_PRICE, "");
+}
+
 /**
  * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and
  * empty ones are left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
  * loses its star when the rest is schedule alone.
  */
 export function spellLines(text: string): string {
-  return text
+  return withoutPrices(text)
     .replace(DAYS_ABOVE_TIMES, "$1 $3$2")
     .replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
       has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
@@ -1176,14 +1193,34 @@ export function spellLines(text: string): string {
 /** The text without its HTML, a line for each of its own. */
 function plainLines(notes: string): string {
   const isHtml = /<[a-z]/i.test(notes);
-  const text = (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
+  return (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
     .replace(/<br\s*\/?>|<\/(?:p|li|div)>/gi, "\n")
     .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
     .replace(/&amp;amp;/g, "&") // double-encoded &
     .replace(/&amp;/g, "&") // single-encoded &
     .replace(/&nbsp;/g, " ") // non-breaking space
     .replace(/[^\S\n]+/g, " ");
-  return spellLines(text);
+}
+
+/**
+ * Whether `lines` are a week under its prices that is not read in full. A part of it has a show too
+ * few, or one at the wrong time, so none of it is read.
+ */
+function isHalfWeek(lines: string, source?: string): boolean {
+  if (!PRICE_HEADING.test(lines)) return false;
+  const unread = spellLines(lines)
+    .split("\n")
+    .find((line) => !readPureLines(line, WEEKLY, WEEKLY_REMARK).whole);
+  if (unread === undefined) return false;
+  if (source) {
+    recordStructureWarning({
+      source,
+      selector: "week under its prices",
+      detail: `"${unread.trim()}" cannot be read, so no show of its week is`,
+      kind: "unwritten",
+    });
+  }
+  return true;
 }
 
 /** A text of that form as a weekly rule with the hours of the period, and the period. */
@@ -1309,7 +1346,7 @@ export function readDatesInBrackets(
   run: DateSpan;
   isWhole: boolean;
 } | null {
-  const plain = plainLines(notes);
+  const plain = spellLines(plainLines(notes));
   // A source can write its run and its hours in one text. A range of the hours is not the run.
   const dates = eventDate || plain;
   const yearOf = groupedSessionYear(dates, sgtDate(new Date().toISOString()));
@@ -1469,7 +1506,7 @@ export function parseDatedSchedule(
   source?: string,
 ): OccurrenceTextResult | null {
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
-  const { sessions, isSchedule } = readPureDates(plainLines(text), yearOf, source);
+  const { sessions, isSchedule } = readPureDates(spellLines(plainLines(text)), yearOf, source);
   return isSchedule ? { occurrences: sessions } : null;
 }
 
@@ -1485,7 +1522,9 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  const text = plainLines(notes);
+  const written = plainLines(notes);
+  if (isHalfWeek(written, source)) return null;
+  const text = spellLines(written);
   // The last day of the period is no show, though it stands beside a time (#662). A longer
   // run in `eventDate` has weeks with the first hours too, which one weekly rule cannot say.
   const period = notes === eventDate ? readHoursOfAPeriod(text, source) : null;
