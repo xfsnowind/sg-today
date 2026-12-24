@@ -8,6 +8,9 @@
  * are erased at compile time, so they are not followed. A new import that does
  * no I/O belongs in PURE_MODULES or PURE_PACKAGES; one that does belongs in
  * `sources/`.
+ *
+ * `lib/store/upsert-plan.ts`, which decides what `upsertEvents` writes, is held
+ * to the same set.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -28,6 +31,9 @@ const PURE_MODULES = new Set([
   "lib/dates/sgt-time.ts",
   // An in-memory list that the digest reads after the run.
   "lib/health/structure-warnings.ts",
+  "lib/store/affiliate.ts",
+  "lib/store/ended-grace.ts",
+  "lib/store/well-formed-text.ts",
 ]);
 const PURE_PACKAGES = new Set(["luxon", "@sg-today/types"]);
 
@@ -113,6 +119,10 @@ describe("lib/handlers/ does no I/O", () => {
   it("every handler reaches only pure modules at runtime", () => {
     expect(handlers.length).toBeGreaterThan(20);
     expect(impureReach(handlers)).toEqual([]);
+  });
+
+  it("the plan of the upsert reaches only pure modules at runtime", () => {
+    expect(impureReach([join(SRC, "lib/store/upsert-plan.ts")])).toEqual([]);
   });
 
   it("the walk reports I/O when a module does reach it", () => {
