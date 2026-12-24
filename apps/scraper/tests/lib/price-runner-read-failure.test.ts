@@ -45,7 +45,7 @@ vi.mock("../../src/lib/store/supabase.js", () => {
 });
 
 import { clearPricePatternCache, tryPricePatterns } from "../../src/lib/price/price-runner.js";
-import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
 
 const RULE = {
   id: "p1",
