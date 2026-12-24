@@ -6,8 +6,9 @@ import { makeEvent } from "./helpers/event";
 
 /**
  * Which events a date page names to crawlers when it has more than fit: 20 in
- * the hidden list (#772), 50 in the JSON-LD (#783). The pages run with the real
- * `getEvents` over an in-memory database, without their client part.
+ * the hidden list (#772), 50 in the JSON-LD (#783). Both when the visitor's list
+ * of 200 has them all and when it is cut. The pages run with the real `getEvents`
+ * over an in-memory database, without their client part.
  */
 
 const db = await vi.hoisted(async () => {
@@ -19,9 +20,14 @@ vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.client }))
 vi.mock("next-intl/server", () => import("./helpers/intl").then((m) => m.nextIntlServer()));
 vi.mock("next/navigation", () => import("./helpers/next-navigation"));
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
-vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
-/** What the visible part of /exhibitions gets. */
-const visible = vi.hoisted(() => ({ events: [] as unknown[] }));
+/** What the visible part of a page gets. */
+const visible = vi.hoisted(() => ({ events: [] as unknown[], props: {} as object }));
+vi.mock("@/app/[locale]/home-client", () => ({
+  default: (props: object) => {
+    visible.props = props;
+    return null;
+  },
+}));
 vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({
   ExhibitionsClient: ({ events }: { events: unknown[] }) => {
     visible.events = events;
@@ -173,6 +179,76 @@ describe("the event list in the JSON-LD (#783)", () => {
     expect(list.numberOfItems).toBe(50);
     // From the last one, which is not listed.
     expect(dateModified).toBe("2026-06-02T19:00:00.000Z");
+  });
+});
+
+// #810. On 2026-12-24 all five date pages had a list that is cut, and no category page.
+describe("a view with more events than the 200 that started first", () => {
+  const PAGES: [string, Parameters<typeof prefetchHome>[1], () => Promise<React.ReactElement>][] = [
+    ...TODAY_PAGES.map(([path, category, open]): (typeof PAGES)[number] => [
+      path,
+      { date: "today", category },
+      open,
+    ]),
+    ["/events/week", { date: "week" }, () => datePage("week")],
+  ];
+
+  /** 200 courses that run for months, and a show, a session and a talk of this evening. */
+  function putBusyDay(): string[] {
+    for (let i = 0; i < 200; i++) put(`course ${i}`, "2026-04-01T10:00", "2026-07-01T12:00");
+    put("show", "2026-06-03T20:00", "2026-06-03T22:00");
+    put("series", "2026-05-01T18:00", "2026-06-30T19:00", { is_recurring: true });
+    db.occurrences.push({
+      id: "series tonight",
+      event_id: "series",
+      date: "2026-06-03",
+      start_time: "20:30:00",
+      end_time: "21:30:00",
+    });
+    put("talk", "2026-06-03T21:00", "2026-06-03T22:00");
+    return ["show", "series", "talk"];
+  }
+
+  it.each(PAGES)("%s still names those that start in it, first", async (_, _view, page) => {
+    const tonight = putBusyDay();
+
+    const names = await listed(page());
+    expect(names.slice(0, 3)).toEqual(tonight);
+    expect(names).toHaveLength(20);
+    const { mainEntity: list } = await structured(page());
+    expect(list.itemListElement.slice(0, 3).map((e) => e.item.name)).toEqual(tonight);
+    expect(list.numberOfItems).toBe(50);
+  });
+
+  it.each(PAGES)("%s gives the visitor the list it had", async (_, view, page) => {
+    putBusyDay();
+    renderToStaticMarkup(await page());
+    expect(visible.props).toMatchObject(await prefetchHome(db.client, view));
+    expect(visible.props).not.toHaveProperty("forCrawlers");
+  });
+
+  it.each(PAGES)("%s reads the sessions of the window once", async (_, view, page) => {
+    putBusyDay();
+    await prefetchHome(db.client, view);
+    const before = db.sent.length;
+    db.sent = [];
+
+    await page();
+    const reads = db.sent.filter((r) => r.table !== "scraper_runs");
+    expect(reads.filter((r) => r.table === "event_occurrences")).toHaveLength(1);
+    // The one-off events that start in the view, then the running ones for the rest of the 50.
+    expect(reads).toHaveLength(before + 2);
+  });
+
+  it("one more read is enough when 50 of them start in it", async () => {
+    putBusyDay();
+    const day = putSixty("starts", "2026-06-03", "2026-06-03");
+    await prefetchHome(db.client, { date: "today" });
+    const before = db.sent.length;
+    db.sent = [];
+
+    expect(await listed(datePage("today"))).toEqual(day.slice(0, 20));
+    expect(db.sent).toHaveLength(before + 1);
   });
 });
 

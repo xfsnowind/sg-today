@@ -3,6 +3,7 @@ import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/seo
 import type { Locale } from "@/i18n/routing";
 import { localeToBCP47 } from "@/lib/format-date";
 import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
+import { MAX_LISTED_EVENTS } from "@/lib/ssg-constants";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -43,8 +44,6 @@ export function WebsiteJsonLd({
   );
 }
 
-const MAX_LISTED_EVENTS = 50;
-
 /** The first {@link MAX_LISTED_EVENTS} of `events`, in the order they come. */
 function eventItems(events: Event[]) {
   const items: ReturnType<typeof buildEventSchema>[] = [];
@@ -63,7 +62,10 @@ function eventItems(events: Event[]) {
   return items;
 }
 
-/** Date pages and /exhibitions pass `events` through `firstEventsFirst`, because the list is cut (#783). */
+/**
+ * The list is cut, so the date pages pass `eventsForCrawlers` (#783, #810) and /exhibitions
+ * passes `firstEventsFirst`.
+ */
 export function EventListJsonLd({
   events,
   pageTitle,

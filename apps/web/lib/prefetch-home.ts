@@ -1,7 +1,8 @@
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
+import { fetchFirstEvents, firstEventsFirst } from "@/lib/fetch-first-events";
 import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
-import type { CategoryParam, DateParam } from "@/lib/ssg-constants";
+import { MAX_LISTED_EVENTS, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
 
 /** The first list of a page that renders `<HomeClient>`, under the names of its props. */
 export interface HomePrefetch {
@@ -45,4 +46,20 @@ export async function prefetchHome(
     initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
   };
+}
+
+/**
+ * The events of that view as the JSON-LD and the hidden list name them, in the order
+ * of `fetchFirstEvents`. A `list` that is cut has the 200 events that started first,
+ * and the ones that run for months can take all of its places. What starts in the
+ * view is then read again, without the sessions, which `list` has.
+ */
+export async function eventsForCrawlers(
+  supabase: Parameters<typeof getEvents>[0],
+  view: { date: DateParam; category?: CategoryParam },
+  list: Pick<HomePrefetch, "initialEvents" | "initialHasMore">,
+): Promise<Event[]> {
+  if (!list.initialHasMore) return firstEventsFirst(list.initialEvents, view.date);
+  const sessions = list.initialEvents.filter((e) => e._occurrence_date);
+  return (await fetchFirstEvents(supabase, view, MAX_LISTED_EVENTS, sessions)).events;
 }
