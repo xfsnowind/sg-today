@@ -15,7 +15,6 @@ import { makeEvent } from "./helpers/event";
 const db = vi.hoisted(() => ({
   read: vi.fn(),
   readConcerts: vi.fn(),
-  lastRun: vi.fn(),
   connect: vi.fn(),
 }));
 vi.mock("@sg-today/supabase-client", async (importOriginal) => ({
@@ -51,17 +50,10 @@ const EMPTY = {
   initialHasMore: false,
 };
 
-/** A supabase client that answers the home page's one query of its own. */
-const lastRunClient = () => {
-  const query: Record<string, unknown> = { maybeSingle: () => db.lastRun() };
-  for (const step of ["select", "eq", "order", "limit"]) query[step] = () => query;
-  return { from: () => query };
-};
-
 beforeEach(() => {
   client.props = {};
-  db.connect.mockReset().mockImplementation(lastRunClient);
-  db.lastRun.mockReset().mockResolvedValue({ data: { finished_at: "2026-04-01T19:00:00Z" } });
+  // No page reads a table by itself, so the client has nothing to answer.
+  db.connect.mockReset().mockReturnValue({});
   db.read.mockReset().mockResolvedValue({ data: [jazz], dbMatchCount: 41, hasMore: true });
   db.readConcerts
     .mockReset()
@@ -77,11 +69,7 @@ const PAGES = [
     path: "/",
     open: () => Home(params({ locale: "en" as const })),
     reads: { date: "today" },
-    own: {
-      heroVariant: "home",
-      heroDateLabel: "Today",
-      lastRefreshedISO: "2026-04-01T19:00:00Z",
-    },
+    own: { heroVariant: "home", heroDateLabel: "Today" },
   },
   {
     path: "/events/next-week",
@@ -134,19 +122,15 @@ describe.each(PAGES)("$path", (page) => {
     expect(html).toContain('"numberOfItems":1,');
   });
 
-  const failed =
-    "lastRefreshedISO" in page.own ? { ...page.own, lastRefreshedISO: null } : page.own;
-
   it.each([
     ["the list", db.read],
     ["the concerts", db.readConcerts],
   ])("is empty when the read of %s fails", async (_what, read) => {
     read.mockRejectedValue(new Error("down"));
     const html = await show(page);
-    expect(client.props).toEqual({ ...EMPTY, ...failed });
+    expect(client.props).toEqual({ ...EMPTY, ...page.own });
     expect(html).not.toContain("<h3>");
     expect(html).toContain('"numberOfItems":0,');
-    expect(db.lastRun).not.toHaveBeenCalled();
   });
 
   it("is empty when there is no database to read", async () => {
@@ -154,15 +138,9 @@ describe.each(PAGES)("$path", (page) => {
       throw new Error("Missing required env var");
     });
     await show(page);
-    expect(client.props).toEqual({ ...EMPTY, ...failed });
+    expect(client.props).toEqual({ ...EMPTY, ...page.own });
     expect(db.read).not.toHaveBeenCalled();
   });
-});
-
-it("/ keeps its list when only the time of the last run cannot be read", async () => {
-  db.lastRun.mockRejectedValue(new Error("down"));
-  await show(PAGES[0]);
-  expect(client.props).toMatchObject({ initialEvents: [jazz], lastRefreshedISO: null });
 });
 
 describe("an address with no page", () => {

@@ -180,7 +180,6 @@ function makeTFunction(ns: string) {
         categoryEvents: `${params?.categoryLabel ?? ""} Events in Singapore ${params?.dateLabel ?? ""}`,
         eventCount: `${params?.count ?? 0} events`,
         eventsWord: Number(params?.count) === 1 ? "event" : "events",
-        updatedAgo: `Updated ${params?.ago ?? ""}`,
         noEvents: `No events ${params?.dateLabel ?? ""} — try a different date.`,
         citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
         citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
@@ -295,7 +294,6 @@ vi.mock("@/components/hero-summary", async (importOriginal) => {
       variant,
       dateLabel,
       categoryLabel,
-      lastRefreshedISO,
     }: Parameters<typeof actual.HeroSummary>[0]) =>
       React.createElement(actual.HeroSummaryInner, {
         t: makeSyncT("hero"),
@@ -303,7 +301,6 @@ vi.mock("@/components/hero-summary", async (importOriginal) => {
         variant,
         dateLabel,
         categoryLabel,
-        refreshedAgo: actual.formatRefreshedAgo(lastRefreshedISO),
       }),
   };
 });
@@ -1208,7 +1205,7 @@ describe("HomeClient", () => {
 });
 
 // ==========================================================================
-// HeroSummary — server-rendered H1 + answer-shaped lead + last-refreshed
+// HeroSummary — server-rendered H1 + answer-shaped lead
 // HeroSummary is mocked as a synchronous wrapper around HeroSummaryInner above.
 // ==========================================================================
 describe("HeroSummary", () => {
