@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock modules that require Supabase connection
 vi.mock("../../../src/lib/store/upsert.js", () => ({ upsertEvents: vi.fn() }));
@@ -10,6 +10,10 @@ import {
   parseMultiSessionNotes,
 } from "../../../src/lib/dates/schedule-parser.js";
 import { parseSisticDate, parseDateField, handle } from "../../../src/lib/handlers/sistic.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 describe("parseSisticDate", () => {
   it("parses 'Wed, 30 Nov 2022'", () => {
@@ -953,5 +957,82 @@ describe("parseRecurringSchedule", () => {
     expect(result).not.toBeNull();
     expect(result!.start).toBeDefined();
     expect(result!.date).not.toBeNull();
+  });
+});
+
+/** #598: a day the calendar does not have rolled over into the next month: "31 Feb 2027" was 3 Mar. */
+describe("sistic: a day that is not on the calendar", () => {
+  beforeEach(() => resetStructureWarnings());
+
+  function read(eventDate: string | null, startDate: string | null, endDate: string | null) {
+    const days = parseDateField(eventDate, startDate, endDate, "Swan Lake");
+    return {
+      days: days.map((d) => d && d.slice(0, 10)),
+      named: drainStructureWarnings().map((w) => {
+        expect(w).toMatchObject({ source: "sistic", kind: "unwritten" });
+        expect(w.sample).toMatch(/^Swan Lake: /);
+        return w.detail.replace(" is not on the calendar, so", ":");
+      }),
+    };
+  }
+  const unread = (day: string) => `"${day}": no date was read from it`;
+  const endsOn = (day: string, end: string) => `"${day}": the event ends on ${end}`;
+
+  it("parseSisticDate gives no date for one", () => {
+    expect(parseSisticDate("Wed, 31 Feb 2027")).toBeNull();
+    expect(parseSisticDate("0 May 2027")).toBeNull();
+    expect(parseSisticDate("Tue, 29 Feb 2028")).toBe("2028-02-29T00:00:00.000Z");
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it.each([
+    ["Wed, 31 Feb 2027", null, null, "31 Feb 2027"],
+    ["Wed, 31 Feb - Fri, 5 Mar 2027", "Wed, 31 Feb 2027", null, "31 Feb 2027"],
+    [null, "Wed, 31 Feb 2027", null, "31 Feb 2027"],
+  ])("reads no start from event_date %s and start_date %s", (eventDate, start, end, day) => {
+    const { days, named } = read(eventDate, start, end);
+    expect(days[0]).toBeNull();
+    expect(named).toEqual([unread(day)]);
+  });
+
+  it.each([
+    ["Mon, 1 Mar - Sat, 31 Apr 2027", "Mon, 1 Mar 2027", "Sat, 31 Apr 2027"],
+    ["Mon, 1 Mar - Sat, 31 Apr 2027", null, null],
+    [null, "Mon, 1 Mar 2027", "Sat, 31 Apr 2027"],
+  ])("ends the run of event_date %s, %s to %s, on 30 Apr", (eventDate, start, end) => {
+    expect(read(eventDate, start, end)).toEqual({
+      days: ["2027-03-01", "2027-04-30"],
+      named: [endsOn("31 Apr 2027", "2027-04-30")],
+    });
+  });
+
+  it("keeps the date that the API's own field has", () => {
+    expect(read("Wed, 31 Feb - Fri, 5 Mar 2027", "Mon, 1 Mar 2027", "Fri, 5 Mar 2027")).toEqual({
+      days: ["2027-03-01", "2027-03-05"],
+      named: [unread("31 Feb 2027")],
+    });
+    expect(read("Mon, 1 Mar - Sat, 31 Apr 2027", "Sun, 28 Feb 2027", "Fri, 30 Apr 2027")).toEqual({
+      days: ["2027-03-01", "2027-04-30"],
+      named: [endsOn("31 Apr 2027", "2027-04-30")],
+    });
+  });
+
+  // 2029 has no 29 Feb, and the run does not start in 2029.
+  it("still starts a year-less 29 Feb in the year before the end's", () => {
+    expect(read("Tue, 29 Feb - Wed, 3 Jan 2029", null, null)).toEqual({
+      days: ["2028-02-29", "2029-01-03"],
+      named: [],
+    });
+  });
+
+  it("names nothing when the pipeline reads the text", () => {
+    expect(handle("Wed, 31 Feb 2027")).toBeNull();
+    expect(handle("Mon, 1 Mar - Sat, 31 Apr 2027")).toEqual({
+      date: "2027-03-01",
+      start: null,
+      endDate: "2027-04-30",
+      end: null,
+    });
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });

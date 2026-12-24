@@ -3,16 +3,16 @@
  *
  * Backed by `deepseek_category_cache`, keyed `(source, source_id)` — the answer
  * depends on the EVENT, not the batch composition, so event identity is the
- * natural key (unlike the date cache's raw_text_hash). `lib/store/upsert.ts` consults
- * it before enqueueing a suspicious event: on hit it applies the cached
- * categories and skips the DeepSeek batch.
+ * natural key (unlike the date cache's raw_text_hash).
+ * `lib/category/route-suspicious.ts` consults it before enqueueing a suspicious
+ * event: on hit it applies the cached categories and skips the DeepSeek batch.
  *
  * TTL: 365 days, enforced at read (stale rows read as miss). A long TTL is safe
  * here but not for the date cache because an event's GENRE does not change, so a
  * short clock protects no correctness and just discards paid-for answers — at
  * the previous 30 days, 74.5% of production rows were expired. Correctness is
  * guarded independently of the TTL: admin edits win via
- * `review_status='confirmed'` (checked in upsert.ts), re-corrections overwrite
+ * `review_status='confirmed'` (`takesCachedAnswer`), re-corrections overwrite
  * `categories`, and `invalidateCachedDeepSeekCategory` evicts explicitly. Kept
  * finite so a bad unnoticed classification still ages out.
  *
