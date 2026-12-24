@@ -93,6 +93,8 @@ export interface EventFilters {
    * `dbMatchCount` has the sessions on the first page only.
    */
   part?: ViewPart;
+  /** False with `part: "starting"` leaves its sessions out, for a caller that has read them. */
+  withSessions?: boolean;
   /**
    * Restrict to these scraper sources. /exhibitions reads only the sources
    * that can list an exhibition (#79).
@@ -116,6 +118,7 @@ export async function getEvents(
     limit = 30,
     fetchAll = false,
     part,
+    withSessions = true,
     source,
     mockDate,
   } = filters;
@@ -250,7 +253,9 @@ export async function getEvents(
   // Later pages need only the (stable) total, so they run head-only.
   const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
     // Nobody reads the total of a part, so its later pages do not ask for the count.
-    if (part && (part !== "starting" || !isFirstPage)) return { rows: [], count: 0 };
+    if (part && (part !== "starting" || !isFirstPage || !withSessions)) {
+      return { rows: [], count: 0 };
+    }
     if (!isFirstPage) {
       const { count, error } = await occurrenceQuery(true);
       if (error) throw error;

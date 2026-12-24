@@ -1,6 +1,6 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import { firstEventsFirst } from "@/lib/fetch-first-events";
-import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
+import type { Event } from "@sg-today/types";
+import { EMPTY_PREFETCH, eventsForCrawlers, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import HomeClient from "./home-client";
@@ -48,11 +48,13 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   const tSeo = await getTranslations({ locale, namespace: "seo" });
 
   let prefetched = EMPTY_PREFETCH;
+  let forCrawlers: Event[] = [];
   let lastRefreshedISO: string | null = null;
 
   try {
     const supabase = getServerSupabase();
     prefetched = await prefetchHome(supabase, { date: "today" });
+    forCrawlers = await eventsForCrawlers(supabase, { date: "today" }, prefetched);
     // Most recent successful scraper run's finished_at — wired through to
     // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
     // effort: any error keeps lastRefreshedISO null and the tail hides. It does
@@ -69,8 +71,6 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
-
-  const forCrawlers = firstEventsFirst(prefetched.initialEvents, "today");
 
   return (
     <>
