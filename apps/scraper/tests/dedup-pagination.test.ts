@@ -29,6 +29,8 @@ vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({
+        // The read of `scraper_runs`: no run is known.
+        order: () => ({ limit: async () => ({ data: [], error: null }) }),
         in: vi.fn(() => ({
           order: vi.fn(() => ({ order: vi.fn(() => ({ range: rangeMock })) })),
         })),
