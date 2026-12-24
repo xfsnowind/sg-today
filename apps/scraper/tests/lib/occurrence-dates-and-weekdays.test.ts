@@ -436,6 +436,7 @@ describe("another line beside weekdays and a date (#797)", () => {
         ["7.30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
         ["7.30pm - 9.30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
         ["2pm - 5.59pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["8pm - 1am", TWO, ["03-12 19:30", "03-13 15:00"]],
         ["10am - 2pm & 3pm - 7pm", TWO, ["03-12 19:30", "03-13 15:00"]],
         ["25pm - 30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
         ["7.30pm (doors open at 7pm)", TWO, ["03-12 19:30", "03-13 15:00"]],
@@ -453,7 +454,6 @@ describe("another line beside weekdays and a date (#797)", () => {
       it.each([
         "10am - 6pm",
         "2pm - 6pm",
-        "8pm - 1am",
         "Opening hours: 10am - 6pm",
         "Daily: 8pm",
         "7.30pm - 9.30pm daily",
