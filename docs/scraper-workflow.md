@@ -497,7 +497,8 @@ read this way (§ eventbrite).
   re-paid. Measured: the same visitsg card was answered at confidence
   90 on **two consecutive slow runs** (2,903 then 2,851 tokens) with
   nothing persisted. Now the stamp AND the snippet are written on any
-  answer received (mutated in place, so the pending `upsertEvents`
+  answer received, also one that was cut off or is in the wrong form
+  (`"from 20"`, #674) (mutated in place, so the pending `upsertEvents`
   carries them). Suppression is finite — `PRICE_ASK_TTL_DAYS` = 30,
   exported from this module so the scrape and audit paths share one
   value — because a venue can reprice; a changed snippet re-asks
@@ -1159,26 +1160,19 @@ and logging free skips would bury the rows that cost money.
 
 **Known limit — the null return is overloaded.** `callDeepSeek` returns
 null for two unrelated situations: no request was issued (the
-short-circuits above), and a request came back but failed the
-`hasExtracted` shape guard. A phase-2 response carrying a valid `rule`
-alongside a malformed or missing `extracted` lands in the second case, and
-because both sites read null as "nothing was spent", such an attempt is
-reported NOWHERE — no `learn_outcomes` row at all, so a call that cost
-5-10k output tokens vanishes from the digest.
+short-circuits above), and a request came back without a usable answer: a
+failed or cut-off call, no `extracted`, or a `rule` that lacks a field or
+has one of the wrong type. Both sites read null as "nothing was spent",
+so the second case gets no `learn_outcomes` row and is missing from the
+"Rule learning: N of M" count. It is not lost: `askDeepSeek` logs every
+call that was made, so its row in the digest's call log says `failed`,
+with its tokens.
 
 That is the lesser of the two errors available: the alternative (reporting
 every null as `no-rule`) puts phantom rejections into
 `tmp/deepseek-stats.json` for `SKIP_DEEPSEEK` audit runs that made zero
-calls, which is a wrong number rather than a missing one. Neither is
-right. Distinguishing them properly needs `callDeepSeek` to separate "not
-called" from "called, unusable response" — a signal it does not currently
-carry, and a change wider than this reporting layer. Not observed in
-practice (a response that satisfies the rule schema but not the far
-simpler `extracted` shape is unlikely), so it is recorded rather than
-fixed. For the same reason the format check on the four `extracted` fields
-(#285, see `docs/data-pipeline.md` §2) skips phase-2 calls: only their
-`rule` is read, and checking the rest would send more paid calls down
-this unreported path.
+calls. The checks on the date fields and the confidence (see
+`docs/data-pipeline.md` §2) skip phase-2 calls: only their `rule` is read.
 
 Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
@@ -1457,8 +1451,10 @@ involved. Three guarantees frame the system:
 
 - `saveRule` throws on Supabase error, so persistence failures
   surface loudly (not silently lost).
-- Low-confidence rules persist with `is_active=false` and surface in
-  the admin UI for manual promotion.
+- A date rule is saved active or not at all (since 2026-08-10): an unsure
+  answer asks for none, and a refused rule is reported in the digest and
+  not stored. Only a price pattern from an unsure or one-off answer
+  persists with `is_active=false`, for promotion in the admin UI.
 - Active-rule counts are exported as an observability metric on
   every digest.
 
@@ -1475,24 +1471,24 @@ source page text
     │     short-circuits when raw_date_text is empty; otherwise:
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
-    │     callDeepSeek(source, raw_date_text)
-    │     ├─ confidence < 70                     → review_status = "needs_review"
-    │     ├─ confidence ≥ 70 + reusable + ≥ 80   → resolve event AND saveRule({ is_active: true })
-    │     ├─ confidence ≥ 70 (one-off OR < 80)   → resolve event AND saveRule({ is_active: false })
-    │     ├─ rule == null (DeepSeek didn't propose one)
-    │     │                                       → resolve event, no rule write
+    │     askDate(DATE_POLICY, source, raw_date_text)
+    │     ├─ no date, or confidence < 70         → review_status = "needs_review"
+    │     ├─ confidence 70-79, or a one-off      → resolve event, ask for no rule
+    │     ├─ confidence ≥ 80 and rule_feasible   → resolve event, then ④
     │     └─ no answer (SKIP_DEEPSEEK, no key, or a failed call)
     │                                            → no-op, review_status stays null
     │
-    ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,
-    │     captured by ③ and surfaced via the digest's
-    │     "⚠️ Rule Save Failures" section
+    ▼  ④ learnDateRule (lib/rules/date-rule-learning.ts)
+    │     a second call, unless an active rule already reads the text
+    │     ├─ the rule passes every gate          → saveRule({ is_active: true })
+    │     ├─ no rule, or a gate refuses it       → nothing stored, "rejected (reason)"
+    │     │                                        in the digest's "Rule learning"
+    │     └─ the call failed, or its rule is malformed
+    │                                            → nothing stored, `failed` in the call log
+    │     A refused rule and a failed save are also listed under
+    │     "⚠️ Rule Save Failures"
     │
-    ▼  ⑤ admin reviews /admin/rules
-    │     amber "needs review" badge for is_active=false rules
-    │     toggle to true to promote
-    │
-    ▼  ⑥ next scrape — extractDateTime Layer 1 hits the new rule
+    ▼  ⑤ next scrape — extractDateTime Layer 1 hits the new rule
     │
     └─ Loop closes. Format is now native to the parser.
 ```
@@ -2569,8 +2565,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    ```
 5. If `confidence < 70`, the format is genuinely ambiguous.
    Consider adding a per-source handler.
-6. If `confidence ≥ 70` but `is_active=false`, the rule is in the
-   pending-review bucket; check `/admin/rules` to promote.
+6. If the date was resolved but no rule is in `/admin/rules`, the
+   digest's "Rule learning" line says why it was refused. A refused date
+   rule is not stored, so there is nothing to promote.
 7. If the issue is at the input gate (DeepSeek never sees the
    event), verify the scraper's risk-tag wiring matches the
    failure mode.

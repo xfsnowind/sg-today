@@ -438,7 +438,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   post-scrape cron 被删掉时就不再写 `raw_price_text` —— 于是低置信或单边
   的答案让事件逐字节不变，下次 scrape 再付一次钱。实测：同一张 visitsg
   卡片在**连续两次 slow run** 中都以 confidence 90 被回答（2,903 然后
-  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用），
+  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用，被截断或
+  格式不对的也算，如 `"from 20"`，#674），
   戳和 snippet 都会写入（就地 mutate，由待执行的 `upsertEvents` 带上）。
   抑制是有期限的 —— `PRICE_ASK_TTL_DAYS` = 30，从本模块导出以便 scrape
   与 audit 两条路径共用同一个值 —— 因为场馆可能改价；snippet 变了会立即
@@ -1016,21 +1017,16 @@ throttle 的指数退避已经处理过瞬时错误）。
 把免费跳过也记下来只会把真正花钱的行淹没。
 
 **已知限制 —— null 返回值承担了两种含义。** `callDeepSeek` 在两种互不相关
-的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但没通过
-`hasExtracted` 形状守卫。如果 phase-2 的响应带着有效的 `rule` 但 `extracted`
-畸形或缺失,就落在第二种;而两个调用点都把 null 读作"没花掉调用",于是这次
-尝试**在任何地方都不会被上报** —— 没有 `learn_outcomes` 行,一次花掉 5-10k
-输出 token 的调用就这样从摘要里消失了。
+的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但答案
+不能用:调用失败或被截断、没有 `extracted`,或者 `rule` 少了字段、字段类型
+不对。两个调用点都把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
+行,也不算进 "Rule learning: N of M"。但它没有丢:发出去的每次调用都由
+`askDeepSeek` 记下来,摘要的调用记录里有它的一行 `failed`,带 token 数。
 
 这是两种错误里较轻的那个:另一种做法(把所有 null 都报成 `no-rule`)会往
 `tmp/deepseek-stats.json` 里写入幽灵拒绝记录,而那轮 `SKIP_DEEPSEEK` 审计
-其实一次调用都没发——那是一个**错的**数字,而不是一个**缺失的**数字。两者
-都不对。要正确区分,需要 `callDeepSeek` 把"没调用"和"调用了但响应不可用"
-分开,而它目前并不携带这个信号,改动范围也超出这一层上报逻辑。实际未观察到过
-(一个能满足规则 schema、却连远为简单的 `extracted` 形状都不满足的响应,
-可能性很低),所以只记录而不修。出于同样的原因，`extracted` 四个字段的格式
-检查(#285,见 `docs/data-pipeline.md` §2)不用于 phase-2 调用：它们只读
-`rule`,再检查其余字段只会让更多花了钱的调用落进这条不上报的路径。
+其实一次调用都没发。日期字段和置信度的检查(见 `docs/data-pipeline.md` §2)
+不用于 phase-2 调用:它们只读 `rule`。
 
 没有第 3 部分时，被拒的规则只能在 Actions 日志的 `console.warn` 里看到
 —— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
@@ -1275,8 +1271,10 @@ upsertEvents recompute → suspicious 行？
 
 - `saveRule` 在 Supabase 出错时抛异常，所以持久化失败会大声暴露
   （不会被静默丢失）。
-- 低置信度规则以 `is_active=false` 持久化，在 admin UI 暴露给
-  人工提升。
+- 日期规则要么以启用状态存下，要么不存（2026-08-10 起）：把握不足的
+  答案不会去要规则，被拒的规则写进摘要邮件，不入库。只有价格规则在答案
+  把握不足或格式是一次性的时候以 `is_active=false` 存下，等人在 admin UI
+  里提升。
 - 活跃规则数作为可观测性指标在每封摘要邮件里导出。
 
 #### 闭环全貌（日期）
@@ -1292,23 +1290,22 @@ upsertEvents recompute → suspicious 行？
     │     raw_date_text 为空时短路；否则：
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
-    │     callDeepSeek(source, raw_date_text)
-    │     ├─ confidence < 70                    → review_status = "needs_review"
-    │     ├─ confidence ≥ 70 + reusable + ≥ 80  → 解析事件 AND saveRule({ is_active: true })
-    │     ├─ confidence ≥ 70（一次性 OR < 80）   → 解析事件 AND saveRule({ is_active: false })
-    │     ├─ rule == null（DeepSeek 没提建议）
-    │     │                                      → 解析事件，不写规则
+    │     askDate(DATE_POLICY, source, raw_date_text)
+    │     ├─ 没有日期，或 confidence < 70        → review_status = "needs_review"
+    │     ├─ confidence 70-79，或一次性格式      → 解析事件，不要规则
+    │     ├─ confidence ≥ 80 且 rule_feasible    → 解析事件，然后 ④
     │     └─ 没有答案（SKIP_DEEPSEEK、没 key，或调用失败）
     │                                           → no-op，review_status 维持 null
     │
-    ▼  ④ saveRule (lib/rules/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，
-    │     再通过摘要邮件的 "⚠️ Rule Save Failures" 区段暴露
+    ▼  ④ learnDateRule (lib/rules/date-rule-learning.ts)
+    │     第二次调用；已有启用的规则能读这段文本时不调用
+    │     ├─ 规则通过所有闸门                    → saveRule({ is_active: true })
+    │     ├─ 没给规则，或被闸门拒绝              → 不入库，摘要 "Rule learning" 里
+    │     │                                       写 "rejected (原因)"
+    │     └─ 调用失败，或规则格式不对            → 不入库，调用记录里是 `failed`
+    │     被拒的规则和写库失败还会列在 "⚠️ Rule Save Failures" 区段
     │
-    ▼  ⑤ admin 审阅 /admin/rules
-    │     is_active=false 的规则带琥珀色 "needs review" 徽章
-    │     切到 true 提升
-    │
-    ▼  ⑥ 下次 scrape —— extractDateTime Layer 1 命中新规则
+    ▼  ⑤ 下次 scrape —— extractDateTime Layer 1 命中新规则
     │
     └─ 闭环关闭。新格式从此对解析器是原生的。
 ```
@@ -2191,8 +2188,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
                 console.log(await processAutoFix("sistic", "Sun, 5 Apr 2026, 2pm"))'
    ```
 5. 如果 `confidence < 70`，格式真的有歧义。考虑加单源 handler。
-6. 如果 `confidence ≥ 70` 但 `is_active=false`，规则在待审 bucket 里；
-   去 `/admin/rules` 提升。
+6. 如果日期解决了，`/admin/rules` 里却没有新规则，看摘要的
+   "Rule learning" 一行，里面有被拒的原因。被拒的日期规则不入库，
+   所以没有可以提升的东西。
 7. 如果问题在入口（DeepSeek 永远看不到事件），核对 scraper 的
    risk-tag 接线是否对得上失败模式。
 
