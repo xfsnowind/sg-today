@@ -59,7 +59,11 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   }
 
   if (events.length === 0) {
-    lines.push("_No events match this view right now._");
+    lines.push(
+      truncated
+        ? "_The events of this view are listed on the web page._"
+        : "_No events match this view right now._",
+    );
     if (canonicalPath) {
       lines.push("");
       lines.push(`View on the web: ${SITE_URL}${canonicalPath}`);

@@ -89,7 +89,10 @@ export interface EventFilters {
    * set this: the payload is embedded in the rendered output.
    */
   fetchAll?: boolean;
-  /** Read one part of the view instead of all of it. Not for `date: "past"`. */
+  /**
+   * Read one part of the view instead of all of it. Not for `date: "past"`.
+   * `dbMatchCount` has the sessions on the first page only.
+   */
   part?: ViewPart;
   /**
    * Restrict to these scraper sources. /exhibitions reads only the sources
@@ -246,7 +249,8 @@ export async function getEvents(
   // silently dropped the window's furthest days once the count exceeded the cap.
   // Later pages need only the (stable) total, so they run head-only.
   const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
-    if (part && part !== "starting") return { rows: [], count: 0 };
+    // Nobody reads the total of a part, so its later pages do not ask for the count.
+    if (part && (part !== "starting" || !isFirstPage)) return { rows: [], count: 0 };
     if (!isFirstPage) {
       const { count, error } = await occurrenceQuery(true);
       if (error) throw error;
