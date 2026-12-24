@@ -116,11 +116,11 @@ function makeBuilder(table: string) {
   return builder;
 }
 
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: (table: string) => makeBuilder(table) }),
 }));
 
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: vi.fn().mockResolvedValue({ ok: true, email: "admin@example.com" }),
 }));
 
@@ -249,7 +249,7 @@ describe("GET /admin/api/runs — day-window paging", () => {
   });
 
   it("still gates on requireAdmin before touching the DB", async () => {
-    const { requireAdmin } = await import("@/lib/require-admin");
+    const { requireAdmin } = await import("@/lib/admin/require-admin");
     vi.mocked(requireAdmin).mockResolvedValueOnce({
       ok: false,
       response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
@@ -423,7 +423,7 @@ describe("GET /admin/api/runs — date filter", () => {
   });
 
   it("gates the filtered read on requireAdmin too", async () => {
-    const { requireAdmin } = await import("@/lib/require-admin");
+    const { requireAdmin } = await import("@/lib/admin/require-admin");
     vi.mocked(requireAdmin).mockResolvedValueOnce({
       ok: false,
       response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),

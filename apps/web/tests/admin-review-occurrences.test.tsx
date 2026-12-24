@@ -2,7 +2,7 @@
  * /admin/review must render a recurring event from its occurrences, not from the
  * parent row's placeholder span (2026-08-25).
  *
- * See tests/occurrence-summary.test.ts for the full incident write-up. In short:
+ * See tests/lib/admin/occurrence-summary.test.ts for the full incident write-up. In short:
  * "Fan Swap Zone at Kallang Wave Mall" showed `3 Oct 2026, 8:00 am to 22 Dec
  * 2026, 8:00 am` for an event that runs 9 discrete afternoons, because the page
  * only ever read `start_time`/`end_time` and never queried `event_occurrences`.
