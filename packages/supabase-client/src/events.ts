@@ -49,10 +49,9 @@ function overlapsFrom(start: string): string {
 
 /**
  * One part of a date view, for a surface that shows only its first rows (#753).
- * Together the parts hold what the view holds, with two differences. Rows of
- * the `tomorrow` view that end before tomorrow are in no part. An event that has
- * sessions and is not marked recurring comes with its sessions in `starting`,
- * and once more as a row in its own part.
+ * Together the parts hold what the view holds, with one difference: an event
+ * that has sessions and is not marked recurring comes with its sessions in
+ * `starting`, and once more as a row in its own part.
  *
  * - `starting`: starts inside the window, in time order, and every session in
  *   the window. A one-off row that ended is left out in the database, so that
@@ -166,15 +165,16 @@ export async function getEvents(
     if (isPast) {
       // Preset ranges always carry an upper bound.
       q1 = q1.lt("start_time", end);
-    } else if (!hasRange && (date === "today" || date === "tomorrow")) {
+    } else if (!hasRange && date === "today") {
       // Include ongoing events (started before now, still running)
       const nowIso = serverNow.toISOString();
       q1 = q1.or(
         `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
       );
     } else {
-      // Multi-day windows (weekend / week / next-week presets and custom ranges
-      // alike): any event overlapping [start, end). Custom from-only ranges carry
+      // The other presets and custom ranges alike: any event overlapping
+      // [start, end). Tomorrow too: what runs now can end tonight, and a run that
+      // begins tonight is on tomorrow (#761). Custom from-only ranges carry
       // getCustomRange's implicit +30d horizon, so `end` is always concrete.
       q1 = q1.lt("start_time", end).or(overlapsFrom(start));
     }

@@ -41,13 +41,14 @@ GET events (count=exact)
   status=eq.active
   is_recurring=eq.false
   order=start_time.asc,id.asc
-  or=(and(start_time.gte.2026-06-08T16:00:00.000Z,start_time.lt.2026-06-09T16:00:00.000Z),and(start_time.lt.2026-06-07T16:01:00.000Z,end_time.gt.2026-06-07T16:01:00.000Z))
+  start_time=lt.2026-06-09T16:00:00.000Z
+  or=(end_time.gte.2026-06-08T16:00:00.000Z,and(end_time.is.null,start_time.gte.2026-06-08T16:00:00.000Z))
   offset=0
   limit=200
 => 9 rows {"dbMatchCount":9,"hasMore":false,"nextOffset":200}
   exhibition: 2026-05-01T02:00:00+00:00 to 2026-08-31T11:00:00+00:00
-  2026-06-07T23:59: 2026-06-07T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
   two days without a clock: 2026-06-07T16:00:00+00:00 to 2026-06-08T16:00:00+00:00
+  2026-06-08T23:59: 2026-06-08T15:59:00+00:00 to 2026-06-08T16:30:00+00:00
   2026-06-09T00:00: 2026-06-08T16:00:00+00:00 to null
   2026-06-09T00:01: 2026-06-08T16:01:00+00:00 to 2026-06-08T17:00:00+00:00
   2026-06-09T23:59: 2026-06-09T15:59:00+00:00 to 2026-06-09T16:30:00+00:00
