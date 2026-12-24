@@ -18,11 +18,11 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 
 **1. Tests outlive the code they cover.** knip shows no dead files here because tests count as importers. These are only reachable from tests:
 - `src/lib/handlers/onepa-price.ts` and `onepa-sessions.ts`. Their only caller went in `8b4de9d9` (2026-05-20, "Detail-page enrichment ... gone"). 39 tests.
-- `onepa.ts`: `parseOnePADate`, `parseOnePAEndDate`, `combineDateAndTime` and `parseRecurringWithMonthRange` are exported but nothing calls them (`tests/lib/handlers/onepa.test.ts:12-214,332-407`, `source-parsers.test.ts:138-203`). `handle` is live only through `date-handler.ts`, and the OnePA scraper no longer calls `extractDateTime`. Only `src/scripts/audit-rules.ts` reaches it.
+- `onepa.ts`: `parseOnePADate`, `parseOnePAEndDate`, `combineDateAndTime` and `parseRecurringWithMonthRange` are exported but nothing calls them (`tests/lib/handlers/onepa.test.ts:12-214,332-407`, `source-parsers.test.ts`). `handle` is live only through `date-handler.ts`, and the OnePA scraper no longer calls `extractDateTime`. Only `src/scripts/audit-rules.ts` reaches it.
 - `natgallery.ts parseDateString` and `esplanade.ts parseDateString`: no importer outside tests.
 - `src/lib/inline-rule-learning.ts`: no caller. It is kept on purpose (`inline-rule-learning.test.ts:197-203`). That leaves 19 tests guarding a parked helper.
 
-**2. The handler tests cover the wrong module.** `handlers/sistic.test.ts:245-918` (85 tests) covers `date-utils` and `schedule-parser`, not SISTIC. I measured the overlap: 24 of 49 HTML inputs already appear verbatim in `schedule-parser.test.ts`, and 10 of 16 time inputs in `date-utils.test.ts`. `source-parsers.test.ts` is a grab-bag of four handlers, and 14 of its cases duplicate the per-handler files.
+**2. The handler tests cover the wrong module.** None left (#146). 85 cases of `handlers/sistic.test.ts` tested `date-utils` and `schedule-parser` and are in the test files of those modules. `source-parsers.test.ts` tested four handlers and keeps only its frozen OnePA block.
 
 **3. Copied stub tests.** "`handle()` always returns null" ×3 appears in `esplanade.test.ts:23`, `stb.test.ts:84`, `natgallery.test.ts:84` and `sentosa.test.ts:105` (jscpd: sentosa↔stb, natgallery↔stb, esplanade↔natgallery). Same input, same output, four copies.
 
@@ -31,7 +31,6 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 **5. Coverage-chasing global mocks.** These swap a global to force a branch that real input cannot reach: `stb.test.ts:71` (`Date.UTC = () => NaN`), `sentosa.test.ts:79` (replaces `globalThis.Date`), and `onepa.test.ts:190-214`. No coverage threshold is enforced (`apps/scraper/vitest.config.ts` has no `thresholds`), so these buy nothing.
 
 **6. Loose assertions.**
-- In `sistic.test.ts`, `toBeDefined()` on `start`/`date` passes for `null`. There are 28 of them, for example :322, :340, :449, :585.
 - `mandai-price.test.ts:108-109` uses `<=33` / `>=48`.
 - `natgallery.test.ts:79` uses `toBeTruthy`.
 - `email.test.ts:355-357`: `/Category/` matches the AT A GLANCE line.
@@ -49,7 +48,7 @@ Net effect if all of it is applied: about 150 fewer tests and no lost case. Ever
 - **Digest send-and-capture**, roughly `sendDigest(digest) → {subject, text, html}` plus `baseDigest(overrides)`. The health-only half exists: `renderHealthDigest(health)` in `tests/lib/render-digest.ts`, used by `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts`. The rest is inlined or privately copied in `email.test.ts` (about 55 sites), `email-highlights.test.ts:37-90`, `email-health-summary.test.ts:32-54` and `email-warning-history.test.ts:29-49` (both clones of `renderHealthDigest`), `email-escalation-markers.test.ts:52-80`, `email-category-batch-detail.test.ts:43-83`, `email-learn-section.test.ts:34-79` (clone), `email-call-count-table.test.ts:12-55` and `email-call-reconciliation.test.ts:32-47,178-202`. With the helper, a move of `email.ts` edits one import, not about 170 dynamic `import("../../src/lib/digest/email.js")` calls.
 - **DeepSeekStats builder**: `statsWith` in email-category-batch-detail:43 and email-learn-section:34, `stats()` in email-call-count-table:24, and inline in email-call-reconciliation:186.
 - **Supabase chain mock**: `resetSupabaseMockToDefault` in `inline-autofix.test.ts:69`, the builder in `ended-rows.test.ts:29-64`, `mockChain` in `extraction-report.test.ts:3-15`, and `mockFrom` in `health-history.test.ts:3-8,442-501`.
-- **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), source-parsers.test.ts:262 (inline fake timers), sentosa.test.ts:47 (`todaySgtMidnight`).
+- **Fixed SGT clock** (fake timers plus a `TODAY_UTC_MIDNIGHT` constant): gbtb.test.ts (its own `freezeClockAt` at :7 and two inline blocks), nparks.test.ts (3), sentosa.test.ts:47 (`todaySgtMidnight`).
 - **Fixture loaders**: `fx = (n) => loadFixture("kallang", ...)` is redefined in sportshub-price-table:26, sportshub-match-split:35, and kallang-detail:15. Three files hand-roll `readFileSync` instead of using `tests/fixtures/_helpers/load.js`: sportshub-dates-panel:39, nparks-price:10, esplanade-next-data:10.
 - **The 5 `vi.mock` blocks plus `GOOD_RULE`** are cloned between `inline-rule-learning.test.ts:13-40` and `-visibility.test.ts:23-54`. This goes away if both are deleted.
 - **One table-driven stub test** for the null `handle()` handlers (pattern 3).
