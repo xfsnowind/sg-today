@@ -22,6 +22,7 @@ import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
+import { withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
   assertSignatureConsistent,
@@ -33,6 +34,7 @@ import {
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { truncateWellFormed } from "../lib/store/well-formed-text.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -65,6 +67,18 @@ function slugFromHref(href: string, title: string): string {
 }
 
 const stripTags = stripHtmlTags;
+
+const MAX_DESCRIPTION = 500;
+
+/**
+ * The description of a card. The row names the venue nowhere else, so it stands whole at
+ * the end, and a long text is cut to make room for it (#259).
+ */
+function withVenue(text: string, venue: string): string | null {
+  if (!text) return venue || null;
+  const place = venue ? truncateWellFormed(` (${venue})`, MAX_DESCRIPTION) : "";
+  return truncateWellFormed(text, MAX_DESCRIPTION - place.length) + place;
+}
 
 /**
  * The Kallang / Sports Hub AEM listing parser (2026-08-24).
@@ -203,9 +217,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
 
   const venue = typeof card.venue === "string" ? card.venue.trim() : "";
   const rawDesc = typeof card.description === "string" ? stripTags(card.description).trim() : "";
-  const description = rawDesc
-    ? (venue ? `${rawDesc} (${venue})` : rawDesc).slice(0, 500)
-    : venue || null;
+  const description = withVenue(rawDesc, venue);
 
   const tagName =
     card.tag &&
@@ -347,9 +359,7 @@ export function parseEventCards(html: string): ScraperEvent[] {
       /<div[^>]+class="[^"]*event-card__desc[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
     );
     const rawDesc = descMatch ? stripTags(descMatch[1]) : "";
-    const description = rawDesc
-      ? (venue ? `${rawDesc} (${venue})` : rawDesc).slice(0, 500)
-      : venue || null;
+    const description = withVenue(rawDesc, venue);
 
     // Category tag
     const tagMatch = card.match(/<span[^>]+class="[^"]*tags__item[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
@@ -579,7 +589,19 @@ async function collectSportsHub(): Promise<Collected | null> {
     return sgtDateParts(fromISO(iso));
   };
 
-  const toEnrich = inserts.filter((e) => e.source_url != null).slice(0, MAX_DETAIL_FETCHES);
+  const toEnrich = withinBudget(
+    inserts.filter((e) => e.source_url != null),
+    MAX_DETAIL_FETCHES,
+    (listed) => ({
+      source: "sportshub",
+      selector: "event detail pages (MAX_DETAIL_FETCHES)",
+      detail:
+        `${listed} event pages to read but the fetch budget is ${MAX_DETAIL_FETCHES} — ` +
+        `${listed - MAX_DETAIL_FETCHES} not read this run, so those events get no date, time, ` +
+        "price or ticket release from their page",
+      url: EVENTS_URL,
+    }),
+  );
   // Series pages split into one row per match (see step 2b). Collected here
   // and applied after the loop, so `inserts` is not reshaped mid-iteration.
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
@@ -1022,17 +1044,6 @@ async function collectSportsHub(): Promise<Collected | null> {
       event.category?.includes("music") &&
       fromISO(event.start_time) > DateTime.now().setZone(SGT),
   );
-
-  if (toEnrich.length >= MAX_DETAIL_FETCHES) {
-    // Never let a cap silently truncate coverage (CLAUDE.md). Today the
-    // listing is well under 100, but a growing listing would quietly stop
-    // extracting release times for everything past the cutoff.
-    recordStructureWarning({
-      source: "sportshub",
-      selector: "MAX_DETAIL_FETCHES",
-      detail: `detail-page cap reached (${toEnrich.length}); on-sale extraction is truncated`,
-    });
-  }
 
   await mapWithConcurrency(onSaleTargets, DEEPSEEK_CONCURRENCY, async (event) => {
     try {

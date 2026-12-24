@@ -18,14 +18,19 @@ import type { ScraperFn } from "../../src/runner.js";
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
+import { EVENTS_URL as KALLANG_LISTING, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import {
   ESPLANADE,
+  KALLANG,
   MEETUP_API,
   SENTOSA_API,
   VISITSG,
+  day,
   esplanadePage,
   esplanadeUrl,
+  kallangPage,
+  kallangShows,
   meetupList,
   numbers,
   sentosaEvent,
@@ -117,6 +122,24 @@ const CAPS: Cap[] = [
     details: [
       "listing truncated: 1202 detail pages to read (1202 in the sitemap, 0 skipped as ended) " +
         "but the fetch budget is 1200 — 2 not read this run, earliest year first",
+    ],
+  },
+  {
+    name: "sportshub",
+    run: scrapeSportsHub,
+    most: 100,
+    site: (listed) => ({
+      [KALLANG_LISTING]: kallangShows(
+        ...numbers(listed).map((n) => [`2027-03-${day((n % 28) + 1)}`]),
+      ),
+      [KALLANG]: kallangPage,
+    }),
+    read: (asked) => asked.filter((a) => !a.endsWith(KALLANG_LISTING)).length,
+    selector: "event detail pages (MAX_DETAIL_FETCHES)",
+    url: KALLANG_LISTING,
+    details: [
+      "102 event pages to read but the fetch budget is 100 — 2 not read this run, " +
+        "so those events get no date, time, price or ticket release from their page",
     ],
   },
   {
