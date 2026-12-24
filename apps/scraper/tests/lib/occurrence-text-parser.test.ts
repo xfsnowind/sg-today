@@ -1095,6 +1095,35 @@ describe("parseOccurrenceText", () => {
       expect(result!.startDate).toBeUndefined();
       expect(result!.endDate).toBe("2027-04-25");
     });
+
+    // #598: gbtb writes the run and its hours in one text, so the last day
+    // stands beside a time and was named as a session that is missing.
+    it.each([
+      ["Every Saturday : 2PM - 3PM", "Sat, 27 Mar - Sat, 31 Apr 2027"],
+      [
+        "Sat, 27 Mar - Sat, 31 Apr 2027 9.00am - 9.00pm",
+        "Sat, 27 Mar - Sat, 31 Apr 2027 9.00am - 9.00pm",
+      ],
+    ])("is the last day of its month when a run ends on it: %s", (notes, eventDate) => {
+      resetStructureWarnings();
+      const result = parseOccurrenceText(notes, eventDate, "gbtb");
+      expect(result).toMatchObject({ startDate: "2027-03-27", endDate: "2027-04-30" });
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          detail: '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30',
+          count: 1,
+        }),
+      ]);
+    });
+
+    it("is still named as a session when it is the last of two shows", () => {
+      resetStructureWarnings();
+      const text = "Sat, 27 Mar 2027, 7.30pm - Sat, 31 Apr 2027, 7.30pm";
+      expect(parseOccurrenceText(text, text, "sistic")!.occurrences).toHaveLength(1);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({ detail: expect.stringContaining("no date was read from it") }),
+      ]);
+    });
   });
 
   // Every session a text names. A dated text reads as "2026-04-08 19:30", a
