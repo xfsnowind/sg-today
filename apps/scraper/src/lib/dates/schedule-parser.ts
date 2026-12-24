@@ -34,6 +34,7 @@ import {
   readDatesInBrackets,
   readWeekdaysAndDates,
   runOf,
+  scheduleLines,
   shortMonths,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
@@ -440,16 +441,13 @@ export function parseMultiSessionNotes(
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
   const text = isDescription(source) ? "" : toLines(html).join("\n");
+  const run = runOf(eventDate ?? "", listed);
   const shows =
     parseDateList(text, todayYmd, eventDate) ??
-    readWeekdaysAndDates(
-      text,
-      runOf(eventDate ?? "", listed),
-      groupedSessionYear(eventDate, todayYmd),
-    );
+    readWeekdaysAndDates(text, run, groupedSessionYear(eventDate, todayYmd));
   const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
   // None of the readings below knows "Daily: 11AM" (#833).
-  if (dates && isUnderMonths(text.split("\n"))) return dates;
+  if (dates && isUnderMonths(scheduleLines(text, run))) return dates;
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
