@@ -3,6 +3,7 @@ import {
   applyDetailSchedule,
   detailDeepSeekText,
   detailOccurrences,
+  extendedRun,
   keepPageTimes,
   mapDetailToTicketFields,
   openSince,
@@ -111,6 +112,7 @@ function usableTotal(raw: unknown, rowsOnPage: number): number | null {
 /** One event of the listing, and what this run has read of it so far. */
 export interface SisticRow {
   event: ScraperEvent;
+  /** The run by the listing, or by its page when that is longer (`extendedRun`). */
   bounds: RunBounds;
   /**
    * The listing names no day that can be read. DeepSeek is asked for one, unless the
@@ -205,6 +207,12 @@ export async function fetchDetailTime(
     const detail = await getDetail(alias);
     if (!detail) return null;
     row.detail = detail;
+    const longer = extendedRun(row.event, detail, row.bounds);
+    if (longer) {
+      row.bounds = longer.bounds;
+      row.event.raw_date_text = longer.dateText;
+      row.event.end_time = formatSgtIso(listedRun(longer.bounds).endDate!, null);
+    }
 
     const read = parseDetailScheduleLocal(detail, row.bounds);
     if (read) return read;
@@ -873,7 +881,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // end_time moves into the past with it (#127). Only when the listing's own
   // end_date agrees: a past end_time we parsed wrong would otherwise take a
   // show still on sale off the site for good. A disagreement keeps the row and
-  // goes to the digest.
+  // goes to the digest. So does a page that was not read: only it can say that the
+  // run was extended (#844).
   const stillListed = await loadUnendedRowIds(
     "sistic",
     expired.map((row) => row.event.source_id),
@@ -883,17 +892,21 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     const e = row.event;
     if (!stillListed.has(e.source_id)) continue;
     const { endDate } = row.bounds;
-    if (structuredRunHasEnded(endDate, nowMs)) {
+    const hasEnded = structuredRunHasEnded(endDate, nowMs);
+    if (hasEnded && row.detail) {
       corrections.push(row);
       continue;
     }
     recordStructureWarning({
       source: "sistic",
       selector: "ended entry end_date check",
-      detail:
-        `${e.source_id}: parsed end_time ${e.end_time} has passed but the listing's ` +
-        `end_date "${endDate ?? ""}" has not — stored row left as it was; check the date parse`,
+      detail: hasEnded
+        ? `${e.source_id}: the listing's end_date "${endDate ?? ""}" has passed, and its page, ` +
+          "which can say that the run goes on, was not read — stored row left as it was"
+        : `${e.source_id}: parsed end_time ${e.end_time} has passed but the listing's ` +
+          `end_date "${endDate ?? ""}" has not — stored row left as it was; check the date parse`,
       url: e.source_url ?? undefined,
+      ...(hasEnded && { kind: "unwritten" }),
     });
   }
   if (expired.length > 0) {
