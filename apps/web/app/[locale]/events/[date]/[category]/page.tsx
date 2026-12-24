@@ -1,4 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
@@ -92,14 +93,11 @@ export default async function DateCategoryPage({
 
   const copy = await cellCopy(locale as Locale, date, category);
   const { dateLabel, categoryLabel } = copy;
+  const forCrawlers = firstEventsFirst(prefetched.initialEvents, date);
 
   return (
     <>
-      <EventListJsonLd
-        events={prefetched.initialEvents}
-        pageTitle={copy.title}
-        locale={locale as Locale}
-      />
+      <EventListJsonLd events={forCrawlers} pageTitle={copy.title} locale={locale as Locale} />
       <BreadcrumbListJsonLd
         date={date}
         category={category}
@@ -112,7 +110,7 @@ export default async function DateCategoryPage({
       />
       {/* English on every locale by design (i18n spec, Decision 7.4). */}
       <StaticEventsForCrawlers
-        events={prefetched.initialEvents}
+        events={forCrawlers}
         heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
       />
       <HomeClient

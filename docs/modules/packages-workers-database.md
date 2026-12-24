@@ -81,7 +81,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |
 | `packages/supabase-client/src/paging.ts` | The page walk that stops on the exact count, and the split of a long id list | `fetchAllPages`, `inChunks`, `MAX_ROWS_PER_READ` | 59 |
 | `packages/supabase-client/src/read-error.ts` | Text for a failed read, the HTTP status when the message is empty | `readErrorMessage` | 8 |
-| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 4 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 5 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 152 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 117 |
 | `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 48 |

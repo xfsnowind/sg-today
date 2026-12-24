@@ -459,9 +459,17 @@ describe("looksLikePlaceholderStart", () => {
       looksLikePlaceholderStart("2026-04-29T11:00:00.000+08:00", "2026-04-29T11:00:00.000+08:00"),
     ).toBe(false);
   });
+  it("returns true for a run with 23:59 on both ends (#774)", () => {
+    expect(
+      looksLikePlaceholderStart("2026-06-27T23:59:00.000+08:00", "2027-03-13T23:59:00.000+08:00"),
+    ).toBe(true);
+  });
   it.each([
     ["08:00 to 08:00 the next day", "2026-04-29T08:00", "2026-04-30T08:00"],
     ["08:30 on both ends of a run", "2026-04-29T08:30", "2026-06-29T08:30"],
+    ["a night from 23:00 to 23:59", "2026-04-29T23:00", "2026-04-29T23:59"],
+    ["23:59 to 23:59 the next day", "2026-04-29T23:59", "2026-04-30T23:59"],
+    ["a run from 23:59 with an end of its own", "2026-04-29T23:59", "2026-06-29T18:00"],
   ])("returns false for %s", (_name, start, end) => {
     expect(looksLikePlaceholderStart(`${start}:00.000+08:00`, `${end}:00.000+08:00`)).toBe(false);
   });
@@ -810,6 +818,61 @@ describe("the sessions of a weekly tour (#435, #508)", () => {
     expect(sessions(e)).toBeUndefined();
     expect(e.start_time).toBe(start);
     expect(e.end_time).toBe(end);
+  });
+});
+
+describe("a run stamped 23:59 on both ends (#774)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T03:00:00+08:00"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The first two are the stored rows of 2026-12-24. No page text of theirs is at hand.
+  it.each([
+    ["nine months", "2026-06-27T23:59:00.000+08:00", "2027-03-13T23:59:00.000+08:00", "Ongoing"],
+    ["three years", "2025-01-17T23:59:59.000+08:00", "2027-12-31T23:59:59.000+08:00", "Ongoing"],
+    [
+      "opening hours",
+      "2026-11-01T23:59:00.000+08:00",
+      "2027-03-01T23:59:00.000+08:00",
+      "1 Nov 2026 – 1 Mar 2027<br />Daily 10am – 7pm, Fri 10am – 9pm",
+    ],
+  ])("starts at midnight, which is no time, and keeps its end: %s", async (_, start, end, when) => {
+    const e = await scrapeOne(start, end, when);
+
+    expect(e.start_time).toBe(`${start.slice(0, 10)}T00:00:00+08:00`);
+    expect(e.end_time).toBe(end);
+    expect(e.is_recurring).toBeUndefined();
+  });
+
+  it("starts at midnight when its end is a filler too, which is cleared", async () => {
+    const [start, end] = ["2026-06-27T23:59:00.000+08:00", "3000-06-27T23:59:00.000+08:00"];
+    const e = await scrapeOne(start, end, "Ongoing");
+    expect([e.start_time, e.end_time]).toEqual(["2026-06-27T00:00:00+08:00", null]);
+  });
+
+  it("takes the sessions its When line names", async () => {
+    const e = await scrapeOne(
+      "2026-06-27T23:59:00.000+08:00",
+      "2027-01-10T23:59:00.000+08:00",
+      "27 Jun 2026 – 10 Jan 2027<br />Sat 2pm – 4pm",
+    );
+
+    const sessions = e._pendingOccurrences as { date: string; start_time: string }[];
+    expect(sessions.map((o) => `${o.date} ${o.start_time}`)).toEqual([
+      "2026-12-26 14:00",
+      "2027-01-02 14:00",
+      "2027-01-09 14:00",
+    ]);
+  });
+
+  it("leaves a night that really starts at 11pm as it is", async () => {
+    const [start, end] = ["2026-12-31T23:00:00.000+08:00", "2026-12-31T23:59:00.000+08:00"];
+    const e = await scrapeOne(start, end, "31 Dec 2026, 11pm");
+    expect([e.start_time, e.end_time]).toEqual([start, end]);
   });
 });
 

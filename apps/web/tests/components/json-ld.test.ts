@@ -34,7 +34,11 @@ type RenderedItemList = {
   "@type": string;
   name: string;
   numberOfItems: number;
-  itemListElement: Array<{ "@type": string; position: number; item: { name: string } }>;
+  itemListElement: Array<{
+    "@type": string;
+    position: number;
+    item: { name: string; startDate?: string };
+  }>;
 };
 function renderedList(events: Event[], pageTitle = "Test") {
   const schema = extractJsonLd(EventListJsonLd({ events, pageTitle }));
@@ -84,6 +88,31 @@ describe("EventListJsonLd schema", () => {
       expect(list.itemListElement[0].item.name).toBe("Event 0");
       expect(list.itemListElement[49].item.name).toBe("Event 49");
     });
+  });
+
+  // Its schedule stands for all sessions, so the item of each one is the same.
+  it("lists a series with a schedule once, and any other session with its own start (#783)", () => {
+    const sessions = (id: string, more: Partial<Event>) =>
+      ["2026-04-13T10:00:00Z", "2026-04-20T10:00:00Z"].map((start_time) =>
+        makeEvent({ id, title: id, source_id: id, start_time, ...more }),
+      );
+    const { list } = renderedList([
+      ...sessions("tour", {
+        schedule_pattern: { repeatFrequency: "P1W", byDay: ["MO"], startTime: "18:00" },
+      }),
+      ...sessions("concert", {}),
+    ]);
+
+    expect(
+      list.itemListElement.map(({ position, item }) => [position, item.name, item.startDate]),
+    ).toEqual([
+      [1, "tour", undefined],
+      [2, "concert", "2026-04-13T10:00:00Z"],
+      [3, "concert", "2026-04-20T10:00:00Z"],
+    ]);
+    expect(list.itemListElement[0].item).not.toHaveProperty("endDate");
+    expect(list.itemListElement[0].item).toHaveProperty("eventSchedule.byDay", ["MO"]);
+    expect(list.numberOfItems).toBe(3);
   });
 
   describe("ListItem structure", () => {
