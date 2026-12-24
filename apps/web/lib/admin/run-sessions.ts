@@ -2,7 +2,7 @@
  * How /admin/runs reads the scraper runs: the runs of one scrape as a session,
  * the runs of one source in it as a single run, and the labels of both.
  */
-import type { ScraperRun } from "@sg-today/types";
+import type { ExtractionReport, ScraperRun } from "@sg-today/types";
 import type { AuditRow, SessionAuditResponse } from "@/lib/admin/contracts";
 
 export interface Session {
@@ -20,7 +20,16 @@ export interface Session {
 
 export interface MergedRun extends ScraperRun {
   runCount: number;
+  /** The run that `extraction_report` is of: not the latest one when that has no report. */
+  reportRunId: string;
 }
+
+/**
+ * Whether the scraper reported what it extracted. An AI audit used to store a report
+ * with only its own counts on a run without one (#608).
+ */
+export const hasExtractionReport = (report: ExtractionReport | null): boolean =>
+  report?.failed_events != null;
 
 const time = (run: ScraperRun) => new Date(run.started_at).getTime();
 
@@ -31,7 +40,10 @@ const sum = (runs: ScraperRun[], count: (run: ScraperRun) => number) =>
 export function groupSessions(runs: ScraperRun[], gapMs = 30 * 60_000): Session[] {
   const buckets: ScraperRun[][] = [];
   let previous = -Infinity;
-  for (const run of [...runs].sort((a, b) => time(a) - time(b))) {
+  const readable = runs.map((run) =>
+    hasExtractionReport(run.extraction_report) ? run : { ...run, extraction_report: null },
+  );
+  for (const run of readable.sort((a, b) => time(a) - time(b))) {
     if (time(run) - previous < gapMs) buckets.at(-1)!.push(run);
     else buckets.push([run]);
     previous = time(run);
@@ -67,13 +79,14 @@ export function mergeRunsBySource(runs: ScraperRun[]): MergedRun[] {
   return [...bySource.values()]
     .map((group) => {
       const newestFirst = [...group].sort((a, b) => time(b) - time(a));
+      const reported = newestFirst.find((run) => run.extraction_report) ?? newestFirst[0];
       return {
         ...newestFirst[0],
         events_found: sum(group, (run) => run.events_found),
         events_created: sum(group, (run) => run.events_created),
         events_updated: sum(group, (run) => run.events_updated),
-        extraction_report:
-          newestFirst.find((run) => run.extraction_report)?.extraction_report ?? null,
+        extraction_report: reported.extraction_report,
+        reportRunId: reported.id,
         runCount: group.length,
       };
     })
