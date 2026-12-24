@@ -111,7 +111,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 309 |
+| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 323 |
 | `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 292 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
@@ -120,7 +120,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 452 |
 | `regex-rule-body.tsx` | Card body of a date rule and of a price pattern | `RegexRuleBody` | 31 |
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
-| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 300 |
+| `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 308 |
 | `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 133 |
 | `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 227 |
 | `runs/use-action.ts` | The state of a button of `/admin/runs`, and the POST it sends | `useAction`, `postAdmin`, `Refused` | 55 |
