@@ -1,7 +1,6 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Event } from "@sg-today/types";
 
 // Server-rendered H1 + tight stat-row subtitle.
 // Mounted on `/`, `/events/[date]`, `/events/[date]/[category]` so non-JS LLM
@@ -102,13 +101,11 @@ export function HeroSummaryInner({
 
 /** Client component — uses useTranslations hook and delegates to HeroSummaryInner. */
 export function HeroSummary({
-  events: _events,
   totalCount,
   variant,
   dateLabel,
   categoryLabel,
 }: {
-  events: Event[];
   totalCount: number;
   variant: "home" | "date" | "date-category";
   dateLabel: string;
