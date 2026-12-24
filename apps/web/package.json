@@ -25,7 +25,6 @@
     "@sg-today/rule-safety": "workspace:*",
     "@sg-today/supabase-client": "workspace:*",
     "@sg-today/types": "workspace:*",
-    "@supabase/ssr": "^0.10.0",
     "@supabase/supabase-js": "^2",
     "next": "^15.5.28",
     "next-intl": "^4.11.0",

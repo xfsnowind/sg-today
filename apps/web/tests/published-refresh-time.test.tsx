@@ -10,7 +10,7 @@ vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 import { SCHEDULE_GROUPS } from "@/lib/admin/scraper-schedule";
 import { findFaqItem } from "@/app/[locale]/faq/faq-data";
 import { FAQ_SECTIONS as FAQ_EN } from "@/app/[locale]/faq/faq-data.en";
-import { findFaqItem as findZh } from "@/app/[locale]/faq/faq-data.zh";
+import { FAQ_SECTIONS as FAQ_ZH } from "@/app/[locale]/faq/faq-data.zh";
 import { GET } from "@/app/llms.txt/route";
 
 const [minute, hour] = SCHEDULE_GROUPS.daily.cronSgt.split(" ");
@@ -20,10 +20,10 @@ const clockTimes = (text: string) => text.match(/\d{1,2}:\d{2}/g);
 
 describe("the published refresh time", () => {
   it.each([
-    ["English", (id: string) => findFaqItem(FAQ_EN, id)],
-    ["Chinese", findZh],
-  ])("is the scraper's hour in the %s FAQ, on the page and in its JSON-LD", (_, find) => {
-    const item = find("how-often-updated")!;
+    ["English", FAQ_EN],
+    ["Chinese", FAQ_ZH],
+  ])("is the scraper's hour in the %s FAQ, on the page and in its JSON-LD", (_, sections) => {
+    const item = findFaqItem(sections, "how-often-updated")!;
     expect(clockTimes(renderToStaticMarkup(<>{item.answer}</>))).toEqual([scrapeTime]);
     expect(clockTimes(item.plainAnswer!)).toEqual([scrapeTime]);
   });
