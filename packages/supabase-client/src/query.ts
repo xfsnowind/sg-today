@@ -56,7 +56,7 @@ interface Rangeable<T> {
 }
 
 /** Rows of a query made with `count: "exact"`, and where the next page starts. */
-interface RowPage<T> {
+export interface RowPage<T> {
   rows: T[];
   /** Everything the query matches. Null when the response did not say. */
   count: number | null;
@@ -108,8 +108,8 @@ export async function readToEnd<T>(
   );
   if (truncated) {
     console.warn(
-      `${reader} fetchAll hit the ${WALK_MAX_PAGES}-page safety cap ` +
-        `(>${WALK_MAX_PAGES * WALK_PAGE_SIZE} rows); hasMore stays true so the caller can resume from nextOffset.`,
+      `${reader} hit the ${WALK_MAX_PAGES}-page safety cap ` +
+        `(>${WALK_MAX_PAGES * WALK_PAGE_SIZE} rows); the rows after it were not read.`,
     );
   }
   return {

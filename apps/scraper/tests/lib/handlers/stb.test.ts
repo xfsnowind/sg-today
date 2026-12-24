@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseDate, handle } from "../../../src/lib/handlers/stb.js";
+import { parseDate } from "../../../src/lib/handlers/stb.js";
 
 // A card gives a day and no time, so parseDate returns that day's SGT midnight.
 // Deliberately changed (#261): it was UTC midnight, "2026-04-15T00:00:00.000Z",
@@ -69,19 +69,5 @@ describe("parseDate", () => {
 
   it("returns null for date with slashes", () => {
     expect(parseDate("04/15/2026")).toBeNull();
-  });
-});
-
-describe("handle", () => {
-  it("always returns null", () => {
-    expect(handle("any text")).toBeNull();
-  });
-
-  it("returns null with context", () => {
-    expect(handle("some raw text", { key: "value" })).toBeNull();
-  });
-
-  it("returns null for empty string", () => {
-    expect(handle("")).toBeNull();
   });
 });

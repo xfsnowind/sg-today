@@ -24,7 +24,6 @@ import {
   extractNparksDetailPrice,
 } from "../../../src/lib/handlers/nparks-price.js";
 import { extractKallangPrice } from "../../../src/lib/handlers/sportshub-price.js";
-import { safeParseEvent } from "../../../src/lib/jsonld/jsonld-event-safe.js";
 import { enrichFromVenueJsonLd } from "../../../src/sources/stb.js";
 
 const page = (text: string) => `<html><body><p>${text}</p></body></html>`;
@@ -111,16 +110,6 @@ describe("a single price", () => {
   it("the meetup audit reads the fee settings", () => {
     const html = '<script>{"feeSettings":{"amount":"1,288","currency":"SGD"}}</script>';
     expect(observeMeetupHtml(html)).toMatchObject({ priceMin: 1288 });
-  });
-
-  it("JSON-LD offers", () => {
-    const event = {
-      "@type": "Event",
-      name: "x",
-      startDate: "2026-12-24",
-      offers: { price: "1,288" },
-    };
-    expect(safeParseEvent(event)?.offers?.price).toBe(1288);
   });
 });
 

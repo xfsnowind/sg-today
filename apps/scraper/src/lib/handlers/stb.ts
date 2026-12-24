@@ -4,7 +4,6 @@
  */
 
 import { ymdIfReal } from "../dates/date-utils.js";
-import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /**
  * Parse Visit Singapore date format "MM-DD-YYYY" to SGT midnight of that day,
@@ -20,11 +19,4 @@ export function parseDate(raw: string): string | null {
   // past 12 into the next year ("15-04-2026" → 4 Mar 2027) (#269).
   const ymd = ymdIfReal(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10));
   return ymd === null ? null : `${ymd}T00:00:00+08:00`;
-}
-
-export function handle(
-  _rawText: string,
-  _context?: Record<string, unknown>,
-): ScheduleResult | null {
-  return null;
 }

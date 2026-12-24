@@ -387,9 +387,8 @@ range with it. A range whose FIRST day does not exist is not read at all:
 its last day is no start. The gbtb and nparks handlers say so with
 `NO_DATE`, a result that holds nothing. After a `null`, Layer 3.5 took
 "Wed, 31 Feb 2027 09:00AM" for every Wednesday, and the last day of such a
-range for its start. `parseDayMonthYear`, `parseDateRangeString` and the
-handlers that no running source reads its dates with (heritage-fest,
-natgallery, onepa) still build the day with `Date.UTC` and roll over.
+range for its start. The heritage-fest handler, whose source is switched
+off, still builds the day with `Date.UTC` and rolls over.
 
 **A range writes its year once (#599).** `readRange` in
 `schedule-parser.ts` reads the "28 Dec - 3 Jan 2027" of gbtb and mandai: the
@@ -452,9 +451,9 @@ read this way (§ eventbrite).
 - `lib/rules/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/dates/schedule-parser.ts`, `lib/dates/date-utils.ts` — shared parsers.
-- `lib/handlers/{source}.ts` — per-source parsers (gbtb, nparks,
-  sistic, sportshub, gbtb, onepa, mandai, sentosa, esplanade,
-  natgallery, stb).
+- `lib/handlers/{source}.ts` — per-source parsers. Layer 3 has gbtb,
+  nparks, sistic and sportshub. The mandai, sentosa and visitsg (`stb.ts`)
+  ones are called by their source, outside the chain.
 
 ### 2.4 Price Resolution
 
@@ -556,9 +555,8 @@ read this way (§ eventbrite).
   runs INSIDE `upsertEvents`, which has already read the stored rows.
   `hydratePriceAskState(source, events)` does ONE batched read per
   scrape (same shape as that query), never clobbers a
-  `raw_price_text` the current run derived, is gated by
-  `PRICE_ASKED_COLUMN` like the write, and swallows failures — losing
-  suppression only re-asks.
+  `raw_price_text` the current run derived, and swallows failures —
+  losing suppression only re-asks.
 
   Why the unit tests passed anyway: they hand-constructed events
   carrying a stamp, a state production could not produce.
@@ -581,11 +579,7 @@ read this way (§ eventbrite).
   assumed): an upsert or filter naming a column the deployed schema
   lacks fails the WHOLE request rather than degrading, and
   `upsertEvents` throws on that error — losing the entire batch. Apply
-  `20260811000000_add_price_asked_at.sql` before this code scrapes, or
-  set `PRICE_ASKED_COLUMN=0` meanwhile (it gates both the write and
-  the `runPriceFix` filter). The flag defaults to ON, since the steady
-  state is "migration applied" and a silent default-off would quietly
-  restore the repeat billing.
+  the migration of a new column before the code that names it scrapes.
 
   A full `deepseek_price_cache` table (keyed on the snippet hash,
   allowing cross-event reuse) was built and **reverted**: only 2 of
@@ -595,8 +589,7 @@ read this way (§ eventbrite).
   where duplicate prose across events becomes likely.
 - `lib/handlers/{source}-price.ts` — non-trivial per-source price
   parsers (mandai-price.ts, gbtb-price.ts, natgallery-ticket.ts,
-  nparks-price.ts, sportshub-price.ts, onepa-price.ts,
-  meetup-price.ts).
+  nparks-price.ts, sportshub-price.ts, meetup-price.ts).
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
@@ -1085,23 +1078,23 @@ Eventbrite is the one source that owns its inline DeepSeek call site
 end-to-end (sets `review_status="auto_resolved"` directly, never
 routes through `applyDateAutoFix`).
 
-#### `fetchDeepSeekJson` — single sink
+#### `fetchDeepSeekJsonWithUsage` — single sink
 
 Every entry point (`callDeepSeek` / `callDeepSeekPrice` /
 `callDeepSeekCategory` / `extractOnSale`) describes its call as a
 `DeepSeekCallSpec` and hands it to `askDeepSeek` in
-`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJson`
+`lib/deepseek/deepseek-call.ts`, which ultimately calls `fetchDeepSeekJsonWithUsage`
 in `lib/deepseek/deepseek.ts`. That function is where the cross-cutting
 concerns live:
 
 ```
-fetchDeepSeekJson(body, apiKey, tag)
+fetchDeepSeekJsonWithUsage(body, apiKey, tag)
   for attempt in 0..maxRetries:
     ① acquireThrottleSlot(minIntervalMs)         ─── ★ throttle
     ② AbortController(timeoutMs).fetch(API_URL)  ─── timeout
     ③ if 408 / 425 / 429 / 5xx → exp backoff,    ─── retry
        sleep(retryBaseMs · 2^attempt), continue
-    ④ otherwise return parsed JSON or null
+    ④ otherwise return parsed JSON or null, and the tokens
 ```
 
 The throttle gates request **starts**, not completions: `acquireThrottleSlot`
@@ -1184,7 +1177,7 @@ Read at every call so tests can override:
 
 `SKIP_DEEPSEEK=1` is enforced in **one** place, `askDeepSeek()`, which makes
 every call (for `extractOnSale()` that is its model fallback only; the free
-regex pass still runs). `fetchDeepSeekJson` itself does **not** check it —
+regex pass still runs). `fetchDeepSeekJsonWithUsage` itself does **not** check it —
 `tests/lib/deepseek-call-spec.test.ts` fails when any other module calls it.
 
 #### Counting + reporting
@@ -1237,48 +1230,36 @@ Three coupled parts:
    `unsafe-regex` means generated JS or a regex tried to escape its
    sandbox. A combined counter buries the second among the first.
 
-**Both learn call sites report, and that matters.** `learnDateRule`
-(`lib/rules/date-rule-learning.ts`, reached via `applyDateAutoFix`) and
-`learnRuleFromInlineCall` map their gates onto the SAME `reason`
-vocabulary; two spellings for one rejection would defeat grouping them.
-Reporting only one of them left the digest contradicting itself, because
-the "incl. N rule-learning" label counts learn calls off `kind` — which
-`callDeepSeek` stamps for BOTH — while the section counts
-`learn_outcomes`. A run then printed a learn count with no section
-beneath it, and a mixed run printed two numbers that disagreed about the
-same run.
-
-As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
-"Where phase 2 may run" below), so in practice every reported outcome
-comes from `learnDateRule`. The parity above is kept rather than removed
-because it is what makes the two counts agree, and the helper remains the
-adoption path for a future source whose inline stream is reachable.
+**Every learn call must report.** The one place that makes them is
+`learnDateRule` (`lib/rules/date-rule-learning.ts`, reached via
+`applyDateAutoFix`), and it maps its gates onto the `reason` vocabulary.
+The "incl. N rule-learning" label counts learn calls off `kind`, which
+`callDeepSeek` stamps, while the section counts `learn_outcomes`. While only
+one of two call sites reported, one run printed two numbers that disagreed.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
-`audit-local.sh` default) or a missing API key, so neither site may report
-a verdict for it — `learnDateRule` checks the response before its rule instead of
+`audit-local.sh` default) or a missing API key, so no verdict may be reported
+for it — `learnDateRule` checks the response before its rule instead of
 collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
 would seed `tmp/deepseek-stats.json` with rejections for a deterministic
 audit run that made zero calls. A call that WAS spent and produced nothing
 returns a response object whose `rule` is null; that one does report.
 
-Every post-call exit in `learnRuleFromInlineCall` routes through a single
-`verdict()` helper so a new early return cannot silently skip reporting,
-and both recorders are wrapped in try/catch because the caller has already
-committed a date — telemetry must not be able to fail the scrape it
-describes. The catch logs a `console.warn` rather than being bare: a
+The recorder is wrapped in try/catch because telemetry must not cost the
+event its date. The catch logs a `console.warn` rather than being bare: a
 silent drop would mean learning stops being reported with no signal
-anywhere, which is the blindness this section exists to remove. The cheap
-pre-gate (`is_reusable` / confidence) reports nothing: no call was spent,
-and logging free skips would bury the rows that cost money.
+anywhere, which is the blindness this section exists to remove. The gates
+before the call (confidence, `rule_feasible`, an active rule that already
+reads the text) report nothing: no call was spent, and logging free skips
+would bury the rows that cost money.
 
 **Known limit — the null return is overloaded.** `callDeepSeek` returns
 null for two unrelated situations: no request was issued (the
 short-circuits above), and a request came back without a usable answer: a
 failed or cut-off call, no `extracted`, or a `rule` that lacks a field or
-has one of the wrong type. Both sites read null as "nothing was spent",
-so the second case gets no `learn_outcomes` row and is missing from the
+has one of the wrong type. `learnDateRule` reads null as "nothing was
+spent", so the second case gets no `learn_outcomes` row and is missing from the
 "Rule learning: N of M" count. It is not lost: `askDeepSeek` logs every
 call that was made, so its row in the digest's call log says `failed`,
 with its tokens.
@@ -1293,8 +1274,8 @@ Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
 `/admin/rules` report 244 active rules none of which could execute.
 
-Tests: `deepseek-learn-accounting.test.ts`,
-`inline-rule-learning-visibility.test.ts`, `email-learn-section.test.ts`.
+Tests: `deepseek-learn-accounting.test.ts`, `auto-fix.test.ts`,
+`email-learn-section.test.ts`.
 
 #### Where phase 2 may run, and what gates it
 
@@ -1319,10 +1300,9 @@ learning through `applyDateAutoFix` makes reachability structural instead
 of something each call site must independently get right. The remaining 16
 sources execute no rules, so they must learn none.
 
-`learnRuleFromInlineCall` exists because sistic and eventbrite call
-`callDeepSeek` directly and discard `rule` — a real gap when it was
-written. It now has **zero call sites**, both removals asserted in the
-negative by `inline-rule-learning-text.test.ts`:
+sistic and eventbrite also call DeepSeek directly, and those calls learn
+**no** rule, on purpose. They did in August 2026, through a helper that is
+gone. `inline-rule-learning-text.test.ts` keeps them from starting again:
 
 - **eventbrite** mines a per-event free-text description, and its
   `raw_date_text` (`"YYYY-MM-DD HH:MM"`) is resolved by date-handler
@@ -2155,6 +2135,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `parseDatedSchedule` reads the detail's `event_date` then, and only when it is
   dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026, 7.30pm -
   Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
+- **An open attraction can be listed on one day years ahead (#826).** teamLab
+  Future World has 31 Dec 2030 as its `start_date` and its `end_date`, so it
+  was on the site for that day alone. The date text does not show the
+  difference: 666 of the 1,119 rows stored on 2026-12-23 name one day twice,
+  and most of them are one-night shows. The detail page does. Its
+  `event_date` is `Daily`, and its `on_sale_date` is of 2021. `openSince` lets
+  such a row begin on the day its sale began, and its sessions, if the notes
+  give hours by weekday, cover that run. The sale must have begun more than
+  two years before the listed day: the longest that a stored one-night show
+  was on sale is 436 days (`comedy0727`). A listing of several weeks
+  (`clkc2015`, `Fri, 01 Nov - Sun, 01 Dec 2030`) stays as it is, because
+  `Daily` does not contradict it.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`
@@ -2278,9 +2270,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **The price is the API's `MinPrice` / `MaxPrice`.** Both 0 means free.
 - **No DeepSeek call for dates.** `start_time` and `end_time` are the
   API's `StartDate` / `EndDate`. No row is marked recurring, so the
-  occurrence backstop does not run either. The three description
-  parsers in `lib/handlers/onepa-sessions.ts` have no caller since
-  2026-05-20.
+  occurrence backstop does not run either.
 - **`xp.Cancelled` is the only sold-out signal (#404).** A cancelled
   event is written `is_sold_out: true, is_sold_out_known: true`, so
   JSON-LD, the static list and the markdown say "Sold out" like the

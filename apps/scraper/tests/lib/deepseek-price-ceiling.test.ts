@@ -112,7 +112,6 @@ describe("a truncated price answer is not bought again on the next run", () => {
   beforeEach(() => {
     vi.resetModules();
     delete process.env.SKIP_DEEPSEEK;
-    delete process.env.PRICE_ASKED_COLUMN;
     process.env.DEEPSEEK_API_KEY = "test-key";
   });
 

@@ -546,44 +546,6 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].is_sold_out_known).toBe(false);
   });
 
-  // Pre-migration schema: an unknown column fails the whole upsert request.
-  it("does not send is_sold_out_known when ON_SALE_COLUMN is off", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-        if (opts?.method === "POST") {
-          return {
-            ok: true,
-            json: async () =>
-              makeSearchResponse(
-                [
-                  {
-                    id: "444555888",
-                    name: "Flagged Off",
-                    summary: "x",
-                    start_date: "2026-05-15",
-                    start_time: "19:00",
-                    end_date: "2026-05-15",
-                    end_time: "21:00",
-                    is_free: true,
-                    ticket_availability: { is_sold_out: false },
-                  },
-                ],
-                null,
-              ),
-          };
-        }
-        return { ok: false, status: 404 };
-      });
-
-      await scrapeEventbrite();
-      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-      expect(inserted[0]).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
-
   it("handles midnight-UTC event with no end_time (daysDiff ternary else branch)", async () => {
     // This event is midnight UTC (08:00 SGT) and has NO end_date,
     // so end_time will be null and daysDiff defaults to 0

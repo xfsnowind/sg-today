@@ -562,19 +562,6 @@ describe("onepa Cancelled is a known sold-out state (#404)", () => {
     expect(ev.is_sold_out).toBe(false);
     expect(ev._soldOutObserved).toBeUndefined();
   });
-
-  // Pre-migration schema (#60): an upsert naming is_sold_out_known fails the
-  // whole PostgREST request, so a cancelled event must not send it.
-  it("does not send is_sold_out_known for a cancelled event when ON_SALE_COLUMN=0", async () => {
-    vi.stubEnv("ON_SALE_COLUMN", "0");
-    try {
-      const ev = await written({ Cancelled: true });
-      expect(ev.is_sold_out).toBe(true);
-      expect(ev).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      vi.unstubAllEnvs();
-    }
-  });
 });
 
 /**

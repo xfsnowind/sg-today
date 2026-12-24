@@ -39,7 +39,6 @@ import {
   isRefusal,
   recordSweepFailures,
 } from "../lib/health/fetch-failure-stats.js";
-import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -363,8 +362,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
       dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
       continue;
     }
-    const insert = eventbriteToEvent(eb, { onSaleColumn: onSaleColumnEnabled() });
-    rawEvents.push({ eb, insert });
+    rawEvents.push({ eb, insert: eventbriteToEvent(eb) });
   }
 
   if (dropped.length > 0) {

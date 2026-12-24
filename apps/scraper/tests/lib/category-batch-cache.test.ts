@@ -4,7 +4,7 @@
  * Verifies that a successful category correction lands in the cache so
  * a future scrape with the same (source, source_id) can skip the
  * DeepSeek batch. Live behaviour is fully mocked at the supabase +
- * fetchDeepSeekJson boundary; this test does NOT exercise real
+ * fetchDeepSeekJsonWithUsage boundary; this test does NOT exercise real
  * network or DB.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -32,17 +32,12 @@ const { mockPutCachedCategory } = vi.hoisted(() => ({
 vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: mockPutCachedCategory,
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
-  invalidateCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
 }));
 
 const { mockFetchDeepSeekJson } = vi.hoisted(() => ({
   mockFetchDeepSeekJson: vi.fn(),
 }));
 vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
-  fetchDeepSeekJson: mockFetchDeepSeekJson,
-  // category-fix now calls the usage-aware variant (it needs the response's
-  // token counts for the digest). Adapt the existing parsed-only mock so the
-  // per-case `mockResolvedValueOnce({ results: [...] })` setups still apply.
   fetchDeepSeekJsonWithUsage: async (...args: unknown[]) => ({
     parsed: await mockFetchDeepSeekJson(...args),
   }),

@@ -487,6 +487,21 @@ describe("what the digest says of a confirmed row", () => {
       expect(await watchLines()).toHaveLength(lines);
       expect(row()).toMatchObject(CONFIRMED);
     });
+
+    // The day of the last session, however soon after the start, is no party until 12 am.
+    it("a run with a session tonight", async () => {
+      vi.setSystemTime(new Date(now));
+      store({ source: "meetup" });
+      const session = (date: string) => ({ date, start_time: "19:30", end_time: null });
+      const event = scraped({
+        source: "meetup",
+        start_time: "2027-01-19T11:30:00.000Z",
+        _pendingOccurrences: [session("2027-01-19"), session("2027-01-20")],
+      });
+      const collect = async () => ({ events: [event] });
+      await defineSource({ source: "meetup", listing: "partial", collect })();
+      expect(await watchLines()).toHaveLength(1);
+    });
   });
 
   // /admin/review lists it as confirmed, so a count of events to review would

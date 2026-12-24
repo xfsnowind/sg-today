@@ -179,18 +179,4 @@ describe("hydratePriceAskState", () => {
     await hydratePriceAskState("visitsg", [ev({ source_id: undefined as never })]);
     expect(captured).toHaveLength(0);
   });
-
-  it("omits the price_asked_at column when PRICE_ASKED_COLUMN is disabled", async () => {
-    // The pre-migration escape hatch: selecting an unknown column fails the
-    // whole request rather than degrading.
-    const prev = process.env.PRICE_ASKED_COLUMN;
-    process.env.PRICE_ASKED_COLUMN = "0";
-    try {
-      await hydratePriceAskState("visitsg", [ev()]);
-      expect(captured).toHaveLength(0);
-    } finally {
-      if (prev === undefined) delete process.env.PRICE_ASKED_COLUMN;
-      else process.env.PRICE_ASKED_COLUMN = prev;
-    }
-  });
 });

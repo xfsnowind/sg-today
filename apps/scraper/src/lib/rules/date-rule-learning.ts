@@ -44,8 +44,7 @@ export async function learnDateRule(
   if (!reply) return null;
 
   const verdict = await saveCandidate(source, reply.rule);
-  // The digest's "Rule learning" section. `inline-rule-learning.ts` reports with
-  // the same reasons, so that one rejection has one spelling there.
+  // The digest's "Rule learning" section.
   try {
     recordLearnOutcome({
       source,

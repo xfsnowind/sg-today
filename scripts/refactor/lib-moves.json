@@ -57,14 +57,7 @@
     "category-title-key.ts"
   ],
   "price": ["price-ask-state.ts", "price-auto-fix.ts", "price-prose.ts", "price-runner.ts"],
-  "onsale": [
-    "on-sale-column.ts",
-    "on-sale-state.ts",
-    "on-sale-tiers-column.ts",
-    "onsale-extract.ts",
-    "onsale-parse.ts"
-  ],
+  "onsale": ["on-sale-state.ts", "onsale-extract.ts", "onsale-parse.ts"],
   "audit": ["audit-db.ts", "validator.ts"],
-  "handlers": ["kallang-detail.ts"],
-  ".": ["inline-rule-learning.ts"]
+  "handlers": ["kallang-detail.ts"]
 }

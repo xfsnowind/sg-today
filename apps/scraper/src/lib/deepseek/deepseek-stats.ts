@@ -167,7 +167,7 @@ export type LearnRejectReason =
  * Separate from `DeepSeekCallRecord` because the two answer different questions
  * and are known at different times: the call record says what the request COST
  * (tokens, attempts) and is written inside `callDeepSeek`, while this says what
- * was BOUGHT and is only known after `learnRuleFromInlineCall` has run the
+ * was BOUGHT and is only known after `learnDateRule` has run the
  * candidate past all three safety gates. Reporting cost alone is what let 15k
  * tokens a run read as success.
  */

@@ -26,29 +26,10 @@ import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import { supabase } from "../store/supabase.js";
 import type { EventInsert } from "@sg-today/types";
 
-/**
- * Whether `events.price_asked_at` exists in the deployed schema.
- *
- * VERIFIED against production 2026-08-11: an upsert carrying an unknown column
- * does NOT degrade gracefully — PostgREST rejects the whole request ("Could not
- * find the 'price_asked_at' column of 'events' in the schema cache") and
- * `upsertEvents` throws on that error, losing the ENTIRE batch. So this code must
- * ship able to run against the pre-migration schema: set
- * `PRICE_ASKED_COLUMN=0` until `20260811000000_add_price_asked_at.sql` is
- * applied. Defaults to ON, because the steady state is "migration applied" and a
- * silent default-off would quietly restore the repeat billing.
- */
-export function priceAskedColumnEnabled(): boolean {
-  const flag = process.env.PRICE_ASKED_COLUMN;
-  return flag !== "0" && flag !== "false";
-}
-
 export async function hydratePriceAskState(
   source: string,
   events: Array<Pick<EventInsert, "source_id"> & Partial<EventInsert>>,
 ): Promise<void> {
-  if (!priceAskedColumnEnabled()) return;
-
   const ids = events.map((e) => e.source_id).filter((id): id is string => Boolean(id));
   if (ids.length === 0) return;
 

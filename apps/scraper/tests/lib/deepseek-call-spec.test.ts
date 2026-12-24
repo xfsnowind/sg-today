@@ -62,17 +62,16 @@ function filesWith(pattern: RegExp): string[] {
 
 describe("DeepSeek requests", () => {
   it("are sent by askDeepSeek only", () => {
-    // `deepseek.ts` defines the transport. Its `fetchDeepSeekJson` is dead code
-    // that waits for its removal (docs/refactor/frozen-dead-code.md, PCD-07).
-    expect(filesWith(/\bfetchDeepSeekJson(WithUsage)?\b/)).toEqual([
+    // `deepseek.ts` defines the transport.
+    expect(filesWith(/\bfetchDeepSeekJsonWithUsage\b/)).toEqual([
       "lib/deepseek/deepseek-call.ts",
       "lib/deepseek/deepseek.ts",
     ]);
     expect(filesWith(/\bLLM_API_URL\b|api\.deepseek\.com/)).toEqual(["lib/deepseek/deepseek.ts"]);
-    // The two definitions, and the call inside the dead one. A fourth line is a
-    // request without a spec, as `callDeepSeekPrice` was when it had no ceiling (#72).
+    // The definition. A second line is a request without a spec, as
+    // `callDeepSeekPrice` was when it had no ceiling (#72).
     expect(
-      linesWith("lib/deepseek/deepseek.ts", /\bfetchDeepSeekJson(WithUsage)?\s*[(<]/),
-    ).toHaveLength(3);
+      linesWith("lib/deepseek/deepseek.ts", /\bfetchDeepSeekJsonWithUsage\s*[(<]/),
+    ).toHaveLength(1);
   });
 });

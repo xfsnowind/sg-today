@@ -4,9 +4,10 @@
  * ways, and BOTH have now stopped attempting phase-2 learning — so these are
  * negative guards over the source files.
  *
- * Why source-file guards rather than unit tests of the helper: the defect is
- * *which argument the source passes* (or that it calls at all), which a unit test
- * of `learnRuleFromInlineCall` cannot see.
+ * Why source-file guards rather than unit tests: the defect is *which argument the
+ * source passes* (or that it asks for a rule at all), which a unit test of the
+ * learning code cannot see. The helper of the history below is gone; asking takes
+ * `callDeepSeek` with `learnRule: true`.
  *
  * History (all 2026-08-10, four commits in one day):
  *
@@ -52,7 +53,7 @@ describe("inline call sites do not attempt phase-2 rule learning", () => {
     //     unreachable by construction;
     //   - the signal DeepSeek mines is the free-text DESCRIPTION, unique per event.
     const src = read("eventbrite.ts");
-    expect(src).not.toMatch(/learnRuleFromInlineCall/);
+    expect(src).not.toMatch(/learn\w*Rule/);
   });
 
   it("sistic does not attempt phase-2 rule learning at its inline call site", () => {
@@ -72,7 +73,7 @@ describe("inline call sites do not attempt phase-2 rule learning", () => {
     // `raw_date_text: ev.event_date`, the exact execution stream. That path is
     // reachable and is where the 5 surviving active rules came from.
     const src = read("sistic.ts");
-    expect(src).not.toMatch(/learnRuleFromInlineCall/);
+    expect(src).not.toMatch(/learn\w*Rule/);
   });
 
   it("sistic still routes stuck events through applyDateAutoFix, which trains reachably", () => {

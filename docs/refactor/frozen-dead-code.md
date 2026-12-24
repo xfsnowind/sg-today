@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 8 test files and the 10 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 3 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -22,10 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, `source-parsers.test.ts` (only its OnePA block is left), the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
-| DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
-| DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
-| PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
 | WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~320 lines removed / 1 file |  |
 | WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
 
@@ -38,16 +34,12 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | WEB-21 | `revalidate` exports are inert and disagree | ~12 lines removed / 5 files |  |
 | WEB-22 | Unused exports and one unused dependency | ~20 lines removed / 4 files plus the lockfile |  |
 | PWD-07 | Dead shared exports and a dead table | about 25 lines removed / 2 files, plus an optional migration | The `categories` table part deletes data. |
-| DATE-11 | `NO_TIME_SOURCES` in the occurrence classifier has no effect | 4 lines / 1 file |  |
 | DATE-14 | The gbtb tuple wrapper `parseDateRange` has no production caller | 5 lines removed, about 21 test calls changed / 3 files | The tests that call it test live parsing. They are re-pointed, not deleted. |
 | PIPE-18 | meetup strips a field `upsertEvents` already strips | ~6 lines removed / 1 file |  |
 | SWC-16 | ReportModal: the `open` prop is always true | ~35 lines removed / 4 files |  |
 | SWC-17 | SearchBar: a production-dead callback path and a URL rule buried in a hook | ~45 lines removed / 4 files |  |
 | SWC-20 | `HeroSummary` requires an `events` prop it ignores | ~3 lines removed / 3 files |  |
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
-| SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
-| SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
-| PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
 | SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
 | SWL-13 | The SGT-midnight `sistic` branch in `formatTime` is unreachable | 1 line removed / 1 file |  |
@@ -65,21 +57,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **DATE-01** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - `apps/scraper/src/lib/handlers/onepa-sessions.ts`, `onepa.ts`, `esplanade.ts`, `natgallery.ts` (whole files)
-  - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/dates/date-utils.ts`
-  - the stub `handle` export in `apps/scraper/src/lib/handlers/stb.ts`, `sentosa.ts` and `mandai.ts`
-  - the six dead entries of `sourceHandlers` in `apps/scraper/src/lib/dates/date-handler.ts`: `onepa`, `mandai`, `sentosa`, `esplanade`, `national-gallery`, `stb`. `extractDateTime` is called only with the four live keys.
-- **DATE-03** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/jsonld/jsonld-event-safe.ts`: `SupportedEventType`, `AnyEvent`, `PlaceholderFlags`, `ParsedOffers`, `ParsedEvent`, `SUPPORTED_TYPES`, `pickSupportedType`, `parseOffers`, `parseNode`, `safeParseEvent`, and the `schema-dts` type import
-  - the `schema-dts` dependency in `apps/scraper/package.json`
-- **DATE-04** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - `learnRuleFromInlineCall` in `apps/scraper/src/lib/inline-rule-learning.ts` (whole file)
-- **PCD-07** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
-  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
-  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
-  - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
   - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), and its form starts from the stored time (#401), like the live editor in `admin/review/event-detail.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
@@ -98,8 +75,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`
   - the database table `categories` and its seed rows. No code reads it.
-- **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
 - **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
@@ -114,12 +89,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SWL-12** (`docs/refactor/findings/structure-web-lib-packages.md`)
   - in `apps/web/lib/markdown/format.ts`: the `occurrence_date` branch of `formatWhenLine`, and the `& { occurrence_date?: string }` parameter type of `formatWhenLine` and `formatEventCard`
   - in `apps/web/lib/markdown/events.ts`: the `occurrence_date` line of `eventDateKey`, and the same intersection type in the props type, `eventDateKey` and the bucket map
-- **SSRC-04** (`docs/refactor/findings/structure-scraper-sources.md`)
-  - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
-- **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
-  - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
-- **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
   - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
@@ -134,12 +103,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
-| DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
-| DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
-| DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
-| DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
-| PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
 | WEB-01 | `EventDetail` in `apps/web/app/admin/review/event-detail.tsx` | Live: the editor that replaced the dead route |
 | WEB-09 | `apps/web/app/opengraph-image.tsx` | Live: the original that `twitter-image.tsx` copies |
@@ -151,38 +115,17 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 8 files, 158 tests.**
-
-| Test file | Tests | Subject |
-| --- | --- | --- |
-| `apps/scraper/tests/lib/handlers/onepa.test.ts` | 70 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/onepa-sessions.test.ts` | 29 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/source-parsers.test.ts` | 11 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/natgallery.test.ts` | 13 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
-| `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
-
-`onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
-
-**Groups inside live test files: 10 groups, 42 tests.** The rest of each file is live.
+**Groups inside live test files: 3 groups, 3 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
-| `apps/scraper/tests/lib/date-utils.test.ts` | `describe("parseDayMonthYear")`, `describe("parseDateRangeString")` | 14 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/stb.test.ts` | `describe("handle")` | 3 | DATE-01 |
-| `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
-| `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
-| `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
-| `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
 | `apps/web/tests/lib/markdown/format.test.ts` | `it("uses occurrence_date when provided (recurring event)")` | 1 | SWL-12 |
 | `apps/web/tests/admin-review-load-error.test.tsx` | `it("shows the error on /admin/review/[id] instead of Loading... forever")` and the `EventReviewDetail` import | 1 | WEB-01 |
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 18 test files, 200 tests. The other new dead pieces (PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 3 test files, 3 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
