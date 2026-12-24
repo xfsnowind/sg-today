@@ -45,28 +45,6 @@ import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { eventEndMs, type ScraperEvent } from "@sg-today/types";
 
-// Supabase PostgrestErrors are plain objects, not Error instances, so the
-// usual `err instanceof Error ? err.message : String(err)` pattern collapses
-// them to "[object Object]" and hides the failure reason.
-export function formatErrorReason(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (err === null) return "null";
-  if (err === undefined) return "undefined";
-  if (typeof err !== "object") return String(err);
-  const e = err as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
-  const parts: string[] = [];
-  if (typeof e.code === "string" && e.code) parts.push(e.code);
-  if (typeof e.message === "string" && e.message) parts.push(e.message);
-  if (typeof e.details === "string" && e.details) parts.push(e.details);
-  if (typeof e.hint === "string" && e.hint) parts.push(e.hint);
-  if (parts.length > 0) return parts.join(" | ");
-  try {
-    return JSON.stringify(err);
-  } catch {
-    return Object.prototype.toString.call(err);
-  }
-}
-
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
  * date/time pair fetchDetailTime returns. Used when restoring a
