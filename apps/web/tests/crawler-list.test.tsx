@@ -20,7 +20,14 @@ vi.mock("next-intl/server", () => import("./helpers/intl").then((m) => m.nextInt
 vi.mock("next/navigation", () => import("./helpers/next-navigation"));
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
-vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({ ExhibitionsClient: () => null }));
+/** What the visible part of /exhibitions gets. */
+const visible = vi.hoisted(() => ({ events: [] as unknown[] }));
+vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({
+  ExhibitionsClient: ({ events }: { events: unknown[] }) => {
+    visible.events = events;
+    return null;
+  },
+}));
 vi.mock("@/components/browse-all-nav", () => ({ BrowseAllNav: () => null }));
 vi.mock("@/components/related-links", () => ({ RelatedLinks: () => null }));
 
@@ -29,6 +36,7 @@ import DatePage from "@/app/[locale]/events/[date]/page";
 import ExhibitionsPage from "@/app/[locale]/exhibitions/page";
 import Home from "@/app/[locale]/page";
 import { GET as markdown } from "@/app/api/md/[[...path]]/route";
+import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
 import { prefetchHome } from "@/lib/prefetch-home";
 import type { DateParam } from "@/lib/ssg-constants";
 
@@ -41,6 +49,16 @@ function put(title: string, start: string, end: string, more: Partial<Event> = {
 }
 
 const datePage = (date: string) => DatePage({ params: Promise.resolve({ locale: "en", date }) });
+
+/** 60 events on the same days, the first one a minute before the next. Only the last was updated on 2 June. */
+function putSixty(name: string, start: string, end: string, more: Partial<Event> = {}): string[] {
+  return Array.from({ length: 60 }, (_, i) => {
+    const clock = `${10 + Math.floor(i / 30)}:${10 + (i % 30)}`;
+    const updated_at = i === 59 ? "2026-06-02T19:00:00Z" : "2026-06-01T19:00:00Z";
+    put(`${name} ${i}`, `${start}T${clock}`, `${end}T${clock}`, { updated_at, ...more });
+    return `${name} ${i}`;
+  });
+}
 
 /** Path, category, and how to open the page. */
 const TODAY_PAGES: [string, "arts" | undefined, () => Promise<React.ReactElement>][] = [
@@ -69,7 +87,7 @@ async function structured(page: Promise<React.ReactElement>): Promise<EventList>
   const html = renderToStaticMarkup(await page);
   return [...html.matchAll(/<script type="application\/ld\+json">(.*?)<\/script>/g)]
     .map((m) => JSON.parse(m[1]))
-    .find((schema) => schema["@type"] === "CollectionPage");
+    .find((schema) => schema.mainEntity?.itemListElement);
 }
 
 /** The titles in the list of a page. */
@@ -138,26 +156,11 @@ describe("the hidden list for crawlers (#772)", () => {
       expect(await listed(datePage(date))).toEqual(titles);
     },
   );
-
-  it("/exhibitions gives an exhibition its days without hours", async () => {
-    put("outbound", "2025-05-26T11:33", "2030-05-26T11:34", { source: "natgallery" });
-
-    const page = await ExhibitionsPage({ params: Promise.resolve({ locale: "en" }) });
-    expect(renderToStaticMarkup(page)).toContain(
-      "<h3>outbound</h3><dl><dt>When</dt><dd>26 May 2025 → 26 May 2030</dd>",
-    );
-  });
 });
 
 describe("the event list in the JSON-LD (#783)", () => {
   it.each(TODAY_PAGES)("%s names what starts today first", async (_, _category, page) => {
-    const running = Array.from({ length: 60 }, (_, i) => `running ${i}`);
-    for (const [i, title] of running.entries()) {
-      const clock = `${10 + Math.floor(i / 30)}:${10 + (i % 30)}`;
-      // The last one is not listed, and still counts for the page's date.
-      const updated_at = i === 59 ? "2026-06-02T19:00:00Z" : "2026-06-01T19:00:00Z";
-      put(title, `2026-04-01T${clock}`, `2026-07-01T${clock}`, { updated_at });
-    }
+    const running = putSixty("running", "2026-04-01", "2026-07-01");
     put("tonight", "2026-06-03T20:00", "2026-06-03T22:00");
 
     const { mainEntity: list, dateModified } = await structured(page());
@@ -169,6 +172,38 @@ describe("the event list in the JSON-LD (#783)", () => {
       running.slice(0, 50).map((_, i) => i + 1),
     );
     expect(list.numberOfItems).toBe(50);
+    // From the last one, which is not listed.
     expect(dateModified).toBe("2026-06-02T19:00:00.000Z");
+  });
+});
+
+describe("both lists of /exhibitions (#783)", () => {
+  const open = () => ExhibitionsPage({ params: Promise.resolve({ locale: "en" }) });
+
+  it("name what opens and what closes this week first, and leave the visible page as it is", async () => {
+    const source = "natgallery";
+    const long = putSixty("long", "2026-04-01", "2027-04-01", { source });
+    put("closes on Saturday", "2026-05-20T10:00", "2026-06-06T19:00", { source });
+    put("opens on Friday", "2026-06-05T10:00", "2026-09-01T19:00", { source });
+    const rows = await fetchExhibitionWeek(db.client);
+    const reads = transcript(db.sent);
+    db.sent = [];
+
+    const page = open();
+    const first = ["opens on Friday", "closes on Saturday"];
+    const { mainEntity: list, dateModified } = await structured(page);
+    expect(list.itemListElement.map((e) => e.item.name)).toEqual([...first, ...long.slice(0, 48)]);
+    expect(dateModified).toBe("2026-06-02T19:00:00.000Z");
+    expect(await listed(page)).toEqual([...first, ...long.slice(0, 18)]);
+
+    expect(visible.events).toEqual(rows);
+    expect(transcript(db.sent)).toBe(reads);
+  });
+
+  it("give an exhibition its days without hours (#772)", async () => {
+    put("outbound", "2025-05-26T11:33", "2030-05-26T11:34", { source: "natgallery" });
+    expect(renderToStaticMarkup(await open())).toContain(
+      "<h3>outbound</h3><dl><dt>When</dt><dd>26 May 2025 → 26 May 2030</dd>",
+    );
   });
 });

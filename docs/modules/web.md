@@ -63,7 +63,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 128 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 108 |
 | `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 329 |
-| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 89 |
+| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 95 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 238 |
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
 | `exhibitions/recently-ended.tsx` | Archive `<details>` | `RecentlyEnded` | 32 |
