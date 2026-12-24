@@ -1,0 +1,73 @@
+import { getEvents, type EventFilters, type ViewPart } from "@sg-today/supabase-client";
+import { isEventOver, type Event } from "@sg-today/types";
+import { byStartAsc } from "@/lib/concert-rail-rank";
+
+/**
+ * Reads of `starting` for one list. An event without an end time is over three
+ * hours after its start, which the database cannot filter on, so a window that
+ * began long ago has hundreds of them in front of what is still to come. Four
+ * reads of 51 are 204 rows. The week of 2026 with the most of them has 176.
+ */
+const MAX_STARTING_READS = 4;
+
+/**
+ * The events of a date view that a list of `limit` has room for: first what
+ * starts in the window, then what runs already, last what is over. By start time
+ * alone, the events that run for months hid all of today's (#753, #760).
+ *
+ * `events` can be longer than `limit`: it has every session of the window.
+ * `truncated` says that the window holds more than the list. When that is
+ * because {@link MAX_STARTING_READS} ran out, the list ends where the reading did.
+ */
+export async function fetchFirstEvents(
+  supabase: Parameters<typeof getEvents>[0],
+  view: Pick<EventFilters, "date" | "category" | "from" | "to">,
+  limit: number,
+): Promise<{
+  /** In the order they are listed. */
+  events: Event[];
+  /** Those of `events` that started before the window. */
+  running?: ReadonlySet<Event>;
+  truncated: boolean;
+}> {
+  const nowMs = Date.now();
+  const wanted = limit + 1; // the last one only tells that there are more
+  const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
+  // One-off events that are in the list with their sessions.
+  const inSessions = new Set<string>();
+  const readPart = async (part: ViewPart, size: number, offset = 0) => {
+    const page = await getEvents(supabase, { ...view, part, offset, limit: size });
+    for (const e of page.data) {
+      if (!e._occurrence_date && inSessions.has(e.id)) continue;
+      if (e._occurrence_date && !e.is_recurring) inSessions.add(e.id);
+      rows[isEventOver(e, nowMs) ? "over" : part].push(e);
+    }
+    return page;
+  };
+
+  // The first read brings every session of the window, but only the earliest
+  // one-off events. So a row counts once the one-off events are read up to its start.
+  let unread = true;
+  let last: Event | undefined; // the latest one-off event so far
+  let inOrder: Event[] = [];
+  for (let reads = 0, offset = 0; unread && reads < MAX_STARTING_READS; reads++) {
+    const page = await readPart("starting", wanted, offset);
+    last = page.data.filter((e) => !e._occurrence_date).at(-1) ?? last;
+    inOrder = rows.starting.filter((e) => last && byStartAsc(e, last) <= 0);
+    unread = page.hasMore && inOrder.length < wanted;
+    offset = page.nextOffset;
+  }
+  // The list ends where the reading did. A later row would hide the gap before it.
+  if (unread) return { events: inOrder.sort(byStartAsc), truncated: true };
+  for (const part of ["running", "over"] as const) {
+    const room = wanted - rows.starting.length - rows.running.length;
+    if (room > 0) await readPart(part, room + inSessions.size);
+  }
+
+  const events = [
+    ...rows.starting.sort(byStartAsc),
+    ...rows.running,
+    ...rows.over.sort(byStartAsc),
+  ];
+  return { events, running: new Set(rows.running), truncated: events.length > limit };
+}
