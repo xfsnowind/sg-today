@@ -141,7 +141,14 @@ function applyDatesPanel(
   const { dates, startTime, endTime } = panel;
   event.start_time = `${dates[0]}T${startTime ?? "00:00"}:00+08:00`;
   event.end_time = endTime ? `${dates[dates.length - 1]}T${endTime}:00+08:00` : null;
-  if (dates.length === 1) return null;
+  if (dates.length === 1) {
+    // The card can still list days that are over or called off (#779).
+    if (event._pendingOccurrences) {
+      event.is_recurring = false;
+      delete event._pendingOccurrences;
+    }
+    return null;
+  }
 
   // Days in a row without an hour are one long event (a fair, a race, the 23-day National
   // Stadium Experience). `dates[]` of the card must not contradict them.
