@@ -57,6 +57,10 @@ async function open(path: string) {
   };
 }
 
+/** The requests to one table: method and offset. */
+const sent = (table: string) =>
+  db.sent.filter((r) => r.table === table).map((r) => `${r.method} ${r.params.get("offset")}`);
+
 const at = (sgt: string) => vi.setSystemTime(new Date(`${sgt}:00+08:00`));
 
 beforeEach(() => {
@@ -153,6 +157,37 @@ describe("the 50 events a markdown page lists (#753)", () => {
     expect(titles).toHaveLength(50);
   });
 
+  it("sessions of a series do not take the place of an event that begins earlier", async () => {
+    at("2026-06-07T09:00"); // Sunday
+    for (let i = 0; i < 60; i++) put(`past ${i}`, `2026-06-0${1 + (i % 6)}T19:${pad(i)}`, null);
+    for (let i = 0; i < 3; i++) put(`morning ${i}`, `2026-06-07T1${i}:00`, "2026-06-07T13:00");
+    for (let i = 0; i < 60; i++) {
+      put(`series ${i}`, "2026-05-01T20:00", "2026-06-30T21:00", { is_recurring: true });
+      putSession(`series ${i}`, "2026-06-07", `20:${pad(i)}:00`, "21:30:00");
+    }
+
+    const { titles } = await open("/events/week");
+
+    const morning = ["morning 0", "morning 1", "morning 2"];
+    expect(titles).toEqual([...morning, ...Array.from({ length: 47 }, (_, i) => `series ${i}`)]);
+  });
+
+  it("among what is over, too, a session gives way to an event that began earlier", async () => {
+    at("2026-06-03T22:00");
+    for (let i = 0; i < 40; i++) put(`morning ${i}`, `2026-06-03T09:${pad(i)}`, "2026-06-03T11:00");
+    for (let i = 0; i < 40; i++) {
+      put(`series ${i}`, "2026-05-01T19:00", "2026-06-30T20:00", { is_recurring: true });
+      putSession(`series ${i}`, "2026-06-03", `19:${pad(i)}:00`, "20:30:00");
+    }
+
+    const { titles } = await open("/events/today");
+
+    expect(titles).toEqual([
+      ...Array.from({ length: 40 }, (_, i) => `morning ${i}`),
+      ...Array.from({ length: 10 }, (_, i) => `series ${i}`),
+    ]);
+  });
+
   // The local copy of 24 Dec 2026 has 58 coming sessions of events that are not marked recurring.
   it("an event with a session in the window is listed once, also when it is not recurring", async () => {
     putRunning(2);
@@ -177,6 +212,40 @@ describe("the 50 events a markdown page lists (#753)", () => {
     expect(titles.every((t) => t.startsWith("today"))).toBe(true);
     const reads = db.sent.filter((r) => r.table === "events").map((r) => r.params.get("limit"));
     expect(reads).toEqual(["51"]);
+  });
+
+  it.each([
+    [["until July"], "_Showing the first 1 event; more are listed on the web page._"],
+    // Not "no events": tonight's show is one that was not read.
+    [[], "_The events of this view are listed on the web page._"],
+  ])("a long past is read four times at most, with %j in it", async (current, count) => {
+    for (let i = 0; i < 300; i++)
+      put(`past ${i}`, `2026-0${1 + (i % 5)}-${pad(1 + (i % 28))}T19:00`, null);
+    for (const title of current) put(title, "2026-01-10T10:00", "2026-07-01T12:00");
+    put("tonight", "2026-06-03T20:00", null);
+
+    const page = await open("/?from=2025-12-20&to=2026-06-03");
+
+    expect(page.titles).toEqual(current);
+    expect(page.count).toBe(count);
+    // The last one is for what runs already.
+    expect(sent("events")).toEqual(["GET 0", "GET 51", "GET 102", "GET 153", "GET 0"]);
+    expect(sent("event_occurrences")).toEqual(["GET 0"]);
+  });
+
+  it("running events that are on the page with a session cost no request each", async () => {
+    for (let i = 0; i < 10; i++) put(`today ${i}`, `2026-06-03T10:0${i}`, "2026-06-03T22:00");
+    for (let i = 0; i < 40; i++) {
+      put(`course ${i}`, "2026-05-01T20:00", "2026-07-01T21:00");
+      putSession(`course ${i}`, "2026-06-03", "20:00:00", "21:00:00");
+    }
+    putRunning(40, "2026-08-01");
+
+    const { titles, count } = await open("/events/today");
+
+    expect(titles.filter((t) => /^(today|course) /.test(t))).toHaveLength(50);
+    expect(count).toBe("_Showing the first 50 events; more are listed on the web page._");
+    expect(sent("events")).toEqual(["GET 0", "GET 0"]); // what starts, what runs already
   });
 
   it("a search keeps its read and its order", async () => {
