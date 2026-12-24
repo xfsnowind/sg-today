@@ -2459,7 +2459,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - `mandai-price.ts` — extracts $ amounts and free-admission
     keywords from descriptions while skipping fee-context phrases
 - **`is_recurring`** for Mandai's daily/weekly attractions;
-  occurrence generation produces ~30-day forward windows.
+  occurrence generation produces forward windows of `OPEN_RUN_DAYS` (32) days.
 
 #### meetup
 

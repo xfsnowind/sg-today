@@ -2098,7 +2098,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成
-  ~30 天前向窗口。
+  从今天起 `OPEN_RUN_DAYS`（32）天的窗口。
 
 #### meetup
 
