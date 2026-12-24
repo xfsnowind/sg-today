@@ -138,13 +138,17 @@ async function fetchEventsForDate(
   // The first read brings every session of the window, but only the earliest
   // one-off events. So a row counts once the one-off events are read up to its start.
   let unread = true;
+  let last: Event | undefined; // the latest one-off event so far
+  let inOrder: Event[] = [];
   for (let reads = 0, offset = 0; unread && reads < MAX_STARTING_READS; reads++) {
     const page = await readPart("starting", wanted, offset);
-    const last = page.data.filter((e) => !e._occurrence_date).at(-1);
-    const inOrder = last ? rows.starting.filter((e) => byStartAsc(e, last) <= 0) : [];
+    last = page.data.filter((e) => !e._occurrence_date).at(-1) ?? last;
+    inOrder = rows.starting.filter((e) => last && byStartAsc(e, last) <= 0);
     unread = page.hasMore && inOrder.length < wanted;
     offset = page.nextOffset;
   }
+  // The list ends where the reading did. A later row would hide the gap before it.
+  if (unread) return { events: inOrder.sort(byStartAsc), truncated: true };
   for (const part of ["running", "over"] as const) {
     const room = wanted - rows.starting.length - rows.running.length;
     if (room > 0) await readPart(part, room + inSessions.size);
@@ -158,7 +162,7 @@ async function fetchEventsForDate(
   return {
     events,
     running: new Set(rows.running),
-    truncated: unread || events.length > EVENTS_PER_PAGE,
+    truncated: events.length > EVENTS_PER_PAGE,
   };
 }
 
