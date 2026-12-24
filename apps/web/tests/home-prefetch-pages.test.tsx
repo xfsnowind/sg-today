@@ -62,7 +62,14 @@ beforeEach(() => {
   client.props = {};
   db.connect.mockReset().mockImplementation(lastRunClient);
   db.lastRun.mockReset().mockResolvedValue({ data: { finished_at: "2026-04-01T19:00:00Z" } });
-  db.read.mockReset().mockResolvedValue({ data: [jazz], dbMatchCount: 41, hasMore: true });
+  // The visitor's list is cut. The read for crawlers (`part`) then finds one event.
+  db.read.mockReset().mockImplementation(({ part }: EventFilters) =>
+    Promise.resolve({
+      data: part && part !== "starting" ? [] : [jazz],
+      dbMatchCount: 41,
+      hasMore: !part,
+    }),
+  );
   db.readConcerts
     .mockReset()
     .mockImplementation((q: ConcertQuery) =>
@@ -109,7 +116,8 @@ describe.each(PAGES)("$path", (page) => {
 
   it("reads its list and the concert rail, each once", async () => {
     await show(page);
-    expect(db.read.mock.calls.map(([f]) => f)).toEqual([{ ...page.reads, limit: 200 }]);
+    const lists = db.read.mock.calls.map(([f]) => f).filter((f) => !f.part);
+    expect(lists).toEqual([{ ...page.reads, limit: 200 }]);
     expect(db.readConcerts.mock.calls.map(([q]) => q)).toEqual([
       expect.objectContaining({ orderBy: "on_sale_at" }),
       expect.objectContaining({ source: "sportshub" }),
