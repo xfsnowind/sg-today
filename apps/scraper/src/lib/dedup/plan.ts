@@ -48,11 +48,10 @@ interface DedupPlan {
  * 2. rows of one source on one UTC day;
  * 3. rows of two sources with one title on one SGT day.
  *
- * The third comes last because it skips every row that is hidden already. Else
- * the session that pass 2 hides behind its own series would hide another source's
- * listing of that session too, and the site would show neither. The second does
- * not skip: a row that it has hidden can still hide another of its source, so
- * `keeping` in its log line does not say that the row shows.
+ * The second and the third skip a row that they have hidden themselves. The
+ * third also skips what the first two hid, so it comes last: else the session
+ * that pass 2 hides behind its own series would hide another source's listing of
+ * that session too, and the site would show neither.
  */
 export function planDedup(rows: DedupRow[]): DedupPlan {
   const early = [...samePage(rows), ...sameSource(rows)];
@@ -142,11 +141,16 @@ function samePage(rows: DedupRow[]): Decision[] {
  *
  * The UTC day is the one these rows were always grouped by. The SGT day would
  * hide some that show today: a 5am and a 9am screening are two matches (#183).
+ *
+ * A row that is hidden here hides no other (#768). Else a title without a place,
+ * hidden behind the event of one place, would hide the event of another; and
+ * three rows written just under a day apart would hide one another, all three.
  */
 function sameSource(rows: DedupRow[]): Decision[] {
+  const hidden = new Set<string>();
   const decisions: Decision[] = [];
   for (const [date, a, b] of pairsByDay(rows, (iso) => iso.slice(0, 10))) {
-    if (a.source !== b.source) continue;
+    if (a.source !== b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
     const series = stripVenueSuffix(a.title).toLowerCase();
     const venueVariant = series.length >= 15 && series === stripVenueSuffix(b.title).toLowerCase();
     const republished = a.start_time === b.start_time && areDuplicates(a.title, b.title);
@@ -154,6 +158,7 @@ function sameSource(rows: DedupRow[]): Decision[] {
 
     const { loser, kept } = loserOfOneSource(a, b);
     const winner = loser === a ? b : a;
+    hidden.add(loser.id);
     decisions.push({
       hides: loser.id,
       line: `Same-source ${venueVariant ? "series" : "republish"} on ${date}: "${a.title}" ≈ "${b.title}" — keeping ${kept} (${winner.source}/${winner.id})`,
