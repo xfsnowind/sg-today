@@ -4,6 +4,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { sgtDate } from "../dates/sgt-time.js";
+import type { DateSpan } from "../occurrences/occurrence-text-parser.js";
 import { asNumber } from "./_price-base.js";
 import { parseDateField, parseSisticDate, parseSisticRunEnd } from "./sistic.js";
 
@@ -78,6 +79,12 @@ export function contradictsStructuredStartYear(
 /** The listing's own first day of a run, as YYYY-MM-DD. */
 export function listedStart(bounds: RunBounds): string | undefined {
   return bounds.startDate ? parseSisticDate(bounds.startDate)?.slice(0, 10) : undefined;
+}
+
+/** The run by the listing's own fields, YYYY-MM-DD. */
+export function listedRun(bounds: RunBounds): DateSpan {
+  const end = bounds.endDate ? parseSisticRunEnd(bounds.endDate)?.slice(0, 10) : undefined;
+  return { startDate: listedStart(bounds), endDate: end };
 }
 
 /** When a run starts and ends. `missed`: no day could be read, and today stands in for it. */

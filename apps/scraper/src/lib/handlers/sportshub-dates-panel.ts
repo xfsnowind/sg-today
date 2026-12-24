@@ -85,8 +85,8 @@ function parseClock(raw: string): string | null {
   const m = raw.trim().match(/^(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?$/i);
   if (!m) return null;
   let hour = parseInt(m[1], 10);
-  if (hour < 1 || hour > 12) return null;
   const min = m[2] ?? "00";
+  if (hour < 1 || hour > 12 || Number(min) > 59) return null;
   const pm = m[3].toLowerCase() === "p";
   if (hour === 12) hour = pm ? 12 : 0;
   else if (pm) hour += 12;

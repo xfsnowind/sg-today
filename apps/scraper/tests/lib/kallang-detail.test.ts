@@ -351,6 +351,33 @@ describe("onsaleSignature", () => {
     expect(once).not.toBe("");
   });
 
+  // The on-sale cache is keyed by this text: written in another way, every page of the site
+  // goes to DeepSeek once more.
+  it("gives each time a part of its own, and leaves out a tier's name without a time", () => {
+    const body =
+      "VISA Presale Start: 3 Jun 2026 : 12PM End: 3 Jun 2026 : 10PM " +
+      "General Sale Start: 5 Jun 2026 : 12PM";
+    expect(onsaleSignature(body)).toBe(
+      "Start: 3 Jun 2026 : 12PM | End: 3 Jun 2026 : 10PM General Sale | Start: 5 Jun 2026 : 12PM",
+    );
+  });
+
+  it.each([
+    ["a limit on the tickets", "Up to 4 tickets per account at General Sale."],
+    ["a time above the prices", "Doors open at 6.30PM Ticket Prices: S$98 at General Sale."],
+    ["a time below the prices", "General Sale Ticket Prices: S$98, doors open at 6.30PM"],
+  ])("does not change with %s, which says nothing about a release", (_, remark) => {
+    const tier = "General Sale Start: 5 Jun 2026 : 12PM.";
+    expect(onsaleSignature(`${tier} ${remark}`)).toBe(onsaleSignature(tier));
+  });
+
+  it("does not change with the feedback widget between two tiers", () => {
+    const [tier, next] = ["General Sale Start: 5 Jun 2026 : 12PM", "Klook Sale"];
+    expect(onsaleSignature(`${tier} Give Feedback ${next}`)).toBe(
+      onsaleSignature(`${tier} ${next}`),
+    );
+  });
+
   it("changes when a promoter adds a tier, so the cache re-extracts", () => {
     const before = onsaleSignature("General Sale Start: 5 Jun 2026 : 12PM");
     const after = onsaleSignature(

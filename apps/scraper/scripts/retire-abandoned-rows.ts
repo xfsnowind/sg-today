@@ -135,8 +135,8 @@ async function main(): Promise<void> {
   if (unpaired.length > 0) {
     console.log(
       `[retire-abandoned] UNPAIRED rows are NOT retired, whatever the flags. Nothing upstream\n` +
-        `  matches them, so they may be genuine cancellations whose row is the only record we\n` +
-        `  hold. Decide those by hand.`,
+        `  has their title, or a longer one within two days. They may be genuine cancellations\n` +
+        `  whose row is the only record we hold. Decide those by hand.`,
     );
   }
 

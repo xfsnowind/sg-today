@@ -19,6 +19,7 @@ import {
 import { runEndDay, sessionEndDay } from "../occurrences/occurrence-generator.js";
 // That file imports this one too, so nothing here may use these while it loads.
 import {
+  type DateSpan,
   DATED,
   DATED_REMARK,
   RUN,
@@ -26,8 +27,10 @@ import {
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
   nameEachDay,
+  parseDateRangeFromEventDate,
   readPureDates,
   readPureLines,
+  readDatesInBrackets,
   readWeekdaysAndDates,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
@@ -346,19 +349,20 @@ interface DatedSession {
 
 /**
  * The next of `sessions`, which are earliest first, or the last when all are over.
- * Callers write `end` on `endDate`, so it is the last session's end.
+ * Callers write `end` on `endDate`, so it is the last session's end. `runEnd` is the last
+ * day of a run that can go on after them. Without an hour that day would be over at midnight.
  */
-function nextSession(sessions: DatedSession[], todayYmd: string): ScheduleResult {
+function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string): ScheduleResult {
   const last = sessions[sessions.length - 1];
+  const lastDay = runEnd && runEnd > last.dateStr ? runEnd : last.dateStr;
+  const end = last.end ?? (lastDay > last.dateStr ? last.start : null);
   const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
   return {
     start: chosen.start,
-    end: last.end,
+    end,
     date: chosen.dateStr,
-    endDate: last.dateStr,
-    endDay: last.end
-      ? endDayFor(last.end, sessionEndDay(last.dateStr, last.start, last.end))
-      : undefined,
+    endDate: lastDay,
+    endDay: end ? endDayFor(end, sessionEndDay(lastDay, last.start, end)) : undefined,
   };
 }
 
@@ -396,11 +400,15 @@ function parseDatedSessionLines(html: string): DatedSession[] {
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
 
-/** `source` names the scraper whose digest line a dropped day goes on. */
+/**
+ * `source` names the scraper whose digest line a dropped day goes on. `listed` is the run
+ * as the source's own fields have it.
+ */
 export function parseMultiSessionNotes(
   html: string,
   eventDate?: string,
   source?: string,
+  listed?: DateSpan,
 ): ScheduleResult | null {
   const stripped = html
     .replace(/<[^>]+>/g, " ")
@@ -416,15 +424,27 @@ export function parseMultiSessionNotes(
   const dated = parseDatedSessionLines(html);
   if (dated.length > 0) return nextSession(dated, todayYmd);
 
+  // Ahead of it too: to it "Thu & Fri (16 Apr - 17 Apr 2026)" is every week (#751).
+  const inBrackets = isDescription(source)
+    ? null
+    : readDatesInBrackets(html, eventDate ?? "", source, listed);
+  if (inBrackets?.isWhole) {
+    return nextListed(inBrackets.ofRun, todayYmd, inBrackets.run.endDate);
+  }
+
   // The readings below take the weekday of a date for "every Sunday", and the last date
   // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
   const text = isDescription(source) ? "" : toLines(html).join("\n");
-  const listed =
+  const shows =
     parseDateList(text, todayYmd, eventDate) ??
-    readWeekdaysAndDates(text, eventDate ?? "", groupedSessionYear(eventDate, todayYmd));
-  const dates = listed ? nextListed(listed, todayYmd) : parseDailyRun(text);
+    readWeekdaysAndDates(
+      text,
+      parseDateRangeFromEventDate(eventDate ?? "", undefined, listed?.startDate),
+      groupedSessionYear(eventDate, todayYmd),
+    );
+  const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -600,7 +620,11 @@ function parseDateList(
 }
 
 /** The next day of a list and its last, each by the first session of the day. */
-function nextListed(sessions: OccurrenceInsert[], todayYmd: string): ScheduleResult {
+function nextListed(
+  sessions: OccurrenceInsert[],
+  todayYmd: string,
+  runEnd?: string,
+): ScheduleResult {
   const firsts = sessions.filter((s, i) => s.date !== sessions[i - 1]?.date);
   return nextSession(
     firsts.map(({ date, start_time, end_time }) => ({
@@ -609,6 +633,7 @@ function nextListed(sessions: OccurrenceInsert[], todayYmd: string): ScheduleRes
       end: end_time && end_time !== start_time ? end_time : null,
     })),
     todayYmd,
+    runEnd,
   );
 }
 

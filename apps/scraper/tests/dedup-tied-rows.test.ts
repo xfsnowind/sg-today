@@ -56,3 +56,26 @@ describe("dedup over events that start at the same moment", () => {
     expect(hidden()).toEqual(["id-09000"]);
   });
 });
+
+// A row that another process stores between two page reads, with an earlier start,
+// moves every later row by one. The last row of a page then comes back on the next.
+describe("dedup while events are stored between two pages (#769)", () => {
+  it("counts a row that was read twice once, and hides none", async () => {
+    db.rows("events").push(...Array.from({ length: 1200 }, (_, i) => event(i)));
+    db.fault = ({ n }) => {
+      if (n === 2) {
+        const early = { start_time: "2026-12-18T01:00:00+00:00" };
+        db.rows("events").push(event(5000, early), event(5001, early));
+      }
+      return undefined;
+    };
+
+    await dedup();
+
+    expect(hidden()).toEqual([]);
+    const lines = vi.mocked(console.log).mock.calls.map(([line]) => line);
+    // The two new rows are on the first page, which was read before they came.
+    expect(lines).toContain("[dedup] Fetched 1200 active and duplicate events");
+    expect(lines).toContain("[dedup] Done — 0 duplicates (0 newly marked, 0 revived)");
+  });
+});

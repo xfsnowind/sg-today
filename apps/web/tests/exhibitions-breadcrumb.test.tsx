@@ -8,7 +8,10 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 // Stub the heavy client subtree + data layer; keep the real json-ld components
 // so we assert the actual emitted schema.
-vi.mock("@sg-today/supabase-client", () => ({ getEvents: () => Promise.resolve({ data: [] }) }));
+vi.mock("@sg-today/supabase-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sg-today/supabase-client")>()),
+  getEvents: () => Promise.resolve({ data: [] }),
+}));
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => ({}) }));
 vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({
   ExhibitionsClient: () => null,

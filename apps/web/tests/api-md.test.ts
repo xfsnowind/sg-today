@@ -79,9 +79,20 @@ async function callGet(path: string, pathParam: string[] | undefined): Promise<R
   return GET(makeRequest(path), { params: Promise.resolve({ path: pathParam }) });
 }
 
+/** Every row starts inside the window: the parts `running` and `over` are empty. */
+function serveEvents(page: { data: Event[]; dbMatchCount: number; hasMore: boolean }) {
+  mockedGetEvents.mockImplementation((_client: unknown, { part }: { part?: string }) =>
+    Promise.resolve(
+      part === "running" || part === "over"
+        ? { data: [], dbMatchCount: 0, hasMore: false, nextOffset: 0 }
+        : { ...page, nextOffset: page.data.length },
+    ),
+  );
+}
+
 beforeEach(() => {
   mockedGetEvents.mockReset();
-  mockedGetEvents.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
+  serveEvents({ data: [makeEvent()], dbMatchCount: 1, hasMore: false });
   mockedGetConcerts.mockReset();
   mockedGetConcerts.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
 });
@@ -138,7 +149,6 @@ describe("GET /api/md", () => {
     expect(args.to).toBe("2026-07-12");
 
     mockedGetEvents.mockClear();
-    mockedGetEvents.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
     await callGet("/api/md?from=2026-07-20&to=2026-07-10", undefined);
     args = mockedGetEvents.mock.calls[0]?.[1] as { from?: string; to?: string };
     expect(args.from).toBeUndefined();
@@ -429,31 +439,41 @@ describe("GET /api/md", () => {
     ] as const) {
       it(`${label} counts the rows it lists`, async () => {
         // Nine rows matched the window; seven had ended, so two came back.
-        mockedGetEvents.mockResolvedValue({
+        serveEvents({
           data: [makeEvent({ id: "a" }), makeEvent({ id: "b" })],
           dbMatchCount: 9,
           hasMore: false,
-          nextOffset: 9,
         });
         const body = await (await callGet(path, param ? [...param] : undefined)).text();
         expect(countLine(body)).toBe("_2 events._");
       });
 
-      it(`${label} says the list is cut off when the bounded read hit its limit`, async () => {
-        // The 200-row page filled, so the window holds more than this read
-        // returned, and `dbMatchCount` (900) is no total for what renders either.
-        mockedGetEvents.mockResolvedValue({
-          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
-          dbMatchCount: 900,
-          hasMore: true,
-          nextOffset: 200,
-        });
+      it(`${label} says the list is cut off when the window holds more`, async () => {
+        // No time of day and no end: never over, whatever the clock of this run says.
+        const undated = { start_time: "2026-04-24T16:00:00.000Z", end_time: null };
+        const data = Array.from({ length: 51 }, (_, i) => makeEvent({ id: `e${i}`, ...undated }));
+        serveEvents({ data, dbMatchCount: 900, hasMore: true });
         const body = await (await callGet(path, param ? [...param] : undefined)).text();
         expect(body).not.toContain("900");
         expect(countLine(body)).toBe(
-          "_Showing the first 3 events; more are listed on the web page._",
+          "_Showing the first 50 events; more are listed on the web page._",
         );
       });
     }
+
+    it("a search says the list is cut off when the bounded read hit its limit", async () => {
+      // The 200-row page filled, so more rows match than this read returned,
+      // and `dbMatchCount` (900) is no total for what renders either.
+      serveEvents({
+        data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
+        dbMatchCount: 900,
+        hasMore: true,
+      });
+      const body = await (await callGet("/api/md?date=week&search=jazz", undefined)).text();
+      expect(body).not.toContain("900");
+      expect(countLine(body)).toBe(
+        "_Showing the first 3 events; more are listed on the web page._",
+      );
+    });
   });
 });

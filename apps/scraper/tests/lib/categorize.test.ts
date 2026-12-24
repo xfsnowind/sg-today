@@ -788,7 +788,7 @@ describe("categorizeEvent", () => {
   // of /events/[date]/music entirely.
   //
   // The venue is the signal the wording can't hide: thekallang's `venue` field
-  // (sports-hub.ts:175, appended into `description` at :178) is CMS-authoritative
+  // (`cardToEvent` appends it to `description`) is CMS-authoritative
   // and only ever names its own arenas. A ticketed sportshub event at the National
   // Stadium or Singapore Indoor Stadium is a show — owner's call (2026-09-02) that
   // "Music & Nightlife" covers shows generally, comedy and theatre included.

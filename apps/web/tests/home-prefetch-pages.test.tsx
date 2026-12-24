@@ -18,7 +18,8 @@ const db = vi.hoisted(() => ({
   lastRun: vi.fn(),
   connect: vi.fn(),
 }));
-vi.mock("@sg-today/supabase-client", () => ({
+vi.mock("@sg-today/supabase-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sg-today/supabase-client")>()),
   getEvents: (_client: unknown, filters: EventFilters) => db.read(filters),
   getConcerts: (_client: unknown, query: ConcertQuery) => db.readConcerts(query),
 }));

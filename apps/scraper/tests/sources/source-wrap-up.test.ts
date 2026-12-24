@@ -74,7 +74,6 @@ import {
   gbtbItem,
   jsonLd,
   kallangCard,
-  kallangPage,
   kallangShows,
   lumaEntry,
   meetupList,
@@ -362,12 +361,8 @@ const SOURCES: Source[] = [
       ),
     }),
     noEvent: () => ({ [KALLANG]: "<html></html>" }),
-    // The blob is gone and the old page stands in.
-    readInPart: () => ({
-      [KALLANG]: "<html></html>",
-      [`${KALLANG}/events`]: kallangCard,
-      [`${KALLANG}/events/old-show`]: kallangPage,
-    }),
+    // The blob is gone and only the old page names a show.
+    readInPart: () => ({ [KALLANG]: "<html></html>", [`${KALLANG}/events`]: kallangCard }),
   },
   {
     name: "esplanade",
