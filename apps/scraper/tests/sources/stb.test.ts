@@ -879,6 +879,16 @@ describe("scrapeVisitSG", () => {
     ["<p>Set menu S$88++ per person. Corkage S$30.</p>", 30, 88],
     ["<p>Free entry to the light-up. Festive buffet at S$88++ per person.</p>", 0],
     ["<p>Show ticket $45. Dinner and show S$88++ per person.</p>", 45, 88],
+    // Amounts that are not a ticket price, and hide the ones beside them.
+    ["<p>Minimum order $30 at the bar.</p>", null],
+    ["<p>Gift card $50.</p>", null],
+    ["<p>Free shipping on orders over $50.</p>", null],
+    ["<p>Festival pass US$80.</p>", null],
+    ["<p>Festival pass USD $80.</p>", null],
+    ["<p>Win S$1000 worth of vouchers. Pass $20.</p>", null],
+    // The audit verifier skips these two (`price-verify-generic.test.ts`).
+    ["<p>A prize pool of $500.</p>", 500],
+    ["<p>PLUS$ card accepted. Pass $20.</p>", 20],
   ])("reads the ticket price in %s", async (html, min, max = min) => {
     serve(
       makePageHtml([makeVisitSGCard({ ctaUrl: "https://www.nhb.gov.sg/acm/whats-on/x" })]),
