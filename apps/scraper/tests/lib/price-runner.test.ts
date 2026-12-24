@@ -12,7 +12,7 @@ import {
   tryPricePatterns,
   type PricePattern,
 } from "../../src/lib/price/price-runner.js";
-import { drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
 
 function makePattern(overrides: Partial<PricePattern> = {}): PricePattern {
   return {

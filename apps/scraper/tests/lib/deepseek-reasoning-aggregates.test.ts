@@ -6,7 +6,7 @@
  * summed it across attempts, and three separate places then told a future
  * reader to check it when a bill moves:
  *
- *   - `category-fix.ts`: "the fix is NOT to raise these first — check
+ *   - `category-batch.ts`: "the fix is NOT to raise these first — check
  *     `reasoning` in the digest's usage row"
  *   - `CLAUDE.md`: "`usage.reasoning` is the first thing to read when a bill
  *     moves"
@@ -105,7 +105,7 @@ describe("reasoning tokens in the digest aggregates", () => {
 /**
  * ...and it has to be VISIBLE, because a reader is the only consumer.
  *
- * `category-fix.ts` tells the next person to "check `reasoning` in the digest's
+ * `category-batch.ts` tells the next person to "check `reasoning` in the digest's
  * usage row" before touching a ceiling, and CLAUDE.md calls it "the first thing
  * to read when a bill moves". Both are lies unless the digest prints it, so this
  * goes through the real `sendScrapeDigest` render rather than a helper.

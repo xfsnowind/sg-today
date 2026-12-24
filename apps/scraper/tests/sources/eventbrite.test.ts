@@ -30,13 +30,15 @@ import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
 import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import {
-  scrapeEventbrite,
   toISOTimestamp,
   isMidnightUTC,
-  fetchImageUrl,
-  fetchEventbriteDescription,
   isSingaporeEvent,
   isSingaporeEventDetail,
+} from "../../src/lib/handlers/eventbrite.js";
+import {
+  scrapeEventbrite,
+  fetchImageUrl,
+  fetchEventbriteDescription,
   SINGAPORE_PLACE_ID,
 } from "../../src/sources/eventbrite.js";
 
@@ -148,7 +150,6 @@ describe("scrapeEventbrite", () => {
     expect(ev1.source_url).toContain("eventbrite.sg/e/123456789");
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toContain("tech networking");
-    expect(Array.isArray(ev1.category)).toBe(true);
 
     // Verify second event — free
     const ev2 = inserted[1];
@@ -2038,7 +2039,7 @@ describe("a description only DeepSeek can read", () => {
    * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
    * and, further down the same email, two eventbrite date calls marked
    * `resolved`. Those two events appear in no section of the digest at all,
-   * because `recordDateAutoResolved` had a single caller in `lib/autofix/inline-autofix.ts`
+   * because `recordDateAutoResolved` had a single caller in `lib/autofix/date-backstop.ts`
    * and eventbrite reaches DeepSeek by its own path. The live table holds 29
    * eventbrite rows at `review_status = auto_resolved`, none of which was ever
    * reported.

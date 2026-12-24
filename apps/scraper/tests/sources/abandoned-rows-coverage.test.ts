@@ -65,10 +65,11 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
 vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
@@ -83,7 +84,8 @@ import { resetFetchFailures } from "../../src/lib/health/fetch-failure-stats.js"
 import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
+import { parseLastPage } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { scrapeNatGallery } from "../../src/sources/national-gallery.js";

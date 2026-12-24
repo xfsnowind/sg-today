@@ -20,7 +20,6 @@ function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
   return {
     title: "Random Mystery Gathering",
     start_time: "2026-04-13T12:00:00.000Z",
-    category: [],
     is_free: false,
     source: "sistic",
     source_id: "a",

@@ -2,7 +2,7 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import type { Event, DateFilter } from "@sg-today/types";
+import type { Event, DateView } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { RailHeader } from "./rail-header";
 import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
@@ -54,7 +54,7 @@ export function ExhibitionRail({
 }: {
   events: Event[];
   /** "range" = custom from/to window (issue #45) — treated like any non-today filter (no status pill). */
-  dateFilter?: DateFilter | "range";
+  dateFilter?: DateView;
 }) {
   const t = useTranslations("exhibitionRail");
   const showStatus = dateFilter === "today";

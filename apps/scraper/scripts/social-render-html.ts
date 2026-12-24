@@ -15,11 +15,12 @@
 // It also writes {post dir}/base.css on first run if absent: the fonts shipped
 // in apps/scraper/fonts as @font-face rules, plus the canvas box.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { lintHtmlSlide, type Finding, type SlideMeasure } from "../src/social/html-gates.js";
 import { CANVAS } from "../src/social/image-lint.js";
+import { SLIDE_IMAGES } from "../src/social/post-dir.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const dirArg = args.find((a) => !a.startsWith("--"));
@@ -124,7 +125,7 @@ const names = readdirSync(slidesDir)
   .map((f) => f.slice(0, -5))
   .filter((n) => only === null || only.has(n))
   .sort();
-const outDir = platform === "instagram" ? join(dir, "reel") : dir;
+const outDir = join(dir, dirname(SLIDE_IMAGES[platform].cover));
 mkdirSync(outDir, { recursive: true });
 
 const report: Record<string, { findings: Finding[]; maxFontPx: number }> = {};

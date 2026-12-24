@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
@@ -74,6 +74,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   vi.mocked(loadEndedRowIds).mockResolvedValue(new Set());
   resetStructureWarnings();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("scrapeEsplanade (sitemap + JSON-LD pipeline)", () => {

@@ -18,7 +18,6 @@
  * Legal: robots.txt fully open; no ToS page (only a privacy notice); no
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
@@ -26,7 +25,7 @@ import {
   parseHeritageFestDate,
   looksLikeHeritagePlaceholder,
 } from "../lib/handlers/heritage-fest-date.js";
-import type { EventInsert, ScraperEvent, OccurrenceInsert } from "@sg-today/types";
+import type { ScraperEvent, OccurrenceInsert } from "@sg-today/types";
 
 const ORIGIN = "https://www.heritage.sg";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -146,14 +145,13 @@ function todaySgtMidnightIso(now: Date): string {
   return new Date(`${ymd}T00:00:00+08:00`).toISOString();
 }
 
-function museumCardToEvent(card: MuseumCard, venue: string, now: Date): EventInsert {
+function museumCardToEvent(card: MuseumCard, venue: string, now: Date): ScraperEvent {
   const isFree = true; // NHB museum exhibitions are free admission.
   return {
     title: card.title,
     description: card.description,
     start_time: todaySgtMidnightIso(now),
     end_time: null,
-    category: categorizeEvent(card.title, card.description, isFree, "heritage-museum"),
     price_min: null,
     price_max: null,
     currency: "SGD",
@@ -254,7 +252,6 @@ function festCardToEvent(card: FestCard, now: Date): ScraperEvent {
     description: card.description,
     start_time: todaySgtMidnightIso(now),
     end_time: null,
-    category: categorizeEvent(card.title, card.description, isFree, "heritage-fest"),
     price_min: null,
     price_max: null,
     currency: "SGD",

@@ -2,7 +2,7 @@
  * The incremental gate that stops us re-fetching a SISTIC detail page for an
  * event whose release time we already captured (#60).
  *
- * Why the filter must live in the QUERY: `price-auto-fix.ts:155` records the
+ * Why the filter must live in the QUERY: `runPriceFix` records the
  * lesson in its own comment — "Without this filter the repeat billing just
  * moves out of the scrape and into every audit run." Here the currency is HTTP
  * detail requests rather than DeepSeek tokens, but the shape is identical.

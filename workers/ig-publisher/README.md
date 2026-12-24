@@ -131,10 +131,10 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 ## Tests
 
 Logic lives in `src/graph.ts` and `src/schedule.ts`, both free of Workers
-runtime dependencies so they run under the scraper's vitest.
+runtime dependencies so they run under plain vitest.
 `stuck-publishing.test.ts` drives `IgScheduler` itself against an in-memory
 storage, with every fetch stubbed:
 
 ```bash
-cd apps/scraper && pnpm vitest run tests/ig-publisher/
+pnpm --filter @sg-today/ig-publisher test
 ```
