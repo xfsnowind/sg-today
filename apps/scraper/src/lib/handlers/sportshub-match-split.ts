@@ -111,8 +111,8 @@ function toIsoDay(
   return panelDates.find((p) => p.slice(5) === mmdd) ?? null;
 }
 
-/** "8PM" / "6:15PM" / "7.30pm" / "19:30" → `HH:MM`, else null. */
-function parseClock(value: string): string | null {
+/** "8PM" / "6:15PM" / "7.30pm" / "19:30" → `HH:MM`, else null. A bare "8" is no time to trust. */
+export function parseClock(value: string): string | null {
   const m = value.trim().match(/^(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)?$/i);
   if (!m) return null;
   let hour = parseInt(m[1], 10);
