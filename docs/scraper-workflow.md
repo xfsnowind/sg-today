@@ -501,7 +501,7 @@ read this way (§ eventbrite).
   each still paid 2,293 tokens: the write direction worked (object →
   `upsertEvents` → DB) and the read direction simply did not exist.
   `applyDateAutoFix` gets away with the same pattern only because it
-  runs INSIDE `upsertEvents`, which has already queried `existingMap`.
+  runs INSIDE `upsertEvents`, which has already read the stored rows.
   `hydratePriceAskState(source, events)` does ONE batched read per
   scrape (same shape as that query), never clobbers a
   `raw_price_text` the current run derived, is gated by
@@ -548,7 +548,7 @@ read this way (§ eventbrite).
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
-`lib/store/upsert.ts`.
+`lib/store/upsert-plan.ts`.
 
 ### 2.5 Category Tagging
 
