@@ -1169,6 +1169,7 @@ const MINIMAL_REPORT = {
 };
 const MISSING = refuses(400, "Missing required fields");
 const TOO_LONG = refuses(400, "Field too long");
+const WRONG_TYPE = refuses(400, "Invalid field");
 const SENT = says(200, { ok: true });
 const MAIL = ["POST resend"];
 const RESEND_FAILS: Replies = { "POST resend": [500, "no"] };
@@ -1200,10 +1201,15 @@ const REPORT_EVENT: Row[] = [
     sent: MAIL,
   },
   {
-    name: "an issue inside a list of its own",
-    body: { ...REPORT, issues: [["wrong_date"]] },
+    name: "an issue with the name of a property every object has, printed as it is",
+    body: { ...REPORT, issues: ["constructor", "toString", "__proto__"] },
     answer: SENT,
     sent: MAIL,
+  },
+  {
+    name: "an issue inside a list of its own",
+    body: { ...REPORT, issues: [["wrong_date"]] },
+    answer: WRONG_TYPE,
   },
   {
     name: "extra fields, which are ignored",
@@ -1217,18 +1223,25 @@ const REPORT_EVENT: Row[] = [
     answer: SENT,
     sent: MAIL,
   },
+  { name: "no start", body: { ...REPORT, event_start_time: undefined }, answer: WRONG_TYPE },
+  { name: "null as the start", body: { ...REPORT, event_start_time: null }, answer: WRONG_TYPE },
+  { name: "a number as the start", body: { ...REPORT, event_start_time: 0 }, answer: WRONG_TYPE },
   {
-    name: "times that are no dates",
-    body: { ...REPORT, event_start_time: undefined, event_end_time: "<b>soon</b>" },
-    answer: SENT,
-    sent: MAIL,
+    name: "a start that is no date",
+    body: { ...REPORT, event_start_time: "<b>soon</b>" },
+    answer: WRONG_TYPE,
   },
   {
-    name: "a number as the start",
-    body: { ...REPORT, event_start_time: 0 },
-    answer: SENT,
-    sent: MAIL,
+    name: "an end that is no date",
+    body: { ...REPORT, event_end_time: "late" },
+    answer: WRONG_TYPE,
   },
+  {
+    name: "a start that only a lenient parser reads as a date",
+    body: { ...REPORT, event_start_time: "room 12" },
+    answer: WRONG_TYPE,
+  },
+  { name: "a number as the end", body: { ...REPORT, event_end_time: 5 }, answer: WRONG_TYPE },
   {
     name: "fields at their longest",
     body: {
@@ -1264,30 +1277,27 @@ const REPORT_EVENT: Row[] = [
   { name: "a long venue", body: { ...REPORT, event_venue: "x".repeat(501) }, answer: TOO_LONG },
   { name: "long details", body: { ...REPORT, details: "x".repeat(5001) }, answer: TOO_LONG },
   { name: "21 issues", body: { ...REPORT, issues: Array(21).fill("other") }, answer: TOO_LONG },
+  { name: "a long issue", body: { ...REPORT, issues: ["x".repeat(201)] }, answer: TOO_LONG },
   {
     name: "issues as a long string",
     body: { ...REPORT, issues: "x".repeat(21) },
     answer: TOO_LONG,
   },
-  { name: "issues as a string", body: { ...REPORT, issues: "wrong_date" }, answer: CRASH },
+  { name: "issues as a string", body: { ...REPORT, issues: "wrong_date" }, answer: WRONG_TYPE },
   {
     name: "issues as an object with a length",
     body: { ...REPORT, issues: { length: 1 } },
-    answer: CRASH,
+    answer: WRONG_TYPE,
   },
-  { name: "a number in issues", body: { ...REPORT, issues: [5] }, answer: CRASH },
-  { name: "null in issues", body: { ...REPORT, issues: [null] }, answer: CRASH },
-  {
-    name: "an issue named constructor",
-    body: { ...REPORT, issues: ["constructor"] },
-    answer: CRASH,
-  },
-  { name: "an issue named __proto__", body: { ...REPORT, issues: ["__proto__"] }, answer: CRASH },
-  { name: "a number as the title", body: { ...REPORT, event_title: 5 }, answer: CRASH },
-  { name: "no source", body: { ...REPORT, event_source: undefined }, answer: CRASH },
-  { name: "a number as the link", body: { ...REPORT, event_source_url: 5 }, answer: CRASH },
-  { name: "a number as details", body: { ...REPORT, details: 5 }, answer: CRASH },
-  { name: "null", body: null, answer: CRASH },
+  { name: "a number in issues", body: { ...REPORT, issues: [5] }, answer: WRONG_TYPE },
+  { name: "null in issues", body: { ...REPORT, issues: [null] }, answer: WRONG_TYPE },
+  { name: "a number as the id", body: { ...REPORT, event_id: 5 }, answer: WRONG_TYPE },
+  { name: "a number as the title", body: { ...REPORT, event_title: 5 }, answer: WRONG_TYPE },
+  { name: "no source", body: { ...REPORT, event_source: undefined }, answer: WRONG_TYPE },
+  { name: "a number as the link", body: { ...REPORT, event_source_url: 5 }, answer: WRONG_TYPE },
+  { name: "a number as the venue", body: { ...REPORT, event_venue: 5 }, answer: WRONG_TYPE },
+  { name: "a number as details", body: { ...REPORT, details: 5 }, answer: WRONG_TYPE },
+  { name: "null", body: null, answer: MISSING },
   ...NOT_OBJECTS.map(([name, raw]) => ({ name, raw, answer: refuses(400, "Invalid JSON") })),
   {
     name: "Resend refuses the mail",

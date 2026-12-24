@@ -166,3 +166,43 @@ describe("/admin/review single-event read (#256)", () => {
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
   });
 });
+
+describe("/admin/review read-error alerts, as they look (#256)", () => {
+  const BLOCK = "text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3";
+
+  async function theAlert() {
+    const alert = await screen.findByRole("alert");
+    return { tag: alert.localName, className: alert.className, text: alert.textContent };
+  }
+
+  it("shows a failed events read above the list", async () => {
+    eventsError = TIMEOUT;
+    await renderLoaded();
+    expect(await theAlert()).toEqual({
+      tag: "p",
+      className: BLOCK,
+      text: `Couldn't load events: ${TIMEOUT.message}`,
+    });
+  });
+
+  it("shows a failed occurrences read above the list", async () => {
+    occurrencesError = TIMEOUT;
+    await renderLoaded();
+    expect(await theAlert()).toEqual({
+      tag: "p",
+      className: BLOCK,
+      text: `Couldn't load occurrence dates: ${TIMEOUT.message}`,
+    });
+  });
+
+  it("shows a failed single-event read inside the opened row", async () => {
+    singleError = TIMEOUT;
+    await renderLoaded();
+    fireEvent.click(screen.getByText(EVENT.title));
+    expect(await theAlert()).toEqual({
+      tag: "p",
+      className: "text-sm text-red-700 bg-red-50 px-4 py-3",
+      text: `Couldn't load this event: ${TIMEOUT.message}`,
+    });
+  });
+});
