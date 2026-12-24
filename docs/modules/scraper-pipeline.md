@@ -67,7 +67,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 24 |
-| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, with or without an end, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 357 |
+| `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, with or without an end, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 358 |
 | `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `RECHECK_DAYS` | 170 |
 | `src/lib/store/ended-grace.ts` | The grace period of an ended event, tested on an event in memory | `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 25 |
 
@@ -132,7 +132,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 584 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | Stale-row sweep (a failed UPDATE is a database structure warning); both listings become rows in `lib/handlers/sentosa-listing.ts` | 430 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | on-sale extraction; the pages are read in `lib/handlers/sportshub-*.ts`. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 381 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | on-sale extraction; the pages are read in `lib/handlers/sportshub-*.ts`. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 383 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 247 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |

@@ -341,7 +341,8 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
  */
 function isOverWithoutEnd(row: RowWithoutEnd, nowMs: number): boolean {
   const sessions = row.event_occurrences;
-  if (!isEventOver(row, nowMs) || (row.is_recurring && sessions.length === 0)) return false;
+  const over = isEventOver({ start_time: row.start_time, source: "eventbrite" }, nowMs);
+  if (!over || (row.is_recurring && sessions.length === 0)) return false;
   // The purge runs at 03:00, when a session of last night can still be on: one
   // without an end for the default duration, any other until its end.
   const firstOpenDay = sgtDate(new Date(nowMs - DEFAULT_EVENT_DURATION_MS).toISOString());
