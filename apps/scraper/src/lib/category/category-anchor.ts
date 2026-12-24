@@ -125,6 +125,13 @@ export function chooseAnchor(title: string, modelAnchor?: string | null): string
   return anchorText(title).includes(anchor) ? anchor : fallback;
 }
 
+/** The fields of an event that decide what is learned from it. */
+interface AnchorEvent {
+  title: string;
+  source: string;
+  description?: string | null;
+}
+
 /** The words of a name; an apostrophe stays inside its word ("st george's"). */
 function wordsOf(text: string): string[] {
   return anchorText(text).match(/[\p{L}\p{N}]+(?:['’][\p{L}\p{N}]+)*/gu) ?? [];
@@ -148,25 +155,41 @@ function spells(word: string, [next, ...rest]: string[]): boolean {
  * organiser ("Zhenghua CC - Rummy O"), and a rule for it puts one event's
  * category on everything that club does (#796).
  *
- * The organiser is the name in brackets that ends each onePA description, or the
- * whole 📍 line when the venue already names the club (`onepa.ts`). In the other
- * sources a place name can be the event itself: a ticket for a museum.
+ * The organiser is the name in brackets that ends each onePA description. On a 📍
+ * line these can hold a room instead ("Zhenghua CC MPH (Level 2)"): the venue
+ * already names the club then (`onepa.ts`), and the whole line is read.
+ *
+ * A title can also name an organiser that the description does not have, in a
+ * label: "[Limbang - SMP] Yoga", held by Stagmont Park RN. An anchor cut inside
+ * that label is never the activity.
+ *
+ * In the other sources a place name can be the event itself (a ticket for a
+ * museum), and a label the name of a series.
  */
-function namesOnlyOrganiser(
-  anchor: string,
-  ev: { source: string; description?: string | null },
-): boolean {
+function namesOnlyOrganiser(anchor: string, ev: AnchorEvent): boolean {
   if (ev.source !== "onepa") return false;
+  if (/^\[[^\]]*$/.test(anchor)) return true;
+
   const description = ev.description ?? "";
-  const name = /\(([^()]+)\)\s*$/.exec(description) ?? /^📍(.+)$/u.exec(description);
-  const organiser = wordsOf(name?.[1] ?? "");
+  const brackets = /\(([^()]+)\)\s*$/.exec(description)?.[1] ?? "";
+  const holdRoom = description.startsWith("📍") && !/\b(?:CC|RN|RC|NC)$/.test(brackets);
+  const organiser = wordsOf(holdRoom ? description : brackets);
   return wordsOf(anchor).every((word) =>
     organiser.some((_, i) => spells(word, organiser.slice(i))),
   );
 }
 
+/**
+ * The anchor of this event when `buildKeywordRules` refuses it as the name of the
+ * organiser, for the log.
+ */
+export function refusedOrganiser(ev: AnchorEvent, modelAnchor?: string | null): string | null {
+  const keyword = chooseAnchor(ev.title, modelAnchor);
+  return isUsableCategoryKeyword(keyword) && namesOnlyOrganiser(keyword, ev) ? keyword : null;
+}
+
 export function buildKeywordRules(
-  ev: { title: string; source: string; description?: string | null },
+  ev: AnchorEvent,
   categories: (CategoryId | "free")[],
   /** Anchor suggested by DeepSeek in the same call as the classification. */
   modelAnchor?: string | null,

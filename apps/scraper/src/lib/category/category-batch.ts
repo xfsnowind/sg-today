@@ -17,7 +17,7 @@ import {
   type CategoryAnswer,
   type CategoryFixResult,
 } from "./category-answer.js";
-import { buildKeywordRules, needsAnchorSuggestion } from "./category-anchor.js";
+import { buildKeywordRules, needsAnchorSuggestion, refusedOrganiser } from "./category-anchor.js";
 import { withOwnFree } from "./categorize.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
@@ -380,6 +380,7 @@ export async function processBatch(
   });
   let fixed = 0;
   let keywordsLearned = 0;
+  const refused: string[] = [];
 
   for (const result of results) {
     const original = batch.find((e) => e.id === result.id);
@@ -430,13 +431,12 @@ export async function processBatch(
     // `chooseAnchor` keeps it only if it really occurs in the title, and
     // `buildKeywordRules` still vetoes an anchor without a signal, or one that
     // only names the organiser, even when the model chose it.
-    const rules = buildKeywordRules(
-      original,
-      newNonFree,
-      // A short mechanical anchor is kept as is, even in a batch that asked for
-      // anchors because another event needed one (single batch since 2026-11-14).
-      needsAnchorSuggestion(original.title) ? result.anchor : null,
-    );
+    // A short mechanical anchor is kept as is, even in a batch that asked for
+    // anchors because another event needed one (single batch since 2026-11-14).
+    const modelAnchor = needsAnchorSuggestion(original.title) ? result.anchor : null;
+    const rules = buildKeywordRules(original, newNonFree, modelAnchor);
+    const organiser = refusedOrganiser(original, modelAnchor);
+    if (organiser) refused.push(organiser);
     let ruleSaved = false;
     let ruleSaveError: string | undefined;
     if (rules.length > 0) {
@@ -489,6 +489,12 @@ export async function processBatch(
 
   if (keywordsLearned > 0) {
     clearCategoryKeywordCache();
+  }
+  // A refused activity would otherwise look like a rule that was there already.
+  if (refused.length > 0) {
+    console.log(
+      `[category-fix] ${refused.length} keyword(s) not saved, only the name of the organiser: ${refused.join(", ")}`,
+    );
   }
 
   return { fixed, keywordsLearned };
