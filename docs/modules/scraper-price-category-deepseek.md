@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 43 tracked files, 7,669 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 42 tracked files, 7,599 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -91,7 +91,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `deepseek/deepseek-call.ts` | What a kind of call is, and the one function that makes a call | `DeepSeekCallSpec`, `askDeepSeek` | 140 |
-| `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 975 |
+| `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 960 |
 | `deepseek/date-answer.ts` | One date answer, from the cache or from a call, and stored. What differs between the date and the occurrence backstop is a `DatePolicy` | `askDate`, `DateAnswer`, `DATE_POLICY`, `OCCURRENCE_POLICY`, `DateSpan` | 195 |
 | `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 114 |
 | `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 428 |
@@ -102,7 +102,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `deepseek/deepseek-cache.ts` | `deepseek_date_cache` get and put, the shared key hash | `getCachedDeepSeekDate`, `putCachedDeepSeekDate`, `hashRawText`, `CACHE_TTL_DAYS` | 176 |
-| `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback, evict | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory`, `invalidateCachedDeepSeekCategory` | 277 |
+| `deepseek/deepseek-category-cache.ts` | `deepseek_category_cache` get, put, title fallback | `getCachedDeepSeekCategory`, `putCachedDeepSeekCategory` | 260 |
 | `deepseek/answer-cache-failure.ts` | The digest line for stored date, category or price answers that could not be read or written | `recordAnswerCacheFailure` | 25 |
 | `deepseek/deepseek-onsale-cache.ts` | `deepseek_onsale_cache` get and put, refuses an empty signature | `getCachedOnSale`, `putCachedOnSale`, `OnSaleTier` (re-export) | 169 |
 
@@ -136,7 +136,6 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
 | `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 231 |
 | `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 118 |
-| `handlers/onepa-price.ts` | Inline `minPrice`/`maxPrice` JSON. No production caller (PCD-07) | `extractOnepaInlinePrices` | 38 |
 | `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor, and their order | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 252 |
 | `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice` | 138 |
 | `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable` | 82 |
@@ -196,7 +195,6 @@ Tables read and written:
 
 - The three caches repeat one get/put skeleton. (PCD-05)
 - Four copies of the count-driven Supabase pager, two of them in this slice. (PCD-06)
-- Dead code: `onepa-price.ts`, `fetchDeepSeekJson`, `invalidateCachedDeepSeekCategory`. (PCD-07)
 - Five readers of four migration escape-hatch flags, all for migrations from 2026-08 and 2026-09. (PCD-08)
 - Three JSON-LD offer readers with different semantics. (PCD-10)
 - Price and date learned-rule runners are parallel. Their table reads already share `ruleTableReads`. (PCD-14)
