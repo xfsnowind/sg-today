@@ -26,12 +26,14 @@ import {
   WEEKLY,
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
+  isUnderMonths,
   nameEachDay,
   readPureDates,
   readPureLines,
   readDatesInBrackets,
   readWeekdaysAndDates,
   runOf,
+  shortMonths,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -445,6 +447,8 @@ export function parseMultiSessionNotes(
       groupedSessionYear(eventDate, todayYmd),
     );
   const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
+  // None of the readings below knows "Daily: 11AM" (#833).
+  if (dates && isUnderMonths(text.split("\n"))) return dates;
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -599,7 +603,9 @@ function parseDateList(
   todayYmd: string,
   eventDate?: string,
 ): OccurrenceInsert[] | null {
-  const text = nameEachDay(asWritten);
+  // Without `shortMonths` "02 April" is no list, and `parseMultiSessionNotes` puts the end of the
+  // first show on the last day (#834).
+  const text = shortMonths(nameEachDay(asWritten));
   if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
   const { sessions } = readPureDates(text, groupedSessionYear(eventDate, todayYmd));
   sessions.sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
@@ -620,7 +626,7 @@ function parseDateList(
 }
 
 /** The next day of a list and its last, each by the first session of the day. */
-function nextListed(
+export function nextListed(
   sessions: OccurrenceInsert[],
   todayYmd: string,
   runEnd?: string,
