@@ -65,7 +65,7 @@ beforeAll(async () => {
     exitCode = code;
   }) as never);
   process.argv = ["node", "social-fb-photos.ts", dir];
-  await import("../../scripts/social-fb-photos.ts");
+  await import("../../scripts/social-fb-photos.js");
 });
 
 afterAll(() => {

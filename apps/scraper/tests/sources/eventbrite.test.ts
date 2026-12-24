@@ -24,7 +24,7 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { LLM_API_URL } from "@sg-today/types";
+import { LLM_API_URL, type ScraperEvent } from "@sg-today/types";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
@@ -186,8 +186,8 @@ describe("scrapeEventbrite", () => {
     expect(result.found).toBe(2);
     // Two POST calls for the place search's pagination, one for the keyword search
     const postBodies = mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)).event_search);
     expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(2);
     expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(1);
   });
@@ -331,10 +331,8 @@ describe("scrapeEventbrite", () => {
     expect(result.found).toBe(1);
 
     // It asked for the description (GET /events/mid123/) ...
-    const getCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
-    );
-    expect(getCalls.map((c: [string]) => c[0])).toContain(
+    const getCalls = mockFetch.mock.calls.filter((c) => !c[1]?.method || c[1]?.method === "GET");
+    expect(getCalls.map((c) => c[0])).toContain(
       "https://www.eventbriteapi.com/v3/events/mid123/?token=test-api-key",
     );
     // ... and, with no description text, left the row as the API gave it.
@@ -797,8 +795,8 @@ describe("scrapeEventbrite", () => {
     // The event is multi-day with "every" in its summary, so its description
     // was read ...
     const getUrls = mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET")
-      .map((c: [string]) => c[0]);
+      .filter((c) => !c[1]?.method || c[1]?.method === "GET")
+      .map((c) => c[0]);
     expect(getUrls).toContain(
       "https://www.eventbriteapi.com/v3/events/rec-desc-1/?token=test-api-key",
     );
@@ -890,9 +888,7 @@ describe("scrapeEventbrite", () => {
       // The search call must include expand=ticket_availability somewhere —
       // either in the URL query string or in the JSON body — so the response
       // carries minimum_ticket_price / maximum_ticket_price out of the box.
-      const postCall = mockFetch.mock.calls.find(
-        (c: [string, RequestInit?]) => c[1]?.method === "POST",
-      );
+      const postCall = mockFetch.mock.calls.find((c) => c[1]?.method === "POST");
       expect(postCall).toBeDefined();
       const [postUrl, postOpts] = postCall as [string, RequestInit];
       const bodyStr = typeof postOpts.body === "string" ? postOpts.body : "";
@@ -1018,9 +1014,7 @@ describe("scrapeEventbrite", () => {
 
       await scrapeEventbrite();
       // No per-event /events/free-1 fetch should fire — free events skip enrichment
-      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
-        c[0].includes("/events/free-1/"),
-      );
+      const enrichCall = mockFetch.mock.calls.find((c) => c[0].includes("/events/free-1/"));
       expect(enrichCall).toBeUndefined();
 
       const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -1117,7 +1111,7 @@ describe("scrapeEventbrite", () => {
 
       await scrapeEventbrite();
       // Per-event call MUST have fired
-      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
+      const enrichCall = mockFetch.mock.calls.find((c) =>
         c[0].includes("/events/fee-inclusive-1/"),
       );
       expect(enrichCall).toBeDefined();
@@ -2281,7 +2275,16 @@ describe("a description only DeepSeek can read", () => {
    * discarded, left no row, and was bought again on every scrape. The cached
    * copy is gated exactly like a fresh one, and reaches the digest like one.
    */
-  it.each([
+  it.each<
+    [
+      string,
+      {
+        reply: ReturnType<typeof answer>;
+        event?: typeof show;
+        description?: string;
+      } & Partial<ScraperEvent>,
+    ]
+  >([
     [
       "a confident 'no usable time'",
       {
@@ -2496,7 +2499,7 @@ describe("scrapeEventbrite location filter", () => {
 
     await scrapeEventbrite();
 
-    const post = mockFetch.mock.calls.find((c: [string, RequestInit?]) => c[1]?.method === "POST");
+    const post = mockFetch.mock.calls.find((c) => c[1]?.method === "POST");
     const body = JSON.parse(String(post![1]!.body));
     expect(body["expand.destination_event"]).toContain("primary_venue");
   });
@@ -2557,8 +2560,8 @@ describe("scrapeEventbrite location filter", () => {
     await scrapeEventbrite();
 
     const postBodies = mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)).event_search);
     expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(5);
     expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(5);
   });
@@ -2603,8 +2606,8 @@ describe("scrapeEventbrite Singapore place search", () => {
   }
   function postBodies(): SearchBody[] {
     return mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)) as SearchBody);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)) as SearchBody);
   }
 
   it("runs a search scoped to Singapore's place id, with no keyword", async () => {

@@ -158,7 +158,7 @@ beforeAll(async () => {
     "--platform",
     "rednote",
   ]);
-  await import("../../scripts/social-phase-a.ts");
+  await import("../../scripts/social-phase-a.js");
   // Phase A's main() is not awaited at the top level: wait for its last line.
   await vi.waitFor(() => expect(log.mock.calls.flat().join("\n")).toContain("✓ Phase A complete"), {
     timeout: 15_000,
@@ -172,7 +172,7 @@ beforeAll(async () => {
     "--theme",
     "weekend-essentials",
   ]);
-  await import("../../scripts/social-select.ts");
+  await import("../../scripts/social-select.js");
 }, 60_000);
 
 afterAll(() => {

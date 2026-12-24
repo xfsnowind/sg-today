@@ -87,7 +87,7 @@ beforeAll(async () => {
     // The 7th source of the run, nlb.
     request.n === 7 ? { error: { message: "canceling statement due to timeout" } } : undefined;
 
-  await import("../../scripts/audit-prices.ts");
+  await import("../../scripts/audit-prices.js");
   await vi.waitFor(() => expect(out.at(-1)).toMatch(/^Price audit/));
   report = [...written.values()][0];
 });
