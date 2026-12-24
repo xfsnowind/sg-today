@@ -12,7 +12,7 @@ import { Footer } from "@/components/footer";
 import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ConcertRail } from "@/components/concert-rail";
 import { excludeFromExhibitionRail } from "@/lib/concert-rail-rank";
-import { countRenderedEvents } from "@/lib/event-utils";
+import { countRenderedEvents } from "@/lib/events/classify";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { RenderClockOverride, useNow } from "@/lib/render-clock";
 import { emptyStateOf, HomeEmptyState } from "./_home/home-empty-state";

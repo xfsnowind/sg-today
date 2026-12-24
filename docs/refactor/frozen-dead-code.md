@@ -184,7 +184,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
   - the `__sgTodayAnalyticsInitTimer` window stash and its comment in `AnalyticsInit` (`apps/web/components/analytics-init.tsx`). Nothing reads it.
 - **SWL-13** (`docs/refactor/findings/structure-web-lib-packages.md`)
-  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/event-utils.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
+  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/events/display.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
 
 ### Cited in findings but not frozen
 

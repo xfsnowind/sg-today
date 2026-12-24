@@ -1,6 +1,6 @@
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
-import { ALL_DAY_SOURCES, dedupExhibitionEvents } from "@/lib/event-utils";
+import { ALL_DAY_SOURCES, dedupExhibitionEvents } from "@/lib/events/classify";
 
 /**
  * The week of events /exhibitions draws from, one row per `event.id`.
