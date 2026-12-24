@@ -668,8 +668,8 @@ describe("enrichOnlineEventTimezones", () => {
     });
     const fetchFn = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 403, text: () => Promise.resolve("blocked") })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve("<html></html>") });
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve("<html></html>") })
+      .mockResolvedValueOnce({ ok: false, status: 403, text: () => Promise.resolve("blocked") });
 
     const corrected = await enrichOnlineEventTimezones(
       [event1, event2],
@@ -736,10 +736,10 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
     expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
   });
 
-  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when every page is refused", async () => {
+  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when every page fails", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
 
@@ -755,7 +755,7 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
     const events = [...physical, ...onlineEvents(ONLINE_TZ_FETCH_LIMIT)];
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(events, fetchFn as unknown as typeof fetch);
 
@@ -768,7 +768,7 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
   it("reports the pages it did not read as a budget truncation", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
 
@@ -781,7 +781,7 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
   it("reads every page and reports nothing when they fit the budget", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(
       onlineEvents(ONLINE_TZ_FETCH_LIMIT),
