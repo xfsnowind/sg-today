@@ -21,7 +21,7 @@
  * comments then told a future reader to "check `reasoning` in the digest",
  * while the aggregation silently dropped it. This suite used to mock
  * `deepseek-stats.js` wholesale, which is how it could not see that. The
- * per-(source, kind) buckets are pinned in `deepseek-reasoning-aggregates.test.ts`.
+ * per-(source, kind) buckets are pinned in `deepseek-stats.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
