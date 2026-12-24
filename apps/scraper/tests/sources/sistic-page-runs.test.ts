@@ -15,6 +15,7 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import { addDays } from "../../src/lib/dates/sgt-time.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -323,4 +324,160 @@ describe("SISTIC: a festival beside its shows (#849)", () => {
       is_recurring: false,
     });
   });
+});
+
+/** `count` days from `first` on. */
+const daysFrom = (first: string, count: number) =>
+  Array.from({ length: count }, (_, i) => addDays(first, i));
+
+describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
+  const MORE_THAN_HUMAN: Page = {
+    alias: "asmmth2026",
+    listed: "Sun, 01 Nov 2026",
+    event_date: "Daily",
+    event_date_notes: "<p>Daily: 9am-6pm<br>(Last Entry at 5pm)</p>",
+    publish_end_date_time: "2027-12-31T23:59:00",
+    on_sale_date: "2026-10-28T10:00:00",
+    images: [{ full_image: "/sites/default/files/2026-10/ASM_MTH_1194x556.jpg" }],
+  };
+  // Its tickets were on sale two months before.
+  const ES_DEVLIN: Page = {
+    ...MORE_THAN_HUMAN,
+    alias: "asmed2027",
+    listed: "Sun, 28 Feb 2027",
+    publish_end_date_time: "2027-07-31T23:59:00",
+    on_sale_date: "2026-12-23T10:00:00",
+    images: [{ full_image: "/sites/default/files/2026-12/ASM_EsDevlin_1194x556.jpg" }],
+  };
+  // It left the listing under its own name in July.
+  const INSECTS: Page = {
+    ...MORE_THAN_HUMAN,
+    alias: "asmfwimmfb2026",
+    listed: "Wed, 15 Apr 2026",
+    event_date_notes:
+      "<p>Sun - Thu: 10am - 7pm<br>(Last Admission: 4pm)<br><br>Fri &amp; Sat: 10am - 9pm<br>" +
+      "(Last Admission: 6pm)</p>",
+    publish_end_date_time: "2027-04-19T23:59:00",
+    on_sale_date: "2026-03-04T10:00:00",
+    images: [{ full_image: "/sites/default/files/2026-03/ASM_FWIMMFB.jpg" }],
+  };
+  // Open since years, and its picture is of November 2024.
+  const LIGHT_CANVAS: Page = {
+    ...MORE_THAN_HUMAN,
+    alias: "digitallightc",
+    listed: "Thu, 25 Feb 2027",
+    event_date_notes: "<p>Daily: 11am – 9pm\u200b<br>(Last ticket sales at 8pm)\u200b</p>",
+    publish_end_date_time: "2040-01-01T00:00:00",
+    on_sale_date: "2026-04-01T10:00:00",
+    images: [{ full_image: "/sites/default/files/2024-11/DLC Image (1194 x 556).jpg" }],
+  };
+  const daysOf = (row?: { shows: string[] }) => row?.shows.map((show) => show.slice(0, 10));
+
+  it.each(["2026-11-01", "2026-12-25", "2027-03-01"])(
+    "is on every day from today on, when its day in the listing is past: %s",
+    async (today) => {
+      expect(await rowAt(`${today}T03:00`, MORE_THAN_HUMAN)).toEqual({
+        start: `${today}T09:00:00+08:00`,
+        end: null, // the page does not say when it closes
+        is_recurring: true,
+        shows: daysFrom(today, 32).map((day) => `${day} 09:00 18:00`),
+      });
+      expect(digest()).toEqual([]);
+    },
+  );
+
+  it.each([
+    ["2026-12-25", "2027-02-28"],
+    ["2027-02-27", "2027-02-28"],
+    ["2027-02-28", "2027-02-28"],
+    ["2027-03-10", "2027-03-10"],
+  ])("is not on before that day: on %s the first day is %s", async (today, first) => {
+    const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
+    expect(row!.start).toBe(`${first}T09:00:00+08:00`);
+    expect(daysOf(row)).toEqual(daysFrom(first, 32));
+  });
+
+  it("has the hours of each weekday", async () => {
+    const row = await rowAt("2026-06-01T03:00", INSECTS);
+    expect(row!.shows.slice(0, 7)).toEqual([
+      "2026-06-01 10:00 19:00",
+      "2026-06-02 10:00 19:00",
+      "2026-06-03 10:00 19:00",
+      "2026-06-04 10:00 19:00",
+      "2026-06-05 10:00 21:00",
+      "2026-06-06 10:00 21:00",
+      "2026-06-07 10:00 19:00",
+    ]);
+    expect(row!.shows).toHaveLength(32);
+  });
+
+  it("is on every day without a time when the page has no hours", async () => {
+    const row = await rowAt("2026-12-25T03:00", { ...MORE_THAN_HUMAN, event_date_notes: null });
+    expect(row).toMatchObject({ start: "2026-12-25T00:00:00+08:00", end: null });
+    expect(row!.shows).toEqual(daysFrom("2026-12-25", 32));
+  });
+
+  it("is on until its page is taken down", async () => {
+    const page = { ...MORE_THAN_HUMAN, publish_end_date_time: "2027-01-03T23:59:00" };
+    expect(daysOf(await rowAt("2026-12-25T03:00", page))).toEqual(daysFrom("2026-12-25", 10));
+  });
+
+  // Nobody changes the page of a ticket when its exhibition closes.
+  describe("half a year after that day", () => {
+    it("is on until then", async () => {
+      expect(daysOf(await rowAt("2027-05-01T03:00", MORE_THAN_HUMAN))).toEqual(
+        daysFrom("2027-05-01", 3),
+      );
+    });
+
+    it.each([
+      [MORE_THAN_HUMAN, "2027-05-04", 184],
+      [INSECTS, "2026-12-25", 254],
+    ])("$alias is not on any more on %s, and the digest names it", async (page, today, days) => {
+      expect(await rowAt(`${today}T03:00`, page)).toBeUndefined();
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          subject: page.alias,
+          detail: expect.stringMatching(`^${page.alias}: the page says "Daily".* ${days} days ago`),
+          kind: "unwritten",
+        }),
+      ]);
+    });
+  });
+
+  describe("an attraction that has been open for years", () => {
+    it.each(["2026-12-25", "2027-02-25", "2027-02-26", "2030-06-01"])(
+      "is on from today on, on %s",
+      async (today) => {
+        const row = await rowAt(`${today}T03:00`, LIGHT_CANVAS);
+        expect(row).toMatchObject({ start: `${today}T11:00:00+08:00`, end: null });
+        expect(row!.shows).toEqual(daysFrom(today, 32).map((day) => `${day} 11:00 21:00`));
+        expect(digest()).toEqual([]);
+      },
+    );
+
+    it.each([
+      ["its picture is new", { images: MORE_THAN_HUMAN.images }],
+      ["it has no picture", { images: [] }],
+      ["its page is up for months", { publish_end_date_time: "2027-12-31T23:59:00" }],
+    ])("is on from its day in the listing when %s", async (_, change) => {
+      const row = await rowAt("2026-12-25T03:00", { ...LIGHT_CANVAS, ...change });
+      expect(daysOf(row)).toEqual(daysFrom("2027-02-25", 32));
+    });
+  });
+
+  // cdinner1920: its notes name three weekdays with the times of a ship.
+  it.each([
+    ["Ongoing", "Tue, 29 Sep 2026", "2026-12-25T03:00"],
+    ["Daily", ["Wed, 29 Apr 2026", "Thu, 31 Dec 2026"], "2027-01-02T03:00"],
+  ] as [string, Page["listed"], string][])(
+    "the digest names a page that says %s when the listing has it over",
+    async (event_date, listed, now) => {
+      const page = { ...MORE_THAN_HUMAN, alias: "cdinner1920", listed, event_date };
+      expect(await rowAt(now, page)).toBeUndefined();
+      expect(digest()).toEqual([
+        expect.stringMatching(`^cdinner1920: the page says "${event_date}".*is over`),
+      ]);
+    },
+  );
 });
