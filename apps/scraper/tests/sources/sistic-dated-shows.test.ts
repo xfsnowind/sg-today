@@ -118,6 +118,24 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     });
   });
 
+  // #443, #182: a row that the site lists is not written over with the placeholder day
+  // of an entry without a readable date. At 03:00 that day is yesterday, so the show
+  // left the site on its last day.
+  it("leaves the stored run alone through its last day when its date cannot be read", async () => {
+    const undated = { ...MARK_LEE, listed: "10th January 2027", event_date: "10th January 2027" };
+    const entry = { ...undated, start_date: null, end_date: null } as unknown as typeof MARK_LEE;
+    const stored = {
+      source: "sistic",
+      source_id: MARK_LEE.alias,
+      status: "active",
+      start_time: "2027-01-08T12:00:00+00:00",
+      end_time: "2027-01-09T16:00:00+00:00",
+    };
+    db.reset({ events: [stored] });
+    expect(await rowAt("2027-01-10T03:00", entry)).toBeUndefined();
+    expect(await rowAt("2027-01-11T03:00", entry)).toBeDefined();
+  });
+
   it("reads an event_date with HTML in it", async () => {
     const event_date = "<b>8 &amp; 9 Jan 2027</b>, 8pm";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date })).toMatchObject({
