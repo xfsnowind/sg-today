@@ -355,7 +355,7 @@ interface DatedSession {
 }
 
 /**
- * The next of `sessions`, which are earliest first, or the last when all are over.
+ * The next of `sessions`, which are earliest first, or the first of the last day when all are over.
  * Callers write `end` on `endDate`, so it is the last session's end. `runEnd` is the last
  * day of a run that can go on after them. Without an hour that day would be over at midnight.
  */
@@ -363,7 +363,8 @@ function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string
   const last = sessions[sessions.length - 1];
   const lastDay = runEnd && runEnd > last.dateStr ? runEnd : last.dateStr;
   const end = last.end ?? (lastDay > last.dateStr ? last.start : null);
-  const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
+  const from = todayYmd < last.dateStr ? todayYmd : last.dateStr;
+  const chosen = sessions.find((s) => s.dateStr >= from)!;
   return {
     start: chosen.start,
     end,
