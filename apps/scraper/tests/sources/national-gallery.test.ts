@@ -1348,6 +1348,14 @@ describe("a site that refuses us (digest 2026-12-24)", () => {
     expect(pauses).toEqual([]);
   });
 
+  it("reports a changed address when most pages are gone, not a few dead links", async () => {
+    serve(pageUrls(10), (url) => ({ status: url === pageUrl(0) ? 200 : 404 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ status: 404, count: 9, moved: { checked: 10 } }),
+    ]);
+  });
+
   it("logs what the refusal says about itself, so the next one can be traced", async () => {
     serve(pageUrls(3), () => ({ status: 429, retryAfter: "3600" }));
     await expect(scrapeNatGallery(noWait)).rejects.toThrow();
