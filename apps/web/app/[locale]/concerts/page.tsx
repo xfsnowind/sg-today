@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { getConcerts } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
@@ -13,7 +12,7 @@ import {
   StaticBreadcrumbJsonLd,
 } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { HEADLINER_SOURCE, rankConcertList } from "@/lib/concert-rail-rank";
+import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
 import { ConcertsClient } from "./concerts-client";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
@@ -40,7 +39,7 @@ export const revalidate = 3600;
  * Malone, so crawlers and LLMs saw the wrong page entirely. `rankConcertList`
  * therefore has to run on the SERVER too, not just after hydration — but
  * ordering alone cannot fix a truncated fetch, so the headliners are fetched
- * explicitly (see `fetchConcertsForSsr`).
+ * explicitly (see `fetchHomeConcerts`).
  */
 const SSR_LIMIT = 100;
 
@@ -70,26 +69,11 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
   let initialCount = 0;
 
   try {
-    const supabase = getServerSupabase();
-    // Two reads, because one bounded read cannot carry both. The release-time
-    // page is what makes "just on sale" meaningful; the source-scoped read
-    // guarantees the headliners are present regardless of where a null
-    // release time sorts.
-    const [main, headliners] = await Promise.all([
-      getConcerts(supabase, {
-        orderBy: "on_sale_at",
-        limit: SSR_LIMIT,
-      }),
-      getConcerts(supabase, {
-        source: HEADLINER_SOURCE,
-        limit: HEADLINER_SSR_LIMIT,
-      }),
-    ]);
-    const seen = new Set(main.data.map((e) => e.id));
-    const merged = [...main.data, ...headliners.data.filter((e) => !seen.has(e.id))];
-    // Same ranking the client applies, so first paint and post-hydration agree.
-    initialEvents = rankConcertList(merged);
-    initialCount = main.count;
+    const { concerts, count } = await fetchHomeConcerts(getServerSupabase(), {
+      limits: { main: SSR_LIMIT, headliners: HEADLINER_SSR_LIMIT },
+    });
+    initialEvents = concerts;
+    initialCount = count;
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client renders the empty state if the prefetch fails.
