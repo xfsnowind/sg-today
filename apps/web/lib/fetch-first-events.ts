@@ -67,12 +67,14 @@ export async function fetchFirstEvents(
   const inSessions = new Set<string>();
   const readPart = async (part: ViewPart, size: number, offset = 0) => {
     const page = await getEvents(supabase, { ...view, part, offset, limit: size });
+    let added = 0;
     for (const e of page.data) {
       if (!e._occurrence_date && inSessions.has(e.id)) continue;
       if (e._occurrence_date && !e.is_recurring) inSessions.add(e.id);
       rows[isEventOver(e, nowMs) ? "over" : part].push(e);
+      added++;
     }
-    return page;
+    return { ...page, added };
   };
 
   // The first read brings every session of the window, but only the earliest
@@ -89,9 +91,16 @@ export async function fetchFirstEvents(
   }
   // The list ends where the reading did. A later row would hide the gap before it.
   if (unread) return { events: inOrder.sort(byStartAsc), truncated: true };
+  // One read can add fewer rows than it asked for: `getEvents` drops a party that
+  // ended at the window's first midnight, and `readPart` an event listed already.
   for (const part of ["running", "over"] as const) {
-    const room = wanted - rows.starting.length - rows.running.length;
-    if (room > 0) await readPart(part, room + inSessions.size);
+    let room = wanted - rows.starting.length - rows.running.length;
+    for (let offset = 0, more = true; more && room > 0; ) {
+      const page = await readPart(part, room + inSessions.size, offset);
+      room -= page.added;
+      more = page.hasMore;
+      offset = page.nextOffset;
+    }
   }
 
   const events = inListOrder(rows);

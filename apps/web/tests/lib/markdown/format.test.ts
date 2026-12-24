@@ -122,6 +122,15 @@ describe("formatWhenLine", () => {
     expect(days("2027-01-09", "2027-01-09")).toBe("Sat 9 Jan · all day");
   });
 
+  // nparks has one: 12 Jan 09:00 with 12 Jan 00:00 as its end.
+  it("gives no end time to an event whose end is the midnight before it starts (#182)", () => {
+    const event = makeEvent({
+      start_time: "2026-01-12T09:00:00+08:00",
+      end_time: "2026-01-12T00:00:00+08:00",
+    });
+    expect(formatWhenLine(event)).toBe("Mon 12 Jan · 9:00am");
+  });
+
   describe("an all-day row (the exhibitions page)", () => {
     it("renders a multi-day span as dates whatever its clock times", () => {
       const ev = makeEvent({

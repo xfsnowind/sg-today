@@ -256,6 +256,42 @@ describe("the 50 events a markdown page lists (#753)", () => {
     expect(sent("events")).toEqual(["GET 0", "GET 0"]); // what starts, what runs already
   });
 
+  // The query cannot tell a party until 12 am from an event whose last day this is,
+  // so it reads both, the earliest end in front, and the party is dropped (#182).
+  describe("parties that ended at the first midnight of the view", () => {
+    const names = (count: number) => Array.from({ length: count }, (_, i) => `running ${i}`);
+    const putParties = (count: number, day: string, midnight: string) => {
+      for (let i = 0; i < count; i++)
+        put(`party ${i}`, `${day}T20:00`, `${midnight}T00:00`, { source: "eventbrite" });
+    };
+
+    it.each([
+      ["/events/today", "2026-06-02", "2026-06-03"],
+      ["/events/tomorrow", "2026-06-03", "2026-06-04"],
+    ])("%s: they take no place on the page", async (path, day, midnight) => {
+      putParties(3, day, midnight);
+      putRunning(60);
+
+      const { titles, count } = await open(path);
+
+      expect(titles).toEqual(names(50));
+      expect(count).toBe("_Showing the first 50 events; more are listed on the web page._");
+      // The second read asks for the three that are missing, after the 51 rows of the first.
+      const reads = db.sent.map((r) => `${r.params.get("offset")} of ${r.params.get("limit")}`);
+      expect(reads.slice(-2)).toEqual(["0 of 51", "51 of 3"]);
+    });
+
+    it("a view with fewer than 50 events says how many it has", async () => {
+      putParties(3, "2026-06-02", "2026-06-03");
+      putRunning(49);
+
+      const { titles, count } = await open("/events/today");
+
+      expect(titles).toEqual(names(49));
+      expect(count).toBe("_49 events._");
+    });
+  });
+
   it("a search keeps its read and its order", async () => {
     putRunning(3);
     put("running late", "2026-06-03T10:00", "2026-06-03T12:00");
@@ -279,6 +315,14 @@ describe("the events of feed.xml (#760)", () => {
     const titles = await items();
 
     expect(titles).toEqual(["tonight", ...Array.from({ length: 49 }, (_, i) => `running ${i}`)]);
+  });
+
+  it("a party that ended at midnight takes no place in it (#182)", async () => {
+    for (let i = 0; i < 3; i++)
+      put(`party ${i}`, "2026-06-02T20:00", "2026-06-03T00:00", { source: "eventbrite" });
+    putRunning(60);
+
+    expect(await items()).toEqual(Array.from({ length: 50 }, (_, i) => `running ${i}`));
   });
 
   it("every session of today is in it, next to 50 one-off events at most", async () => {

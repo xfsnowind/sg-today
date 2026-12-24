@@ -107,8 +107,14 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       expect(await rowAt("2027-01-09T03:00", MARK_LEE)).toEqual(row);
     });
 
-    it("after the last", async () => {
-      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toBeUndefined();
+    // The listing names the 10th as the last day, and a run is written through its last
+    // day (#182, it was not before). The row and its two shows stay as they were.
+    it("on the last day of the listing", async () => {
+      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toEqual(row);
+    });
+
+    it("after the run", async () => {
+      expect(await rowAt("2027-01-11T03:00", MARK_LEE)).toBeUndefined();
     });
   });
 
