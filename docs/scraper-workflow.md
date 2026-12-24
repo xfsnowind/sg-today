@@ -830,6 +830,10 @@ exceptions: to read more, add what a real text needs to that grammar.
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
   unified parser).
 - `lib/occurrences/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
+- `lib/occurrences/pending-occurrences.ts` — `attachPendingOccurrences` (the
+  pipeline above up to `generateOccurrences`, for luma, meetup, esplanade and
+  sportshub) and `buildPendingOccurrences` (its last step: the row's own days
+  and times stand in for what the text leaves out).
 - `lib/occurrences/occurrence-generator.ts` — `generateOccurrences` (expands a
   schedule descriptor to dated rows). At most 366 days of them: a longer
   run gets the days from today on, not its first 366, or a run that began

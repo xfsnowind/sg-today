@@ -9,11 +9,8 @@ import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { handle, parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrences/occurrence-generator.js";
+import { generateOccurrences, lastSessionDate } from "../lib/occurrences/occurrence-generator.js";
+import { buildPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
@@ -374,16 +371,8 @@ async function collectGBTB(): Promise<Collected | null> {
             event._pendingOccurrences = occs;
           }
         } else {
-          const occs = generateOccurrences({
-            startDate,
-            endDate,
-            weekdays,
-            startTime: extractTimeFromISO(event.start_time) ?? undefined,
-            endTime: extractTimeFromISO(event.end_time) ?? undefined,
-          });
-          if (occs.length > 0) {
-            event._pendingOccurrences = occs;
-          }
+          const occs = buildPendingOccurrences(event, { startDate, endDate, weekdays });
+          if (occs) event._pendingOccurrences = occs;
         }
       }
     }

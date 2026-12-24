@@ -51,14 +51,7 @@
  */
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrences/occurrence-generator.js";
-import { sgtDate } from "../lib/dates/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
@@ -473,38 +466,7 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "luma");
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-          slots: parsed.slots,
-        });
-        if (occs.length > 0) event._pendingOccurrences = occs;
-      }
-    }
-  }
+  for (const event of allEvents) attachPendingOccurrences(event);
 
   return { events: allEvents };
 }
