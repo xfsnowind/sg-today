@@ -1,5 +1,5 @@
 import type { Event } from "@sg-today/types";
-import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
+import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/seo/event-schema";
 import type { Locale } from "@/i18n/routing";
 import { localeToBCP47 } from "@/lib/format-date";
 import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
