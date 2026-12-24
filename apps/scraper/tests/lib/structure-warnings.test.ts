@@ -90,8 +90,8 @@ describe("structure-warnings", () => {
  * guard exists to stop. A new caller needs that decision written down first;
  * then add it here.
  */
-describe("upstream truncation callers", () => {
-  it("only luma marks a truncation as an upstream ceiling", async () => {
+describe("callers of a truncation that does not escalate", () => {
+  const filesWith = async (pattern: RegExp) => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join, relative } = await import("node:path");
     const root = join(import.meta.dirname, "../../src");
@@ -103,9 +103,22 @@ describe("upstream truncation callers", () => {
             ? [join(dir, d.name)]
             : [],
       );
-    const callers = walk(root)
-      .filter((f) => /truncation:\s*"upstream"/.test(readFileSync(f, "utf8")))
+    return walk(root)
+      .filter((f) => pattern.test(readFileSync(f, "utf8")))
       .map((f) => relative(root, f));
-    expect(callers).toEqual(["sources/luma.ts"]);
+  };
+
+  it("only luma marks a truncation as an upstream ceiling", async () => {
+    expect(await filesWith(/truncation:\s*"upstream"/)).toEqual(["sources/luma.ts"]);
+  });
+
+  // The operator decided each of these, on a measured cost (#805 review). A cap that a run
+  // reaches without such a decision is "budget".
+  it("only the sources with a decision on record have a chosen limit, each with its reason", async () => {
+    const { CHOSEN_LIMITS } = await import("../../src/lib/health/budget-cap.js");
+    expect(CHOSEN_LIMITS).toEqual({
+      onepa: "the rest closes for registration later and comes into reach by itself",
+    });
+    expect(await filesWith(/truncation:\s*"chosen"/)).toEqual(["lib/health/budget-cap.ts"]);
   });
 });

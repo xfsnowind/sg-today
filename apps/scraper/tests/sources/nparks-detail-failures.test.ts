@@ -289,6 +289,20 @@ describe("nparks: a price whose detail page was not read (#346, #441)", () => {
     expect(stored()).toMatchObject({ source_id: "camp", ...PAID });
   });
 
+  it("keeps the stored fee when the site refused a page of the listing", async () => {
+    await storeFee();
+
+    const pager = `<li class="page-item next-last " data-pagerindex="2"></li>`;
+    mockFetch.mockReset();
+    mockFetch
+      .mockResolvedValueOnce(new Response(card("camp") + pager))
+      .mockResolvedValue(refused());
+    await scrapeNParks();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(stored()).toMatchObject({ source_id: "camp", ...PAID });
+  });
+
   it("keeps a stored fee that has only an upper bound", async () => {
     await storeFee();
     Object.assign(stored(), { price_min: null, price_max: 25 });
