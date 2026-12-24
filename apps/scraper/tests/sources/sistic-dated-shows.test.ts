@@ -654,15 +654,22 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     // The listing itself can end the run too early: khufu2027 was listed until 30 November, and
     // its page said "2 Oct 2026 - 2 Apr 2027". Then the page is right.
     it.each([
-      ["four months early", "Mon, 30 Nov 2026", "2 Oct 2026 - 2 Apr 2027", "Fri, 2 Apr 2027"],
-      ["years early", "Mon, 30 Nov 2026", "Fri, 2 Oct 2026 - Fri, 6 Oct 2028", "Fri, 6 Oct 2028"],
-    ])("is no such show when the listing ends %s", async (_, end_date, event_date, last) => {
-      const day = last === "Fri, 2 Apr 2027" ? "2027-04-02" : "2028-10-06";
+      ["2 Oct 2026 - 2 Apr 2027", "Mon, 30 Nov 2026", "Fri, 2 Apr 2027", "2027-04-02"],
+      ["2 Oct 2026 - 31 Oct 2027", "Thu, 31 Dec 2026", "Sun, 31 Oct 2027", "2027-10-31"],
+      ["Fri, 2 Oct 2026 - Fri, 6 Oct 2028", "Mon, 30 Nov 2026", "Fri, 6 Oct 2028", "2028-10-06"],
+      [
+        "Fri, 2 October 2026 - Fri, 6 October 2028",
+        "Mon, 30 Nov 2026",
+        "Fri, 6 Oct 2028",
+        "2028-10-06",
+      ],
+      ["Sat, 21 Nov 2026 & Sat, 10 Jul 2027", "Sat, 21 Nov 2026", "Sat, 10 Jul 2027", "2027-07-10"],
+    ])("is no such show when the page says '%s'", async (event_date, end_date, last, day) => {
       const row = await rowAt("2026-11-20T03:00", {
         alias: "title0427",
         start_date: "Fri, 02 Oct 2026",
         end_date,
-        listed: event_date,
+        listed: `Fri, 02 Oct - ${end_date}`,
         event_date,
         event_date_notes: `<p>Sat, 21 Nov 2026 8PM - 9PM<br>${last} 2PM - 3PM</p>`,
       });
@@ -671,6 +678,42 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         shows: ["2026-11-21 20:00 21:00", `${day} 14:00 15:00`],
       });
       expect(drainStructureWarnings()).toEqual([]);
+    });
+
+    const january = (end_date: string, event_date_notes: string) => ({
+      alias: "title0127",
+      start_date: "Sat, 19 Dec 2026",
+      end_date,
+      listed: `Sat, 19 Dec - ${end_date}`,
+      event_date: `Sat, 19 Dec - ${end_date}`,
+      event_date_notes,
+    });
+
+    it("leaves the other shows in the order of the calendar", async () => {
+      const notes =
+        "Sat, 23 Jan 2027 3PM - 4PM<br>Sat, 30 Jan 2027 3PM - 5PM<br>" +
+        "Sat, 2 Jan 2027 10AM - 11AM<br>Sat, 16 Jan 2029 10AM - 11AM";
+      expect(await rowAt("2026-12-25T03:00", january("Sat, 30 Jan 2027", notes))).toMatchObject({
+        start: "2027-01-02T10:00:00+08:00",
+        end: "2027-01-30T17:00:00+08:00",
+      });
+    });
+
+    // The site shows an event with sessions on their days alone: this one was on in 2029.
+    it("leaves an event on its run when every show is one, and the digest says so", async () => {
+      const notes = "Wed, 30 Dec 2029 3PM - 4PM<br>Thu, 31 Dec 2029 3PM - 4PM";
+      expect(await rowAt("2026-12-25T03:00", january("Thu, 31 Dec 2026", notes))).toEqual({
+        start: "2026-12-19T15:00:00+08:00",
+        end: "2026-12-31T16:00:00+08:00",
+        is_recurring: false,
+        shows: [],
+      });
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          detail: expect.stringMatching(/^title0127: .*2029-12-30, 2029-12-31.*2026-12-31/),
+          kind: "unwritten",
+        }),
+      ]);
     });
   });
 
