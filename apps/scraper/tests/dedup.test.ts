@@ -577,17 +577,28 @@ describe("a row of one source that is hidden hides no other (#768)", () => {
     ).toEqual({ a: "duplicate", b: "duplicate", c: "active" });
   });
 
+  // Three parties of 2026-09-25 at three places. One title names none, so it is like both others.
+  const party = (id: string, title: string, status = "active") =>
+    makeEvent({ id, source: "onepa", title, status });
+
   it("shows an event that is like a hidden one, but not like the one that is shown", async () => {
-    // The fiestas of 2026-10-11: each neighbourhood has its own, and one title names none.
-    const fiesta = (id: string, where: string) =>
-      makeEvent({ id, source: "onepa", title: `Family Sports & Health Fiesta ${where}` });
     expect(
       await statusesAfterDedup(
-        fiesta("a", "(Bukit Batok East)"),
-        fiesta("b", ""),
-        fiesta("c", "(Jurong Central)"),
+        party("a", "KYRN Mid-Autumn Festival 2026"),
+        party("b", "Mid-Autumn Festival"),
+        party("c", "Pasir Ris Elias CC Mid-Autumn Festival 2026"),
       ),
     ).toEqual({ a: "active", b: "duplicate", c: "active" });
+  });
+
+  it("shows such an event again that an earlier run hid", async () => {
+    expect(
+      await statusesAfterDedup(
+        party("a", "KYRN Mid-Autumn Festival 2026"),
+        party("b", "Pasir Ris Elias CC Mid-Autumn Festival 2026", "duplicate"),
+        party("c", "Mid-Autumn Festival"),
+      ),
+    ).toEqual({ a: "active", b: "active", c: "duplicate" });
   });
 });
 
