@@ -34,6 +34,7 @@ import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.j
 import { endDayFor, type ScheduleResult } from "../lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { byTime } from "../lib/occurrences/occurrence-text-parser.js";
 import { reportBudgetCap } from "../lib/health/budget-cap.js";
 import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -45,7 +46,7 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { eventEndMs, type ScraperEvent } from "@sg-today/types";
+import { eventEndMs, formatSgtIso, type ScraperEvent } from "@sg-today/types";
 
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
@@ -536,6 +537,13 @@ export async function generateSisticOccurrences(
       ev.is_recurring = true;
       ev.recurrence_pattern = ev.raw_date_text ?? null;
       ev._pendingOccurrences = occurrences;
+      // The time that `fetchDetailTime` read is that of the next show from today on, and the run
+      // can begin on another weekday: MJ opens on a Sunday, at 1.30pm and not at 8pm.
+      const today = sgtDate(new Date().toISOString());
+      const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
+      if (row.run?.kind === "page" && next) {
+        ev.start_time = formatSgtIso(next.date, next.start_time ?? null);
+      }
     }
   }
 }
