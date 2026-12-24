@@ -309,6 +309,34 @@ describe("days without a show below the shows of a month", () => {
     expect(december.filter((show) => /^(?:14|21|28)/.test(show))).toEqual(["21 17:00"]);
   });
 
+  // The older patterns took the line for a show, and put it back (review of #848).
+  it.each([
+    "Sat, 26 Dec 2026 11AM: Cancelled",
+    "Cancelled: Sat, 26 Dec 2026, 11AM - 12PM",
+    "No session on Sat, 26 Dec 2026: 11AM",
+    "No sessions on Sat, 26 Dec 2026",
+  ])("are no show with a time and a day either: '%s'", (line) => {
+    const notes =
+      "December 2026 Sessions<br>Saturdays: 11AM - 12PM<br>Sun, 27 Dec 2026 3PM - 4PM<br>" + line;
+    const shows = parseOccurrenceText(notes, "Tue, 01 Dec - Thu, 31 Dec 2026", "sistic");
+    expect(shows?.occurrences?.map(({ date }) => date).sort()).toEqual([
+      "2026-12-05",
+      "2026-12-12",
+      "2026-12-19",
+      "2026-12-27",
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("are named in the digest when no show is at that time", () => {
+    const line = "Closed on 26 Dec, 5pm";
+    expect(read(line)).toEqual({
+      november: 18,
+      december: without(),
+      digest: [`"${line}" is not read, and the shows of the month above it are`],
+    });
+  });
+
   it("are of the year of the month in a run of more than a year", () => {
     const shows = sessionsOf(`${GUITAR}<p>No class on 14 Feb</p>`, GUITAR_RUN)!;
     expect(shows).toHaveLength(3 + 76);
