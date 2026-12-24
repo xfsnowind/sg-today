@@ -1,21 +1,26 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import { getEvents } from "@sg-today/supabase-client";
 import type { Event } from "@sg-today/types";
 import { escapeXml } from "@/lib/escape-html";
+import { fetchFirstEvents } from "@/lib/fetch-first-events";
 import { SITE_URL } from "@/lib/page-metadata";
 import { READ_FAILED_HEADERS } from "@/lib/read-error";
 
 export const runtime = "edge";
 
+/** One-off events in the feed. The sessions of today come on top, all of them. */
+const MAX_ONE_OFF_EVENTS = 50;
+
 // Today's events in RSS 2.0. Indexed by Bing/Brave/Kagi feed crawlers and
-// reusable as a poor-man's API for newsreaders. We cap at 50 items, mirror
-// the homepage's `today` filter, and let CDN cache for 1h to keep costs low.
+// reusable as a poor-man's API for newsreaders. We mirror the homepage's
+// `today` filter, what starts today in front, and let CDN cache for 1h to keep
+// costs low.
 export async function GET() {
   let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n<title>SG Today — What's on in Singapore today</title>\n<link>${SITE_URL}/</link>\n<atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n<description>Today's events in Singapore from 20+ official sources. Refreshed daily.</description>\n<language>en-SG</language>\n`;
 
   let events: Event[];
   try {
-    events = (await getEvents(getServerSupabase(), { date: "today", limit: 50 })).data;
+    const today = { date: "today" } as const;
+    events = (await fetchFirstEvents(getServerSupabase(), today, MAX_ONE_OFF_EVENTS)).events;
   } catch (error) {
     // Not an empty feed: the CDN would keep it for an hour. Readers try a 503 again.
     console.error("[/feed.xml] today's events could not be read:", error);
@@ -24,7 +29,9 @@ export async function GET() {
       headers: { ...READ_FAILED_HEADERS, "Content-Type": "text/plain; charset=utf-8" },
     });
   }
+  let oneOffEvents = 0;
   for (const e of events) {
+    if (!e._occurrence_date && ++oneOffEvents > MAX_ONE_OFF_EVENTS) continue;
     const venue = e.venue?.name ? ` · ${e.venue.name}` : "";
     const link = e.source_url ?? `${SITE_URL}/`;
     const pub = new Date(e.start_time).toUTCString();

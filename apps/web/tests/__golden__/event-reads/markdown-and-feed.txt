@@ -336,14 +336,36 @@ GET events (count=exact)
   select=*,venue:venues(*)
   status=eq.active
   is_recurring=eq.false
+  order=end_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=lt.2026-06-02T16:00:00.000Z
+  end_time=gte.2026-06-03T02:00:00.000Z
+  offset=0
+  limit=48
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
   order=start_time.asc,id.asc
   or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=gte.2026-06-02T16:00:00.000Z
+  end_time=lt.2026-06-03T02:00:00.000Z
   offset=0
-  limit=50
+  limit=46
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=gte.2026-06-02T16:00:00.000Z
+  or=(end_time.gte.2026-06-03T02:00:00.000Z,end_time.is.null)
+  offset=0
+  limit=51
 =>
-  exhibition
-  exhibition until the 8th
   2026-06-03T00:00
-  2026-06-03T00:01
-  2026-06-03T23:59
   daily show
+  2026-06-03T23:59
+  exhibition until the 8th
+  exhibition
+  2026-06-03T00:01

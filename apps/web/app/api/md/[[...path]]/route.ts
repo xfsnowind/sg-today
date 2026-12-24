@@ -1,7 +1,7 @@
-import { getConcerts, getEvents, type ViewPart } from "@sg-today/supabase-client";
+import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
-import { byStartAsc } from "@/lib/concert-rail-rank";
+import { fetchFirstEvents } from "@/lib/fetch-first-events";
 import { isAllDayEvent } from "@/lib/events/classify";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import { SITE_URL } from "@/lib/page-metadata";
@@ -18,21 +18,13 @@ import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
 import { MARKDOWN_PAGES, parseMarkdownRoute, type MarkdownPage } from "@/lib/markdown/paths";
 import { DATE_LABELS, CATEGORY_LABELS, isDateParam, isCategoryParam } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
-import { isEventOver, parseDayRange } from "@sg-today/types";
+import { parseDayRange } from "@sg-today/types";
 import type { DayRange, Event } from "@sg-today/types";
 
 export const runtime = "edge";
 
 /** Events on one page. An assistant cannot scroll on, so what comes first matters (#753). */
 const EVENTS_PER_PAGE = 50;
-
-/**
- * Reads of `starting` for one page. An event without an end time is over three
- * hours after its start, which the database cannot filter on, so a window that
- * began long ago has hundreds of them in front of what is still to come. Four
- * reads are 204 rows. The week of 2026 with the most of them has 176.
- */
-const MAX_STARTING_READS = 4;
 
 const CACHE_HEADER = "public, max-age=3600, s-maxage=3600";
 
@@ -117,49 +109,7 @@ async function fetchEventsForDate(
     const { data, hasMore } = await getEvents(supabase, { ...view, search, limit: 200 });
     return { events: data, truncated: hasMore };
   }
-
-  // First what starts in the window, then what runs already, last what is over.
-  // By start time alone, the events that run for months hid all of today's.
-  const nowMs = Date.now();
-  const wanted = EVENTS_PER_PAGE + 1; // the last one only tells that there are more
-  const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
-  // One-off events that are on the page with their sessions.
-  const inSessions = new Set<string>();
-  const readPart = async (part: ViewPart, limit: number, offset = 0) => {
-    const page = await getEvents(supabase, { ...view, part, offset, limit });
-    for (const e of page.data) {
-      if (!e._occurrence_date && inSessions.has(e.id)) continue;
-      if (e._occurrence_date && !e.is_recurring) inSessions.add(e.id);
-      rows[isEventOver(e, nowMs) ? "over" : part].push(e);
-    }
-    return page;
-  };
-
-  // The first read brings every session of the window, but only the earliest
-  // one-off events. So a row counts once the one-off events are read up to its start.
-  let unread = true;
-  for (let reads = 0, offset = 0; unread && reads < MAX_STARTING_READS; reads++) {
-    const page = await readPart("starting", wanted, offset);
-    const last = page.data.filter((e) => !e._occurrence_date).at(-1);
-    const inOrder = last ? rows.starting.filter((e) => byStartAsc(e, last) <= 0) : [];
-    unread = page.hasMore && inOrder.length < wanted;
-    offset = page.nextOffset;
-  }
-  for (const part of ["running", "over"] as const) {
-    const room = wanted - rows.starting.length - rows.running.length;
-    if (room > 0) await readPart(part, room + inSessions.size);
-  }
-
-  const events = [
-    ...rows.starting.sort(byStartAsc),
-    ...rows.running,
-    ...rows.over.sort(byStartAsc),
-  ];
-  return {
-    events,
-    running: new Set(rows.running),
-    truncated: unread || events.length > EVENTS_PER_PAGE,
-  };
+  return fetchFirstEvents(supabase, view, EVENTS_PER_PAGE);
 }
 
 async function fetchExhibitions(): Promise<Event[]> {
