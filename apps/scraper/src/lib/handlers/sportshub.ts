@@ -197,10 +197,11 @@ function isoDateOnly(value: string): string | null {
  *
  * A "no real time" placeholder appears in THREE serialised forms, all of
  * which must be recognised:
- *   1. `…T00:00:00.000Z`   — UTC-literal midnight. The listing card had no
- *      time, so `parseDateString` built a date-only UTC instant. (SGT 08:00,
- *      but `parseDateString` never emits a genuine 08:00 — it's a sentinel.)
- *   2. `…T00:00:00+08:00`  — SGT-midnight literal written by applyDateAutoFix.
+ *   1. `…T00:00:00.000Z`   — UTC-literal midnight. A card of the old listing
+ *      had no time, so `parseDateString` built a date-only UTC instant. (SGT
+ *      08:00, but it never emits a genuine 08:00 — it's a sentinel.)
+ *   2. `…T00:00:00+08:00`  — SGT-midnight literal: a day of the AEM listing
+ *      (#183), or an answer of applyDateAutoFix.
  *   3. `…T16:00:00+00:00` / `…T16:00:00.000Z` — the SAME SGT midnight after
  *      it has been normalised to the UTC wire form (SGT next-day 00:00).
  *
