@@ -212,6 +212,55 @@ describe("a month that is on every day (#833)", () => {
   );
 });
 
+// All months were read, and one more sentence with a clock threw them away: the course had 52
+// shows ahead, and then none (review of #842).
+describe("a note below the shows of a month", () => {
+  const JANUARY = "January 2027 Schedule<br>Saturdays : 9AM - 12PM<br>";
+  const FEBRUARY = "February 2027 Schedule<br>Sundays : 1PM - 4PM";
+  const WINTER = "Sat, 12 Dec - Sun, 28 Feb 2027";
+  const digest = (notes: string, run: string) => {
+    parseOccurrenceText(notes, run, "sistic");
+    return drainStructureWarnings().map(({ detail, kind }) => `${kind}: ${detail}`);
+  };
+
+  it.each([
+    "Bookings close at 5pm the day before.",
+    "Please arrive by 10.45am for the first lesson.",
+    "For enquiries, call us Mon - Fri, 10am to 6pm.",
+    "Opening hours: 10am - 6pm",
+  ])("keeps the shows, and the digest names it: '%s'", (note) => {
+    const notes = `${GUITAR}<p>${note}</p>`;
+    expect(sessionsOf(notes, GUITAR_RUN)).toEqual(sessionsOf(GUITAR, GUITAR_RUN));
+    expect(parseMultiSessionNotes(notes, GUITAR_RUN)).toEqual(
+      parseMultiSessionNotes(GUITAR, GUITAR_RUN),
+    );
+    expect(digest(notes, GUITAR_RUN)).toEqual([
+      `unwritten: "${note}" is not read, and the shows of the month above it are`,
+    ]);
+  });
+
+  it.each([
+    ["the weekdays of the next month", FEBRUARY, "2027-02-07 13:00-16:00", 9],
+    ["a date", "Sat, 06 Feb 2027 1PM - 4PM", "2027-02-06 13:00-16:00", 6],
+  ])("does not end the schedule above %s", (_, below, first, shows) => {
+    for (const note of ["Bring your own apron", "Bookings close at 5pm the day before"]) {
+      const sessions = sessionsOf(`${JANUARY}${note}<br>${below}`, WINTER)!;
+      expect(sessions).toHaveLength(shows);
+      expect(sessions.slice(4, 6)).toEqual(["2027-01-30 09:00-12:00", first]);
+    }
+  });
+
+  it("is not in the digest when it says nothing of a day or a time", () => {
+    expect(digest(GUITAR, GUITAR_RUN)).toEqual([]);
+  });
+
+  // The hours of January are no reading of February.
+  it("does not stand for a month of which nothing is read", () => {
+    const notes = `${JANUARY}February 2027 Schedule<br>Most days: 11AM`;
+    expect(parseOccurrenceText(notes, WINTER)?.occurrences).toBeUndefined();
+  });
+});
+
 describe("weekdays and dates of one run", () => {
   it("has every show of the musical, and on its last day only those of that day", () => {
     expect(sessionsOf(MUSICAL, MUSICAL_RUN)).toEqual(
@@ -272,17 +321,14 @@ describe("another text is read as before", () => {
     const JANUARY = "January 2027 Schedule\nSaturdays : 9AM - 12PM";
 
     it.each([
-      [
-        "a remark",
-        "*No class on public holidays\nFebruary 2027 Schedule\nSundays : 1PM - 4PM",
-        [0, 6],
-      ],
       ["a remark on the line itself", "Sundays : 1PM - 4PM (except 10 Jan)", [0, 6]],
       ["a month without a year", "February Schedule\nSundays : 1PM - 4PM", [0, 6]],
       ["a month of classes", "February 2027 Classes\nSundays : 1PM - 4PM", [0, 6]],
       ["a remark beside the day", "Sundays (Beginner) : 1PM - 4PM", [0, 6]],
       ["the time on the next line", "Sundays\n1PM - 4PM", [0, 6]],
-      ["a date", "*No class on public holidays\nSat, 06 Feb 2027 1PM - 4PM", [6]],
+      ["weekends", "Weekends (Beginner) : 1PM - 4PM", [6]],
+      ["a time of day", "3PM (Advanced)", [6]],
+      ["a period", "11 Jan - 20 Jan 2027\nSundays : 1PM - 4PM", [0, 6]],
     ])("%s", (_, below, weekdays) => {
       const parsed = parseOccurrenceText(`${JANUARY}\n${below}`, run)!;
       expect(parsed.occurrences).toBeUndefined();
