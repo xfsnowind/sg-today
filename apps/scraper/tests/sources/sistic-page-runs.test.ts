@@ -19,6 +19,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 
 interface Page {
@@ -165,5 +166,82 @@ describe("SISTIC: one day in the listing, and a run on the page (#849)", () => {
     const row = await rowAt("2026-12-25T03:00", { ...withoutNotes(MJ), ...change });
     expect(row!.start).toContain("2027-07-31");
     expect(digest()).toEqual([expect.stringMatching(`^mjthemusical0927: .*${doubt}`)]);
+  });
+});
+
+// The shows of a week stand under their prices, and one that costs more on a holiday stands there
+// twice. Each week was counted by hand: 8 shows, and none on a Monday.
+describe("SISTIC: a week of shows under their prices (#849)", () => {
+  const between = (shows: string[], from: string, to: string) =>
+    shows.filter((show) => show >= from && show.slice(0, 10) <= to);
+
+  it("has the 48 shows of Moulin Rouge", async () => {
+    const row = await rowAt("2026-12-25T03:00", MOULIN);
+    expect(row).toMatchObject({
+      start: "2027-02-16T20:00:00+08:00",
+      is_recurring: true,
+    });
+    expect(row!.end).toContain("2027-03-28");
+    expect(row!.shows).toHaveLength(6 * 8);
+    expect(row!.shows.at(-1)).toBe("2027-03-28 19:00");
+    expect(between(row!.shows, "2027-02-22", "2027-02-28")).toEqual([
+      "2027-02-23 20:00",
+      "2027-02-24 20:00",
+      "2027-02-25 20:00",
+      "2027-02-26 20:00",
+      "2027-02-27 14:00",
+      "2027-02-27 20:00",
+      "2027-02-28 14:00",
+      "2027-02-28 19:00",
+    ]);
+  });
+
+  it("has the 34 shows of MJ", async () => {
+    const row = await rowAt("2026-12-25T03:00", MJ);
+    expect(row).toMatchObject({ start: "2027-08-01T13:30:00+08:00", is_recurring: true });
+    expect(row!.shows).toHaveLength(2 + 4 * 8);
+    expect(row!.shows.at(-1)).toBe("2027-08-29 19:00");
+    expect(between(row!.shows, "2027-08-02", "2027-08-08")).toEqual([
+      "2027-08-03 20:00",
+      "2027-08-04 20:00",
+      "2027-08-05 20:00",
+      "2027-08-06 20:00",
+      "2027-08-07 14:00",
+      "2027-08-07 20:00",
+      "2027-08-08 13:30",
+      "2027-08-08 19:00",
+    ]);
+  });
+
+  it.each([
+    ["the opening day", "2027-02-16T03:00", "2027-02-16T20:00:00+08:00"],
+    ["a Monday", "2027-03-01T03:00", "2027-03-02T20:00:00+08:00"],
+    ["the last day", "2027-03-28T03:00", "2027-03-28T14:00:00+08:00"],
+  ])("starts with the next show on %s", async (_, now, start) => {
+    const row = await rowAt(now, MOULIN);
+    expect(row!.start).toBe(start);
+    expect(row!.shows).toHaveLength(48);
+  });
+
+  // The rest of it would be a week with a show too few, or with a wrong time.
+  it("has no show of a week that is read in part, and the digest names it", async () => {
+    const event_date_notes = MOULIN.event_date_notes!.replace("Sat: 2pm", "Sat matinee: 2pm");
+    const row = await rowAt("2026-12-25T03:00", { ...MOULIN, event_date_notes });
+    expect(row).toMatchObject({ is_recurring: false, shows: [] });
+    expect([row!.start, row!.end].map((time) => time!.slice(0, 10))).toEqual([
+      "2027-02-16",
+      "2027-03-28",
+    ]);
+    expect(digest()).toContain(
+      '"Sat matinee: 2pm & 8pm" cannot be read, so no show of its week is',
+    );
+  });
+
+  // Without prices the brackets say that there is no show.
+  it("does not pass over a holiday in another text", () => {
+    const run = { startDate: "2027-02-16", endDate: "2027-03-28" };
+    const notes = "Tues - Wed: 8pm (excluding PH)<br>Sat: 2pm & 8pm";
+    const read = parseOccurrenceText(notes, MOULIN.event_date, "sistic", run);
+    expect(read?.slots).toBeUndefined();
   });
 });
