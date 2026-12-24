@@ -63,7 +63,7 @@ function eventItems(events: Event[]) {
   return items;
 }
 
-/** A date page passes its `events` through `firstEventsFirst`, because the list is cut (#783). */
+/** Date pages and /exhibitions pass `events` through `firstEventsFirst`, because the list is cut (#783). */
 export function EventListJsonLd({
   events,
   pageTitle,
