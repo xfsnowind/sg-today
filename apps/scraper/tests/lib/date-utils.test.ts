@@ -90,6 +90,16 @@ describe("parseTimeToHHMM", () => {
   });
   it("returns null for no time", () => {
     expect(parseTimeToHHMM("hello")).toBeNull();
+    expect(parseTimeToHHMM("no time here")).toBeNull();
+  });
+  it("parses '6.30PM'", () => {
+    expect(parseTimeToHHMM("6.30PM")).toBe("18:30");
+  });
+  it("parses '4.15PM'", () => {
+    expect(parseTimeToHHMM("4.15PM")).toBe("16:15");
+  });
+  it("finds first time in text with multiple times", () => {
+    expect(parseTimeToHHMM("8PM to 10.30PM")).toBe("20:00");
   });
 });
 
@@ -105,6 +115,15 @@ describe("parseTimeRange", () => {
   });
   it("returns null for same start and end", () => {
     expect(parseTimeRange("8PM to 8PM")).toBeNull();
+  });
+  it("parses '9.00am - 9.00pm'", () => {
+    expect(parseTimeRange("9.00am - 9.00pm")).toEqual({ start: "09:00", end: "21:00" });
+  });
+  it("parses '2pm to 7pm'", () => {
+    expect(parseTimeRange("2pm to 7pm")).toEqual({ start: "14:00", end: "19:00" });
+  });
+  it("returns null for no time", () => {
+    expect(parseTimeRange("no time info")).toBeNull();
   });
 });
 
