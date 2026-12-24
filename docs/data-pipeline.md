@@ -81,9 +81,9 @@ Esplanade (`sources/esplanade.ts`) reads the detail page's Next.js **`__NEXT_DAT
 
 A loaded detail page that yields no event is no longer dropped without a word: `explainEsplanadeMiss()` names the step that found nothing and the scraper records a structure warning with the title as the sample. The exception is a withdrawn show — a `[CANCELLED]` / `[POSTPONED]` title with no sessions, which `extractEsplanadeNextData` declines on purpose — logged at info. A rejected detail promise (`allSettled`'s `rejected` branch, previously skipped) is a structure warning too.
 
-**Truncated listings are not parser breaks.** `StructureWarning.truncation` marks a warning whose extractor MATCHED but whose listing holds more than we read; the digest files it under "Listing truncated", not "Parser structure changed", and does not print the "UPDATE the selectors" advice. Who set the limit decides the escalation, the way a 404 and a 403 already split: `"upstream"` (the page itself shows only N and going past it is ruled out — luma, below) is reported every run in the body and the at-a-glance line but does **not** escalate the subject; `"budget"` (our own cap — esplanade's `MAX_DETAIL_FETCHES`) escalates, because events we could fetch are being dropped; `"chosen"` (our own limit too, but one we decided on and reach every day — onepa, below) is reported every run and does not escalate. Only `reportChosenLimit` writes it, for the sources in `CHOSEN_LIMITS` (`lib/health/budget-cap.ts`), each with its reason; a guard test pins that list, and another pins luma as the only `"upstream"`. Before 2026-12-06 every structure warning escalated, so luma's four daily ceilings turned EVERY subject into ACTION REQUIRED — an escalation that fires every day carries no information.
+**Truncated listings are not parser breaks.** `StructureWarning.truncation` marks a warning whose extractor MATCHED but whose listing holds more than we read; the digest files it under "Listing truncated", not "Parser structure changed", and does not print the "UPDATE the selectors" advice. Who set the limit decides the escalation, the way a 404 and a 403 already split: `"upstream"` (the page itself shows only N and going past it is ruled out — luma, below) is reported every run in the body and the at-a-glance line but does **not** escalate the subject; `"budget"` (our own cap — esplanade's `MAX_DETAIL_FETCHES`) escalates, because events we could fetch are being dropped; `"chosen"` (our own limit too, but one we decided on and reach every day — onepa, eventbrite and meetup, below) is reported every run and does not escalate. Only `reportChosenLimit` writes it, for the sources in `CHOSEN_LIMITS` (`lib/health/budget-cap.ts`), each with its reason; a guard test pins that list, and another pins luma as the only `"upstream"`. Before 2026-12-06 every structure warning escalated, so luma's four daily ceilings turned EVERY subject into ACTION REQUIRED — an escalation that fires every day carries no information.
 
-**Page caps are guards, not samples (2026-12-24, #262, #280, #733).** Until then a run read the first pages of these listings and nothing said so. Each cap but onepa's is now well above what the listing holds, so a budget line means that the listing grew and the cap must follow. The line says how far the run read: `read 60 of 62 listing pages, so the events on the rest are not read this run` (`reportPageCap`, `lib/health/budget-cap.ts`).
+**Page caps are guards, not samples (2026-12-24, #262, #280, #733).** Until then a run read the first pages of these listings and nothing said so. Each cap that is not **chosen** is now well above what the listing holds, so a budget line means that the listing grew and the cap must follow. The line says how far the run read: `read 60 of 62 listing pages, so the events on the rest are not read this run` (`reportPageCap`, `lib/health/budget-cap.ts`).
 
 | Source | Cap a run | Until 2026-12-24 | The listing held |
 | --- | --- | --- | --- |
@@ -92,6 +92,8 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 | nlb | `MAX_PAGES` 40 a month, of 20 events | 10 | 15 pages for January 2027 (2026-12-22) |
 | luma | `DETAIL_FETCH_LIMIT` 200 event pages | 30 | 87 to 113 events a run (December 2026) |
 | gbtb | `MAX_PAGES` 5 | 5, silent | 2 pages (2026-12-20) |
+| meetup | `MAX_PAGES` 15, of 20 events, **chosen** | 5, silent | about 29 pages, 563 events (2026-12-24) |
+| eventbrite | `MAX_PAGES` 5 per search, of 50 events, **chosen** | 5, silent | place search 35 pages, 1,728 events; keyword search 10,000 events, the most that the API counts (2026-12-22) |
 
 **onepa stops at 20 pages by choice (#805 review).** The digest says so every run: `read 20 of 39 listing pages, by choice: the rest closes for registration later and comes into reach by itself`.
 
@@ -99,6 +101,24 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 - **Why the rest is not lost:** the listing is in the order in which registration closes (`TicketEndDate`, ascending over the six recorded pages of 2026-12-22, and for most events their end). So an event moves up as the days pass. The stored rows show it: with 6 pages, half of them came in 4 days before their end and nine in ten within 7. 20 pages reach 13 to 17 days ahead.
 - **The price:** a course of several months comes to the site about two weeks before it ends.
 - **Still an alarm:** a page that fails, and a `TotalPages` that is missing or too small.
+
+**meetup stops at 15 pages by choice (#807).** The site gives no total, so the line is `read 15 listing pages, and the site does not say how many there are, by choice: …`. It recommends the events near Singapore first. Read once to its end on 2026-12-24:
+
+| Pages | In Singapore | Online |
+| --- | --- | --- |
+| 5, as before | 83 | 15 |
+| 15 | 262 | 38 |
+| 20 | 340 | 60 |
+| all, about 29 | 387 | 175 |
+
+- **Why not all:** nearly every online event is held abroad (Manila, Kuala Lumpur, Bangkok). All of them would be on the site, and over `ONLINE_TZ_FETCH_LIMIT` (50) every day.
+- **What it leaves out:** about 125 events in Singapore. To read them, the online events held abroad have to be dropped first, which is a decision about the content of the site.
+- **Still an alarm:** a page that fails. What was read before it is written; when the first page fails, the run fails.
+
+**eventbrite stops at 5 pages a search by choice (#807).** The digest has a line for each search: `read 5 of 35 listing pages of the place search, by choice: …`.
+
+- **Why not more:** each event costs up to two more requests, for its image and its price. The 35 pages would take over 3,000 requests a run, and the API limits how many it answers an hour. The 404 sweep checks 500 rows a run, and the rows that are stored now are already about 400.
+- **No cap on the prices:** the two searches return at most 500 events. A cap of 250 left 60 of 310 events without a price on 2026-12-22, and a price stored before was cleared.
 
 How the longer walks stay polite and honest:
 
@@ -164,7 +184,7 @@ DeepSeek is called inline during scraping (no post-scrape cron) when:
 
 - SISTIC: `event_date_notes` parsers all fail (step 4 in `fetchDetailTime`)
   - SISTIC price (deterministic, no DeepSeek): the listing `min_price` includes wheelchair-only tiers (dino2026: 38 vs a public S$52), so the detail `ticket_pricing` feeds `publicPriceFloor` (`lib/handlers/sistic-price.ts`), which raises `price_min` past those tiers — raise-only, never above `price_max`; events without a detail this run keep the listing figure
-- Eventbrite: search API called with `expand=ticket_availability`, but the response often omits the field anyway, so paid events with null `price_min` get a per-event fallback fetch via `/v3/events/{id}/?expand=ticket_classes` (capped at 250 fetches/run; warns when truncated). A failed image, price or description request is recorded as an `eventbrite` fetch failure, each kind's requests judged as its own `recordSweepFailures` sweep with the key stripped from the url, and a failed price request leaves the stored price and currency in place (#289); a 200 whose body is not JSON or not the expected shape is a structure warning, while a timeout or dropped connection during its download is a fetch failure. Multi-day events (>2 days) with recurring keywords in title also get description enrichment
+- Eventbrite: search API called with `expand=ticket_availability`, but the response often omits the field anyway, so paid events with null `price_min` get a per-event fallback fetch via `/v3/events/{id}/?expand=ticket_classes` (one for each such event, at most 500). A failed image, price or description request is recorded as an `eventbrite` fetch failure, each kind's requests judged as its own `recordSweepFailures` sweep with the key stripped from the url, and a failed price request leaves the stored price and currency in place (#289); a 200 whose body is not JSON or not the expected shape is a structure warning, while a timeout or dropped connection during its download is a fetch failure. Multi-day events (>2 days) with recurring keywords in title also get description enrichment
 - OnePA: no detail page. The listing API gives `MinPrice` / `MaxPrice` (both 0 = free) and the run's start and end
 - SportsHub (Kallang): detail page enrichment for **every event** — `lib/handlers/sportshub-price.ts` extracts price from the "Price S$NN - S$MM" panel (also handles "priced from $X to $Y" prose, comma thousands, en-dash). Anchored on the literal "Price" label so the Stadium's standard "non-refundable fee of S$10 per item" credit-card policy is NOT mistaken for a ticket price. Same loop also runs the existing 4-strategy time enrichment when start_time is midnight UTC
 - NParks: detail page enrichment (price only, no DeepSeek) for every card that says "Free" or shows no amount, or whose title is a donation (at most 300 a run, and none after a 403 or a 429). A page that fails to load is recorded as an `nparks` fetch failure via `recordSweepFailures`, and the card's "Free" then leaves a stored fee in place: the row carries `_feeUnread`, and `upsertEvents` keeps the stored price, currency and `is_free: false` (#346). A page that answers but names neither a fee nor "Free" in its ticket panel (a "Page not found" served with a 200) counts as not read too: a structure warning names it under Watch, or as a changed page when more than half of the pages do that (#441)
@@ -305,7 +325,7 @@ Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start 
 | natgallery | complete | every sitemap event page was read, those of ended rows aside; a 404 or 410 page is gone, not unread. A run with no event throws only after the check, so the last warning is carried and not called cleared. A sitemap with no page to read skips the check, then throws |
 | visitsg | complete | every `cardTitle_t` card on the one page parsed; a card with no readable start date (#264) is seen and returned as `unwritten` |
 | mandai | complete | one page holds the whole listing |
-| eventbrite, meetup, luma | partial | capped by design (`MAX_PAGES`, the first 20 or 25 events of a luma page); 68 / 15 / 5 future rows unseen by the 2026-12-20 run |
+| eventbrite, meetup, luma | partial | capped by design (`MAX_PAGES`, §2, the first 20 or 25 events of a luma page); 68 / 15 / 5 future rows unseen by the 2026-12-20 run |
 | esplanade | partial | detail pages are read under `MAX_DETAIL_FETCHES` |
 | nlb | partial | this month and next only; 35 future rows unseen on 2026-12-20, when it also stopped at 200 rows a month (#262) |
 | onepa | partial | the first 20 pages (§2), and an event leaves the listing when its registration closes, days before it happens for some. That looks like a withdrawn event: 23 future rows unseen on 2026-12-20 |
