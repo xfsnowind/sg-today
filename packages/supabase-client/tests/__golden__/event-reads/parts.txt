@@ -108,14 +108,7 @@ GET events (count=exact)
   category=cs.{music}
   offset=2
   limit=2
-HEAD event_occurrences (count=exact)
-  select=date,start_time,end_time,event:events!inner(*,venue:venues(*))
-  date=gte.2026-06-01
-  date=lt.2026-06-08
-  event.status=eq.active
-  order=date.asc,id.asc
-  event.category=cs.{music}
-=> 2 rows {"dbMatchCount":8,"hasMore":true,"nextOffset":4}
+=> 2 rows {"dbMatchCount":5,"hasMore":true,"nextOffset":4}
   three days without a clock: 2026-06-05T16:00:00+00:00 to 2026-06-07T16:00:00+00:00
   2026-06-06T00:01: 2026-06-05T16:01:00+00:00 to 2026-06-05T17:00:00+00:00
 
