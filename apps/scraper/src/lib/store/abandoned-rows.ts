@@ -30,7 +30,7 @@
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { ID_CHUNK, notOverFilter } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
-import { sgtDate } from "../dates/sgt-time.js";
+import { dayDiff, sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /** Rows named in the digest excerpt. The count is always the true total. */
@@ -344,7 +344,7 @@ export async function retireAbandonedRows(
 }
 
 /** Minimal shape of a live listing entry — whatever the source's parser produced. */
-export type LiveListing = { source_id: string; title: string };
+export type LiveListing = { source_id: string; title: string; start_time: string };
 
 /**
  * What a listing reader for `scripts/retire-abandoned-rows.ts` saw upstream.
@@ -383,6 +383,7 @@ function normaliseTitle(t: string): string {
  */
 const MIN_TOKEN_LEN = 4;
 const MIN_TOKENS = 2;
+const MAX_DAYS_APART = 1;
 
 function tokens(title: string): string[] {
   return normaliseTitle(title)
@@ -403,16 +404,27 @@ function tokens(title: string): string[] {
  * Matching is on the TITLE, not the slug, because the slug is precisely what
  * changed. Titles differ too — the stored ones carry HTML entities where the
  * live listing has real punctuation — so both sides are normalised first.
+ *
+ * The title alone is not enough (#758). "Sam Lee「One Day」World Tour - Singapore" is left
+ * with "world", "tour" and "singapore", which IVE's title has too. So the two must start on
+ * the same day, or a day apart, as BTS did when its slug changed. A show that moved further
+ * than that is left to a human as well.
  */
 export function pairAbandonedRows(abandoned: AbandonedRow[], live: LiveListing[]): AbandonedPair[] {
-  const liveTokens = live.map((l) => ({ id: l.source_id, tokens: new Set(tokens(l.title)) }));
+  const listed = live.map((l) => ({
+    id: l.source_id,
+    tokens: new Set(tokens(l.title)),
+    day: sgtDate(l.start_time),
+  }));
 
   return abandoned.map((row) => {
     const want = tokens(row.title);
     // Too few distinctive words to identify anything — refuse to guess.
     if (want.length < MIN_TOKENS) return { ...row, liveId: null };
 
-    const hit = liveTokens.find((l) => want.every((w) => l.tokens.has(w)));
+    const day = sgtDate(row.start_time);
+    const isNear = (other: string) => Math.abs(dayDiff(other, day)) <= MAX_DAYS_APART;
+    const hit = listed.find((l) => isNear(l.day) && want.every((w) => l.tokens.has(w)));
     return { ...row, liveId: hit?.id ?? null };
   });
 }
