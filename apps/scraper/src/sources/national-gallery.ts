@@ -261,11 +261,12 @@ function extractEvents(pages: Page[]): { events: ScraperEvent[]; listed: Set<str
  *   - SGT 08:00 with start === end (the 08:00 SGT === museum opening hour
  *     placeholder used for long-running exhibitions, e.g. Tchang Ju Chi)
  *   - SGT 08:00 on both ends of a run of days (#435)
+ *   - SGT 23:59 on both ends of a run of days (#774)
  * This helper recognises these shapes so applyWhenProse + the P1 fallback can
  * fire on them equally.
  */
 export function looksLikePlaceholderStart(start: string, end: string | null | undefined): boolean {
-  if (isSGTMidnight(start)) return true;
+  if (isSGTMidnight(start) || isDayEndRun(start, end)) return true;
   if (!end || !isOpeningStamp(start)) return false;
   // start === end is never a real event. Restrict to the exact 08:00 hour to
   // avoid false positives on real zero-duration events (which shouldn't exist
@@ -284,6 +285,15 @@ function endsOnStamp(start: string, end: string): boolean {
   return isOpeningStamp(end) && Date.parse(end) - Date.parse(start) > 86_400_000;
 }
 
+/** Whether a run of more than a day has SGT 23:59 on both ends: known days, unknown hours. */
+function isDayEndRun(start: string, end: string | null | undefined): boolean {
+  if (!end || Date.parse(end) - Date.parse(start) <= 86_400_000) return false;
+  return [start, end].every((iso) => {
+    const { hour, minute } = sgtParts(Date.parse(iso));
+    return hour === 23 && minute === 59;
+  });
+}
+
 /** A session longer than this is the opening hours of an exhibition, not a tour. */
 const MAX_TOUR_MINUTES = 4 * 60;
 
@@ -299,7 +309,7 @@ function isOpeningHours({ startTime, endTime, occurrences = [] }: OccurrenceText
 
 /**
  * Apply "When:" prose to an event whose JSON-LD start_time looks like a
- * placeholder (SGT midnight, or SGT 08:00 with start===end). On a successful
+ * placeholder (`looksLikePlaceholderStart`). On a successful
  * parse:
  *   - raw_date_text becomes the prose
  *   - start_time becomes the first matching weekday at the parsed time
@@ -317,7 +327,9 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   const parsed = parseOccurrenceText(prose, prose, "natgallery");
   if (!parsed) return; // keep raw_date_text = JSON-LD ISO (has year)
   const isRun = event.end_time && endsOnStamp(event.start_time, event.end_time);
-  if (isRun && isOpeningStamp(event.start_time) && isOpeningHours(parsed)) return;
+  const isStampedRun =
+    (isRun && isOpeningStamp(event.start_time)) || isDayEndRun(event.start_time, event.end_time);
+  if (isStampedRun && isOpeningHours(parsed)) return;
 
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
@@ -465,6 +477,11 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
   // placeholder, null end_time so the UI shows only a date range / no end.
   if (!event.is_recurring && looksLikePlaceholderEnd(event.start_time, event.end_time, when)) {
     event.end_time = null;
+  }
+  // Midnight says that no hour is known. After the check above, to which a run of
+  // more than a year from midnight has a filler end.
+  if (!event.is_recurring && isDayEndRun(event.start_time, event.end_time)) {
+    event.start_time = `${sgtDate(event.start_time)}T00:00:00+08:00`;
   }
 
   return event;

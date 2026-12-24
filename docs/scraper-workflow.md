@@ -2293,13 +2293,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   kept (#429). A cleared end takes the row off the site from its
   second day. A year ≥ 2099 is cleared even when stated.
 - **Weekly tours.** When the start is a stamp (SGT midnight, or 08:00
-  on both ends) and "When:" names weekdays and an hour, the row
+  or 23:59 on both ends of a run) and "When:" names weekdays and an hour, the row
   becomes a series. Its sessions run from today, or from the opening
   day while that is ahead (#508), to the end of the run. When none is
   left before the run ends, the series keeps its last, past session,
-  so the tour does not read as on until then (#435). An 08:00 start with
-  sessions over four hours is an exhibition with its opening hours, and
-  stays one row.
+  so the tour does not read as on until then (#435). An 08:00 or 23:59
+  start with sessions over four hours is an exhibition with its opening
+  hours, and stays one row. A 23:59 run that stays one row is stored from
+  midnight of its first day, which means that no hour is known, and
+  keeps its end (#774).
 
 #### sentosa / esplanade / nlb / activesg
 
