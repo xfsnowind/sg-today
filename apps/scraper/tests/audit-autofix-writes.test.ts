@@ -129,3 +129,28 @@ it("sends a row to review when the call was skipped", async () => {
 
   expect(written()).toEqual({ "a dated answer": [START, END, "needs_review", null] });
 });
+
+it("reports a row it could not write, and still writes the others", async () => {
+  seed(["a dated answer", "an unsure answer", "a stored date"]);
+  let updates = 0;
+  db.fault = ({ table, op }) =>
+    table === "events" && op === "update" && ++updates !== 2
+      ? { error: { message: "canceling statement due to statement timeout" } }
+      : undefined;
+
+  expect(await runValidationAndAutoFix()).toEqual({ failedWrites: 2 });
+
+  expect(written()).toMatchObject({
+    "a dated answer": [START, END, null, undefined],
+    "an unsure answer": [START, END, null, undefined],
+    "a stored date": ["2027-01-02T11:30:00+00:00", null, "auto_resolved", null],
+  });
+  expect(vi.mocked(console.error).mock.calls).toEqual([
+    [
+      "[audit] date fix not written for a dated answer: canceling statement due to statement timeout",
+    ],
+    [
+      "[audit] date fix not written for an unsure answer: canceling statement due to statement timeout",
+    ],
+  ]);
+});

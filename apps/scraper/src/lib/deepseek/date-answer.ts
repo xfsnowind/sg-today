@@ -44,8 +44,6 @@ export interface DatePolicy<D> {
    * one in the wrong form (`malformed`) too: as a prompt that was cut off is.
    */
   cacheFloor: number;
-  /** Does the digest count an answer from the cache? */
-  countsCacheHits: boolean;
   /** Do events that ask about the same text at the same time share one request? */
   sharesRequests: boolean;
   /** The dates in an answer, or null when it names no day. */
@@ -72,7 +70,6 @@ export const DATE_POLICY: DatePolicy<DateSpan> = {
   // Above the 70 it is applied from: a shaky answer kept for CACHE_TTL_DAYS is
   // worse than asking again.
   cacheFloor: 80,
-  countsCacheHits: true,
   // `applyDateAutoFix` shares the whole of `processAutoFix` instead, under the
   // same key. Sharing here too would wait for itself.
   sharesRequests: false,
@@ -98,7 +95,6 @@ export const OCCURRENCE_POLICY: DatePolicy<OccurrenceInsert> = {
   // nothing, and until 2026-09-04 the 70-79 band was asked and paid for again on
   // every scrape (gbtb "Various Timings", 11,243 tokens a time).
   cacheFloor: 0,
-  countsCacheHits: false,
   sharesRequests: true,
   fromAnswer: ({ start_date, start_time, end_time }) =>
     start_date ? { date: start_date, start_time, end_time } : null,
@@ -159,7 +155,7 @@ export async function askDate<D>(
     warn("read", err);
   }
   if (row) {
-    if (policy.countsCacheHits) recordDateCacheHit(source);
+    recordDateCacheHit(source);
     const dates = policy.fromRow(row);
     // A row without a date is an answer too ("this prose names no single day"),
     // unless it is the marker of a prompt that was cut off at both ceilings, or
