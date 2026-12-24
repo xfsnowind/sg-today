@@ -1,9 +1,13 @@
 import type { Event, Venue } from "@sg-today/types";
 import { isSGTMidnight, sgtDayOf } from "@sg-today/types";
+import { isAllDayEvent } from "@/lib/events/classify";
 import { prettySourceName } from "@/lib/source-utils";
 
 const SGT = "Asia/Singapore";
 const MAX_DESCRIPTION_CHARS = 400;
+
+/** A timed event this long that ends on another day is a run, not a night out (#752). */
+const RUN_MIN_MS = 18 * 60 * 60 * 1000;
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: SGT,
@@ -119,12 +123,25 @@ export function formatWhenLine(
       ? sgtDayOf(new Date(new Date(event.end_time).getTime() - 1))
       : endDay;
 
-  if ((startMidnight && endMidnight && startDay !== endDay) || (allDay && lastDay > startDay)) {
+  const isDateRange =
+    (startMidnight && endMidnight && startDay !== endDay) || (allDay && lastDay > startDay);
+  // A clock start with a midnight end is no run here: what that end means waits for #182.
+  const isTimedRun =
+    event.end_time != null &&
+    !endMidnight &&
+    startDay !== endDay &&
+    new Date(event.end_time).getTime() - new Date(event.start_time).getTime() >= RUN_MIN_MS;
+
+  if (isDateRange || isTimedRun) {
     // Long runs cross years: OUTBOUND read "26 May → 26 May" for 2025–2030.
     const formatter =
       startDay.slice(0, 4) === lastDay.slice(0, 4) ? dateNoWeekdayFormatter : dateWithYearFormatter;
     const format = (day: string) => formatter.format(new Date(`${day}T00:00:00+08:00`));
-    return `${format(startDay)} → ${format(lastDay)}`;
+    const range = `${format(startDay)} → ${format(lastDay)}`;
+    if (isDateRange || startMidnight || isAllDayEvent(event)) return range;
+    // The hours alone, never "daily": no source tells on which weekdays.
+    const [from, to] = [event.start_time, event.end_time!].map(formatTime);
+    return `${range} · ${from === to ? from : `${from}–${to}`}`;
   }
 
   const dayStr = dateFormatter.format(new Date(event.start_time));
