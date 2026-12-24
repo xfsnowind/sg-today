@@ -196,8 +196,54 @@ export function isShowAhead(startTime: string, nowMs: number): boolean {
   return isSGTMidnight(startTime) && sgtDayOf(start) === sgtDayOf(new Date(nowMs));
 }
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** What `isDateOnlyEnd` and `eventEndMs` read of an event. */
+export interface EventTimes {
+  start_time: string;
+  end_time?: string | null;
+  source: string;
+  /** Set on the row of one session, whose end is always a clock time. */
+  _occurrence_date?: string;
+}
+
+/**
+ * Whether `end_time` names the last day of the event and no time (#182): "9-10
+ * Dec" is stored with 10 Dec 00:00 as its end, and the event is on all that day.
+ *
+ * A midnight within a day after the start is a clock time instead, the end of a
+ * party from 8 pm to 12 am. Only SISTIC stores its last day in that shape too:
+ * "Wed, 30 Dec - Thu, 31 Dec" at 8 pm is two nights, and its listing has no end time.
+ */
+export function isDateOnlyEnd(e: EventTimes): boolean {
+  if (!e.end_time || !isSGTMidnight(e.end_time)) return false;
+  const lengthMs = new Date(e.end_time).getTime() - new Date(e.start_time).getTime();
+  const endsTheNight = lengthMs > 0 && lengthMs < DAY_MS;
+  return !endsTheNight || (e.source === "sistic" && !e._occurrence_date);
+}
+
 /** Assumed duration for an event that has a start time but no end time. */
 export const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
+
+/**
+ * The instant an event ends. The ONE reading of its stored times, for every
+ * place that asks whether it is over or which day is its last.
+ *
+ * An SGT-midnight start with no end_time means "no time of day known" (see
+ * `isSGTMidnight`), NOT "over three hours into that day" — so those rows never
+ * end. That is what keeps exhibitions and other all-day rows out of the Ended
+ * treatment.
+ */
+export function eventEndMs(e: EventTimes): number {
+  if (e.end_time) return new Date(e.end_time).getTime() + (isDateOnlyEnd(e) ? DAY_MS : 0);
+  if (isSGTMidnight(e.start_time)) return Infinity;
+  return new Date(e.start_time).getTime() + DEFAULT_EVENT_DURATION_MS;
+}
+
+/** The last SGT day of an event. For a party until 12 am, and without an end, the day it starts. */
+export function eventLastDay(e: EventTimes): IsoDay {
+  return sgtDayOf(new Date(e.end_time ? eventEndMs(e) - 1 : e.start_time));
+}
 
 /**
  * Whether an event is already over at `nowMs`.
@@ -207,19 +253,7 @@ export const DEFAULT_EVENT_DURATION_MS = 3 * 60 * 60 * 1000;
  * whether to grey it, `compareForDisplay` whether to sink it). Two copies would
  * drift, and a card greyed by one rule while kept by another is the same class
  * of split that let the hero count and the rendered list disagree.
- *
- * An SGT-midnight start with no end_time means "no time of day known" (see
- * `isSGTMidnight`), NOT "over three hours into that day" — so those rows are
- * never over. That is what keeps exhibitions and other all-day rows out of the
- * Ended treatment.
  */
-export function isEventOver(
-  e: { start_time: string; end_time?: string | null },
-  nowMs: number,
-): boolean {
-  if (e.end_time) return new Date(e.end_time).getTime() < nowMs;
-  const startMs = new Date(e.start_time).getTime();
-  const hasSpecificTime = !isSGTMidnight(e.start_time);
-  if (hasSpecificTime) return startMs + DEFAULT_EVENT_DURATION_MS < nowMs;
-  return false;
+export function isEventOver(e: EventTimes, nowMs: number): boolean {
+  return eventEndMs(e) < nowMs;
 }

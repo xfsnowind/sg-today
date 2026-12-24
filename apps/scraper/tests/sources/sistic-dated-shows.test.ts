@@ -107,9 +107,33 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       expect(await rowAt("2027-01-09T03:00", MARK_LEE)).toEqual(row);
     });
 
-    it("after the last", async () => {
-      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toBeUndefined();
+    // The listing names the 10th as the last day, and a run is written through its last
+    // day (#182, it was not before). The row and its two shows stay as they were.
+    it("on the last day of the listing", async () => {
+      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toEqual(row);
     });
+
+    it("after the run", async () => {
+      expect(await rowAt("2027-01-11T03:00", MARK_LEE)).toBeUndefined();
+    });
+  });
+
+  // #443, #182: a row that the site lists is not written over with the placeholder day
+  // of an entry without a readable date. At 03:00 that day is yesterday, so the show
+  // left the site on its last day.
+  it("leaves the stored run alone through its last day when its date cannot be read", async () => {
+    const undated = { ...MARK_LEE, listed: "10th January 2027", event_date: "10th January 2027" };
+    const entry = { ...undated, start_date: null, end_date: null } as unknown as typeof MARK_LEE;
+    const stored = {
+      source: "sistic",
+      source_id: MARK_LEE.alias,
+      status: "active",
+      start_time: "2027-01-08T12:00:00+00:00",
+      end_time: "2027-01-09T16:00:00+00:00",
+    };
+    db.reset({ events: [stored] });
+    expect(await rowAt("2027-01-10T03:00", entry)).toBeUndefined();
+    expect(await rowAt("2027-01-11T03:00", entry)).toBeDefined();
   });
 
   it("reads an event_date with HTML in it", async () => {

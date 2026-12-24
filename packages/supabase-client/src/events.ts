@@ -1,8 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
+  eventEndMs,
   isEventOver,
   parseDayRange,
   sgtDayOf,
+  startOfSgtDay,
   type Database,
   type DateFilter,
   type Event,
@@ -55,8 +57,9 @@ function overlapsFrom(start: string): string {
  *
  * - `starting`: starts inside the window, in time order, and every session in
  *   the window. A one-off row that ended is left out in the database, so that
- *   it takes no place on the page. Where the view keeps what is over, two kinds
- *   of ended rows still come: a session, and a row without an end time.
+ *   it takes no place on the page. Where the view keeps what is over, three
+ *   kinds of ended rows still come: a session, a row without an end time, and
+ *   one that ended at the last midnight.
  * - `running`: started before the window and still runs in it, the one that
  *   ends first in front.
  * - `over`: a one-off row that started inside the window and has ended. Empty,
@@ -125,6 +128,11 @@ export async function getEvents(
 
   const serverNow = readClock(mockDate);
   const nowMs = serverNow.getTime();
+  const nowIso = serverNow.toISOString();
+  // An end stored as today's midnight is mostly a last day without a time, so the
+  // event is still on (#182). PostgREST cannot tell it from a party until 12 am:
+  // the filters take both, and `eventEndMs` decides.
+  const midnightIso = startOfSgtDay(serverNow).toISOString();
 
   // Issue #45: an arbitrary from/to range (either bound) wins over the
   // discrete `date` preset. Malformed bounds are dropped rather than parsed —
@@ -170,9 +178,9 @@ export async function getEvents(
       q1 = q1.lt("start_time", end);
     } else if (!hasRange && date === "today") {
       // Include ongoing events (started before now, still running)
-      const nowIso = serverNow.toISOString();
       q1 = q1.or(
-        `and(start_time.gte.${start},start_time.lt.${end}),and(start_time.lt.${nowIso},end_time.gt.${nowIso})`,
+        `and(start_time.gte.${start},start_time.lt.${end}),` +
+          `and(start_time.lt.${nowIso},or(end_time.gt.${nowIso},end_time.eq.${midnightIso}))`,
       );
     } else {
       // The other presets and custom ranges alike: any event overlapping
@@ -184,15 +192,15 @@ export async function getEvents(
 
     // On top of the window's own filter, so a part never holds a row the view does not.
     if (part) {
-      const nowIso = serverNow.toISOString();
+      const notEnded = `end_time.gte.${nowIso},end_time.eq.${midnightIso}`;
       if (part === "running") {
-        q1 = q1.lt("start_time", start).gte("end_time", start > nowIso ? start : nowIso);
+        q1 = q1.lt("start_time", start).or(notEnded);
       } else {
         q1 = q1.gte("start_time", start);
         q1 =
           part === "over"
-            ? q1.lt("end_time", nowIso)
-            : q1.or(`end_time.gte.${nowIso},end_time.is.null`);
+            ? q1.lt("end_time", nowIso).neq("end_time", midnightIso)
+            : q1.or(`${notEnded},end_time.is.null`);
       }
     }
 
@@ -298,6 +306,13 @@ export async function getEvents(
 
   const r2count = occ.count;
 
+  // The filters above keep a row whose end is the window's first midnight. It is in
+  // the window when that day is its last, and not when it ended there.
+  const windowMs = new Date(start).getTime();
+  const oneOffEvents = r1.rows.filter(
+    (e) => new Date(e.start_time).getTime() >= windowMs || eventEndMs(e) > windowMs,
+  );
+
   // These rows are already the fully-paginated first-page set (H4/M1); later pages
   // resolve to [] from fetchOccurrences.
   const recurringEvents = occ.rows.map((row) => occurrenceRow(row.event, row));
@@ -308,7 +323,7 @@ export async function getEvents(
   // r1 (defensive guard against inconsistent is_recurring flags).
   const allData: Event[] = [];
   const r1Ids = new Set<string>();
-  for (const e of r1.rows) {
+  for (const e of oneOffEvents) {
     r1Ids.add(e.id);
     allData.push(e);
   }

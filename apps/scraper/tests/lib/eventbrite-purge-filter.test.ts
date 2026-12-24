@@ -68,6 +68,47 @@ describe("purgePastEventbriteEvents", () => {
   });
 });
 
+// #182: an end at midnight is the last day of an event without a time, or the moment a
+// party is over. The site keeps the first through that day (`isEventOver`).
+describe("purgePastEventbriteEvents, an end at midnight", () => {
+  const until = (id: string, start_time: string, end_time: string) => ({
+    ...row(id, "eventbrite", new Date(`${end_time}+08:00`).toISOString()),
+    start_time: new Date(`${start_time}+08:00`).toISOString(),
+    is_recurring: false,
+  });
+
+  it("deletes the party of last night, and keeps what has its last day today", async () => {
+    at("2026-12-21T19:30:00.000Z"); // 03:30 SGT on the 22nd
+    const events = [
+      until("eb-party", "2026-12-21T20:00", "2026-12-22T00:00"),
+      until("eb-last-day-today", "2026-12-01T00:00", "2026-12-22T00:00"),
+      until("eb-last-day-yesterday", "2026-12-01T00:00", "2026-12-21T00:00"),
+      until("eb-until-1am", "2026-12-21T20:00", "2026-12-22T01:00"),
+    ];
+    db.reset({ events });
+
+    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 3, failures: [] });
+    expect(left()).toEqual(["eb-last-day-today"]);
+
+    at("2026-12-22T19:30:00.000Z");
+    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 1, failures: [] });
+  });
+
+  it("keeps a party that is given a later end while the purge runs", async () => {
+    at("2026-12-21T19:30:00.000Z");
+    db.reset({ events: [until("eb-edited", "2026-12-21T20:00", "2026-12-22T00:00")] });
+    let read = false;
+    db.fault = ({ op }) => {
+      if (op === "delete" && read) db.rows("events")[0].end_time = "2026-12-30T11:00:00+00:00";
+      read ||= op === "select";
+      return undefined;
+    };
+
+    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 0, failures: [] });
+    expect(left()).toEqual(["eb-edited"]);
+  });
+});
+
 // #580: `end_time < now` never holds for a row without an end, so 28 such rows
 // of April and May 2026 were still in the database in December.
 describe("purgePastEventbriteEvents, rows without an end", () => {

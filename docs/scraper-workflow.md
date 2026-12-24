@@ -1823,8 +1823,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **ToS §3.1 (purge past events).** `purgePastEventbriteEvents()`
   runs after every fast scrape and deletes the rows whose event is over,
   whatever their `status` and `review_status`: §3.1 has no exception for a row
-  the owner confirmed. A row with an end is over when `end_time < now`. A row
-  without one stayed forever until #580. It is over by the site's own rule,
+  the owner confirmed. A row with an end is over when `end_time < now`. An end
+  at the last midnight can be a last day without a time, so such a row is read
+  first and `isEventOver` decides: a party until 12 am is deleted, and an event
+  whose last day is today is kept until tomorrow (#182). A row
+  without an end stayed forever until #580. It is over by the site's own rule,
   `isEventOver` in `packages/types`: `DEFAULT_EVENT_DURATION_MS` after its
   start, and never when it starts at SGT midnight, which means no known time.
   All its `event_occurrences` must be over too, because `start_time` can be the

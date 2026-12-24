@@ -21,7 +21,7 @@ function makeExhibition(overrides: Partial<Event> = {}): Event {
     description: "A long-running exhibition.",
     language: "en",
     start_time: "2026-04-24T16:00:00.000Z", // 25 Apr 00:00 SGT
-    end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT (exclusive)
+    end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT, the last day
     venue_id: "v1",
     category: ["arts"],
     price_min: null,

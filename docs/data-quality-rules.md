@@ -34,6 +34,10 @@ These rules must be validated after every scraper change or feature update.
 - Events whose `end_time` has passed (compared to Supabase server time) must NOT appear in Today/Tomorrow/Weekend/Week views
 - Events without `end_time` but with specific `start_time`: auto-expire after start_time + 3 hours
 - Events without specific time (SGT midnight): do NOT auto-expire within the same day
+- **An `end_time` at SGT midnight is the last day of the event, without a time.** "9-10 Dec" is stored with 10 Dec 00:00 as its end, and the event stays in every view through 10 Dec (#182). The markdown pages name that day, and the JSON-LD `endDate` is that date alone (#505, #506)
+- A midnight less than 24 hours after the start is a clock time instead: a party from 8 pm to 12 am is over at midnight. SISTIC is the exception, because its listing has no end time: 30 Dec 8 pm to 31 Dec 00:00 is two nights. The end of a session (`event_occurrences`) is always a clock time
+- Read an end with `eventEndMs()`, `eventLastDay()` or `isEventOver()` from `@sg-today/types`. Do not compare `end_time` with the clock yourself
+- A database filter cannot ask those. One that takes events off the site compares `end_time` with `startOfSgtDay()`, the last midnight, and not with the clock: at the 03:00 run, an event whose last day is today has an end that is three hours past
 - Past events appear in the "Past Events" tab only
 - Expiry check uses Supabase server time (`rpc("now")`), NOT client browser clock
 

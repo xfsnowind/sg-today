@@ -380,6 +380,33 @@ describe("<ExhibitionsClient> URL writes on a prerendered page", () => {
   });
 });
 
+describe("<ExhibitionsClient> on the last day of an exhibition (#182)", () => {
+  const show = {
+    ...makeEvent("last", "sentosa", "Sea Jellies"),
+    end_time: "2026-06-15T00:00:00+08:00",
+  };
+  const headings = (now: string) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+    render(<ExhibitionsClient events={[show]} />);
+    return {
+      lastChance: screen.queryByText("Last chance") !== null,
+      ended: screen.queryByText("Recently ended (1)") !== null,
+    };
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("it is a last chance, and not ended", () => {
+    expect(headings("2026-06-15T12:00:00+08:00")).toEqual({ lastChance: true, ended: false });
+  });
+
+  it("it has ended the day after", () => {
+    expect(headings("2026-06-16T00:01:00+08:00")).toEqual({ lastChance: false, ended: true });
+  });
+});
+
 describe("<ExhibitionsClient> closed-venue toast vs the render clock", () => {
   const galleries = Array.from({ length: 3 }, (_, i) =>
     makeEvent(`g${i}`, "natgallery", `National Gallery Show ${i}`),
