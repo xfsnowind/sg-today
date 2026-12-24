@@ -137,7 +137,7 @@ export type DeepSeekFailureKind =
  * budget. The 2026-05-02 --with-deepseek audit stalled because of this
  * pattern: every batch hit 429 → 7s of backoff → next batch repeats.
  *
- * How: serialize all `fetchDeepSeekJson` calls through a chained promise.
+ * How: serialize all `fetchDeepSeekJsonWithUsage` calls through a chained promise.
  * Each turn waits until at least `DEEPSEEK_MIN_INTERVAL_MS` has elapsed
  * since the previous turn started, then proceeds. Default 1000 ms (≈60
  * RPM, comfortably under DeepSeek's free-tier ceiling). Set
@@ -165,37 +165,6 @@ async function acquireThrottleSlot(intervalMs: number): Promise<void> {
 export function _resetDeepSeekThrottle(): void {
   throttleChain = Promise.resolve();
   throttleLastCallAt = 0;
-}
-
-/**
- * Shared DeepSeek POST helper with timeout + retry.
- *
- * - Each attempt is bounded by `DEEPSEEK_TIMEOUT_MS` via AbortController so a
- *   silent server hang can't stall the pipeline indefinitely.
- * - Retries up to `DEEPSEEK_MAX_RETRIES` times on transient HTTP statuses
- *   (408 / 425 / 429 / 5xx) and on AbortError / network errors. Backoff is
- *   exponential: 1s, 3s, 7s.
- * - On permanent failure (non-transient HTTP, or all retries exhausted)
- *   returns the error tag and lets the caller fall back to `null`.
- *
- * Env overrides (mainly for tests / CI):
- *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline for extraction / price /
- *                            category calls (default 300000)
- *   DEEPSEEK_LEARN_TIMEOUT_MS deadline for rule-learning calls (default 300000)
- *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2).
- *                            Timeouts are capped separately at
- *                            TIMEOUT_MAX_RETRIES regardless of this value.
- *   DEEPSEEK_RETRY_BASE_MS   base backoff before exponential growth (default 1000)
- *   DEEPSEEK_MIN_INTERVAL_MS minimum gap between successive requests across
- *                            the whole process — see `acquireThrottleSlot`
- *                            (default 1000; set to 0 to disable in tests)
- */
-export async function fetchDeepSeekJson(
-  body: unknown,
-  apiKey: string,
-  tag: string,
-): Promise<unknown | null> {
-  return (await fetchDeepSeekJsonWithUsage(body, apiKey, tag)).parsed;
 }
 
 /** Normalise the provider's `usage` block. Returns undefined when the
@@ -228,11 +197,27 @@ function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
 }
 
 /**
- * Same request/retry/throttle behaviour as `fetchDeepSeekJson`, but also
- * surfaces the response's `usage` token counts so the caller can log per-call
- * cost into `deepseek-stats`. `fetchDeepSeekJson` stays as the parsed-only
- * wrapper — `category-batch.ts` and the existing test mocks depend on its
- * "returns the parsed object" contract.
+ * Shared DeepSeek POST helper with timeout + retry.
+ *
+ * - Each attempt is bounded by `DEEPSEEK_TIMEOUT_MS` via AbortController so a
+ *   silent server hang can't stall the pipeline indefinitely.
+ * - Retries up to `DEEPSEEK_MAX_RETRIES` times on transient HTTP statuses
+ *   (408 / 425 / 429 / 5xx) and on AbortError / network errors. Backoff is
+ *   exponential: 1s, 3s, 7s.
+ * - On permanent failure (non-transient HTTP, or all retries exhausted)
+ *   returns the error tag and lets the caller fall back to `null`.
+ *
+ * Env overrides (mainly for tests / CI):
+ *   DEEPSEEK_TIMEOUT_MS      per-attempt deadline for extraction / price /
+ *                            category calls (default 300000)
+ *   DEEPSEEK_LEARN_TIMEOUT_MS deadline for rule-learning calls (default 300000)
+ *   DEEPSEEK_MAX_RETRIES     extra retries beyond the first try (default 2).
+ *                            Timeouts are capped separately at
+ *                            TIMEOUT_MAX_RETRIES regardless of this value.
+ *   DEEPSEEK_RETRY_BASE_MS   base backoff before exponential growth (default 1000)
+ *   DEEPSEEK_MIN_INTERVAL_MS minimum gap between successive requests across
+ *                            the whole process — see `acquireThrottleSlot`
+ *                            (default 1000; set to 0 to disable in tests)
  *
  * `usage` is summed over EVERY attempt, not just the one that produced the
  * returned body. A transient 5xx / 429 can carry its own `usage` block — the

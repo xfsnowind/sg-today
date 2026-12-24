@@ -5,6 +5,7 @@ import {
   detailOccurrences,
   keepPageTimes,
   mapDetailToTicketFields,
+  openSince,
   parseDetailScheduleLocal,
   parseDetailTimeOnly,
   sisticNeedsDetailTime,
@@ -38,34 +39,11 @@ import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { fromISO, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { eventEndMs, type ScraperEvent } from "@sg-today/types";
-
-// Supabase PostgrestErrors are plain objects, not Error instances, so the
-// usual `err instanceof Error ? err.message : String(err)` pattern collapses
-// them to "[object Object]" and hides the failure reason.
-export function formatErrorReason(err: unknown): string {
-  if (err instanceof Error) return err.message;
-  if (err === null) return "null";
-  if (err === undefined) return "undefined";
-  if (typeof err !== "object") return String(err);
-  const e = err as { message?: unknown; code?: unknown; details?: unknown; hint?: unknown };
-  const parts: string[] = [];
-  if (typeof e.code === "string" && e.code) parts.push(e.code);
-  if (typeof e.message === "string" && e.message) parts.push(e.message);
-  if (typeof e.details === "string" && e.details) parts.push(e.details);
-  if (typeof e.hint === "string" && e.hint) parts.push(e.hint);
-  if (parts.length > 0) return parts.join(" | ");
-  try {
-    return JSON.stringify(err);
-  } catch {
-    return Object.prototype.toString.call(err);
-  }
-}
+import { eventEndMs, formatSgtIso, type ScraperEvent } from "@sg-today/types";
 
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
@@ -489,10 +467,12 @@ export async function enrichWithDetailTimes(
 
   const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (row) => {
     const reading = await fetchDetailTime(row, getDetail);
+    const { event } = row;
+    const since = row.detail && openSince(row.detail, row.bounds);
+    if (since) event.start_time = formatSgtIso(since, null);
     if (!reading?.start) return;
     row.reading = reading;
 
-    const { event } = row;
     applyDetailSchedule(event, reading, Date.now());
     const dateInfo = reading.date ? ` [session: ${reading.date}]` : "";
     const endInfo = reading.end ? ` (end: ${reading.end})` : "";
@@ -848,10 +828,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // fetched. `prior` is intentionally omitted: upsert.ts owns the no-clobber
   // fallback via its stored-row read, so this pass writes only what THIS run
   // actually observed.
-  if (onSaleColumnEnabled()) {
-    for (const { event, detail } of rows) {
-      Object.assign(event, mapDetailToTicketFields(detail));
-    }
+  for (const { event, detail } of rows) {
+    Object.assign(event, mapDetailToTicketFields(detail));
   }
 
   for (const { event, detail } of rows) {

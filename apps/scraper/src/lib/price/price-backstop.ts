@@ -9,16 +9,12 @@ import {
   processPriceAutoFix,
   type PriceAutoFixResult,
 } from "./price-auto-fix.js";
-import { priceAskedColumnEnabled } from "./price-ask-state.js";
 import { dedupedDeepSeekCall } from "../run/scrape-session-dedup.js";
 import { recordPriceFix } from "../autofix/autofix-buffer.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /** True when we already asked DeepSeek about THIS snippet recently enough. */
 function alreadyAsked(event: ScraperEvent, snippet: string): boolean {
-  // With the column disabled the stamp can never round-trip, so honouring one
-  // would suppress on a value that will never persist.
-  if (!priceAskedColumnEnabled()) return false;
   if (!event.price_asked_at) return false;
   // A different snippet is a different question — the source page was edited, so
   // the previous verdict no longer applies.
@@ -106,9 +102,8 @@ export async function applyPriceAutoFix(
   // NOT stamped for any other null (SKIP_DEEPSEEK / no API key / 403 /
   // timeout): nothing was learned, and a retry may work.
   if (result.deepseekResponse !== null || result.unusable) {
-    // `raw_price_text` is a pre-existing column, so it is always safe to write.
     event.raw_price_text = snippet;
-    if (priceAskedColumnEnabled()) event.price_asked_at = new Date().toISOString();
+    event.price_asked_at = new Date().toISOString();
   }
 
   if (result.resolved && result.price) {

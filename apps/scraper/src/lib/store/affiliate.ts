@@ -8,9 +8,7 @@ export function tagAffiliateUrl(url: string | null, source: string): string | nu
   try {
     const u = new URL(url);
 
-    // Affiliate params (source-specific)
     if (source === "eventbrite") u.searchParams.set("aff", "sgtoday");
-    if (source === "klook") u.searchParams.set("aid", "sgtoday");
 
     // UTM params (all sources)
     u.searchParams.set("utm_source", "sgtoday");

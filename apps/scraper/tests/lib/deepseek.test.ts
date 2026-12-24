@@ -440,7 +440,7 @@ describe("callDeepSeek", () => {
 
 // The digest needs per-call token cost + the event that triggered the call.
 // The DeepSeek response carries `usage.{prompt,completion,total}_tokens`,
-// which fetchDeepSeekJson used to discard; callDeepSeek now records it into
+// which used to be discarded; callDeepSeek now records it into
 // the stats call log along with the caller-supplied event title.
 describe("callDeepSeek call-log + token accounting", () => {
   const originalFetch = globalThis.fetch;

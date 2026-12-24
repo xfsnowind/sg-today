@@ -881,13 +881,13 @@ const ONE_OF_EACH: Replies = {
   "GET db/events?select=id&id=in.(ev-6)": [200, []],
   "GET db/events": [200, [{ id: "ev-9" }]],
 };
-const resolves = (id: string, times: Record<string, string>, extracted: unknown) =>
+const resolves = (id: string, times: Record<string, string>, extracted: unknown, confidence = 95) =>
   answersEvent(id, {
     ...times,
     review_status: "auto_resolved",
     deepseek_response: {
-      extracted: { ...(extracted as Record<string, unknown>), confidence: 95 },
-      confidence: 95,
+      extracted: { ...(extracted as Record<string, unknown>), confidence },
+      confidence,
     },
   });
 const DAY_TIMES = { start_time: "2026-12-26T00:00:00+08:00" };
@@ -917,6 +917,48 @@ const WRITES_ONE_OF_EACH = [
   readsConfirmed("ev-6"),
 ];
 
+/** A report of failed events only, which DeepSeek is asked about by their text. */
+const reportOf = (...events: ReturnType<typeof failedEvent>[]) => ({
+  ...RUN.extraction_report,
+  total: events.length,
+  ok: 0,
+  midnight_utc: 0,
+  needs_review: events.length,
+  failed_events: events,
+});
+const LAST_DAY = { ...DAY, end_date: "2026-12-28" };
+/** The least sure answer that is taken, one below it, a sure one without a day, and an end without a clock. */
+const EDGES = {
+  report: reportOf(
+    failedEvent("ev-1", "just sure"),
+    failedEvent("ev-2", "not quite"),
+    failedEvent("ev-3", "no day"),
+    failedEvent("ev-4", "a run of days"),
+  ),
+  replies: {
+    ...ONE_OF_EACH,
+    "POST deepseek": (body: string) => {
+      if (body.includes("just sure")) return deepseekSays(DAY, 80);
+      if (body.includes("not quite")) return deepseekSays(DAY, 79);
+      if (body.includes("no day")) return deepseekSays({ ...DAY, start_date: null }, 95);
+      return deepseekSays(LAST_DAY, 95);
+    },
+  } as Replies,
+  sent: [
+    readsConfirmed("ev-1,ev-2,ev-3,ev-4"),
+    "POST deepseek",
+    resolves("ev-1", DAY_TIMES, DAY, 80),
+    "POST deepseek",
+    answersEvent("ev-2", { review_status: "needs_review" }),
+    "POST deepseek",
+    answersEvent("ev-3", { review_status: "needs_review" }),
+    "POST deepseek",
+    resolves("ev-4", { ...DAY_TIMES, end_time: "2026-12-28T00:00:00+08:00" }, LAST_DAY),
+  ],
+};
+const eventIds = (prefix: string, count: number) =>
+  Array.from({ length: count }, (_, i) => `${prefix}-${i + 1}`);
+
 const readsRun = (id: string) =>
   `GET db/scraper_runs?select=id,source,extraction_report&id=eq.${id}`;
 
@@ -943,6 +985,61 @@ const AI_FIX: Row[] = [
       ],
     }),
     sent: [readsRun("run-1"), ...WRITES_ONE_OF_EACH],
+  },
+  {
+    name: "answers at the edge of what is taken",
+    body: { run_id: "run-1" },
+    replies: {
+      ...EDGES.replies,
+      "GET db/scraper_runs": [200, [{ ...RUN, extraction_report: EDGES.report }]],
+    },
+    answer: says(200, {
+      processed: 4,
+      resolved: 2,
+      unavailable: 0,
+      write_failed: 0,
+      gone: 0,
+      skipped_confirmed: 0,
+      results: [
+        { id: "ev-1", status: "resolved", confidence: 80 },
+        { id: "ev-2", status: "failed", confidence: 79 },
+        { id: "ev-3", status: "failed", confidence: 95 },
+        { id: "ev-4", status: "resolved", confidence: 95 },
+      ],
+    }),
+    sent: [readsRun("run-1"), ...EDGES.sent],
+  },
+  {
+    name: "more failed events than one call takes",
+    body: { run_id: "run-1" },
+    replies: {
+      ...ONE_OF_EACH,
+      "GET db/scraper_runs": [
+        200,
+        [
+          {
+            ...RUN,
+            extraction_report: reportOf(
+              ...eventIds("a", 21).map((id) => failedEvent(id, "outage")),
+            ),
+          },
+        ],
+      ],
+    },
+    answer: says(200, {
+      processed: 20,
+      resolved: 0,
+      unavailable: 20,
+      write_failed: 0,
+      gone: 0,
+      skipped_confirmed: 0,
+      results: eventIds("a", 20).map((id) => ({ id, status: "unavailable", reason: "http_503" })),
+    }),
+    sent: [
+      readsRun("run-1"),
+      readsConfirmed(eventIds("a", 20).join()),
+      ...eventIds("a", 20).map(() => "POST deepseek"),
+    ],
   },
   {
     name: "a run with nothing to ask about",
@@ -1013,6 +1110,23 @@ const EMPTY_AUDIT = {
   ai_gone: 0,
   ai_skipped_confirmed: 0,
   skipped: 0,
+};
+
+const READ_DAY = { ai_result: "resolved", extracted_start: "2026-12-26" };
+const SEVERAL = {
+  runs: [
+    {
+      ...RUN,
+      id: "run-a",
+      extraction_report: reportOf(...eventIds("a", 100).map((id) => failedEvent(id, "outage"))),
+    },
+    {
+      ...RUN,
+      id: "run-b",
+      source: "luma",
+      extraction_report: reportOf(...eventIds("b", 30).map((id) => failedEvent(id, "sure day"))),
+    },
+  ],
 };
 
 const SESSION_AUDIT: Row[] = [
@@ -1105,6 +1219,120 @@ const SESSION_AUDIT: Row[] = [
           ai_write_failed: 1,
           ai_gone: 1,
           ai_skipped_confirmed: 1,
+          ai_audited_at: NOW,
+        },
+      })}`,
+    ],
+  },
+  {
+    name: "answers at the edge of what is taken",
+    body: { run_ids: ["run-1"] },
+    replies: {
+      ...EDGES.replies,
+      "GET db/scraper_runs": [200, [{ ...RUN, extraction_report: EDGES.report }]],
+    },
+    answer: says(200, {
+      ...EMPTY_AUDIT,
+      total: 4,
+      needs_review: 4,
+      ai_resolved: 2,
+      ai_failed: 2,
+      still_failed: 2,
+      by_source: [
+        {
+          source: "sistic",
+          ...NOTHING_AUDITED,
+          total: 4,
+          needs_review: 4,
+          ai_resolved: 2,
+          ai_failed: 2,
+        },
+      ],
+      audit_rows: [
+        { ...auditRow("ev-1", "just sure"), ...READ_DAY, confidence: 80 },
+        {
+          ...auditRow("ev-2", "not quite"),
+          ai_result: "failed",
+          extracted_start: null,
+          confidence: 79,
+        },
+        {
+          ...auditRow("ev-3", "no day"),
+          ai_result: "failed",
+          extracted_start: null,
+          confidence: 95,
+        },
+        { ...auditRow("ev-4", "a run of days"), ...READ_DAY, confidence: 95 },
+      ],
+      report_write_errors: [],
+    }),
+    sent: [
+      readsRuns("run-1"),
+      ...EDGES.sent,
+      `PATCH db/scraper_runs?id=eq.run-1 ${JSON.stringify({
+        extraction_report: {
+          ...EDGES.report,
+          ai_resolved: 2,
+          ai_failed: 2,
+          ai_unavailable: 0,
+          ai_write_failed: 0,
+          ai_gone: 0,
+          ai_skipped_confirmed: 0,
+          ai_audited_at: NOW,
+        },
+      })}`,
+    ],
+  },
+  {
+    // The first run got no answer, so it keeps the report of its last audit.
+    name: "several runs with more failed events than one call takes",
+    body: { run_ids: ["run-a", "run-b"] },
+    replies: {
+      ...ONE_OF_EACH,
+      "GET db/scraper_runs": [200, SEVERAL.runs],
+    },
+    answer: says(200, {
+      ...EMPTY_AUDIT,
+      total: 130,
+      needs_review: 130,
+      ai_resolved: 20,
+      ai_unavailable: 100,
+      skipped: 10,
+      by_source: [
+        { source: "sistic", ...NOTHING_AUDITED, total: 100, needs_review: 100 },
+        { source: "luma", ...NOTHING_AUDITED, total: 30, needs_review: 30, ai_resolved: 20 },
+      ],
+      audit_rows: [
+        ...eventIds("a", 100).map((id) => ({
+          ...auditRow(id, "outage"),
+          ai_result: "unavailable",
+          unavailable_reason: "http_503",
+          extracted_start: null,
+          confidence: null,
+        })),
+        ...eventIds("b", 20).map((id) => ({
+          ...auditRow(id, "sure day"),
+          source: "luma",
+          ...READ_DAY,
+          confidence: 95,
+        })),
+      ],
+      report_write_errors: [],
+    }),
+    sent: [
+      readsRuns("run-a,run-b"),
+      readsConfirmed([...eventIds("a", 100), ...eventIds("b", 20)].join()),
+      ...eventIds("a", 100).map(() => "POST deepseek"),
+      ...eventIds("b", 20).flatMap((id) => ["POST deepseek", resolves(id, DAY_TIMES, DAY)]),
+      `PATCH db/scraper_runs?id=eq.run-b ${JSON.stringify({
+        extraction_report: {
+          ...SEVERAL.runs[1].extraction_report,
+          ai_resolved: 20,
+          ai_failed: 0,
+          ai_unavailable: 0,
+          ai_write_failed: 0,
+          ai_gone: 0,
+          ai_skipped_confirmed: 0,
           ai_audited_at: NOW,
         },
       })}`,

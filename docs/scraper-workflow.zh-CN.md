@@ -342,8 +342,7 @@ gbtb、nparks、sistic、esplanade、sentosa 和 sportshub 卡片的日期解析
 也读不出。范围的**第一天**不存在时，整个范围都不读：它的最后一天不是开始日。gbtb 和
 nparks 的 handler 用 `NO_DATE`（一个什么都没有的结果）表达这一点。返回 `null` 的话，
 Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的最后一天读成开始日。
-`parseDayMonthYear`、`parseDateRangeString`，以及现在没有来源用来读日期的 handler
-（heritage-fest、natgallery、onepa）仍用 `Date.UTC` 构造日期，仍会顺延。
+heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，仍会顺延。
 
 **范围只写一次年份（#599）。** `schedule-parser.ts` 的 `readRange` 读 gbtb 和 mandai 的
 "28 Dec - 3 Jan 2027"：第一天取最后一天的年份，如果因此排到最后一天之后，就取前一年
@@ -398,9 +397,9 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 - `lib/rules/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
 - `lib/dates/schedule-parser.ts`、`lib/dates/date-utils.ts` —— 共享解析器。
-- `lib/handlers/{source}.ts` —— 单源解析器（gbtb、nparks、sistic、
-  sportshub、gbtb、onepa、mandai、sentosa、esplanade、natgallery、
-  stb）。
+- `lib/handlers/{source}.ts` —— 单源解析器。Layer 3 里有 gbtb、nparks、
+  sistic 和 sportshub。mandai、sentosa 和 visitsg（`stb.ts`）的由各自的
+  来源直接调用，不在链上。
 
 ### 2.4 价格解析
 
@@ -484,8 +483,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   **内部**，那时已经读过已存的行。
   `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
   （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
-  和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
-  只是重问一次。
+  失败只记日志 —— 丢掉抑制只是重问一次。
 
   为什么单元测试当时全绿：它们**手动**构造了带戳的事件，而那个状态生产
   根本produce不出来。现在 `tests/lib/price-enrich-hydrates.test.ts`
@@ -502,12 +500,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 
   **部署顺序很关键**（在生产上实测过，不是推断）：upsert 或过滤条件里出现
   部署 schema 中不存在的列，会让**整个请求失败**而不是降级，而
-  `upsertEvents` 遇到该错误会抛异常 —— 整批事件都写不进去。所以要么在这段
-  代码参与 scrape 之前先应用
-  `20260811000000_add_price_asked_at.sql`，要么在此期间设
-  `PRICE_ASKED_COLUMN=0`（它同时关掉写入和 `runPriceFix` 的过滤）。该开关
-  默认开启，因为稳定状态是「migration 已应用」，而静默默认关闭会悄悄把重付
-  循环又放回来。
+  `upsertEvents` 遇到该错误会抛异常 —— 整批事件都写不进去。所以新列的
+  migration 要先应用，引用它的代码才能参与 scrape。
 
   完整的 `deepseek_price_cache` 表（按 snippet 哈希做键、允许跨事件复用）
   写过又**回滚**了：10,732 个 active 事件里目前只有 2 个会走到这条路径，
@@ -515,8 +509,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   另外八个仍用硬编码提取器的源，跨事件重复 prose 变得常见，那时再考虑。
 - `lib/handlers/{source}-price.ts` —— 非平凡的单源价格解析器
   （mandai-price.ts、gbtb-price.ts、natgallery-ticket.ts、
-  nparks-price.ts、sportshub-price.ts、onepa-price.ts、
-  meetup-price.ts）。
+  nparks-price.ts、sportshub-price.ts、meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
 乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
@@ -939,22 +932,22 @@ Eventbrite 是唯一一个完全自己拥有内联 DeepSeek 调用点的源
 （直接设 `review_status="auto_resolved"`，从不走
 `applyDateAutoFix`）。
 
-#### `fetchDeepSeekJson` —— 单一汇聚点
+#### `fetchDeepSeekJsonWithUsage` —— 单一汇聚点
 
 每个入口（`callDeepSeek` / `callDeepSeekPrice` /
 `callDeepSeekCategory` / `extractOnSale`）都把自己的调用写成一个
 `DeepSeekCallSpec`，交给 `lib/deepseek/deepseek-call.ts` 里的
 `askDeepSeek`，后者最终调 `lib/deepseek/deepseek.ts` 里的
-`fetchDeepSeekJson`。这个函数是横切关注点的居所：
+`fetchDeepSeekJsonWithUsage`。这个函数是横切关注点的居所：
 
 ```
-fetchDeepSeekJson(body, apiKey, tag)
+fetchDeepSeekJsonWithUsage(body, apiKey, tag)
   for attempt in 0..maxRetries:
     ① acquireThrottleSlot(minIntervalMs)         ─── ★ 限流
     ② AbortController(timeoutMs).fetch(API_URL)  ─── 超时
     ③ if 408 / 425 / 429 / 5xx → 指数退避，         ─── 重试
        sleep(retryBaseMs · 2^attempt), continue
-    ④ 否则返回解析后的 JSON 或 null
+    ④ 否则返回解析后的 JSON 或 null，以及 token 数
 ```
 
 限流闸门管的是请求的**发起时刻**，而不是完成时刻：`acquireThrottleSlot`
@@ -1029,7 +1022,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 `SKIP_DEEPSEEK=1` 只在 **一个** 地方强制：发出每一次调用的
 `askDeepSeek()`（对 `extractOnSale()` 只拦模型兜底；免费的正则那一步
-照常跑）。`fetchDeepSeekJson` 自身**不**检查 —— 别的模块一旦直接调它，
+照常跑）。`fetchDeepSeekJsonWithUsage` 自身**不**检查 —— 别的模块一旦直接调它，
 `tests/lib/deepseek-call-spec.test.ts` 就会失败。
 
 #### 计数 + 报告
@@ -1076,39 +1069,30 @@ throttle 的指数退避已经处理过瞬时错误）。
    `unsafe-body` / `unsafe-regex` 意味着生成的 JS 或正则试图逃出沙箱。
    合并计数会把后者埋进前者里。
 
-**两个 learn 调用点都必须上报,这一点是关键。** `learnDateRule`
-(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
-把各自的闸门映射到**同一套** `reason` 词汇;同一种拒绝有两种拼法会让
-分组失去意义。只上报其中一个会让摘要自相矛盾:"incl. N rule-learning"
-这个标签是按 `kind` 统计的,而 `kind` 对**两个**调用点都会打;区段却是
-按 `learn_outcomes` 统计的。于是一轮会打印出 learn 次数却下面没有区段,
-而混合的一轮会打印出两个互相矛盾的数字。
-
-自 2026-08-14 起,`learnRuleFromInlineCall` **没有任何调用点**(见下面
-"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `learnDateRule`。
-上述一致性保留而不删除,因为它正是让那两个数字对得上的东西;而这个辅助
-函数仍然是未来某个"inline 文本流确实可达"的源接入时的入口。
+**每次 learn 调用都必须上报。** 发出它们的只有 `learnDateRule`
+(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`),它把自己的闸门
+映射到这套 `reason` 词汇。"incl. N rule-learning" 这个标签按 `kind` 统计,
+由 `callDeepSeek` 打上;区段则按 `learn_outcomes` 统计。曾经有两个调用点而
+只有一个上报,同一轮就打印出了两个互相矛盾的数字。
 
 **响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
 (`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
-之前短路,因此两个调用点都不得为它上报 —— `learnDateRule` 因此先看响应
+之前短路,因此不得为它上报 —— `learnDateRule` 因此先看响应
 对象本身,再看它的规则,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
 "拒绝"写进 `tmp/deepseek-stats.json`,而那一轮确定性审计其实一次调用都没发。
 真正花掉了调用但没产出的情况,返回的是 `rule` 为 null 的响应对象;那一种
 是要上报的。
 
-`learnRuleFromInlineCall` 中每一条"已发起调用之后"的返回都走同一个
-`verdict()` 辅助函数,这样新加的提前返回不可能悄悄漏掉上报;两处记录都
-包在 try/catch 里,因为调用方此时已经提交了日期 —— 遥测不能反过来搞坏
-它所描述的那次抓取。catch 里会打 `console.warn` 而不是留空:静默丢弃会
-让学规则的上报在毫无信号的情况下停止,而那正是本节要消除的盲区。便宜的
-前置闸门(`is_reusable` / confidence)不上报任何东西:那里没花掉调用,
-把免费跳过也记下来只会把真正花钱的行淹没。
+上报包在 try/catch 里,因为遥测不能让活动丢掉日期。catch 里会打
+`console.warn` 而不是留空:静默丢弃会让学规则的上报在毫无信号的情况下停止,
+而那正是本节要消除的盲区。调用之前的闸门(confidence、`rule_feasible`、已有
+启用中的规则能读这段文本)不上报任何东西:那里没花掉调用,把免费跳过也记
+下来只会把真正花钱的行淹没。
 
 **已知限制 —— null 返回值承担了两种含义。** `callDeepSeek` 在两种互不相关
 的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但答案
 不能用:调用失败或被截断、没有 `extracted`,或者 `rule` 少了字段、字段类型
-不对。两个调用点都把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
+不对。`learnDateRule` 把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
 行,也不算进 "Rule learning: N of M"。但它没有丢:发出去的每次调用都由
 `askDeepSeek` 记下来,摘要的调用记录里有它的一行 `failed`,带 token 数。
 
@@ -1121,8 +1105,8 @@ throttle 的指数退避已经处理过瞬时错误）。
 —— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
 的裸 `catch {}` 是同一种失效形态。
 
-测试：`deepseek-learn-accounting.test.ts`、
-`inline-rule-learning-visibility.test.ts`、`email-learn-section.test.ts`。
+测试：`deepseek-learn-accounting.test.ts`、`auto-fix.test.ts`、
+`email-learn-section.test.ts`。
 
 #### phase 2 允许在哪里运行，以及由什么闸门把关
 
@@ -1145,10 +1129,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 走 `applyDateAutoFix` 能让可达性变成**结构性保证**，而不是每个调用点各自
 必须做对的事。其余 16 个源不执行任何规则，因此也不该学任何规则。
 
-`learnRuleFromInlineCall` 之所以存在，是因为 sistic 和 eventbrite 直接调
-`callDeepSeek` 并丢掉 `rule` —— 它被写下时那是一个真实的缺口。它现在
-**没有任何调用点**，两处移除都由 `inline-rule-learning-text.test.ts`
-以否定形式断言：
+sistic 和 eventbrite 也直接调 DeepSeek，这些调用**有意不学**规则。2026 年
+8 月它们学过，用的辅助函数已经删掉。`inline-rule-learning-text.test.ts`
+保证它们不再学：
 
 - **eventbrite** 挖的是每个事件独有的自由文本 description，而它的
   `raw_date_text`（`"YYYY-MM-DD HH:MM"`）在规则运行之前就被
@@ -1849,6 +1832,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   详情接口的 `event_date`，而且只在它全是写明日期的场次时才读。这个字段也写整段演期
   （`Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm`），`parseOccurrenceText` 会把它
   当成两场。
+- **一直开着的景点，listing 可能只写几年后的一天（#826）。** teamLab Future World 的
+  `start_date` 和 `end_date` 都是 2030-12-31，所以网站以前只在那一天列出它。只看日期原文
+  分不出来：2026-12-23 存着的 1,119 行里有 666 行也是同一天写两遍，大多是只演一晚的演出。
+  详情页能分出来：它的 `event_date` 是 `Daily`，`on_sale_date` 是 2021 年。`openSince` 让这样
+  的行从开售那天开始；说明文字按星期写开放时间时，场次也按这段展期生成。开售必须比 listing
+  写的那天早两年以上：库里只演一晚的演出，最长提前 436 天开售（`comedy0727`）。listing 写了
+  几周的（`clkc2015`，`Fri, 01 Nov - Sun, 01 Dec 2030`）保持原样，因为 `Daily` 和它不矛盾。
 - **只有日期、没有时间的，不给场次写时间（#438）。** 说明文字没写每周场次的
   开始或结束时间时，场次用整段展期自己的时间。listing 往往只给展期的日期，而
   `parseSisticDate` 把日期写成 UTC 零点，也就是新加坡时间 08:00，于是每场 13:00 的
@@ -1946,8 +1936,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **价格就是 API 的 `MinPrice` / `MaxPrice`。** 两个都是 0 表示免费。
 - **日期不调用 DeepSeek。** `start_time` 和 `end_time` 就是 API 的
   `StartDate` / `EndDate`。没有行会标成 recurring，所以 occurrence
-  兜底也不会运行。`lib/handlers/onepa-sessions.ts` 里的三个描述解析
-  函数从 2026-05-20 起没有调用方。
+  兜底也不会运行。
 - **`xp.Cancelled` 是唯一的售罄信号（#404）。** 取消的活动写成
   `is_sold_out: true, is_sold_out_known: true`，于是 JSON-LD、静态
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称

@@ -175,21 +175,6 @@ export function isoEndOrReport(iso: string, text: string, source: string | undef
 }
 
 /**
- * Parse a date string like "30 Nov 2022" or "Wed, 30 Nov 2022" into ISO string.
- * Returns null on failure.
- */
-export function parseDayMonthYear(raw: string): string | null {
-  const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
-  const match = stripped.match(/^(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
-  if (!match) return null;
-  const [, day, mon, year] = match;
-  const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-  if (mi === undefined) return null;
-  const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-  return isNaN(d.getTime()) ? null : d.toISOString();
-}
-
-/**
  * Parse a time string like "2pm", "10.30AM", "7:30pm" or "730pm" into "HH:MM".
  * Returns the first match in the text that is a time of day: an hour past 23 or
  * a minute past 59 ("30AM", "9:75pm") is skipped. An hour from 13 is on the
@@ -206,80 +191,6 @@ export function parseTimeToHHMM(text: string): string | null {
     return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
   }
   return null;
-}
-
-/**
- * Parse a date range string into [startISO, endISO | null].
- * Handles:
- *   "DD Mon YYYY"                    → single date
- *   "DD Mon YYYY - DD Mon YYYY"      → date range
- *   "DD Mon - DD Mon YYYY"           → range, start borrows end's year
- *   "DD - DD Mon YYYY"               → same-month range
- *   "Month DD, YYYY"                 → US-format single date
- * Falls back to today's midnight UTC on failure.
- */
-export function parseDateRangeString(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const fallback = today.toISOString();
-
-  const normalised = raw
-    .replace(/[–—]/g, "-")
-    .replace(/\s+/g, " ")
-    .trim();
-
-  // Full range: "DD Mon [YYYY] - DD Mon YYYY"
-  const rangeMatch = normalised.match(
-    /(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
-    const sYear = sYearRaw ?? eYear;
-    const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
-    const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
-    if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Same-month range: "DD - DD Mon YYYY"
-  const sameMonthMatch = normalised.match(/(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
-  if (sameMonthMatch) {
-    const [, sDay, eDay, mon, year] = sameMonthMatch;
-    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-    if (mi !== undefined) {
-      const yearNum = parseInt(year, 10);
-      const start = new Date(Date.UTC(yearNum, mi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(yearNum, mi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
-    }
-  }
-
-  // Single date: "DD Mon YYYY" or "Month DD, YYYY"
-  const singleMatch =
-    normalised.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/) ||
-    normalised.match(/([A-Za-z]{3,9})\s+(\d{1,2}),?\s+(\d{4})/);
-  if (singleMatch) {
-    let day: string, mon: string, year: string;
-    if (/^\d/.test(singleMatch[1])) {
-      [, day, mon, year] = singleMatch;
-    } else {
-      [, mon, day, year] = singleMatch;
-    }
-    const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-    if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
-    }
-  }
-
-  return [fallback, null];
 }
 
 /**

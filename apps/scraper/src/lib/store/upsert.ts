@@ -7,7 +7,6 @@ import { applyOccurrenceAutoFix } from "../occurrences/occurrence-backstop.js";
 import { ENDED_GRACE_DAYS } from "./ended-grace.js";
 import { ID_CHUNK } from "./ended-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../fetch/map-with-concurrency.js";
-import { onSaleColumnEnabled } from "../onsale/on-sale-column.js";
 import { recordOccurrenceFallback } from "../health/occurrence-fallback-stats.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import type { ConfirmedDrift } from "./confirmed-row.js";
@@ -58,9 +57,8 @@ export async function upsertEvents(
   // for the digest (#253) and costs no batch: the events are categorised by
   // the built-in keywords alone.
   const keywords = await loadCategoryKeywords().catch(() => []);
-  const onSaleColumns = onSaleColumnEnabled();
-  const stored = await readStoredRows(source, kept, onSaleColumns, events.length);
-  const plan = planUpsert(kept, { source, stored, keywords, onSaleColumns, nowMs: Date.now() });
+  const stored = await readStoredRows(source, kept, events.length);
+  const plan = planUpsert(kept, { source, stored, keywords, nowMs: Date.now() });
   reportConfirmedDrifts(source, plan.drifts);
   for (const ev of kept) {
     if (stored.get(ev.source_id)?.review_status === "confirmed") withdrawDateOutcome(ev);
@@ -112,9 +110,10 @@ function reportRepeats(source: string, repeats: RepeatedEvent[]): void {
     recordStructureWarning({
       source,
       selector: `${source_id} dropped ${dropped}`,
+      subject: source_id,
       detail:
-        "a listed event was not written: an earlier event of this run with another title or " +
-        "time has the same source_id",
+        `the event ${source_id} was not written: an earlier event of this run with another ` +
+        "title or time has the same source_id",
       sample: drop,
       kind: "unwritten",
     });
@@ -193,31 +192,17 @@ function listWithin(room: number, names: string[]): string {
 async function readStoredRows(
   source: string,
   events: ScraperEvent[],
-  onSaleColumns: boolean,
   found: number,
 ): Promise<Map<string, StoredRow>> {
-  // #60 — the ticket-state columns are behind the flag because naming a column
-  // the deployed schema lacks fails the WHOLE request and loses the batch
-  // (verified in production 2026-08-11 for price_asked_at).
-  //
-  // The two branches each pass a LITERAL to `.select()` on purpose: postgrest-js
-  // parses the column list in the type layer, so handing it a `string` variable
-  // collapses the row type to `ParserError` and every field access fails to
-  // compile. A ternary inside the call has the same problem.
-  const query = (ids: string[]) => {
-    const base = supabase.from("events");
-    const selected = onSaleColumns
-      ? base.select(
-          "id, source_id, image_url, review_status, reviewed_at, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
-        )
-      : base.select(
-          "id, source_id, image_url, review_status, reviewed_at, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency",
-        );
-    return selected.eq("source", source).in("source_id", ids);
-  };
   const ids = events.map((e) => e.source_id);
   const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
-    const { data, error } = await query(chunk);
+    const { data, error } = await supabase
+      .from("events")
+      .select(
+        "id, source_id, image_url, review_status, reviewed_at, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+      )
+      .eq("source", source)
+      .in("source_id", chunk);
     if (error) {
       throw new UpsertEventsError(
         `upsertEvents failed reading stored rows: ${error.message}`,

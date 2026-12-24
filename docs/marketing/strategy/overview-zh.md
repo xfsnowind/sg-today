@@ -520,13 +520,13 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | meetup.com | 2,409 | 仅 UTM | 否 |
 | sistic.com.sg | 883 | 仅 UTM | 否 —— 无公开联盟计划 |
 | eventbrite.sg | 182 | 180 条带 `aff=sgtoday` + UTM | 否 —— 见下 |
-| klook.com | 0 | —— | `klook` 分支从未执行 |
+| klook.com | 0 | —— | 没有数据源链接到它 |
 | 其他（nparks、esplanade、gbtb、sentosa、mandai 等） | 约 1,500 | 仅 UTM | 否（官方售票） |
 
 逐项原因：
 
 - **Eventbrite。** `aff=` 是**主办方**的销售来源追踪码，不是发布者佣金 ID。Eventbrite 没有面向全站门票的联盟计划：只有主办方在某个活动上开启 "Affiliate Programs" 并邀请你，才有佣金。本节原先的方案（Impact Radius publisher ID、`eventbrite.pxf.io` 链接）对门票销售不成立。**`aff=sgtoday` 仍然保留** —— 它会让 "sgtoday" 出现在主办方自己的 Eventbrite 销售报表里，可作为对主办方和 B2B 洽谈的证据。另外 Eventbrite 只占 active 活动约 1%。
-- **Klook。** 没有任何数据源产出 klook.com 链接，`if (source === "klook")` 是死代码；`sgtoday` 也不是 Klook 分配的 ID。
+- **Klook。** 没有任何数据源产出 klook.com 链接。为它预留的 `klook` 分支已删除，其中的 `sgtoday` 也不是 Klook 分配的 ID。
 - **SISTIC。** 未找到公开联盟计划，`partner@sistic.com.sg` 未经核实。仍是价值最高的目标（883 条，票价 SGD 30-150）—— 按直接合作去谈。
 - **UTM** 已写入全部 16,200 条，工作正常。
 
@@ -538,7 +538,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | SISTIC | 直接合作，条款待定 | 待定 | 待定 | 883 条 |
 | Trip.com | Trip.com Affiliate | 3-5% | 14 天 | 尚未对应到具体活动 |
 
-Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后，在匹配的景点卡片上**新增**一个"在 Klook 购票"链接，官方 `source_url` 仍是主链接；同一次改动里删掉死掉的 `klook` 分支。这不涉及 Eventbrite ToS §3.2 的直链要求，那条只约束 Eventbrite 活动。
+Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后，在匹配的景点卡片上**新增**一个"在 Klook 购票"链接，官方 `source_url` 仍是主链接。这不涉及 Eventbrite ToS §3.2 的直链要求，那条只约束 Eventbrite 活动。
 
 **收入追踪：** 先在 GA4 把 `event_card_click` 标为 Key event；上线后每月与 Klook 后台对账。以每月约 1.2K 访客计，预期每月个位数到十几新币 —— 现在做的意义是跑通转化路径，而不是收入本身。
 

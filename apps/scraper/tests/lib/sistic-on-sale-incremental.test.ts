@@ -80,7 +80,6 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  delete process.env.ON_SALE_COLUMN;
 });
 
 describe("loadKnownOnSaleIds", () => {
@@ -131,18 +130,6 @@ describe("loadKnownOnSaleIds", () => {
       [0, 999],
       [600, 1599],
     ]);
-  });
-
-  // Filtering on a column the deployed schema lacks makes the whole query FAIL
-  // rather than degrade — same failure mode as the write side. An empty set is
-  // the safe answer: it means "know nothing", so every event gets fetched.
-  it("returns an empty set when the column is disabled, issuing no query", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-
-    const ids = await loadKnownOnSaleIds("sistic");
-
-    expect(ids.size).toBe(0);
-    expect(calls).toHaveLength(0);
   });
 
   it("stops on an empty page", async () => {

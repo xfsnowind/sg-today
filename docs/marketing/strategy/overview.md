@@ -546,13 +546,13 @@ Working estimate: **~1.1-1.5K real visitors per month**, roughly 1/8 of the AdSe
 | meetup.com | 2,409 | UTM only | No |
 | sistic.com.sg | 883 | UTM only | No — no public programme |
 | eventbrite.sg | 182 | `aff=sgtoday` on 180 + UTM | No — see below |
-| klook.com | 0 | — | The `klook` branch never fires |
+| klook.com | 0 | — | No source links to it |
 | others (nparks, esplanade, gbtb, sentosa, mandai, …) | ~1,500 | UTM only | No (official box offices) |
 
 Why each one pays nothing:
 
 - **Eventbrite.** `aff=` is the **organizer's** sales-attribution code, not a publisher commission ID. Eventbrite has no sitewide ticket-affiliate programme: a commission exists only when an organizer enables "Affiliate Programs" on a specific event and invites the affiliate. The earlier plan here (Impact Radius publisher ID, `eventbrite.pxf.io` links) was wrong for ticket sales. **Keep `aff=sgtoday` anyway** — it makes "sgtoday" appear in organizers' own Eventbrite sales reports, which is evidence for organizer and B2B pitches. Eventbrite is also only ~1% of active events.
-- **Klook.** No source emits klook.com URLs, so `if (source === "klook")` is dead code, and `sgtoday` is not a Klook-issued ID anyway.
+- **Klook.** No source emits klook.com URLs. The `klook` branch that waited for one is deleted, and its `sgtoday` was not a Klook-issued ID anyway.
 - **SISTIC.** No public affiliate programme was found; the `partner@sistic.com.sg` contact is unverified. Still the highest-value target (883 rows, SGD 30-150 tickets) — approach as a direct partnership.
 - **UTM** is applied to all 16,200 rows and works as intended.
 
@@ -564,7 +564,7 @@ Why each one pays nothing:
 | SISTIC | Direct partnership, terms TBD | TBD | TBD | 883 rows |
 | Trip.com | Trip.com Affiliate | 3-5% | 14 days | Not yet mapped to any events |
 
-Implementation plan for Klook (an ADD, not a modification): once a real affiliate ID exists, add a separate "Buy on Klook" link on matching attraction cards, keeping the official `source_url` as the primary link. Remove the dead `klook` branch in the same change. This does not touch Eventbrite's ToS §3.2 direct-link requirement, which governs Eventbrite events only.
+Implementation plan for Klook (an ADD, not a modification): once a real affiliate ID exists, add a separate "Buy on Klook" link on matching attraction cards, keeping the official `source_url` as the primary link. This does not touch Eventbrite's ToS §3.2 direct-link requirement, which governs Eventbrite events only.
 
 **Revenue tracking:** mark `event_card_click` as a GA4 key event first; reconcile monthly against the Klook dashboard once live. At ~1.2K monthly visitors, expect single- to low-double-digit SGD per month — the point of shipping it now is to prove the conversion path, not the revenue.
 

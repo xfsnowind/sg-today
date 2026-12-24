@@ -12,7 +12,6 @@ import {
   type SuspiciousCategoryEvent,
 } from "../category/category-batch.js";
 import { getCachedCategoriesBySourceId } from "../deepseek/deepseek-category-cache.js";
-import { priceAskedColumnEnabled } from "../price/price-ask-state.js";
 import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "../price/price-auto-fix.js";
 import { clearPricePatternCache } from "../price/price-runner.js";
 import { supabase } from "../store/supabase.js";
@@ -177,10 +176,8 @@ export async function runPriceFix(sources?: Set<string>): Promise<PriceFixResult
           .is("price_min", null)
           .not("raw_price_text", "is", null);
         if (sources?.size) query = query.in("source", [...sources]);
-        if (priceAskedColumnEnabled()) {
-          query = query.or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`);
-        }
         const { data, error, status, count } = await query
+          .or(`price_asked_at.is.null,price_asked_at.lt.${askCutoff}`)
           .order("id")
           .range(offset, offset + pageSize - 1);
         if (error) throw new Error(readErrorMessage(error, status));

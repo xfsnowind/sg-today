@@ -61,19 +61,14 @@ function plan(
     source: events[0].source,
     stored: new Map(Object.entries(rows)),
     keywords: [],
-    onSaleColumns: true,
     nowMs: NOW,
     ...over,
   });
 }
 
 /** The row planned for one event, over the row stored under its id, if any. */
-function rowFor(
-  over: Partial<ScraperEvent>,
-  before?: Partial<StoredRow>,
-  context?: Partial<UpsertContext>,
-) {
-  const { requests } = plan([event(over)], before ? { a: stored(before) } : {}, context);
+function rowFor(over: Partial<ScraperEvent>, before?: Partial<StoredRow>) {
+  const { requests } = plan([event(over)], before ? { a: stored(before) } : {});
   expect(requests).toHaveLength(1);
   expect(requests[0]).toHaveLength(1);
   return requests[0][0];
@@ -96,14 +91,6 @@ describe("planUpsert: the row of a new event", () => {
       source_url: null,
       ticket_url: null,
     });
-  });
-
-  it("names no on-sale column of its own while the schema lacks them", () => {
-    const row = rowFor({}, { on_sale_at: "2026-05-01T00:00:00Z" }, { onSaleColumns: false });
-
-    expect(row).not.toHaveProperty("on_sale_at");
-    expect(row).not.toHaveProperty("is_sold_out");
-    expect(row).not.toHaveProperty("is_sold_out_known");
   });
 
   it("leaves the scraped events and the stored rows as they were", () => {

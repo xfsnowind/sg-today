@@ -29,10 +29,9 @@ export interface StoredRow extends StoredSchedule {
   price_min: number | null;
   price_max: number | null;
   currency: string;
-  /** This one and the next two are not read while `onSaleColumnEnabled()` is false. */
-  on_sale_at?: string | null;
-  is_sold_out?: boolean;
-  is_sold_out_known?: boolean;
+  on_sale_at: string | null;
+  is_sold_out: boolean;
+  is_sold_out_known: boolean;
 }
 
 export interface UpsertContext {
@@ -41,8 +40,6 @@ export interface UpsertContext {
   stored: ReadonlyMap<string, StoredRow>;
   /** The learned category keywords; none when their read failed. */
   keywords: CategoryKeywordRule[];
-  /** Whether the deployed schema has the on-sale columns (`onSaleColumnEnabled`). */
-  onSaleColumns: boolean;
   nowMs: number;
 }
 
@@ -148,7 +145,7 @@ function planRow(
   context: UpsertContext,
   firedKeywords: Set<string>,
 ): { row: EventInsert; lifted: boolean } {
-  const { source, onSaleColumns } = context;
+  const { source } = context;
   const stored = context.stored.get(ev.source_id);
   const scraped = toEventInsert(ev);
   const insert = withDonation(
@@ -198,17 +195,14 @@ function planRow(
     // state is known, so one such row beside a new row nulled them —
     // eventbrite lost its whole batch on 2026-12-02. Every row carries both,
     // which also keeps them in one request; false is the column default, and a
-    // known stored state still wins through `keepStored`. Behind the flag: a
-    // pre-migration schema has no is_sold_out_known column.
-    ...(onSaleColumns && {
-      is_sold_out: insert.is_sold_out ?? false,
-      is_sold_out_known: insert.is_sold_out_known ?? false,
-    }),
+    // known stored state still wins through `keepStored`.
+    is_sold_out: insert.is_sold_out ?? false,
+    is_sold_out_known: insert.is_sold_out_known ?? false,
     source_url: tagAffiliateUrl(insert.source_url ?? null, source),
     ticket_url: tagAffiliateUrl(insert.ticket_url ?? null, source),
   };
   if (!stored) return { row, lifted };
-  return { row: { ...row, ...keepStored(row, stored, ev, onSaleColumns) }, lifted };
+  return { row: { ...row, ...keepStored(row, stored, ev) }, lifted };
 }
 
 /**
@@ -334,11 +328,9 @@ function keepStored(
   row: EventInsert,
   stored: StoredRow,
   { _soldOutObserved }: ScraperEvent,
-  onSaleColumns: boolean,
 ): Partial<EventInsert> {
   const kept: Partial<EventInsert> = {};
   if (!row.image_url && stored.image_url) kept.image_url = stored.image_url;
-  if (!onSaleColumns) return kept;
   // #60 — a detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff),
   // and the scraper then sends null. Writing that through would oscillate a
   // real release time to null and back on alternating runs.

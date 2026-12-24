@@ -54,7 +54,7 @@ Subagents MUST follow them to keep the report signal high:
    uses GraphQL, not HTML, so audit-side failure is not a scraper bug.
 6. **`start_time = today` is acceptable design for ongoing exhibitions —
    compare `end_time` instead.** The platform only surfaces current/forward
-   events (`packages/supabase-client/src/events.ts:160`), so for a multi-month
+   events (`rowsToShow` in `packages/supabase-client/src/read-plan.ts`), so for a multi-month
    exhibition that's already open, the scraper is allowed to store
    `start_time = today` (refreshed by each daily scrape) instead of the
    original opening date. The row still appears in "today" via the

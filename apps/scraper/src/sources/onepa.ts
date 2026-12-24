@@ -1,6 +1,5 @@
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { reportChosenLimit, reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -276,9 +275,8 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
     // listed the event as bookable. Not cancelled says nothing about places
     // left, so it stays unknown (no InStock claim), but it is still a reading
     // of the flag and clears a stored cancellation in upsertEvents. A missing
-    // or null flag is no reading. The column is behind the #60 flag, as in
-    // eventbrite, luma and sistic: a pre-migration schema rejects the batch.
-    ...(cancelled && onSaleColumnEnabled() && { is_sold_out_known: true }),
+    // or null flag is no reading.
+    ...(cancelled && { is_sold_out_known: true }),
     ...(xp.Cancelled != null && { _soldOutObserved: true }),
     price_min: minPrice,
     price_max: maxPrice,

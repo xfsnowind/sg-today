@@ -67,7 +67,6 @@
     "@vitest/ui": "^2.1.9",
     "playwright": "1.59.1",
     "qrcode": "^1.5.4",
-    "schema-dts": "^2.0.0",
     "tsx": "^4",
     "typescript": "^5",
     "vitest": "^2"

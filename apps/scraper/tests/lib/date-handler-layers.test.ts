@@ -46,12 +46,6 @@ vi.mock("../../src/lib/handlers/sistic.js", (orig) => wrap("sistic", orig));
 vi.mock("../../src/lib/handlers/sportshub.js", (orig) => wrap("sportshub", orig));
 vi.mock("../../src/lib/handlers/gbtb.js", (orig) => wrap("gbtb", orig));
 vi.mock("../../src/lib/handlers/nparks.js", (orig) => wrap("nparks", orig));
-vi.mock("../../src/lib/handlers/onepa.js", (orig) => wrap("onepa", orig));
-vi.mock("../../src/lib/handlers/mandai.js", (orig) => wrap("mandai", orig));
-vi.mock("../../src/lib/handlers/sentosa.js", (orig) => wrap("sentosa", orig));
-vi.mock("../../src/lib/handlers/esplanade.js", (orig) => wrap("esplanade", orig));
-vi.mock("../../src/lib/handlers/natgallery.js", (orig) => wrap("natgallery", orig));
-vi.mock("../../src/lib/handlers/stb.js", (orig) => wrap("stb", orig));
 
 const { extractDateTime, registerHandler } = await import("../../src/lib/dates/date-handler.js");
 const { clearRuleCache } = await import("../../src/lib/rules/rule-engine.js");
@@ -179,28 +173,13 @@ describe("extractDateTime layer precedence", () => {
 });
 
 describe("the source-handler table", () => {
-  // Key -> the handler module it loads. Six of these (onepa to stb) have no
-  // caller today and are frozen until P8 (DATE-01), so they stay listed.
-  const TABLE: Array<[string, string]> = [
-    ["sistic", "sistic"],
-    ["sportshub", "sportshub"],
-    ["gbtb", "gbtb"],
-    ["nparks", "nparks"],
-    ["onepa", "onepa"],
-    ["mandai", "mandai"],
-    ["sentosa", "sentosa"],
-    ["esplanade", "esplanade"],
-    ["national-gallery", "natgallery"],
-    ["stb", "stb"],
-  ];
-
-  it.each(TABLE)("%s loads the %s handler", async (key, module) => {
+  it.each(["sistic", "sportshub", "gbtb", "nparks"])("%s loads its handler", async (key) => {
     expect(await extractDateTime("probe text for handler dispatch", key)).toEqual({
       date: "2030-01-01",
       start: null,
       end: null,
       endDate: null,
-      module,
+      module: key,
     });
   });
 

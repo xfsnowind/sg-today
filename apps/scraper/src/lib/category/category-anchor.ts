@@ -32,7 +32,7 @@ export function extractCategoryKeyword(title: string): string {
  * fallback noise; latter is a flag, not a category). One row per non-skip
  * category; empty when keyword extraction fails.
  */
-export interface BuiltKeywordRule extends CategoryKeywordRule {
+interface BuiltKeywordRule extends CategoryKeywordRule {
   category: CategoryId;
   is_active: boolean;
   auto_generated: boolean;
