@@ -1561,7 +1561,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710）。每个月最多 `MAX_PAGES` = 40 页、每页 20 条；更多 = **budget** 截断（#262）。遇到 403 或 429 后不再请求下个月 | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 15 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），读每个活动的页面，每次 run 最多 `DETAIL_FETCH_LIMIT` = 200 个（更多 = **budget** 截断，#280）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
 | **heritage-museum** *(disabled)* | HTML 卡片抓取 | `heritage.sg/{museum}/whats-on/exhibitions`（changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis） | 无 —— 列表卡片含标题/图片/描述 | 无（常年展览 —— all-day，SGT 午夜占位；在 `NO_TIME_SOURCES`） | free（NHB 博物馆免费入场） | 按场馆 `source_id`（`{venue}::{slug}`）。 |
 | **heritage-fest** *(disabled)* | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
@@ -1704,9 +1704,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   "Ages 25-35 June 2026" 以前会抛错，那一轮的活动一行都没写入（#611）。
 - **每个搜索读 5 页，这是有意选的（#807）。** 2026-12-22 地点搜索有 35 页。
   每个活动最多还要两个请求（图片和价格），而 API 限制每小时回答多少个。
-  digest 每次 run 都写明每个搜索读到哪里，不升级标题。
+  digest 每次 run 都写明每个搜索读到哪里，不升级标题。搜索还没完，某一页却走不
+  下去时（空页、全是已见过的活动、没有 `continuation`），这个搜索停下并升级标题
+  （`cursorCheck`）。
 - **每个付费活动都会去问价格。** 2026-12-22 上限是 250 个，310 个里有 60 个
-  没有价格。两个搜索合起来最多 500 个活动。
+  没有价格。两个搜索合起来最多 500 个活动。遇到 403 或 429 就不再问，digest
+  写明问到了多少个，其余活动保留已存的价格。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
   （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
   和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
@@ -2259,11 +2262,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   数字 event id 相同（`source_id` 不变）；唯一的 schema 差异是
   `Event.going` → `rsvps`，而请求一个不存在的字段会让**整个**查询
   校验失败，即 0 条事件。
-- **读 15 页，这是有意选的（#807）。** 2026-12-24 列表约 29 页、563 个活动。
-  前 15 页有 386 个新加坡活动里的 248 个，有 177 个线上活动里的 34 个，线上活动
-  几乎都在国外举办（`docs/data-pipeline.md` §2）。digest 每天写明读到哪里，不升级
-  标题。第一页之后有一页失败时，翻页停下并升级标题，已读到的照常写入。如果是 403
-  或 429，也不再去读线上活动的 detail 页。两页之间隔半秒。
+- **读 5 页，这是有意选的（#807）。** 2026-12-24 列表约 29 页、563 个活动。
+  前 5 页有 386 个新加坡活动里的 83 个，有 177 个线上活动里的 15 个，线上活动
+  几乎都在国外举办。多读会改变首页最先显示的活动（`docs/data-pipeline.md` §2），
+  所以由仓库所有者决定。digest 每天写明读到哪里，不升级标题。第一页之后有一页
+  失败时，翻页停下并升级标题，已读到的照常写入；如果是 403 或 429，也不再去读
+  线上活动的 detail 页。列表还没完，某一页却走不下去时（空页、全是已见过的活动、
+  没有游标），翻页也停下并升级标题（`cursorCheck`）。两页之间隔半秒。
 - **在线事件时区检测。** gql2 不管真实主办方时区都盖 `+08:00`；
   gql-ext 实测带主办方真实时区（2026-11-30：97 条里 9 条非 `+08:00`），
   所以重抓现在是兜底。`enrichOnlineEventTimezones` 对 `eventType ∈ {ONLINE, VIRTUAL}`

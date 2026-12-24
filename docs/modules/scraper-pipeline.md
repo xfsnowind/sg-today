@@ -77,7 +77,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `isRefusal`, `drainFetchFailures` | 208 |
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
-| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), or a page that failed (Watch) | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportCutShort` | 98 |
+| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), a page that failed (Watch), or one that leads nowhere | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportDeadEnd`, `reportCutShort` | 118 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 83 |
 | `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 139 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
@@ -97,6 +97,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 107 |
 | `src/lib/fetch/page-pause.ts` | Half a second between two pages of a long walk | `pauseBetweenPages` | 11 |
+| `src/lib/fetch/cursor-check.ts` | Why a page of a listing read by cursor leads nowhere although the listing goes on (meetup, eventbrite) | `cursorCheck` | 29 |
 | `src/lib/fetch/html-utils.ts` | Tag strip, entity decode, URL resolve, slug | `stripHtmlTags`, `decodeEntities`, `htmlToText`, `resolveUrl`, `slugFromUrl` | 110 |
 | `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 52 |
 
@@ -124,7 +125,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 749 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 781 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 987 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 408 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 528 |
@@ -137,7 +138,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
-| `sources/meetup.ts` | meetup | GraphQL cursor, at most 15 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 409 |
+| `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 419 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 323 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 43 |
 

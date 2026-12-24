@@ -92,7 +92,7 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 | nlb | `MAX_PAGES` 40 a month, of 20 events | 10 | 15 pages for January 2027 (2026-12-22) |
 | luma | `DETAIL_FETCH_LIMIT` 200 event pages | 30 | 87 to 113 events a run (December 2026) |
 | gbtb | `MAX_PAGES` 5 | 5, silent | 2 pages (2026-12-20) |
-| meetup | `MAX_PAGES` 15, of 20 events, **chosen** | 5, silent | about 29 pages, 563 events (2026-12-24) |
+| meetup | `MAX_PAGES` 5, of 20 events, **chosen** | 5, silent | about 29 pages, 563 events (2026-12-24) |
 | eventbrite | `MAX_PAGES` 5 per search, of 50 events, **chosen** | 5, silent | place search 35 pages, 1,728 events; keyword search 10,000 events, the most that the API counts (2026-12-22) |
 
 **onepa stops at 20 pages by choice (#805 review).** The digest says so every run: `read 20 of 39 listing pages, by choice: the rest closes for registration later and comes into reach by itself`.
@@ -103,23 +103,25 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 - **The order is checked.** An event that closes before the one in front of it, an event without a `TicketEndDate`, or a page that only repeats earlier ones: then the line is a **budget** truncation, escalates, and says what was seen. The six recorded pages of 2026-12-22 (288 events) have none of these; the pages after them were never recorded.
 - **Still an alarm:** a page that fails, and a `TotalPages` that is missing or too small.
 
-**meetup stops at 15 pages by choice (#807).** The site gives no total, so the line is `read 15 listing pages, and the site does not say how many there are, by choice: …`. It recommends the events near Singapore first. Read once to its end on 2026-12-24:
+**meetup stops at 5 pages by choice (#807).** The digest says so every run: `read 5 of about 29 listing pages, by choice: two in three events on the rest are in Singapore (counted on 2026-12-24), but more of meetup would change what the home page shows first, which the owner decides`. The site gives no total, so the 29 is from one reading to the end, on 2026-12-24:
 
 | Pages | In Singapore | Online |
 | --- | --- | --- |
-| 5, as before | 83 | 15 |
+| 5 | 83 | 15 |
 | 15 | 248 | 34 |
 | 20 | 324 | 56 |
 | all, about 29 | 386 | 177 |
 
-- **Why not all:** nearly every online event is held abroad (Manila, Kuala Lumpur, Bangkok). All of them would be on the site, and over `ONLINE_TZ_FETCH_LIMIT` (50) every day.
-- **What it leaves out:** about 140 events in Singapore. To read them, the online events held abroad have to be dropped first, which is a decision about the content of the site.
+- **What it leaves out:** about 300 events in Singapore, and 160 online ones, nearly all of them held abroad.
+- **Why not more:** cards with an image come first on the home page, and most meetup events have one. With 15 pages meetup has 45 of the 90 cards shown first over three days, instead of 21 (#812 review). It is one constant, `MAX_PAGES`, and the loop is ready for it. From about 20 pages on, the online events go over `ONLINE_TZ_FETCH_LIMIT` (50) every day.
 - **Still an alarm:** a page that fails. What was read before it is written; when the first page fails, the run fails.
 
 **eventbrite stops at 5 pages a search by choice (#807).** The digest has a line for each search: `read 5 of 35 listing pages of the place search, by choice: …`.
 
 - **Why not more:** each event costs up to two more requests, for its image and its price. The 35 pages would take over 3,000 requests a run, and the API limits how many it answers an hour. The 404 sweep checks 500 rows a run, and the rows that are stored now are already about 400.
-- **No cap on the prices:** the two searches return at most 500 events. A cap of 250 left 60 of 310 events without a price on 2026-12-22, and a price stored before was cleared.
+- **No cap on the prices:** the two searches return at most 500 events. A cap of 250 left 60 of 310 events without a price on 2026-12-22, and a price stored before was cleared. A 403 or 429 ends the price requests: the digest says how many were read, and the other events keep the stored price.
+
+**A listing read by cursor can lead nowhere** (meetup, eventbrite; `cursorCheck`, `lib/fetch/cursor-check.ts`). A page that is empty, that has only events of the pages before it, or that gives no cursor, although the site says that there is more: the walk ends there, and the digest escalates with what was seen and how far the run read. It is a structure warning, never "by choice". For eventbrite "more" is a `continuation` or an `object_count` beyond the pages read.
 
 How the longer walks stay polite and honest:
 
