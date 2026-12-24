@@ -48,10 +48,13 @@ const run = (id: string, started_at: string, extraction_report: unknown) => ({
 
 let runs: ReturnType<typeof run>[];
 let requests: { url: string; body?: string }[];
+/** Holds back the answer to the runs request that it is given. */
+let answerLate: (url: string) => Promise<void> | undefined;
 vi.mock("@/lib/admin-fetch", () => ({
   adminFetch: async (url: string, init?: { body?: string }) => {
     requests.push({ url, body: init?.body });
     if (url.startsWith("/admin/api/runs")) {
+      await answerLate(url);
       return Response.json({ runs, totalDays: 20, scanTruncated: false });
     }
     return Response.json({ processed: 1, resolved: 1, results: [] });
@@ -60,6 +63,7 @@ vi.mock("@/lib/admin-fetch", () => ({
 
 beforeEach(() => {
   requests = [];
+  answerLate = () => undefined;
   session = STARTED_AT;
 });
 afterEach(() => vi.useRealTimers());
@@ -108,5 +112,39 @@ describe("/admin/runs, the refresh after Run Scraper", () => {
       new URL(r.url, "https://sgtoday.sg").searchParams.get("page"),
     );
     expect(pages).toEqual(["1"]);
+  });
+});
+
+describe("/admin/runs, an answer that comes after the page was turned", () => {
+  const pageOf = (url: string) => new URL(url, "https://sgtoday.sg").searchParams.get("page");
+
+  it.each([
+    ["an answer", () => undefined],
+    [
+      "a failure",
+      () => {
+        throw new Error("connection lost");
+      },
+    ],
+  ])("keeps the page on screen for %s", async (_, late) => {
+    session = null;
+    runs = [run("run-1", STARTED_AT, null)];
+    let release = () => {};
+    const held = new Promise<void>((resolve) => (release = resolve)).then(late);
+    render(<AdminRunsPage />);
+    await screen.findByRole("button", { name: "Run Scraper" });
+    const next = () => screen.getAllByRole("button", { name: /next/i })[0];
+
+    answerLate = (url) => (pageOf(url) === "1" ? held : undefined);
+    await act(async () => void fireEvent.click(next()));
+    runs = [{ ...run("run-2", STARTED_AT, null), source: "page-three" }];
+    await act(async () => void fireEvent.click(next()));
+    const shown = document.body.textContent;
+    expect(shown).toContain("Page 3");
+
+    runs = [run("run-1", "2026-08-01T02:00:00+08:00", null)];
+    await act(async () => release());
+
+    expect(document.body.textContent).toBe(shown);
   });
 });

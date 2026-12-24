@@ -103,6 +103,7 @@ function RunsPageContent() {
           throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
         }
         const d = (await res.json()) as RunsResponse;
+        if (latestLoadRuns.current !== loadRuns) return;
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
@@ -110,6 +111,7 @@ function RunsPageContent() {
         setLoadError(null);
         setLastRefreshed(new Date());
       } catch (e) {
+        if (latestLoadRuns.current !== loadRuns) return;
         if (query !== shownQuery.current) {
           shownQuery.current = null;
           setRuns([]);
@@ -125,6 +127,7 @@ function RunsPageContent() {
     [page, pageSize, range],
   );
 
+  /** The load for the page and dates on screen. An answer to any other comes too late to show. */
   const latestLoadRuns = useRef(loadRuns);
   useEffect(() => {
     latestLoadRuns.current = loadRuns;
