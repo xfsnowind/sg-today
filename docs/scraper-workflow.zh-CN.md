@@ -739,16 +739,17 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   的小标题（`January 2027 Schedule`、`January to March 2027 Schedule`）时，星期只在这几个月、
   并且在演期之内有效。没有这种小标题时，星期在整个演期有效，但全文必须都是日程。写明日期的
   那一天只有它自己那一行的时间。没有年份的小标题（`June Schedule`）不读。
-- *这些日程下面的别的话*，没有说什么时候的就跳过（#797）：`Doors open an hour before`、
-  `Duration: 90 minutes`、`Ages 7 and above`。在日程上面或者中间时，它可能是下面各行的标题
-  （`Box office`），所以每周的场次不要，只有写明日期的那几场。有星期、日期、钟点或别的数字的
-  行也是这样，还有拿掉场次的行（`Closed on Mondays`、`Except public holidays`、
-  `No show in the rain`），以及每周的那一行自己带着别的话（`Sundays (Beginner) : 1PM - 4PM`）。
-  这时摘要邮件在 Watch 里写出每周的那一行和读不懂的那一行。
-- *没有写星期的钟点*旁边有写明日期的行时，是演期里每一天的钟点（#797）：`Opening hours:
-  10am - 6pm` 或 `Daily: 10am - 6pm`，加 `Sat, 13 Mar 2027: 10am - 8pm`。没有这种字眼、只有
-  钟点的行，只有在第一行才算，因为在日期下面时，它可能是那一天的另外几场。文字里有每周的
-  场次或者月份小标题时不读。
+- *这些日程下面的一句话*，只有每个词都在一张很短的无害名单（`REMARKS`）里才跳过（#797）：
+  提前多久开门、时长、中场休息、年龄、分级、迟到、票价、语言、拍照。`Doors open an hour before`
+  就是。别的行都会让每周的场次不算，只剩写明日期的那几场：`Excluding CNY`、`Closed on
+  Mondays`、`Term time only`、`Doors open at 2pm`、`Box office`。无害的话写在日程上面或者中间
+  时也一样，因为它可能是标题；每周的那一行自己带着别的话时也一样。这时摘要邮件在 Watch 里写出
+  每周的那一行和没读的那一行。名单故意只列无害的词：拿掉场次的词列不完，而错的场次比少的场次
+  更糟。
+- *没有写星期的钟点*在第一行、旁边只有写明日期的行时，是演期里每一天的钟点（#797）：`Opening
+  hours: 10am - 6pm`、`Daily: 10am - 6pm` 或 `10am - 6pm`，加 `Sat, 13 Mar 2027: 10am - 8pm`。
+  写在日期下面时，多半是场馆的钟点，所以不读；写着 `daily` 或 `opening hours` 的，摘要邮件会
+  点名。
 - *sistic 活动的演期*取自 `event_date`。`event_date` 没有带星期写明的那一端（`Daily`、
   `1 Jan - 28 Mar 2027`）取自列表，对说明里的每一行都是这样（#787）。演期超过 14 天的活动，
   不管还剩几天，直到结束都有场次（#788）。**已知限制：**更短又没写星期的演期没有场次，
@@ -769,7 +770,9 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   只由旧写法读：只取第一个钟点，年份由演期推出。演期超过一年时，没写年份的日期也由旧写法读。
 - **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
   会算一场。说明哪天没有演出的一行（`No show on Sat, 17 Apr 2027`）不会读，所以范围或星期几
-  里的那一天仍有一场。
+  里的那一天仍有一场。还有三种，例子在 #797：`Opening hours: 10am - 6pm` 加 `Sat: 9am - 8pm`
+  只有星期六；每天一场又没写结束钟点（`8pm`）的活动，最后一天抓取时不写；旁边有一天是别的
+  钟点时，每天都有的活动可能用那个钟点开始。
 
 **关键文件。**
 - `lib/occurrences/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一

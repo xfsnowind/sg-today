@@ -226,25 +226,42 @@ describe("another line beside weekdays and a date (#797)", () => {
 
   it.each([
     "Doors open an hour before",
-    "Doors open 30 mins before",
+    "Doors open 30 mins before the show",
+    "Doors will open half an hour before the performance starts",
+    "Doors open early.",
+    "Please arrive 15 minutes early",
+    "Please be seated at least 10 minutes before the concert",
     "Duration: 1.5 hours (no intermission)",
-    "A 90-minute show",
-    "Tickets: $25.50, $ 30",
+    "Duration: approx. 1 hour 30 minutes, including a 20-minute interval",
+    "Running time about 90 - 100 minutes",
     "Ages 7 - 12",
-    "For children aged 3 and 4",
+    "Recommended for ages 6+",
+    "For children aged 3 and above",
+    "Suitable for children below 12 years old",
     "No admission for children under 6",
-    "Children of 6 and below need no ticket",
-    "Not for guests below 4",
-    "Guests above 60 sit in front",
-    "Guests over 60 sit in front",
-    "Children of 3 - 6 years",
-    "Below 18 months: free",
     "Rated NC16",
     "Advisory 16 (Some Mature Content)",
+    "Rated PG13",
+    "R21",
+    "Rating: PG",
+    "Rating: G",
+    "Advisory 18",
+    "M18",
     "Latecomers may not be admitted",
-    "No re-entry once the show starts",
-    "Box office",
-    "Apron provided<br>Marina Square",
+    "Latecomers will not be admitted",
+    "No re-entry",
+    "Free seating. Admission is free",
+    "Free admission",
+    "Tickets from $25.50",
+    "Tickets: $25, S$ 30 & $45",
+    "Strictly no refunds or exchanges",
+    "Performed in Mandarin with English surtitles",
+    "Presented in English",
+    "Conducted in Tamil with English subtitles",
+    "Language: English & Malay",
+    "No photography or video recording",
+    "No videography, no audio recording",
+    "No intermission<br>Doors open early",
   ])("has every show above '%s'", (line) => {
     const notes = `<p>${SCHEDULE.replace(/\n/, "<br>")}<br><br>${line}</p>`;
     expect(sessionsOf(notes, RUN)).toEqual(ALL);
@@ -256,73 +273,53 @@ describe("another line beside weekdays and a date (#797)", () => {
     expect(digest(notes)).toEqual([]);
   });
 
-  // Some of these take a show away, and none says it in a way that is read here.
+  // Most of these take a show away or say when one is, and no list of words has them all. So a
+  // line is passed over only when all of it is known.
   it.each([
     "No show on 14 Feb",
     "Closed on Mondays",
     "Except public holidays",
-    "Rest on Mondays",
-    "Except the opening",
-    "The hall may be closed",
-    "Blocked out dates: 3 & 4",
-    "Doors open at 2pm",
-    "Last entry 1630hrs",
-    "Season 2027",
-    "Hall 5",
-    "Matinees in March",
-    "Also in May",
-    "Starts at noon",
-    "Ends at midnight",
-    "A talk every hour",
-    "Daily tour included",
-    "Nightly fireworks",
-    "Weekly draw",
-    "Monthly draw",
-    "Fortnightly guests",
-    "Alternate casts",
-    "Not in the first week",
-    "Weekends are busy",
-    "Until next month",
-    "On selected days",
-    "More dates to come",
-    "Mornings are quiet",
-    "Afternoons are busy",
-    "Evenings are busy",
-    "Two nights sold out",
-    "All but the opening are excluded",
-    "Closure of the hall possible",
+    "Excluding CNY",
+    "Not applicable during CNY",
+    "Rest on Thaipusam",
+    "Not on P.H.",
+    "Shut for maintenance",
+    "Closes for the festive season",
+    "Temporarily unavailable",
+    "Will not take place during the festival",
     "The last is cancelled",
-    "Blackout applies",
-    "Black-out applies",
-    "The first is postponed",
-    "Suspended when it rains",
-    "Not on a school holiday",
-    "Not on PH",
-    "Rest on Christmas Day",
-    "Rest on New Year's Day",
-    "Rest on Hari Raya",
-    "Rest on Deepavali",
-    "Rest on Vesak Day",
-    "Rest on National Day",
-    "Rest on Labour Day",
-    "Rest on the eve",
-    "No show in the rain",
-    "No evening performance in the rain",
-    "No session in the rain",
-    "No class in the rain",
-    "No classes in the rain",
-    "No concert in the rain",
-    "No screening in the rain",
-    "No tour in the rain",
-    "No workshop in the rain",
-    "No lesson in the rain",
-    "No operation in the rain",
-    "Not open in the rain",
-    "Will not be held in the rain",
-    "Not running in the rain",
-    "Not operating in the rain",
-    "Not available in the rain",
+    "Blockout applies",
+    "Term time only",
+    "Selected sessions only",
+    "Opening night only",
+    "No matinee",
+    "Sold out",
+    "Subject to change",
     "\u9022\u661f\u671f\u4e00\u4f11\u606f",
+    "Doors open at 2pm",
+    "Doors open at half past seven",
+    "Doors 19 hours",
+    "Starts at 19 hrs",
+    "Entry from 14 hrs",
+    "Last entry 1630hrs",
+    "14 hours",
+    "Doors open early on the last day",
+    "Doors open an hour before, no show in the rain",
+    "No intermission except on PH",
+    "Duration: 2 hours, 8pm",
+    "Break over 14 & 15",
+    "Rest ages 14",
+    "Pages 7 - 12",
+    "Ages 14, 15",
+    "Not for children under 6",
+    "M14",
+    "No admission",
+    "Tickets from $14 Feb",
+    "Free admission on 14",
+    "Language: 14",
+    "Venue: Hall 5",
+    "Box office",
+    "Gallery shop",
   ])("has the date alone beside '%s', and the digest says so", (line) => {
     const notes = `${SCHEDULE}\n${line}`;
     expect(sessionsOf(notes, RUN)).toEqual(DATED);
@@ -365,6 +362,7 @@ describe("another line beside weekdays and a date (#797)", () => {
     "Every Sat 3pm, may change",
     "Opening hours: 10am - 6pm (closed on Mondays)",
     "Daily 10am - 6pm, last entry 5pm",
+    "10am - 6pm (last entry 5pm)",
   ])("names '%s' beside a date", (line) => {
     const notes = `${line}\nSun, 17 Jan 2027: 11am`;
     expect(sessionsOf(notes, RUN)).toEqual(DATED);
@@ -406,12 +404,12 @@ describe("another line beside weekdays and a date (#797)", () => {
 
     it.each([
       `Opening hours: 10am - 6pm\n${DATE}`,
-      `${DATE}\nOperating Hours 10am - 6pm`,
+      `Operating Hours 10am - 6pm\n${DATE}`,
       `Daily Opening Hours: 10am - 6pm\n${DATE}`,
       `Daily: 10am - 6pm\n${DATE}`,
-      `${DATE}\nEvery day, 10am - 6pm`,
+      `Every day, 10am - 6pm\n${DATE}`,
       `Open daily 10am - 6pm\n${DATE}`,
-      `${DATE}\n10am - 6pm daily`,
+      `10am - 6pm daily\n${DATE}`,
       `\n10am - 6pm\n${DATE}`,
       `Opening hours: 10am - 6pm\n${DATE}\nNo intermission`,
       "10am - 6pm\nSun (17 Jan 2027): 11am - 8pm",
@@ -431,13 +429,38 @@ describe("another line beside weekdays and a date (#797)", () => {
     });
 
     it.each([
-      ["times below a date, which can be its own", `${DATE}\n10am - 6pm`],
       ["the hours of something else", `Box office hours: 10am - 6pm\n${DATE}`],
       ["hours with a closed day", `Opening hours: 10am - 6pm (closed on Mondays)\n${DATE}`],
       ["hours under a month", `January 2027 Schedule\nOpening hours: 10am - 6pm\n${DATE}`],
       ["hours beside weekdays", `Opening hours: 10am - 6pm\nSat: 9am - 8pm\n${DATE}`],
     ])("are not %s", (_, notes) => {
       expect(sessionsOf(notes, RUN)!.map((s) => s.slice(0, 16))).toEqual(["2027-01-17 11:00"]);
+    });
+
+    // They are the hours of the venue there, or more times of the date above.
+    it.each([
+      "Opening hours: 10am - 6pm",
+      "Operating Hours 10am - 6pm",
+      "Daily: 10am - 6pm",
+      "Every day, 10am - 6pm",
+      "10am - 6pm daily",
+    ])("are not '%s' below the dates, and the digest says so", (hours) => {
+      const dates = "Fri, 8 Jan 2027: 8pm\nSat, 9 Jan 2027: 8pm\nSat, 16 Jan 2027: 3pm";
+      const shows = ["2027-01-08 20:00-null", "2027-01-09 20:00-null", "2027-01-16 15:00-null"];
+      for (const notes of [`${dates}\n${hours}`, `${dates}\n${hours}\nNo intermission`]) {
+        expect(sessionsOf(notes, RUN)).toEqual(shows);
+        expect(digest(notes)).toEqual([
+          expect.objectContaining({
+            detail: `no show was read for "${hours}", which cannot be read`,
+          }),
+        ]);
+      }
+    });
+
+    it("are not times alone below a date, which can be its own", () => {
+      const notes = `${DATE}\n12pm - 6pm`;
+      expect(sessionsOf(notes, RUN)).toEqual(["2027-01-17 11:00-20:00"]);
+      expect(digest(notes)).toEqual([]);
     });
 
     it("are named when another line cannot be read", () => {
