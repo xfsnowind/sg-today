@@ -1,7 +1,3 @@
-import { isSGTMidnight } from "@sg-today/types";
-
-const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
-
 const DAY =
   "(?:mon(?:day)?|tue(?:sday)?|wed(?:nesday)?|thu(?:rsday)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)";
 const DAYS_PLURAL = "(?:mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays)";
@@ -32,8 +28,6 @@ export interface ClassifierInput {
 export function shouldGenerateOccurrences(event: ClassifierInput): boolean {
   const text = event.raw_date_text ?? "";
 
-  // Check recurring-text signals first — these take priority even for
-  // no-time sources with midnight-UTC timestamps.
   if (RE_EVERY_DAY.test(text)) return true;
   if (RE_PLURAL_DAY.test(text)) return true;
   if (RE_NTH_DAY.test(text)) return true;
@@ -49,10 +43,6 @@ export function shouldGenerateOccurrences(event: ClassifierInput): boolean {
     const span = new Date(event.end_time).getTime() - new Date(event.start_time).getTime();
     if (span / 86400000 > 14) return true;
   }
-
-  // No-time sources with midnight UTC and no recurring signals are
-  // long-running exhibitions — skip occurrence generation.
-  if (NO_TIME_SOURCES.has(event.source) && isSGTMidnight(event.start_time)) return false;
 
   return false;
 }

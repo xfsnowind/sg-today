@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 52 files and 11,970 lines.
+The slice has 52 files and 11,960 lines.
 
 ### Chain and shared parsers
 
@@ -58,7 +58,7 @@ The slice has 52 files and 11,970 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
+| `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 48 |
 | `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 1331 |
 | `lib/occurrences/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, first and last day of a schedule, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `scheduleDays`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 249 |
 | `lib/occurrences/pending-occurrences.ts` | Put the sessions of a row's date text on the row, the row's own days and times standing in for what the text leaves out | `attachPendingOccurrences`, `buildPendingOccurrences` | 43 |
@@ -164,6 +164,5 @@ Full entries are in the findings file for this round.
 - Nine `D Mon YYYY - D Mon YYYY` range parsers. DATE-08.
 - `parseMultiSessionNotes` and `parseOccurrenceText` parse the same SISTIC notes with two grammars. DATE-09.
 - Two JSON-LD walks. `extractEventJsonLd` picks one event of the page. `handlers/sportshub.ts` goes on to the next event when the first has no date it accepts. DATE-10.
-- `NO_TIME_SOURCES` in `occurrence-classifier.ts` has no effect. DATE-11.
 - Two tag-strip chains in `parseMultiSessionNotes` that decode entities differently from `toPlainText`. DATE-12.
 - The gbtb tuple wrapper `parseDateRange` has no production caller. DATE-14.
