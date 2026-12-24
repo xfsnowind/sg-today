@@ -111,7 +111,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue, server paging, inline editor, occurrence summary, read-error alerts | default | 692 |
+| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 301 |
+| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 292 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
 | `price-patterns/page.tsx` | The same for `price_patterns`, with hit counts and no pager | default | 37 |
@@ -237,6 +238,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
+| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 105 |
 | `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 10 more | 198 |
 | `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 59 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
