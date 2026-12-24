@@ -87,14 +87,13 @@ function jsonLdInstant({ html }: Page): Hours | null {
 }
 
 /**
- * The first night of a run whose Event Time card names its nights. `eventTimeCard` takes the
- * first clock of the card, which can belong to another night. A card without a clock for
- * the first night leaves it at midnight.
+ * The first night of a run whose Event Time card names its nights. A card without a clock
+ * for that night ends the search: `eventTimeCard` would take the clock of another one.
  */
-function firstNightOfRun({ run }: Page): Hours | null {
+function firstNightOfRun({ run }: Page): Hours | "stop" | null {
   if (!run?.clocks?.size) return null;
-  const clock = run.clocks.get(run.days[0])?.[0] ?? "00:00";
-  return { start_time: `${run.days[0]}T${clock}:00+08:00` };
+  const clock = run.clocks.get(run.days[0])?.[0];
+  return clock ? { start_time: `${run.days[0]}T${clock}:00+08:00` } : "stop";
 }
 
 /** The "Event Time" card: the one place of today's pages, beside the panel, with the hour. */
@@ -140,7 +139,10 @@ function afterDoorsOpen({ text }: Page, event: ScraperEvent): Hours | "stop" | n
   return isOnClock(clock) ? { start_time: onDayOf(event.start_time, clock) } : "stop";
 }
 
-/** "11:00AM - 10:00PM": opens on the first day, and closes on the last if there is an end. */
+/**
+ * "11:00AM - 10:00PM": opens on the first day, and closes on the last if there is an end.
+ * Minutes that no clock has are not refused: "11.75AM - 10PM" opens at 11:75.
+ */
 function dailyHours({ text }: Page, event: ScraperEvent): Hours | null {
   const m = text.match(
     /(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
@@ -159,7 +161,10 @@ function dailyHours({ text }: Page, event: ScraperEvent): Hours | null {
   };
 }
 
-/** "happening at the National Stadium at 8pm". The minutes of "at 7.30pm" are not taken. */
+/**
+ * "happening at the National Stadium at 8pm". The minutes of "at 7.30pm" are not taken, and
+ * an hour that no clock has is not refused: "at 45pm" gives 57:00.
+ */
 function heldAt({ text }: Page, event: ScraperEvent): Hours | null {
   const m = text.match(
     /(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i,
