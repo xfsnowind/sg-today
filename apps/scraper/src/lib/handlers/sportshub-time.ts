@@ -30,7 +30,8 @@ interface Page {
   html: string;
   /** The page without its tags. */
   text: string;
-  run: ClocklessRun | undefined;
+  /** The run of days that the event is, if its panel has no hour. */
+  run: ClocklessRun | null;
 }
 
 interface Hours {
@@ -60,7 +61,7 @@ const STRATEGIES: readonly { read: Strategy; log: string | null }[] = [
 export function applyKallangTime(
   event: ScraperEvent,
   html: string,
-  run: ClocklessRun | undefined,
+  run: ClocklessRun | null,
 ): void {
   const page = { html, text: html.replace(/<[^>]+>/g, " "), run };
   for (const { read, log } of STRATEGIES) {

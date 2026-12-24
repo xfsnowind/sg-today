@@ -10,15 +10,10 @@ import {
 } from "../lib/handlers/sportshub-listing.js";
 import { decodeEntities } from "../lib/fetch/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { extractKallangDate, needsTimeEnrichment } from "../lib/handlers/sportshub.js";
-import {
-  applyKallangTime,
-  settleClocklessRun,
-  type ClocklessRun,
-} from "../lib/handlers/sportshub-time.js";
-import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
-import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
-import { kallangRunClocks, splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
+import { needsTimeEnrichment } from "../lib/handlers/sportshub.js";
+import { applyKallangDetail, type KallangDetail } from "../lib/handlers/sportshub-detail.js";
+import { settleClocklessRun } from "../lib/handlers/sportshub-time.js";
+import { splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing, UpstreamListing } from "../lib/store/abandoned-rows.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
@@ -27,13 +22,6 @@ import { DateTime } from "luxon";
 import { fromISO, SGT } from "../lib/dates/sgt-time.js";
 import { withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import {
-  assertSignatureConsistent,
-  detailToText,
-  dropEscapedDataLayer,
-  dropPromoCarousels,
-  onsaleSignature,
-} from "../lib/handlers/kallang-detail.js";
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -188,15 +176,13 @@ async function collectSportsHub(): Promise<Collected | null> {
   const unwritten: string[] = [];
   const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
   if (!aemHtml) return withoutBlob(aemHtml);
-  const listed = parseCardListingJson(aemHtml, unwritten);
+  const cards = parseCardListingJson(aemHtml, unwritten);
   console.log(
-    `[sportshub] AEM cardListing: ${listed.length} events, ` +
+    `[sportshub] AEM cardListing: ${cards.length} events, ` +
       `${unwritten.length} listed cards skipped (no dates or no title)`,
   );
-  if (listed.length === 0) return withoutBlob(aemHtml);
-
-  const seen = new Set<string>();
-  const inserts = listed.filter(({ source_id }) => !seen.has(source_id) && seen.add(source_id));
+  if (cards.length === 0) return withoutBlob(aemHtml);
+  const listed = firstOfEachId(cards);
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
@@ -216,7 +202,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   // JSON-LD supplies the authoritative time anyway (audit 2026-06-23). Autofix
   // now fires only as a genuine last resort for events the detail page can't
   // resolve.
-  for (const event of inserts) {
+  for (const event of listed) {
     if (!event.raw_date_text) continue;
     const extracted = await extractDateTime(event.raw_date_text, "sportshub");
     const fromPipeline = extracted ? scheduleToISO(extracted) : null;
@@ -225,261 +211,8 @@ async function collectSportsHub(): Promise<Collected | null> {
     }
   }
 
-  // Detail-page enrichment — fetch every event with a non-null source_url.
-  // Two extractions per page:
-  //   1. Price (always)  — Kallang detail pages render a "Price S$NN - S$MM"
-  //      panel. extractKallangPrice ignores body $ amounts (which leak the
-  //      Stadium's standard non-refundable S$10 fee, audit 2026-04-29).
-  //   2. Dates and hours. `lib/handlers/sportshub-time.ts` lists, in order, every
-  //      step that writes `start_time`.
-
-  // `mergeDateWithTime`: swap the date portion of `existingISO` to
-  // `newDate` while preserving its clock time. There are three input
-  // shapes to handle, mirroring the pre-Luxon implementation:
-  //   1. null existingISO → `newDate` at UTC midnight (`Z` suffix).
-  //   2. SGT-midnight literal (`…T00:00:00+08:00`, the day of an AEM card)
-  //      → preserve the `+08:00` shape so the SGT-midnight sentinel
-  //      identity propagates (`needsTimeEnrichment` reads it).
-  //   3. Anything else → carry the existing native-zone clock time onto
-  //      `newDate`, output in the same `Z` shape as before.
-  const mergeDateWithTime = (existingISO: string | null, newDate: string): string => {
-    if (!existingISO) {
-      return `${newDate}T00:00:00.000Z`;
-    }
-    const native = fromISO(existingISO);
-    // SGT-midnight literal preservation — matches the pre-Luxon regex. The
-    // offset is asked, because Luxon names the zone of a `+08:00` text "UTC+8".
-    if (native.offset === 480 && native.hour === 0 && native.minute === 0 && native.second === 0) {
-      return `${newDate}T00:00:00+08:00`;
-    }
-    // Carry the existing native-zone clock time onto the new date.
-    // .toUTC() then emits the same `Z` shape as the pre-Luxon path.
-    const merged = native.set({
-      year: parseInt(newDate.slice(0, 4), 10),
-      month: parseInt(newDate.slice(5, 7), 10),
-      day: parseInt(newDate.slice(8, 10), 10),
-    });
-    return merged.toUTC().toISO()!;
-  };
-
-  const toEnrich = withinBudget(
-    inserts.filter((e) => e.source_url != null),
-    MAX_DETAIL_FETCHES,
-    (listed) => ({
-      source: "sportshub",
-      selector: "event detail pages (MAX_DETAIL_FETCHES)",
-      detail:
-        `${listed} event pages to read but the fetch budget is ${MAX_DETAIL_FETCHES} — ` +
-        `${listed - MAX_DETAIL_FETCHES} not read this run, so those events get no date, time, ` +
-        "price or ticket release from their page",
-      url: EVENTS_URL,
-    }),
-  );
-  // Series pages split into one row per match (see step 2b). Collected here
-  // and applied after the loop, so `inserts` is not reshaped mid-iteration.
-  const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
-  // The days of each run whose panel gives no clock, and their clocks from its Event
-  // Time card. Settled after the last step that can read an hour.
-  const clocklessRuns = new Map<ScraperEvent, ClocklessRun>();
-
-  if (toEnrich.length > 0) {
-    console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
-    await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
-      if (!event.source_url) return;
-      // The whole reading of the page is inside, so what a parser throws is
-      // recorded too instead of being lost here.
-      await fetchRecorded("sportshub", event.source_url, {}, async (res) => {
-        const html = await res.text();
-
-        // 1. Date enrichment (always). The card date sometimes drifts
-        //    from the actual schedule (audit 2026-05-01: Dragon Boat
-        //    Sprint off by 1 day, PGL Major off by 3 days). When the
-        //    detail page provides clear evidence (JSON-LD or labelled
-        //    "Date:" prose) and the date differs from the card by at
-        //    least 1 day, replace it. Time component of start_time is
-        //    preserved so subsequent time enrichment still has a valid
-        //    base.
-        const detailDate = extractKallangDate(html);
-        if (detailDate) {
-          // Compare day-level dates between the listing card and the
-          // detail page. The card may be an SGT-offset literal at
-          // midnight, in which case the previous `getUTCDate()` path
-          // shifted to the previous calendar day; Luxon's `setZone`
-          // keeps the comparison in SGT regardless.
-          const cardSgt = fromISO(event.start_time).setZone(SGT).startOf("day");
-          const detailSgt = DateTime.fromISO(detailDate.start, { zone: SGT }).startOf("day");
-          const dayDiff = Math.abs(detailSgt.diff(cardSgt, "days").days);
-          if (dayDiff >= 1) {
-            event.start_time = mergeDateWithTime(event.start_time, detailDate.start);
-            event.end_time = detailDate.end
-              ? mergeDateWithTime(event.end_time ?? event.start_time, detailDate.end)
-              : null;
-            console.log(
-              `[sportshub] Date corrected for "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-            );
-          }
-        }
-
-        // 1b. Event Information panel — the AUTHORITATIVE schedule.
-        //
-        // Measured over all 31 live detail pages (2026-08-26) the card's
-        // machine `dates[]` is wrong on ~10%, and the panel is right every
-        // time: BIGBANG dates[] said 2027-02-20 for a 17 Oct 2026 show;
-        // Fan Swap Zone's dates[] put 28/29 Nov in OCTOBER and dropped
-        // 20 Dec; Pickleball's carried two long-expired May days. The panel
-        // also holds the only clock time on the page — `dates[]` has no such
-        // field, which is why multi-date events rendered at a midnight
-        // placeholder (8:00 am once shown in SGT).
-        //
-        // ADD, not replace: `dates[]` stays the fallback for any page whose
-        // panel does not parse, so the existing prose-drift corrections
-        // (Power Station, Pokémon RUN) are untouched. A null here means "no
-        // opinion", never "no dates" — and it has already been reported to
-        // the digest by the parser itself.
-        // NOTE: this block must NOT return — price extraction (step 2) and
-        // time enrichment (step 3) still have to run below. `panelResolved`
-        // records that the schedule is already authoritative so step 3 does
-        // not overwrite a panel time with a doors-open guess.
-        // #61 — read the ticket-release ladder out of the SAME html the
-        // date/price enrichment already fetched, so this adds ZERO
-        // upstream requests. Only the SIGNATURE is stashed here; the
-        // extraction itself runs after the loop, because the gate depends
-        // on `start_time`, which this loop is still rewriting.
-        //
-        // Order is load-bearing: carousel cut and escaped-duplicate strip
-        // are HTML-layer, then text. Reversed, both are inert.
-        const onSaleBody = detailToText(dropEscapedDataLayer(dropPromoCarousels(html)));
-        const onSaleSig = onsaleSignature(onSaleBody);
-        // Warns ONLY when the signature drops markers the body carries —
-        // never on an empty signature, which 21% of pages legitimately
-        // produce and which would pin a warning into every digest subject.
-        assertSignatureConsistent(onSaleBody, onSaleSig, event.source_url ?? undefined);
-        if (onSaleSig) event._pendingOnSaleText = onSaleSig;
-
-        const panel = extractKallangDatesPanel(html);
-        let panelResolved = false;
-        if (panel && panel.dates.length > 0) {
-          panelResolved = panel.startTime !== null;
-          const first = panel.dates[0];
-          const last = panel.dates[panel.dates.length - 1];
-          const time = panel.startTime ?? "00:00";
-          event.start_time = `${first}T${time}:00+08:00`;
-          // 🚨 NEVER synthesise an end time. This used to pad a
-          // contiguous run's last day with `?? "23:59"`, which put
-          // "8:00 pm – 11:59 pm" on the live site for The Weeknd's
-          // "2 - 3 Oct 2026" — two separate 8pm shows, advertised as 52
-          // continuous hours. Real Kallang concert panels carry no
-          // icon-clock entry AT ALL (verified on the live Avenged
-          // Sevenfold and The Weeknd pages 2026-09-04), so upstream
-          // publishes no end time for a concert and 9 of 24 future rows
-          // had a fabricated one. A null end is already the normal case
-          // here (12 of 24) and the UI renders a bare start time for it,
-          // which is honest. When the panel DOES state hours they are
-          // used, for one day or a span alike.
-          event.end_time = panel.endTime
-            ? `${panel.dates.length > 1 && panel.contiguous ? last : first}T${panel.endTime}:00+08:00`
-            : null;
-
-          // A contiguous run WITH a clock time is a series of separate
-          // performances, not one continuous event: "Sat & Sun, 6 & 7 Mar"
-          // at 6PM is two shows. Treated as a span it advertised ~52
-          // continuous hours, and once the fabricated 23:59 end was
-          // removed it kept only night 1 — BIGBANG, Westlife and Stray
-          // Kids each lost a night from the site. A run with NO clock time
-          // stays a span, because that is a genuine multi-day event (a
-          // fair, a race, the 23-day National Stadium Experience).
-          const timedRun = panel.dates.length > 1 && panel.startTime !== null;
-
-          if (panel.dates.length > 1 && (!panel.contiguous || timedRun)) {
-            // Non-contiguous, or contiguous-but-timed: a first->last span
-            // would invent availability the venue never claimed (or merge
-            // separate performances), so it becomes a series.
-            event.is_recurring = true;
-            // Same rule: the span exists only to bound the series, so it
-            // ends on the last listed DAY, not at a made-up clock time.
-            event.end_time = panel.endTime ? `${last}T${panel.endTime}:00+08:00` : null;
-            event._pendingOccurrences = panel.dates.map((date) => ({
-              date,
-              ...(panel.startTime ? { start_time: panel.startTime } : {}),
-              ...(panel.endTime ? { end_time: panel.endTime } : {}),
-            }));
-          } else if (panel.dates.length > 1) {
-            // Contiguous run: keep it a span. Clear any card-derived
-            // occurrence list so the two cannot disagree.
-            event.is_recurring = false;
-            delete event._pendingOccurrences;
-            clocklessRuns.set(event, {
-              days: panel.dates,
-              clocks: kallangRunClocks(html, panel.dates),
-            });
-          }
-        }
-
-        // 2. Price extraction (always).
-        // Prose first — "Price S$248 - S$388" — then the category TABLE.
-        //
-        // #61: the prose extractor returns null on BTS, BIGBANG, Jay Chou,
-        // The Weeknd and Anirudh, and 0 of the 10 nearest future music
-        // events carried a price, while the BTS page plainly lists seven
-        // categories from S$148 to S$388 in an HTML table no prose pattern
-        // can read. The table reader is a SIBLING rather than a widening
-        // of the prose one, whose 2026-04-29 fee-context audit is left
-        // untouched.
-        //
-        // Prose keeps priority: when a page states a headline range it is
-        // the editor's own summary, whereas the table is every seat
-        // category and can include restricted-view or package tiers.
-        const price = extractKallangPrice(html) ?? extractKallangPriceTable(html);
-        if (price) {
-          event.price_min = price.min;
-          event.price_max = price.max;
-          event.currency = price.currency;
-        }
-
-        // 2b. Per-match split (ADDED 2026-11-06, owner decision). A page
-        // whose price table has one column per dated match (Mizuho Blue
-        // Challenge: three match days, S$28–S$188 vs S$98–S$888) becomes
-        // one row per match with its own id, start and price — the
-        // series-wide min/max above is a range no single match has.
-        // Single-event pages (a two-column Category | Price table, or no
-        // table) return null here and continue unchanged. The split rows
-        // carry their own per-day kick-off times, so step 3 must not run:
-        // it would stamp the first match's time on the whole series.
-        const split = splitKallangSeries(event, html, panel);
-        if (split) {
-          matchSplits.set(event, split);
-          console.log(
-            `[sportshub] Split "${event.title?.slice(0, 40)}" into ${split.length} per-match rows`,
-          );
-          return;
-        }
-
-        // 3. The hour, when there is none so far. One from the panel is the event's own,
-        // and what is left of the page is less sure.
-        if (!panelResolved && needsTimeEnrichment(event.start_time)) {
-          applyKallangTime(event, html, clocklessRuns.get(event));
-        }
-      });
-    });
-  }
-
-  // Replace each split series row with its per-match rows. The series id is
-  // then no longer produced, so the abandoned-row report flags the row
-  // already stored under it, and `scripts/retire-abandoned-rows.ts` can retire
-  // it (it reads upstream through `readSportsHubLiveListing`, which applies the
-  // same split).
-  if (matchSplits.size > 0) {
-    const expanded = inserts.flatMap((e) => matchSplits.get(e) ?? [e]);
-    inserts.length = 0;
-    // A derived `<slug>-<date>` id could in principle equal another listing
-    // slug; the first row keeps it, as in the listing itself.
-    const ids = new Set<string>();
-    for (const e of expanded) {
-      if (ids.has(e.source_id)) continue;
-      ids.add(e.source_id);
-      inserts.push(e);
-    }
-  }
+  const details = await readDetailPages(listed);
+  const inserts = firstOfEachId(details.flatMap((detail) => detail.rows));
 
   // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
   // the authoritative time source for sportshub; only events it could NOT
@@ -496,7 +229,8 @@ async function collectSportsHub(): Promise<Collected | null> {
     applyDateAutoFix(event, "sportshub"),
   );
 
-  for (const [event, run] of clocklessRuns) settleClocklessRun(event, run);
+  // A run has one row. DeepSeek was the last that could find its hour.
+  for (const { rows, run } of details) if (run) settleClocklessRun(rows[0], run);
 
   // #61 — ticket-release extraction.
   //
@@ -557,6 +291,42 @@ async function collectSportsHub(): Promise<Collected | null> {
   for (const event of inserts) attachPendingOccurrences(event);
 
   return { events: inserts, unwritten: new Set(unwritten) };
+}
+
+/**
+ * What the page of each show says, in the order of the listing. A show whose page was not
+ * read keeps its card.
+ */
+async function readDetailPages(events: ScraperEvent[]): Promise<KallangDetail[]> {
+  const toRead = withinBudget(events, MAX_DETAIL_FETCHES, (listed) => ({
+    source: "sportshub",
+    selector: "event detail pages (MAX_DETAIL_FETCHES)",
+    detail:
+      `${listed} event pages to read but the fetch budget is ${MAX_DETAIL_FETCHES} — ` +
+      `${listed - MAX_DETAIL_FETCHES} not read this run, so those events get no date, time, ` +
+      "price or ticket release from their page",
+    url: EVENTS_URL,
+  }));
+  console.log(`[sportshub] Fetching detail pages for ${toRead.length} events...`);
+  const details = new Map<ScraperEvent, KallangDetail>();
+  await mapWithConcurrency(toRead, DETAIL_CONCURRENCY, async (event) => {
+    if (!event.source_url) return;
+    // The whole reading of the page is inside, so what a parser throws is
+    // recorded too instead of being lost here.
+    await fetchRecorded("sportshub", event.source_url, {}, async (res) => {
+      details.set(event, applyKallangDetail(event, await res.text()));
+    });
+  });
+  return events.map((event) => details.get(event) ?? { rows: [event], run: null });
+}
+
+/**
+ * The first event of each id. The listing can feature a card twice, and the `<slug>-<date>`
+ * id of a match could be the slug of another card.
+ */
+function firstOfEachId(events: ScraperEvent[]): ScraperEvent[] {
+  const seen = new Set<string>();
+  return events.filter(({ source_id }) => !seen.has(source_id) && seen.add(source_id));
 }
 
 /**

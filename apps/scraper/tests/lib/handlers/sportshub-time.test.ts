@@ -17,7 +17,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 /** The start of a show on 6 March 2027 after its page was asked, and the line in the log. */
-function ask(html: string, run?: ClocklessRun) {
+function ask(html: string, run: ClocklessRun | null = null) {
   const event = { title: "Show", start_time: MIDNIGHT, end_time: null } as ScraperEvent;
   applyKallangTime(event, html, run);
   return { start: event.start_time, log };
