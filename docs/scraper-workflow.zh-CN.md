@@ -387,6 +387,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   `catch { return null }`，和「没有规则匹配」无法区分。
 - `lib/price/price-prose.ts` —— `extractPriceProse` 从事件描述里抽 $/SGD/free
   片段。
+- `lib/price/price-enrichment.ts` —— `enrichPriceFromProse`，visitsg 和 mandai
+  的完整路径：片段、库里的询问状态、已学规则，最后才是 DeepSeek。
 - `lib/price/price-auto-fix.ts` —— `processPriceAutoFix` 通过
   `callDeepSeekPrice` 调 DeepSeek；分级置信度阈值（RESOLVE=70 /
   ACTIVATE=80）决定是否持久化 `price_patterns` 行。
@@ -435,7 +437,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 
   **scraper 路径必须先从库里 HYDRATE 这个戳**（`lib/price/price-ask-state.ts`）
   —— 没有这一步整个修复是**空转**的，生产已经证明了。
-  `enrichPriceFromPatterns` / `enrichMandaiPriceFromPatterns` 跑在
+  `enrichPriceFromProse`（`lib/price/price-enrichment.ts`）跑在
   **scraper 里、`upsertEvents` 之前**，处理的是刚从源网页构造出来的
   `ScraperEvent` 对象，所以那里的 `event.price_asked_at` **永远是
   undefined**，跳过逻辑根本不可能触发。戳确实写进了库、`price_patterns`
