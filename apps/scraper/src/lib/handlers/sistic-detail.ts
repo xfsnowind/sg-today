@@ -3,13 +3,20 @@
  * schedule. The request, and the DeepSeek question about a schedule that no parser
  * reads, are in `sources/sistic.ts`.
  */
-import { isSGTMidnight, sgtParts, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
+import {
+  formatSgtIso,
+  isSGTMidnight,
+  sgtParts,
+  type OccurrenceInsert,
+  type ScraperEvent,
+} from "@sg-today/types";
 import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
 import {
   nextListed,
   parseEventDateExplicit,
   parseMultiSessionNotes,
   type ScheduleResult,
+  weekdaysFit,
 } from "../dates/schedule-parser.js";
 import { dayDiff, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
@@ -22,10 +29,9 @@ import {
 } from "../occurrences/occurrence-generator.js";
 import {
   dailyHours,
+  isOneRun,
   parseDatedSchedule,
   parseOccurrenceText,
-  RUN,
-  shortMonths,
 } from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
@@ -224,68 +230,67 @@ export function normalizeOverflowTime(
 /** The longest that a stored one-night show was on sale is 436 days (comedy0727, 2026-12-23). */
 const LONGEST_SALE_AHEAD_DAYS = 730;
 
-/**
- * The day (YYYY-MM-DD) since when an attraction is on that the listing puts on one day years
- * ahead, or null for any other event (#826).
- *
- * SISTIC lists teamLab Future World on 31 Dec 2030 alone. A one-night show is listed the same
- * way ("Sat, 10 Jul - Sat, 10 Jul 2027"), so only the page tells the two apart: this one is
- * open "Daily" and has sold tickets since 2021. When the attraction opened, no field says.
- */
-export function openSince(detail: SisticDetailResponse, bounds: RunBounds): string | null {
-  const { startDate, endDate } = listedRun(bounds);
-  if (!startDate || startDate !== endDate) return null;
-  if (!/^daily$/i.test(notesText(detail.event_date ?? "").trim())) return null;
-  const saleDay = (detail.on_sale_date ?? "").slice(0, 10);
-  return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS ? saleDay : null;
+/** The run of an event whose page knows more of it than the listing. */
+export interface PageRun {
+  /** Its first and its last day, written as the listing writes them. */
+  bounds: RunBounds;
+  /**
+   * `page`: the days that the page writes. `since`: an attraction that is open every day since
+   * its tickets are on sale, and that the listing puts on its last day alone.
+   */
+  kind: "page" | "since";
+  /** What the page writes of its date. */
+  dateText: string;
+}
+
+/** The bounds of a run as the listing writes them, from YYYY-MM-DD. */
+function boundsOf(startDate: string, endDate: string): RunBounds {
+  const written = (day: string) => fromSGTWallClock(day).toFormat("d MMM yyyy");
+  return { startDate: written(startDate), endDate: written(endDate) };
 }
 
 /**
- * The last day of a run by the listing, or by the page's `event_date` when that is later. The
- * listing can end a run months too early: khufu2027 on 30 Nov 2026, and the page says
- * "2 Oct 2026 - 2 Apr 2027".
- */
-function lastDayOf(detail: SisticDetailResponse, bounds: RunBounds): string | undefined {
-  const { startDate, endDate } = listedRun(bounds);
-  const written = parseEventDateExplicit(detail.event_date, undefined, startDate)?.lastDate;
-  return endDate && written && written > endDate ? written : endDate;
-}
-
-/**
- * The bounds and the date text of a run that is longer on its page than in the listing (#844), or
- * null when the listing's hold. khufu2027 was extended until April, and SISTIC still listed it
- * until November: the site had it on no day in between.
+ * The run of an event when it is not that of the listing, by this table, and null when it is.
  *
- * An end can be mistyped too. So the two runs need a day in common, and the page has to be up
- * until its last one. Else the digest names the event, and also when no day is in both runs.
- * Of a list, "21 Nov & 10 Jul 2027", the notes say which days have a show.
+ * | listing | page | run |
+ * | --- | --- | --- |
+ * | one day | `Daily`, on sale for more than two years before that day | since the sale began (#826) |
+ * | several days | one run that has a day of it and ends later | until the end of the page (#844) |
+ * | several days | a list of dates, and its notes have the shows until the last one | the same |
+ * | any | later days that are no certain run | the listing, and the digest names it |
+ *
+ * SISTIC lists teamLab Future World on 31 Dec 2030 alone. A one-night show is listed the same way
+ * ("Sat, 10 Jul - Sat, 10 Jul 2027"), so only the page tells the two apart. When the attraction
+ * opened, no field says. khufu2027 was extended until April, and SISTIC still listed it until
+ * November: the site had it on no day in between.
  */
-export function extendedRun(
+export function pageRun(
   event: ScraperEvent,
   detail: SisticDetailResponse,
   bounds: RunBounds,
-): { bounds: RunBounds; dateText: string } | null {
+): PageRun | null {
   const { startDate, endDate } = listedRun(bounds);
+  if (!startDate || !endDate) return null;
+  const dateText = notesText(detail.event_date ?? "").trim();
+  if (startDate === endDate && /^daily$/i.test(dateText)) {
+    const saleDay = (detail.on_sale_date ?? "").slice(0, 10);
+    return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS
+      ? { kind: "since", bounds: boundsOf(saleDay, endDate), dateText }
+      : null;
+  }
+
   const { firstDate, lastDate } =
     parseEventDateExplicit(detail.event_date, undefined, startDate) ?? {};
-  if (!startDate || !endDate || !firstDate || !lastDate) return null;
+  if (!firstDate || !lastDate) return null;
   const isSameRun = firstDate <= endDate && lastDate >= startDate;
   if (isSameRun && lastDate <= endDate) return null;
-  const dateText = notesText(detail.event_date!).trim();
-  const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDate;
-  const isRun = shortMonths(dateText).replace(RUN, "").trim() === "";
-  const doubt = !isSameRun
-    ? "the two have no day in common"
-    : !isRun
-      ? "that is not one run"
-      : !isUp
-        ? `the page is not up until ${lastDate}`
-        : null;
+  const doubt = isSameRun
+    ? doubtOfRun(detail, dateText, firstDate, lastDate, endDate)
+    : "the two have no day in common";
   if (!doubt) {
-    const lastDay = sgtInstant(`${lastDate}T00:00:00+08:00`).toFormat("d MMM yyyy");
-    return { bounds: { ...bounds, endDate: lastDay }, dateText };
+    const run = { startDate: bounds.startDate, endDate: boundsOf(lastDate, lastDate).endDate };
+    return { kind: "page", bounds: run, dateText };
   }
-  if (isSameRun && !isRun && detail.event_date_notes) return null;
   recordStructureWarning({
     source: "sistic",
     selector: "run of the page",
@@ -299,6 +304,43 @@ export function extendedRun(
   return null;
 }
 
+/**
+ * Why the run of a page is not certain, or null. An end can be mistyped, and `publish_end_date_time`
+ * with it: wizard1226 is up until a year after its last show.
+ */
+function doubtOfRun(
+  detail: SisticDetailResponse,
+  dateText: string,
+  firstDate: string,
+  lastDate: string,
+  listedEnd: string,
+): string | null {
+  if (lastDate.slice(4) === listedEnd.slice(4)) {
+    return `${lastDate} is the last day of the listing in another year`;
+  }
+  if (isOneRun(dateText)) {
+    if (!weekdaysFit(dateText, [firstDate, lastDate])) {
+      return `${firstDate} or ${lastDate} is another weekday`;
+    }
+  } else {
+    // "21 Nov & 10 Jul 2027" is on no day between the two.
+    const run = { startDate: firstDate, endDate: lastDate };
+    const shows = parseOccurrenceText(detail.event_date_notes ?? "", dateText, undefined, run);
+    const days = (shows?.occurrences ?? []).map(({ date }) => date).sort();
+    if (days.at(-1) !== lastDate) return "that is not one run";
+  }
+  const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDate;
+  return isUp ? null : `the page is not up until ${lastDate}`;
+}
+
+/** Put the run of the page on the row that the listing made. */
+export function applyPageRun(event: ScraperEvent, { kind, bounds, dateText }: PageRun): void {
+  const { startDate, endDate } = listedRun(bounds);
+  event.start_time = formatSgtIso(startDate!, null);
+  event.end_time = formatSgtIso(endDate!, null);
+  if (kind === "page") event.raw_date_text = dateText;
+}
+
 /** A day later than this after a run is nearer to it in the year before. */
 const LONGEST_OVERRUN_DAYS = 183;
 
@@ -306,9 +348,9 @@ const LONGEST_OVERRUN_DAYS = 183;
  * Whether the year of a show is mistyped (#834). "Wed, 09 Dec 2029" in a run until March 2027 kept
  * its event on the site until then.
  */
-function isInMistypedYear(date: string, detail: SisticDetailResponse, bounds: RunBounds): boolean {
-  const end = lastDayOf(detail, bounds);
-  return !!end && dayDiff(date, end) > LONGEST_OVERRUN_DAYS;
+function isInMistypedYear(date: string, bounds: RunBounds): boolean {
+  const { endDate } = listedRun(bounds);
+  return !!endDate && dayDiff(date, endDate) > LONGEST_OVERRUN_DAYS;
 }
 
 /** The notes as text. The time-only readers below strip the tags alone. */
@@ -324,7 +366,7 @@ function notesText(html: string): string {
  * The date and times that our own parsers read of a detail page: steps 1 and 1b of
  * `fetchDetailTime`.
  *
- * @param bounds the run of the listing. A session of a recurring schedule outside it
+ * @param bounds the run of the listing, or the one of `pageRun`. A session of a recurring schedule outside it
  *   gives its times and no date, so that the start of the listing stands: the opening
  *   hours of a museum were read as the next session of a show that had ended.
  */
@@ -342,16 +384,14 @@ export function parseDetailScheduleLocal(
       "sistic",
       run,
     );
-    if (multiSession?.endDate && isInMistypedYear(multiSession.endDate, detail, bounds)) {
+    if (multiSession?.endDate && isInMistypedYear(multiSession.endDate, bounds)) {
       const read = parseOccurrenceText(
         detail.event_date_notes,
         detail.event_date ?? "",
         undefined, // `detailOccurrences` names them in the digest
         run,
       );
-      const shows = (read?.occurrences ?? []).filter(
-        ({ date }) => !isInMistypedYear(date, detail, bounds),
-      );
+      const shows = (read?.occurrences ?? []).filter(({ date }) => !isInMistypedYear(date, bounds));
       if (shows.length > 0) multiSession = nextListed(shows, sgtDate(new Date().toISOString()));
     }
     if (multiSession) {
@@ -399,7 +439,7 @@ export function parseDetailScheduleLocal(
       // or from event_date_notes if present.
       const notes = explicit.time ? "" : notesText(detail.event_date_notes ?? "");
       const hours = dailyHours(notes);
-      // `extendedRun` says whether a run goes on after the listing's.
+      // `pageRun` says whether a run goes on after the listing's.
       const { endDate = "9999" } = listedRun(bounds);
       return {
         start: explicit.time ?? hours?.start ?? parseTimeToHHMM(notes) ?? "00:00",
@@ -559,14 +599,15 @@ function clockTime(iso: string | null | undefined): string | null {
 export function detailOccurrences(
   event: ScraperEvent,
   detail: SisticDetailResponse | null,
-  bounds: RunBounds,
+  listed: RunBounds,
+  byPage?: PageRun | null,
 ): OccurrenceInsert[] | null {
   if (!detail) return null;
   const notes = detail.event_date_notes;
-  const since = openSince(detail, bounds);
-  // The date text of such a row names one day, and the run is not that day.
-  const eventDate = since ? "Daily" : (event.raw_date_text ?? "");
-  const run = since ? { ...listedRun(bounds), startDate: since } : listedRun(bounds);
+  const bounds = byPage?.bounds ?? listed;
+  // The date text of an attraction names one day, and its run is not that day.
+  const eventDate = byPage?.kind === "since" ? byPage.dateText : (event.raw_date_text ?? "");
+  const run = listedRun(bounds);
   const start = listedStart(bounds);
   // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
   const parsed = notes
@@ -576,14 +617,14 @@ export function detailOccurrences(
 
   if (parsed.occurrences) {
     // EXPLICIT or GROUPED — occurrences are already materialized
-    const left = parsed.occurrences.filter(({ date }) => isInMistypedYear(date, detail, bounds));
+    const left = parsed.occurrences.filter(({ date }) => isInMistypedYear(date, bounds));
     if (left.length > 0) {
       recordStructureWarning({
         source: "sistic",
         selector: "show after the run",
         detail:
           `${event.source_id}: the show of ${left.map(({ date }) => date).join(", ")} is left out, ` +
-          `because its run ends on ${lastDayOf(detail, bounds)} and the year looks mistyped`,
+          `because its run ends on ${listedRun(bounds).endDate} and the year looks mistyped`,
         subject: event.source_id,
         url: event.source_url ?? undefined,
         kind: "unwritten",

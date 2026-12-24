@@ -582,7 +582,7 @@ const DAY_WITH_ITS_WEEKDAY = new RegExp(
  * Every weekday of the text stands right before one of `dates` (YYYY-MM-DD) that falls
  * on it. "Saturdays, 5 Dec" and "Sat & Sun, 5 Dec" name more than the day.
  */
-function weekdaysFit(text: string, dates: string[]): boolean {
+export function weekdaysFit(text: string, dates: string[]): boolean {
   const rest = text.replace(DAY_WITH_ITS_WEEKDAY, (written, weekday, day, month) => {
     const isIt = (date: string) =>
       weekdayOf(date) === DAY_MAP[weekday.slice(0, 3).toLowerCase()] &&

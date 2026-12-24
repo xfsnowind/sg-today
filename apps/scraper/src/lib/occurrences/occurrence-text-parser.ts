@@ -572,6 +572,13 @@ const TWO_DAYS = new RegExp(
 /** "02 April" as `DATED` has it, "02 Apr". */
 export const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
 
+const ONE_RUN = new RegExp(
+  String.raw`^\s*${EARLIER_DATE}${DASH}${DATE}(?:\s*[,:]?\s*(?:${TIMES})|\s*\(extended\))?[\s.]*$`,
+  "i",
+);
+/** Whether `text` is one run, with its hours or "(Extended)" at most: "2 Oct - 2 Apr 2027, 10am". */
+export const isOneRun = (text: string) => ONE_RUN.test(shortMonths(text));
+
 /**
  * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
  * the list it is, "8 Jan & 9 Jan 2027, 8pm". A longer run names only its ends, and not
