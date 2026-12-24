@@ -25,8 +25,8 @@ const event = (source_id: string, more: Partial<ScraperEvent> = {}): ScraperEven
 });
 const daily = { is_recurring: true, _pendingOccurrences: [{ date: "2027-03-01" }] };
 
-const zoo = (collected: Collected | null, listing: "complete" | "partial" = "complete") =>
-  defineSource({ source: "zoo", listing, collect: async () => collected });
+const zoo = (collected: Collected | null) =>
+  defineSource({ source: "zoo", listing: "complete", collect: async () => collected });
 
 beforeEach(() => {
   wrapUp.calls = [];
@@ -65,7 +65,8 @@ describe("the end of a run", () => {
   });
 
   it("does not check a listing that names only some of the events", async () => {
-    await zoo({ events: [event("a")] }, "partial")();
+    const collect = async () => ({ events: [event("a")] });
+    await defineSource({ source: "zoo", listing: "partial", collect })();
     expect(wrapUp.calls).toEqual(["upsertEvents: a"]);
   });
 

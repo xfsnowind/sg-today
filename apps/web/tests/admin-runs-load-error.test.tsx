@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 let reply: () => Promise<Response>;
-vi.mock("@/lib/admin-fetch", () => ({ adminFetch: () => reply() }));
+vi.mock("@/lib/admin/admin-fetch", () => ({ adminFetch: () => reply() }));
 
 const STARTED_AT = "2026-08-13T02:00:00+08:00";
 const run = {

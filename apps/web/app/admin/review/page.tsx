@@ -12,7 +12,7 @@ import {
   type ReviewFilter,
 } from "@/lib/admin/review-queue";
 import { useLatest } from "@/lib/hooks/use-latest";
-import { isDateOnlyPlaceholder, type OccurrenceSummary } from "@/lib/occurrence-summary";
+import { isDateOnlyPlaceholder, type OccurrenceSummary } from "@/lib/admin/occurrence-summary";
 import { getSupabase } from "@/lib/supabase";
 import { ActionErrorNotice } from "../action-error-notice";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";

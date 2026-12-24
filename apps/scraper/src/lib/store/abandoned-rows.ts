@@ -251,20 +251,25 @@ export async function findAbandonedRows(
   // source on a single upstream 403. Guarded here so neither caller can forget.
   if (seenIds.size === 0) return [];
 
-  // Only rows whose event is not over: not started, or started and still
-  // running (#450). A past event legitimately drops out of an upcoming-events
-  // listing, and reporting those would bury the real signal under every show
-  // that ever ran. A started row without an end_time is left out: nothing says
-  // whether it is over, and a recurring one never would be.
+  // Only rows whose event is not over: not started, started and still running
+  // (#450), or with a session from today on (#731). A past event legitimately
+  // drops out of an upcoming-events listing, and reporting those would bury the
+  // real signal under every show that ever ran. The sessions are asked for, not
+  // `is_recurring`: over 200 sistic rows are recurring and over, and the site
+  // lists the sessions of a row whose flag is false too. A started row with no
+  // end_time and no session ahead is left out: nothing says whether it is over.
   const nowIso = new Date().toISOString();
 
   const { rows } = await fetchAllPages(async (offset, pageSize) => {
     const { data, count, error, status } = await supabase
       .from("events")
-      .select("source_id, title, start_time, updated_at", { count: "exact" })
+      .select("source_id, title, start_time, updated_at, event_occurrences(date)", {
+        count: "exact",
+      })
       .eq("source", source)
       .eq("status", "active")
-      .or(`start_time.gt.${nowIso},end_time.gte.${nowIso}`)
+      .gte("event_occurrences.date", sgtDate(nowIso))
+      .or(`start_time.gt.${nowIso},end_time.gte.${nowIso},event_occurrences.not.is.null`)
       // A stable order, or a row can come back on two pages (#444).
       .order("id")
       .range(offset, offset + pageSize - 1);

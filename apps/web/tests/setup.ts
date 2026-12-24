@@ -11,7 +11,7 @@ if (typeof globalThis.ResizeObserver === "undefined") {
   } as unknown as typeof ResizeObserver;
 }
 
-// jsdom doesn't ship Worker either. lib/rule-sandbox.ts runs admin rule bodies
+// jsdom doesn't ship Worker either. lib/admin/rule-sandbox.ts runs admin rule bodies
 // in one, so this stand-in runs the worker script in-process and unit tests get
 // real results. It isolates nothing: e2e/test15-admin-rule-sandbox.spec.ts
 // covers isolation in a real browser.

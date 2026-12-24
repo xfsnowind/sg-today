@@ -80,9 +80,9 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/health/budget-cap.ts` | What a run says when a cap of ours on its requests left something unread: the console line and the `budget` truncation | `withinBudget`, `reportBudgetCap` | 24 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 60 |
 | `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 132 |
-| `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
-| `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 544 |
-| `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 413 |
+| `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
+| `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 540 |
+| `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 418 |
 | `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts over every row the run wrote, read in pages. Null, and a line in the digest, when a page cannot be read (#699) | `buildExtractionReport` | 92 |
 | `src/lib/digest/report.ts` | What a run hands over (`ScrapeDigest`) and the report the email is rendered from (`DigestReport`), or null with nothing to say. Every sum and sort of its lists is here | `buildDigestReport`, `ScrapeDigest`, `DigestReport`, `unaccountedPaidCalls` | 437 |
 | `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 864 |
@@ -104,7 +104,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 342 |
-| `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 184 |
+| `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 202 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 349 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
@@ -129,9 +129,9 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 415 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 567 |
-| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 669 |
+| `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | Stale-row sweep (a failed UPDATE is a database structure warning); both listings become rows in `lib/handlers/sentosa-listing.ts` | 421 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1134 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1145 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 357 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 247 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |
@@ -153,13 +153,13 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 ## Data shapes
 
 - `ScraperEvent` and `EventInsert` (`packages/types/src/event.ts`). A source builds `ScraperEvent`, without a `category`: `upsertEvents` computes it. Any key starting with `_` is transient and never reaches the DB (`toEventInsert` in `lib/store/upsert-plan.ts`). `_pendingOccurrences` is the main one. `_categoryHint` carries the source's own label into categorization.
-- `OccurrenceInsert` (`packages/types/src/event.ts:224`). Written by `upsertOccurrences` through the `replace_event_occurrences` RPC, with a non-atomic fallback that the digest counts.
+- `OccurrenceInsert` (`packages/types/src/event.ts`). Written by `upsertOccurrences` through the `replace_event_occurrences` RPC, with a non-atomic fallback that the digest counts.
 - `events`. Read and written by `upsertEvents`, `dedup`, `cleanup-eventbrite.ts`, `abandoned-rows.ts`, `ended-rows.ts`, `extraction-report.ts`, and sentosa's stale-row sweep. Unique on `(source, source_id)`. `updated_at` is set by the `events_updated_at` trigger, not by scraper code.
 - `event_occurrences`. Written per event by `persistPendingOccurrences` (other module) and `upsertOccurrences`.
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
 - In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rules/learned-rules.ts`. They feed `ScrapeDigest` (`lib/digest/report.ts`).
-- `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
+- `ExtractionReport` (`packages/types/src/scraper-run.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
 - `AuditEvent` (`lib/audit/audit-db.ts`). The SQLite row the local audit exports.
 
 ## Invariants and traps
@@ -184,7 +184,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
 - eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/date-backstop.ts` also implements. PIPE-09.
 - HTML strip and entity decode variants, each with another output than `lib/fetch/html-utils.ts` for some text. PIPE-10 replaced the four that had none.
-- Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
+- Hand-built `+08:00` strings in some sources and handlers beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
 - sports-hub and eventbrite hold most of the parsing. PIPE-14.

@@ -2,9 +2,8 @@
  * A kind of DeepSeek call that has not decided its output ceiling or its
  * thinking does not compile, and no request is sent around the spec.
  *
- * The first half is proved by the compiler, not by vitest: this file is listed
- * in `tsconfig.scripts.json`, so `pnpm typecheck` fails when an
- * `@ts-expect-error` below no longer marks an error.
+ * The first half is proved by the compiler, not by vitest: `pnpm typecheck` fails
+ * when an `@ts-expect-error` below no longer marks an error.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";

@@ -211,16 +211,63 @@ describe("reportAbandonedRows", () => {
   });
 
   // Nothing says when it is over, and a recurring row would be named every day.
-  it("does not report a started row that has no end time", async () => {
+  it("does not report a started row that has no end time and no session ahead", async () => {
     db.reset({
       events: [
-        eventRow("daily-tour", { start_time: "2026-06-01T02:00:00.000Z", is_recurring: true }),
+        eventRow("daily-tour", {
+          id: "e1",
+          start_time: "2026-06-01T02:00:00.000Z",
+          is_recurring: true,
+        }),
       ],
+      event_occurrences: [{ id: "o1", event_id: "e1", date: "2026-09-02" }],
     });
 
     await reportAbandonedRows("sportshub", new Set(["something-else"]));
 
     expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  // The site lists a row by its sessions too, whatever is_recurring says, and
+  // its own start and end are those of one session. On 2026-12-24 three sistic
+  // rows had left the listing with ten sessions to come, and none was named (#731).
+  it("reports a row that is over by its own end but has a session from today on", async () => {
+    // The daily run, when the UTC day is still 23 December.
+    vi.setSystemTime(new Date("2026-12-24T03:00:00+08:00"));
+    const session = { start_time: "2026-11-26T04:00:00Z", end_time: "2026-11-26T05:30:00Z" };
+    const stored = { updated_at: "2026-11-26T02:07:43Z" };
+    db.reset({
+      events: [
+        eventRow("art-in-layers", { id: "e1", ...session, ...stored, is_recurring: true }),
+        eventRow("dinner-cruise", {
+          id: "e2",
+          ...session,
+          ...stored,
+          end_time: null,
+          is_recurring: false,
+        }),
+        eventRow("last-session-yesterday", { id: "e3", ...session, is_recurring: true }),
+        eventRow("still-listed", { id: "e4", ...session, is_recurring: true }),
+      ],
+      event_occurrences: [
+        { id: "o1", event_id: "e1", date: "2026-12-17" },
+        { id: "o2", event_id: "e1", date: "2026-12-31" },
+        { id: "o3", event_id: "e2", date: "2026-12-24" },
+        { id: "o4", event_id: "e3", date: "2026-12-23" },
+        { id: "o5", event_id: "e4", date: "2026-12-31" },
+      ],
+    });
+
+    await reportAbandonedRows("sportshub", new Set(["still-listed"]));
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        selector: "abandonedRows",
+        detail: `2${DETAIL_TAIL}`,
+        sample:
+          "art-in-layers (ART-IN-LAYERS, 27d stale); dinner-cruise (DINNER-CRUISE, 27d stale)",
+      }),
+    ]);
   });
 
   // Best-effort: this is telemetry. A read failure must never fail a scrape
