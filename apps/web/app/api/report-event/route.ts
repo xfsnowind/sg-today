@@ -17,21 +17,16 @@ export const runtime = "edge";
 const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
 
 function formatDate(iso: string): string {
-  try {
-    const d = new Date(iso);
-    return d.toLocaleString("en-SG", {
-      timeZone: "Asia/Singapore",
-      weekday: "short",
-      day: "numeric",
-      month: "short",
-      year: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      hour12: true,
-    });
-  } catch {
-    return iso;
-  }
+  return new Date(iso).toLocaleString("en-SG", {
+    timeZone: "Asia/Singapore",
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
 }
 
 export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
