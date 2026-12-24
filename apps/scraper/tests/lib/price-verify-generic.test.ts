@@ -141,4 +141,12 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
     const result = observeGenericHtml(`<p>Buy a gift card for $50</p>`);
     expect(result).toMatchObject({ priceMin: null, priceMax: null, isFree: null });
   });
+
+  it("reads the thousands comma as the scraper does (#593)", () => {
+    expect(observeGenericHtml(`<p>Adult: $1,288, Child: $980</p>`)).toMatchObject({
+      priceMin: 980,
+      priceMax: 1288,
+    });
+    expect(observeGenericHtml(`<p>Adult: S&#36;20</p>`)).toMatchObject({ priceMin: 20 });
+  });
 });
