@@ -1,7 +1,7 @@
-import { runScraper } from "./runner.js";
 // Importing lib/run/orchestrator.js (not index.js) is deliberate: index.js would
 // fire its top-level `cron.schedule(...)` block on import.
 import { ALL_SOURCES } from "./lib/run/orchestrator.js";
+import { runSources } from "./lib/run/run-sources.js";
 import { dedup } from "./dedup.js";
 import { supabase } from "./lib/store/supabase.js";
 import { validateExtraction } from "./lib/audit/validator.js";
@@ -55,7 +55,7 @@ async function runAuditScrapers(filter?: Set<string>): Promise<void> {
   const targets = ALL_SOURCES.filter((s) => !filter || filter.has(s.source));
   if (targets.length === 0) return;
   console.log(`\n[audit] Running scrapers (${targets.map((s) => s.source).join(", ")})...`);
-  await Promise.allSettled(targets.map((s) => runScraper(s.source, s.fn)));
+  await runSources(targets, { report: null });
   console.log("[audit] Scrapers complete.");
 }
 

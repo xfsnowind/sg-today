@@ -9,6 +9,9 @@
  *
  * Every test starts in a fresh process: `vi.resetModules()`, then the stores.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DateFormatRule } from "@sg-today/types";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
@@ -446,4 +449,31 @@ describe("audit.ts", () => {
     expect(ran).toEqual(app.ALL_SOURCES.map((s) => s.source));
     expect(atOnce).toBe(ran.length);
   });
+});
+
+/** Module state that a run leaves alone, and why. */
+const OUTLIVES_A_RUN: Record<string, string> = {
+  "lib/audit/price-verify-io.ts": "scripts/audit-prices.ts fetches with it, no run does",
+  "lib/category/categorize.ts": "patterns made from keywords that are in the code",
+  "lib/dates/date-handler.ts": "a date handler that cannot be imported, reported once per process",
+  "lib/deepseek/deepseek.ts": "when the last call went out, for the pause before the next",
+};
+
+it("knows every file with module state: a new store is emptied by run-sources.ts or listed here", () => {
+  const src = fileURLToPath(new URL("../../src/", import.meta.url));
+  const read = (file: string) => readFileSync(join(src, file), "utf8");
+  const holdsState =
+    /^(?:export )?(?:(?:let|var) |const [^=;]+=\s*(?:new (?:Weak)?(?:Map|Set)(?:<[^;]*?>)?\(\)|\[\]|\{\}|ruleTableReads\b))/m;
+  const emptied = [
+    ...read("lib/run/run-sources.ts").matchAll(/^import (?!type )[^;]*? from "(.+)\.js";/gm),
+  ].map(([, path]) => `${join("lib/run", path)}.ts`);
+
+  const stateful = readdirSync(src, { recursive: true, encoding: "utf8" })
+    // The social generator and the one-off scripts take no part in a run.
+    .filter((file) => file.endsWith(".ts") && !/^(?:social|scripts)\//.test(file))
+    .filter((file) => holdsState.test(read(file)));
+
+  expect(stateful.filter((file) => !emptied.includes(file)).sort()).toEqual(
+    Object.keys(OUTLIVES_A_RUN),
+  );
 });
