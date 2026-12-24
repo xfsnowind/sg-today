@@ -112,8 +112,8 @@ function reportRepeats(source: string, repeats: RepeatedEvent[]): void {
       selector: `${source_id} dropped ${dropped}`,
       subject: source_id,
       detail:
-        "a listed event was not written: an earlier event of this run with another title or " +
-        "time has the same source_id",
+        `the event ${source_id} was not written: an earlier event of this run with another ` +
+        "title or time has the same source_id",
       sample: drop,
       kind: "unwritten",
     });
