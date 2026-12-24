@@ -90,7 +90,7 @@ Lines are `wc -l` at `a912c4d5`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl` | 180 |
+| `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl`, `URL_RE` | 184 |
 | `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `captionSection`, `captionTags`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 250 |
 | `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
 | `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 305 |
@@ -104,7 +104,7 @@ Lines are `wc -l` at `a912c4d5`.
 | --- | --- | --- | --- |
 | `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 585 |
 | `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 119 |
-| `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 263 |
+| `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 262 |
 | `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 326 |
 | `fb-publish.ts` | What `--arm` schedules and what one `--due` run does, with no IO | `planArm`, `planDue`, `sgt` | 193 |
 | `fb-history.ts` | Reads and writes the publisher's files: week state, clicks, outcomes, arming and disarming | `pastWeeks`, `readWeekState`, `recordClick`, `recordOutcome`, `armSchedule`, `disarm` | 218 |
