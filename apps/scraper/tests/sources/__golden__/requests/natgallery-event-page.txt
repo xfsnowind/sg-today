@@ -25,20 +25,20 @@ GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
 GET https://www.nationalgallery.sg/sitemap.xml
 GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
 GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 2 events from 2 pages
 row: {source_id:show-one,start_time:2027-03-01T10:00:00+08:00,end_time:2027-04-01T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-one.html}
 row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html}
 returns: {"found":2,"created":2,"updated":0}
 
 === 200, an empty body
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 1 events from 2 pages
 row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 403
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"source":"natgallery","status":403,"urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -46,14 +46,22 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 404
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"source":"natgallery","status":404,"urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 429
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); giving up
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"source":"natgallery","status":429,"urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -61,7 +69,15 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === HTTP 500
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); giving up
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"source":"natgallery","status":500,"urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -69,7 +85,15 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === no connection
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); giving up
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"error":"fetch failed","source":"natgallery","urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -77,7 +101,15 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === no answer in time
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); giving up
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -85,7 +117,15 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === a body that stops halfway
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html (no headers); giving up
 log: [natgallery] Parsed 1 events from 2 pages
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"]}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 2 event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
@@ -93,7 +133,7 @@ row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T
 returns: {"found":1,"created":1,"updated":0}
 
 === 200, and the parser throws
-log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter
+log: [natgallery] Sitemap: 2 total URLs, 2 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 1 events from 2 pages
 digest, structure warning: {"count":1,"detail":"an event page threw while it was parsed","sample":"the parser cannot take this page","selector":"event page","source":"natgallery","url":"https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html"}
 row: {source_id:show-2,start_time:2027-03-02T10:00:00+08:00,end_time:2027-04-02T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-2.html}
