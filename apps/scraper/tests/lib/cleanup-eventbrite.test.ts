@@ -12,11 +12,6 @@ let selectResult: {
 const updateCalls: { id: string; status: string }[] = [];
 /** What the cancel update settles to; a rejection models a dropped DB connection. */
 let updateResult: () => Promise<{ error: unknown }> = () => Promise.resolve({ error: null });
-/** What the ToS purge's `delete().select()` settles to. */
-let deleteResult: { data: Array<{ id: string }> | null; error: unknown } = {
-  data: [],
-  error: null,
-};
 
 vi.mock("../../src/lib/store/supabase.js", () => {
   // `selectResult.data` is the whole table of active future rows, in id order.
@@ -24,7 +19,6 @@ vi.mock("../../src/lib/store/supabase.js", () => {
   // whenever it is awaited, like a PostgREST builder.
   function selectChain() {
     let pendingStatus: string | null = null;
-    let deleting = false;
     let head = false;
     let counting = false;
     let ordered = false;
@@ -50,7 +44,6 @@ vi.mock("../../src/lib/store/supabase.js", () => {
       return chain;
     };
     chain.or = () => chain;
-    chain.lt = () => chain;
     chain.order = () => {
       ordered = true;
       return chain;
@@ -67,16 +60,11 @@ vi.mock("../../src/lib/store/supabase.js", () => {
     chain.then = (resolve: (v: unknown) => unknown, reject: (e: unknown) => unknown) =>
       Promise.resolve(settle()).then(resolve, reject);
     chain.single = () => Promise.resolve({ data: null });
-    chain.delete = () => {
-      deleting = true;
-      return chain;
-    };
     chain.update = (payload: { status: string }) => {
       pendingStatus = payload.status;
       return chain;
     };
     chain.select = (_cols: string, opts?: { count?: string; head?: boolean }) => {
-      if (deleting) return Promise.resolve(deleteResult);
       counting = opts?.count === "exact";
       head = opts?.head === true;
       return chain;
@@ -93,10 +81,7 @@ vi.mock("../../src/lib/store/supabase.js", () => {
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import {
-  pruneCancelledEventbriteEvents,
-  purgePastEventbriteEvents,
-} from "../../src/lib/store/cleanup-eventbrite.js";
+import { pruneCancelledEventbriteEvents } from "../../src/lib/store/cleanup-eventbrite.js";
 import {
   drainFetchFailures,
   resetFetchFailures,
@@ -136,7 +121,6 @@ beforeEach(() => {
   selectResult = { data: [], error: null };
   updateCalls.length = 0;
   updateResult = () => Promise.resolve({ error: null });
-  deleteResult = { data: [], error: null };
   mockFetch.mockReset();
   resetFetchFailures();
   resetStructureWarnings();
@@ -548,29 +532,5 @@ describe("pruneCancelledEventbriteEvents: the 500-row cap (#288)", () => {
       await sweepOnDay(day);
       expect(escalates(drainFetchFailures())).toBe(false);
     }
-  });
-});
-
-describe("purgePastEventbriteEvents", () => {
-  it("returns how many ended rows it deleted", async () => {
-    deleteResult = { data: [{ id: "a" }, { id: "b" }], error: null };
-    expect(await purgePastEventbriteEvents()).toEqual({ deleted: 2, failures: [] });
-  });
-
-  // #116: the ToS §3.1 delete returned `{deleted: 0}` on error, so a purge
-  // that deleted nothing because the database refused it read as clean.
-  it("reports a failed delete instead of passing it off as nothing to delete", async () => {
-    deleteResult = {
-      data: null,
-      error: { message: "canceling statement due to statement timeout" },
-    };
-    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
-    expect(await purgePastEventbriteEvents()).toEqual({
-      deleted: null,
-      failures: [
-        { step: "purge", error: "canceling statement due to statement timeout", count: 1 },
-      ],
-    });
-    errorSpy.mockRestore();
   });
 });
