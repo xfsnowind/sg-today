@@ -184,7 +184,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
   - the `__sgTodayAnalyticsInitTimer` window stash and its comment in `AnalyticsInit` (`apps/web/components/analytics-init.tsx`). Nothing reads it.
 - **SWL-13** (`docs/refactor/findings/structure-web-lib-packages.md`)
-  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/event-utils.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
+  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/events/display.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
 
 ### Cited in findings but not frozen
 
@@ -202,7 +202,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
-| DATE-04 | the gate chain in `processAutoFix` and its threshold in `auto-fix.ts`; the two `80` literals in `occurrence-backstop.ts` | Live: every date backstop runs `processAutoFix` |
+| DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
 | PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |

@@ -187,11 +187,13 @@ cron（见表格下方的说明）。
   模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
   `all` 选项用）。
 - `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
-  遍历的 `ALL_SOURCES` 清单。顺序：
-  1. `clearScrapeSessionDedup()` —— 重置本 session 的 DeepSeek 调用
-     dedup map（收尾 R7）。
-  2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
-     `runScraper(name, fn)`。
+  交给 `runSources()`（`lib/run/run-sources.ts`）的 `ALL_SOURCES` 清单。
+  一次运行从头到尾都在 `runSources()` 这一个函数里，每个进程内存储何时
+  清空也由它决定。顺序：
+  1. 清空只服务上一次运行的东西：DeepSeek 调用 dedup map
+     （`clearScrapeSessionDedup()`，收尾 R7）、occurrence 回退计数器、
+     三张学习规则表的缓存。
+  2. `Promise.allSettled(...)` 跑每个 `runScraper(name, fn)`。
   3. `runPostScrape()`（`lib/run/post-scrape.ts`）—— 先
      `purgePastEventbriteEvents()`，再
      `pruneCancelledEventbriteEvents()`：Eventbrite ToS §3.1 +
@@ -201,10 +203,17 @@ cron（见表格下方的说明）。
   4. `category-fix-buffer.ts` 的 `flushAll()` —— 把残余的可疑分类
      事件（< 20 一批的尾巴）排到 DeepSeek；buffer 协议见
      §2.5 分类标注。
-  5. `sendScrapeDigest(buildScrapeDigest(), ...)` —— 发邮件
+  5. 把各失败存储和 autofix 存储清空，收成一个 `RunSignals` 值，再
+     `sendScrapeDigest(buildScrapeDigest(...), ...)` —— 发邮件
      （§2.10 运行报告）+ `resetStats()` 清 DeepSeek 计数。每次 scrape
      一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
      `resetStats()` 切成两个半视图。
+
+  `--source` 和 `src/audit.ts` 调 `runSources()` 时传 `report: null`，
+  只剩第 2 步：不清空任何存储，不清理，也不发送。`--source` 还会让各源
+  逐个跑（`inTurn`）。新增存储要在 `run-sources.ts` 里写上它那一行：
+  某个文件有模块级状态而 `run-sources.ts` 没有导入它时，
+  `tests/lib/run-lifecycle.test.ts` 会失败。
 
   `ALL_SOURCES` 被导出，好让 `lib/run/scraper-schedule.ts`（/admin/scrapers
   背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
@@ -718,8 +727,16 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   两天加一个时间是每天一场（`Fri, 8 Jan - Sat 9 Jan 2027, 8pm`，#531）。更长的日期范围和
   `Daily` 一样不给场次：文本没有写出中间的日子。可能只是一个晚上的两天也不给：过了午夜
   才结束、晚上 9 点或更晚开始、早上 6 点前开始，或者是跨年夜。
+- *列表里连着几天的一行*是每天一场：`27 - 29 Jan 2027, 8pm` 下面还有 `30 Jan 2027, 3pm &
+  8pm`（#669）。几行合起来说清了哪几天有演出。行首可以有 `- `。
+  别的行有日期落在这几天里，或者文本里有 `every`、`weekly`、`Saturdays` 时不这样读：
+  这一行可能是整个起止。
 - *休息日*在这里不关掉任何一天（#334）。有 `closed` 的行不是纯日程，只有那几个模式会读：
   `Closed Mon, Tue - Sun: 10am - 6pm` 周一也开。
+- *同一段文字里既有星期又有日期*时，两种场次都进 `occurrences`（#667）。上面有写明月份和年份
+  的小标题（`January 2027 Schedule`、`January to March 2027 Schedule`）时，星期只在这几个月、
+  并且在演期之内有效。没有这种小标题时，星期在整个演期有效，但全文必须都是日程。写明日期的
+  那一天只有它自己那一行的时间。没有年份的小标题（`June Schedule`）不读。
 - **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
   会算一场。
 
@@ -728,13 +745,15 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrences/pending-occurrences.ts` —— `attachPendingOccurrences`（上面
-  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade 和
-  sportshub 使用）和 `buildPendingOccurrences`（它的最后一步：文本没写的日期和
-  时间用这一行自己的）。
+  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade、
+  sportshub 和 eventbrite 使用）和 `buildPendingOccurrences`（它的最后一步：文本
+  没写的日期和时间用这一行自己的）。描述里已经列出场次的 eventbrite 活动直接用
+  那些场次，不走这条流水线。
 - `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
-  网站上完全看不到它（#267）。
+  网站上完全看不到它（#267）。第一天和最后一天由 `scheduleDays` 给出，sistic
+  也用它；sistic 的行把没有时间的日子写成 00:00 UTC，所以时间由它自己读。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
@@ -967,8 +986,8 @@ throttle 的指数退避已经处理过瞬时错误）。
    `unsafe-body` / `unsafe-regex` 意味着生成的 JS 或正则试图逃出沙箱。
    合并计数会把后者埋进前者里。
 
-**两个 learn 调用点都必须上报,这一点是关键。** `auto-fix.ts`
-(`processAutoFix`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
+**两个 learn 调用点都必须上报,这一点是关键。** `learnDateRule`
+(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
 把各自的闸门映射到**同一套** `reason` 词汇;同一种拒绝有两种拼法会让
 分组失去意义。只上报其中一个会让摘要自相矛盾:"incl. N rule-learning"
 这个标签是按 `kind` 统计的,而 `kind` 对**两个**调用点都会打;区段却是
@@ -976,14 +995,14 @@ throttle 的指数退避已经处理过瞬时错误）。
 而混合的一轮会打印出两个互相矛盾的数字。
 
 自 2026-08-14 起,`learnRuleFromInlineCall` **没有任何调用点**(见下面
-"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `auto-fix.ts`。
+"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `learnDateRule`。
 上述一致性保留而不删除,因为它正是让那两个数字对得上的东西;而这个辅助
 函数仍然是未来某个"inline 文本流确实可达"的源接入时的入口。
 
 **响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
 (`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
-之前短路,因此两个调用点都不得为它上报 —— `auto-fix.ts` 因此保留整个响应
-对象,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
+之前短路,因此两个调用点都不得为它上报 —— `learnDateRule` 因此先看响应
+对象本身,再看它的规则,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
 "拒绝"写进 `tmp/deepseek-stats.json`,而那一轮确定性审计其实一次调用都没发。
 真正花掉了调用但没产出的情况,返回的是 `rule` 为 null 的响应对象;那一种
 是要上报的。
@@ -1104,7 +1123,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 机制：
 
 ```
-caller (2 个 bypass 点 + processAutoFix)
+caller (2 个 bypass 点 + askDate,两种兜底都经过它)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1279,7 +1298,7 @@ upsertEvents recompute → suspicious 行？
     │     ├─ confidence ≥ 70（一次性 OR < 80）   → 解析事件 AND saveRule({ is_active: false })
     │     ├─ rule == null（DeepSeek 没提建议）
     │     │                                      → 解析事件，不写规则
-    │     └─ deepseekResponse === null（SKIP_DEEPSEEK 或没 key）
+    │     └─ 没有答案（SKIP_DEEPSEEK、没 key，或调用失败）
     │                                           → no-op，review_status 维持 null
     │
     ▼  ④ saveRule (lib/rules/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，

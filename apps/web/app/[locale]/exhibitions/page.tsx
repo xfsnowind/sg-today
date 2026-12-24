@@ -13,7 +13,7 @@ import {
   StaticBreadcrumbJsonLd,
 } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent } from "@/lib/events/classify";
 import { ExhibitionsClient } from "./exhibitions-client";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).

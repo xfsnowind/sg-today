@@ -1,11 +1,6 @@
 import type { OccurrenceInsert, ScraperEvent } from "@sg-today/types";
-import { sgtDate } from "../dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "./occurrence-classifier.js";
-import {
-  extractTimeFromISO,
-  generateOccurrences,
-  lastSessionDate,
-} from "./occurrence-generator.js";
+import { extractTimeFromISO, generateOccurrences, scheduleDays } from "./occurrence-generator.js";
 import { parseOccurrenceText, type OccurrenceTextResult } from "./occurrence-text-parser.js";
 
 /**
@@ -37,13 +32,8 @@ export function buildPendingOccurrences(
   if (parsed.occurrences) return parsed.occurrences;
   if (!parsed.weekdays) return null;
 
-  const startDate = parsed.startDate ?? sgtDate(event.start_time);
-  const endDate =
-    parsed.endDate ??
-    (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
   const occurrences = generateOccurrences({
-    startDate,
-    endDate,
+    ...scheduleDays(event, parsed),
     weekdays: parsed.weekdays,
     startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
     endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,

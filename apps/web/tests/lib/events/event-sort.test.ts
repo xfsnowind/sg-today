@@ -1,10 +1,10 @@
 /**
  * Display ordering inside a time section: imaged cards first, sold out last,
- * chronological within each tier. See lib/event-utils.ts for the rationale and
+ * chronological within each tier. See lib/events/display.ts for the rationale and
  * the accepted onepa consequence.
  */
 import { describe, it, expect } from "vitest";
-import { hasUsableImage, compareForDisplay } from "@/lib/event-utils";
+import { hasUsableImage, compareForDisplay } from "@/lib/events/display";
 import { CATEGORIES } from "@sg-today/types";
 import type { Event } from "@sg-today/types";
 
