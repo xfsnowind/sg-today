@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 45 files and 10,675 lines.
+The slice has 49 files and 11,228 lines.
 
 ### Chain and shared parsers
 
