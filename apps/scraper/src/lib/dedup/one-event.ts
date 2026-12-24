@@ -249,11 +249,14 @@ function isOneLanguage(a: string, b: string): boolean {
 
 /** A word that numbers a thing: "3d", "u12", "2", "Group B", "Two-for-One". */
 const COUNT = /^(?:.*\d.*|[a-z]|one|two|three|first|second|third)$/;
-/** The words that say for whom an activity is, at which level and in which language. */
+/** The words that say for whom an activity is, and at which level. */
 const FOR_WHOM = `senior seniors elderly adult adults family families parent parents kid kids child
   children youth youths teen teens toddler toddlers baby babies women ladies men couple couples
-  single singles member members beginner beginners basic basics intermediate advanced novice
-  english mandarin chinese malay tamil hindi japanese korean cantonese hokkien teochew`;
+  single singles member members beginner beginners basic basics intermediate advanced novice`;
+const LANGUAGES =
+  "english mandarin chinese malay tamil hindi japanese korean cantonese hokkien teochew".split(" ");
+/** Where it is no language, and a title of the same event often leaves it out. */
+const CHINESE_OF_NEW_YEAR = /\bchinese (?=(?:lunar )?new year\b)/g;
 
 /** The words of a sign-up beside an event. */
 const SIDE_WORDS = new Set(
@@ -261,7 +264,27 @@ const SIDE_WORDS = new Set(
   volunteers hbb sign up signup registration`.split(/\s+/),
 );
 /** One of these in one title only makes two events, however long the titles are. */
-const APART = new Set([...FOR_WHOM.split(/\s+/), ...SIDE_WORDS]);
+const APART = new Set([...FOR_WHOM.split(/\s+/), ...LANGUAGES, ...SIDE_WORDS]);
+
+/**
+ * Whether two titles of ONE source name different languages: "National Orchid Garden Tour"
+ * and "National Orchid Garden Japanese Tour" are two tours (#837). Each mention counts, for
+ * the tour of a Japanese garden in Japanese.
+ *
+ * Another source can leave the word out of the same event: a library adds "| Read Chinese"
+ * to the games afternoon that Meetup lists without it.
+ */
+export function isOtherLanguage(a: string, b: string): boolean {
+  const [x, y] = [a, b].map((title) =>
+    normalise(title)
+      .replace(CHINESE_OF_NEW_YEAR, "")
+      .split(" ")
+      .filter((word) => LANGUAGES.includes(word))
+      .sort()
+      .join(" "),
+  );
+  return x !== y;
+}
 
 /** Whether only one of the names has a number or a word that keeps two events apart. */
 function isForOthers(a: Set<string>, b: Set<string>): boolean {

@@ -1680,6 +1680,15 @@ like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles. That is intended (see below).
 
+Similar titles that name different languages are two events, also at one
+start (#837): the National Orchid Garden has a `Tour` and a `Japanese Tour`
+at 09:00, each with its own page. A title that names no language differs
+from one that does. Between two sources the word does not count: the
+library's `PlayNow Tabletop Games Club 桌游活动 | Read Chinese` is on Meetup
+without the last part. Nor does it in the place at the end of a title whose
+name has 15 characters or more, so "@ Chinese Garden" and "@ Pasir Panjang
+Park" are still one series, nor in "Chinese New Year".
+
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
 one day. But a source that changes its ids also leaves two such rows, and
