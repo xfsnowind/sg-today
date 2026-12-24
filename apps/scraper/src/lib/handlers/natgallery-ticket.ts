@@ -22,6 +22,8 @@
  * snippet `parseTicketPrice` can resolve, normalising identically across
  * strategies so `parseTicketPrice` sees a consistent shape.
  */
+import { AMOUNT, MAX_REASONABLE_PRICE, toNumber } from "./_price-base.js";
+
 const LABEL_RE = /Ticket\s+Information|Admission|Programme\s+Fees?|Workshop\s+Fees?/i;
 const LABEL_SOURCE = "(?:Ticket\\s+Information|Admission|Programme\\s+Fees?|Workshop\\s+Fees?)";
 
@@ -85,8 +87,10 @@ export function extractTicketBlock(html: string): string | null {
  * into one prose snippet for `parseTicketPrice`. Conservative on purpose — only
  * clear ticket-tier markers, never bare "$X" prose.
  */
-const TIER_ANCHOR_RE =
-  /(?:S\$|\$)\s*(\d+(?:\.\d+)?)\s*(?:[a-z]+\s+)?(?:Standard|Concession|Group\s+Discount|Member|Adult|Child|Senior|Student|Family|Foreign(?:er)?|Local|Tourist|Singaporean|Permanent\s+Resident|PR\b|Citizen|per\s+(?:participant|pax|adult|child|person|head|group|ticket))/gi;
+const TIER_ANCHOR_RE = new RegExp(
+  String.raw`(?:S\$|\$)\s*(${AMOUNT})\s*(?:[a-z]+\s+)?(?:Standard|Concession|Group\s+Discount|Member|Adult|Child|Senior|Student|Family|Foreign(?:er)?|Local|Tourist|Singaporean|Permanent\s+Resident|PR\b|Citizen|per\s+(?:participant|pax|adult|child|person|head|group|ticket))`,
+  "gi",
+);
 
 function extractTierAnchoredPrices(html: string): string | null {
   // Script/style bodies are never visible. Every page embeds a booking-widget
@@ -108,6 +112,20 @@ export interface TicketPrice {
   currency: string;
 }
 
+/** Where a ticket text has an amount. */
+const AMOUNT_RES = [
+  // "$5", "S$5"
+  String.raw`(?:S\$|\$)\s*(${AMOUNT})`,
+  // "SGD 5", "SGD5"
+  String.raw`SGD\s*(${AMOUNT})`,
+  // "5 SGD"
+  String.raw`(${AMOUNT})\s*SGD\b`,
+  // The end of a range: "$15-25", "S$15 – 25", "$15 — 25"
+  String.raw`(?:S\$|\$)\s*${AMOUNT}\s*[-–—]\s*(${AMOUNT})`,
+  // The end of a range: "SGD 5 - 15"
+  String.raw`SGD\s*${AMOUNT}\s*[-–—]\s*(${AMOUNT})`,
+].map((source) => new RegExp(source, "gi"));
+
 /**
  * Parse a ticket-info prose snippet into { min, max, currency }. Handles:
  *   $5 / $5.50  — bare dollar amount
@@ -118,37 +136,9 @@ export interface TicketPrice {
 export function parseTicketPrice(prose: string): TicketPrice | null {
   if (!prose) return null;
 
-  const numbers: number[] = [];
-
-  // $ / S$ prefixed amounts ("S$" is the literal Singapore-dollar prefix).
-  for (const m of prose.matchAll(/(?:S\$|\$)\s*(\d+(?:\.\d+)?)/gi)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n)) numbers.push(n);
-  }
-
-  // SGD-prefixed: "SGD 5", "SGD5"
-  for (const m of prose.matchAll(/SGD\s*(\d+(?:\.\d+)?)/gi)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n)) numbers.push(n);
-  }
-
-  // SGD-suffixed: "5 SGD"
-  for (const m of prose.matchAll(/(\d+(?:\.\d+)?)\s*SGD\b/gi)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n)) numbers.push(n);
-  }
-
-  // Range continuation after a $ / S$ amount: "$15-25", "S$15 – 25", "$15 — 25"
-  for (const m of prose.matchAll(/(?:S\$|\$)\s*\d+(?:\.\d+)?\s*[-–—]\s*(\d+(?:\.\d+)?)/gi)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n)) numbers.push(n);
-  }
-
-  // Range continuation after an SGD amount: "SGD 5 - 15"
-  for (const m of prose.matchAll(/SGD\s*\d+(?:\.\d+)?\s*[-–—]\s*(\d+(?:\.\d+)?)/gi)) {
-    const n = Number.parseFloat(m[1]);
-    if (Number.isFinite(n)) numbers.push(n);
-  }
+  const numbers = AMOUNT_RES.flatMap((re) =>
+    [...prose.matchAll(re)].map((m) => toNumber(m[1])).filter((n) => n <= MAX_REASONABLE_PRICE),
+  );
 
   if (numbers.length === 0) return null;
   return { min: Math.min(...numbers), max: Math.max(...numbers), currency: "SGD" };
