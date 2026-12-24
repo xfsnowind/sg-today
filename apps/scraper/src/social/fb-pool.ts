@@ -10,8 +10,8 @@
  * on the 2026-10-26 week, 7 of the picks had a stored time or price that the
  * organiser page contradicted.
  */
-import type { Event } from "@sg-today/types";
-import { fromISO, fromSGTWallClock, SGT } from "../lib/dates/sgt-time.js";
+import { eventLastDay, type Event } from "@sg-today/types";
+import { fromISO, fromSGTWallClock, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { currencyPrefix, extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
 
@@ -56,12 +56,11 @@ export function weekWindow(friday: string): Window {
   return { from: m.toUTC().toISO()!, to: m.plus({ days: 7 }).toUTC().toISO()! };
 }
 
-/** The pool query's test: starts before the window ends, and starts or ends inside it. */
-export function overlaps(e: Pick<Event, "start_time" | "end_time">, w: Window): boolean {
+/** Whether the event starts before the window ends, and is on during one of its days. */
+export function overlaps(e: Pick<Event, "start_time" | "end_time" | "source">, w: Window): boolean {
   const start = fromISO(e.start_time);
-  const from = fromISO(w.from);
   if (start >= fromISO(w.to)) return false;
-  return start >= from || (e.end_time != null && fromISO(e.end_time) >= from);
+  return start >= fromISO(w.from) || eventLastDay(e) >= sgtDate(w.from);
 }
 
 function priceOf(e: Event): string {
@@ -75,14 +74,14 @@ function priceOf(e: Event): string {
 
 export function toPoolRow(e: Event, w: Window): PoolRow {
   const start = fromISO(e.start_time);
-  const end = e.end_time ? fromISO(e.end_time) : start;
+  const lastDay = eventLastDay(e);
   const from = fromISO(w.from);
   const span = Math.round(fromISO(w.to).diff(from, "days").days);
   const days: PoolDay[] = [];
   for (let i = 0; i < span; i++) {
-    const dayStart = from.plus({ days: i });
-    if (start < dayStart.plus({ days: 1 }) && end >= dayStart)
-      days.push(DAY_NAMES[dayStart.setZone(SGT).weekday - 1]);
+    const day = from.plus({ days: i }).setZone(SGT);
+    if (start < day.plus({ days: 1 }) && lastDay >= sgtDate(day.toISO()!))
+      days.push(DAY_NAMES[day.weekday - 1]);
   }
   const venue =
     e.venue?.name?.trim() || extractVenueFromDescription(e.source, e.description)?.trim() || "";
