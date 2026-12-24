@@ -10,10 +10,13 @@ import {
   countWritten,
   keepFirstPerSourceId,
   planUpsert,
+  selectBackstopTargets,
   type StoredRow,
   type UpsertContext,
 } from "../../src/lib/store/upsert-plan.js";
 import { takesCachedAnswer } from "../../src/lib/category/categorize.js";
+
+const NOW = Date.parse("2026-04-10T00:00:00.000Z");
 
 /** A scraped event that says nothing about price, sale or review. Stored as `others`. */
 function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
@@ -37,6 +40,7 @@ function stored(over: Partial<StoredRow> = {}): StoredRow {
     schedule_pattern: null,
     image_url: null,
     review_status: null,
+    reviewed_at: null,
     is_free: false,
     price_min: null,
     price_max: null,
@@ -58,7 +62,7 @@ function plan(
     stored: new Map(Object.entries(rows)),
     keywords: [],
     onSaleColumns: true,
-    nowMs: Date.parse("2026-04-10T00:00:00.000Z"),
+    nowMs: NOW,
     ...over,
   });
 }
@@ -342,7 +346,7 @@ describe("planUpsert: requests", () => {
   });
 });
 
-describe("planUpsert: the occurrence backstop", () => {
+describe("selectBackstopTargets", () => {
   const WEEKLY = { is_recurring: true, raw_date_text: "Every Saturday" };
   const ENDED = { start_time: "2026-01-30T01:30:00.000Z", end_time: "2026-02-15T10:00:00.000Z" };
   const SESSION = [{ date: "2026-04-18" }];
@@ -359,19 +363,11 @@ describe("planUpsert: the occurrence backstop", () => {
   ])("an event that is %s", (_, over, outcome) => {
     const ev = event({ ...WEEKLY, ...over });
 
-    const { backstopTargets, skippedEnded } = plan([ev]);
+    const { targets, skippedEnded } = selectBackstopTargets([ev], NOW);
 
     // The event itself, not a copy: the backstop writes its answer onto it.
-    expect(backstopTargets[0]).toBe(outcome === "asked" ? ev : undefined);
+    expect(targets[0]).toBe(outcome === "asked" ? ev : undefined);
     expect(skippedEnded).toBe(outcome === "skipped" ? 1 : 0);
-  });
-
-  it("does not ask about an event whose time the operator confirmed", () => {
-    const rows = { a: stored({ review_status: "confirmed" }), b: stored() };
-
-    const { backstopTargets } = plan([event(WEEKLY), event({ ...WEEKLY, source_id: "b" })], rows);
-
-    expect(backstopTargets.map((ev) => ev.source_id)).toEqual(["b"]);
   });
 });
 

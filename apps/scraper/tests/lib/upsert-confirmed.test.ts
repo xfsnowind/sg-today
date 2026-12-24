@@ -12,20 +12,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 const db = await vi.hoisted(async () => {
-  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  const { addReplaceOccurrences, fakeSupabase } = await import("../helpers/supabase-fake.js");
   const fake = fakeSupabase({
     schema: {
       events: { unique: [["source", "source_id"]], defaults: (n) => ({ id: `row-${n}` }) },
       deepseek_date_cache: { unique: [["source", "raw_text_hash"]] },
     },
   });
-  // The replace_event_occurrences migration: delete the event's rows, insert the new ones.
-  Object.assign(fake.client, {
-    rpc: async (_: string, a: { p_event_id: string; p_rows: Record<string, unknown>[] }) => {
-      await fake.client.from("event_occurrences").delete().eq("event_id", a.p_event_id);
-      return fake.client.from("event_occurrences").insert(a.p_rows);
-    },
-  });
+  addReplaceOccurrences(fake);
   return fake;
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
@@ -53,6 +47,8 @@ const CONFIRMED = {
   review_status: "confirmed",
 };
 const TEXT = "26 Dec 2026";
+/** The same day read with a clock of its own, 14:00: the operator corrected how we read the text. */
+const AFTERNOON = { start_time: "2026-12-26T06:00:00.000Z" };
 
 function scraped(over: Partial<ScraperEvent> = {}): ScraperEvent {
   return {
@@ -93,6 +89,8 @@ const row = () => db.rows("events")[0];
 const sessions = () => db.rows("event_occurrences").map((o) => `${o.date} ${o.start_time}`);
 
 let asked: number;
+/** What the stub does while DeepSeek is asked. */
+let whileAsked: () => void;
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
@@ -101,11 +99,13 @@ beforeEach(() => {
   vi.stubEnv("DEEPSEEK_MIN_INTERVAL_MS", "0");
   vi.stubEnv("SKIP_DEEPSEEK", "");
   asked = 0;
+  whileAsked = () => {};
   // DeepSeek is sure that the text names no single date, so its answer is stored.
   vi.stubGlobal(
     "fetch",
     vi.fn(async () => {
       asked++;
+      whileAsked();
       const extracted = { start_date: null, start_time: null, end_date: null, end_time: null };
       const content = JSON.stringify({ extracted, confidence: 95 });
       return Response.json({ choices: [{ finish_reason: "stop", message: { content } }] });
@@ -268,6 +268,44 @@ describe("the sessions of a confirmed row", () => {
     expect((await watchLines())[0]).toContain("reads 2026-12-26 19:30 to 2027-01-02");
   });
 
+  // "26 Dec & 2 Jan" says nothing about the clock, so the shows it adds are at the confirmed one.
+  it("follow a reading of the confirmed day that names no clock", async () => {
+    store({ end_time: null });
+
+    await scrape(
+      scraped({
+        is_recurring: true,
+        raw_date_text: "26 Dec 2026 & 2 Jan 2027",
+        _pendingOccurrences: [{ date: "2026-12-26" }, { date: "2027-01-02" }],
+      }),
+    );
+
+    expect(sessions()).toEqual(["2026-12-26 null", "2027-01-02 null"]);
+    expect(row()).toMatchObject({ start_time: CONFIRMED.start_time, is_recurring: true });
+    expect(await watchLines()).toEqual([]);
+  });
+
+  it("are not written from shows at another hour of the confirmed day", async () => {
+    await scrape(
+      scraped({
+        is_recurring: true,
+        _pendingOccurrences: [{ date: "2026-12-26", start_time: "14:00" }],
+      }),
+    );
+
+    expect(sessions()).toEqual([]);
+    expect((await watchLines())[0]).toContain("reads 2026-12-26 14:00");
+  });
+
+  it("stay when the confirmed time comes without a session", async () => {
+    store({ is_recurring: true }, [evening]);
+
+    await scrape(scraped({ is_recurring: true, start_time: "2026-12-26T11:30:00.000Z" }));
+
+    expect(row().is_recurring).toBe(true);
+    expect(sessions()).toEqual(["2026-12-26 19:30"]);
+  });
+
   it("are not asked of DeepSeek", async () => {
     await scrape(
       scraped({ is_recurring: true, start_time: "2026-12-26T11:30:00.000Z", raw_date_text: "TBC" }),
@@ -286,7 +324,7 @@ describe("what the digest says of a confirmed row", () => {
     await scrape(scraped(MOVED));
 
     expect(await watchLines()).toEqual([
-      '  - sistic: "Jazz Night" is confirmed, but its listing now has another date text, so the ' +
+      '  - sistic: "Jazz Night" (show-1) is confirmed, but its listing now has another date text, so the ' +
         "site may show an old time (confirm it again on /admin/review if so): confirmed " +
         "2026-12-26 19:30 to 2026-12-26 22:00, reads 2027-01-02 20:00 (Sat, 2 Jan 2027, 8pm).",
     ]);
@@ -312,13 +350,16 @@ describe("what the digest says of a confirmed row", () => {
     const second = { ...row(), id: "row-2", source_id: "show-2", title: "Blues Night" };
     db.reset({ events: [row(), second] });
 
-    await scrape(scraped(), scraped({ source_id: "show-2", title: "Blues Night" }));
+    await scrape(
+      scraped(AFTERNOON),
+      scraped({ ...AFTERNOON, source_id: "show-2", title: "Blues Night" }),
+    );
 
     expect(await watchLines()).toEqual([
       "  - sistic: the site keeps the confirmed time of events that we read otherwise, from the date " +
         "text they were confirmed with or without one: 2 events: " +
-        '"Jazz Night" 2026-12-26 19:30 to 2026-12-26 22:00, reads 2026-12-26 00:00; ' +
-        '"Blues Night" 2026-12-26 19:30 to 2026-12-26 22:00, reads 2026-12-26 00:00.',
+        '"Jazz Night" (show-1) 2026-12-26 19:30 to 2026-12-26 22:00, reads 2026-12-26 14:00; ' +
+        '"Blues Night" (show-2) 2026-12-26 19:30 to 2026-12-26 22:00, reads 2026-12-26 14:00.',
     ]);
   });
 
@@ -333,7 +374,9 @@ describe("what the digest says of a confirmed row", () => {
     });
 
     await scrape(
-      ...ids.map((source_id) => scraped({ source_id, title: `Jazz Night ${source_id}` })),
+      ...ids.map((source_id) =>
+        scraped({ ...AFTERNOON, source_id, title: `Jazz Night ${source_id}` }),
+      ),
     );
 
     const lines = await watchLines();
@@ -356,6 +399,9 @@ describe("what the digest says of a confirmed row", () => {
     ["the same time", { start_time: "2026-12-26T11:30:00.000Z", end_time: CONFIRMED.end_time }],
     ["the same start and no end", { start_time: "2026-12-26T11:30:00.000Z" }],
     ["the same minute", { start_time: "2026-12-26T11:30:59.000Z" }],
+    ["the same day and no clock", {}],
+    ["the same day and no clock, as UTC midnight", { start_time: "2026-12-26T00:00:00.000Z" }],
+    ["the same day as its end too", { end_time: "2026-12-26T00:00:00.000Z" }],
     // What the operator confirmed it for.
     ["no date in the same text", { review_status: "needs_review" }],
   ])("nothing about a reading with %s", async (_, over) => {
@@ -375,6 +421,55 @@ describe("what the digest says of a confirmed row", () => {
     expect((await watchLines())[0]).toContain("now has another date text");
   });
 
+  // The line asks the operator to confirm the new time. Doing that must end it.
+  it.each([
+    ["with its clock", "2027-01-02T12:00:00.000Z"],
+    ["as a day", "2027-01-01T16:00:00.000Z"],
+  ])("nothing more once the operator confirmed the time it reads now, %s", async (_, start) => {
+    const moved = scraped({ raw_date_text: "2 Jan 2027", start_time: start });
+    await scrape(moved);
+    expect(await watchLines()).toHaveLength(1);
+
+    // The review form changes the time only: it does not know the new text.
+    Object.assign(row(), { start_time: "2027-01-02T12:00:00+00:00", end_time: null });
+    await scrape(moved);
+
+    expect(await watchLines()).toEqual([]);
+    expect(row().raw_date_text).toBe("2 Jan 2027");
+  });
+
+  it("counts the days of each event apart, also when only the digits of their ids differ", async () => {
+    const id = (source_id: string) => ({ ...row(), id: source_id, source_id });
+    db.reset({ events: [id("101"), id("202")] });
+
+    await scrape(scraped({ ...MOVED, source_id: "101" }), scraped({ ...MOVED, source_id: "202" }));
+
+    const warnings = drainStructureWarnings();
+    expect(warnings).toHaveLength(2);
+    expect(new Set(warnings.map((w) => structureWarningSignal(w).key)).size).toBe(2);
+  });
+
+  describe("when the event is over", () => {
+    const now = "2027-01-20T00:00:00.000Z";
+    it.each<[string, Partial<ScraperEvent>, number]>([
+      ["nothing of a time that is over as well", MOVED, 0],
+      ["nothing of a past day without a clock", { start_time: "2027-01-05T00:00:00.000Z" }, 0],
+      [
+        "nothing of a text it cannot read",
+        { raw_date_text: "TBC", review_status: "needs_review" },
+        0,
+      ],
+      ["a time that is still ahead", { start_time: "2027-02-05T12:00:00.000Z" }, 1],
+      ["a run that is still on", { end_time: "2027-02-05T12:00:00.000Z" }, 1],
+      ["today without a clock", { start_time: "2027-01-19T16:00:00.000Z" }, 1],
+    ])("%s", async (_, over, lines) => {
+      vi.setSystemTime(new Date(now));
+      await scrape(scraped(over));
+      expect(await watchLines()).toHaveLength(lines);
+      expect(row()).toMatchObject(CONFIRMED);
+    });
+  });
+
   // /admin/review lists it as confirmed, so a count of events to review would
   // send the operator to an empty queue.
   it("does not ask for a review of a confirmed row", async () => {
@@ -388,5 +483,131 @@ describe("what the digest says of a confirmed row", () => {
     expect(date.needsReview).toHaveLength(1);
     const sent = await renderDigest({ digest: { date } });
     expect(sent!.subject).toContain("1 need review");
+  });
+
+  it("does not list a time from DeepSeek that a confirmed row did not get", async () => {
+    vi.stubGlobal("fetch", async () => {
+      const extracted = {
+        start_date: "2026-12-27",
+        start_time: "20:00",
+        end_date: null,
+        end_time: null,
+      };
+      const content = JSON.stringify({ extracted, confidence: 95 });
+      return Response.json({ choices: [{ finish_reason: "stop", message: { content } }] });
+    });
+    db.rows("events").push({ ...row(), id: "row-2", source_id: "open", review_status: null });
+    const events = [scraped(), scraped({ source_id: "open", title: "Blues Night" })];
+    for (const event of events) await applyDateAutoFix(event, "sistic");
+    await scrape(...events);
+
+    expect(drainAutoFix().date.autoResolved.map((item) => item.title)).toEqual(["Blues Night"]);
+    expect(row()).toMatchObject(CONFIRMED);
+  });
+});
+
+describe("a confirmation that comes while the run is at work", () => {
+  const OPERATOR = { ...CONFIRMED, reviewed_at: "2026-12-20T00:00:05.000Z" };
+  const confirmNow = () => Object.assign(row(), OPERATOR);
+  /** Confirm right before the first request that `at` picks. */
+  const confirmBefore = (at: (r: { table: string; op: string; n: number }) => boolean) => {
+    let done = false;
+    db.fault = (r) => {
+      if (!done && at(r)) {
+        done = true;
+        confirmNow();
+      }
+      return undefined;
+    };
+  };
+  const RECURRING = { is_recurring: true, raw_date_text: "Selected dates" };
+
+  beforeEach(() =>
+    store({
+      start_time: "2026-12-25T16:00:00+00:00",
+      end_time: null,
+      review_status: "needs_review",
+      reviewed_at: null,
+    }),
+  );
+
+  // The occurrence backstop can wait minutes for DeepSeek.
+  it("is kept when it comes during the wait for DeepSeek", async () => {
+    whileAsked = confirmNow;
+
+    await scrape(scraped(RECURRING));
+
+    expect(asked).toBe(1);
+    expect(row()).toMatchObject(OPERATOR);
+  });
+
+  // A batch upsert takes no condition, so the last second cannot be closed. The time the
+  // operator typed is gone then, and a confirmed mark would keep ours in its place for good.
+  it.each<[string, Partial<ScraperEvent>]>([
+    ["a row that names no verdict", {}],
+    ["a row with a null verdict", { review_status: null }],
+  ])("puts %s back for review when it comes between the read and the write", async (_, over) => {
+    confirmBefore((r) => r.table === "events" && r.op === "upsert");
+
+    await scrape(scraped(over));
+
+    expect(row()).toMatchObject({
+      start_time: "2026-12-25T16:00:00.000Z",
+      review_status: "needs_review",
+    });
+    expect(await watchLines()).toEqual([
+      '  - sistic: "Jazz Night" (show-1) was confirmed while this run wrote it, and the run ' +
+        "overwrote its time, so it is back under needs_review (confirm it again on /admin/review).",
+    ]);
+  });
+
+  it("leaves a row alone that the operator confirms once more before it is put back", async () => {
+    confirmBefore((r) => r.table === "events" && r.op === "upsert");
+    const first = db.fault!;
+    db.fault = (r) => {
+      if (r.op === "update") Object.assign(row(), { ...OPERATOR, reviewed_at: "later" });
+      return first(r);
+    };
+
+    await scrape(scraped());
+
+    expect(row()).toMatchObject({ ...CONFIRMED, reviewed_at: "later" });
+  });
+
+  it("says that the row still has the wrong time when it cannot be put back", async () => {
+    confirmBefore((r) => r.table === "events" && r.op === "upsert");
+    const first = db.fault!;
+    db.fault = (r) => (r.op === "update" ? { error: { message: "statement timeout" } } : first(r));
+
+    await scrape(scraped());
+
+    const [warning] = drainStructureWarnings();
+    expect(warning).toMatchObject({ kind: "database", sample: "statement timeout" });
+    expect(warning.detail).toContain('"Jazz Night" (show-1)');
+  });
+
+  it("keeps our sessions off it when it comes between the event and its sessions", async () => {
+    confirmBefore(
+      (r) =>
+        r.table === "events" && r.op === "select" && db.rows("events")[0].is_recurring === true,
+    );
+
+    await scrape(
+      scraped({
+        is_recurring: true,
+        _pendingOccurrences: [{ date: "2026-12-30", start_time: "14:00" }],
+      }),
+    );
+
+    expect(row()).toMatchObject(OPERATOR);
+    expect(sessions()).toEqual([]);
+  });
+
+  it("keeps its recurring mark when it comes before that mark is taken off", async () => {
+    confirmBefore((r) => r.op === "update");
+
+    await scrape(scraped(RECURRING));
+
+    expect(row()).toMatchObject({ review_status: "confirmed", is_recurring: true });
   });
 });

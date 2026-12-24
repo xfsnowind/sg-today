@@ -1254,19 +1254,24 @@ describe("upsertEvents", () => {
     // STAB-2: a transport-level failure in the backstop must NOT abort the
     // whole batch — the main upsert (non-recurring + recurring events alike)
     // still has to land. The backstop's guard read is the second events read.
-    it("still writes the batch when the backstop throws (STAB-2)", async () => {
+    // The reads of `events`, in order: which events are confirmed, one per event the
+    // backstop looks at, and the stored rows (#401).
+    const failReads = (...failing: number[]) => {
       let reads = 0;
       db.fault = (r) =>
-        r.table === "events" && r.op === "select" && ++reads === 2
+        r.table === "events" && r.op === "select" && failing.includes(++reads)
           ? { reject: new Error("connection reset") }
           : undefined;
+    };
+
+    it("still writes the batch when the backstop throws (STAB-2)", async () => {
+      failReads(2);
 
       const result = await upsertEvents([
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" }),
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-once", is_recurring: false }),
       ]);
 
-      expect(reads).toBe(2);
       expect(vi.mocked(console.warn).mock.calls).toEqual([
         ['[esplanade] occurrence auto-fix failed for "Test Event" (continuing): connection reset'],
       ]);
@@ -1275,14 +1280,22 @@ describe("upsertEvents", () => {
       expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
     });
 
+    it("still asks and writes when it cannot read which events are confirmed", async () => {
+      failReads(1);
+
+      const result = await upsertEvents([makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" })]);
+
+      expect(vi.mocked(console.warn).mock.calls).toEqual([
+        ["[esplanade] which events are confirmed: connection reset"],
+      ]);
+      expect(asked.occurrence).toEqual([EVERY_SATURDAY.raw_date_text]);
+      expect(result).toEqual({ created: 1, updated: 0 });
+    });
+
     // #690: the throw only reached the run log, so nobody read why the event
     // had no session.
     it("says in the digest that the backstop threw, once for all its events", async () => {
-      let reads = 0;
-      db.fault = (r) =>
-        r.table === "events" && r.op === "select" && ++reads > 1
-          ? { reject: new Error("connection reset") }
-          : undefined;
+      failReads(2, 3);
 
       await upsertEvents([
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" }),
@@ -1732,13 +1745,16 @@ it("reads, asks, writes and follows up in this order", async () => {
     { afterWrite: async () => void (before = steps()) },
   );
 
+  // The stored rows are read last, after every wait for DeepSeek: an event confirmed
+  // before that read keeps its time (#401).
   expect(before).toEqual([
     "select events",
     "select events",
-    "select category_keywords",
-    "select events",
     "select deepseek_date_cache",
     "upsert deepseek_date_cache",
+    "select category_keywords",
+    "select events",
+    "select events",
     "upsert events",
     "upsert events",
     "upsert events",
