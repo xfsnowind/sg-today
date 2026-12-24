@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { getScraperSchedules, type ScraperSchedule } from "@/lib/scraper-schedule";
+import { getScraperSchedules, type ScraperSchedule } from "@/lib/admin/scraper-schedule";
 
 export default function AdminScrapersPage() {
   const schedules = getScraperSchedules();

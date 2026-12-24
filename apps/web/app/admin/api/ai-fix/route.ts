@@ -12,11 +12,11 @@
 
 import { NextResponse } from "next/server";
 import type { ExtractionReport } from "@sg-today/types";
-import { getAdminSupabase } from "@/lib/supabase-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin/admin-deepseek";
 
 export const runtime = "edge";
 

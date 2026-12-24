@@ -20,7 +20,7 @@ const runs = [
 
 const written: string[] = [];
 let selected = "";
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({
     from: () => ({
       select: (columns: string) => {
@@ -36,7 +36,7 @@ vi.mock("@/lib/supabase-admin", () => ({
     }),
   }),
 }));
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 

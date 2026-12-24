@@ -82,7 +82,7 @@ vi.mock("@/lib/supabase", () => ({
 }));
 
 let sendChange: () => Promise<Response>;
-vi.mock("@/lib/admin-fetch", () => ({ mutateRule: () => sendChange() }));
+vi.mock("@/lib/admin/admin-fetch", () => ({ mutateRule: () => sendChange() }));
 
 const PAGES: Array<{ name: string; Page: ComponentType; emptyText: string }> = [
   {

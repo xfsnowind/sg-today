@@ -2,7 +2,7 @@
 //
 // Consumed by:
 //   - apps/scraper/src/index.ts          (long-running `--cron` mode)
-//   - apps/web/lib/scraper-schedule.ts   (re-export → /admin/scrapers)
+//   - apps/web/lib/admin/scraper-schedule.ts   (re-export → /admin/scrapers)
 //   - apps/scraper/tests/scraper-schedule.test.ts (yaml parity test)
 //
 // Production is started by the Cloudflare worker `workers/scraper-trigger`,

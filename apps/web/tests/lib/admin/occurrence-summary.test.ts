@@ -20,7 +20,7 @@
  * unit-testable without driving the client component.
  */
 import { describe, expect, it } from "vitest";
-import { summarizeOccurrences, isDateOnlyPlaceholder } from "@/lib/occurrence-summary";
+import { summarizeOccurrences, isDateOnlyPlaceholder } from "@/lib/admin/occurrence-summary";
 
 describe("isDateOnlyPlaceholder", () => {
   it("flags SGT midnight whatever offset the string is written in", () => {
