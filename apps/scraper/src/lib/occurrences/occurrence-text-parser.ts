@@ -841,10 +841,11 @@ const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
 const saysNothingOfWhen = (line: string) =>
   !SAYS_WHEN.test(line.replace(AMOUNT, " ").replace(/\bmay\b/g, " ")) && !OTHER_SCRIPT.test(line);
 
-const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)`;
+const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)\b`;
+const OPENING_HOURS = String.raw`(?:daily\s+)?(?:opening|operating)\s+hours\b`;
 /** "Opening hours: 10am - 6pm", "Daily: 10am - 6pm", "10am - 6pm daily", "10am - 6pm". */
 const HOURS = new RegExp(
-  String.raw`^\s*(${EVERY_DAY}\b|(?:daily\s+)?(?:opening|operating)\s+hours\b)?` +
+  String.raw`^\s*(${EVERY_DAY}|${OPENING_HOURS})?` +
     String.raw`\s*[,:]?\s*(${TIMES})\s*,?\s*(${EVERY_DAY})?\s*$`,
   "i",
 );
@@ -1154,6 +1155,13 @@ export function readDatesInBrackets(
   return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions, run, isWhole };
 }
 
+/** Weekdays or hours with a time and without a date: "Sundays (Beginner) : 1PM - 4PM". */
+const NAMES_WEEKDAYS = new RegExp(
+  String.raw`^\s*(?:(?:every\s+)?${DAYS}\b|${EVERY_DAY}|${OPENING_HOURS})` +
+    String.raw`(?!.*\d\s*${WHOLE_MONTH}).*?${TIME_TOKEN}`,
+  "i",
+);
+
 /**
  * The digest line for weekdays beside dates that were left out (#797): the site lists the event
  * on its dates alone. Most often a line is there that can be neither read nor passed over.
@@ -1165,7 +1173,9 @@ function reportWeekdaysNotRead(text: string, source?: string): void {
   );
   const has = (line: string, grammar: RegExp, remark: RegExp) =>
     readPureLines(line, grammar, remark).found.length > 0;
-  const weekly = lines.findIndex((line) => has(line, WEEKLY, WEEKLY_REMARK));
+  const weekly = lines.findIndex(
+    (line) => has(line, WEEKLY, WEEKLY_REMARK) || NAMES_WEEKDAYS.test(line),
+  );
   if (!source || weekly < 0) return;
   const unread = lines.findIndex(
     (line) =>
@@ -1175,11 +1185,15 @@ function reportWeekdaysNotRead(text: string, source?: string): void {
       !has(line, DATED, DATED_REMARK) &&
       !has(line, DAYS_IN_RANGE, WEEKLY_REMARK),
   );
-  const what = `no show was read for "${written[weekly].trim()}" beside `;
+  const [week, other] = [weekly, unread].map((i) => `"${written[i]?.trim()}"`);
+  const cause =
+    unread < 0
+      ? " beside a date"
+      : `${unread === weekly ? "" : ` beside ${other}`}, which cannot be read`;
   recordStructureWarning({
     source,
     selector: "weekdays beside dates",
-    detail: what + (unread < 0 ? "a date" : `"${written[unread].trim()}", which cannot be read`),
+    detail: `no show was read for ${week}${cause}`,
     kind: "unwritten",
   });
 }

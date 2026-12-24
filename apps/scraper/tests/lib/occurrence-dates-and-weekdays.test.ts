@@ -358,6 +358,36 @@ describe("another line beside weekdays and a date (#797)", () => {
     ]);
   });
 
+  // The line itself has more in it than weekdays and times.
+  it.each([
+    "Sat & Sun: 3pm - 5pm. Doors open an hour before",
+    "Sundays (Beginner) : 1PM - 4PM",
+    "Every Sat 3pm, may change",
+    "Opening hours: 10am - 6pm (closed on Mondays)",
+    "Daily 10am - 6pm, last entry 5pm",
+  ])("names '%s' beside a date", (line) => {
+    const notes = `${line}\nSun, 17 Jan 2027: 11am`;
+    expect(sessionsOf(notes, RUN)).toEqual(DATED);
+    expect(digest(notes)).toEqual([
+      expect.objectContaining({ detail: `no show was read for "${line}", which cannot be read` }),
+    ]);
+  });
+
+  it.each([
+    "Sat, 16 Jan 2027: 3pm (Relaxed performance)",
+    "Saturday (16Jan) : 3PM - 5PM",
+    "Saturday special: a free drink",
+    "Doors open Sat 7pm",
+  ])("does not take '%s' for weekdays without a show", (line) => {
+    expect(digest(`Sun, 17 Jan 2027: 11am\n${line}`)).toEqual([]);
+  });
+
+  it("names the second Saturday of a month", () => {
+    const second = "Every 2nd Sat: 2pm - 3pm";
+    const notes = `${second}\nSun, 17 Jan 2027: 11am\nClosed on Mondays`;
+    expect(digest(notes)).toEqual(unread("Closed on Mondays", second));
+  });
+
   it("names a period in the notes", () => {
     const period = "Fri, 8 Jan - Sun, 10 Jan 2027";
     expect(digest(`${SCHEDULE}\n${period}\nFri: 8pm`)).toEqual(unread(period));
