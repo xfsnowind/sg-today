@@ -61,18 +61,20 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 96 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 98 files.
 
 ### packages
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes, category and time-section tables | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `EventFilters`, `DateFilter`, `ScraperRun`, `ExtractionReport`, `FailedEvent`, `Category`, `VenueInsert`, `CATEGORIES`, `CATEGORY_IDS`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 418 |
+| `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter`, `Category`, `VenueInsert` | 299 |
+| `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 43 |
+| `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 225 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
-| `packages/types/src/index.ts` | Barrel | re-exports | 4 |
-| `packages/supabase-client/src/events.ts` | The events of a date window: non-recurring rows and occurrences, merged | `getEvents` | 277 |
+| `packages/types/src/index.ts` | Barrel | re-exports | 6 |
+| `packages/supabase-client/src/events.ts` | The events of a date window: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters` | 311 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
@@ -219,9 +221,9 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ## Overlap and duplication
 
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
-- The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
+- The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
 - Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
 - Three detectors for the `extract_logic` function shape (PWD-09).
-- `apps/web/lib/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).
+- `apps/web/lib/admin/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).

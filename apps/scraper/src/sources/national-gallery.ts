@@ -38,7 +38,7 @@ import {
 import { generateOccurrences } from "../lib/occurrences/occurrence-generator.js";
 import { DateTime } from "luxon";
 import { SGT, sgtDate } from "../lib/dates/sgt-time.js";
-import { isSGTMidnight } from "@sg-today/types";
+import { isSGTMidnight, sgtParts } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nationalgallery.sg";
@@ -275,8 +275,8 @@ export function looksLikePlaceholderStart(start: string, end: string | null | un
 
 /** SGT 08:00, the hour the CMS stamps when nobody entered one. */
 function isOpeningStamp(iso: string): boolean {
-  const d = new Date(iso);
-  return (d.getUTCHours() + 8) % 24 === 8 && d.getUTCMinutes() === 0;
+  const { hour, minute } = sgtParts(Date.parse(iso));
+  return hour === 8 && minute === 0;
 }
 
 /** Whether a run of more than a day ends at the stamped 08:00. */

@@ -18,7 +18,7 @@ const answer = (found: unknown) =>
     readError ? { data: null, error: readError, status: 503 } : { data: found, error: null },
   );
 
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({
     from: () => ({
       select: () => ({
@@ -30,7 +30,7 @@ vi.mock("@/lib/supabase-admin", () => ({
     }),
   }),
 }));
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 

@@ -19,7 +19,7 @@ export default defineConfig({
       // the coverage number reflects the whole app surface rather than a slice.
       // (No hard thresholds yet: gating needs a measured baseline first.)
       include: ["lib/**/*.ts", "app/**/*.{ts,tsx}", "components/**/*.tsx"],
-      exclude: ["**/*.test.*", "lib/supabase*.ts"],
+      exclude: ["**/*.test.*", "lib/supabase*.ts", "lib/admin/supabase-admin.ts"],
     },
   },
   resolve: {

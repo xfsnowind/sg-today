@@ -24,9 +24,13 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
+import { scrapeSentosa } from "../../src/sources/sentosa.js";
+import {
+  findEventListingComponent,
+  stripHtml,
+  type JssComponent,
+} from "../../src/lib/handlers/sentosa-listing.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
-import type { JssComponent } from "../../src/sources/sentosa.js";
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
   return {

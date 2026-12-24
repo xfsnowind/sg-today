@@ -4,7 +4,7 @@ import {
   assertEventsAreFuture,
   dateRangeOf,
 } from "../../src/social/theme-window.js";
-import type { ThemeConfig } from "../../src/social/types.js";
+import { THEMES, type ThemeConfig } from "../../src/social/types.js";
 
 // SGT date helpers — date strings are interpreted at SGT midnight (00:00+08:00)
 // and Sunday-of-week is treated as the last day of the calendar week (so Mon
@@ -16,10 +16,14 @@ import type { ThemeConfig } from "../../src/social/types.js";
 // `computeDateWindow` returns ISO strings so the caller can pass them
 // straight into Supabase `.gte("start_time", ...)`.
 
-const themeWeek: ThemeConfig = { dateFilter: "week", categoryFilter: "all" };
-const themeWeekend: ThemeConfig = { dateFilter: "weekend", categoryFilter: "all" };
-const themeNextWeek: ThemeConfig = { dateFilter: "next-week", categoryFilter: "all" };
-const themeToday: ThemeConfig = { dateFilter: "today", categoryFilter: "all" };
+const theme = (dateFilter: ThemeConfig["dateFilter"]): ThemeConfig => ({
+  ...THEMES["week-preview"],
+  dateFilter,
+});
+const themeWeek = theme("week");
+const themeWeekend = theme("weekend");
+const themeNextWeek = theme("next-week");
+const themeToday = theme("today");
 
 // New York goes to summer time on Sunday 2026-03-08, inside this window. Days
 // added in the host's zone moved both ends to 23:00 SGT of the day before.

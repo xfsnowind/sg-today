@@ -101,7 +101,7 @@ beforeAll(async () => {
     printed.push(...line.split("\n"));
   });
   process.argv = ["node", "social-fb-pool.ts", "--weekend", "2026-12-18"];
-  await import("../../scripts/social-fb-pool.ts");
+  await import("../../scripts/social-fb-pool.js");
   vi.unstubAllGlobals();
 });
 
