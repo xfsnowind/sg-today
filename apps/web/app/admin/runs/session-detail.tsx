@@ -103,19 +103,19 @@ export function SessionDetail({ session, onBack }: { session: Session; onBack: (
         </div>
       )}
 
-      {hasReport && session.totalEvents > 0 && (
+      {session.totalReported > 0 && (
         <div className="flex items-center gap-3 mb-6 px-1">
           <ExtractionBar
             ok={session.totalOk}
             midnight={session.totalMidnight}
             needs={session.totalNeeds}
-            total={session.totalEvents}
+            total={session.totalReported}
             size="lg"
           />
           <span
             className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
           >
-            {Math.round((session.totalOk / session.totalEvents) * 100)}% extracted
+            {Math.round((session.totalOk / session.totalReported) * 100)}% extracted
           </span>
         </div>
       )}
