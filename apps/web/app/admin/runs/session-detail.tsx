@@ -120,7 +120,13 @@ export function SessionDetail({ session, onBack }: { session: Session; onBack: (
         </div>
       )}
 
-      {summary && <AuditReport summary={summary} skipped={audit.value?.skipped ?? 0} />}
+      {summary && (
+        <AuditReport
+          summary={summary}
+          reported={session.totalReported}
+          skipped={audit.value?.skipped ?? 0}
+        />
+      )}
 
       {/* Per-source run cards — grouped by source, latest run shown */}
       <div className="flex flex-col gap-2">
