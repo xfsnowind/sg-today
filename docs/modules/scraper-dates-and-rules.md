@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 56 files and 12,795 lines.
+The slice has 57 files and 12,972 lines.
 
 ### Chain and shared parsers
 
@@ -101,11 +101,12 @@ The slice has 56 files and 12,795 lines.
 | `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate` | 477 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 263 |
-| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 226 |
+| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 177 |
+| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 227 |
 | `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 398 |
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
-| `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 294 |
+| `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
 | `handlers/gbtb.ts` | Range, until, from, single, "Daily" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 341 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 271 |
