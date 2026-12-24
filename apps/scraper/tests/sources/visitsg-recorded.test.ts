@@ -12,8 +12,8 @@ import { expect, it, vi } from "vitest";
  * NYE at Canopy Changi Village has the start, end and ticket price of its
  * Eventbrite page, whose JSON-LD event is a `SocialEvent` (#448).
  *
- * Open defect this output shows, pinned as it is:
- * - #261: a date-only card starts at UTC midnight (08:00 SGT).
+ * A card without a time starts and ends at SGT midnight (#261; it was UTC
+ * midnight, 08:00 SGT).
  *
  * Christmas Wonderland and D23 Asia link to bare home pages, so their ids name
  * the site (#263).
@@ -21,7 +21,7 @@ import { expect, it, vi } from "vitest";
  * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
  * references "$1" and "$17" in its inline scripts (#345).
  *
- * Open defect this output also shows: Lai Foong Moi: Crossings is 0 although
+ * Open defect this output shows: Lai Foong Moi: Crossings is 0 although
  * the National Gallery page sells a ticket. The page names no amount to read
  * instead, so #449 stays open for it.
  */

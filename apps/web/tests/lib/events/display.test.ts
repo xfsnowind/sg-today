@@ -27,6 +27,22 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
     expect(out!.trim().endsWith("·")).toBe(false);
   });
 
+  // On its own day too: without a time, the date is all the line has (#261).
+  it.each([
+    ["the day before", "2026-12-30T10:00:00+08:00"],
+    ["its first day", "2026-12-31T15:00:00+08:00"],
+    ["its second day", "2027-01-01T15:00:00+08:00"],
+  ])("prints the first day of a two-day visitsg card on %s", (_, now) => {
+    const card = {
+      source: "visitsg",
+      start_time: "2026-12-31T00:00:00+08:00",
+      end_time: "2027-01-01T00:00:00+08:00",
+      is_recurring: false,
+    };
+    const line = formatTime(card, { dateFilter: "today", locale: "en", now: new Date(now) });
+    expect(line).toBe("Thu, 31 Dec");
+  });
+
   it("still shows a real clock time", () => {
     const out = show("2026-11-25T12:00:00+00:00");
     expect(out).toMatch(/8:00\s*pm/i);
@@ -77,16 +93,17 @@ describe("formatTime — the line a card prints", () => {
     );
   const at = (clock: string, day = "15") => `2026-04-${day}T${clock}:00+08:00`;
 
-  it.each(["esplanade", "natgallery", "visitsg", "sistic"])(
+  it.each(["esplanade", "natgallery", "sistic"])(
     "nothing for an SGT-midnight row of %s, which runs all day",
     (source) => expect(cardTime({ start_time: at("00:00"), source })).toBeNull(),
   );
 
   // Midnight here means "time unknown", never 12 am and never "runs all day":
   // Jay Chou and Maroon 5 printed no date and no time on the live site until
-  // sportshub left the group above (2026-09-04).
-  it.each(["sportshub", "onepa"])("the date alone for an SGT-midnight row of %s", (source) =>
-    expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
+  // sportshub left the group above (2026-09-04). visitsg left it with #261.
+  it.each(["sportshub", "visitsg", "onepa"])(
+    "the date alone for an SGT-midnight row of %s",
+    (source) => expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
   );
 
   it.each([
