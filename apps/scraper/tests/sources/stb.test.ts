@@ -651,6 +651,12 @@ describe("scrapeVisitSG, whether a card is free", () => {
     "Free & paid workshops all weekend",
     "Free &amp; paid workshops all weekend",
     "Free shipping with our SGD 50 voucher. <p>Tickets from S$50.</p>",
+    // #511: a "$" with a space or a bracket in front of it was no price.
+    "Free gift with every $50 ticket.",
+    "Kids enter free. Adults: $25.",
+    "Kids enter free ($25 for adults)",
+    "$25, free for children under 7",
+    "Free admission. Donation of $10 welcome.",
   ])("is not said by: %s", async (cardDescription_t) => {
     expect(await isFree({ cardDescription_t })).toBe(false);
   });
