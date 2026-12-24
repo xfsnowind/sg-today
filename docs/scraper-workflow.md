@@ -830,6 +830,9 @@ exceptions: to read more, add what a real text needs to that grammar.
   between its ends are not named. Two days that can be one night give none either:
   the end is after midnight, the start is 9pm or later or before 6am, or it is New
   Year's Eve.
+- *Days in a row on a line of a list* are a show on each: "27 - 29 Jan 2027, 8pm" above
+  "30 Jan 2027, 3pm & 8pm" (#669). The lines together say which days have a show. They
+  can begin with "- ".
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
