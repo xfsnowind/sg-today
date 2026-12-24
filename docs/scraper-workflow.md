@@ -1686,9 +1686,11 @@ eventDate.startDateTime`. More than half means that the field was renamed: the
 subject escalates, and the line gives the names that stand there now. Up to
 half is a Watch line with the names of the events. A field that is there but
 cannot be read is given with its text, and past half of the events the line
-says that its format has changed: sentosa's `startDate` (#736). visitsg (#264) and mandai
-(#594) draw the line at the same place. The stored data is far from it: 0 of
-3,739 nlb rows and 2 of 116 gbtb rows came without a date (2026-12-23).
+says that its format has changed: sentosa's `startDate` (#736). A sentosa
+event without a usable `endDate` is written without an end, and the line says
+that. visitsg (#264) and mandai (#594) draw the line at the same place. The
+stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
+without a date (2026-12-23).
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/run/orchestrator.ts:182`. See
@@ -2299,7 +2301,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (#598). Nor is one whose `startDate` names no day, `TBC` or the
   `0001-01-01` of an unset date: `reportMissingFields` names it with the text
   (#736). It used to start on the day of the run, and moved on every day. Its
-  id counts as seen, so the sweep leaves a stored row alone.
+  id counts as seen, so the sweep leaves a stored row alone. An `endDate` that
+  is missing or names no day costs only the end: the event is written without
+  it and named in the same way. Once it has begun it is off the site, which
+  shows an event without an end on its first day only, and that was silent
+  before: 29 of the 31 rows not over on 2026-12-24 had begun.
 
 #### nparks
 

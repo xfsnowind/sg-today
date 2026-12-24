@@ -1,5 +1,7 @@
 import { recordStructureWarning } from "./structure-warnings.js";
 
+type Fields<T> = Record<string, (event: T) => unknown>;
+
 interface Listing<T extends object> {
   source: string;
   /** Where the list is in the answer, for the reader of the digest. */
@@ -11,7 +13,11 @@ interface Listing<T extends object> {
    * The fields without which an event is not written, by their path in it, each with
    * how the run reads it. A falsy reading is a missing field, or a text it cannot read.
    */
-  fields: Record<string, (event: T) => unknown>;
+  fields: Fields<T>;
+  /** The same for the fields that an event is written without. */
+  optional?: Fields<T>;
+  /** What the site wrote in a field that does not stand at its path in every event. */
+  texts?: Fields<T>;
   /** What a person calls the event. */
   nameOf: (event: T) => unknown;
 }
@@ -24,20 +30,20 @@ interface Listing<T extends object> {
  * is there but cannot be read is named with its text (#736).
  */
 export function reportMissingFields<T extends object>(listing: Listing<T>): void {
-  const { source, list, url, events, fields, nameOf } = listing;
-  for (const [field, read] of Object.entries(fields)) {
+  const { source, list, url, events, fields, optional = {}, texts = {}, nameOf } = listing;
+  for (const [field, read] of Object.entries({ ...fields, ...optional })) {
     const without = events.filter((event) => !read(event));
     if (without.length === 0) continue;
     const most = without.length * 2 > events.length;
-    const text = textOf(without[0], field);
+    const textOf = (event: T) => shown(texts[field]?.(event) ?? atPath(event, field));
+    const text = textOf(without[0]);
     const change = text ? "its format has probably changed" : "the field was probably renamed";
+    const outcome = field in optional ? `wrote no ${field} for them` : "did not write them";
     const detail =
       `${without.length} of ${events.length} listed events have no usable ${field}, ` +
-      (most
-        ? `more than half, so ${change} and this run did not write them`
-        : "so this run did not write them");
+      (most ? `more than half, so ${change} and this run ${outcome}` : `so this run ${outcome}`);
     const name = (event: T) => {
-      const itsText = textOf(event, field);
+      const itsText = textOf(event);
       return itsText ? `${nameOf(event)} (${itsText})` : nameOf(event);
     };
     let sample = without.slice(0, 4).map(name).join("; ");
@@ -58,11 +64,12 @@ export function reportMissingFields<T extends object>(listing: Listing<T>): void
   }
 }
 
-/** What the site wrote in `field`, cut short, or "" when there is nothing. */
-function textOf(event: object, field: string): string {
-  const value = holderOf(event, field)[field.split(".").at(-1)!] ?? "";
-  return value === "" ? "" : JSON.stringify(value).slice(0, 60);
-}
+/** A text of the site, cut short, or "" when there is none. */
+const shown = (value: unknown): string =>
+  value === undefined || value === null || value === "" ? "" : JSON.stringify(value).slice(0, 60);
+
+const atPath = (event: object, field: string): unknown =>
+  holderOf(event, field)[field.split(".").at(-1)!];
 
 /** The object that `field` stands in. When it was renamed, its new name is among the keys. */
 function holderOf(event: object, field: string): Record<string, unknown> {
