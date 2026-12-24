@@ -10,30 +10,16 @@ import {
   labelForCategory,
   type ContactRequest,
 } from "@/app/[locale]/contact/issue-categories";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { openAdminMailbox, sendAdminEmail } from "@/lib/admin-email";
 import { isValidEmail } from "@/lib/email-validation";
 import { escapeHtml } from "@/lib/escape-html";
 import type { ApiError, ApiOk } from "@/lib/api-answers";
 
 export const runtime = "edge";
 
-// Default sender; overridable via RESEND_FROM so a deploy can send from its
-// verified domain instead of the Resend sandbox (round-5 DOC-1). Read at
-// request time (below), not module load, so it picks up per-env config.
-const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
-
 export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (!apiKey || !adminEmail) {
-    // Fail-closed (I1): no hardcoded personal fallback recipient.
-    return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
-  }
-
-  // H3: cap public submissions per IP to blunt Resend quota abuse / inbox flooding.
-  if (!rateLimit(`contact:${clientIp(request)}`, 3, 60_000)) {
-    return NextResponse.json({ error: "too many requests" }, { status: 429 });
-  }
+  const mailbox = openAdminMailbox(request, "contact", 3);
+  if (mailbox instanceof NextResponse) return mailbox;
 
   let body: Partial<ContactRequest>;
   try {
@@ -68,28 +54,10 @@ export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiEr
 <div style="white-space:pre-wrap">${escapeHtml(message)}</div>
 `.trim();
 
-  const payload = {
-    from: process.env.RESEND_FROM ?? FROM_EMAIL,
-    to: adminEmail,
-    reply_to: email,
+  return sendAdminEmail(mailbox, {
+    from: "SG Today Contact <onboarding@resend.dev>",
+    replyTo: email,
     subject: `[SG Today Contact / ${category}] ${categoryLabel}`,
     html,
-  };
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(payload),
   });
-
-  if (!res.ok) {
-    const err = (await res.text()).slice(0, 200);
-    console.error(`[contact] Resend error ${res.status}: ${err}`);
-    return NextResponse.json({ error: "Failed to send email" }, { status: 502 });
-  }
-
-  return NextResponse.json({ ok: true });
 }
