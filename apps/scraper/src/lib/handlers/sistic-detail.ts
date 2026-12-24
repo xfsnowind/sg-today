@@ -238,6 +238,7 @@ export function parseDetailScheduleLocal(
       detail.event_date_notes,
       detail.event_date ?? undefined,
       "sistic",
+      listedStart(bounds),
     );
     if (multiSession) {
       // Reject dates that fall outside the structured run window — they're
