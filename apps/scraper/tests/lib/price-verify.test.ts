@@ -65,6 +65,13 @@ describe("the source's own price format comes before the generic reading", () =>
       20, 20,
     ]);
     expect(read(observeNatGalleryHtml(decoy))).toEqual([99, 99, "SGD", false]);
+    // Free for some is not a free event.
+    expect(read(observeNatGalleryHtml(block("Members $0, public $20")))).toEqual([
+      0,
+      20,
+      "SGD",
+      false,
+    ]);
   });
 });
 
@@ -95,13 +102,20 @@ describe("classifyPrice", () => {
     ["free and stored as 0, the page is silent", [0, 0, true], [null, null, null], "UNKNOWN"],
     ["neither says anything", [null, null, false], [null, null, null], "UNKNOWN"],
     ["the row has a price, the page is silent", [20, 20, false], [null, null, null], "UNKNOWN"],
-    // Not a mismatch as it stands, although the page does say something.
     [
       "the page is free, the row not and has no price",
       [null, null, false],
       [0, 0, true],
-      "UNKNOWN",
+      "IS_FREE_MISMATCH",
     ],
+    [
+      "the page is free, the row not and stored as 0",
+      [0, 0, false],
+      [0, 0, true],
+      "IS_FREE_MISMATCH",
+    ],
+    ["both free, the page from 0", [null, null, true], [0, null, true], "MATCH"],
+    ["free for some, no stored price", [null, null, false], [0, 20, false], "DB_MISSING"],
     ["the page could not be read", [20, 20, false], null, "UNKNOWN"],
   ])("%s", (_, [price_min, price_max, is_free], page, verdict) => {
     const observed = page && {
