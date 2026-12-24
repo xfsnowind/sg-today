@@ -2,7 +2,7 @@ import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
-import { reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
+import { reportChosenLimit, reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -15,11 +15,15 @@ const TOKEN_URL = `${BASE_URL}/-api/auth/user/anonymous-token`;
 const PAGE_SIZE = 48;
 const EVENTS_URL = `${BASE_URL}/-api/carousels/recommendation-commerce-tile?productType=event&tiles=${PAGE_SIZE}&UpcomingEvents=true&page={PAGE}`;
 /**
- * A guard, not a sample: the listing had 39 pages (1,843 events) on 2026-12-22. It comes in the
- * order in which registration closes (`TicketEndDate`), for most at the event's end. The 6 pages
- * read until then held about six days, so a course of months was missing until its last week (#733).
+ * A limit we chose and reach every day (`CHOSEN_LIMITS`): the listing had 39 pages, 1,843 events,
+ * on 2026-12-22. It comes in the order in which registration closes (`TicketEndDate`, ascending
+ * over the six recorded pages), for most events at their end. So the pages past the limit hold what
+ * closes later, and each event moves up into reach as the days pass. With 6 pages, half of the
+ * events came to the site 4 days before their end and nine in ten within 7 (#733). 20 pages reach
+ * about 16 days ahead. All of them would put some 200 more running courses into today's list, which
+ * every visitor loads, and could take Supabase past the egress of the free plan (#805 review).
  */
-const MAX_PAGES = 60;
+const MAX_PAGES = 20;
 
 interface OnepaTokenResponse {
   access_token?: string;
@@ -304,6 +308,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
   const inserts: ScraperEvent[] = [];
   const firstPage = EVENTS_URL.replace("{PAGE}", "1");
   let total: number | null = null;
+  let warnedOfTotal = false;
 
   for (let page = 1; ; page++) {
     const listing = await fetchEventsPage(token, page);
@@ -332,10 +337,18 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
       inserts.push(ev);
     }
 
+    const tooSmall = total !== null && page > total;
+    if (tooSmall && !warnedOfTotal) {
+      warnedOfTotal = true;
+      const detail = `page ${page} still has events, and the listing says that it has ${total} pages`;
+      reportWrongShape("Meta.TotalPages", detail, EVENTS_URL.replace("{PAGE}", String(page)));
+    }
     // The last page the listing names, unless it is full: then the number may be wrong.
     if (total !== null && page >= total && listing.items.length < PAGE_SIZE) break;
     if (page === MAX_PAGES) {
-      reportPageCap({ source: "onepa", url: firstPage, read: page, total });
+      const walk = { source: "onepa" as const, url: firstPage, read: page };
+      if (total !== null && total > page) reportChosenLimit({ ...walk, total });
+      else reportPageCap({ ...walk, total: tooSmall ? null : total });
       break;
     }
     await pauseBetweenPages();
