@@ -300,6 +300,72 @@ describe("extractOnSale", () => {
     expect(r.onSaleAt).toBeNull();
   });
 
+  // Stored, such an answer said "no release" for the 365 days of the cache, and the
+  // digest called it a doubtful answer, not a failed one (#712).
+  it.each([
+    ["an ISO string for a start", [{ label: "General Sale", start: "2026-09-11T12:00:00" }]],
+    [
+      "numbers as text",
+      [
+        {
+          label: "General Sale",
+          start: { year: "2026", month: "9", day: "11", hour: "12", minute: "0" },
+        },
+      ],
+    ],
+    [
+      "a day the calendar does not have",
+      [{ label: "General Sale", start: { year: 2026, month: 9, day: 31, hour: 12, minute: 0 } }],
+    ],
+    ["no start at all", [{ label: "General Sale", date: "11 September 2026, 12pm" }]],
+    ["a text for a tier", ["General Sale: 11 September 2026, 12pm"]],
+    ["no tier but a null", [null]],
+    [
+      "a start without its label",
+      [{ start: { year: 2026, month: 9, day: 11, hour: 12, minute: 0 } }],
+    ],
+  ])("is a failed call when no tier can be read: %s", async (_, tiers) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const upsert = mockCacheMiss();
+    modelReturns(tiers);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+    expect(upsert).not.toHaveBeenCalled();
+    expect(getStats().calls?.[0].outcome).toBe("failed");
+    expect(getStats().token_usage_by_source?.sportshub?.onsale?.total).toBe(900);
+  });
+
+  // "General Sale: to be announced" is an answer. Asked again, it would say the
+  // same and cost the same on every run.
+  it.each([
+    ["no start", null],
+    ["a day without an hour", { year: 2026, month: 9, day: 11, hour: null, minute: null }],
+    ["the zeros of the prompt", { year: 0, month: 0, day: 0, hour: 0, minute: 0 }],
+  ])("remembers a tier that is named without a time: %s", async (_, start) => {
+    const upsert = mockCacheMiss();
+    modelReturns([{ label: "General Sale", start, end: null }]);
+
+    await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(getStats().calls?.[0].outcome).toBe("low-confidence");
+  });
+
+  it("keeps the tiers that can be read next to one that cannot", async () => {
+    const upsert = mockCacheMiss();
+    modelReturns([
+      { label: "Artist Presale", start: "2026-09-11T12:00:00" },
+      { label: "General Sale", start: { year: 2026, month: 9, day: 14, hour: 10, minute: 0 } },
+    ]);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(r.tiers.map((t) => t.label)).toEqual(["General Sale"]);
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
   // 🚨 Cost control — the entire point of the signature cache.
   it("issues no DeepSeek call when the cache already has the answer", async () => {
     mockCacheHit({
