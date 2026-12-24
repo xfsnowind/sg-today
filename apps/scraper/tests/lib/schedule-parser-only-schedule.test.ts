@@ -71,7 +71,8 @@ describe("#265: grouped dates with a weekday in front", () => {
 
   // `end` is written on `endDate`, so it is the last day's (#133). It was that of the day's first
   // session, "as in every other reading", and the event was over before its last show (#845).
-  it.each(["2026-12-20T12:00", "2026-12-27T03:00"])(
+  // Once all is over it still starts with the first session of that day.
+  it.each(["2026-12-20T12:00", "2026-12-27T03:00", "2026-12-28T03:00"])(
     "ends on the last day, at the end of that day's last session, on %s",
     (now) => {
       at(now);
