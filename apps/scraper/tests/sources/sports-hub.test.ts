@@ -670,6 +670,37 @@ describe("scrapeSportsHub, the sessions of an event", () => {
     expect(row).not.toHaveProperty("is_recurring");
     expect(row).not.toHaveProperty("_pendingOccurrences");
   });
+
+  // The card can still list evenings that are over or called off (#779).
+  describe("of a card with three evenings", () => {
+    const evenings = {
+      ...concert,
+      displayDate: "Multiple dates",
+      dates: ["2026-05-06", "2026-05-13", "2026-05-20"],
+    };
+    beforeEach(() => vi.stubEnv("DEEPSEEK_API_KEY", ""));
+
+    it.each([
+      ["15 May 2026", "2026-05-15T00:00:00+08:00", null],
+      ["15 May 2026, 12pm to 7pm", "2026-05-15T12:00:00+08:00", "2026-05-15T19:00:00+08:00"],
+      ["6 May 2026, 8pm", "2026-05-06T20:00:00+08:00", null],
+    ])("has none when the Dates panel has one day: %s", async (text, start_time, end_time) => {
+      const { row } = await only(evenings, { event: datesPanel(text) });
+
+      expect(row).toMatchObject({ start_time, end_time, is_recurring: false });
+      expect(row).not.toHaveProperty("_pendingOccurrences");
+    });
+
+    it.each([
+      ["those of the card when the panel cannot be read", "To be announced", evenings.dates],
+      ["those of the panel when it has several", "15 & 17 May 2026", ["2026-05-15", "2026-05-17"]],
+    ])("has %s", async (_which, text, dates) => {
+      const { row } = await only(evenings, { event: datesPanel(text) });
+
+      expect(row.is_recurring).toBe(true);
+      expect(sessionsOf(row)).toEqual(dates.map((date) => `${date} -`));
+    });
+  });
 });
 
 /** The listing before the site was rebuilt in June 2026, read when the current one has nothing. */

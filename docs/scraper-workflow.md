@@ -2490,6 +2490,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
   be the run itself, so it stays `unrecognised`, and a window that is
   the panel's only line still reports "no date parsed".
+- **A Dates panel with one day makes the show a single one (#779).** The
+  card can still list days that are over or called off, and the site
+  listed the show on those and not on its real day. The sessions of the
+  card go, and a show without an hour is asked of DeepSeek like any other
+  single day. When the panel cannot be read, the days of the card stay.
 - **A run of days without a clock ends on its last day (#499).** `8 - 10
   Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
   midnight, how a bare date is stored. Until 2026-12-23 the last day came
