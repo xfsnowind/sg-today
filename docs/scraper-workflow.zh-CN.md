@@ -1604,6 +1604,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **CSR 外壳 HTML。** WebFetch 拿不到有用 body。永远走
   `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿
   date/time AND price。
+- **列表可能重复一个活动、漏掉另一个。** 开始日期相同的活动，每次请求的
+  排序不一样；并列刚好跨页时，会有活动不出现在任何一页（2026-12-24 的
+  `life0227`）。某页出现重复活动时，会以该页边界为中心再读一次。仍有 id
+  缺失时跳过废弃行检查，因为漏掉的演出可能还在售。
 - **`event_date_notes` 多会话。** 三种格式：EXPLICIT
   （`Sun, 5 Apr, 2pm`）、RECURRING（工作日模式 + 范围）、GROUPED
   （多个日期组）。EXPLICIT 有一种每个演出日一行的写法
@@ -1717,11 +1721,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
   请求。** listing API 返回的是无时间的日期**范围**
   （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的
-  `start_time` 恒为占位值、`needsTimeEnrichment` 对几乎每个事件
+  `start_time` 恒为占位值、`sisticNeedsDetailTime` 对几乎每个事件
   都为真 —— 时间补全已经选中了全部目录，门控只是它的子集。
   连续两轮都发出 330 次 detail 请求，而其中 319 个开票时间已入库
   （2026-09-03）。保留该门控是因为机制本身正确；要让它真正生效
-  需收窄 `needsTimeEnrichment`，那是对一条已挡住两个真实日期
+  需收窄 `sisticNeedsDetailTime`，那是对一条已挡住两个真实日期
   bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。读已入库开票时间
   失败时，本轮会抓每个活动的 detail 页，并记一条 `kind: "database"`
   警告（#447）。
@@ -1853,6 +1857,24 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **Sitemap + JSON-LD 流水线**（无列表 API）。把 sitemap.xml 过滤到
   `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`，
   然后单 detail 页过 `lib/jsonld/jsonld-extractor.ts` 取 Event JSON-LD。
+  艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
+  Night 2027 的主页没有 Event JSON-LD，子活动页才有。
+- **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
+  相同；自己的页面已结束被跳过时，看 slug 是否相同。以前按子活动存下的
+  那行不再更新，digest 会把它列在 Watch（"repeat an event that this run
+  wrote under another id"），直到活动结束或那行被隐藏。
+- **已结束的活动不再重读。** sitemap 保留所有过去的活动（2026-12-23
+  的 262 页里有 223 页），所以库里那行已结束的页面会跳过
+  （`loadEndedRowIds`，每 30 天重读一次）。没有 `end_time` 的行是仍在
+  展出的展览，多场次活动的 `end_time` 只是第一场的结束时间，这两种每次
+  都读。
+- **被拒就停。** 2026-12-24 全部 262 页失败（253 次 HTTP 429），当时
+  仍在继续请求。现在遇到第一个 429，或整批都没加载成功，就暂停 60 秒，
+  再次被拒则 120 秒（站点给了 `Retry-After` 就按它，最多 180 秒），
+  然后重新请求没读到的页面。0 个活动一律算抓取失败，不算"平静的一天"；
+  sitemap 答 200 却没有一个活动页地址（验证页、网址改版）也一样。
+  CI 日志那一行带有拒绝响应的响应头，用来区分是 Cloudflare 还是
+  Adobe CDN 在限流。
 - **JSON-LD 无 `offers`/价格。** `lib/handlers/natgallery-ticket.ts`
   从 "Ticket Information:" 块抽价格（单一金额或范围、单一 OR
   free admission/foc/no fee）。块缺失时，**tier-anchored 回退**

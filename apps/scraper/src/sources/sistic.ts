@@ -1,56 +1,46 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { asNumber } from "../lib/handlers/_price-base.js";
 import {
-  floorWhenListingOmitsMin,
-  publicPriceFloor,
-  regularFloorOverDealTier,
-  regularFloorOverPromotion,
-} from "../lib/handlers/sistic-price.js";
+  applyDetailSchedule,
+  detailDeepSeekText,
+  detailOccurrences,
+  keepPageTimes,
+  mapDetailToTicketFields,
+  parseDetailScheduleLocal,
+  parseDetailTimeOnly,
+  sisticNeedsDetailTime,
+  type SisticDetailResponse,
+} from "../lib/handlers/sistic-detail.js";
+import {
+  contradictsStructuredStartYear,
+  isWithinStructuredRun,
+  sisticListingTimes,
+  sisticListingToEvent,
+  structuredRunHasEnded,
+  type RunBounds,
+  type SisticEvent,
+} from "../lib/handlers/sistic-listing.js";
+import { sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
 import {
   fetchJsonRecorded,
   fetchRecorded,
   type RecordFailure,
 } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
-import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
-import {
-  parseMultiSessionNotes,
-  parseEventDateExplicit,
-  endDayFor,
-  type ScheduleResult,
-} from "../lib/dates/schedule-parser.js";
+import { endDayFor, type ScheduleResult } from "../lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { parseDateField, parseSisticDate, parseSisticRunEnd } from "../lib/handlers/sistic.js";
-import {
-  parseDatedSchedule,
-  parseOccurrenceText,
-} from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-  runEndDay,
-} from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
-import {
-  fromISO,
-  fromSGTWallClock,
-  SGT,
-  sgtDate,
-  sgtInstant,
-  toUtcIso,
-} from "../lib/dates/sgt-time.js";
+import { fromISO, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
+import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
-import type { OccurrenceInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 // Supabase PostgrestErrors are plain objects, not Error instances, so the
 // usual `err instanceof Error ? err.message : String(err)` pattern collapses
@@ -72,79 +62,6 @@ export function formatErrorReason(err: unknown): string {
   } catch {
     return Object.prototype.toString.call(err);
   }
-}
-
-/**
- * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
- * Some SISTIC/DeepSeek responses use entertainment-industry midnight-rollover notation.
- */
-export function normalizeOverflowTime(
-  dateStr: string,
-  timeHHMM: string,
-): { date: string; time: string } {
-  const [hoursStr, minutesStr] = timeHHMM.split(":");
-  const hours = parseInt(hoursStr, 10);
-  if (isNaN(hours) || hours < 24) return { date: dateStr, time: timeHHMM };
-  const extraDays = Math.floor(hours / 24);
-  const normalizedHours = hours % 24;
-  const d = new Date(`${dateStr}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + extraDays);
-  const newDate = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
-  return {
-    date: newDate,
-    time: `${String(normalizedHours).padStart(2, "0")}:${minutesStr ?? "00"}`,
-  };
-}
-
-/**
- * True unless `date` (YYYY-MM-DD) falls outside the structured
- * `[start_date, end_date]` run. Missing or unparseable structured fields, or a
- * null date, give no window to judge against — that reads as within.
- */
-export function isWithinStructuredRun(
-  date: string | null | undefined,
-  startDate: string | null | undefined,
-  endDate: string | null | undefined,
-): boolean {
-  if (!date) return true;
-  const start = startDate ? parseSisticRunEnd(startDate)?.slice(0, 10) : null;
-  const end = endDate ? parseSisticRunEnd(endDate)?.slice(0, 10) : null;
-  if (!start || !end) return true;
-  return date >= start && date <= end;
-}
-
-/**
- * True when the listing's structured `end_date` puts the run's last day today
- * or earlier (SGT). It is read apart from the parsed end_time, so it can
- * confirm that an entry whose end_time passed is really over. Missing or
- * unparseable reads as not over.
- */
-export function structuredRunHasEnded(endDate: string | null | undefined, nowMs: number): boolean {
-  const end = endDate ? parseSisticRunEnd(endDate)?.slice(0, 10) : null;
-  if (!end) return false;
-  return end <= sgtDate(new Date(nowMs).toISOString());
-}
-
-/**
- * True when `date` (YYYY-MM-DD) is the structured `start_date`'s day and month
- * in a DIFFERENT year — the start year SISTIC's `event_date` leaves out ("Wed,
- * 30 Nov - Fri, 31 Dec 2027"), back-filled from the end by a DB rule. The same
- * shape `preferStructured` (handlers/sistic.ts) overrides on Layer 3; Layer 1
- * never sees the structured fields. False when start_date doesn't parse.
- */
-export function contradictsStructuredStartYear(
-  date: string | null | undefined,
-  startDate: string | null | undefined,
-): boolean {
-  if (!date) return false;
-  const start = startDate ? parseSisticDate(startDate)?.slice(0, 10) : null;
-  if (!start) return false;
-  return date.slice(5, 10) === start.slice(5, 10) && date.slice(0, 4) !== start.slice(0, 4);
-}
-
-/** The listing's own first day of a run, as YYYY-MM-DD. */
-function listedStart(bounds: { startDate?: string | null } | undefined): string | undefined {
-  return bounds?.startDate ? parseSisticDate(bounds.startDate)?.slice(0, 10) : undefined;
 }
 
 /**
@@ -195,26 +112,10 @@ const DETAIL_CONCURRENCY = 5;
 // dates for it, and a stored recurring event keeps the sessions it has (#447).
 export const MAX_DETAIL_FETCHES = 1250;
 
-interface SisticEvent {
-  id: string;
-  title: string;
-  alias: string;
-  start_date: string;
-  end_date: string;
-  event_date: string;
-  venue_name: string;
-  primary_genre: string;
-  min_price: string | null;
-  max_price: string | null;
-  price: string | null;
-  thumb_image: string | null;
-  tag_name: string | null;
-}
-
 interface SisticResponse {
   /** Declared a number; read through `usableTotal`, never trusted. */
   total_records?: unknown;
-  data: SisticEvent[];
+  data?: SisticEvent[] | null;
 }
 
 /**
@@ -226,157 +127,24 @@ function usableTotal(raw: unknown, rowsOnPage: number): number | null {
   return typeof raw === "number" && raw >= rowsOnPage ? raw : null;
 }
 
-interface SisticDetailResponse {
-  event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
-  event_date_notes?: string | null; // HTML with detailed schedule
-  publish_end_date_time?: string | null; // always 23:59, NOT event time
+/** One event of the listing, and what this run has read of it so far. */
+export interface SisticRow {
+  event: ScraperEvent;
+  bounds: RunBounds;
   /**
-   * Ticket release moment, SGT wall-clock with NO offset
-   * (`"2026-07-20T15:00:00"`). Present on 100% of upcoming concert details
-   * (108/108 sampled 2026-09-02). Historical, not a forecast — SISTIC lists
-   * an event only after its sale has started.
+   * The listing names no day that can be read. DeepSeek is asked for one, unless the
+   * detail page has it.
    */
-  on_sale_date?: string | null;
-  /** HTML tier list ("Standard: S$128, S$88<br>Wheelchair : S$38"); read by publicPriceFloor. */
-  ticket_pricing?: string | null;
-  /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
-  primary_genre?: string | null;
-  /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
-  soldout_status?: number | null;
-  /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
-  promotions?: Array<{ title?: string | null }> | null;
-}
-
-/**
- * Stands in for the detail of an event MAX_DETAIL_FETCHES skipped, so that no
- * later step requests it. Compared by identity: the API can answer `{}` too.
- */
-const SKIPPED_DETAIL: SisticDetailResponse = {};
-
-// `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
-// (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
-// carries its own offset wins and `isValid` stays true — verified 2026-09-03,
-// `"2026-07-20T15:00:00Z"` comes back valid and 8 HOURS OFF. A bare date is
-// equally wrong (`"2026-07-20"` -> SGT midnight -> the day before, 16:00 UTC).
-// So validate the shape before trusting the wrapper.
-const BARE_SGT_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
-
-/**
- * Read SISTIC's `on_sale_date` as an SGT wall-clock instant (#60).
- *
- * Returns null — never a guess — on any shape we do not recognise, because a
- * silently wrong instant is worse than an absent one: users would arrive for
- * the ticket drop at the wrong moment. An unrecognised NON-EMPTY value also
- * raises a structure warning so upstream format drift reaches the digest
- * rather than only stdout (CLAUDE.md: scraper failures must never be silent).
- * An absent field is the normal case for a non-ticketed event and is NOT
- * reported.
- */
-export function parseOnSaleDate(raw: string | null | undefined): string | null {
-  if (!raw) return null;
-  if (!BARE_SGT_LOCAL.test(raw)) {
-    recordStructureWarning({
-      source: "sistic",
-      selector: "on_sale_date",
-      detail: "unexpected shape — expected bare SGT local datetime",
-      sample: raw.slice(0, 60),
-    });
-    return null;
-  }
-  const dt = fromSGTWallClock(raw);
-  // isValid MUST be checked before toUtcIso: its `!` assertion (sgt-time.ts:52)
-  // is only safe on a checked DateTime.
-  return dt.isValid ? toUtcIso(dt) : null;
-}
-
-/**
- * Project a SISTIC detail payload onto our ticket-state columns (#60).
- *
- * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
- * computes `columns=` as the union of every key in the request
- * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
- * `Prefer: missing=default` is NOT sent. When the whole batch was one request,
- * a row missing a key the union contained got NULL from json_to_recordset — and
- * `is_sold_out` is `not null` (initial_schema.sql:28), so the request was
- * rejected and the ENTIRE batch lost: the 2026-08-11 failure mode. upsertEvents
- * now sends one request per key set (#186), so a partial object would split the
- * batch rather than sink it; returning all three keeps it in one request.
- *
- * `prior` carries the stored row, so an absent observation preserves what we
- * already knew instead of asserting false. Same no-clobber shape as
- * `image_url` in upsert.ts.
- */
-export function mapDetailToTicketFields(
-  detail: SisticDetailResponse | undefined,
-  prior?: { on_sale_at?: string | null; is_sold_out?: boolean; is_sold_out_known?: boolean },
-): { on_sale_at: string | null; is_sold_out: boolean; is_sold_out_known: boolean } {
-  const kept = {
-    on_sale_at: prior?.on_sale_at ?? null,
-    is_sold_out: prior?.is_sold_out ?? false,
-    is_sold_out_known: prior?.is_sold_out_known ?? false,
-  };
-  if (!detail) return kept; // no observation this run
-
-  const onSaleAt = parseOnSaleDate(detail.on_sale_date);
-  const observed = detail.soldout_status != null;
-  return {
-    // A parse failure must not erase a release time captured earlier.
-    on_sale_at: onSaleAt ?? kept.on_sale_at,
-    is_sold_out: observed ? detail.soldout_status === 1 : kept.is_sold_out,
-    is_sold_out_known: observed || kept.is_sold_out_known,
-  };
-}
-
-/**
- * Check if text contains schedule-like content (day names + times, or date patterns + times).
- * Used to determine if DeepSeek should be called for complex schedule extraction
- * when parseMultiSessionNotes couldn't handle the format.
- */
-export function isScheduleText(text: string): boolean {
-  if (text.length < 15) return false;
-  const hasDayNames = /\b(?:mon|tue|wed|thu|fri|sat|sun)\w*\b/i.test(text);
-  const hasDatePattern = /\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(
-    text,
-  );
-  const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
-  return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
-}
-
-/**
- * Does the text name a calendar date at all? ("15 May", "1st Sep",
- * "October 3", "2026-05-15", "5/9/2026").
- *
- * The step-2 DeepSeek call asks for a start DATE, so text with none can only be
- * answered by guessing from the current clock. Speedboat ("Hourly from 12 pm to
- * 6 pm, Monday to Sunday", empty event_date) got "the next departure from now"
- * at confidence 95 — cached 60 days and expiring the event the next day — then a
- * low-confidence non-answer re-bought every run. Steps 3-4 already lift the time.
- */
-export function hasCalendarDate(text: string): boolean {
-  const mon = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
-  // A date that only bounds the timetable ("up till 18 October 2026", "from 19
-  // October 2026 onwards", "valid till 31 Dec") names no session, so the call
-  // is still the clock-dependent one above. 2026-10-13: Speedboat's notes gained
-  // exactly these two and the gate let it through — 6,980 tokens, truncated
-  // twice, for a confidence-0 answer. A bare "from X" stays: it can be the start.
-  //
-  // Nor does "from X, opening hours will be …": the day an attraction's hours
-  // change. 2026-12-02..04: SkyPark Observation Deck (event_date "Daily") paid
-  // ~2,100 tokens a run for a date it never used, while step 4 lifted the hours.
-  const date = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}[a-z]*|${mon}[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?`;
-  const sessions = text
-    .replace(new RegExp(`\\b(?:up\\s+(?:till|until|to)|until|till|through)\\s+${date}`, "gi"), " ")
-    .replace(new RegExp(`\\bfrom\\s+${date}\\s+onwards?\\b`, "gi"), " ")
-    .replace(
-      new RegExp(`\\bfrom\\s+${date},?\\s+(?:the\\s+)?(?:opening|operating)\\s+hours\\b`, "gi"),
-      " ",
-    );
-  return (
-    new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(sessions) ||
-    new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(sessions) ||
-    /\b\d{4}-\d{2}-\d{2}\b/.test(sessions) ||
-    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(sessions)
-  );
+  needsAutoFix: boolean;
+  /** The detail page, once it was asked for and answered. */
+  detail?: SisticDetailResponse;
+  /** MAX_DETAIL_FETCHES left its detail page out, so no later step asks for it. */
+  overBudget?: boolean;
+  /**
+   * What the detail page gave for its times (#443). Only this says whether the date of
+   * the row was read: a time on a placeholder day looks real.
+   */
+  reading?: ScheduleResult;
 }
 
 /**
@@ -385,9 +153,8 @@ export function hasCalendarDate(text: string): boolean {
  * Extracted so both `fetchDetailTime` (schedule) and
  * `generateSisticOccurrences` (event_date_notes) share ONE code path; the
  * occurrence pass only calls it for an event the schedule pass did not fetch
- * (#93). Also the only path that keeps the RAW payload, which `on_sale_date` /
- * `soldout_status` need: `fetchDetailTime` discards it and returns a
- * `ScheduleResult`.
+ * (#93). It returns the RAW payload, which `on_sale_date` / `soldout_status` need:
+ * `fetchDetailTime` keeps it on the row.
  *
  * Returns null when the request fails, which is recorded: both callers swallow
  * what they catch, so a thrown error reached no digest (#94). They read the null as
@@ -440,329 +207,29 @@ function isNoSuchEvent(body: unknown): boolean {
 }
 
 /**
- * Fetch the SISTIC event detail for a given alias and return parsed time(s).
+ * Fetch the detail page of a row, keep it on the row, and return the time(s) it gives.
  * For multi-session events, returns the next upcoming session.
  *
  * Strategy:
- *  1. parseMultiSessionNotes — handles recurring, specific sessions, grouped dates
- *  2. DeepSeek — for complex schedules that step 1 can't parse (returns full date+time)
- *  3. Simple time extraction from event_date / event_date_notes (time only, no date)
- *
- * @param bounds optional structured run window from the SISTIC listing API
- *   (`start_date` + `end_date` prose like `"Sat, 1 Mar 2025"`). When
- *   `parseMultiSessionNotes` lifts a recurring schedule date that falls
- *   OUTSIDE this window, the date is masked (set to null) so the caller's
- *   structured start_time wins — protects against museum gallery hours
- *   being mistaken for the next session of an ended show.
+ *  1. `parseDetailScheduleLocal` — the sessions in the notes, or (1b) the days in event_date
+ *  2. `askDetailDeepSeek` — complex schedules that step 1 can't parse (full date+time)
+ *  3. `parseDetailTimeOnly` — a time and no date, from event_date or (4) from the notes
  */
 export async function fetchDetailTime(
-  alias: string,
-  bounds?: { startDate?: string | null; endDate?: string | null },
-  // #60 — out-param rather than a wider return type: ~20 existing assertions
-  // read `result!.start` / `result!.date` directly, so changing the return
-  // shape would be a MODIFY of an established export. Callers that want the
-  // raw payload (for `on_sale_date` / `soldout_status`) pass a sink; callers
-  // that do not are byte-identical to before.
-  rawSink?: { detail: SisticDetailResponse | null },
+  row: SisticRow,
   getDetail: GetDetail = fetchDetail,
 ): Promise<ScheduleResult | null> {
   try {
+    const alias = row.event.source_id;
     const detail = await getDetail(alias);
-    if (rawSink) rawSink.detail = detail;
     if (!detail) return null;
+    row.detail = detail;
 
-    // 1. Try multi-session parsing from event_date_notes (most precise)
-    //    Handles recurring, specific sessions, grouped dates
-    if (detail.event_date_notes) {
-      const multiSession = parseMultiSessionNotes(
-        detail.event_date_notes,
-        detail.event_date ?? undefined,
-        "sistic",
-      );
-      if (multiSession) {
-        // Reject dates that fall outside the structured run window — they're
-        // either museum gallery opening hours mistakenly matched as sessions
-        // or a stale recurring schedule for an ended event. Time-only
-        // enrichment still wins because the caller will keep the existing
-        // structured start_time when result.date is null.
-        if (multiSession.date && (bounds?.startDate || bounds?.endDate)) {
-          const lo = bounds?.startDate ? parseSisticRunEnd(bounds.startDate) : null;
-          const hi = bounds?.endDate ? parseSisticRunEnd(bounds.endDate) : null;
-          const md = `${multiSession.date}T00:00:00.000Z`;
-          const outOfBounds = (lo && md < lo) || (hi && md > hi);
-          if (outOfBounds) {
-            return { ...multiSession, date: null, endDate: null, endDay: undefined };
-          }
-        }
-        return multiSession;
-      }
-    }
-
-    // 1b. Parse `event_date` for an explicit first-session date when it
-    // disagrees with `start_date`. SISTIC's listing API often sets
-    // `start_date` to the ticket-release / preview day, not the actual
-    // first show. The detail API's `event_date` field carries the
-    // canonical performance dates as visible on the event page. Examples:
-    //   "From Wed, 29 Jul 2026" — Legally Blonde
-    //   "Fri, 15 May & Sat, 16 May 2026" — Beatles
-    //   "Thu, 26 Nov - Sun, 29 Nov 2026" — Nutcracker
-    //   "8 May 2026 - 24 May 2026" — Odissi Festival
-    // Without this step the scraper would store start_date and the audit
-    // flags wrong_date even though the source page says otherwise.
-    //
-    // Gate: only fire when event_date_notes is empty OR doesn't look like a
-    // schedule. When notes carry recurring/matinee/multi-show prose that
-    // step 1 couldn't parse, the start of the event_date range is usually
-    // a preview week — DeepSeek (step 2) will pick a safer first-public-show
-    // date than blindly returning the range start.
-    const notesAreScheduleLike = (() => {
-      if (!detail.event_date_notes) return false;
-      const stripped = detail.event_date_notes
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      return isScheduleText(stripped);
-    })();
-    if (detail.event_date && !notesAreScheduleLike) {
-      const explicit = parseEventDateExplicit(detail.event_date, "sistic", listedStart(bounds));
-      if (explicit && explicit.firstDate) {
-        // Pull a time from event_date (preferred — same string as the date)
-        // or from event_date_notes if present.
-        let start = explicit.time ?? null;
-        if (!start && detail.event_date_notes) {
-          const stripped = detail.event_date_notes
-            .replace(/<[^>]+>/g, " ")
-            .replace(/&amp;/g, "&")
-            .replace(/&nbsp;/g, " ")
-            .replace(/\s+/g, " ");
-          start = parseTimeToHHMM(stripped);
-        }
-        return {
-          start: start ?? "00:00",
-          end: null,
-          date: explicit.firstDate,
-          endDate: explicit.lastDate,
-        };
-      }
-    }
-
-    // 2. If event_date_notes has schedule-like content that step 1 couldn't parse,
-    //    use DeepSeek for full date+time extraction (before falling back to time-only)
-    if (detail.event_date_notes && process.env.DEEPSEEK_API_KEY) {
-      const rawNotes = detail.event_date_notes
-        .replace(/<[^>]+>/g, " ")
-        .replace(/&amp;/g, "&")
-        .replace(/&nbsp;/g, " ")
-        .replace(/\s+/g, " ")
-        .trim();
-      // No date in either field → nothing for DeepSeek to extract; fall through
-      // to the free time parsers below (see `hasCalendarDate`).
-      if (isScheduleText(rawNotes) && hasCalendarDate(`${detail.event_date ?? ""} ${rawNotes}`)) {
-        // Failure-aware entry point: only the reason tells us whether a
-        // no-answer is worth remembering.
-        const { callDeepSeekWithFailure } = await import("../lib/deepseek/deepseek.js");
-        const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
-          await import("../lib/deepseek/deepseek-cache.js");
-        const { answerToCache, classifyCachedDate } =
-          await import("../lib/deepseek/deepseek-answer-policy.js");
-        const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
-
-        // Include the event date range for context so DeepSeek knows the series bounds
-        const contextText = detail.event_date
-          ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
-          : rawNotes;
-
-        // That range is rendered without the start year ("Thu, 05 Mar - Fri,
-        // 26 Mar 2027" for a run from 5 Mar 2026), and the model back-fills it
-        // from the end exactly as the Layer 1 rule did — `lite_batiktotebag03`
-        // holds a confidence-95 2027-03-05 for that reason. Such a date is
-        // masked like an out-of-bounds recurring one above: the times stand,
-        // the caller keeps its own date. Steps 1 and 1b are not masked — step
-        // 1 reads the notes, and its next session can land on start_date's day
-        // a year on for real (`lite_coolcats12`, 2026-12-04).
-        const unlessBackfilled = (r: ScheduleResult): ScheduleResult =>
-          contradictsStructuredStartYear(r.date, bounds?.startDate)
-            ? { ...r, date: null, endDate: null, endDay: undefined }
-            : r;
-
-        // Cross-cron answer cache. Cache stores ISO timestamps so we
-        // can invert to the {start, end, date, endDate} shape this
-        // function returns — same parts, different layout.
-        let cached = null;
-        try {
-          cached = await getCachedDeepSeekDate("sistic", contextText);
-        } catch (err) {
-          console.warn(
-            `[sistic] deepseek_date_cache read failed:`,
-            err instanceof Error ? err.message : String(err),
-          );
-        }
-        // Asked before; the answer was that this prose carries no clock time.
-        // SKIP THE CALL ONLY — deliberately not an early `return null`.
-        //
-        // Steps 3 and 4 below run `parseTimeRange` / `parseTimeToHHMM` over
-        // `event_date` and `event_date_notes`; they cost nothing and know
-        // nothing about DeepSeek. A fresh negative answer falls through to them
-        // (nothing returns on that path), so a CACHED negative has to fall
-        // through too — otherwise the cache starts suppressing local parsers
-        // that still work, and a token fix quietly costs dates. Pinned by
-        // "fetchDetailTime — cached negative answer".
-        const cachedClass = classifyCachedDate(cached);
-        const knownNoTime = cachedClass === "no-date";
-        // A dated answer below the bar was paid for and rejected once already;
-        // the cached copy is rejected the same way, and falls through for the
-        // same reason a cached negative does. The bar was never checked here
-        // before, because no row under 80 had ever been written.
-        const knownBelowBar =
-          cachedClass === "answer" && (cached?.confidence ?? 0) < DETAIL_APPLY_CONFIDENCE;
-        const knownUnusable = knownNoTime || knownBelowBar;
-        if (knownNoTime) {
-          recordDateCacheHit("sistic");
-          console.log(`[sistic] cache hit (known no-time): "${alias}" — skipping call`);
-        }
-        if (knownBelowBar) {
-          recordDateCacheHit("sistic");
-          console.log(
-            `[sistic] cache hit (confidence ${cached?.confidence}, below ${DETAIL_APPLY_CONFIDENCE}): "${alias}" — skipping call`,
-          );
-        }
-        if (!knownUnusable && cached && cached.startTime) {
-          recordDateCacheHit("sistic");
-          const startParts = splitIso(cached.startTime);
-          const endParts = cached.endTime ? splitIso(cached.endTime) : null;
-          if (startParts) {
-            console.log(`[sistic] cache hit: "${alias}" → ${startParts.date} ${startParts.time}`);
-            return unlessBackfilled({
-              start: startParts.time,
-              end: endParts?.time ?? null,
-              date: startParts.date,
-              endDate: endParts?.date ?? null,
-              endDay: endDayFor(endParts?.time ?? null, endParts?.date ?? null),
-            });
-          }
-        }
-
-        // `alias` is the SISTIC event code — the only event identifier this
-        // detail-fetch path holds (the title lives on the listing row). Same
-        // label the surrounding log lines already use. `applyFloor`: this
-        // site's accept/reject reaches no digest section, so the call-log label
-        // is the only report of it and has to use the bar applied below.
-        const { response: dsResult, failure } = knownUnusable
-          ? { response: null, failure: undefined }
-          : await callDeepSeekWithFailure("sistic", contextText, {
-              title: alias,
-              applyFloor: DETAIL_APPLY_CONFIDENCE,
-            });
-
-        // The answer as given, whatever its confidence — the cache stores what
-        // was said, and the bar is applied on the way out, fresh or cached.
-        const extracted = dsResult?.extracted;
-        const answerStart = extracted?.start_date
-          ? `${extracted.start_date}T${extracted.start_time ?? "00:00"}:00+08:00`
-          : null;
-        const answerEnd =
-          extracted?.end_date && extracted.end_time
-            ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-            : null;
-        /**
-         * Persist whatever the shared policy allows, on BOTH exits.
-         *
-         * The write used to sit inside the resolved branch only, so a confident
-         * "this prose carries no clock time" answer — and a truncation — were
-         * re-bought on every scrape. 2026-09-05: `axs-mone-2026` spent 1,319
-         * tokens, hit the 800-token ceiling, logged `failed`, stored nothing.
-         *
-         * `floor: 0`: this site applies at DETAIL_APPLY_CONFIDENCE, so an answer
-         * under it buys nothing, and at the default floor (80) nothing under it
-         * was stored either — billed every run. `cskypark2018`, 2026-12-02..04:
-         * ~2,100 tokens a run in the 70-79 band. The same choice 386a8a8f made
-         * for the occurrence backstop, which also applies at 80. What it gives
-         * up: a re-ask that might have come back confident, for up to
-         * CACHE_TTL_DAYS unless the upstream text changes (the text is the key).
-         *
-         * The row sits under the plain "sistic" key, which auto-fix.ts also
-         * reads and applies from 70. They cannot meet: this key is the detail
-         * payload ("Event date range: …\nSchedule: …", or the notes prose),
-         * while auto-fix keys on the listing's `raw_date_text`.
-         */
-        const remember = async (): Promise<void> => {
-          if (knownUnusable) return; // the row is already there
-          const row = answerToCache({
-            response: dsResult,
-            failure,
-            startTime: answerStart,
-            endTime: answerEnd,
-            floor: 0,
-          });
-          if (!row) return;
-          try {
-            await putCachedDeepSeekDate("sistic", contextText, row);
-          } catch (err) {
-            console.warn(
-              `[sistic] deepseek_date_cache write failed:`,
-              err instanceof Error ? err.message : String(err),
-            );
-          }
-        };
-        if (
-          dsResult &&
-          dsResult.confidence >= DETAIL_APPLY_CONFIDENCE &&
-          dsResult.extracted.start_date
-        ) {
-          console.log(
-            `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
-          );
-
-          // No phase-2 rule learning here — deliberately. This site mines a TIME
-          // out of `rawNotes` prose (the DATE already came from `event_date`,
-          // which is why the call is gated on `isScheduleText(rawNotes)`), but
-          // rules for sistic execute at the listing loop below on
-          // `ev.event_date`. So neither candidate training text works: prose is
-          // never handed to `tryRules` for this source, and `event_date` carries
-          // no clock time in 0 of 16 measured live events — the one thing this
-          // call wants. Every phase-2 call here was pure spend; see
-          // tests/lib/inline-rule-learning-text.test.ts for the four-commit
-          // history and CLAUDE.md's "must be able to pay for itself" principle.
-          //
-          // sistic DOES still learn rules — via applyDateAutoFix below, which
-          // trains on `event.raw_date_text` (= `ev.event_date`, the execution
-          // stream). That is where the surviving active rules came from.
-
-          await remember();
-          return unlessBackfilled({
-            start: dsResult.extracted.start_time ?? "00:00",
-            end: dsResult.extracted.end_time ?? null,
-            date: dsResult.extracted.start_date,
-            endDate: dsResult.extracted.end_date ?? null,
-            endDay: endDayFor(dsResult.extracted.end_time, dsResult.extracted.end_date),
-          });
-        }
-        await remember();
-      }
-    }
-
-    // 3. Simple fallback: extract time only from event_date field
-    //    e.g. "Sun, 5 Apr 2026, 2pm" — returns time but no date
-    if (detail.event_date) {
-      const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
-      const range = parseTimeRange(stripped);
-      if (range) return { ...range, date: null, endDate: null };
-      const single = parseTimeToHHMM(stripped);
-      if (single) return { start: single, end: null, date: null, endDate: null };
-    }
-
-    // 4. Simple fallback: extract time from event_date_notes plain text
-    if (detail.event_date_notes) {
-      const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
-      const range = parseTimeRange(stripped);
-      if (range) return { ...range, date: null, endDate: null };
-      const single = parseTimeToHHMM(stripped);
-      if (single) return { start: single, end: null, date: null, endDate: null };
-    }
-
-    // publish_end_date_time is always "23:59" (expiry, not event time) — skip it
+    const read = parseDetailScheduleLocal(detail, row.bounds);
+    if (read) return read;
+    const question = process.env.DEEPSEEK_API_KEY ? detailDeepSeekText(detail) : null;
+    const answer = question ? await askDetailDeepSeek(alias, question, row.bounds) : null;
+    return answer ?? parseDetailTimeOnly(detail);
   } catch {
     // swallow errors for individual detail fetches
   }
@@ -770,63 +237,186 @@ export async function fetchDetailTime(
 }
 
 /**
- * Check if a start_time looks like it has no real time info or a suspicious
- * early-morning time (00:00–06:59 SGT).  These events need enrichment from
- * the detail API which has authoritative session times.
- *
- * Covers: midnight UTC placeholders ("T00:00:00.000Z"), midnight SGT, and
- * bad DB-rule times like 03:00 SGT.
+ * DeepSeek's date and times for the question of `detailDeepSeekText`, from the cache or
+ * from a call. Null when it has none that can be applied.
  */
-export function needsTimeEnrichment(startTime: string): boolean {
-  // Midnight UTC placeholder — no time info at all
-  if (startTime.endsWith("T00:00:00.000Z")) return true;
+async function askDetailDeepSeek(
+  alias: string,
+  contextText: string,
+  bounds: RunBounds,
+): Promise<ScheduleResult | null> {
+  // Failure-aware entry point: only the reason tells us whether a
+  // no-answer is worth remembering.
+  const { callDeepSeekWithFailure } = await import("../lib/deepseek/deepseek.js");
+  const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
+    await import("../lib/deepseek/deepseek-cache.js");
+  const { answerToCache, classifyCachedDate } =
+    await import("../lib/deepseek/deepseek-answer-policy.js");
+  const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
 
-  // Parse and check SGT hour: 00:00–06:59 SGT is suspicious
-  const d = new Date(startTime);
-  if (isNaN(d.getTime())) return true;
-  // Convert to SGT (UTC+8)
-  const sgtHour = (d.getUTCHours() + 8) % 24;
-  return sgtHour >= 0 && sgtHour < 7;
-}
+  // The date range in the question is rendered without the start year ("Thu,
+  // 05 Mar - Fri, 26 Mar 2027" for a run from 5 Mar 2026), and the model
+  // back-fills it from the end exactly as the Layer 1 rule did —
+  // `lite_batiktotebag03` holds a confidence-95 2027-03-05 for that reason.
+  // Such a date is masked like an out-of-bounds recurring one in
+  // `parseDetailScheduleLocal`: the times stand, the caller keeps its own
+  // date. Steps 1 and 1b are not masked — step 1 reads the notes, and its
+  // next session can land on start_date's day a year on for real
+  // (`lite_coolcats12`, 2026-12-04).
+  const unlessBackfilled = (r: ScheduleResult): ScheduleResult =>
+    contradictsStructuredStartYear(r.date, bounds.startDate)
+      ? { ...r, date: null, endDate: null, endDay: undefined }
+      : r;
 
-/**
- * The SGT time of day of a run's start or end, null when the listing gave only
- * the day. `parseSisticDate` writes a day as UTC midnight, `…T00:00:00.000Z`,
- * which an SGT clock reads as 08:00. Every time read from a text is written
- * with `+08:00`, so a real 8am is kept (#438).
- */
-function clockTime(iso: string | null | undefined): string | null {
-  return iso?.endsWith("T00:00:00.000Z") ? null : extractTimeFromISO(iso);
-}
-
-/**
- * The last day a listing row names. An end with a time of day can be the morning
- * after the last night; SGT midnight is how a bare date is stored.
- */
-function lastListedDay(startIso: string, endIso: string): string {
-  const dateOnly = sgtInstant(endIso).toFormat("HH:mm") === "00:00";
-  return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
-}
-
-/**
- * Put the detail page's times back on a row that DeepSeek dated. An answer with
- * no time is written at SGT midnight, over the time already read (#443).
- */
-function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): void {
-  if (read?.start && read.start !== "00:00" && isSGTMidnight(event.start_time)) {
-    const day = sgtDate(event.start_time);
-    const lastDay = event.end_time ? sgtDate(event.end_time) : day;
-    const start = normalizeOverflowTime(day, read.start);
-    event.start_time = `${start.date}T${start.time}:00+08:00`;
-    if (read.end) {
-      const end = normalizeOverflowTime(runEndDay(day, lastDay, read.start, read.end), read.end);
-      event.end_time = `${end.date}T${end.time}:00+08:00`;
+  // Cross-cron answer cache. Cache stores ISO timestamps so we
+  // can invert to the {start, end, date, endDate} shape this
+  // function returns — same parts, different layout.
+  let cached = null;
+  try {
+    cached = await getCachedDeepSeekDate("sistic", contextText);
+  } catch (err) {
+    console.warn(
+      `[sistic] deepseek_date_cache read failed:`,
+      err instanceof Error ? err.message : String(err),
+    );
+  }
+  // Asked before; the answer was that this prose carries no clock time.
+  // SKIP THE CALL ONLY: the caller still runs `parseDetailTimeOnly`.
+  //
+  // Its `parseTimeRange` / `parseTimeToHHMM` over `event_date` and
+  // `event_date_notes` cost nothing and know nothing about DeepSeek. A fresh
+  // negative answer falls through to them, so a CACHED negative has to fall
+  // through too — otherwise the cache starts suppressing local parsers
+  // that still work, and a token fix quietly costs dates. Pinned by
+  // "fetchDetailTime — cached negative answer".
+  const cachedClass = classifyCachedDate(cached);
+  const knownNoTime = cachedClass === "no-date";
+  // A dated answer below the bar was paid for and rejected once already;
+  // the cached copy is rejected the same way, and falls through for the
+  // same reason a cached negative does. The bar was never checked here
+  // before, because no row under 80 had ever been written.
+  const knownBelowBar =
+    cachedClass === "answer" && (cached?.confidence ?? 0) < DETAIL_APPLY_CONFIDENCE;
+  const knownUnusable = knownNoTime || knownBelowBar;
+  if (knownNoTime) {
+    recordDateCacheHit("sistic");
+    console.log(`[sistic] cache hit (known no-time): "${alias}" — skipping call`);
+  }
+  if (knownBelowBar) {
+    recordDateCacheHit("sistic");
+    console.log(
+      `[sistic] cache hit (confidence ${cached?.confidence}, below ${DETAIL_APPLY_CONFIDENCE}): "${alias}" — skipping call`,
+    );
+  }
+  if (!knownUnusable && cached && cached.startTime) {
+    recordDateCacheHit("sistic");
+    const startParts = splitIso(cached.startTime);
+    const endParts = cached.endTime ? splitIso(cached.endTime) : null;
+    if (startParts) {
+      console.log(`[sistic] cache hit: "${alias}" → ${startParts.date} ${startParts.time}`);
+      return unlessBackfilled({
+        start: startParts.time,
+        end: endParts?.time ?? null,
+        date: startParts.date,
+        endDate: endParts?.date ?? null,
+        endDay: endDayFor(endParts?.time ?? null, endParts?.date ?? null),
+      });
     }
   }
-  // The answer's end can be the midnight its start day began with.
-  if (event.end_time && new Date(event.end_time) < new Date(event.start_time)) {
-    event.end_time = null;
+
+  // `alias` is the SISTIC event code — the only event identifier this
+  // detail-fetch path holds (the title lives on the listing row). Same
+  // label the surrounding log lines already use. `applyFloor`: this
+  // site's accept/reject reaches no digest section, so the call-log label
+  // is the only report of it and has to use the bar applied below.
+  const { response: dsResult, failure } = knownUnusable
+    ? { response: null, failure: undefined }
+    : await callDeepSeekWithFailure("sistic", contextText, {
+        title: alias,
+        applyFloor: DETAIL_APPLY_CONFIDENCE,
+      });
+
+  // The answer as given, whatever its confidence — the cache stores what
+  // was said, and the bar is applied on the way out, fresh or cached.
+  const extracted = dsResult?.extracted;
+  const answerStart = extracted?.start_date
+    ? `${extracted.start_date}T${extracted.start_time ?? "00:00"}:00+08:00`
+    : null;
+  const answerEnd =
+    extracted?.end_date && extracted.end_time
+      ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
+      : null;
+  /**
+   * Persist whatever the shared policy allows, on BOTH exits.
+   *
+   * The write used to sit inside the resolved branch only, so a confident
+   * "this prose carries no clock time" answer — and a truncation — were
+   * re-bought on every scrape. 2026-09-05: `axs-mone-2026` spent 1,319
+   * tokens, hit the 800-token ceiling, logged `failed`, stored nothing.
+   *
+   * `floor: 0`: this site applies at DETAIL_APPLY_CONFIDENCE, so an answer
+   * under it buys nothing, and at the default floor (80) nothing under it
+   * was stored either — billed every run. `cskypark2018`, 2026-12-02..04:
+   * ~2,100 tokens a run in the 70-79 band. The same choice 386a8a8f made
+   * for the occurrence backstop, which also applies at 80. What it gives
+   * up: a re-ask that might have come back confident, for up to
+   * CACHE_TTL_DAYS unless the upstream text changes (the text is the key).
+   *
+   * The row sits under the plain "sistic" key, which auto-fix.ts also
+   * reads and applies from 70. They cannot meet: this key is the detail
+   * payload ("Event date range: …\nSchedule: …", or the notes prose),
+   * while auto-fix keys on the listing's `raw_date_text`.
+   */
+  const remember = async (): Promise<void> => {
+    if (knownUnusable) return; // the row is already there
+    const row = answerToCache({
+      response: dsResult,
+      failure,
+      startTime: answerStart,
+      endTime: answerEnd,
+      floor: 0,
+    });
+    if (!row) return;
+    try {
+      await putCachedDeepSeekDate("sistic", contextText, row);
+    } catch (err) {
+      console.warn(
+        `[sistic] deepseek_date_cache write failed:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  };
+  if (dsResult && dsResult.confidence >= DETAIL_APPLY_CONFIDENCE && dsResult.extracted.start_date) {
+    console.log(
+      `[sistic] DeepSeek resolved "${alias}" → ${dsResult.extracted.start_date} ${dsResult.extracted.start_time} (confidence: ${dsResult.confidence})`,
+    );
+
+    // No phase-2 rule learning here — deliberately. This site mines a TIME
+    // out of `rawNotes` prose (the DATE already came from `event_date`,
+    // which is why the call is gated on `isScheduleText(rawNotes)`), but
+    // rules for sistic execute at the listing loop below on
+    // `ev.event_date`. So neither candidate training text works: prose is
+    // never handed to `tryRules` for this source, and `event_date` carries
+    // no clock time in 0 of 16 measured live events — the one thing this
+    // call wants. Every phase-2 call here was pure spend; see
+    // tests/lib/inline-rule-learning-text.test.ts for the four-commit
+    // history and CLAUDE.md's "must be able to pay for itself" principle.
+    //
+    // sistic DOES still learn rules — via applyDateAutoFix below, which
+    // trains on `event.raw_date_text` (= `ev.event_date`, the execution
+    // stream). That is where the surviving active rules came from.
+
+    await remember();
+    return unlessBackfilled({
+      start: dsResult.extracted.start_time ?? "00:00",
+      end: dsResult.extracted.end_time ?? null,
+      date: dsResult.extracted.start_date,
+      endDate: dsResult.extracted.end_date ?? null,
+      endDay: endDayFor(dsResult.extracted.end_time, dsResult.extracted.end_date),
+    });
   }
+  await remember();
+  return null;
 }
 
 /**
@@ -834,54 +424,36 @@ function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): v
  * early-morning time by fetching the SISTIC detail API.
  * At most DETAIL_CONCURRENCY requests are open at once.
  *
- * @param boundsMap optional alias→bounds map carrying the structured
- *   `start_date`/`end_date` prose so `fetchDetailTime` can mask
- *   recurring-schedule dates that fall outside the structured run.
+ * @param knownOnSaleIds source_ids whose release time is already stored, from
+ *   `loadKnownOnSaleIds` (#60). A row that is not in it is fetched for its release
+ *   time. Without it only the rows that need a time are fetched.
  */
 export async function enrichWithDetailTimes(
-  inserts: ScraperEvent[],
-  aliasMap: Map<string, number>,
-  boundsMap?: Map<string, { startDate?: string | null; endDate?: string | null }>,
-  // #60 — when provided, every detail payload fetched here is also recorded
-  // (keyed by source_id, same as aliasMap) so the caller can map ticket state
-  // without paying for a second round of requests. An event past
-  // MAX_DETAIL_FETCHES gets SKIPPED_DETAIL.
-  detailSink?: Map<string, SisticDetailResponse>,
-  // #60 — source_ids whose release time is already stored, from
-  // `loadKnownOnSaleIds`. Omit it and this function behaves exactly as it did
-  // before #60 (time enrichment only), which is how the 78 assertions in
-  // tests/sources/sistic.test.ts call it.
-  knownOnSaleIds?: Set<string>,
-  // #443 — what each detail page gave, keyed by source_id. Only this says
-  // whether a row's date was read: a time on a placeholder day looks real.
-  readingSink?: Map<string, ScheduleResult>,
+  rows: readonly SisticRow[],
+  knownOnSaleIds?: ReadonlySet<string>,
   getDetail: GetDetail = fetchDetail,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
-  const candidates: { idx: number; alias: string }[] = [];
+  const candidates: SisticRow[] = [];
   let skippedForBudget = 0;
   // Split so the log distinguishes the two triggers: this count IS the number
   // of detail requests, and it is the only signal that proves the incremental
   // gate works in production (run twice, the on-sale half should collapse).
   let forTime = 0;
   let forOnSale = 0;
-  for (const [alias, idx] of aliasMap) {
-    const ev = inserts[idx];
-    // `alias` IS the source_id — aliasMap is built with `aliasMap.set(sourceId, …)`
-    // and the parameter name is historical. Time enrichment stays the first
-    // condition so its behaviour is unchanged when no known-id set is passed.
-    const needsTime = needsTimeEnrichment(ev.start_time);
-    const needsOnSale = knownOnSaleIds != null && !knownOnSaleIds.has(alias);
+  for (const row of rows) {
+    const needsTime = sisticNeedsDetailTime(row.event.start_time);
+    const needsOnSale = knownOnSaleIds != null && !knownOnSaleIds.has(row.event.source_id);
     if (!needsTime && !needsOnSale) continue;
     // Asked only of rows that want a fetch: a row past the cap that needs none
     // lost nothing, so it is not a skipped event (#341).
     if (candidates.length >= MAX_DETAIL_FETCHES) {
       skippedForBudget += 1;
-      detailSink?.set(alias, SKIPPED_DETAIL);
+      row.overBudget = true;
       continue;
     }
-    candidates.push({ idx, alias });
+    candidates.push(row);
     if (needsTime) forTime += 1;
     else forOnSale += 1;
   }
@@ -897,7 +469,7 @@ export async function enrichWithDetailTimes(
       `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
       `${skippedForBudget} events skipped this run`;
     console.error(`[sistic] ${detail}`);
-    // Same reason as the listing cap above: a ceiling that reports success has
+    // Same reason as the listing cap: a ceiling that reports success has
     // to reach the digest, not just stdout.
     recordStructureWarning({
       source: "sistic",
@@ -913,102 +485,39 @@ export async function enrichWithDetailTimes(
       `(${forTime} need a start time, ${forOnSale} need a release time)`,
   );
 
-  const enriched = await mapWithConcurrency(
-    candidates,
-    DETAIL_CONCURRENCY,
-    async ({ idx, alias }) => {
-      const bounds = boundsMap?.get(alias);
-      const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
-      const result = await fetchDetailTime(alias, bounds, rawSink, getDetail);
-      if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
-      if (!result || !result.start) return;
-      readingSink?.set(alias, result);
+  const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (row) => {
+    const reading = await fetchDetailTime(row, getDetail);
+    if (!reading?.start) return;
+    row.reading = reading;
 
-      const existing = inserts[idx].start_time;
-      const dateObj = new Date(existing);
-      // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
-      const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-
-      // Determine the start date:
-      // - If multi-session/recurring returned a specific date, use it
-      // - But if the event's original date is in the FUTURE, keep it (only apply time)
-      //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
-      const nowMs = Date.now();
-      let startDate: string;
-      if (result.date) {
-        const originalMs = dateObj.getTime();
-        if (originalMs > nowMs) {
-          // Event hasn't started yet — keep original date, just apply time
-          startDate = existingDateStr;
-        } else {
-          startDate = result.date;
-        }
-      } else {
-        startDate = existingDateStr;
-      }
-
-      const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
-        startDate,
-        result.start,
-      );
-      inserts[idx].start_time = `${normStartDate}T${normStartTime}:00+08:00`;
-
-      // Set end_time: use the last session date (or series end) + daily end time
-      if (result.end) {
-        const listedEnd = inserts[idx].end_time;
-        const lastDay =
-          result.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
-        const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
-          result.endDay ?? runEndDay(existingDateStr, lastDay, result.start, result.end),
-          result.end,
-        );
-        inserts[idx].end_time = `${normEndDate}T${normEndTime}:00+08:00`;
-      }
-
-      // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
-      // it's a date-only marker that's now inverted — clear it
-      if (inserts[idx].end_time) {
-        const newStart = new Date(inserts[idx].start_time).getTime();
-        const newEnd = new Date(inserts[idx].end_time!).getTime();
-        if (newEnd <= newStart) {
-          inserts[idx].end_time = null;
-        }
-      }
-
-      const dateInfo = result.date ? ` [session: ${result.date}]` : "";
-      const endInfo = result.end ? ` (end: ${result.end})` : "";
-      console.log(
-        `[sistic] Enriched "${inserts[idx].title?.slice(0, 40)}" → ${inserts[idx].start_time}${endInfo}${dateInfo}`,
-      );
-    },
-  );
+    const { event } = row;
+    applyDetailSchedule(event, reading, Date.now());
+    const dateInfo = reading.date ? ` [session: ${reading.date}]` : "";
+    const endInfo = reading.end ? ` (end: ${reading.end})` : "";
+    console.log(
+      `[sistic] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}${endInfo}${dateInfo}`,
+    );
+  });
   // A failed request is a null. What is thrown is a bug in here, and fails the run.
   const thrown = enriched.find((result) => result instanceof Error);
   if (thrown) throw thrown;
 }
 
 /**
- * For each recurring SISTIC event, generate occurrences from the detail
- * payload's `event_date_notes`, or from its `event_date` when it has no notes.
+ * For each recurring SISTIC event, generate occurrences from its detail page.
  * Sets `is_recurring`, `recurrence_pattern`, and `_pendingOccurrences` on
- * matching inserts.
+ * matching events.
  *
- * @param details payloads already fetched this run, keyed by source_id. An
- *   event without one is requested here, including one whose earlier request
- *   failed: a missing `event_date_notes` writes a recurring event to the DB as
- *   non-recurring until the next scrape.
- * @param boundsMap the listing's own start and end of each run, as for
- *   `enrichWithDetailTimes`.
+ * A row without its detail page asks for it here, also when an earlier request
+ * failed: without the `event_date_notes` a recurring event goes to the DB as
+ * non-recurring until the next scrape.
  */
 export async function generateSisticOccurrences(
-  inserts: ScraperEvent[],
-  aliasMap: Map<string, number>,
-  details?: ReadonlyMap<string, SisticDetailResponse>,
-  boundsMap?: ReadonlyMap<string, { startDate?: string | null; endDate?: string | null }>,
+  rows: readonly SisticRow[],
   getDetail: GetDetail = fetchDetail,
 ): Promise<void> {
-  for (const [alias, idx] of aliasMap) {
-    const ev = inserts[idx];
+  for (const row of rows) {
+    const ev = row.event;
 
     // Check if this event should have occurrences generated
     if (
@@ -1023,40 +532,8 @@ export async function generateSisticOccurrences(
     }
 
     // `getDetail` records and returns null on any failure, so nothing throws.
-    const detail = details?.get(alias) ?? (await getDetail(alias));
-    const notes = detail?.event_date_notes;
-    const eventDate = ev.raw_date_text ?? "";
-    const start = listedStart(boundsMap?.get(alias));
-    // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
-    const parsed = notes
-      ? parseOccurrenceText(notes, eventDate, "sistic", start)
-      : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
-    if (!parsed) continue;
-
-    let occurrences: OccurrenceInsert[] | undefined;
-
-    if (parsed.occurrences) {
-      // EXPLICIT or GROUPED — occurrences are already materialized
-      occurrences = parsed.occurrences;
-    } else if (parsed.weekdays && parsed.weekdays.length > 0) {
-      // The run's first day is not on the calendar, in either field. The row
-      // waits on today for the backstop, and its weeks do not begin there (#598).
-      if (!parsed.startDate && parsed.endDate && !start) continue;
-      // RECURRING — need to generate via date range expansion
-      // Derive start/end dates from event's start_time/end_time
-      const startDate = parsed.startDate ?? sgtDate(ev.start_time);
-      const endDate =
-        parsed.endDate ?? (ev.end_time ? lastSessionDate(ev.start_time, ev.end_time) : startDate);
-
-      occurrences = generateOccurrences({
-        startDate,
-        endDate,
-        weekdays: parsed.weekdays,
-        startTime: parsed.startTime ?? clockTime(ev.start_time) ?? undefined,
-        endTime: parsed.endTime ?? clockTime(ev.end_time) ?? undefined,
-        slots: parsed.slots,
-      });
-    }
+    const detail = row.detail ?? (row.overBudget ? null : await getDetail(ev.source_id));
+    const occurrences = detailOccurrences(ev, detail, row.bounds);
 
     // Only flip is_recurring after we have at least one materialised
     // occurrence — otherwise the event would be persisted as recurring
@@ -1143,37 +620,36 @@ export const scrapeSistic = defineSource({
   },
 });
 
-async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
-  const inserts: ScraperEvent[] = [];
-  // PR 6c follow-up — events whose extractDateTime pipeline AND
-  // parseDateField BOTH bottomed out (all three of event_date / start_date
-  // / end_date unparseable). enrichWithDetailTimes can still recover a real
-  // date and time from the detail API; the post-enrichment pass below removes
-  // recovered events from this Set (Fix A). After the expired filter,
-  // we hand the still-stuck events to applyDateAutoFix (Fix C).
-  // Same intent as GBTB / NParks / SportsHub but uses a Set because the
-  // bottom-out decision happens at insertion time while enrichment +
-  // applyDateAutoFix have to run later in the pipeline. The retired
-  // "extraction_fallback" review_status used to route these to the
-  // deleted 5:00 SGT cron.
-  const needsAutoFix = new Set<ScraperEvent>();
+/** Walk the pages of the listing, and make a row of each event it names. */
+async function listSistic(): Promise<{
+  rows: SisticRow[];
+  /** The ids of the rows with a title. `coverage` counts the other rows too. */
+  listedIds: Set<string>;
+  coverage: ListingCoverage;
+}> {
+  const rows: SisticRow[] = [];
   const seen = new Set<string>();
-  // Maps alias → index in inserts array, for use by enrichWithDetailTimes
-  const aliasMap = new Map<string, number>();
-  // Maps alias → structured run window prose. Threaded into fetchDetailTime
-  // so the recurring-schedule branch of parseMultiSessionNotes can be
-  // bound-masked (audit 2026-06-21 P1a-Fix-1).
-  const boundsMap = new Map<string, { startDate?: string | null; endDate?: string | null }>();
 
   let page = 0;
   // null until page 1 gives a usable count, and after it when it gives none.
   let totalRecords: number | null = null;
-  // Records walked, against upstream's total_records: the abandoned-row check
-  // runs only when the walk reached it (PR #194 review).
-  let recordsRead = 0;
+  // Every id the listing named, against upstream's total_records: the
+  // abandoned-row check runs only when the walk reached it (PR #194 review).
+  // Ids, not rows: a row can come twice and hide another (see `rereads`).
+  const listedIds = new Set<string>();
+  // SISTIC sorts by start date and breaks ties differently per request, so a
+  // tie across a page boundary can repeat one event and skip its neighbour. On
+  // 2026-12-24 `first=210` began with the row that ended the page before, and
+  // `life0227`, on sale, was in no page. A page that repeats an event queues one
+  // read centred on that boundary, made only if events are still missing.
+  const rereads: number[] = [];
 
-  while (page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords)) {
-    const offset = page * PAGE_SIZE;
+  while (true) {
+    const walking = page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords);
+    if (!walking && (totalRecords === null || listedIds.size >= totalRecords)) break;
+    const offset = walking ? page * PAGE_SIZE : rereads.shift();
+    if (offset === undefined) break;
+    const where = walking ? `page ${page + 1}` : `the second read at record ${offset}`;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
     const listing = await fetchRecorded(
@@ -1189,8 +665,8 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
             source: "sistic",
             selector: "events API page",
             detail:
-              `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
-              `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
+              `listing ${where} answered HTTP 404 and ended the walk: read ` +
+              `${listedIds.size} of ${totalRecords ?? "an unknown number of"} records`,
             url,
             kind: "listing-404",
           });
@@ -1205,13 +681,13 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
       // events per round, Moulin Rouge! never ingested). A console line
       // reaches nobody; the digest has to carry it.
-      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on page ${page + 1}`);
-      else console.error(`[sistic] Fetch error on page ${page + 1}: ${listing.cause}`);
+      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on ${where}`);
+      else console.error(`[sistic] Fetch error on ${where}: ${listing.cause}`);
       break;
     }
     const data = listing.body;
 
-    const events: SisticEvent[] = data.data ?? [];
+    const events = data.data ?? [];
     if (page === 0) {
       totalRecords = usableTotal(data.total_records, events.length);
       console.log(`[sistic] Total records reported: ${totalRecords ?? "none usable"}`);
@@ -1238,14 +714,16 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
           source: "sistic",
           selector: "events API data",
           detail:
-            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `${where} came back empty at record ${offset} of ${totalRecords}, ` +
             `before the listing's last page`,
           url,
         });
       }
       break;
     }
-    recordsRead += events.length;
+    const ids = events.map((ev) => ev.alias || ev.id);
+    if (walking && ids.some((id) => listedIds.has(id))) rereads.push(offset - PAGE_SIZE / 2);
+    for (const id of ids) listedIds.add(id);
     const seenBefore = seen.size;
 
     for (const ev of events) {
@@ -1285,76 +763,21 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
         !contradictsStructuredStartYear(extracted.date, ev.start_date);
       const fromPipeline =
         pipelineUsable && (extracted?.start || extracted?.date) ? scheduleToISO(extracted) : null;
-      // Also names in the digest a day that is not on the calendar (#598).
-      const fromParse = parseDateField(ev.event_date, ev.start_date, ev.end_date, title);
-      // Fix B — pipelineMissed fires only when BOTH the pipeline AND
-      // parseDateField bottomed out (all inputs unparseable). When
-      // parseDateField recovered a real ISO from structured start_date /
-      // end_date columns, we pass it through and skip applyDateAutoFix —
-      // sending it through DeepSeek would waste tokens and risk
-      // overwriting a correct structured date with a less-accurate guess.
-      // Bottom-out events get today's UTC midnight as a placeholder
-      // start_time and the autofix loop runs DeepSeek on them after
-      // enrichWithDetailTimes.
-      const pipelineMissed = fromPipeline === null && fromParse[0] === null;
-      let startTime: string;
-      let endTime: string | null;
-      if (fromPipeline) {
-        [startTime, endTime] = fromPipeline;
-      } else if (fromParse[0] !== null) {
-        startTime = fromParse[0];
-        endTime = fromParse[1];
-      } else {
-        const fallbackDay = new Date();
-        fallbackDay.setUTCHours(0, 0, 0, 0);
-        startTime = fallbackDay.toISOString();
-        endTime = null;
-      }
-
-      const priceMin = asNumber(ev.min_price) || null;
-      const priceMax = asNumber(ev.max_price) || null;
-
-      const isFree =
-        ev.min_price === "0" || (ev.price != null && ev.price.toLowerCase().includes("free"));
-
-      const description = ev.venue_name ? ev.venue_name.trim() || null : null;
-
-      const genre = ev.primary_genre ?? "";
-      aliasMap.set(sourceId, inserts.length);
-      boundsMap.set(sourceId, { startDate: ev.start_date, endDate: ev.end_date });
-      const event: ScraperEvent = {
-        title,
-        description,
-        start_time: startTime,
-        end_time: endTime,
-        _categoryHint: genre,
-        price_min: priceMin,
-        price_max: priceMax,
-        is_free: isFree,
-        is_sold_out: false,
-        ticket_url: `https://www.sistic.com.sg/events/${sourceId}`,
-        image_url: ev.thumb_image
-          ? ev.thumb_image.startsWith("http")
-            ? ev.thumb_image
-            : `https://www.sistic.com.sg${ev.thumb_image}`
-          : null,
-        source: "sistic",
-        source_id: sourceId,
-        source_url: `https://www.sistic.com.sg/events/${sourceId}`,
-        raw_date_text: ev.event_date ?? null,
-        review_status: null,
-      };
-      inserts.push(event);
-      if (pipelineMissed) needsAutoFix.add(event);
+      const times = sisticListingTimes(ev, title, fromPipeline, Date.now());
+      rows.push({
+        event: sisticListingToEvent(ev, sourceId, title, times),
+        bounds: { startDate: ev.start_date, endDate: ev.end_date },
+        needsAutoFix: times.missed,
+      });
     }
 
     console.log(
-      `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
+      `[sistic] ${walking ? `Page ${page + 1}` : where}: fetched ${events.length} events (total so far: ${rows.length})`,
     );
     // With no count, the listing ends at a page that brings nothing new. A short
     // page is no end: an upstream can drop a row or cap the page size.
     if (totalRecords === null && seen.size === seenBefore) break;
-    page++;
+    if (walking) page++;
   }
 
   // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
@@ -1378,7 +801,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       selector: "listingPagination",
       detail:
         totalRecords === null
-          ? `MAX_PAGES stops the listing walk at ${recordsRead} events with no total to check ` +
+          ? `MAX_PAGES stops the listing walk at ${listedIds.size} events with no total to check ` +
             `against and no page that showed the end — the rest may never be reached. ` +
             `Raise MAX_PAGES.`
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
@@ -1388,7 +811,16 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     });
   }
 
-  if (inserts.length === 0) {
+  return {
+    rows,
+    listedIds: seen,
+    coverage: { read: listedIds.size, total: totalRecords, unit: "records" },
+  };
+}
+
+async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
+  const { rows, listedIds, coverage } = await listSistic();
+  if (rows.length === 0) {
     return null;
   }
 
@@ -1396,7 +828,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // #60 — one query per scrape, filtered in SQL.
   //
   // ⚠️ Measured 2026-09-03: on SISTIC this saves ZERO requests today, because
-  // the listing API carries no clock time so `needsTimeEnrichment` already
+  // the listing API carries no clock time so `sisticNeedsDetailTime` already
   // selects every event and this gate is a subset of it. Kept because it is
   // the correct mechanism, costs one query, and is what stops the behaviour
   // being expensive for a source whose listing does carry a time. See
@@ -1406,17 +838,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,
   );
 
-  const detailMap = new Map<string, SisticDetailResponse>();
-  const readings = new Map<string, ScheduleResult>();
-  await enrichWithDetailTimes(
-    inserts,
-    aliasMap,
-    boundsMap,
-    detailMap,
-    knownOnSaleIds,
-    readings,
-    getDetail,
-  );
+  await enrichWithDetailTimes(rows, knownOnSaleIds, getDetail);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1424,61 +846,18 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // fallback via its stored-row read, so this pass writes only what THIS run
   // actually observed.
   if (onSaleColumnEnabled()) {
-    for (const ev of inserts) {
-      Object.assign(ev, mapDetailToTicketFields(detailMap.get(ev.source_id)));
+    for (const { event, detail } of rows) {
+      Object.assign(event, mapDetailToTicketFields(detail));
     }
   }
 
-  // The listing's min_price counts accessibility tiers sold only to wheelchair
-  // users (dino2026 printed "from $38" over a public S$52). The detail names
-  // every tier, so take the floor from the public ones. Raise-only; an event
-  // without a detail this run keeps the listing figure.
-  for (const ev of inserts) {
-    const floor = publicPriceFloor(
-      detailMap.get(ev.source_id)?.ticket_pricing,
-      ev.price_min ?? null,
-      ev.price_max ?? null,
-    );
-    if (floor != null) {
-      ev.price_min = floor;
-      continue;
-    }
-    // Two more cases the listing gets wrong, added after the wheelchair pass
-    // (2026-11-06). A listing min that is a promotion price (keichan1126: $70
-    // from a concession / duo bundle; regular tiers start at $78), and a
-    // listing that omits min_price altogether (comfort1126: null / 68). A
-    // listing min_price "0" also parses to null but sets is_free (aaf1126,
-    // Under 16s: Free) — that free claim is not this pass's to overrule.
-    const detail = detailMap.get(ev.source_id);
-    if (ev.price_min == null) {
-      if (ev.is_free) continue;
-      const missing = floorWhenListingOmitsMin(detail?.ticket_pricing, ev.price_max ?? null);
-      if (missing != null) ev.price_min = missing;
-    } else {
-      const regular = regularFloorOverPromotion(
-        detail?.ticket_pricing,
-        detail?.promotions?.length ?? 0,
-        ev.price_min,
-        ev.price_max ?? null,
-      );
-      if (regular != null) {
-        ev.price_min = regular;
-        continue;
-      }
-      // A third pass (2026-11-28): a listing floor that is a group-bundle /
-      // seniors / students tier's price (wolf1226 $98 bundle under a S$158
-      // ticket; lite_tosca2026 $15 concession under $30).
-      const deal = regularFloorOverDealTier(
-        detail?.ticket_pricing,
-        ev.price_min,
-        ev.price_max ?? null,
-      );
-      if (deal != null) ev.price_min = deal;
-    }
+  for (const { event, detail } of rows) {
+    const floor = sisticDetailPriceFloor(event, detail);
+    if (floor != null) event.price_min = floor;
   }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
-  // start_time for. `needsTimeEnrichment` returns true only for midnight
+  // start_time for. `sisticNeedsDetailTime` returns true only for midnight
   // UTC placeholders / suspicious early-morning SGT, so an event still
   // returning true here means enrichment didn't lift a real time.
   // Running applyDateAutoFix on already-enriched rows would risk
@@ -1489,44 +868,44 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // or "From …", not from one lone day. The end it gave is on that day too, and
   // the expired filter below would drop the row for it. A row without a date
   // text has nothing to ask and is left as it was.
-  for (const event of [...needsAutoFix]) {
-    if (event.raw_date_text && !readings.get(event.source_id)?.date) {
-      event.end_time = null;
-    } else if (!needsTimeEnrichment(event.start_time)) {
-      needsAutoFix.delete(event);
+  for (const row of rows) {
+    if (!row.needsAutoFix) continue;
+    if (row.event.raw_date_text && !row.reading?.date) {
+      row.event.end_time = null;
+    } else if (!sisticNeedsDetailTime(row.event.start_time)) {
+      row.needsAutoFix = false;
     }
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap, getDetail);
+  await generateSisticOccurrences(rows, getDetail);
   const storedRecurring = await keepStoredRecurring(
-    inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
+    rows.filter((row) => row.overBudget).map((row) => row.event),
   );
 
   // Filter out expired events (end_time in the past)
   const nowMs = Date.now();
-  const validInserts = inserts.filter((e) => {
-    if (!e.end_time) return true; // no end → keep
-    return new Date(e.end_time).getTime() > nowMs;
-  });
+  const isLive = ({ event }: SisticRow) =>
+    !event.end_time || new Date(event.end_time).getTime() > nowMs;
+  const live = rows.filter(isLive);
+  const expired = rows.filter((row) => !isLive(row));
   // An expired entry never becomes a new row (f91f0718), but one whose stored
   // row the site still lists as upcoming or ongoing is written, so that row's
   // end_time moves into the past with it (#127). Only when the listing's own
   // end_date agrees: a past end_time we parsed wrong would otherwise take a
   // show still on sale off the site for good. A disagreement keeps the row and
   // goes to the digest.
-  const validInsertsSet = new Set(validInserts);
-  const expired = inserts.filter((e) => !validInsertsSet.has(e));
   const stillListed = await loadUnendedRowIds(
     "sistic",
-    expired.map((e) => e.source_id),
+    expired.map((row) => row.event.source_id),
   );
-  const corrections: ScraperEvent[] = [];
-  for (const e of expired) {
+  const corrections: SisticRow[] = [];
+  for (const row of expired) {
+    const e = row.event;
     if (!stillListed.has(e.source_id)) continue;
-    const endDate = boundsMap.get(e.source_id)?.endDate;
+    const { endDate } = row.bounds;
     if (structuredRunHasEnded(endDate, nowMs)) {
-      corrections.push(e);
+      corrections.push(row);
       continue;
     }
     recordStructureWarning({
@@ -1553,15 +932,14 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // stay as-is.
   // Bounded parallelism: each event's DeepSeek call is independent, and a
   // `for await` here let one 5-minute timeout stall every remaining event.
-  const autoFixTargets = [...needsAutoFix].filter((event) => validInsertsSet.has(event));
+  const autoFixTargets = live.filter((row) => row.needsAutoFix);
   const undated: ScraperEvent[] = [];
-  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, async (event) => {
-    const read = readings.get(event.source_id);
+  await mapWithConcurrency(autoFixTargets, DEEPSEEK_CONCURRENCY, async ({ event, reading }) => {
     await applyDateAutoFix(event, "sistic");
-    if (event.raw_date_text && !read?.date && event.review_status !== "auto_resolved") {
+    if (event.raw_date_text && !reading?.date && event.review_status !== "auto_resolved") {
       undated.push(event);
     }
-    keepPageTimes(event, read);
+    keepPageTimes(event, reading);
   });
   // The placeholder day may start a new row, for review. Over a row the site
   // still lists it would take the show off the site (#443), so none is written
@@ -1583,18 +961,18 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     });
   }
 
-  const writable = [...validInserts, ...corrections].filter(
-    (ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id),
-  );
+  const writable = [...live, ...corrections]
+    .map((row) => row.event)
+    .filter((ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id));
   return {
     events: writable,
-    // Not `validInserts`: an event dropped as expired is still listed.
-    listedIds: seen,
-    coverage: { read: recordsRead, total: totalRecords, unit: "records" },
+    // Not the ids of `live`: an event dropped as expired is still listed.
+    listedIds,
+    coverage,
     // Their sessions are in the database, and none is on the event: persisting them
     // would clear `is_recurring`.
     keepSessionsOf: storedRecurring.kept,
     // A correction takes an ended show off the site. It is no event of this run.
-    found: validInserts.length,
+    found: live.length,
   };
 }

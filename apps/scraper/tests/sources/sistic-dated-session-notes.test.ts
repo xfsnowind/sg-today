@@ -20,6 +20,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import type { ScraperEvent } from "@sg-today/types";
 import { enrichWithDetailTimes, generateSisticOccurrences } from "../../src/sources/sistic.js";
+import { sisticRows } from "../helpers/sistic-rows.js";
 
 // Wheels on the Bus (lite_fctwheels26): one line per show day (#133).
 const NOTES =
@@ -59,10 +60,9 @@ describe("SISTIC dated session notes: start_time is the first show", () => {
         raw_date_text: EVENT_DATE,
       },
     ];
-    const aliasMap = new Map([["lite_fctwheels26", 0]]);
 
-    await enrichWithDetailTimes(inserts, aliasMap);
-    await generateSisticOccurrences(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
+    await generateSisticOccurrences(sisticRows(inserts));
 
     const first = inserts[0]._pendingOccurrences?.[0];
     expect(first).toMatchObject({ date: "2026-08-01", start_time: "09:30" });

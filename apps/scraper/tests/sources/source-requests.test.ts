@@ -105,6 +105,9 @@ import {
 } from "../helpers/source-pages.js";
 import { BAD_ANSWERS, page, visit, type Answer, type Visit } from "../helpers/stub-site.js";
 
+/** natgallery asks again after a pause when the site refuses it; a test does not wait. */
+const natgallery = () => scrapeNatGallery({ sleep: async () => {} });
+
 /** A run as the first one of the process: no stored rows but `events`, nothing remembered. */
 function freshRun(source: () => Promise<unknown>, site: Answer, events: Row[] = []) {
   db.reset({ events });
@@ -189,14 +192,14 @@ const PLACES: Place[] = [
   },
   {
     name: "natgallery sitemap",
-    run: scrapeNatGallery,
+    run: natgallery,
     asks: `${NATGALLERY}/sitemap.xml`,
     good: sitemap([natgalleryUrl(1)]),
     rest: { [natgalleryUrl(1)]: natgalleryPage(1) },
   },
   {
     name: "natgallery event page",
-    run: scrapeNatGallery,
+    run: natgallery,
     asks: natgalleryUrl(1),
     good: natgalleryPage(1),
     endsAt: `${NATGALLERY}/sg/en/exhibitions/show-one.html`,
@@ -513,7 +516,7 @@ const LOOPS: Loop[] = [
   },
   {
     name: "natgallery event pages",
-    run: scrapeNatGallery,
+    run: natgallery,
     atOnce: 5,
     url: natgalleryUrl,
     page: natgalleryPage(1),

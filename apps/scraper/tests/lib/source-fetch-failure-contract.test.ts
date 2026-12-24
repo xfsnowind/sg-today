@@ -32,6 +32,7 @@ vi.stubGlobal("fetch", async (input: unknown) => {
 });
 
 const { ALL_SOURCES } = await import("../../src/lib/run/orchestrator.js");
+const { scrapeNatGallery } = await import("../../src/sources/national-gallery.js");
 const { KNOWN_EMPTY_SOURCES } = await import("../../src/lib/health/zero-streaks.js");
 const { drainFetchFailures, resetFetchFailures } =
   await import("../../src/lib/health/fetch-failure-stats.js");
@@ -94,7 +95,9 @@ async function run(fn: () => Promise<unknown>, mode: Mode) {
 const scraped = ALL_SOURCES.filter((s) => !KNOWN_EMPTY_SOURCES.has(s.source));
 
 describe.each(Object.keys(MODES) as Mode[])("every request fails with %s", (mode) => {
-  it.each(scraped.map((s) => [s.source, s.fn] as const))(
+  // natgallery waits out a refusal before it gives up; a test does not.
+  const noWait = () => scrapeNatGallery({ sleep: async () => {} });
+  it.each(scraped.map((s) => [s.source, s.source === "natgallery" ? noWait : s.fn] as const))(
     "%s throws or records the failure under its own name",
     async (source, fn) => {
       const { threw, failures, requests } = await run(fn, mode);

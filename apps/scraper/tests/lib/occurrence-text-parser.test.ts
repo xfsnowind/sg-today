@@ -1375,9 +1375,14 @@ describe("parseOccurrenceText", () => {
     // `weekdays` and `startTime` alone are the first time on every day: a caller
     // that leaves `slots` out brings #336 back without an error.
     it("is passed on by every source that expands a week", () => {
-      const sources = new URL("../../src/sources/", import.meta.url);
-      const expanding = readdirSync(sources)
-        .map((file) => ({ file, code: readFileSync(new URL(file, sources), "utf8") }))
+      const expanding = ["../../src/sources/", "../../src/lib/handlers/"]
+        .map((folder) => new URL(folder, import.meta.url))
+        .flatMap((folder) =>
+          readdirSync(folder).map((file) => ({
+            file,
+            code: readFileSync(new URL(file, folder), "utf8"),
+          })),
+        )
         .filter(({ code }) => code.includes("parseOccurrenceText("));
       expect(expanding.length).toBeGreaterThanOrEqual(8);
       const without = expanding.filter(({ code }) => !code.includes("slots: parsed.slots"));
