@@ -51,15 +51,29 @@ interface Site {
   listing: Answer;
   /** The page of an event, or of every event. */
   event?: Answer | string;
-  /** The body DeepSeek answers with. */
-  deepseek?: object;
+  /** The body DeepSeek answers with, to every question or to this one. */
+  deepseek?: object | ((question: string) => object);
 }
+
+/** The body of an answer of DeepSeek that is sure of these dates. */
+const deepseekSays = (extracted: Record<string, string | null>) => {
+  const answer = {
+    extracted,
+    is_reusable: false,
+    rule_feasible: false,
+    confidence: 90,
+    rule: null,
+  };
+  return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }] };
+};
 
 function scrape({ listing: current, event = NOTHING, deepseek = {} }: Site) {
   return visit(
     scrapeSportsHub,
-    (url, limit) => {
-      if (url === LLM_API_URL) return page(deepseek);
+    (url, limit, body = "") => {
+      if (url === LLM_API_URL) {
+        return page(typeof deepseek === "function" ? deepseek(body) : deepseek);
+      }
       if (url === LISTING) return current(url, limit);
       if (url.split("?")[0] === OLD_LISTING) return page(NOTHING, url);
       return typeof event === "string" ? page(event, url) : event(url, limit);
@@ -306,23 +320,14 @@ describe.each<[string, string, () => void]>([
   });
 
   it("asks DeepSeek with the text of the card when the page has none, and writes the answer", async () => {
-    const extracted = {
-      start_date: "2026-05-15",
-      start_time: "20:00",
-      end_date: "2026-05-15",
-      end_time: "22:30",
-    };
-    const content = JSON.stringify({
-      extracted,
-      is_reusable: false,
-      rule_feasible: false,
-      confidence: 90,
-      rule: null,
-    });
-
     const { row, run } = await only(concert, {
       event: `<html><body>${panel}<p>no time here</p></body></html>`,
-      deepseek: { choices: [{ finish_reason: "stop", message: { content } }] },
+      deepseek: deepseekSays({
+        start_date: "2026-05-15",
+        start_time: "20:00",
+        end_date: "2026-05-15",
+        end_time: "22:30",
+      }),
     });
 
     expect(questions(run)).toEqual([expect.stringContaining("15 May 2026")]);
@@ -689,6 +694,33 @@ describe("scrapeSportsHub, the sessions of an event", () => {
 
       expect(row).toMatchObject({ start_time, end_time, is_recurring: false });
       expect(row).not.toHaveProperty("_pendingOccurrences");
+    });
+
+    // DeepSeek answered "24 & 26 Jul 2026" with the first day, and "Multiple dates" with none.
+    it.each([
+      ["6, 13 & 20 May 2026", "2026-05-06"],
+      ["Multiple dates", null],
+      ["Every Saturday 2pm to 4pm", null],
+    ])("keeps the day of the panel when the card says: %s", async (displayDate, start_date) => {
+      vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+      const { row } = await only(
+        { ...evenings, displayDate },
+        {
+          event: datesPanel("20 May 2026"),
+          deepseek: (question) =>
+            deepseekSays({
+              start_date: question.includes(displayDate) ? start_date : "2026-05-20",
+            }),
+        },
+      );
+
+      expect(row).toMatchObject({
+        start_time: "2026-05-20T00:00:00+08:00",
+        end_time: null,
+        is_recurring: false,
+        raw_date_text: "20 May 2026",
+      });
+      expect(row.review_status).not.toBe("needs_review");
     });
 
     it.each([
