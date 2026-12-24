@@ -15,10 +15,12 @@
  * TTL: rows older than CACHE_TTL_DAYS read as miss so the next scrape
  * refreshes them. Physical purge is a separate cleanup job.
  *
- * Errors: get/put both throw on Supabase error. Every caller logs it and goes on:
- * a failed read costs a fresh DeepSeek call, a failed write costs the next run one.
+ * Errors: get/put both throw on Supabase error. Every caller logs it, reports it with
+ * `recordAnswerCacheFailure` and goes on: a failed read costs a fresh DeepSeek call, a
+ * failed write costs the next run one.
  */
 import { createHash } from "node:crypto";
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "../store/supabase.js";
 
 /**
@@ -73,7 +75,7 @@ export async function getCachedDeepSeekDate(
 ): Promise<CachedDeepSeekDate | null> {
   const hash = hashRawText(source, rawText);
 
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("deepseek_date_cache")
     // `hit_count` is in the list because the telemetry UPDATE below increments
     // it from this row. It was missing, so `data.hit_count` was always
@@ -86,7 +88,9 @@ export async function getCachedDeepSeekDate(
     .eq("raw_text_hash", hash)
     .maybeSingle();
 
-  if (error) throw new Error(`deepseek_date_cache select failed: ${error.message}`);
+  if (error) {
+    throw new Error(`deepseek_date_cache select failed: ${readErrorMessage(error, status)}`);
+  }
   if (!data) return null;
 
   const createdAt = new Date(data.created_at).getTime();
@@ -145,7 +149,7 @@ export async function putCachedDeepSeekDate(
   const hash = hashRawText(source, rawText);
   const sample = rawText.slice(0, RAW_SAMPLE_MAX_CHARS);
 
-  const { error } = await supabase.from("deepseek_date_cache").upsert(
+  const { error, status } = await supabase.from("deepseek_date_cache").upsert(
     {
       source,
       raw_text_hash: hash,
@@ -164,5 +168,7 @@ export async function putCachedDeepSeekDate(
     { onConflict: "source,raw_text_hash" },
   );
 
-  if (error) throw new Error(`deepseek_date_cache upsert failed: ${error.message}`);
+  if (error) {
+    throw new Error(`deepseek_date_cache upsert failed: ${readErrorMessage(error, status)}`);
+  }
 }
