@@ -1359,8 +1359,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 内部的单源 dedup）。
 
 **策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
-（不限日期）；或者同一天里 `areDuplicates` 认为标题相同，并且
-`whyApart` 找不到反对的理由（两个函数都在
+（不限日期）；或者在同一个 SGT 日里（`dateKey`，#183）`areDuplicates`
+认为标题相同，并且 `whyApart` 找不到反对的理由（两个函数都在
 `lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
 
 1. **地点不同。** 每一行的 `venue_id` 都是 NULL，dedup 从标题结尾
@@ -1379,6 +1379,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 
 同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
 Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
+它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
+会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
 不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
 互相藏掉（#742）。
 
@@ -2025,8 +2027,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **卡片文本 + JSON-LD detail。** 卡片给出日期 + venue；
   `parseDateString` 处理 "31 Jan 2026 - 2 Feb 2026" / "4 Apr
   2026" 格式。
-- **detail 页同时 enrich 价格 AND 时间。** 卡片日期是 midnight UTC
-  时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
+- **detail 页同时 enrich 价格 AND 时间。** 卡片 `dates[]` 里的一天没有
+  钟点，存为 SGT 午夜（#183；以前存 UTC 午夜，网站显示成 8:00 am）。
+  开始时间是午夜时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
   "held/scheduled at Xpm" → "Show Time: 7.30PM"。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是

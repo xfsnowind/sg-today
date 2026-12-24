@@ -1,4 +1,5 @@
 import { inChunks } from "@sg-today/supabase-client";
+import { sgtDate } from "./lib/dates/sgt-time.js";
 import { supabase } from "./lib/store/supabase.js";
 import {
   areDuplicates,
@@ -84,9 +85,13 @@ export function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T)
   return at < bt ? a : b;
 }
 
-/** Extract date string (YYYY-MM-DD) from ISO timestamp */
+/**
+ * The SGT day (YYYY-MM-DD) on which two sources' rows are compared. Not the UTC
+ * date: a day without a clock is stored as SGT midnight, which is 16:00 UTC the
+ * day before, and it never met the evening show of its own day (#183).
+ */
 export function dateKey(isoTime: string): string {
-  return isoTime.slice(0, 10);
+  return sgtDate(isoTime);
 }
 
 export async function dedup(): Promise<void> {
@@ -151,13 +156,10 @@ export async function dedup(): Promise<void> {
   // Pass 1 (global) — same canonical URL across sources, regardless of date.
   // The strongest duplicate signal must not be fenced by the start-date
   // buckets below: syndicators routinely disagree with the canonical source
-  // on a long-runner's opening day, and even "the same SGT day" splits into
-  // two adjacent UTC dateKey buckets when one source stores SGT midnight
-  // (= 16:00 UTC the day before) and the other UTC midnight — the 2026-07-07
-  // Pango-pup mandai/visitsg pair on /exhibitions. Same-source rows are left
-  // alone here: those are a scraper-side concern (UNIQUE(source, source_id),
-  // venue-suffix pass) and folding them on URL alone would eat genuine
-  // multi-session series pages.
+  // on a long-runner's opening day. Same-source rows are left alone here:
+  // those are a scraper-side concern (UNIQUE(source, source_id), venue-suffix
+  // pass) and folding them on URL alone would eat genuine multi-session
+  // series pages.
   const byCanonUrl = new Map<string, ActiveEvent[]>();
   for (const ev of events) {
     const canon = canonicalUrl(ev.source_url);
@@ -183,15 +185,22 @@ export async function dedup(): Promise<void> {
     }
   }
 
-  // Group events by date
-  const byDate = new Map<string, ActiveEvent[]>();
-  for (const ev of events) {
-    const key = dateKey(ev.start_time);
-    if (!byDate.has(key)) byDate.set(key, []);
-    byDate.get(key)!.push(ev);
-  }
+  // Two sources are compared within an SGT day (#183). The rows of one source
+  // keep the UTC date they were always grouped by: they are its sessions, and
+  // the SGT day would hide some that show today (a 5am and a 9am screening are
+  // two matches). They go first, so a row that they hide hides no other.
+  const groupByDay = (sameSource: boolean, day: (iso: string) => string) => {
+    const groups = new Map<string, ActiveEvent[]>();
+    for (const ev of events) {
+      const key = day(ev.start_time);
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key)!.push(ev);
+    }
+    return [...groups].map(([date, group]) => ({ sameSource, date, group }));
+  };
+  const days = [...groupByDay(true, (iso) => iso.slice(0, 10)), ...groupByDay(false, dateKey)];
 
-  for (const [date, group] of byDate) {
+  for (const { sameSource, date, group } of days) {
     if (group.length < 2) continue;
 
     // Compare every pair in the same date group
@@ -199,6 +208,7 @@ export async function dedup(): Promise<void> {
       for (let j = i + 1; j < group.length; j++) {
         const a = group[i];
         const b = group[j];
+        if ((a.source === b.source) !== sameSource) continue;
 
         // For same-source: dedup venue-suffix variants OR same-time near-duplicates
         // e.g. "Workshop @ Tampines" vs "Workshop @ Novena" (multi-venue series),
@@ -206,7 +216,7 @@ export async function dedup(): Promise<void> {
         // near-identical titles (e.g. "Painting with Watercolour" vs
         // "Painting w. Watercolour"). Same start_time rules out genuine
         // multi-session series, which is what the venue-suffix path covers.
-        if (a.source === b.source) {
+        if (sameSource) {
           const sa = stripVenueSuffix(a.title).toLowerCase();
           const sb = stripVenueSuffix(b.title).toLowerCase();
           const venueVariant = sa.length >= 15 && sa === sb;

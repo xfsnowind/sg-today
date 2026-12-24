@@ -1548,8 +1548,9 @@ per-source dedup inside `upsertEvents`).
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
-their titles on one day and `whyApart` finds no reason against it
-(both in `lib/dedup/dedup-utils.ts`). There are two reasons (#728):
+their titles on one SGT day (`dateKey`, #183) and `whyApart` finds no
+reason against it (both in `lib/dedup/dedup-utils.ts`). There are two
+reasons (#728):
 
 1. **Different places.** `venue_id` is NULL in every row, so dedup knows a
    place from the end of the title (`@ X`, `at X`) or from the source: a
@@ -1569,9 +1570,11 @@ names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by its own
 rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
-are one series there, and one of them is hidden. The same rule hides
-onePA events of different community centres that start at the same minute
-under similar titles (#742).
+are one series there, and one of them is hidden. They are compared
+within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
+hide more separate sessions, such as a 9am screening behind a 5am one.
+The same rule hides onePA events of different community centres that start
+at the same minute under similar titles (#742).
 
 ### 2.10 Run Report — email digest
 
@@ -2369,8 +2372,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Card text + JSON-LD detail.** Card gives date + venue;
   `parseDateString` handles "31 Jan 2026 - 2 Feb 2026" / "4 Apr
   2026" formats.
-- **Detail-page enrichment for both price AND time.** When card date
-  has midnight UTC, 4 strategies in order: JSON-LD →
+- **Detail-page enrichment for both price AND time.** A day of the
+  card's `dates[]` has no clock and is stored as SGT midnight (#183;
+  until then UTC midnight, which the site showed as 8:00 am). When
+  the start is a midnight, 4 strategies in order: JSON-LD →
   daily-operating-hours → "held/scheduled at Xpm" → "Show Time:
   7.30PM".
 - **`extractKallangPrice`** anchored on the literal "Price" label —
