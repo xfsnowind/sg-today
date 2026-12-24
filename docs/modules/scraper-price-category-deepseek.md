@@ -63,7 +63,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/o
 
 ### Price
 
-Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports. An extractor returns its `PriceRange`, or its `PriceOrFree` when the page also says that an event is free. Four keep a shape of their own: mandai and visitsg (row fields), onepa (no currency) and the detail panel of nparks (`is_free`).
+Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports. An extractor returns its `PriceRange`, or its `PriceOrFree` when the page also says that an event is free. Five keep a shape of their own: mandai and visitsg (row fields), onepa (no currency), the detail panel of nparks (`is_free`) and sistic (the lowest public price alone).
 
 The visitsg and mandai prose path:
 
