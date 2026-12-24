@@ -16,13 +16,8 @@ import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { kallangRunClocks, splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing, UpstreamListing } from "../lib/store/abandoned-rows.js";
-import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrences/occurrence-generator.js";
-import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { extractTimeFromISO } from "../lib/occurrences/occurrence-generator.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
@@ -1065,41 +1060,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   });
 
   // Generate occurrences for recurring events
-  for (const event of inserts) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "sportshub");
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-          slots: parsed.slots,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      }
-    }
-  }
+  for (const event of inserts) attachPendingOccurrences(event);
 
   // A run fed by a fallback parser read nothing of the blob, so the abandoned-row
   // check is skipped: its href ids would name every stored row as a slug change (#242).
