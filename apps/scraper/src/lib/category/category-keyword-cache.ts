@@ -33,7 +33,7 @@ const keywordReads = ruleTableReads<CategoryKeywordRule>(
         .order("id")
         .range(offset, offset + pageSize - 1);
       if (error) throw new Error(error.message);
-      return { rows: (data ?? []) as CategoryKeywordRule[], total: count };
+      return { rows: data ?? [], total: count };
     });
     return { data: rows, error: null };
   },

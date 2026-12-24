@@ -3,6 +3,7 @@
  * saved in `category_keywords`, so that the next event of the same kind gets its
  * category without a DeepSeek call.
  */
+import type { CategoryId } from "@sg-today/types";
 import { anchorText, type CategoryKeywordRule } from "./categorize.js";
 
 /**
@@ -32,6 +33,7 @@ export function extractCategoryKeyword(title: string): string {
  * category; empty when keyword extraction fails.
  */
 export interface BuiltKeywordRule extends CategoryKeywordRule {
+  category: CategoryId;
   is_active: boolean;
   auto_generated: boolean;
   source_event_count: number;
@@ -125,7 +127,7 @@ export function chooseAnchor(title: string, modelAnchor?: string | null): string
 
 export function buildKeywordRules(
   ev: { title: string; source: string },
-  categories: string[],
+  categories: (CategoryId | "free")[],
   /** Anchor suggested by DeepSeek in the same call as the classification. */
   modelAnchor?: string | null,
 ): BuiltKeywordRule[] {

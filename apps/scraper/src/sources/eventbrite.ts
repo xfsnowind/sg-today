@@ -8,6 +8,7 @@ import {
 } from "../lib/dates/schedule-parser.js";
 import { sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import type { PriceOrFree } from "../lib/handlers/_price-base.js";
 import {
   appendDescriptionExcerpt,
   applyDescribedTimes,
@@ -20,7 +21,6 @@ import {
   selectDescriptionCandidates,
   startsAfterRun,
   toUtc,
-  type EventbritePrice,
   type EventbriteResult,
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
@@ -182,7 +182,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * true}` when the API explicitly marks the event free. Rejects as
  * `fetchDetail` does.
  */
-export async function fetchEventbritePrice(id: string): Promise<EventbritePrice | null> {
+export async function fetchEventbritePrice(id: string): Promise<PriceOrFree | null> {
   if (!API_KEY) return null;
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
@@ -590,6 +590,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
             title: event.title,
             applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
+            // `applyDescribedTimes` takes an end of "26:00" for no end (#551).
+            keepHoursPastMidnight: ["end_time"],
           });
           let enrichedStart: string | null = null;
           let enrichedEnd: string | null = null;

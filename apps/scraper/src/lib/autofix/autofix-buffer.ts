@@ -1,16 +1,12 @@
 /**
- * Process-wide buffer of inline-autofix outputs, drained per-scraper-group
- * by `buildPerGroupDigest()` so the email digest reflects what actually
- * happened during the scrape.
- *
- * Mirrors the `lib/deepseek/deepseek-stats.ts` shape: each helper records on
- * success, the orchestrator snapshots + resets between groups. Counters
- * are NOT persisted across process restarts — the in-memory state is
- * what each cron job sees.
+ * Process-wide buffer of inline-autofix outputs, drained once per scrape by
+ * `runSources` (`lib/run/run-sources.ts`) so the email digest reflects what
+ * actually happened during it. Each helper records on success. Counters are
+ * NOT persisted across process restarts.
  *
  * Why a buffer instead of return values: `applyDateAutoFix` /
  * `applyPriceAutoFix` / `runCategoryFix` are called from many sites
- * (per-source scrapers, `upsertEvents`, end-of-group `flushAll`).
+ * (per-source scrapers, `upsertEvents`, end-of-scrape `flushAll`).
  * Threading return values through every call site would require
  * touching > 10 files; a per-process buffer keeps each helper's
  * signature stable.
