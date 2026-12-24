@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 40 tracked files, 7,529 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 40 tracked files, 7,541 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -149,7 +149,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 68 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 94 |
 | `digest/upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 139 |
-| `digest/upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 45 |
+| `digest/upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 47 |
 
 ## Data shapes
 
