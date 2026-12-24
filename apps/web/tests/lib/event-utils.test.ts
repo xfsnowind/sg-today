@@ -600,6 +600,16 @@ describe("formatTime — the line a card prints", () => {
     expect(cardTime({ start_time: at("14:00") }, { dateFilter: filter })).toBe(line),
   );
 
+  // Such a row sits under the first day of the view, which is not its start, so
+  // a bare time would read as a start on that day.
+  it.each(["weekend", "week", "next-week", "range"] as const)(
+    "under the %s filter, for a row that started days ago: the date too",
+    (filter) =>
+      expect(cardTime({ start_time: at("14:00", "10") }, { dateFilter: filter })).toBe(
+        "Fri, 10 Apr · 2:00 pm",
+      ),
+  );
+
   it("in Chinese: a 24-hour clock and Chinese day names", () => {
     expect(
       cardTime({ start_time: at("14:00", "16"), end_time: at("17:00", "16") }, { locale: "zh" }),

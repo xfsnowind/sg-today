@@ -116,7 +116,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 - Detection: `start_time` is more than 24 hours before current time → event is "long-running"
 - For long-running events with `end_time` still in the future: display in current time-of-day section, show daily time only
 - Date prefix (e.g., "Sat, 5 Apr · ") is only shown for future events that start on a different day than today
-- This rule applies to all date filter views (Today, Tomorrow, Weekend, Week)
+- This rule applies to the views of one day (Today, Tomorrow). Weekend, This Week, Next Week and a custom range print the start date on every timed card, because a long-running row sits under the first day of the view, which is not the day it started (ba658a43, #642)
 
 ## Validation Checklist
 
@@ -133,7 +133,7 @@ Run after every scraper change:
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
 11. Cross-source dedup: max 5-10 true duplicates per run
-12. Long-running events (started > 1 day ago) must NOT show start date prefix on card
+12. In the Today and Tomorrow views, long-running events (started > 1 day ago) must NOT show start date prefix on card
 
 ## Known Limitations
 
