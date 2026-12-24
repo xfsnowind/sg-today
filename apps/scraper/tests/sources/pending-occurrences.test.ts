@@ -147,8 +147,7 @@ const SOURCES: Array<{ name: string; run: ScraperFn; site: (run: Run) => Record<
 
 const MORNINGS: Run = ["2027-01-09T07:00", "2027-01-31T07:30"];
 const NIGHTS: Run = ["2027-01-09T22:00", "2027-01-31T02:00"];
-const SAT = 6;
-const SUN = 0;
+const [SUN, FRI, SAT] = [0, 5, 6];
 
 describe.each(SOURCES)("$name: a run of weeks", ({ name, run, site }) => {
   /** The row of `days`, when its text gives `schedule`. Without one the text is read. */
@@ -196,11 +195,13 @@ describe.each(SOURCES)("$name: a run of weeks", ({ name, run, site }) => {
   });
 
   it("is on the weekdays of its text from the first day to the last, at its own hours", async () => {
-    // 07:00 on 9 January in Singapore is still 8 January in UTC.
-    const row = await stored(MORNINGS, { weekdays: [SUN, SAT] });
+    // 07:00 on Saturday 9 January in Singapore is still Friday in UTC, and has no session.
+    const row = await stored(MORNINGS, { weekdays: [SUN, FRI, SAT] });
     expect(row).toMatchObject({ is_recurring: true, recurrence_pattern: row.raw_date_text });
     expect(sessionsOf(row)).toEqual(
-      ["09", "10", "16", "17", "23", "24", "30", "31"].map((d) => `2027-01-${d} 07:00-07:30`),
+      ["09", "10", "15", "16", "17", "22", "23", "24", "29", "30", "31"].map(
+        (d) => `2027-01-${d} 07:00-07:30`,
+      ),
     );
   });
 
