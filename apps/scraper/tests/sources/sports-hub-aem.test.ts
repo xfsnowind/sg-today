@@ -288,14 +288,14 @@ describe("scrapeSportsHub against the AEM pages", () => {
   it("prefers the structural Event Time panel over the positional prose scan", async () => {
     // The divergence is real and live-shaped. On the AEM detail page the
     // "Doors Open Time" panel comes FIRST and "Event Time" second. The
-    // pre-existing Strategy 1 grabs a 200-character window after the DOORS
+    // `afterDoorsOpen` strategy grabs a 200-character window after the DOORS
     // label and takes the SECOND clock time in it as the show time. That
     // heuristic held on the old Drupal template where the two times were
     // adjacent; on AEM the window spills into whatever panel follows.
     //
     // Here an editor left "Event Time" blank (it happens — 4 of 6 sampled
     // live pages carry no Event Time panel at all) and the next panel is
-    // "Language". Strategy 1 reads [6PM, 8PM] and stamps 20:00 — a time that
+    // "Language". `afterDoorsOpen` reads [6PM, 8PM] and stamps 20:00 — a time that
     // belongs to a different field entirely. The structural reader is bounded
     // by each panel's own </section>, finds no Event Time value, and declines,
     // so the event stays a midnight placeholder and is handed to the DeepSeek

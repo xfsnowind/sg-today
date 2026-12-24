@@ -10,22 +10,21 @@ import {
 } from "../lib/handlers/sportshub-listing.js";
 import { decodeEntities } from "../lib/fetch/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
+import { extractKallangDate, needsTimeEnrichment } from "../lib/handlers/sportshub.js";
 import {
-  extractKallangDate,
-  extractKallangJsonLdInstant,
-  extractKallangTextCardTime,
-  needsTimeEnrichment,
-} from "../lib/handlers/sportshub.js";
+  applyKallangTime,
+  settleClocklessRun,
+  type ClocklessRun,
+} from "../lib/handlers/sportshub-time.js";
 import { extractKallangPrice } from "../lib/handlers/sportshub-price.js";
 import { extractKallangPriceTable } from "../lib/handlers/sportshub-price-table.js";
 import { kallangRunClocks, splitKallangSeries } from "../lib/handlers/sportshub-match-split.js";
 import type { LiveListing, UpstreamListing } from "../lib/store/abandoned-rows.js";
-import { extractTimeFromISO } from "../lib/occurrences/occurrence-generator.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
-import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
+import { fromISO, SGT } from "../lib/dates/sgt-time.js";
 import { withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import {
@@ -231,17 +230,8 @@ async function collectSportsHub(): Promise<Collected | null> {
   //   1. Price (always)  — Kallang detail pages render a "Price S$NN - S$MM"
   //      panel. extractKallangPrice ignores body $ amounts (which leak the
   //      Stadium's standard non-refundable S$10 fee, audit 2026-04-29).
-  //   2. Show time (only when start_time is a midnight, i.e. card had no
-  //      time and the date pipeline left it at 00:00). Same 4-strategy logic
-  //      as before.
-  // `needsTime`: an event lacks a real clock time when its start_time is a
-  // date-only midnight placeholder. Delegates to the exported, unit-tested
-  // `needsTimeEnrichment` which recognises all three serialised midnight
-  // forms — UTC-literal `…T00:00:00Z`, SGT-literal `…T00:00:00+08:00`, AND
-  // the SGT-midnight-as-UTC `…T16:00:00+00:00` form that the old native-hour
-  // check mis-read as a real 16:00 (audit 2026-06-22 — concerts stuck at
-  // midnight despite detail JSON-LD carrying 20:00).
-  const needsTime = (e: ScraperEvent): boolean => needsTimeEnrichment(e.start_time);
+  //   2. Dates and hours. `lib/handlers/sportshub-time.ts` lists, in order, every
+  //      step that writes `start_time`.
 
   // `mergeDateWithTime`: swap the date portion of `existingISO` to
   // `newDate` while preserving its clock time. There are three input
@@ -249,7 +239,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   //   1. null existingISO → `newDate` at UTC midnight (`Z` suffix).
   //   2. SGT-midnight literal (`…T00:00:00+08:00`, the day of an AEM card)
   //      → preserve the `+08:00` shape so the SGT-midnight sentinel
-  //      identity propagates (used by needsTime/sgtDateComponents).
+  //      identity propagates (`needsTimeEnrichment` reads it).
   //   3. Anything else → carry the existing native-zone clock time onto
   //      `newDate`, output in the same `Z` shape as before.
   const mergeDateWithTime = (existingISO: string | null, newDate: string): string => {
@@ -272,17 +262,6 @@ async function collectSportsHub(): Promise<Collected | null> {
     return merged.toUTC().toISO()!;
   };
 
-  // Extract SGT calendar date components from an event.start_time. The
-  // previous implementation maintained two branches (regex-match the
-  // `+08:00` literal vs. Intl.DateTimeFormat for everything else) because
-  // a naive `getUTCDate()` shifts the day back when the input is an
-  // SGT-midnight literal (P0a follow-up, audit 2026-06-21). Luxon eats
-  // both forms via `setZone(SGT)` — one path, one bug class eliminated
-  // by construction.
-  const sgtDateComponents = (iso: string): { yyyy: string; mm: string; dd: string } => {
-    return sgtDateParts(fromISO(iso));
-  };
-
   const toEnrich = withinBudget(
     inserts.filter((e) => e.source_url != null),
     MAX_DETAIL_FETCHES,
@@ -301,10 +280,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   const matchSplits = new Map<ScraperEvent, ScraperEvent[]>();
   // The days of each run whose panel gives no clock, and their clocks from its Event
   // Time card. Settled after the last step that can read an hour.
-  const clocklessRuns = new Map<
-    ScraperEvent,
-    { days: string[]; clocks: ReturnType<typeof kallangRunClocks> }
-  >();
+  const clocklessRuns = new Map<ScraperEvent, ClocklessRun>();
 
   if (toEnrich.length > 0) {
     console.log(`[sportshub] Fetching detail pages for ${toEnrich.length} events...`);
@@ -478,172 +454,10 @@ async function collectSportsHub(): Promise<Collected | null> {
           return;
         }
 
-        // 3. Time enrichment (only when start_time has no time component).
-        // A panel-supplied time is authoritative — the panel states the
-        // event's own hours, whereas the strategies below fall back to
-        // doors-open prose that has drifted before (G.E.M. audit).
-        if (panelResolved || !needsTime(event)) return;
-
-        // Strategy -1: JSON-LD startDate (full ISO instant). Coh CMS
-        // always emits a structured Event/MusicEvent/SportsEvent node
-        // with the canonical schedule; the visible "Event time:" label
-        // is editor-typed and occasionally drifts (G.E.M. audit
-        // 2026-05-21 — JSON-LD said 20:00, page label said 19:30, real
-        // ticket schedule was 20:00). Prefer JSON-LD when it provides
-        // a time component; fall through to prose strategies otherwise.
-        const jsonLdInstant = extractKallangJsonLdInstant(html);
-        if (jsonLdInstant) {
-          event.start_time = jsonLdInstant.start;
-          if (jsonLdInstant.end) event.end_time = jsonLdInstant.end;
-          console.log(
-            `[sportshub] Enriched from JSON-LD "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-          );
-          return;
-        }
-
-        // Strategy -0.5 (ADDED 2026-08-24, AEM rebuild): the labelled
-        // `tkg-text-card` "Event Time" panel. This is the ONLY structural
-        // time signal left on the new detail pages — JSON-LD is gone —
-        // and it must run AHEAD of the prose strategies below, which read
-        // an unbounded character window and can therefore pick up a clock
-        // time belonging to a NEIGHBOURING panel (Doors Open, Language, …)
-        // on the AEM template. The prose strategies are left untouched as
-        // the fallback for any page shape this reader declines.
-        //
-        // It takes the first clock of the card, which can belong to another night of
-        // a run. A card that is read by night has the clock of the first night, if any.
-        const run = clocklessRuns.get(event);
-        if (run?.clocks?.size) {
-          const clock = run.clocks.get(run.days[0])?.[0] ?? "00:00";
-          event.start_time = `${run.days[0]}T${clock}:00+08:00`;
-          return;
-        }
-        const panelTime = extractKallangTextCardTime(html);
-        if (panelTime) {
-          const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
-          const hh = String(panelTime.hour).padStart(2, "0");
-          const mi = String(panelTime.minute).padStart(2, "0");
-          event.start_time = `${yyyy}-${mm}-${dd}T${hh}:${mi}:00+08:00`;
-          console.log(
-            `[sportshub] Enriched from Event Time panel "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-          );
-          return;
-        }
-
-        // AEM pages get NO prose fallback. The strategies below scan an
-        // unbounded/200-char text window and were written for the old
-        // Drupal template, where doors and show time sat adjacent in one
-        // sentence ("DOORS OPEN TIME: 6:30 PM. Show starts at 7:30 PM" —
-        // still covered by their own tests). On the AEM template each fact
-        // is its OWN card, so that window spills into the next panel and
-        // Strategy 1 returns a clock time belonging to a different field:
-        // an empty "Event Time" card between "Doors Open Time" 6PM and a
-        // "Language" card reading 8PM yields a confident, wrong 20:00.
-        //
-        // This is an ADDED guard rather than an edit to the Strategy 1
-        // regex (CLAUDE.md ADD-only discipline): the regex is correct for
-        // the markup it was written against, and the two tests pinning it
-        // stay green. On an AEM page the structural reader above is the
-        // only trustworthy signal, so its "no" is final and the event
-        // falls through to the DeepSeek backstop — which is the honest
-        // outcome. A wrong time is worse than an unresolved one:
-        // unresolved is visible in the digest and repairable, wrong is
-        // neither.
-        if (/tkg-text-card__title/i.test(html)) return;
-
-        const text = html.replace(/<[^>]+>/g, " ");
-
-        // Strategy 0: "Event Time: XPM" or "Show Time: XPM"
-        const eventTimeMatch = text.match(
-          /(?:event|show)\s+time[:\s]+(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
-        );
-        if (eventTimeMatch) {
-          let h = parseInt(eventTimeMatch[1], 10);
-          const minMatch = eventTimeMatch[1].match(/[.:](\d{2})/);
-          const min = minMatch ? parseInt(minMatch[1], 10) : 0;
-          const pm = eventTimeMatch[2].toUpperCase() === "PM";
-          if (pm && h !== 12) h += 12;
-          if (!pm && h === 12) h = 0;
-          if (h <= 23 && min <= 59) {
-            const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
-            event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
-            console.log(
-              `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-            );
-            return;
-          }
-        }
-
-        // Strategy 1: Look for "DOORS OPEN TIME" section — the SECOND time after it is show time
-        // TODO: Known issue — when a detail page lists multiple shows (e.g. Xinyao concerts),
-        // Strategy 1 picks up the first show's time and applies it to all events. Fixing this
-        // requires matching the specific event title within the detail page's show listing.
-        const doorSection = text.match(/DOORS?\s+OPEN\s+TIME[\s\S]{0,200}/i);
-        if (doorSection) {
-          const times = doorSection[0].match(/(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/gi);
-          // Second time is typically the show start (first is doors)
-          const showTime = times && times.length >= 2 ? times[1] : times?.[0];
-          if (showTime) {
-            const m = showTime.match(/(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)/i);
-            if (m) {
-              let h = parseInt(m[1], 10);
-              const min = m[2] ? parseInt(m[2], 10) : 0;
-              const pm = m[3]?.toUpperCase() === "PM";
-              if (pm && h !== 12) h += 12;
-              if (!pm && h === 12) h = 0;
-              if (h > 23 || min > 59) return; // invalid time, skip
-              const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
-              event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}:00+08:00`;
-              console.log(
-                `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-              );
-              return;
-            }
-          }
-        }
-
-        // Strategy 2: Look for daily operating hours like "11:00AM - 10:00PM"
-        const hoursMatch = text.match(
-          /(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
-        );
-        if (hoursMatch) {
-          const parseHM = (raw: string, mer: string) => {
-            const parts = raw.split(/[.:]/);
-            let h = parseInt(parts[0], 10);
-            const min = parts[1] ? parseInt(parts[1], 10) : 0;
-            if (mer.toUpperCase() === "PM" && h !== 12) h += 12;
-            if (mer.toUpperCase() === "AM" && h === 12) h = 0;
-            return { h, min };
-          };
-          const open = parseHM(hoursMatch[1], hoursMatch[2]);
-          const close = parseHM(hoursMatch[3], hoursMatch[4]);
-          if (open.h <= 23 && close.h <= 23) {
-            const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
-            event.start_time = `${yyyy}-${mm}-${dd}T${String(open.h).padStart(2, "0")}:${String(open.min).padStart(2, "0")}:00+08:00`;
-            // Set end_time = series end date + daily closing time
-            if (event.end_time) {
-              const { yyyy: eYyyy, mm: eMm, dd: eDd } = sgtDateComponents(event.end_time);
-              event.end_time = `${eYyyy}-${eMm}-${eDd}T${String(close.h).padStart(2, "0")}:${String(close.min).padStart(2, "0")}:00+08:00`;
-            }
-            console.log(
-              `[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`,
-            );
-            return;
-          }
-        }
-
-        // Strategy 3: Look for "at Xpm" in event description
-        const descMatch = text.match(
-          /(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i,
-        );
-        if (descMatch) {
-          let h = parseInt(descMatch[1], 10);
-          const pm = descMatch[2].toLowerCase() === "pm";
-          if (pm && h !== 12) h += 12;
-          if (!pm && h === 12) h = 0;
-          const { yyyy, mm, dd } = sgtDateComponents(event.start_time);
-          event.start_time = `${yyyy}-${mm}-${dd}T${String(h).padStart(2, "0")}:00:00+08:00`;
-          console.log(`[sportshub] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}`);
+        // 3. The hour, when there is none so far. One from the panel is the event's own,
+        // and what is left of the page is less sure.
+        if (!panelResolved && needsTimeEnrichment(event.start_time)) {
+          applyKallangTime(event, html, clocklessRuns.get(event));
         }
       });
     });
@@ -682,44 +496,15 @@ async function collectSportsHub(): Promise<Collected | null> {
     applyDateAutoFix(event, "sportshub"),
   );
 
-  // Without an end the site lists a run on its first day only. With an hour from
-  // another card or DeepSeek, each day is its own show, as `timedRun` above has it
-  // for the panel's own hour (#516). Without one it is a single run that ends on
-  // its last day, at SGT midnight, how a bare date is stored (#499).
-  for (const [event, { days, clocks }] of clocklessRuns) {
-    const lastDay = days[days.length - 1];
-    const end = event.end_time;
-    // DeepSeek ends a run on its last day at midnight. That is a bare date, not an hour.
-    const noEndHour = !end || (extractTimeFromISO(end) === null && sgtDate(end) === lastDay);
-    if (!noEndHour || sgtDate(event.start_time) !== days[0]) continue;
-
-    const own = extractTimeFromISO(event.start_time) ?? "00:00";
-    // A card that contradicts the event's own clock is not trusted for the other nights.
-    if (clocks?.get(days[0])?.includes(own) === false) clocks.clear();
-    const shows = days.flatMap((date, i) =>
-      (clocks?.get(date) ?? [clocks && i > 0 ? "00:00" : own]).map((start_time) => ({
-        date,
-        start_time,
-      })),
-    );
-    event.start_time = `${days[0]}T${shows[0].start_time}:00+08:00`;
-    if (shows.every((show) => show.start_time === "00:00")) {
-      event.end_time = `${lastDay}T00:00:00+08:00`;
-    } else {
-      event.end_time = null;
-      event.is_recurring = true;
-      event._pendingOccurrences = shows;
-    }
-  }
+  for (const [event, run] of clocklessRuns) settleClocklessRun(event, run);
 
   // #61 — ticket-release extraction.
   //
-  // 🚨 HERE, NOT IN THE DETAIL LOOP. `event.start_time` is assigned EIGHT
-  // times inside that loop — :585 (card drift), :638 (Dates panel), :709
-  // (JSON-LD), :730 (text card), :773/:800/:826/:849 (prose scans) — and once
-  // more by `applyDateAutoFix` just above. The listing card's date can be four
-  // months wrong (BIGBANG's `dates[]` said 2027-02-20 for a 17 Oct 2026 show),
-  // so gating mid-loop reads a value that has not settled.
+  // 🚨 HERE, NOT IN THE DETAIL LOOP. Every step up to here can still move
+  // `event.start_time` (the list is in `lib/handlers/sportshub-time.ts`). The
+  // listing card's date can be four months wrong (BIGBANG's `dates[]` said
+  // 2027-02-20 for a 17 Oct 2026 show), so gating mid-loop reads a value that
+  // has not settled.
   //
   // Note this is an argument, not something today's fixtures prove: on the
   // current listing an earlier drift correction happens to fix the date before

@@ -131,7 +131,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 567 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | Stale-row sweep (a failed UPDATE is a database structure warning); both listings become rows in `lib/handlers/sentosa-listing.ts` | 430 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | four time strategies, on-sale extraction. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 835 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | the dates of a detail page, on-sale extraction. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 620 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 247 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |
@@ -172,7 +172,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - Every Supabase read that can exceed 1000 rows must go through `fetchAllPages` from `@sg-today/supabase-client`, which pages by rows received and stops on the exact count. A read that names its ids goes through `inChunks`. See the comments in `packages/supabase-client/src/paging.ts` and `docs/web-architecture.md` (admin pagination).
 - dedup must run after every source and must run when the scrape throws. Do not move it into `runScrapers`. See the header of `lib/run/orchestrator.ts` and `docs/scraper-workflow.md` §2.9.
 - Cadence stays once a day because of meetup's ToS posture. See `docs/scraper-workflow.md` §1.4.
-- Timestamps go through `lib/dates/sgt-time.ts`. Several sources still build `+08:00` strings by hand, and some sentinels depend on that exact shape (`sources/sports-hub.ts:521-562`). Read `docs/data-pipeline.md` §2 before changing a date path.
+- Timestamps go through `lib/dates/sgt-time.ts`. Several sources still build `+08:00` strings by hand, and some sentinels depend on that exact shape (`mergeDateWithTime` in `sources/sports-hub.ts`). Read `docs/data-pipeline.md` §2 before changing a date path.
 - Changing scraper rules, regexes, allow-lists or handlers needs the four-step audit in `CLAUDE.md` ("ADD-only by default").
 - Never run a scraper with `DEEPSEEK_API_KEY` set without asking first. eventbrite and sistic call DeepSeek from inside the source.
 
