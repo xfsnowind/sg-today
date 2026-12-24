@@ -145,6 +145,34 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     ]);
   });
 
+  // The 14th is a Wednesday. As a Thursday it is that of 2022, and then the next show is a
+  // Saturday of December.
+  it.each(["Wed", "Thu"])(
+    "starts with the first of the shows, '%s, 14 Apr' (#751)",
+    async (day) => {
+      const event_date = `${day}, 14 Apr - Sat, 24 Apr 2027`;
+      const row = await rowAt("2026-12-24T03:00", {
+        alias: "title0427",
+        start_date: "Wed, 14 Apr 2027",
+        end_date: "Sat, 24 Apr 2027",
+        listed: event_date,
+        event_date,
+        event_date_notes: "<p>Wed - Fri (14 Apr - 23 Apr 2027): 8pm<br>Sat: 4pm</p>",
+      });
+      expect(row).toMatchObject({ start: "2027-04-14T20:00:00+08:00", is_recurring: true });
+      expect(row.shows).toEqual([
+        "2027-04-14 20:00",
+        "2027-04-15 20:00",
+        "2027-04-16 20:00",
+        "2027-04-17 16:00",
+        "2027-04-21 20:00",
+        "2027-04-22 20:00",
+        "2027-04-23 20:00",
+        "2027-04-24 16:00",
+      ]);
+    },
+  );
+
   it("takes no show from event_date when the notes say more than it", async () => {
     const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({
