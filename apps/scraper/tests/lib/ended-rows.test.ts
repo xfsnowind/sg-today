@@ -273,14 +273,15 @@ describe("loadUnendedRowIds", () => {
     pages = [[]];
     await loadUnendedRowIds("sistic", ["a", "b"]);
 
-    const now = NOW.toISOString();
+    // The last midnight, not the clock: an event without a time is on all day (#182).
+    const midnight = "2026-12-05T16:00:00.000Z";
     expect(calls.find((c) => c.op === "from")?.args).toEqual(["events"]);
     expect(calls).toContainEqual({ op: "eq", args: ["source", "sistic"] });
     expect(calls).toContainEqual({ op: "in", args: ["source_id", ["a", "b"]] });
-    // getEvents' window: end_time not passed, or no end_time and not started.
+    // getEvents' window of today: an end since that midnight, or a start without an end.
     expect(calls).toContainEqual({
       op: "or",
-      args: [`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`],
+      args: [`end_time.gte.${midnight},and(end_time.is.null,start_time.gte.${midnight})`],
     });
   });
 
