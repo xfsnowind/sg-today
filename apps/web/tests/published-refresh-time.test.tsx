@@ -7,7 +7,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 
-import { SCHEDULE_GROUPS } from "@/lib/scraper-schedule";
+import { SCHEDULE_GROUPS } from "@/lib/admin/scraper-schedule";
 import { findFaqItem } from "@/app/[locale]/faq/faq-data";
 import { FAQ_SECTIONS as FAQ_EN } from "@/app/[locale]/faq/faq-data.en";
 import { findFaqItem as findZh } from "@/app/[locale]/faq/faq-data.zh";

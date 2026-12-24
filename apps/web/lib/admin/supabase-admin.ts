@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@sg-today/types";
-import { requireEnv } from "./require-env";
+import { requireEnv } from "@/lib/require-env";
 
 export function getAdminSupabase() {
   return createClient<Database>(
