@@ -19,7 +19,6 @@ const RE_SISTIC_RANGE = /(\w{3}),\s+(\d{1,2}\s+\w{3})\s+-\s+(\w{3}),\s+(\d{1,2}\
 // with one occurrence per day. The occurrence generator handles daily time.
 
 export interface ClassifierInput {
-  source: string;
   start_time: string;
   end_time?: string | null;
   raw_date_text?: string | null;
