@@ -6,7 +6,7 @@
  * the stamp landed in the database and `price_patterns` grew from 0 to 2 rows,
  * yet two consecutive slow runs STILL each paid 2,293 tokens for the same
  * visitsg card. The skip in `applyPriceAutoFix` reads `event.price_asked_at`,
- * but `enrichPriceFromPatterns` operates on `EventInsert` objects that the
+ * but `enrichPriceFromProse` operates on `EventInsert` objects that the
  * scraper has just constructed from the source page — the field is
  * ALWAYS undefined there, because nothing reads the database on that path.
  *

@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 36 tracked files, 7,215 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 37 tracked files, 7,279 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -14,7 +14,7 @@ Nothing here runs on its own. Callers start it.
 | End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
 | Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
-| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/autofix/inline-autofix.ts` |
+| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `enrichPriceFromProse` in `price/price-enrichment.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
 | `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix`, `dumpStats` |
@@ -67,10 +67,10 @@ Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds
 
 The visitsg and mandai prose path:
 
-1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. A rule that throws is recorded with `recordRuleFailure("price", ...)` from `rule-engine.ts` and reaches the digest's Needs action. The rows come from `loadPricePatterns`, which reads through the same `ruleTableReads` as the date rules: cached per source for the run, and a failed read is recorded as a `price` rule-read failure, answers null for that event, and is read again on the next call, up to `MAX_RULE_READS` per source.
-2. On a miss, `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
-3. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
-4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
+1. `enrichPriceFromProse` in `price-enrichment.ts` takes the events that still have no price. `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
+2. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
+3. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. A rule that throws is recorded with `recordRuleFailure("price", ...)` from `rule-engine.ts` and reaches the digest's Needs action. The rows come from `loadPricePatterns`, which reads through the same `ruleTableReads` as the date rules: cached per source for the run, and a failed read is recorded as a `price` rule-read failure, answers null for that event, and is read again on the next call, up to `MAX_RULE_READS` per source.
+4. On a miss, `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
 5. `runPriceFix` is the audit-time sweep over the same events. It reads every page of its candidates before it writes, stops and returns the read error when a page fails, and counts a failed price write as failed, not fixed; the audit prints either failure in its closing summary (#284).
 
 SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets four passes in `handlers/sistic-price.ts` raise the floor (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
@@ -125,6 +125,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
+| `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 224 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 178 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 52 |
