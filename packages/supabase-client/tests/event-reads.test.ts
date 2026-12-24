@@ -1,4 +1,4 @@
-import { startOfSgtDay, type Event } from "@sg-today/types";
+import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEvents, type EventFilters } from "../src/events";
 import { CLOCKS, rowLines, seedJune2026 } from "./helpers/event-rows";
@@ -163,6 +163,44 @@ describe("getEvents, recorded", () => {
   });
 });
 
+describe("getEvents, the tomorrow view (#761)", () => {
+  const tomorrow = async () =>
+    (await getEvents(db.client, { date: "tomorrow" })).data.map((e) => e.id);
+
+  beforeEach(() => {
+    const [row] = db.events;
+    // `start` and `end` in SGT.
+    const put = (id: string, start: string, end: string) =>
+      db.events.push({
+        ...row,
+        id,
+        start_time: new Date(`${start}:00+08:00`).toISOString(),
+        end_time: new Date(`${end}:00+08:00`).toISOString(),
+      });
+    db.events = [];
+    db.occurrences = [];
+    put("ends tonight", "2026-06-03T19:00", "2026-06-03T22:00");
+    put("run from tonight", "2026-06-03T19:30", "2026-06-13T22:00");
+    put("running", "2026-06-01T10:00", "2026-06-10T22:00");
+    // What an end at midnight means is open (#182): listed, as before.
+    put("running until midnight", "2026-06-01T10:00", "2026-06-04T00:00");
+    put("tomorrow", "2026-06-04T19:00", "2026-06-04T22:00");
+  });
+
+  it.each(["2026-06-03T09:00:00", "2026-06-03T21:00:00"])(
+    "holds what is on tomorrow, and not what ends today, at %s SGT",
+    async (clock) => {
+      at(clock);
+      expect(await tomorrow()).toEqual([
+        "running",
+        "running until midnight",
+        "run from tonight",
+        "tomorrow",
+      ]);
+    },
+  );
+});
+
 describe("getEvents, a view read in parts (#753)", () => {
   const VIEWS: EventFilters[] = [
     { date: "today" },
@@ -180,18 +218,13 @@ describe("getEvents, a view read in parts (#753)", () => {
 
   it.each(CLOCKS)("the parts together are the view, at %s SGT", async (clock) => {
     at(clock);
-    const tomorrow = startOfSgtDay(new Date(Date.now() + 86_400_000));
     for (const view of VIEWS) {
       const parts = [
         ...(await read(view, "starting")),
         ...(await read(view, "running")),
         ...(await read(view, "over")),
       ];
-      // `tomorrow` also holds what runs now and ends before tomorrow. That is in no part.
-      const whole = (await read(view)).filter(
-        (e) => view.date !== "tomorrow" || new Date(e.end_time ?? e.start_time) >= tomorrow,
-      );
-      expect(ids(parts).sort(), JSON.stringify(view)).toEqual(ids(whole).sort());
+      expect(ids(parts).sort(), JSON.stringify(view)).toEqual(ids(await read(view)).sort());
     }
   });
 
