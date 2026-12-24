@@ -71,7 +71,7 @@ function lightnessFactor(l: number): number {
   return 1 - Math.abs(l - 0.5) * 2.5;
 }
 
-export interface BrandFromImageOptions {
+interface BrandFromImageOptions {
   // Minimum saturation to even consider a pixel — defaults to 0.18.
   minSaturation?: number;
   // Sample dimension. 64×64 is enough resolution while keeping the loop
@@ -79,7 +79,7 @@ export interface BrandFromImageOptions {
   sampleSize?: number;
 }
 
-export async function deriveBrandFromImage(
+async function deriveBrandFromImage(
   base: Buffer,
   options: BrandFromImageOptions = {},
 ): Promise<string> {
@@ -177,7 +177,7 @@ function hslToHex(h: number, s: number, l: number): string {
 // saturation distance (secondary), so e.g. soft pink lands on `pastel`
 // rather than the much darker, EDM-leaning `neon`. Mono is excluded as a
 // chromatic preset and is only chosen when the candidate is itself near-grey.
-export function closestPreset(hex: string): PaletteName {
+function closestPreset(hex: string): PaletteName {
   const target = hexToHsl(hex);
   if (target.s < 0.12) return "mono";
 

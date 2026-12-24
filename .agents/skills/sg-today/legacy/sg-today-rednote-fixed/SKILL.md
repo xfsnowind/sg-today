@@ -11,7 +11,7 @@ Produces ready-to-publish Xiaohongshu carousel slides — one slide per selected
 
 1. Fetch events from Supabase (Chinese-flavoured selection, venue extraction, hi-res image enrichment).
 2. **For every event, pick a P×S pairing and write its row in `_slides.json`; the library renders it.** The Photo Treatment `P01-P16` follows the source photo's aspect/subject, the Style Example `S01-S14` the event's tone — both defined in `../_shared/single-image-templates.md`. `social:render-ps` draws every row through `renderPS` and `writeSlide`; you write no SVG. Vary combos across the carousel so adjacent slides don't share both P and S.
-3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). The legacy `LAYOUTS` module fallback is **deprecated** (see Step 2.E) — do not use it for new posts.
+3. **Image-unusable handling.** Source image is null / 404 / `< 1KB` / placeholder filename, or aspect is pathological (`> 3.0` ultra-wide / `< 0.4` ultra-tall) → either drop the event from the carousel (preferred — `selectEvents` already filters `image_url=null` at query time), or pick a **photo-light P×S combo** that treats the photo as a small decorative element (`P14-encircled` × `S05-mega-letter-frame`, `P10-centered` × `S13-industrial-top-text`). See Step 2.E.
 4. Write the Chinese caption + tags (and companion captions for instagram / facebook / threads).
 
 **Caption limits are a HARD budget you write TO, not a check you run after.**
@@ -429,67 +429,14 @@ Per slide the script prints `✓` with the gate's advisories, or `✗` with the 
 
 **Palette discipline** is the script's: `derivePaletteFromImage(raw)` seeds `paper / ink / brand`, and every fill — the URL accent included — is contrast-checked inside the library. Persist `photo_treatment` / `style_example` on `events[i]` in `post.json` (Step 4) so `social:check-combos` and retrospective analysis can read them.
 
-#### Step 2.E — `LAYOUTS` module fallback (DEPRECATED — do not use for new posts)
+#### Step 2.E — Events whose image is unusable
 
-> **DEPRECATED.** The `LAYOUTS` module path is kept only for historical reference and existing scraper-side smoke tests. **Do not use it for new posts.** Its template-driven chassis produces visibly "same-template" carousels that are exactly what the P×S catalog path is designed to replace. The `pnpm generate:social` CLI that drove this path is also deprecated — see `apps/scraper/package.json` and the deprecation warning at the top of `apps/scraper/src/social/generate.ts`.
->
-> **Replacement for image-unusable events.** When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following — never fall through to `LAYOUTS`:
+> When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following:
 >
 > 1. **Drop the event from the carousel** (preferred). `selectEvents` in `select.ts` already filters `image_url=null`. If your event got past that and the image still won't load, drop it from the candidate list and re-query for a backfill — never rendering it is better than rendering it badly.
 > 2. **Pick a photo-light P×S combo** that treats the photo as a small decorative element rather than the canvas. Recommended pairs: `P14-encircled × S05-mega-letter-frame` (small circular photo, four corner glyphs do the design work), `P10-centered × S13-industrial-top-text` (small middle photo band, oversized type carries the slide), `P01-flat × S10-handwriting-note` (paper bg, handwritten title + meta — photo is incidental).
 >
-> The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they now route to one of the above two responses, not to `LAYOUTS`.
->
-> The catalog reference below is preserved so you can read what the LAYOUTS chassis was supposed to express. If you find yourself reaching for one of these keys for a new post, stop and pick the P×S equivalent instead.
-
-`LAYOUTS[key](base, ctx)` from `apps/scraper/src/social/layouts/index.ts`. Seventeen styles ship — 16 photo-driven and 1 illustration-driven.
-
-**Photo-driven** (use the event's `image_url` as the base):
-
-| Key | Visual | Font | Best for |
-|-----|--------|------|----------|
-| `collage` | Magazine / scrapbook — circular cutout + cream paper + brand disc + brand-tinted secondary cutout | Baoli SC (clerical) | Strongest hero shot. Default for marquee events (concerts, exhibitions). |
-| `overlay` | Full-bleed image (auto fit + blur letterbox) + bottom dark gradient + reversed text + Memphis confetti + edge tape on margins | Hiragino Sans (modern sans) | Photo-led events with a clean composition. |
-| `block` | Top brand masthead + image (auto fit) + bottom frosted rounded card | Hiragino Sans | When the photo is busy; the card isolates type. |
-| `whitespace` | Full-bleed image + text in the photo's natural negative space + brand-coloured stars + botanical sprig in margins | Yuanti SC (rounded) | Photographic bases with a clean top region (sky / wall / glass roof). **Avoid for promotional poster bases**. |
-| `card` | Framed-card layout — image card + decorative halo (corner ribbon, hairline grid, micro accents) + meta row below | Hiragino Sans | Safe fallback if other layouts misbehave on a particular base. |
-| `polaroid` | Centred polaroid card on paper bg with 4 washi tape strips + star + heart sticker decorations, `-3°` rotation, handwriting-style date | Hannotate SC (handwritten) | Single strong photographic event (food, candid scenes). |
-| `editorial` | Magazine cover — huge ⅓-of-canvas headline left, image window bottom-right, oversize translucent issue number + decorative quote glyph | Songti SC (serif) | "Quiet" cultural events (talks, exhibitions, literature, theatre). |
-| `frame` | Non-rotated polaroid: thick white frame around the full photo, title + meta in the paper margin + scattered margin stars + corner fleurette clusters | Songti SC | Cleaner / more usable polaroid alternative. Works for posters too. |
-| `tape` | Photo "taped" to paper bg with two washi strips + scattered stars + heart doodles + squiggle underline, italic title above | Hannotate SC | Workshops, family events, casual outdoor activities — handmade journal feel. |
-| `duotone` | Photo posterised to two colours (surface shadows + brand highlights) + Memphis confetti scatter + left-edge "TITLE" tape | Hiragino Sans | Strong unified colour identity. **Avoid for posters with on-poster type**. |
-| `quote` | Darkened photo + giant brand-coloured Latin `"` + mirrored closing quote + issue badge + italic pull-quote title + side dot column | Songti SC | Cultural / talks / literature / theatre — events with a "voice". |
-| `magazine` | Brand-coloured top masthead bar + huge editorial headline + photo bottom 60% + white info card | Songti SC | Generalist formal magazine cover. Works across event types. |
-| `stamp` | Photo + giant rotated VISITED passport stamp + smaller DESTINATION stamp + dotted route line with airplane | Baoli SC | Travel / outdoor / "destination" events (Sentosa, parks, sailing). |
-| `notebook` | Lined-notebook page (cream + ruled lines + red margin + binder holes) + photo "taped" diagonally + scattered sticker decorations + plant doodle + washi tape | Hannotate SC | Journaling vibe — workshops, casual outings, family activities. |
-| `ribbon` | Full-bleed photo + diagonal brand-coloured ribbon banner (rotated -15°) + sparkle clusters at ribbon corners | Baoli SC | Marquee events that want immediate visual impact (concerts, festivals). |
-| `clipping` | Newspaper-clipping aesthetic — aged paper + tilted photo + two-column body + 4-corner printer's-mark ornaments + issue stamps | Songti SC | Heritage, talks, literature, traditional crafts. **Avoid for K-pop / contemporary events**. |
-
-**Illustration-driven** (the photo argument is ignored — use when there is no usable source image):
-
-| Key | Visual | Font | Best for |
-|-----|--------|------|----------|
-| `bubble` | Soft saturated bg + sticker-bubble title (white fill + thick dark outline + drop shadow) + balloon bouquet illustration + yellow info card + LIMITED EVENT ribbon + QR sticker + scattered daisies/stars | Smiley Sans (trendy) | Warm / playful events — markets, family days, casual workshops, product launches. **Avoid for formal events**. |
-
-##### `LAYOUTS` auto-pick decision matrix (within Step 2.E — fallback only)
-
-Reached only when Step 2.A's "Image is unusable" or "Aspect is pathological" row triggered. Read each event's `category` / `title` / `venue` and walk the matrix top-to-bottom; first matching row wins. List candidates in priority order — pick the 1st choice unless that key was used on the previous slide (then fall through to the 2nd).
-
-| Event signal | Layout candidates (in order) |
-|--------------|------------------------------|
-| Image unusable — only `bubble` is illustration-driven | `bubble` (only option; the query-time `image_url` pre-filter is the real safety net) |
-| K-pop / world tour / marquee concert (`category=music` + K-pop name in title or `world tour` keyword) | `collage` → `ribbon` → `magazine` |
-| Local concert / live music (`category=music`, no K-pop markers) | `magazine` → `overlay` → `collage` |
-| Heritage / talks / literature / quiet cultural (`category=arts` + keywords like `heritage`, `lecture`, `talk`, `literature`) | `editorial` → `quote` → `clipping` |
-| Exhibition / museum / gallery (`category=arts` + `exhibition` / `gallery` / `museum` in title or venue) | `frame` → `editorial` → `magazine` |
-| Workshop / class / hands-on (`category=workshops`) | `notebook` → `tape` → `polaroid` |
-| Family / kids / casual (`category=family`, or `is_free=true` + `kids` / `family` keywords) | `bubble` → `notebook` → `tape` |
-| Food / tasting / culinary tour (`category=food`) | `polaroid` → `frame` → `tape` |
-| Outdoor / nature / sailing / destination (`category=sports` or venue contains `Sentosa` / `Gardens` / `Park` / `Bay`) | `stamp` → `whitespace` → `frame` |
-| Marquee promo / sale / launch / festival (`festival` / `sale` / `launch` / `celebration` in title) | `magazine` → `ribbon` → `collage` |
-| Generalist / fallback (no clear signal) | `card` → `block` → `overlay` |
-
-**Always pass `derivePaletteFromImage(base)` output as `ctx.palette`** — so the fallback path inherits the same event-driven palette discipline as the P×S path. See `apps/scraper/src/social/layouts/types.ts` for the `LayoutContext` shape and `apps/scraper/src/social/layouts/palettes.ts` for the named presets if you need to override individual keys.
+> The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they route to one of these two responses.
 
 ### Step 2.F — The cover (mandatory for multi-event compilations)
 
@@ -648,7 +595,7 @@ A passing run shows the required headings AND the RN body length ≤ 900. If ANY
 
 ### Step 4 — Write post.json
 
-Write `apps/scraper/output/social/{date}/rednote/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "rednote"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/post-history.ts`).
+Write `apps/scraper/output/social/{date}/rednote/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "rednote"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/post-history.ts`).
 
 **Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: rednote's post.json files never affect instagram's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is what makes `/sg-today-weekly-batch-fixed`'s Phase A serial selection work even within the same calendar day (defence-in-depth — in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
 
@@ -672,7 +619,7 @@ Read each rendered PNG back (`Read` tool), then write the verdict to the user re
 
 If any axis is ❌ or any pre-flight rule fails, fix the renderer (palette / context / pick a different combo / rewrite cursor with `gap(fs)`) and re-render. Loop until every slide reports ✅ across all six axes. **Don't proceed to Step 6 with a single ❌ slide.**
 
-The same checklist applies whether the slide came from the P×S catalog path or the Step 2.E `LAYOUTS` fallback. For a P×S slide, also cross-check that the photo treatment was honoured (zero-crop `meet`, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
+On every slide, also cross-check that the photo treatment was honoured (zero-crop `meet`, photo positioned per the treatment's spec) and the style example was honoured (typography family, palette accents, decoration density).
 
 ### Step 6 — Report to user
 
@@ -681,13 +628,13 @@ Display:
 - Output directory absolute path.
 - The full caption text (for copy-paste into Xiaohongshu).
 - The tags (for copy-paste).
-- **Per slide**: which renderer produced it — `P×S: <P-slug> × <S-slug>` (default) or `LAYOUTS fallback: <key>` (image-unusable case) — so the user can request rerolls of either kind.
+- **Per slide**: which pairing produced it — `P×S: <P-slug> × <S-slug>` — so the user can request rerolls.
 - The per-slide six-axis audit verdict (from Step 5).
 
 ## Requirements
 
 - `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` in `.env`.
-- macOS: Hiragino Sans GB / Heiti TC are pre-installed. Linux/CI: install Noto CJK SC (`apt-get install fonts-noto-cjk`). The font stack in `layouts/types.ts` and `image.ts` falls through these in order.
+- macOS: Hiragino Sans GB / Heiti TC are pre-installed. Linux/CI: install Noto CJK SC (`apt-get install fonts-noto-cjk`). The font stacks in `layouts/types.ts` fall through these in order.
 - No external API keys, no browser automation, no AI image generation. The only network calls are to Supabase (event query) and source detail pages (image enrichment, ~N HTTP GETs per run).
 
 ## Notes

@@ -1,11 +1,6 @@
-// Named palette presets — pick by semantic name (sunset, oceanic, …) and pass
-// to a layout via ctx.palette. Each preset is a complete LayoutPalette so any
-// layout can consume it without merging caveats.
-//
-// Naming is semantic (mood / setting), not functional ("warm" / "cool"), so the
-// caller picks by vibe of the event ("a forest workshop" → forest, "a synthwave
-// gig" → neon) rather than by colour theory. To layer mood across a 8-slide
-// carousel, alternate two presets.
+// Named palette presets. `derivePaletteFromImage` (auto-color.ts) takes the text
+// and paper tones from the preset nearest to the photo's brand colour. Each
+// preset is a complete LayoutPalette, named by mood (sunset, oceanic, …).
 import type { LayoutPalette } from "./types.js";
 
 export const PALETTES = {
@@ -124,5 +119,3 @@ export const PALETTES = {
 } as const satisfies Record<string, LayoutPalette>;
 
 export type PaletteName = keyof typeof PALETTES;
-
-export const PALETTE_NAMES = Object.keys(PALETTES) as PaletteName[];
