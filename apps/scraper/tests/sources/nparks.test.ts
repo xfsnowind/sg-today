@@ -656,6 +656,42 @@ describe("the attributes of a card, which are HTML (#636)", () => {
   });
 });
 
+// #659: 41 stored titles end where a curly apostrophe stood. "What’s in my sky?" was "What".
+describe("a card title with quotes of its own (#659)", () => {
+  const page = (attribute: string) => `
+    <div class="card-wrapper event-card">
+      <img class="event-card-img" src="/images/a.jpg" alt="">
+      <a href=/visit/events/event-detail/SBBirds/4324_Sky class="event-card-title" ${attribute}>x</a>
+      <div class="event-card-particular">Sat, 30 Jan 2027 09:00AM - 11:00AM</div>
+    </div>`;
+  const titles = (html: string) => parseEventCards(html).map((event) => event.title);
+
+  it.each([
+    ["a curly apostrophe", "What’s in my sky?"],
+    ["curly single quotes", "West Marsh Visit with the ‘Kranji Marshals’"],
+    ["curly double quotes", "Guided Tour of “Hidden World”"],
+    ["a straight apostrophe", "Nature's Minimalists: Air Plants"],
+  ])("reads to the end of the attribute past %s", (_, title) => {
+    expect(titles(page(`title="${title}"`))).toEqual([title]);
+  });
+
+  it("keeps a card whose title has the apostrophe near its start", () => {
+    expect(titles(page('title="It’s a Fig Tree"'))).toEqual(["It’s a Fig Tree"]);
+  });
+
+  it.each([
+    ["single quotes", "title='Guided Walk'"],
+    ["curly quotes", "title=“Guided Walk”"],
+  ])("still reads an attribute written in %s", (_, attribute) => {
+    expect(titles(page(attribute))).toEqual(["Guided Walk"]);
+  });
+
+  it("makes the id from the address, so a stored row keeps its id", () => {
+    const [event] = parseEventCards(page('title="What’s in my sky?"'));
+    expect(event.source_id).toBe("4324_Sky");
+  });
+});
+
 describe("parseEventCards", () => {
   it("returns empty array for HTML without event cards", () => {
     const result = parseEventCards("<div>No events here</div>");
