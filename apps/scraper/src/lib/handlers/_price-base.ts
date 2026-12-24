@@ -97,25 +97,38 @@ export const MAX_REASONABLE_PRICE = 5000;
  */
 export const AMOUNT = String.raw`\d+(?:,\d{3}(?!\d))*(?:\.\d+)?`;
 
-const MONEY = String.raw`(?:S?\$|SGD)\s*(${AMOUNT})`;
-/**
- * The ways to name an amount to donate. A donation of blood has none, and "We will
- * donate $1 for every photo" asks nothing of the visitor.
- */
+const MONEY = String.raw`(?:S?\$|SGD)\s*(${AMOUNT})(?![\d.,]*\s*(?:mil|million|bn|billion)\b)`;
+/** The ways to name an amount to donate. A donation of blood has none. */
 const DONATION_RES = [
-  String.raw`(?<!\bblood\s+)(?:\bdonations?\b|捐款)(?:\s+(?:of|from|is|are|at|least|a|minimum|starts?))*\s*[:：–-]?\s*${MONEY}`,
-  String.raw`(?<!\b(?:will|we)\s+)\bdonate\s+(?:(?:from|just|at\s+least|a\s+minimum\s+of)\s+)?${MONEY}`,
+  String.raw`(?<!\bblood\s+)(?:\bdonations?\b|捐款)` +
+    String.raw`(?:[\s:：(（–-]|min\.|(?:of|from|is|are|at|least|a|min|minimum|starts?)\b)*${MONEY}`,
+  String.raw`\bdonate\s+(?:(?:from|just|at\s+least|a\s+minimum\s+of)\s+)?${MONEY}`,
   String.raw`${MONEY}(?:\s+(?:per|or|more|and|above|as|a|minimum|suggested|voluntary|cash))*\s+donations?\b`,
   String.raw`${MONEY}\s*per\s*(?:tree|contribution)\b`,
-].map((pattern) => new RegExp(pattern, "i"));
+].map((pattern) => new RegExp(pattern, "gi"));
+/** In front of what somebody else gives, or gave: "raised", "the sponsor makes a", "We'll". */
+const GIVEN_BEFORE = new RegExp(
+  String.raw`(?:\b(?:raised|makes|made|will\s+make|(?:pledge[sd]|we\s+pledge)(?:\s+to)?(?:\s+make)?)` +
+    String.raw`(?:\s+(?:a|an|the|another|total|generous|cash))*|\b(?:we|will|sponsors?)|` +
+    String.raw`['’]ll(?:\s+make\s+a)?)\s+$`,
+  "i",
+);
+/** Behind it: "$2 from every book sold", "$10 for every sign-up". */
+const GIVEN_AFTER = /^\s*(?:for|from)\s+every\b/i;
 
 /**
  * The amount that a text asks as a donation, or null when it names none. The owner
  * decided on 2026-12-24 that an event with one is not free, also beside the words "free
- * admission" (#511). "Donations are welcome" names no amount and changes nothing.
+ * admission" (#511). "Donations are welcome" names no amount and changes nothing, and
+ * neither does what a sponsor gives.
  */
 export function readDonation(text: string): number | null {
-  const amounts = DONATION_RES.flatMap((re) => re.exec(text)?.[1] ?? []).map(toNumber);
+  const amounts = DONATION_RES.flatMap((re) => [...text.matchAll(re)])
+    .filter(({ 0: match, index }) => {
+      const [before, after] = [text.slice(0, index), text.slice(index + match.length)];
+      return !GIVEN_BEFORE.test(before) && !GIVEN_AFTER.test(after);
+    })
+    .map(([, amount]) => toNumber(amount));
   return amounts.find((amount) => amount > 0 && amount <= MAX_REASONABLE_PRICE) ?? null;
 }
 
