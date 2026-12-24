@@ -1552,25 +1552,29 @@ their titles on one SGT day (`dateKey`, #183) and `whyApart` finds no
 reason against it (both in `lib/dedup/dedup-utils.ts`). There are two
 reasons (#728):
 
-1. **Different places.** `venue_id` is NULL in every row, so a place is
-   known from the end of the title (`@ X`, `at X`) or from the source: a
-   venue's own site (`SOURCE_PLACE`), or for onePA a community centre.
-   When both places are known and no name of one fits the other, both
-   rows stay. A listing that names no place (visitsg, sistic, meetup)
-   fits any place.
+1. **Different places.** `venue_id` is NULL in every row, so dedup knows a
+   place from the end of the title (`@ X`, `at X`) or from the source: a
+   venue's own site (`VENUE_PLACE`). Against such a venue, a onePA event
+   is at a community centre. When both places are known and no name of one
+   fits the other, both rows stay. A title without a place, from a source
+   that lists any place, fits all of them. Most descriptions name the
+   place too, but dedup does not read them (#742).
 2. **A community event with its own start.** onePA lists neighbourhood
    parties and bus trips to other people's festivals. A onePA row is
    another source's event only when both start at the same moment.
 
-The log has one line for every pair: `Duplicate` with the row that is
-hidden, or `Kept both` with the reason. The digest does not name them,
-because it is sent before dedup runs.
+The log has one line for every pair it decides: `Duplicate` with the row
+that is hidden, or `Kept both` with the reason. A pair with a row that
+another pair has hidden already is skipped without a line. The digest
+names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by its own
 rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
 are one series there, and one of them is hidden. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
+The same rule hides onePA events of different community centres that start
+at the same minute under similar titles (#742).
 
 ### 2.10 Run Report — email digest
 
