@@ -9,8 +9,8 @@
  * no I/O belongs in PURE_MODULES or PURE_PACKAGES; one that does belongs in
  * `sources/`.
  *
- * `lib/store/upsert-plan.ts`, which decides what `upsertEvents` writes, is held
- * to the same set.
+ * The two files that decide what a job writes, `lib/store/upsert-plan.ts` and
+ * `lib/dedup/plan.ts`, are held to the same set.
  */
 import { describe, expect, it } from "vitest";
 import { existsSync, readFileSync, readdirSync } from "node:fs";
@@ -24,6 +24,7 @@ const HANDLERS = join(SRC, "lib/handlers");
 const PURE_MODULES = new Set([
   "lib/category/categorize.ts",
   "lib/dates/date-utils.ts",
+  "lib/dedup/dedup-utils.ts",
   "lib/fetch/html-utils.ts",
   "lib/jsonld/jsonld-event-safe.ts",
   "lib/jsonld/jsonld-extractor.ts",
@@ -123,9 +124,12 @@ describe("lib/handlers/ does no I/O", () => {
     expect(impureReach(handlers)).toEqual([]);
   });
 
-  it("the plan of the upsert reaches only pure modules at runtime", () => {
-    expect(impureReach([join(SRC, "lib/store/upsert-plan.ts")])).toEqual([]);
-  });
+  it.each(["lib/store/upsert-plan.ts", "lib/dedup/plan.ts"])(
+    "%s reaches only pure modules at runtime",
+    (plan) => {
+      expect(impureReach([join(SRC, plan)])).toEqual([]);
+    },
+  );
 
   it("the walk reports I/O when a module does reach it", () => {
     const reach = impureReach([join(SRC, "lib/store/upsert.ts")]);

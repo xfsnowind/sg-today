@@ -1365,10 +1365,11 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 
 **文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()` 在 scrape
 之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
-内部的单源 dedup）。
+内部的单源 dedup）。它读取各行、写入状态；藏掉哪些行由
+`lib/dedup/plan.ts` 的 `planDedup()` 只凭这些行决定。
 
 **策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
-（不限日期）；或者在同一个 SGT 日里（`dateKey`，#183）`areDuplicates`
+（不限日期）；或者在同一个 SGT 日里（#183）`areDuplicates`
 认为标题相同，并且 `whyApart` 找不到反对的理由（两个函数都在
 `lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
 
@@ -1386,7 +1387,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 `Kept both` 写明保留的理由。如果其中一行已经被别的配对藏掉，这一对
 直接跳过，不打日志。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
 
-同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
+同一个源的两行是另一个问题，由单独的一轮（`sameSource`）处理，排在
+比较 URL 之后、比较标题之前："Workshop @
 Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
 它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
 会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
