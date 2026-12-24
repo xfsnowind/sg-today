@@ -491,6 +491,27 @@ describe("sistic", () => {
     ]);
   });
 
+  // 2026-12-24: 290 rows read, but one event came twice and hid another. Counting
+  // rows called that a full read, so the hidden show was reported as withdrawn
+  // while still on sale. Here e29 comes twice and hides e30, on the second read too.
+  it("reports nothing, and says so, when a repeated row hides another", async () => {
+    seed("e0");
+    const inner = sisticListing(60);
+    stubFetch((url) => {
+      const r = inner(url);
+      const json = r.json as { data?: Array<{ alias: string }> };
+      json.data?.forEach((e, i) => {
+        if (e.alias === "e30") json.data![i] = row(29);
+      });
+      return r;
+    });
+
+    expect((await scrapeSistic()).found).toBe(59);
+
+    const { skipped } = expectCheckSkipped("sistic");
+    expect(skipped[0].detail).toContain("read 59 of 60 records");
+  });
+
   // The walk ends at an empty page (#446), which does not prove that it read the
   // whole listing: only upstream's count does.
   it.each([
@@ -668,7 +689,7 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
       return serverError;
     });
 
-    expect((await scrapeNatGallery()).found).toBe(1);
+    expect((await scrapeNatGallery({ sleep: async () => {} })).found).toBe(1);
 
     expectCheckSkipped("natgallery");
   });
