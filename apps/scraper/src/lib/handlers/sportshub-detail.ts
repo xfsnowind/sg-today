@@ -9,7 +9,7 @@
  */
 import { DateTime } from "luxon";
 import type { ScraperEvent } from "@sg-today/types";
-import { fromISO, SGT } from "../dates/sgt-time.js";
+import { fromISO, SGT, sgtDate } from "../dates/sgt-time.js";
 import {
   assertSignatureConsistent,
   detailToText,
@@ -41,10 +41,13 @@ export interface KallangDetail {
  * a part that can throw belongs before the Dates panel.
  */
 export function applyKallangDetail(event: ScraperEvent, html: string): KallangDetail {
+  // Asked first, as the day of the page can take the end of the card's days away.
+  const cardHasDays = hasSeveralDays(event);
   moveToDayOfPage(event, html);
   keepReleaseText(event, html);
   const panel = extractKallangDatesPanel(html);
   const run = panel && applyDatesPanel(event, html, panel);
+  if (cardHasDays && panel?.dates.length === 1) becomeOneDay(event, panel.dates[0]);
   applyPrice(event, html);
 
   const matches = splitKallangSeries(event, html, panel);
@@ -141,16 +144,7 @@ function applyDatesPanel(
   const { dates, startTime, endTime } = panel;
   event.start_time = `${dates[0]}T${startTime ?? "00:00"}:00+08:00`;
   event.end_time = endTime ? `${dates[dates.length - 1]}T${endTime}:00+08:00` : null;
-  if (dates.length === 1) {
-    // The card can still list days that are over or called off (#779). Its text names them
-    // too, and DeepSeek would move the show to one of them.
-    if (event._pendingOccurrences) {
-      event.is_recurring = false;
-      event.raw_date_text = DateTime.fromISO(dates[0], { zone: SGT }).toFormat("d LLL yyyy");
-      delete event._pendingOccurrences;
-    }
-    return null;
-  }
+  if (dates.length === 1) return null;
 
   // Days in a row without an hour are one long event (a fair, a race, the 23-day National
   // Stadium Experience). `dates[]` of the card must not contradict them.
@@ -170,6 +164,22 @@ function applyDatesPanel(
     ...(endTime ? { end_time: endTime } : {}),
   }));
   return null;
+}
+
+/** Days with a gap are sessions, and days in a row end on the last one. */
+function hasSeveralDays({ start_time, end_time, _pendingOccurrences }: ScraperEvent): boolean {
+  return Boolean(_pendingOccurrences || (end_time && sgtDate(end_time) !== sgtDate(start_time)));
+}
+
+/**
+ * The page has one day left of a card that lists several: the others are over or called off
+ * (#779). The text of the card names them too, and DeepSeek, asked for the hour, moved the
+ * show to one of them.
+ */
+function becomeOneDay(event: ScraperEvent, day: string): void {
+  event.is_recurring = false;
+  event.raw_date_text = DateTime.fromISO(day, { zone: SGT }).toFormat("d LLL yyyy");
+  delete event._pendingOccurrences;
 }
 
 /**
