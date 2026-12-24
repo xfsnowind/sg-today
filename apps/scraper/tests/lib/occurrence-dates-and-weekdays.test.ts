@@ -261,6 +261,87 @@ describe("a note below the shows of a month", () => {
   });
 });
 
+// The workshop of #833 with one more line. Every day of December was listed, and the digest said
+// nothing (review of #842).
+describe("days without a show below the shows of a month", () => {
+  const NOVEMBER = "November 2026 Sessions<br>Every Monday & Thursday: 11AM & 3PM<br>";
+  const DECEMBER = "December 2026 Sessions<br>Daily: 11AM & 3PM<br>";
+  const RUN = "Mon, 01 Sep - Thu, 31 Dec 2026";
+  const read = (line: string) => {
+    const shows = parseOccurrenceText(`${NOVEMBER}${DECEMBER}${line}`, RUN, "sistic")?.occurrences;
+    const inMonth = (month: string) => shows?.filter(({ date }) => date.startsWith(month)) ?? [];
+    return {
+      november: inMonth("2026-11").length,
+      december: inMonth("2026-12").map(({ date, start_time }) => `${date.slice(8)} ${start_time}`),
+      digest: drainStructureWarnings().map(({ detail }) => detail),
+    };
+  };
+  const EVERY_DAY = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0"));
+  const without = (...off: string[]) =>
+    EVERY_DAY.filter((day) => !off.includes(day)).flatMap((day) => [
+      `${day} 11:00`,
+      `${day} 15:00`,
+    ]);
+
+  it.each([
+    ["Closed on Mondays", without("07", "14", "21", "28")],
+    ["*Except Mondays", without("07", "14", "21", "28")],
+    ["Mondays: Closed", without("07", "14", "21", "28")],
+    ["No sessions on Mon & Tue.", without("07", "14", "21", "28", "01", "08", "15", "22", "29")],
+    ["No sessions on 25 Dec 2026", without("25")],
+    ["No class on Fri, 25 December", without("25")],
+    ["Fri, 25 Dec 2026: Cancelled", without("25")],
+    ["(Closed on 24, 25 & 31 Dec 2026)", without("24", "25", "31")],
+    ["Fri, 25 Dec 2026, 3PM: Cancelled", without().filter((show) => show !== "25 15:00")],
+    ["Closed on Mondays<br>No sessions on 25 Dec", without("07", "14", "21", "28", "25")],
+  ])("are taken out of that month: '%s'", (line, december) => {
+    expect(read(line)).toEqual({ november: 18, december, digest: [] });
+  });
+
+  it("are not the next session", () => {
+    vi.setSystemTime(new Date("2026-12-25T03:00:00+08:00"));
+    const notes = `${DECEMBER}No sessions on 25 Dec 2026`;
+    expect(parseMultiSessionNotes(notes, RUN)?.date).toBe("2026-12-26");
+  });
+
+  it("keep a show that has a date of its own", () => {
+    const { december } = read("Mon, 21 Dec 2026: 5PM<br>Closed on Mondays");
+    expect(december.filter((show) => /^(?:14|21|28)/.test(show))).toEqual(["21 17:00"]);
+  });
+
+  it("are of the year of the month in a run of more than a year", () => {
+    const shows = sessionsOf(`${GUITAR}<p>No class on 14 Feb</p>`, GUITAR_RUN)!;
+    expect(shows).toHaveLength(3 + 76);
+    expect(shows).not.toContain("2027-02-14 12:00-17:00");
+  });
+
+  // Which days these are is not certain.
+  it.each([
+    "Closed on public holidays",
+    "*No class on PH",
+    "Closed for private events",
+    "Closed on Mondays (except 21 Dec)",
+    "24 - 26 Dec: no sessions",
+    "Fri, 25 Dec 2026: Fully booked",
+    "Sat is the busiest day",
+  ])("are named in the digest when they are not clear: '%s'", (line) => {
+    expect(read(line)).toEqual({
+      november: 18,
+      december: without(),
+      digest: [`"${line}" is not read, and the shows of the month above it are`],
+    });
+  });
+
+  it("are all days of a month that is fully booked, and the next month is read", () => {
+    const notes = `${NOVEMBER}December 2026 Sessions<br>Fully booked<br>January 2027 Sessions<br>Sat: 3PM`;
+    const shows = sessionsOf(notes, "Mon, 02 Nov - Sun, 10 Jan 2027")!;
+    expect(shows.filter((show) => show > "2026-12")).toEqual([
+      "2027-01-02 15:00-null",
+      "2027-01-09 15:00-null",
+    ]);
+  });
+});
+
 describe("weekdays and dates of one run", () => {
   it("has every show of the musical, and on its last day only those of that day", () => {
     expect(sessionsOf(MUSICAL, MUSICAL_RUN)).toEqual(
