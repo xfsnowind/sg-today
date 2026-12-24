@@ -97,6 +97,28 @@ export const MAX_REASONABLE_PRICE = 5000;
  */
 export const AMOUNT = String.raw`\d+(?:,\d{3}(?!\d))*(?:\.\d+)?`;
 
+const MONEY = String.raw`(?:S?\$|SGD)\s*(${AMOUNT})`;
+/**
+ * The ways to name an amount to donate. A donation of blood has none, and "We will
+ * donate $1 for every photo" asks nothing of the visitor.
+ */
+const DONATION_RES = [
+  String.raw`(?<!\bblood\s+)(?:\bdonations?\b|捐款)(?:\s+(?:of|from|is|are|at|least|a|minimum|starts?))*\s*[:：–-]?\s*${MONEY}`,
+  String.raw`(?<!\b(?:will|we)\s+)\bdonate\s+(?:(?:from|just|at\s+least|a\s+minimum\s+of)\s+)?${MONEY}`,
+  String.raw`${MONEY}(?:\s+(?:per|or|more|and|above|as|a|minimum|suggested|voluntary|cash))*\s+donations?\b`,
+  String.raw`${MONEY}\s*per\s*(?:tree|contribution)\b`,
+].map((pattern) => new RegExp(pattern, "i"));
+
+/**
+ * The amount that a text asks as a donation, or null when it names none. The owner
+ * decided on 2026-12-24 that an event with one is not free, also beside the words "free
+ * admission" (#511). "Donations are welcome" names no amount and changes nothing.
+ */
+export function readDonation(text: string): number | null {
+  const amounts = DONATION_RES.flatMap((re) => re.exec(text)?.[1] ?? []).map(toNumber);
+  return amounts.find((amount) => amount > 0 && amount <= MAX_REASONABLE_PRICE) ?? null;
+}
+
 /** The text of a page, without its scripts and styles, on one line. */
 export function stripPriceHtml(html: string): string {
   return html
