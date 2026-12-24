@@ -5,6 +5,7 @@
  * `[title of show]` (sistic title0426) is the one event seen to write this. Its notes are here
  * with the dates of a year later.
  */
+import { DateTime } from "luxon";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseMultiSessionNotes } from "../../src/lib/dates/schedule-parser.js";
 import {
@@ -24,13 +25,23 @@ const showsOf = (notes: string, eventDate: string) =>
     [o.date, o.start_time, o.end_time].filter(Boolean).join(" "),
   );
 
-/** The sessions are `shows`, and the event starts with the next of them. */
+/** The last day of "Wed, 14 Apr - Sat, 24 Apr 2027". */
+const lastDayOf = (run: string) =>
+  DateTime.fromFormat(
+    /\d+ \w{3}\w* \d{4}$/.exec(run)?.[0].replace("April", "Apr") ?? "",
+    "d LLL yyyy",
+    { locale: "en" },
+  ).toISODate() ?? "";
+
+/** The sessions are `shows`. The event starts with the next of them, and ends with its run. */
 function expectShows(notes: string, eventDate: string, shows: string[]) {
   expect(showsOf(notes, eventDate)).toEqual(shows);
   const next = shows.find((show) => show >= TODAY) ?? shows.at(-1)!;
   const read = parseMultiSessionNotes(notes, eventDate);
   expect(`${read?.date} ${read?.start}`).toBe(next.slice(0, 16));
-  expect(read?.endDate).toBe(shows.at(-1)!.slice(0, 10));
+  const lastShow = shows.at(-1)!.slice(0, 10);
+  const lastDay = eventDate === notes ? "" : lastDayOf(eventDate);
+  expect(read?.endDate).toBe(lastDay > lastShow ? lastDay : lastShow);
 }
 const april = (time: string, ...days: number[]) => days.map((day) => `2027-04-${day} ${time}`);
 
@@ -123,6 +134,11 @@ describe("weekdays with a range of dates in brackets", () => {
     expect([shows[0], shows.at(-1)]).toEqual(["2026-09-05 14:00", "2027-03-27 14:00"]);
   });
 
+  it("takes the year that is written in a run of years", () => {
+    const run = "Wed, 30 Nov 2022 - Fri, 31 Dec 2027";
+    expectShows("Thu & Fri (15 Apr - 16 Apr 2027): 8pm", run, april("20:00", 15, 16));
+  });
+
   it("has the weekdays of the range that the run leaves", () => {
     expectShows("Tue - Fri (13 Apr - 16 Apr 2027): 8pm", RUN, april("20:00", 14, 15, 16));
   });
@@ -172,7 +188,7 @@ describe("the lines beside a range in brackets", () => {
 
   // The 14th is a Wednesday. The last 14 April on a Thursday was that of 2022.
   it("takes the year of the run from the listing when its weekday is misspelled", () => {
-    const [run, listed] = ["Thu, 14 Apr - Sat, 24 Apr 2027", "2027-04-14"];
+    const [run, listed] = ["Thu, 14 Apr - Sat, 24 Apr 2027", { startDate: "2027-04-14" }];
     const notes = "Fri & Sat (9 Apr - 17 Apr 2027): 8pm\nSun: 3pm";
     const read = parseOccurrenceText(notes, run, undefined, listed)!;
     expect(read.occurrences!.map((o) => o.date)).toEqual([
@@ -183,13 +199,31 @@ describe("the lines beside a range in brackets", () => {
     expect(parseMultiSessionNotes(notes, run, undefined, listed)?.date).toBe("2027-04-16");
   });
 
-  it("does not take the weekdays for the whole run when a line is no schedule", () => {
-    expectShows(`${RANGE}\nSat: 4pm\nDoors open an hour before`, RUN, april("20:00", 16, 17));
+  // The run of `event_date` comes first: the listing can have another one.
+  it.each([
+    ["Daily", { startDate: "2027-04-14", endDate: "2027-04-24" }],
+    [RUN, { startDate: "2027-04-14", endDate: "2027-05-31" }],
+  ])("has the weekdays of a run '%s'", (eventDate, listed) => {
+    const shows = [...april("20:00", 16, 17), "2027-04-24 16:00"];
+    const read = parseOccurrenceText(`${RANGE}\nSat: 4pm`, eventDate, undefined, listed);
+    expect(read?.occurrences?.map((o) => `${o.date} ${o.start_time}`)).toEqual(shows);
+    expect(parseMultiSessionNotes(`${RANGE}\nSat: 4pm`, eventDate, undefined, listed)).toEqual(
+      expect.objectContaining({ date: "2027-04-16", start: "20:00", endDate: "2027-04-24" }),
+    );
   });
 
-  it("does not take the opening of the box office for a show", () => {
-    const notes = `${RANGE}\nBox office opens on Thu, 15 April 2027: 10am`;
-    expectShows(notes, RUN, april("20:00", 16, 17));
+  // What is read is not all, so it says nothing of the end: an event was dropped after the 17th.
+  it.each([
+    ["the weekdays of a run that is not known", `${RANGE}\nSat: 4pm`, "Daily"],
+    ["a line that is no schedule", `${RANGE}\nSat: 4pm\nDoors open an hour before`, RUN],
+    [
+      "the opening of the box office",
+      `${RANGE}\nBox office opens on Thu, 15 April 2027: 10am`,
+      RUN,
+    ],
+  ])("leaves the start and the end to the older reading beside %s", (_, notes, eventDate) => {
+    expect(showsOf(notes, eventDate)).toEqual(april("20:00", 16, 17));
+    expect(parseMultiSessionNotes(notes, eventDate)?.endDate).toBeNull();
   });
 });
 
