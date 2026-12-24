@@ -48,7 +48,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
 | `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 90 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
-| `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 89 |
+| `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
 | `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 107 |
 | `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 145 |
@@ -191,7 +191,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 617 |
+| `event-utils.ts` | Display rank, counts, all-day split, card time, Event JSON-LD | `isAllDayEvent`, `ALL_DAY_SOURCES`, `countRenderedEvents`, `compareForDisplay`, `formatTime`, `buildEventSchema` | 623 |
 | `event-card-view.ts` | What an event card shows: its badge, venue line and categories | `cardBadge`, `venueLine`, `categoryChips` | 58 |
 | `occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
