@@ -66,7 +66,7 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<Scraper
 
     // Build extraction quality report for this run
     const report = await buildExtractionReport(source, startedAt);
-    if (report.failed_events.length > 0) {
+    if (report && report.failed_events.length > 0) {
       console.log(
         `[${source}] Extraction report: ${report.ok}/${report.total} ok, ${report.midnight_utc} date-only, ${report.needs_review} needs-review`,
       );

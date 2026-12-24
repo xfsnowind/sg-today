@@ -217,7 +217,7 @@ export function RunCard({ run }: { run: MergedRun }) {
             </>
           ) : (
             <p className="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">
-              No extraction report — run predates the reporting feature.
+              No extraction report for this run.
             </p>
           )}
         </div>
