@@ -18,7 +18,7 @@ Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56,
 
 Root `package.json` scripts are thin aliases: `dev`, `build`, `lint`, `typecheck`, and `test` call `turbo`. `test:e2e` and `ig:queue` filter into `@sg-today/web` and `@sg-today/ig-publisher`. `format` runs `oxfmt`. `prepare` installs husky.
 
-`turbo.json` defines five tasks: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers `apps/scraper/tests/` and the tracked files under `apps/scraper/scripts/`. `test` passes `PLAYWRIGHT_BROWSERS_PATH` through: turbo hides any environment variable a task does not declare, and without it `tests/scripts/social-render-html.test.ts` looks for Chromium under `$HOME` instead of in the CI image's `/ms-playwright`.
+`turbo.json` defines five tasks that do something: `build` (outputs `.next/**`, `dist/**`), `dev` (not cached, persistent), `lint`, `typecheck`, and `test`. `typecheck` depends on `^typecheck`, so a change in `packages/types` re-runs the type check of every package that imports it instead of replaying a cached pass. `test` gets the same through `transit`, a task without a script that only carries the packages' hashes. `apps/scraper/turbo.json` adds the files outside the package that its tests import or read: the workers, the root `scripts/*.mjs`, the migrations and the workflows. Every package's `typecheck` script is `tsc --noEmit`. The scraper's also runs `tsc -p tsconfig.scripts.json`, which covers `apps/scraper/tests/` and the tracked files under `apps/scraper/scripts/`. `test` passes `PLAYWRIGHT_BROWSERS_PATH` through: turbo hides any environment variable a task does not declare, and without it `tests/scripts/social-render-html.test.ts` looks for Chromium under `$HOME` instead of in the CI image's `/ms-playwright`.
 
 ## How it works
 
@@ -143,7 +143,8 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
-| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 18 |
+| `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 19 |
+| `apps/scraper/turbo.json` | files outside the package that the scraper's tests depend on | n/a | 19 |
 | `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
