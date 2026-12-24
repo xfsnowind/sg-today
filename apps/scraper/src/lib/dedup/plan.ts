@@ -5,14 +5,14 @@
  */
 import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
+import { isForSome, isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
 
 /** A stored event that is `active`, or that an earlier run hid as a `duplicate`. */
-export interface DedupRow {
+export interface DedupRow extends Showing {
   id: string;
-  title: string;
-  source: string;
-  start_time: string;
   status: string;
+  /** Sold out, or cancelled: `onepa.ts` stores a cancelled event so. */
+  is_sold_out: boolean | null;
   source_url: string | null;
   /**
    * The last write to the row, set by the `events_updated_at` trigger. Every
@@ -51,20 +51,26 @@ interface DedupPlan {
 }
 
 /**
- * Decides over all rows afresh, whatever an earlier run hid, in three passes. `runs`
+ * Decides over all rows afresh, whatever an earlier run hid, in four passes. `runs`
  * are the sources' runs, the newest first: they say which rows a source still lists.
  *
  * 1. rows of several sources that link to one page, on any day;
  * 2. rows of one source on one UTC day;
- * 3. rows of two sources with one title on one SGT day.
+ * 3. rows of one source on one SGT day that a rule of `one-event.ts` joins;
+ * 4. rows of two sources with one title on one SGT day.
  *
- * The second and the third skip a row that they have hidden themselves. The
- * third also skips what the first two hid, so it comes last: else the session
- * that pass 2 hides behind its own series would hide another source's listing of
- * that session too, and the site would show neither.
+ * Every pass but the first skips a row that it has hidden itself. The third also
+ * skips what the second hid, and the last one what any other hid, so it comes last:
+ * else the session that pass 2 hides behind its own series would hide another
+ * source's listing of that session too, and the site would show neither.
  */
 export function planDedup(rows: DedupRow[], runs: SourceRun[]): DedupPlan {
-  const early = [...samePage(rows), ...sameSource(rows, runs)];
+  const ownSource = sameSource(rows, runs);
+  const early = [
+    ...samePage(rows),
+    ...ownSource,
+    ...oneEventOfSource(rows, runs, hiddenBy(ownSource)),
+  ];
   const decisions = [...early, ...sameTitle(rows, hiddenBy(early))];
   const duplicates = hiddenBy(decisions);
   const toHide = rows.filter((r) => r.status === "active" && duplicates.has(r.id));
@@ -188,6 +194,79 @@ function sameSource(rows: DedupRow[], runs: SourceRun[]): Decision[] {
 }
 
 /**
+ * Pass 3. Two rows of one source whose titles differ too much for pass 2, or whose
+ * starts do, and that a rule of `one-event.ts` still joins (#742).
+ *
+ * A row hides behind one that shows, or behind the event that it is a sign-up for.
+ * The rows come in the order of preference, so what shows is never hidden later, and
+ * a second run finds the same: a row that is hidden now comes no earlier then.
+ */
+function oneEventOfSource(
+  rows: DedupRow[],
+  runs: SourceRun[],
+  hiddenBefore: ReadonlySet<string>,
+): Decision[] {
+  const runsOf = groupBy(runs, (run) => run.source);
+  const decisions: Decision[] = [];
+  for (const [day, group] of groupBy(rows, (r) => `${sgtDate(r.start_time)} in ${r.source}`)) {
+    const shown: DedupRow[] = [];
+    const ranked = preferredFirst(group, runsOf.get(group[0].source) ?? []);
+    for (const { row, unfit } of ranked) {
+      if (hiddenBefore.has(row.id)) continue;
+      const event = ranked.find(
+        (other) => isSignUpFor(row, other.row) && standsFor(other.unfit, unfit),
+      )?.row;
+      const keeper = event ?? shown.find((other) => whyOneEvent(row, other));
+      if (!keeper) {
+        shown.push(row);
+        continue;
+      }
+      const why = event ? "a sign-up beside the event" : whyOneEvent(row, keeper);
+      decisions.push({
+        hides: row.id,
+        line: `Same-source match on ${day} (${why}): "${keeper.title}" ≈ "${row.title}" — keeping ${keeper.source}/${keeper.id}`,
+      });
+    }
+  }
+  return decisions;
+}
+
+interface Ranked {
+  row: DedupRow;
+  /**
+   * How little the row is worth as the only card of several: 2 when it was cancelled or is
+   * sold out, or when the source has dropped it while it lists another one of them, 1 when
+   * only the residents of an estate or the members of a club may come.
+   */
+  unfit: number;
+  /** When the source last listed it, or -Infinity when nothing tells. */
+  listed: number;
+}
+
+function rank(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
+  const listings = rows.map((row) => lastListed(row, runs) || -Infinity);
+  const newest = Math.max(...listings);
+  return rows.map((row, i) => {
+    const isGone = row.is_sold_out || newest - listings[i] >= DROPPED_AFTER_MS;
+    return { row, unfit: isGone ? 2 : Number(isForSome(row)), listed: listings[i] };
+  });
+}
+
+/** An event stands for its sign-up, but a page that is gone never hides one that is open. */
+const standsFor = (event: number, signUp: number) => event < 2 || signUp === 2;
+
+/**
+ * What a reader can go to comes first, then what the source listed last, then what the
+ * site shows, then the first.
+ */
+function preferredFirst(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
+  const isActive = ({ row }: Ranked) => Number(row.status === "active");
+  return rank(rows, runs).sort(
+    (a, b) => a.unfit - b.unfit || b.listed - a.listed || isActive(b) - isActive(a),
+  );
+}
+
+/**
  * Rows written by one scrape differ by milliseconds, so only a gap this wide
  * says that the source stopped listing one row and went on listing the other.
  */
@@ -244,12 +323,23 @@ function areBothListed(a: DedupRow, b: DedupRow, runs: SourceRun[]): boolean {
  *
  * When the times do not tell, leave the pair as the last dedup left it. Keeping the
  * first there put an abandoned row back on the site every second or third day.
+ *
+ * Before all that, an event wins over a sign-up beside it (#742): the two are no old
+ * and new slug of one page. So does a row that everybody can go to over one that was
+ * cancelled or is for the residents of an estate. But two rows with one title are one
+ * event, and the old slug knows nothing of its cancellation or of its limits.
  */
 function loserOfOneSource(
   a: DedupRow,
   b: DedupRow,
   runs: SourceRun[],
 ): { loser: DedupRow; kept: string } {
+  const [au, bu] = rank([a, b], runs).map(({ unfit }) => unfit);
+  if (isSignUpFor(a, b) && standsFor(bu, au)) return { loser: a, kept: "event" };
+  if (isSignUpFor(b, a) && standsFor(au, bu)) return { loser: b, kept: "event" };
+  if (au !== bu && a.title !== b.title && areBothListed(a, b, runs)) {
+    return { loser: au > bu ? a : b, kept: "open" };
+  }
   const [at, bt] = [lastListed(a, runs), lastListed(b, runs)];
   const lastRun = Date.parse(runs[0]?.started_at);
   const [aListed, bListed] = [at >= lastRun, bt >= lastRun];
@@ -263,8 +353,9 @@ function loserOfOneSource(
 }
 
 /**
- * Pass 3. Two sources with one title on one day list one event, unless something
- * else says that the two only share a name (#728). The higher-priority source
+ * Pass 4. Two sources with one title on one day list one event, unless something
+ * else says that the two only share a name (#728). So do two whose titles differ more,
+ * when a rule of `one-event.ts` joins them (#742). The higher-priority source
  * stays. No two rows with one URL get here: pass 1 has hidden one of them.
  *
  * The day is the SGT day, not the UTC one: a day without a clock is stored as
@@ -276,7 +367,8 @@ function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decisio
   const decisions: Decision[] = [];
   for (const [date, a, b] of pairsByDay(rows, sgtDate)) {
     if (a.source === b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
-    if (!areDuplicates(a.title, b.title)) continue;
+    const why = areDuplicates(a.title, b.title) ? "title match" : whyOneEvent(a, b);
+    if (!why) continue;
 
     const apart = whyApart(a, b);
     if (apart) {
@@ -290,7 +382,7 @@ function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decisio
     hidden.add(loser.id);
     decisions.push({
       hides: loser.id,
-      line: `Duplicate on ${date} (title match): "${a.title}" (${a.source}) ≈ "${b.title}" (${b.source}) — marking ${loser.source}/${loser.id}`,
+      line: `Duplicate on ${date} (${why}): "${a.title}" (${a.source}) ≈ "${b.title}" (${b.source}) — marking ${loser.source}/${loser.id}`,
     });
   }
   return decisions;

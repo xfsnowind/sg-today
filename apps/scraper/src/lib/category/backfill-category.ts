@@ -10,7 +10,6 @@ export interface BackfillRow {
   is_free: boolean | null;
   price_min: number | null;
   price_max: number | null;
-  review_status: string | null;
 }
 
 export interface CategoryDelta {
@@ -32,17 +31,11 @@ export interface CategoryDelta {
  * admin edit not backed by a `category_keywords` row — turning a backfill into
  * data loss. `upsertEvents` can afford to replace because it runs with the
  * source's fresh payload; a backfill cannot.
- *
- * `review_status === "confirmed"` rows are skipped entirely: an admin has
- * validated those by hand, and the same suppression already guards the
- * DeepSeek category cache in `upsertEvents`.
  */
 export function computeCategoryDelta(
   row: BackfillRow,
   learnedRules: CategoryKeywordRule[] = [],
 ): CategoryDelta | null {
-  if (row.review_status === "confirmed") return null;
-
   const before = row.category ?? [];
 
   // Mirror upsertEvents: a price > 0 overrides an optimistic is_free flag, and

@@ -1,8 +1,7 @@
 /**
- * Issue #362, the page half: when "Run AI Fix" or "Run AI Audit" reached an
- * event that had since been deleted, the runs page counted it as resolved. It
- * now says the row was skipped because the event no longer exists, and counts
- * it apart from resolved and failed rows.
+ * Issues #362 and #124, the page half: "Run AI Fix" and "Run AI Audit" skip an event
+ * that was deleted since the run, and one that the operator confirmed. The runs page
+ * says why, and counts such a row apart from resolved and failed rows.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within } from "@testing-library/react";
@@ -63,37 +62,46 @@ vi.mock("@/lib/admin/admin-fetch", () => ({
     }),
 }));
 
-const metric = (label: RegExp) => screen.getByText(label).closest("tr")!;
+const metric = (label: RegExp | string) => screen.getByText(label).closest("tr")!;
 
 beforeEach(() => {
   runs = [run(report)];
 });
 
-describe("/admin/runs Run AI Fix when an event no longer exists", () => {
-  it("counts the row as skipped, apart from the resolved ones", async () => {
-    actionReply = {
-      processed: 2,
-      resolved: 1,
-      unavailable: 0,
-      write_failed: 0,
-      gone: 1,
-      results: [
-        { id: "gone", status: "gone" },
-        { id: "e2", status: "resolved", confidence: 95 },
-      ],
-    };
-    render(<AdminRunsPage />);
-    fireEvent.click(await screen.findByRole("button", { name: "Run AI Fix" }));
+const SKIPS = [
+  { outcome: "gone", why: "event no longer exists" },
+  { outcome: "skipped_confirmed", why: "already confirmed" },
+];
+/** The count of one outcome, and none of the other. */
+const counts = (outcome: string, prefix = "") =>
+  Object.fromEntries(SKIPS.map((s) => [prefix + s.outcome, s.outcome === outcome ? 1 : 0]));
 
-    expect(
-      await screen.findByText(
-        "AI fix: Processed 2 — 1 resolved, 1 skipped (event no longer exists)",
-      ),
-    ).toBeTruthy();
-  });
-});
+describe.each(SKIPS)(
+  "/admin/runs Run AI Fix with an event that is $outcome",
+  ({ outcome, why }) => {
+    it("counts the row as skipped, apart from the resolved ones", async () => {
+      actionReply = {
+        processed: 2,
+        resolved: 1,
+        unavailable: 0,
+        write_failed: 0,
+        ...counts(outcome),
+        results: [
+          { id: "gone", status: outcome },
+          { id: "e2", status: "resolved", confidence: 95 },
+        ],
+      };
+      render(<AdminRunsPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "Run AI Fix" }));
 
-describe("/admin/runs AI audit when an event no longer exists", () => {
+      expect(
+        await screen.findByText(`AI fix: Processed 2 — 1 resolved, 1 skipped (${why})`),
+      ).toBeTruthy();
+    });
+  },
+);
+
+describe.each(SKIPS)("/admin/runs AI audit with an event that is $outcome", ({ outcome, why }) => {
   it("shows the skipped count and labels the row", async () => {
     actionReply = {
       audited_at: "2026-08-13T03:00:00.000Z",
@@ -105,7 +113,7 @@ describe("/admin/runs AI audit when an event no longer exists", () => {
       ai_failed: 0,
       ai_unavailable: 0,
       ai_write_failed: 0,
-      ai_gone: 1,
+      ...counts(outcome, "ai_"),
       still_failed: 0,
       skipped: 0,
       by_source: [],
@@ -116,7 +124,7 @@ describe("/admin/runs AI audit when an event no longer exists", () => {
           source_url: null,
           raw_date_text: "Sat 3 Jan 2026, 8pm",
           issue: "midnight_utc",
-          ai_result: "gone",
+          ai_result: outcome,
           extracted_start: null,
           confidence: 95,
         },
@@ -126,8 +134,8 @@ describe("/admin/runs AI audit when an event no longer exists", () => {
     render(<AdminRunsPage />);
     fireEvent.click(await screen.findByRole("button", { name: "Run AI Audit" }));
 
-    expect(await screen.findByText("skipped: event no longer exists")).toBeTruthy();
-    expect(within(metric(/^Skipped \(event no longer exists\)$/)).getByText("1")).toBeTruthy();
+    expect(await screen.findByText(`skipped: ${why}`)).toBeTruthy();
+    expect(within(metric(`Skipped (${why})`)).getByText("1")).toBeTruthy();
     expect(within(metric(/^AI extraction/)).getByText("1")).toBeTruthy();
   });
 
@@ -139,14 +147,14 @@ describe("/admin/runs AI audit when an event no longer exists", () => {
         ai_failed: 0,
         ai_unavailable: 0,
         ai_write_failed: 0,
-        ai_gone: 1,
+        ...counts(outcome, "ai_"),
         ai_audited_at: "2026-08-13T03:00:00.000Z",
       }),
     ];
     render(<AdminRunsPage />);
     await screen.findByText(/^Extraction failed$/);
 
-    expect(within(metric(/^Skipped \(event no longer exists\)$/)).getByText("1")).toBeTruthy();
+    expect(within(metric(`Skipped (${why})`)).getByText("1")).toBeTruthy();
     expect(within(metric(/^AI extraction/)).getByText("1")).toBeTruthy();
   });
 });

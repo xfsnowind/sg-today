@@ -235,6 +235,38 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     });
   });
 
+  it.each([429, 403])("asks for no more descriptions after an HTTP %d", async (status) => {
+    // Free, so the description is all that a run asks for. At 08:00 SGT each needs its own.
+    const event = (day: number) =>
+      searchResult(`ev-${day}`, {
+        is_free: true,
+        start_date: `2027-01-${day}`,
+        start_time: "08:00",
+        end_date: `2027-01-${day}`,
+      });
+    const asked: string[] = [];
+    serve([event(14), event(13), event(12), event(11)], async (url) => {
+      asked.push(url.split("?")[0]);
+      return asked.length > 2 ? { ok: false, status } : ok({ description: { text: "" } });
+    });
+
+    await scrapeEventbrite();
+
+    expect(asked).toEqual([11, 12, 13].map((day) => `${API}/events/ev-${day}/`));
+    expect(takeUpserted()).toHaveLength(4);
+    const [failure] = eventbriteFailures();
+    expect(failure).toMatchObject({ status, count: 1 });
+    expect(failure.scattered, "a refusal is a block, however late it comes").toBeUndefined();
+    expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toMatchObject([
+      {
+        kind: "unwritten",
+        detail:
+          "read 2 of 4 event descriptions before the API refused one, so the events that start " +
+          "last, from 2027-01-13 on, have the times of the listing",
+      },
+    ]);
+  });
+
   // Each kind is its own sweep (#364 review): one endpoint refused on every
   // request has stopped, however many requests the other two answered.
   it("escalates a kind refused on every request even when it is a small share of the run", async () => {

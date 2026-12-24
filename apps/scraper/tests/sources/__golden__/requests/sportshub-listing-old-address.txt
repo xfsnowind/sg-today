@@ -34,8 +34,10 @@ warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.the
 log: [sportshub] Legacy page 0: 1 event cards
 log: [sportshub] Legacy page 1: 1 event cards
 log: [sportshub] Legacy page 2: 1 event cards
+error: [sportshub] read 3 listing pages, and the site does not say how many there are, so the events on the rest are not read this run
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 warn: [sportshub] Not written, no stored row: "Old Show"
+digest, structure warning: {"count":1,"detail":"read 3 listing pages, and the site does not say how many there are, so the events on the rest are not read this run","selector":"listing pages (MAX_PAGES)","source":"sportshub","truncation":"budget","url":"https://www.thekallang.com.sg/events"}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"cards on a page name 1 shows","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
 digest, structure warning: {"count":1,"detail":"this run updated no show, because the AEM listing could not be read; cards on a page name 1 shows, and 1 of them have no stored row","kind":"unwritten","sample":"Old Show","selector":"event-card","source":"sportshub"}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}

@@ -659,7 +659,7 @@ row:
   title: "Singapore Tennis Open 2026"
 row:
   _categoryHint: "Sport"
-  category: ["arts","sports","family","free"]
+  category: ["arts","sports","family"]
   description: "Pokémon Run 30 is a themed fun run celebrating 30 years of Pokémon, combining a casual run with interactive experiences, activities, and event items. Pokémon RUN is a non-competitive Pokémon fun run experience designed for fans of all ages to walk, jog, and run together in celebration of Pokémon&#x27;s 30th anniversary. The run event is a paid, pre-registration only event while the Pokémon Festival Zone is free entry for all members of public. (Stadium Roar)"
   end_time: "2026-11-07T00:00:00+08:00"
   image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:78a271b2-3cec-424f-9d7f-f307ce14be77/as/asset.png"

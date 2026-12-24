@@ -189,6 +189,7 @@ const audit: SessionAuditResponse = {
   ai_unavailable: 1,
   ai_write_failed: 1,
   ai_gone: 1,
+  ai_skipped_confirmed: 0,
   skipped: 4,
   by_source: [
     {
@@ -586,6 +587,7 @@ describe("a run card", () => {
     unavailable: 2,
     write_failed: 2,
     gone: 1,
+    skipped_confirmed: 0,
     results: [
       { id: "e1", status: "resolved", confidence: 95 },
       { id: "e2", status: "failed", confidence: 10 },

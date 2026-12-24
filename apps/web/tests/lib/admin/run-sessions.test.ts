@@ -227,6 +227,7 @@ describe("storedAuditSummary", () => {
       ai_unavailable: 3,
       ai_write_failed: 4,
       ai_gone: 5,
+      ai_skipped_confirmed: 6,
       ai_audited_at: "2026-08-13T04:00:00Z",
     };
     expect(stored({ ...counts, ...audit }, { ...counts, ...audit }, counts, undefined)).toEqual({
@@ -239,6 +240,7 @@ describe("storedAuditSummary", () => {
       aiUnavailable: 6,
       aiWriteFailed: 8,
       aiGone: 10,
+      aiSkippedConfirmed: 12,
       auditedAt: null,
       bySource: null,
       rows: null,
@@ -254,6 +256,7 @@ describe("storedAuditSummary", () => {
       aiUnavailable: 0,
       aiWriteFailed: 0,
       aiGone: 0,
+      aiSkippedConfirmed: 0,
     });
   });
 });
@@ -293,6 +296,7 @@ describe("toAuditSummary", () => {
         ai_unavailable: 8,
         ai_write_failed: 9,
         ai_gone: 10,
+        ai_skipped_confirmed: 12,
         skipped: 11,
         by_source: [bySource],
         audit_rows: [row],
@@ -308,6 +312,7 @@ describe("toAuditSummary", () => {
       aiUnavailable: 8,
       aiWriteFailed: 9,
       aiGone: 10,
+      aiSkippedConfirmed: 12,
       auditedAt: "2026-08-13T04:00:00Z",
       bySource: [bySource],
       rows: [row],

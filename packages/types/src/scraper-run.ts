@@ -26,6 +26,7 @@ export interface ExtractionReport {
   ai_unavailable?: number;
   ai_write_failed?: number;
   ai_gone?: number;
+  ai_skipped_confirmed?: number;
   ai_audited_at?: string;
 }
 

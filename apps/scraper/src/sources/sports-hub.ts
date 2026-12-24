@@ -20,7 +20,7 @@ import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT } from "../lib/dates/sgt-time.js";
-import { withinBudget } from "../lib/health/budget-cap.js";
+import { reportPageCap, withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -67,6 +67,9 @@ async function readCards(aemHtml: string | null): Promise<NamedShow[]> {
       console.log(`[sportshub] Legacy page ${page}: ${cards.length} event cards`);
       if (cards.length === 0) break;
       shows.push(...cards);
+      if (page === MAX_PAGES - 1) {
+        reportPageCap({ source: "sportshub", url: LEGACY_EVENTS_URL, read: page + 1, total: null });
+      }
     }
   }
   return [...new Map(shows.map((show) => [show.source_id, show])).values()];
