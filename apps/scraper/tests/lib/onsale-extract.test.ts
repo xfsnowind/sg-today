@@ -416,6 +416,48 @@ describe("extractOnSale", () => {
     expect(getStats().total_api_calls).toBe(0);
   });
 
+  // A ladder is stored once and read every day: the presale of the first day is over
+  // while the general sale is still to come (#841).
+  describe("chooses the release from a stored ladder on the day it is read", () => {
+    const [presale, general] = ["2027-01-05T02:00:00.000Z", "2027-01-08T02:00:00.000Z"];
+    const tier = (label: string, startsAt: string | null) => ({ label, startsAt });
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ["before the presale", "2027-01-04T00:00:00.000Z", presale],
+      ["between the two", "2027-01-06T00:00:00.000Z", general],
+      ["after the general sale", "2027-02-01T00:00:00.000Z", general],
+    ])("%s", async (_, now, release) => {
+      vi.setSystemTime(now);
+      mockCacheHit({
+        on_sale_at: presale,
+        on_sale_tiers: [tier("Artist Presale", presale), tier("General Sale", general)],
+        confidence: 100,
+        created_at: "2027-01-03T19:00:00.000Z",
+        hit_count: 2,
+      });
+
+      const r = await extractOnSale("sportshub", LABELLED_SIG, { title: "x" });
+      expect(r).toMatchObject({ onSaleAt: release, cached: true });
+      expect(r.tiers).toHaveLength(2);
+    });
+
+    it("the stored release stands when no tier has a time", async () => {
+      vi.setSystemTime("2027-01-06T00:00:00.000Z");
+      mockCacheHit({
+        on_sale_at: presale,
+        on_sale_tiers: [tier("General Sale", null)],
+        confidence: 90,
+        created_at: "2027-01-03T19:00:00.000Z",
+        hit_count: 2,
+      });
+
+      const r = await extractOnSale("sportshub", LABELLED_SIG, { title: "x" });
+      expect(r.onSaleAt).toBe(presale);
+    });
+  });
+
   // The cache also holds what the regex read and "no date in it": serving those
   // again saved no call, so the digest must not count them as avoided (#596).
   it.each([
