@@ -526,3 +526,17 @@ describe("reasoning tokens in the digest aggregates", () => {
     expect(getStats().total_tokens?.reasoning).toBe(800);
   });
 });
+
+describe("digest telemetry", () => {
+  it("reports title-key hits separately from exact hits", async () => {
+    // A sibling's answer is a real saving, but it is NOT the same event's own
+    // answer. Folding both into one number would hide how much of the cache is
+    // reuse-by-similarity — and hide it breaking if normalisation regressed.
+    recordCategoryCacheHit("eventbrite");
+    recordCategoryCacheHit("onepa", true);
+    recordCategoryCacheHit("onepa", true);
+    const s = getStats();
+    expect(s.category_cache_hits_by_source).toEqual({ eventbrite: 1, onepa: 2 });
+    expect(s.category_cache_title_hits_by_source).toEqual({ onepa: 2 });
+  });
+});
