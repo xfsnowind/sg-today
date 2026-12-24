@@ -4,7 +4,7 @@
 
 A file verdict names the file's dominant action. Single-test deletes and rewrites inside a KEEP-TIDY or MERGE file are listed in that row's `action`.
 
-State of 2026-12-24 (#146): the merges are done, except `deepseek-cache`. The family table names the file that each one went into. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
+State of 2026-12-24 (#146): the merges are done. The family table names the file that each one went into. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
 
 ## Summary
 
@@ -18,7 +18,7 @@ State of 2026-12-24 (#146): the merges are done, except `deepseek-cache`. The fa
 
 - No whole file is dead. knip lists no dead source file among the subjects. `rg` shows every subject has a live caller (`audit-db` via `src/audit.ts`, `backfill-category` via `scripts/backfill-category.ts`).
 - 38 single tests can be deleted outright: they are exact duplicates or prove nothing. 3 more go once their replacement lands (`category-cache-title-wiring`).
-- 21 files merge into 9 targets and no case is lost. `deepseek-cache-clock-reset` and `deepseek-cache-ttl-value` are left.
+- 21 files merge into 9 targets and no case is lost.
 
 Family splits:
 
@@ -78,7 +78,6 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
    - `deepseek-cache.test.ts:43`, `:105`, `:130`, `:233`
    - `deepseek-category-cache.test.ts:22`, `:71`, `:93`
    - `deepseek-onsale-cache.test.ts:41`
-   - `deepseek-cache-clock-reset.test.ts:76`, `:113`, `:141`
    - `abandoned-rows.test.ts:33`, `abandoned-rows-retire.test.ts:15`
    - `cleanup-eventbrite.test.ts:21`
    - `category-keyword-cache*.test.ts`, `active-rules.test.ts:17`
