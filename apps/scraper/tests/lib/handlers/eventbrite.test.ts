@@ -18,8 +18,7 @@ const result = (over: Partial<EventbriteResult> = {}): EventbriteResult => ({
   is_free: false,
   ...over,
 });
-const toEvent = (over: Partial<EventbriteResult> = {}) =>
-  eventbriteToEvent(result(over), { onSaleColumn: true });
+const toEvent = (over: Partial<EventbriteResult> = {}) => eventbriteToEvent(result(over));
 
 describe("eventbriteToEvent", () => {
   it.each<[string, Partial<EventbriteResult>, string, string | null]>([
@@ -66,12 +65,6 @@ describe("eventbriteToEvent", () => {
     expect(toEvent()).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
   });
 
-  it("has no is_sold_out_known key while the column is not deployed", () => {
-    expect(eventbriteToEvent(result(), { onSaleColumn: false })).not.toHaveProperty(
-      "is_sold_out_known",
-    );
-  });
-
   it("keeps a result with no id, under the id 'undefined'", () => {
     expect(toEvent({ id: undefined }).source_id).toBe("undefined");
   });
@@ -110,7 +103,7 @@ describe("priceFromTicketClasses", () => {
 describe("selectDescriptionCandidates", () => {
   const reasonFor = (over: Partial<EventbriteResult>) => {
     const eb = result(over);
-    const insert = eventbriteToEvent(eb, { onSaleColumn: true });
+    const insert = eventbriteToEvent(eb);
     return selectDescriptionCandidates([{ eb, insert }]).map(({ reason }) => reason);
   };
 

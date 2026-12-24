@@ -84,11 +84,4 @@ describe("onepa sold-out state through upsertEvents (#404)", () => {
     expect(stored()).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
     expect(stored()).not.toHaveProperty("_soldOutObserved");
   });
-
-  it("writes no is_sold_out_known column for a cancellation when ON_SALE_COLUMN=0", async () => {
-    vi.stubEnv("ON_SALE_COLUMN", "0");
-    await run(true);
-    expect(stored().is_sold_out).toBe(true);
-    expect(stored()).not.toHaveProperty("is_sold_out_known");
-  });
 });

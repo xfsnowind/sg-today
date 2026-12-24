@@ -62,7 +62,6 @@ function storedPattern(row: ScraperEvent) {
     source: "gbtb",
     stored: new Map(),
     keywords: [],
-    onSaleColumns: false,
     nowMs: Date.now(),
   });
   return requests[0][0].schedule_pattern;

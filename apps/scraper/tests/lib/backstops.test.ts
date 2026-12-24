@@ -193,7 +193,6 @@ beforeEach(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
   vi.stubEnv("DEEPSEEK_RETRY_BASE_MS", "1");
   vi.stubEnv("SKIP_DEEPSEEK", "");
-  vi.stubEnv("PRICE_ASKED_COLUMN", "");
   _resetDeepSeekThrottle();
   deepseek = await deepseekLedger();
   db.reset();

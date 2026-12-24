@@ -520,9 +520,8 @@ read this way (§ eventbrite).
   runs INSIDE `upsertEvents`, which has already read the stored rows.
   `hydratePriceAskState(source, events)` does ONE batched read per
   scrape (same shape as that query), never clobbers a
-  `raw_price_text` the current run derived, is gated by
-  `PRICE_ASKED_COLUMN` like the write, and swallows failures — losing
-  suppression only re-asks.
+  `raw_price_text` the current run derived, and swallows failures —
+  losing suppression only re-asks.
 
   Why the unit tests passed anyway: they hand-constructed events
   carrying a stamp, a state production could not produce.
@@ -545,11 +544,7 @@ read this way (§ eventbrite).
   assumed): an upsert or filter naming a column the deployed schema
   lacks fails the WHOLE request rather than degrading, and
   `upsertEvents` throws on that error — losing the entire batch. Apply
-  `20260811000000_add_price_asked_at.sql` before this code scrapes, or
-  set `PRICE_ASKED_COLUMN=0` meanwhile (it gates both the write and
-  the `runPriceFix` filter). The flag defaults to ON, since the steady
-  state is "migration applied" and a silent default-off would quietly
-  restore the repeat billing.
+  the migration of a new column before the code that names it scrapes.
 
   A full `deepseek_price_cache` table (keyed on the snippet hash,
   allowing cross-event reuse) was built and **reverted**: only 2 of
