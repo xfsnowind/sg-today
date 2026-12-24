@@ -163,6 +163,12 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone })
 
       <div>
         <h3 className="text-sm font-medium mb-3">Your Correction</h3>
+        {event.is_recurring && (
+          <p className="text-xs text-[var(--color-text-muted)] mb-3">
+            The site lists this event by its sessions. A saved time removes the sessions outside its
+            days, and all of them when none starts at the saved start.
+          </p>
+        )}
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs text-[var(--color-text-muted)] mb-1">Start Date</label>
