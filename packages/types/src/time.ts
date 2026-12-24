@@ -49,32 +49,68 @@ export function parseDayRange(from: unknown, to: unknown): DayRange {
   return { from: f, to: t };
 }
 
+/** The date fields of a DeepSeek answer, as `parseDateFields` read them. */
+export interface DateFields {
+  /** YYYY-MM-DD. */
+  start_date: string | null;
+  /** HH:MM in Singapore. */
+  start_time: string | null;
+  end_date: string | null;
+  end_time: string | null;
+}
+
+export interface DateFieldOptions {
+  /**
+   * The times whose reader handles an hour past 24:00. sistic reads "27:00" as
+   * 03:00 of the next day (`normalizeOverflowTime`), and eventbrite takes such an
+   * end for no end and keeps the start (#551).
+   */
+  keepHoursPastMidnight?: readonly ("start_time" | "end_time")[];
+  /** The reader takes `end_time` on the start day and does not look at `end_date`. */
+  endsOnStartDay?: boolean;
+}
+
 /**
- * Whether the four fields of a DeepSeek date answer are in the format its
- * prompt asks for: `start_date` / `end_date` a real "YYYY-MM-DD" day and
- * `start_time` / `end_time` "HH:MM", each null, absent or "" otherwise. Every
- * reader joins them into `${date}T${time}:00+08:00` unchecked, so "7pm" became
- * "2026-12-20T7pm:00+08:00" and was written to the event (#285). The scraper
- * (`callDeepSeekWithFailure`) and the admin routes (`askDateAnswer`) treat an
- * answer that fails as no answer.
+ * The four fields of a DeepSeek date answer, or null when one is not in the
+ * format that the prompt asks for. Every reader joins them into
+ * `${date}T${time}:00+08:00`, and Postgres refuses a timestamp it cannot read
+ * together with every other row of the request (#285, #674). The scraper
+ * (`callDeepSeekWithFailure`) and the admin routes (`askDateAnswer`) treat such
+ * an answer as no answer.
  *
- * "" counts as absent, so such an answer reads as it did before #285: the
- * readers that test a field for truthiness drop `start_time: ""` to 00:00 of
- * that day and `end_date: ""` to no end.
- *
- * Minutes must be 00-59. Hours are not capped: an hour past 23 passes, because
- * sistic reads "27:00" as 03:00 the next day on purpose (`normalizeOverflowTime`).
+ * A field that is absent or "" reads as null. 24:00 is the midnight that ends
+ * the day, to Postgres and to JS. A later hour ("27:00") is refused, except in
+ * the times that `keepHoursPastMidnight` names, for a reader that handles it.
+ * So is the year 0000, which Postgres does not have. Neither is refused where
+ * no reader uses it: a time without its day, or an end without a start day.
  */
-export function isWellFormedDateAnswer(extracted: Record<string, unknown>): boolean {
-  const absent = (v: unknown) => v == null || v === "";
-  const day = (v: unknown) => absent(v) || isValidIsoDay(v);
-  const clock = (v: unknown) => absent(v) || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
-  return (
-    day(extracted.start_date) &&
-    day(extracted.end_date) &&
-    clock(extracted.start_time) &&
-    clock(extracted.end_time)
-  );
+export function parseDateFields(
+  extracted: Record<string, unknown>,
+  { keepHoursPastMidnight = [], endsOnStartDay = false }: DateFieldOptions = {},
+): DateFields | null {
+  const orNull = (v: unknown) => (v === undefined || v === "" ? null : v);
+  const isDay = (v: unknown) => v === null || isValidIsoDay(v);
+  const isTime = (v: unknown) => v === null || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
+
+  const read = {
+    start_date: orNull(extracted.start_date),
+    start_time: orNull(extracted.start_time),
+    end_date: orNull(extracted.end_date),
+    end_time: orNull(extracted.end_time),
+  };
+  if (![read.start_date, read.end_date].every(isDay)) return null;
+  if (![read.start_time, read.end_time].every(isTime)) return null;
+
+  const fields = read as DateFields;
+  const isInstant = (day: string | null, field: "start_time" | "end_time") =>
+    day === null ||
+    (day >= "0001" &&
+      ((fields[field] ?? "00:00") <= "24:00" || keepHoursPastMidnight.includes(field)));
+  const ok =
+    fields.start_date === null ||
+    (isInstant(fields.start_date, "start_time") &&
+      isInstant(endsOnStartDay ? fields.start_date : fields.end_date, "end_time"));
+  return ok ? fields : null;
 }
 
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;

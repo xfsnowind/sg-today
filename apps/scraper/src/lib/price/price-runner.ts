@@ -145,7 +145,7 @@ async function readStoredPatterns(source: string): Promise<StoredPattern[]> {
     );
     throw new Error(`savePricePattern failed: ${error.message}`);
   }
-  return (data ?? []) as StoredPattern[];
+  return data ?? [];
 }
 
 async function updateStoredBody(

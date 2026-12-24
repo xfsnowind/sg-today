@@ -335,6 +335,8 @@ async function askDetailDeepSeek(
     : await callDeepSeekWithFailure("sistic", contextText, {
         title: alias,
         applyFloor: DETAIL_APPLY_CONFIDENCE,
+        // The times go through `normalizeOverflowTime`.
+        keepHoursPastMidnight: ["start_time", "end_time"],
       });
 
   // The answer as given, whatever its confidence — the cache stores what
@@ -581,7 +583,7 @@ async function keepStoredRecurring(
       for (const id of ids) unread.add(id);
       continue;
     }
-    for (const row of data ?? []) kept.add(row.source_id as string);
+    for (const row of data ?? []) kept.add(row.source_id);
   }
   for (const ev of skipped) if (kept.has(ev.source_id)) ev.is_recurring = true;
   return { kept, unread };

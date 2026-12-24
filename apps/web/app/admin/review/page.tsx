@@ -14,6 +14,7 @@ import {
 import { useLatest } from "@/lib/hooks/use-latest";
 import { isDateOnlyPlaceholder, type OccurrenceSummary } from "@/lib/occurrence-summary";
 import { getSupabase } from "@/lib/supabase";
+import { ActionErrorNotice } from "../action-error-notice";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
 import { ReadErrorAlert } from "../read-error-alert";
 import { EventDetail } from "./event-detail";
@@ -120,6 +121,11 @@ function AdminReviewPageInner() {
   // The opened row. Each opening is a new object, so the answer to a save closes
   // the editor that sent it and no other (#672).
   const [opened, setOpened] = useState<{ event: ReviewEvent } | null>(null);
+  const latestOpened = useLatest(opened);
+  // Saves that failed when their editor was no longer there to say so (#682).
+  const [failedSaves, setFailedSaves] = useState<{ id: string; title: string; reason: string }[]>(
+    [],
+  );
   // Server-side pagination. Unlike the other admin list pages this one does NOT
   // load every row: filtering is server-side and each row carries a
   // `deepseek_response` blob, so one window at a time is both the cheaper and the
@@ -127,10 +133,11 @@ function AdminReviewPageInner() {
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState<number>(DEFAULT_PAGE_SIZE);
   const [total, setTotal] = useState(0);
-  // Per-event occurrence summaries for the CURRENT page only. A recurring
-  // event's parent start_time/end_time are just its first and last day kept as
-  // date-only placeholders, so without these a 9-afternoon series and an
-  // 11-week continuous run render identically.
+  // The occurrence summaries read so far, by event. A recurring event's parent
+  // start_time/end_time are just its first and last day kept as date-only
+  // placeholders, so without these a 9-afternoon series and an 11-week
+  // continuous run render identically. A new list adds to them, because the open
+  // row can outlive the list it came with (#682).
   const [occurrences, setOccurrences] = useState<Record<string, OccurrenceSummary>>({});
   // A failed read is not an empty queue, and a failed occurrences chunk is not
   // the end of a series (#256).
@@ -163,7 +170,6 @@ function AdminReviewPageInner() {
     if (!queue.ok) {
       setEvents([]);
       setTotal(0);
-      setOccurrences({});
       setLoadError(queue.error);
       setLoading(false);
       return;
@@ -176,7 +182,7 @@ function AdminReviewPageInner() {
     const recurring = queue.events.filter((e) => e.is_recurring).map((e) => e.id);
     const dates = await readOccurrences(getSupabase(), recurring);
     if (isStale()) return;
-    setOccurrences(dates.ok ? dates.byEvent : {});
+    if (dates.ok) setOccurrences((before) => ({ ...before, ...dates.byEvent }));
     setOccurrencesError(dates.ok ? null : dates.error);
   }, [filter, page, pageSize]);
 
@@ -188,7 +194,15 @@ function AdminReviewPageInner() {
     load();
   }, [load]);
 
-  function handleDone(saved: typeof opened) {
+  function handleDone(saved: NonNullable<typeof opened>, failure: string | null) {
+    const { id, title } = saved.event;
+    // An editor that is still open says itself why its save failed (#286).
+    const unseen = failure !== null && latestOpened.current !== saved;
+    setFailedSaves((all) => [
+      ...all.filter((f) => f.id !== id),
+      ...(unseen ? [{ id, title, reason: failure }] : []),
+    ]);
+    if (failure !== null) return;
     setOpened((current) => (current === saved ? null : current));
     latestLoad.current();
   }
@@ -200,6 +214,12 @@ function AdminReviewPageInner() {
     opened && !events.some((e) => e.id === expandedId) ? [opened.event, ...events] : events;
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
+  // The last event of this page was confirmed, so what is now the last page is
+  // shown. An open editor is a row too: it keeps its page, as another one closes it.
+  const emptied = !loading && rows.length === 0 && total > 0;
+  useEffect(() => {
+    if (emptied) setPage(pageCount - 1);
+  }, [emptied, pageCount]);
   const pagerProps = {
     page: Math.min(page, pageCount - 1),
     pageCount,
@@ -243,7 +263,7 @@ function AdminReviewPageInner() {
         <ReadErrorAlert what="occurrence dates" message={occurrencesError} />
       )}
       {/* An open editor keeps the list on screen while a save reads it again. */}
-      {loading && !opened ? (
+      {(loading && !opened) || emptied ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
       ) : rows.length === 0 ? (
         loadError === null && (
@@ -299,14 +319,27 @@ function AdminReviewPageInner() {
                     </div>
                   </div>
                 </div>
-                {expandedId === ev.id && (
-                  <EventDetail eventId={ev.id} onDone={() => handleDone(opened)} />
+                {opened?.event.id === ev.id && (
+                  <EventDetail eventId={ev.id} onDone={(failure) => handleDone(opened, failure)} />
                 )}
               </div>
             ))}
           </div>
           <Pager {...pagerProps} className="mt-6" />
         </div>
+      )}
+
+      {failedSaves.length > 0 && (
+        <ActionErrorNotice
+          message={
+            <div>
+              {failedSaves.map((f) => (
+                <p key={f.id}>{`Save failed for "${f.title}": ${f.reason}`}</p>
+              ))}
+            </div>
+          }
+          onDismiss={() => setFailedSaves([])}
+        />
       )}
     </div>
   );
