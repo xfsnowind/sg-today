@@ -254,20 +254,6 @@ describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
     expect(outcomes[0], "call-log outcome for an answer nobody could use").not.toBe("resolved");
   });
 
-  it('an end_time of "10pm" does not leave the start half-applied', async () => {
-    serve({
-      start_date: "2026-09-10",
-      start_time: "19:00",
-      end_date: "2026-09-10",
-      end_time: "10pm",
-    });
-
-    await scrapeEventbrite();
-
-    const row = upserted();
-    expect(row.start_time, `review_status=${row.review_status}`).toBe("2026-09-10T00:00:00.000Z");
-  });
-
   // Nothing known makes this step throw. The stored start stands in for what is not.
   it("an error in it keeps the event and is in the digest (#713)", async () => {
     resetStructureWarnings();
@@ -289,5 +275,19 @@ describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
         count: 1,
       },
     ]);
+  });
+
+  it('an end_time of "10pm" does not leave the start half-applied', async () => {
+    serve({
+      start_date: "2026-09-10",
+      start_time: "19:00",
+      end_date: "2026-09-10",
+      end_time: "10pm",
+    });
+
+    await scrapeEventbrite();
+
+    const row = upserted();
+    expect(row.start_time, `review_status=${row.review_status}`).toBe("2026-09-10T00:00:00.000Z");
   });
 });
