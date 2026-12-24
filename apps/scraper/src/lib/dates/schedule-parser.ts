@@ -192,6 +192,7 @@ function toLines(html: string): string[] {
 }
 
 const TIME = String.raw`\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)`;
+const TIME_RANGE = new RegExp(String.raw`${TIME}\s*(?:to|-|–)\s*${TIME}`, "gi");
 const TWELVE_HOUR_CLOCK = /^(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*(?:am|pm)$/i;
 
 /** False for "19:10am" (a label and "10am"), "13.30PM" and "9:75pm". */
@@ -374,7 +375,8 @@ function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string
  * Notes written one dated line per show day, earliest first:
  * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
  * starts at the line's first time and has an end only when that time opens
- * a range ("2PM - 4PM").
+ * a range ("2PM - 4PM"). A later range on the line is a session too: the day
+ * ends with it (#845).
  *
  * Empty unless every line with a time is such a line, for a real date, with
  * no second date and no ticketing words ("Ticket sales open", "booking
@@ -393,13 +395,12 @@ function parseDatedSessionLines(html: string): DatedSession[] {
       { zone: SGT },
     );
     if (!date.isValid) return [];
+    const dateStr = date.toFormat("yyyy-MM-dd");
     const start = parseTimeToHHMM(m[4])!;
-    const range = parseTimeRange(m[4]);
-    sessions.push({
-      dateStr: date.toFormat("yyyy-MM-dd"),
-      start,
-      end: range?.start === start ? range.end : null,
-    });
+    const ranges = (m[4].match(TIME_RANGE) ?? []).flatMap((times) => parseTimeRange(times) ?? []);
+    const [range, last] = [ranges[0], ranges.at(-1)];
+    sessions.push({ dateStr, start, end: range?.start === start ? range.end : null });
+    if (last && last.start > start) sessions.push({ dateStr, ...last });
   }
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
@@ -624,16 +625,14 @@ function parseDateList(
   return sessions;
 }
 
-/** The next day of a list and its last, each by the first session of the day. */
+/** The next day of a list by its first session, and the last day by its last one. */
 export function nextListed(
   sessions: OccurrenceInsert[],
   todayYmd: string,
   runEnd?: string,
 ): ScheduleResult {
-  const shows = [...sessions].sort(byTime);
-  const firsts = shows.filter((s, i) => s.date !== shows[i - 1]?.date);
   return nextSession(
-    firsts.map(({ date, start_time, end_time }) => ({
+    [...sessions].sort(byTime).map(({ date, start_time, end_time }) => ({
       dateStr: date,
       start: start_time!,
       end: end_time && end_time !== start_time ? end_time : null,
