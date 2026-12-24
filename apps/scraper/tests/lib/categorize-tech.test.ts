@@ -17,7 +17,7 @@
  * investor-pitch events.
  */
 import { describe, it, expect } from "vitest";
-import { categorizeEvent } from "../../src/lib/categorize.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
 
 describe("categorizeEvent — tech", () => {
   it("tags unambiguous tech topics", () => {
@@ -33,7 +33,10 @@ describe("categorizeEvent — tech", () => {
       ["OWASP Singapore Chapter August Meetup", "A cybersecurity community meetup."],
     ];
     for (const [title, desc] of cases) {
-      expect(categorizeEvent(title, desc, false, "meetup", null, null), title).toContain("tech");
+      expect(
+        categorizeEvent({ title, description: desc, isFree: false, source: "meetup" }).categories,
+        title,
+      ).toContain("tech");
     }
   });
 
@@ -41,37 +44,38 @@ describe("categorizeEvent — tech", () => {
   // so the Workshops tab keeps its content when Tech is introduced. 78 of the
   // 91 measured tech events are currently tagged `workshops`.
   it("ADDS tech alongside workshops rather than replacing it", () => {
-    const cats = categorizeEvent(
-      "Bishan YN x Project Byters: Python Coding Workshop for aged 9 - 16",
-      null,
-      true,
-      "onepa",
-      0,
-      0,
-    );
+    const cats = categorizeEvent({
+      title: "Bishan YN x Project Byters: Python Coding Workshop for aged 9 - 16",
+      isFree: true,
+      source: "onepa",
+      priceMin: 0,
+      priceMax: 0,
+    }).categories;
     expect(cats).toContain("tech");
     expect(cats).toContain("workshops");
   });
 
   it("does not tag art events that merely say 'digital'", () => {
     expect(
-      categorizeEvent("Digital Light Canvas by teamLab", null, false, "sistic", null, null),
+      categorizeEvent({ title: "Digital Light Canvas by teamLab", isFree: false, source: "sistic" })
+        .categories,
     ).not.toContain("tech");
     expect(
-      categorizeEvent("Introduction to Digital Art Workshop", null, false, "sistic", null, null),
+      categorizeEvent({
+        title: "Introduction to Digital Art Workshop",
+        isFree: false,
+        source: "sistic",
+      }).categories,
     ).not.toContain("tech");
   });
 
   it("does not tag a nature attraction named 'Cloud Forest'", () => {
     expect(
-      categorizeEvent(
-        "Cloud Forest featuring Jurassic World: The Experience",
-        null,
-        false,
-        "gbtb",
-        null,
-        null,
-      ),
+      categorizeEvent({
+        title: "Cloud Forest featuring Jurassic World: The Experience",
+        isFree: false,
+        source: "gbtb",
+      }).categories,
     ).not.toContain("tech");
   });
 
@@ -79,14 +83,14 @@ describe("categorizeEvent — tech", () => {
   // prose), so the generic tokens are title-only.
   it("does not tag a reading club whose description happens to contain 'code'", () => {
     expect(
-      categorizeEvent(
-        "小书迷读书会@裕廊图书馆 | Read Chinese",
-        "Please observe the library dress code. Scan the QR code to register.",
-        true,
-        "nlb",
-        0,
-        0,
-      ),
+      categorizeEvent({
+        title: "小书迷读书会@裕廊图书馆 | Read Chinese",
+        description: "Please observe the library dress code. Scan the QR code to register.",
+        isFree: true,
+        source: "nlb",
+        priceMin: 0,
+        priceMax: 0,
+      }).categories,
     ).not.toContain("tech");
   });
 
@@ -96,9 +100,10 @@ describe("categorizeEvent — tech", () => {
       "GLOBAL STARTUPS CLUB l STARTUP NETWORKING SINGAPORE 2026",
       "Investor Connect: Pitch & Deal Flow Night in Singapore",
     ]) {
-      expect(categorizeEvent(title, null, false, "eventbrite", null, null), title).not.toContain(
-        "tech",
-      );
+      expect(
+        categorizeEvent({ title, isFree: false, source: "eventbrite" }).categories,
+        title,
+      ).not.toContain("tech");
     }
   });
 
@@ -109,7 +114,10 @@ describe("categorizeEvent — tech", () => {
       "Hair & Beauty Workshop",
       "Chair Yoga for Seniors",
     ]) {
-      expect(categorizeEvent(title, null, false, "onepa", null, null), title).not.toContain("tech");
+      expect(
+        categorizeEvent({ title, isFree: false, source: "onepa" }).categories,
+        title,
+      ).not.toContain("tech");
     }
   });
 });

@@ -1,29 +1,43 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { loadFixture } from "../fixtures/_helpers/load.js";
 
 // The real date pipeline runs (`extractDateTime`: DB rules from the fake, then
 // the shared parsers and the nparks handler). DeepSeek stays out: the
-// inline-autofix boundary is mocked, and its behaviour is covered in
-// tests/lib/inline-autofix.test.ts.
+// date-backstop boundary is mocked, and its behaviour is covered in
+// tests/lib/backstops.test.ts.
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { clearRuleCache } from "../../src/lib/rule-engine.js";
-import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
+import { slugFromPath, parseEventCards } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
+
+/** The categories that `upsertEvents` gives a parsed card. */
+const storedCategories = (card: ReturnType<typeof parseEventCards>[number]) =>
+  categorizeEvent({ ...card, isFree: card.is_free }).categories;
 
 /**
  * Generates a realistic NParks event card HTML.
@@ -146,7 +160,6 @@ describe("scrapeNParks", () => {
       "https://www.nparks.gov.sg/visit/events/nature-walk-botanic-gardens",
     );
     expect(ev1.ticket_url).toBe(ev1.source_url);
-    expect(Array.isArray(ev1.category)).toBe(true);
     expect(ev1.raw_date_text).toBe("Sat, 18 Apr 2026 09:00AM - 11:00AM");
 
     // Verify second event — date range
@@ -157,17 +170,17 @@ describe("scrapeNParks", () => {
     expect(ev2.end_time).toBe("2026-06-30T18:00:00+08:00");
   });
 
-  // #271, open: the nparks date handler takes a start date equal to today's
-  // UTC date for "no date read", so on the day a range opens the pipeline
-  // falls back and the row starts on the range's LAST day. Pinned as it is.
-  it("starts a range that opens today on its last day (#271, open)", async () => {
+  // #271: the nparks date handler took a start date equal to today's UTC date
+  // for "no date read", so on the day a range opened the pipeline fell back
+  // and the row started on the range's last day, 30 Jun 08:00.
+  it("keeps the whole run of a range that opens today (#271)", async () => {
     vi.setSystemTime(new Date("2026-04-10T04:00:00Z"));
     serve({ pages: [makeNParksPage([sampleCards[1]])] }); // 10 Apr 2026 - 30 Jun 2026
 
     await scrapeNParks();
 
     const [ev] = upserted();
-    expect(ev.start_time).toBe("2026-06-30T08:00:00+08:00");
+    expect(ev.start_time).toBe("2026-04-10T08:00:00+08:00");
     expect(ev.end_time).toBe("2026-06-30T18:00:00+08:00");
   });
 
@@ -407,7 +420,8 @@ describe("scrapeNParks", () => {
     expect(inserted[0].price_max ?? null).toBeNull();
   });
 
-  it("silently skips detail-page enrichment when the detail fetch fails (I6 best-effort)", async () => {
+  it("keeps the card's Free and records the failure when the detail fetch fails (I6, #346)", async () => {
+    resetFetchFailures();
     const freeCard = makeNParksCard({
       href: "/visit/events/some-event",
       title: "Some Event",
@@ -426,20 +440,27 @@ describe("scrapeNParks", () => {
       return { ok: true, text: async () => "<div>empty</div>" };
     });
 
-    // Should not throw — failures swallowed per sportshub pattern.
+    // Should not throw: one bad detail page does not cost the scrape.
     await scrapeNParks();
 
     const inserted = upserted();
     expect(inserted).toHaveLength(1);
     // Card-level free preserved since enrichment failed.
     expect(inserted[0].is_free).toBe(true);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({
+        source: "nparks",
+        url: "https://www.nparks.gov.sg/visit/events/some-event",
+        error: "network down",
+      }),
+    ]);
   });
 
   it("skips applyDateAutoFix when raw_date_text is null", async () => {
     // parseEventCards normally populates raw_date_text from the
     // event-card-particular div. To simulate a card with NO date text, we
-    // construct one with an empty particular div — `parseDateRange("")`
-    // falls back to today's ISO and `raw_date_text` becomes null.
+    // construct one with an empty particular div — the card parser puts it
+    // on the run's clock and `raw_date_text` becomes null.
     const noDateCard = `
       <div class="card-wrapper event-card">
         <img class="event-card-img" src="/img.jpg" alt="No Date">
@@ -455,6 +476,104 @@ describe("scrapeNParks", () => {
     const inserted = upserted();
     expect(inserted[0].raw_date_text ?? null).toBeNull();
     expect(inserted[0].review_status ?? null).toBeNull();
+  });
+});
+
+// #271: the daily scrape runs at 03:00 SGT, when the UTC date is still
+// yesterday.
+describe("scrapeNParks at the 03:00 SGT scrape (#271)", () => {
+  beforeEach(() => {
+    vi.setSystemTime(new Date("2026-12-19T19:00:00Z")); // 03:00 SGT, Sun 20 Dec 2026
+  });
+
+  function winterWalk(date: string): string {
+    return makeNParksPage([
+      makeNParksCard({
+        href: "/visit/events/winter-walk",
+        title: "Winter Walk",
+        date,
+        imageUrl: "/images/events/winter-walk.jpg",
+      }),
+    ]);
+  }
+
+  // A run that began yesterday (SGT). The handler took its start for "no date
+  // read", and the shared parser after it read the text as weekly, cut at the
+  // first colon. A whole-hour start came out as 00:00 there, which the scraper
+  // refuses, so that row stayed right only until #332 fixed the cut: it then
+  // got the run's last day, 31 Jan 10:00 to 18:00.
+  it.each([
+    ["10:30AM - 12:00PM", "10:30", "12:00"], // was 20 Dec 23:00 to 20 Dec 12:00
+    ["10:00AM - 06:00PM", "10:00", "18:00"], // the row #332 alone moves to 31 Jan
+    ["07:00PM - 10:00PM", "19:00", "22:00"], // was 20 Dec 12:00 to 20 Dec 22:00
+  ])(
+    "keeps the whole run of 'Sat, 19 Dec 2026 - Sun, 31 Jan 2027 %s'",
+    async (times, open, close) => {
+      serve({ pages: [winterWalk(`Sat, 19 Dec 2026 - Sun, 31 Jan 2027 ${times}`)] });
+
+      await scrapeNParks();
+
+      const [ev] = upserted();
+      expect(ev.start_time).toBe(`2026-12-19T${open}:00+08:00`);
+      expect(ev.end_time).toBe(`2027-01-31T${close}:00+08:00`);
+    },
+  );
+
+  // It was held on 19 Dec, already over, so the site hid it until the
+  // backstop answered.
+  it("holds a card with no readable date on today's SGT date for the backstop", async () => {
+    serve({ pages: [winterWalk("Ongoing 09:00AM - 05:00PM")] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2026-12-20T09:00:00+08:00");
+  });
+
+  // #598: the shared parser read "Wed, 31 Feb 2027 09:00AM" as every Wednesday,
+  // and the last day of a range as its start.
+  it.each([
+    ["Wed, 31 Feb 2027 09:00AM - 10:00AM", "31 Feb 2027"],
+    ["Tue, 30 Feb 2027 - Fri, 05 Mar 2027 09:00AM - 10:00AM", "30 Feb 2027"],
+  ])("holds '%s' for the backstop too, and names the day", async (date, day) => {
+    resetStructureWarnings();
+    serve({ pages: [winterWalk(date)] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2026-12-20T09:00:00+08:00");
+    expect(ev.end_time).toBeNull();
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named).toEqual([
+      expect.objectContaining({
+        source: "nparks",
+        kind: "unwritten",
+        detail: `"${day}" is not on the calendar, so no date was read from it`,
+        sample: `Winter Walk: ${date}`,
+        count: 1,
+      }),
+    ]);
+  });
+
+  it("ends a run on the last day of a month that lacks its last day", async () => {
+    resetStructureWarnings();
+    serve({ pages: [winterWalk("Mon, 01 Mar 2027 - Sat, 31 Apr 2027 09:00AM - 06:00PM")] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2027-03-01T09:00:00+08:00");
+    expect(ev.end_time).toBe("2027-04-30T18:00:00+08:00");
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named).toEqual([
+      expect.objectContaining({
+        detail: '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30',
+      }),
+    ]);
   });
 });
 
@@ -491,6 +610,99 @@ describe("slugFromPath", () => {
     // and falls through to the title-based slug
     const result = slugFromPath("/a/", "My Fallback Title");
     expect(result).toBe("my-fallback-title");
+  });
+});
+
+it("reads the date block of a card without its markup and line breaks", () => {
+  const [event] = parseEventCards(`
+    <div class="card-wrapper event-card">
+      <a class="event-card-title" href="/visit/events/walk" title="Walk">x</a>
+      <div class="event-card-particular">
+        <p>Sat, 16 Jan 2027<br>09:00AM -
+           11:00AM</p>
+      </div>
+    </div>`);
+  expect(event.raw_date_text).toBe("Sat, 16 Jan 2027 09:00AM - 11:00AM");
+  expect(event.start_time).toBe("2027-01-16T09:00:00+08:00");
+});
+
+// #636: the site showed "Coco &amp; Friends Programme" on the card.
+describe("the attributes of a card, which are HTML (#636)", () => {
+  const card = (href: string, title: string, src = "/images/a.jpg") => `
+    <div class="card-wrapper event-card">
+      <img class="event-card-img" src="${src}" alt="">
+      <a class="event-card-title" href="${href}" title="${title}">x</a>
+      <div class="event-card-particular">Sat, 16 Jan 2027 09:00AM - 11:00AM</div>
+    </div>`;
+  const only = (html: string) => {
+    const events = parseEventCards(html);
+    expect(events).toHaveLength(1);
+    return events[0];
+  };
+
+  it.each([
+    ["Coco &amp; Friends Programme", "Coco & Friends Programme"],
+    ["Big Sister&#39;s Island Monthly Guided Walk", "Big Sister's Island Monthly Guided Walk"],
+    ["Guided Tour of &quot;Hidden World&quot;", 'Guided Tour of "Hidden World"'],
+    [
+      "NParks Concert Series in the Park: Rockestra&#174;",
+      "NParks Concert Series in the Park: Rockestra®",
+    ],
+    ["How to write &amp;lt; in a title", "How to write &lt; in a title"],
+  ])("reads the title %s", (raw, title) => {
+    expect(only(card("/visit/events/event-detail/CC27_01/4321_Coco", raw)).title).toBe(title);
+  });
+
+  // The id of a card without a path is made from its title. Made from the decoded one it
+  // would be `big-sister-s-island`: a second row, with the first left on the site.
+  it("still makes the id of a card without a path from the title as the page writes it", () => {
+    const event = only(card("/", "Big Sister&#39;s Island"));
+    expect(event.source_id).toBe("big-sister-39-s-island");
+    expect(event.title).toBe("Big Sister's Island");
+  });
+
+  // In a url the "#" of "&#39;" starts the fragment, so the image was never found.
+  it("reads the address of the image", () => {
+    const src = "/images/default-source/events/btnr/children&#39;s-programmes/coco.jpg";
+    expect(only(card("/visit/events/coco", "Coco and Friends", src)).image_url).toBe(
+      "https://www.nparks.gov.sg/images/default-source/events/btnr/children's-programmes/coco.jpg",
+    );
+  });
+});
+
+// #659: 41 stored titles end where a curly apostrophe stood. "What’s in my sky?" was "What".
+describe("a card title with quotes of its own (#659)", () => {
+  const page = (attribute: string) => `
+    <div class="card-wrapper event-card">
+      <img class="event-card-img" src="/images/a.jpg" alt="">
+      <a href=/visit/events/event-detail/SBBirds/4324_Sky class="event-card-title" ${attribute}>x</a>
+      <div class="event-card-particular">Sat, 30 Jan 2027 09:00AM - 11:00AM</div>
+    </div>`;
+  const titles = (html: string) => parseEventCards(html).map((event) => event.title);
+
+  it.each([
+    ["a curly apostrophe", "What’s in my sky?"],
+    ["curly single quotes", "West Marsh Visit with the ‘Kranji Marshals’"],
+    ["curly double quotes", "Guided Tour of “Hidden World”"],
+    ["a straight apostrophe", "Nature's Minimalists: Air Plants"],
+  ])("reads to the end of the attribute past %s", (_, title) => {
+    expect(titles(page(`title="${title}"`))).toEqual([title]);
+  });
+
+  it("keeps a card whose title has the apostrophe near its start", () => {
+    expect(titles(page('title="It’s a Fig Tree"'))).toEqual(["It’s a Fig Tree"]);
+  });
+
+  it.each([
+    ["single quotes", "title='Guided Walk'"],
+    ["curly quotes", "title=“Guided Walk”"],
+  ])("still reads an attribute written in %s", (_, attribute) => {
+    expect(titles(page(attribute))).toEqual(["Guided Walk"]);
+  });
+
+  it("makes the id from the address, so a stored row keeps its id", () => {
+    const [event] = parseEventCards(page('title="What’s in my sky?"'));
+    expect(event.source_id).toBe("4324_Sky");
   });
 });
 
@@ -636,8 +848,8 @@ describe("parseEventCards", () => {
     expect(result).toHaveLength(1);
     // Plural NParks taxonomy → singular Title Case so word-boundary keyword regex matches
     expect(result[0].description).toBe("Guided Tour | Recurring");
-    expect(result[0].category).toContain("arts");
-    expect(result[0].category).not.toContain("others");
+    expect(storedCategories(result[0])).toContain("arts");
+    expect(storedCategories(result[0])).not.toContain("others");
   });
 
   it("falls back to null description when type label is missing", () => {
@@ -664,7 +876,7 @@ describe("parseEventCards", () => {
     `;
     const result = parseEventCards(html);
     expect(result[0].description).toBe("Exhibition | Limited Period");
-    expect(result[0].category).toContain("arts");
+    expect(storedCategories(result[0])).toContain("arts");
   });
 
   it("normalizes WORKSHOP type to Workshop so categorizer assigns workshops", () => {
@@ -678,7 +890,7 @@ describe("parseEventCards", () => {
     `;
     const result = parseEventCards(html);
     expect(result[0].description).toBe("Workshop | One-Off");
-    expect(result[0].category).toContain("workshops");
+    expect(storedCategories(result[0])).toContain("workshops");
   });
 
   it("extracts price from cost pill wrapped in <p> (audit: Nature Keeper $55.05)", () => {
@@ -795,6 +1007,77 @@ describe("parseEventCards", () => {
     expect(result).toHaveLength(1);
     expect(result[0].is_free).toBe(false);
     expect(result[0].price_min).toBe(55.05);
+  });
+});
+
+/**
+ * NParks golden-fixture tests (Improvement Roadmap I7).
+ *
+ * `parseEventCards` (lib/handlers/nparks-listing.ts) is the pure listing-page parser:
+ *   HTML → EventInsert[]. It anchors on `event-card-title`, walks back into
+ *   a ~1200-char context window for image / cost-pill / date particulars,
+ *   and surfaces price + free-flag from the `event-card-type-cost` pill.
+ *
+ * Edge cases captured (one fixture per card; padding holds the cards
+ * outside each other's context window so the parser can isolate them):
+ *   - listing-card-free: plain "Free" pill → is_free=true, no price.
+ *   - listing-card-donation: "$300.00" pill but title carries
+ *     "Donation of $300 per tree" — the audit-2026-06-21 P2a Pattern A
+ *     short-circuit forces is_free=true while preserving the price
+ *     fields so the UI can render "Donate $300".
+ *   - listing-card-paid: regular paid workshop with "$55.05" pill →
+ *     is_free=false, price_min=price_max=55.05.
+ */
+describe("nparks golden fixtures", () => {
+  it("parses a 'Free' guided walk: title + 09:00 start + is_free=true", () => {
+    const html = loadFixture("nparks", "listing-card-free-2026-06-21.html");
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(1);
+    const walk = cards[0];
+    expect(walk.title).toBe("Free Guided Walk at Bukit Timah");
+    expect(walk.source).toBe("nparks");
+    expect(walk.source_id).toBe("free-guided-walk");
+    expect(walk.is_free).toBe(true);
+    // No $ in the pill → price fields left unset (not zero).
+    expect(walk.price_min ?? null).toBeNull();
+    expect(walk.price_max ?? null).toBeNull();
+    // SGT 09:00 on 04 Jul 2026. The card-level parser anchors off the
+    // opening-time text inside event-card-particular. The closing time
+    // (10:00AM) lifts into the daily-hours branch — end_time is only
+    // populated for date ranges, not single-day events.
+    expect(walk.start_time).toBe("2026-07-04T09:00:00+08:00");
+    expect(walk.raw_date_text).toContain("04 Jul 2026");
+  });
+
+  it("forces is_free=true on a 'Donation of $300 per tree' title while preserving price_min", () => {
+    const html = loadFixture("nparks", "listing-card-donation-2026-06-21.html");
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(1);
+    const tree = cards[0];
+    expect(tree.title).toContain("Donation of $300");
+    // Audit 2026-06-21 P2a Pattern A — donation idiom short-circuit.
+    expect(tree.is_free).toBe(true);
+    // Price still captured from the $300 pill (UI can render "Donate $300").
+    expect(tree.price_min).toBe(300);
+    expect(tree.price_max).toBe(300);
+    expect(tree.currency).toBe("SGD");
+  });
+
+  it("captures a regular paid workshop with $55.05 → is_free=false", () => {
+    const html = loadFixture("nparks", "listing-card-paid-2026-06-21.html");
+    const cards = parseEventCards(html);
+
+    expect(cards).toHaveLength(1);
+    const ws = cards[0];
+    expect(ws.title).toBe("Cyanotype Printing Workshop");
+    expect(ws.is_free).toBe(false);
+    expect(ws.price_min).toBe(55.05);
+    expect(ws.price_max).toBe(55.05);
+    expect(ws.currency).toBe("SGD");
+    // 14:00 SGT on 12 Jul 2026 (single-day event → end_time stays null).
+    expect(ws.start_time).toBe("2026-07-12T14:00:00+08:00");
   });
 });
 

@@ -5,48 +5,27 @@
  * A call that brings back no answer is reported as unavailable, with its reason,
  * and counted apart. A failed event write is reported as write_failed, with its
  * error, and counted apart too (ai_write_failed); a report that could not be
- * stored is named in report_write_errors. Without DEEPSEEK_API_KEY the audit
- * does not run (503).
+ * stored is named in report_write_errors. An event deleted since the run (the
+ * write matched no row) is reported as gone and counted apart (ai_gone).
+ * Without DEEPSEEK_API_KEY the audit does not run (503).
  * Body: { run_ids: string[] }
  */
 
 export const runtime = "edge";
 
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import type { ExtractionReport, FailedEvent } from "@sg-today/types";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { AuditRow, SessionAuditRequest, SessionAuditResponse } from "@/lib/admin/contracts";
+import { hasExtractionReport } from "@/lib/admin/run-sessions";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin/admin-deepseek";
 
 const CONFIDENCE_THRESHOLD = 80;
 const MAX_EVENTS = 120; // cap per call to stay within timeout
 
-interface FailedEvent {
-  id: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  issue: string;
-}
-
-interface RunReport {
-  total: number;
-  ok: number;
-  midnight_utc: number;
-  needs_review: number;
-  failed_events: FailedEvent[];
-  ai_resolved?: number;
-  ai_failed?: number;
-  ai_unavailable?: number;
-  ai_write_failed?: number;
-}
-
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<SessionAuditResponse>(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -54,8 +33,7 @@ export async function POST(request: Request) {
       { status: 503 },
     );
   }
-  const body = (await request.json()) as { run_ids: string[] };
-  const { run_ids } = body;
+  const { run_ids } = (await request.json()) as Partial<SessionAuditRequest>;
   if (!run_ids?.length) {
     return NextResponse.json({ error: "run_ids required" }, { status: 400 });
   }
@@ -66,7 +44,10 @@ export async function POST(request: Request) {
     data: runs,
     error,
     status,
-  } = await supabase.from("scraper_runs").select("id, source, extraction_report").in("id", run_ids);
+  } = await supabase
+    .from("scraper_runs")
+    .select("id, source, events_found, extraction_report")
+    .in("id", run_ids);
 
   // A failed read is not a missing run (#256).
   if (error) {
@@ -84,7 +65,7 @@ export async function POST(request: Request) {
   const workQueue: WorkItem[] = [];
 
   for (const run of runs) {
-    const report = run.extraction_report as RunReport | null;
+    const report = run.extraction_report as ExtractionReport | null;
     if (!report) continue;
     for (const ev of report.failed_events ?? []) {
       if (ev.raw_date_text && ev.issue !== "no_time_in_source") {
@@ -99,7 +80,14 @@ export async function POST(request: Request) {
   // Track per-run results
   const runResults = new Map<
     string,
-    { resolved: number; failed: number; unavailable: number; writeFailed: number; source: string }
+    {
+      resolved: number;
+      failed: number;
+      unavailable: number;
+      writeFailed: number;
+      gone: number;
+      source: string;
+    }
   >();
   for (const run of runs) {
     runResults.set(run.id, {
@@ -107,28 +95,19 @@ export async function POST(request: Request) {
       failed: 0,
       unavailable: 0,
       writeFailed: 0,
+      gone: 0,
       source: run.source,
     });
   }
 
   // Track per-event audit outcomes for the detail table
-  const auditRows: {
-    source: string;
-    title: string;
-    source_url: string | null;
-    raw_date_text: string | null;
-    issue: string;
-    ai_result: "resolved" | "failed" | "unavailable" | "write_failed";
-    unavailable_reason?: UnavailableReason;
-    write_error?: string;
-    extracted_start: string | null;
-    confidence: number | null;
-  }[] = [];
+  const auditRows: AuditRow[] = [];
 
   let totalAiResolved = 0;
   let totalAiFailed = 0;
   let totalAiUnavailable = 0;
   let totalAiWriteFailed = 0;
+  let totalAiGone = 0;
 
   for (const { runId, source, event } of toProcess) {
     const extracted = await askDateAnswer(apiKey, source, event.raw_date_text!);
@@ -172,16 +151,20 @@ export async function POST(request: Request) {
           review_status: "auto_resolved",
           deepseek_response: { extracted, confidence: extracted.confidence },
         })
-        .eq("id", event.id);
+        .eq("id", event.id)
+        .select("id");
     } else {
       write = await supabase
         .from("events")
         .update({ review_status: "needs_review" })
-        .eq("id", event.id);
+        .eq("id", event.id)
+        .select("id");
     }
 
     // A write that fails leaves the event as it was, so the row is counted as
-    // write_failed with the error, never as resolved or failed (#287).
+    // write_failed with the error, never as resolved or failed (#287). The ids
+    // come from the run's report, and the event may have been deleted since:
+    // a write that matched no row is counted as gone (#362).
     if (write.error) {
       runStat.writeFailed++;
       totalAiWriteFailed++;
@@ -193,6 +176,19 @@ export async function POST(request: Request) {
         issue: event.issue,
         ai_result: "write_failed",
         write_error: readErrorMessage(write.error, write.status),
+        extracted_start: null,
+        confidence: extracted.confidence,
+      });
+    } else if (!write.data?.length) {
+      runStat.gone++;
+      totalAiGone++;
+      auditRows.push({
+        source,
+        title: event.title,
+        source_url: event.source_url,
+        raw_date_text: event.raw_date_text,
+        issue: event.issue,
+        ai_result: "gone",
         extracted_start: null,
         confidence: extracted.confidence,
       });
@@ -227,24 +223,28 @@ export async function POST(request: Request) {
 
   // Patch each run's extraction_report with ai stats
   const auditedAt = new Date().toISOString();
-  const reportWriteErrors: { source: string; error: string }[] = [];
+  const reportWriteErrors: SessionAuditResponse["report_write_errors"] = [];
   for (const run of runs) {
     const stat = runResults.get(run.id);
     if (!stat) continue;
+    const report = run.extraction_report as ExtractionReport | null;
+    // Nothing of this run was audited, and the page cannot read a report without its events.
+    if (!hasExtractionReport(report)) continue;
     // No answer came back for any of this run's rows, so it was not audited.
     // Keep the report of its last real audit. A row whose write failed did get
-    // an answer, so its run was audited.
-    if (stat.unavailable > 0 && stat.resolved + stat.failed + stat.writeFailed === 0) continue;
-    const existingReport = (run.extraction_report as RunReport) ?? {};
+    // an answer, so its run was audited, and so did a row whose event was gone.
+    const answered = stat.resolved + stat.failed + stat.writeFailed + stat.gone;
+    if (stat.unavailable > 0 && answered === 0) continue;
     const write = await supabase
       .from("scraper_runs")
       .update({
         extraction_report: {
-          ...existingReport,
+          ...report,
           ai_resolved: stat.resolved,
           ai_failed: stat.failed,
           ai_unavailable: stat.unavailable,
           ai_write_failed: stat.writeFailed,
+          ai_gone: stat.gone,
           ai_audited_at: auditedAt,
         },
       })
@@ -257,27 +257,30 @@ export async function POST(request: Request) {
     }
   }
 
-  // Aggregate stats across all runs
-  const totalEvents = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.total ?? 0),
+  // Aggregate stats across all runs. A run without a report counts what it found, as on
+  // the page (`groupSessions`).
+  const eventsOf = (run: (typeof runs)[number]): number =>
+    (run.extraction_report as ExtractionReport | null)?.total ?? run.events_found;
+  const totalEvents = runs.reduce((s, r) => s + eventsOf(r), 0);
+  const totalByRules = runs.reduce(
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.ok ?? 0),
     0,
   );
-  const totalByRules = runs.reduce((s, r) => s + ((r.extraction_report as RunReport)?.ok ?? 0), 0);
   const totalMidnight = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.midnight_utc ?? 0),
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.midnight_utc ?? 0),
     0,
   );
   const totalNeedsReview = runs.reduce(
-    (s, r) => s + ((r.extraction_report as RunReport)?.needs_review ?? 0),
+    (s, r) => s + ((r.extraction_report as ExtractionReport)?.needs_review ?? 0),
     0,
   );
 
   const bySource = runs.map((run) => {
-    const report = run.extraction_report as RunReport | null;
+    const report = run.extraction_report as ExtractionReport | null;
     const stat = runResults.get(run.id)!;
     return {
       source: run.source,
-      total: report?.total ?? 0,
+      total: eventsOf(run),
       by_rules: report?.ok ?? 0,
       midnight_utc: report?.midnight_utc ?? 0,
       needs_review: report?.needs_review ?? 0,
@@ -297,9 +300,10 @@ export async function POST(request: Request) {
     still_failed: totalAiFailed,
     ai_unavailable: totalAiUnavailable,
     ai_write_failed: totalAiWriteFailed,
+    ai_gone: totalAiGone,
     skipped,
     by_source: bySource,
     audit_rows: auditRows,
     report_write_errors: reportWriteErrors,
   });
-}
+});

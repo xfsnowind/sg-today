@@ -49,27 +49,16 @@
  *
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import {
-  type FetchFailure,
-  recordFetchFailure,
-  recordSweepFailures,
-} from "../lib/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
 const DETAIL_BASE = "https://luma.com";
@@ -173,9 +162,15 @@ interface NextData {
   };
 }
 
-/** Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page. */
+/**
+ * Extract and parse the __NEXT_DATA__ JSON blob from a luma.com HTML page.
+ *
+ * The tag is found by its id alone. On 2026-12-22 luma.com added
+ * crossorigin="anonymous" to it, the exact-tag regex stopped matching, and
+ * every run threw "script not found" with the data still on the page.
+ */
 function parseNextData(html: string): NextData {
-  const m = html.match(/<script id="__NEXT_DATA__" type="application\/json">(.*?)<\/script>/s);
+  const m = html.match(/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>(.*?)<\/script>/s);
   if (!m) throw new Error("Luma: __NEXT_DATA__ script not found");
   return JSON.parse(m[1]) as NextData;
 }
@@ -245,30 +240,28 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
 }
 
 /**
- * One city-scoped category page. Never throws: a non-OK status or network
- * error goes to recordFetchFailure, a page without the events node to
+ * One city-scoped category page. Never throws: a page that fails to load is
+ * recorded by the fetch, a page without the events node goes to
  * recordStructureWarning, and either way the page contributes nothing.
  */
 async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
   const url = `${CATEGORY_BASE}/${slug}`;
-  let html: string;
-  try {
-    const res = await fetchFn(url, {
+  const page = await fetchTextRecorded(
+    "luma",
+    url,
+    {
       headers: BROWSER_HEADERS,
       signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.error(`[luma] category page ${slug}: HTTP ${res.status} (${url})`);
-      recordFetchFailure({ source: "luma", url, status: res.status });
-      return [];
-    }
-    html = await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[luma] category page ${slug}: fetch error: ${message}`);
-    recordFetchFailure({ source: "luma", url, error: message });
+      record: recordListingFailure,
+    },
+    fetchFn,
+  );
+  if (!page.ok) {
+    const why = page.status ? `HTTP ${page.status} (${url})` : `fetch error: ${page.error}`;
+    console.error(`[luma] category page ${slug}: ${why}`);
     return [];
   }
+  const html = page.body;
 
   const selector = `discover/singapore/${slug} __NEXT_DATA__ pageProps.initialEvents`;
   let events: unknown;
@@ -328,7 +321,7 @@ export function buildImageUrl(entry: LumaEventEntry): string | null {
   return entry.event.cover_url ?? null;
 }
 
-export function normalizeEvent(entry: LumaEventEntry): EventInsert {
+export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
   const ev = entry.event;
   const ti =
     entry.ticket_info ??
@@ -364,7 +357,6 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     description: null,
     start_time: ev.start_at ?? entry.start_at,
     end_time: ev.end_at ?? null,
-    category: categorizeEvent(ev.name ?? "", null, isFree, "luma"),
     price_min: priceMin,
     price_max: priceMax,
     currency,
@@ -393,7 +385,7 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
  * `recordSweepFailures` so a block reaches the digest (#126).
  */
 export async function enrichFromDetailJsonLd(
-  events: EventInsert[],
+  events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
   let fetched = 0;
@@ -443,11 +435,13 @@ export async function enrichFromDetailJsonLd(
   return corrected;
 }
 
-export async function scrapeLuma(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeLuma = defineSource({
+  source: "luma",
+  listing: "partial",
+  collect: collectLuma,
+});
+
+async function collectLuma(): Promise<PartlyCollected | null> {
   const rawEntries = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {
@@ -462,7 +456,7 @@ export async function scrapeLuma(): Promise<{
       `${CATEGORY_SLUGS.length} category pages`,
   );
 
-  if (entries.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (entries.length === 0) return null;
 
   const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
 
@@ -470,42 +464,7 @@ export async function scrapeLuma(): Promise<{
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-        });
-        if (occs.length > 0) event._pendingOccurrences = occs;
-      }
-    }
-  }
+  for (const event of allEvents) attachPendingOccurrences(event);
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("luma", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

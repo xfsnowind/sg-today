@@ -22,6 +22,8 @@ import {
   type RowStat,
   type SlideMeasurement,
 } from "../src/social/image-lint.js";
+import { SLIDE_IMAGES } from "../src/social/post-dir.js";
+import type { Platform } from "../src/social/types.js";
 
 /** Per-row mean/stddev of luminance — the input `maxFlatBand` reduces. */
 async function rowStats(file: string): Promise<{ width: number; height: number; rows: RowStat[] }> {
@@ -81,10 +83,7 @@ function numFromName(f: string): number {
 
 async function collect(postJson: string): Promise<PostImageInput | null> {
   const dir = dirname(postJson);
-  const parts = dir.split("/");
-  const theme = parts[parts.length - 1];
-  const platform = parts[parts.length - 2];
-  const date = parts[parts.length - 3];
+  const [date, platform, theme] = dir.split("/").slice(-3);
   if (!geometryFor(platform)) return null; // facebook / threads: caption-only
 
   let events: { source_url?: string }[] = [];
@@ -111,32 +110,22 @@ async function collect(postJson: string): Promise<PostImageInput | null> {
   };
 
   const slides: SlideMeasurement[] = [];
+  const images = SLIDE_IMAGES[platform as Platform];
+  if (existsSync(join(dir, images.cover))) slides.push(await measureSlide(dir, images.cover, true));
+  if (repostImages) await measureRefs(repostImages);
+  else {
+    const frames = globSync(images.events, { cwd: dir }).sort(
+      (a, b) => numFromName(a) - numFromName(b),
+    );
+    for (const f of frames) slides.push(await measureSlide(dir, f, false));
+  }
+
   let reel: ReelMeasurement | null = null;
   let strayFiles: string[] = [];
-
   if (platform === "instagram") {
-    const cover = join(dir, "reel", "00-cover.jpg");
-    if (existsSync(cover)) slides.push(await measureSlide(dir, "reel/00-cover.jpg", true));
-    if (repostImages) await measureRefs(repostImages);
-    else {
-      const frames = globSync(join(dir, "reel", "[0-9][0-9].jpg")).sort(
-        (a, b) => numFromName(a) - numFromName(b),
-      );
-      for (const f of frames) slides.push(await measureSlide(dir, `reel/${basename(f)}`, false));
-    }
     reel = measureReel(dir, date);
-    strayFiles = [...globSync(join(dir, "cover.jpg")), ...globSync(join(dir, "event-*.jpg"))].map(
-      (f) => basename(f),
-    );
+    strayFiles = Object.values(SLIDE_IMAGES.rednote).flatMap((f) => globSync(f, { cwd: dir }));
   } else {
-    if (existsSync(join(dir, "cover.jpg"))) slides.push(await measureSlide(dir, "cover.jpg", true));
-    if (repostImages) await measureRefs(repostImages);
-    else {
-      const events_ = globSync(join(dir, "event-*.jpg")).sort(
-        (a, b) => numFromName(a) - numFromName(b),
-      );
-      for (const f of events_) slides.push(await measureSlide(dir, basename(f), false));
-    }
     const mp4 = globSync(join(dir, "reel-*.mp4"));
     if (mp4.length > 0) {
       reel = { file: basename(mp4[0]), exists: true, width: 0, height: 0, audioCodec: null };

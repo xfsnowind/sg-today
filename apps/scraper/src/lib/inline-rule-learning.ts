@@ -16,12 +16,12 @@
  * Best-effort by construction — every failure path returns false and never
  * throws, because the caller has already committed a date.
  */
-import { callDeepSeek } from "./deepseek.js";
-import { saveRule } from "./rule-engine.js";
-import { validateRuleBeforePersist } from "./rule-validator.js";
-import { isRuleBodySafe } from "./rule-safety.js";
+import { callDeepSeek } from "./deepseek/deepseek.js";
+import { saveRule } from "./rules/rule-engine.js";
+import { validateRuleBeforePersist } from "./rules/rule-validator.js";
+import { isRuleBodySafe } from "./rules/rule-safety.js";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { recordLearnOutcome, type LearnRejectReason } from "./deepseek-stats.js";
+import { recordLearnOutcome, type LearnRejectReason } from "./deepseek/deepseek-stats.js";
 
 /** Mirrors CONFIDENCE_THRESHOLD_ACTIVATE in auto-fix.ts. */
 const CONFIDENCE_THRESHOLD_ACTIVATE = 80;

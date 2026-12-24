@@ -40,25 +40,30 @@
 import { describe, it, expect, vi } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
 // The date pipeline and the DeepSeek backstop are exercised in their own
 // suites; here they must not reach the network or invent times.
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { parseCardListingJson, EVENTS_URL } from "../../src/sources/sports-hub.js";
+import { isSGTMidnight } from "@sg-today/types";
+import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { sgtDate } from "../../src/lib/dates/sgt-time.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
 
@@ -83,23 +88,24 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("uses the machine-readable dates[] array, not the displayDate prose", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
 
+    // Days are SGT midnight, the date-only shape (#183; was UTC midnight).
     // Power Station is the documented disagreement: prose says 22 Aug,
     // dates[] says 2026-08-20. dates[] wins; the prose is retained verbatim
     // as raw_date_text for the drift-correction / autofix layers.
     const ps = events.find((e) => e.title.startsWith("Power Station"))!;
-    expect(ps.start_time).toBe("2026-08-20T00:00:00.000Z");
+    expect(ps.start_time).toBe("2026-08-20T00:00:00+08:00");
     expect(ps.end_time).toBeNull();
     expect(ps.raw_date_text).toBe("22 Aug 2026");
 
     // A contiguous two-day run spans first→last.
     const pet = events.find((e) => e.title === "Good Pet Fair")!;
-    expect(pet.start_time).toBe("2026-08-22T00:00:00.000Z");
-    expect(pet.end_time).toBe("2026-08-23T00:00:00.000Z");
+    expect(pet.start_time).toBe("2026-08-22T00:00:00+08:00");
+    expect(pet.end_time).toBe("2026-08-23T00:00:00+08:00");
 
     // "7 & 8 Nov 2026" prose vs dates[] 06/07 Nov — again dates[] wins.
     const pkmn = events.find((e) => e.title.startsWith("Pokémon RUN"))!;
-    expect(pkmn.start_time).toBe("2026-11-06T00:00:00.000Z");
-    expect(pkmn.end_time).toBe("2026-11-07T00:00:00.000Z");
+    expect(pkmn.start_time).toBe("2026-11-06T00:00:00+08:00");
+    expect(pkmn.end_time).toBe("2026-11-07T00:00:00+08:00");
   });
 
   it("keeps 'Multiple dates' rows as a recurring series with pending occurrences", () => {
@@ -111,7 +117,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
     // with one occurrence per listed day instead.
     expect(swap.raw_date_text).toBe("Multiple dates");
     expect(swap.is_recurring).toBe(true);
-    expect(swap.start_time).toBe("2026-08-14T00:00:00.000Z");
+    expect(swap.start_time).toBe("2026-08-14T00:00:00+08:00");
     const occ = swap._pendingOccurrences ?? [];
     expect(occ.map((o) => o.date)).toEqual([
       "2026-08-14",
@@ -147,8 +153,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("carries venue, description and image through from the JSON", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
     const tennis = events.find((e) => e.title === "Singapore Tennis Open 2026")!;
-    // Venue is appended to the description, matching the existing
-    // `parseEventCards` convention (EventInsert has no venue_name column).
+    // Venue is appended to the description: EventInsert has no venue_name column.
     expect(tennis.description).toContain("tennis");
     expect(tennis.description).toContain("(OCBC Arena)");
     expect(tennis.image_url).toContain("asset.thekallang.com.sg");
@@ -180,10 +185,37 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
     expect(
       extractKallangTextCardTime(
         `<div class="tkg-text-card__title"><h4>Doors Open Time</h4></div>
-         <div class="tkg-text-card__icon-title"><p>6PM</p></div>`,
+         <div class="tkg-text-card__icon-title"><p>6PM</p></div></section>`,
       ),
     ).toBeNull();
   });
+
+  const timePanel = (label: string, value: string) =>
+    `<section><div class="tkg-text-card__title"><h4>${label}</h4></div>
+     <div class="tkg-text-card__icon-title"><p>${value}</p></div></section>`;
+
+  it.each([
+    ["8PM", 20, 0],
+    ["7.30pm", 19, 30],
+    ["<b>6:15</b>&nbsp;PM", 18, 15],
+    ["19:30", 19, 30],
+    ["12PM", 12, 0],
+    ["12.30am", 0, 30],
+  ])("reads %s as a show time", (value, hour, minute) => {
+    expect(extractKallangTextCardTime(timePanel("Event Time", value))).toEqual({ hour, minute });
+  });
+
+  it.each(["8", "12AM", "00:00", "13PM", "24:00", "8:75PM", "730PM", "8PM - 10PM", "TBA"])(
+    "takes no show time from %s, and goes on to the next panel",
+    (value) => {
+      const html = timePanel("Event Time", value);
+      expect(extractKallangTextCardTime(html)).toBeNull();
+      expect(extractKallangTextCardTime(html + timePanel("Show Time", "9PM"))).toEqual({
+        hour: 21,
+        minute: 0,
+      });
+    },
+  );
 
   it("ignores a non-clock Event Time value instead of guessing", () => {
     // Live example (Singapore Tennis Open): "19 Sep from 11AM, 20 Sep from 12PM".
@@ -193,7 +225,7 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
       extractKallangTextCardTime(
         `<div class="tkg-text-card__title"><h4>Event Time</h4></div>
          <div class="tkg-text-card__items"><div class="tkg-text-card__icon-title">
-         <p>19 Sep from 11AM, 20 Sep from 12PM</p></div></div>`,
+         <p>19 Sep from 11AM, 20 Sep from 12PM</p></div></div></section>`,
       ),
     ).toBeNull();
   });
@@ -205,6 +237,15 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
     // fee of S$10 per item" credit-card line (audit 2026-04-29). The label
     // anchoring must keep holding on the new markup.
     expect(extractKallangPrice(loadFixture("sportshub", DETAIL))).toBeNull();
+  });
+
+  it("finds the panel when its label has markup and line breaks in it", () => {
+    expect(
+      extractKallangTextCardTime(
+        `<section><div class="tkg-text-card__title"><h4>
+         <b>Event</b><br>Time </h4></div><div class="tkg-text-card__icon-title"><p>8PM</p></div></section>`,
+      ),
+    ).toEqual({ hour: 20, minute: 0 });
   });
 });
 
@@ -218,7 +259,7 @@ describe("scrapeSportsHub against the AEM pages", () => {
     const detail = loadFixture("sportshub", DETAIL);
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     const fetchMock = vi.fn(async (url: string) => {
       if (url === EVENTS_URL) return { ok: true, text: async () => listing };
       // Every detail page returns the Guns N' Roses capture: doors 6PM,
@@ -247,14 +288,14 @@ describe("scrapeSportsHub against the AEM pages", () => {
   it("prefers the structural Event Time panel over the positional prose scan", async () => {
     // The divergence is real and live-shaped. On the AEM detail page the
     // "Doors Open Time" panel comes FIRST and "Event Time" second. The
-    // pre-existing Strategy 1 grabs a 200-character window after the DOORS
+    // `afterDoorsOpen` strategy grabs a 200-character window after the DOORS
     // label and takes the SECOND clock time in it as the show time. That
     // heuristic held on the old Drupal template where the two times were
     // adjacent; on AEM the window spills into whatever panel follows.
     //
     // Here an editor left "Event Time" blank (it happens — 4 of 6 sampled
     // live pages carry no Event Time panel at all) and the next panel is
-    // "Language". Strategy 1 reads [6PM, 8PM] and stamps 20:00 — a time that
+    // "Language". `afterDoorsOpen` reads [6PM, 8PM] and stamps 20:00 — a time that
     // belongs to a different field entirely. The structural reader is bounded
     // by each panel's own </section>, finds no Event Time value, and declines,
     // so the event stays a midnight placeholder and is handed to the DeepSeek
@@ -273,8 +314,8 @@ describe("scrapeSportsHub against the AEM pages", () => {
       </section></body></html>`;
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const { applyDateAutoFix } = await import("../../src/lib/inline-autofix.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
+    const { applyDateAutoFix } = await import("../../src/lib/autofix/date-backstop.js");
     vi.mocked(upsertEvents).mockClear();
     vi.mocked(applyDateAutoFix).mockClear();
     vi.stubGlobal(
@@ -319,7 +360,7 @@ describe("scrapeSportsHub — dates[]-derived occurrences survive the late pass"
     const listing = loadFixture("sportshub", LISTING);
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -375,7 +416,7 @@ describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => 
     const panel = loadFixture("sportshub", "detail-panel-multidate-2026-08-26.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -408,8 +449,8 @@ describe("scrapeSportsHub — detail-page Dates panel overrides dates[]", () => 
     // than dropping the event, and the warning goes to the digest instead.
     const listing = loadFixture("sportshub", LISTING);
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const { drainStructureWarnings } = await import("../../src/lib/structure-warnings.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
+    const { drainStructureWarnings } = await import("../../src/lib/health/structure-warnings.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -456,7 +497,7 @@ describe("scrapeSportsHub — never invents an end time (2026-09-04)", () => {
     const panel = loadFixture("sportshub", "detail-panel-multinight-no-endtime-2026-09-04.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -500,7 +541,7 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
     const panel = loadFixture("sportshub", "detail-panel-two-nights-timed-2026-09-04.html");
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
+    const { upsertEvents } = await import("../../src/lib/store/upsert.js");
     vi.mocked(upsertEvents).mockClear();
     vi.stubGlobal(
       "fetch",
@@ -522,5 +563,484 @@ describe("scrapeSportsHub — a timed contiguous run is a SERIES, not a span", (
     // And each night carries the real hours from the panel.
     expect(ev._pendingOccurrences?.[0]?.start_time).toBe("18:00");
     expect(ev._pendingOccurrences?.[0]?.end_time).toBe("22:00");
+  });
+});
+
+describe("scrapeSportsHub — a run of days without a clock in its panel (#499, #516)", () => {
+  // The live Jay Chou, Disney On Ice and marathon shape: "8 - 10 Jan 2027" and no
+  // clock row. Only DeepSeek filled in the last day, so a run without its answer
+  // stored day 1 alone and the site dropped the event on day 2.
+  const panel = (days: string, more = "") => `<!doctype html><html><body>
+<div class="tkg-detail-card__group-info">
+  <p class="group-label">Date</p>
+  <ul class="tkg-icon-text"><li><i class="icon icon-calendar"></i><span><p>${days}</p></span></li></ul>
+</div>${more}</body></html>`;
+
+  /** The first listed event after a scrape in which every detail page is `html`. */
+  async function firstScraped(html: string) {
+    const listing = loadFixture("sportshub", LISTING);
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => ({
+        ok: true,
+        text: async () => (url === EVENTS_URL ? listing : html),
+      })),
+    );
+    await scrapeSportsHub();
+    return vi.mocked(upsertEvents).mock.calls.at(-1)![0][0]!;
+  }
+
+  it.each([
+    ["8 - 10 Jan 2027", "2027-01-08T00:00:00+08:00", "2027-01-10T00:00:00+08:00"],
+    ["30 & 31 Jan 2027", "2027-01-30T00:00:00+08:00", "2027-01-31T00:00:00+08:00"],
+  ])("%s", async (days, start_time, end_time) => {
+    expect(await firstScraped(panel(days))).toMatchObject({
+      start_time,
+      end_time,
+      is_recurring: false,
+    });
+  });
+
+  it("leaves a single day without an end", async () => {
+    const event = await firstScraped(panel("8 Jan 2027"));
+    expect(event.start_time).toBe("2027-01-08T00:00:00+08:00");
+    expect(event.end_time).toBeNull();
+  });
+
+  const eventTime = `<section class="tkg-text-card">
+  <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+  <div class="tkg-text-card__icon-title"><p>8PM</p></div>
+</section>`;
+
+  // Kenshi Yonezu's "29 & 30 Jan 2027": the hour is not in the Dates panel, so the
+  // run stayed one event on night 1 and night 2 was never listed.
+  it("lists every night of a run whose Event Time card gives the hour", async () => {
+    const event = await firstScraped(panel("29 & 30 Jan 2027", eventTime));
+    expect(event).toMatchObject({
+      start_time: "2027-01-29T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-29", start_time: "20:00" },
+        { date: "2027-01-30", start_time: "20:00" },
+      ],
+    });
+  });
+
+  // One item per clock, the live Mizuho Blue Challenge markup: the day above, the clock
+  // below. Its doors card once has the day of the next item at the bottom of an item.
+  const datedCard = (
+    ...items: [day: string | null, clock: string, bottom?: string][]
+  ) => `<section class="tkg-text-card">
+  <div class="tkg-text-card__title"><h4>Event Time</h4></div>
+  <div class="tkg-text-card__items">${items
+    .map(
+      ([day, clock, bottom]) => `<div class="tkg-text-card__item">
+    ${day ? `<div class="tkg-text-card__item-desc--top"><p>${day}</p></div>` : ""}
+    <div class="tkg-text-card__icon-title"><p>${clock}</p></div>
+    ${bottom ? `<div class="tkg-text-card__item-desc"><p>${bottom}</p></div>` : ""}
+  </div>`,
+    )
+    .join("")}</div>
+</section>`;
+
+  // Every night used to get the first clock of the card.
+  it.each([
+    {
+      card: "names every night",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"], ["14 November 2027", "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "leaves out the year",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November", "8PM"], ["14 November", "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "names several nights at once",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12 November 2027", "8PM"], ["13 & 14 November 2027", "6:15PM"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+    },
+    {
+      card: "gives two clocks for one day",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"], ["14 November 2027", "2PM"], [null, "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 14:00", "2027-11-14 20:00"],
+    },
+    {
+      card: "does not name the last night, which stays a bare date",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 00:00"],
+    },
+    {
+      card: "does not name the first night, which stays a bare date",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["14 November 2027", "6:15PM"]),
+      nights: ["2027-11-13 00:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "leaves out the year of a run over New Year",
+      days: "31 Dec 2026 - 1 Jan 2027",
+      html: datedCard(["31 Dec", "10PM"], ["1 Jan", "7PM"]),
+      nights: ["2026-12-31 22:00", "2027-01-01 19:00"],
+    },
+    ...[
+      "13 - 14 Nov",
+      "13 & 14 Nov",
+      "13 &ndash; 14 Nov 2027",
+      "13 and 14 Nov 2027",
+      "13th &amp; 14th Nov 2027",
+    ].flatMap((label) => [
+      {
+        card: `writes "${label}" above the clock`,
+        days: "12 - 14 Nov 2027",
+        html: datedCard(["12 Nov 2027", "8PM"], [label, "6:15PM"]),
+        nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+      },
+      {
+        card: `writes "${label}" before the clock`,
+        days: "12 - 14 Nov 2027",
+        html: datedCard([null, "12 Nov 2027 : 8PM"], [null, `${label} : 6:15PM`]),
+        nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 18:15"],
+      },
+    ]),
+    {
+      card: "has a comma between day and clock, as the Dates panel does",
+      days: "13 & 14 Nov 2027",
+      html: datedCard([null, "13 Nov 2027, 8PM"], [null, "14 Nov 2027, 6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "has the last night at the bottom of the item before",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["13 November 2027", "8PM", "14 November 2027"], [null, "6:15PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+    {
+      card: "announces the clock of the last night later",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12 Nov 2027", "8PM"], ["13 Nov 2027", "6:15PM"], ["14 Nov 2027", "TBC"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 18:15", "2027-11-14 00:00"],
+    },
+    {
+      card: "announces the clock of the last nights later, on one line with the days",
+      days: "12 - 14 Nov 2027",
+      html: datedCard([null, "12 Nov 2027 : 8PM"], [null, "13 & 14 Nov 2027 : TBC"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 00:00", "2027-11-14 00:00"],
+    },
+    {
+      card: "has a comma inside its list of nights",
+      days: "12 - 14 Nov 2027",
+      html: datedCard(["12, 13 & 14 Nov 2027", "8PM"]),
+      nights: ["2027-11-12 20:00", "2027-11-13 20:00", "2027-11-14 20:00"],
+    },
+    {
+      card: "lists the last night first",
+      days: "13 & 14 Nov 2027",
+      html: datedCard(["14 November 2027", "6:15PM"], ["13 November 2027", "8PM"]),
+      nights: ["2027-11-13 20:00", "2027-11-14 18:15"],
+    },
+  ])("gives each night its own clock when the card $card", async ({ days, html, nights }) => {
+    const event = await firstScraped(panel(days, html));
+    expect(event._pendingOccurrences?.map((o) => `${o.date} ${o.start_time}`)).toEqual(nights);
+    expect(event).toMatchObject({
+      start_time: `${nights[0]!.replace(" ", "T")}:00+08:00`,
+      end_time: null,
+      is_recurring: true,
+    });
+  });
+
+  it("reads the live Jay Chou card, which writes day and clock on one line", async () => {
+    const event = await firstScraped(loadFixture("kallang", "jaychou-detail.html"));
+    expect(event).toMatchObject({
+      start_time: "2027-01-08T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-08", start_time: "20:00" },
+        { date: "2027-01-09", start_time: "19:30" },
+        { date: "2027-01-10", start_time: "19:30" },
+      ],
+    });
+  });
+
+  // A card is read completely or not at all. The first night of a card that is not read
+  // keeps the clock it had before cards were read by night, and the others get none.
+  it.each([
+    ["Day 1 / Day 2", datedCard(["Day 1", "8PM"], ["Day 2", "6:15PM"])],
+    ["no label", datedCard([null, "8PM"], [null, "10PM"])],
+    ["Doors, below a dated clock", datedCard(["13 Nov 2027", "8PM"], [null, "Doors: 6PM"])],
+    [
+      "Doors, between dated clocks",
+      datedCard(["13 Nov 2027", "8PM"], [null, "Doors: 6PM"], ["14 Nov 2027", "8PM"]),
+    ],
+    ["Doors, no dates", datedCard([null, "8PM"], [null, "Doors open: 6PM"])],
+    ["Doors with a date", datedCard(["13 Nov 2027", "8PM"], ["Doors: 14 Nov 2027", "6PM"])],
+    ["a list that is not read", datedCard(["13 Nov 2027", "8PM"], ["13 Nov & 14 Nov", "10PM"])],
+    ["Day 2, in a second paragraph", datedCard([null, "8PM</p><p>Day 2: 6:15PM"])],
+    [
+      "no label in one of two cards",
+      datedCard([null, "8PM"]) + datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027", "6:15PM"]),
+    ],
+    ["a note above the clock", datedCard(["13 Nov 2027", "8PM", "Second show"], [null, "6PM"])],
+    [
+      "days below their clocks",
+      datedCard([null, "8PM", "13 Nov 2027"], [null, "6:15PM", "14 Nov 2027"]),
+    ],
+    [
+      "days below their clocks, after a day above the first one",
+      datedCard(["13 Nov 2027", "8PM"], [null, "9PM", "14 Nov 2027"]),
+    ],
+    ["a wrong year, on the only clock", datedCard(["13 November 2026", "8PM"])],
+    [
+      "a wrong year for the first night",
+      datedCard(["13 November 2026", "8PM"], ["14 November 2027", "6:15PM"]),
+    ],
+    [
+      "a wrong month for the first night",
+      datedCard(["13 October 2027", "8PM"], ["14 November 2027", "6:15PM"]),
+    ],
+    [
+      "days of which one is outside the run",
+      datedCard(["13 Nov 2027", "8PM"], ["14 & 15 Nov", "6:15PM"]),
+    ],
+    [
+      "Doors open, below an undated clock",
+      datedCard(["13 Nov 2027", "8PM"], [null, "9PM", "Doors open"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "Doors open, below a dated clock",
+      datedCard(
+        ["13 Nov 2027", "8PM", "Show"],
+        ["13 Nov 2027", "6PM", "Doors open"],
+        ["14 Nov 2027", "8PM", "Show"],
+      ),
+    ],
+    [
+      "missing on a clock before the one above it",
+      datedCard(["13 Nov 2027", "8PM"], [null, "6PM"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "missing on a clock that repeats the one above it",
+      datedCard(["13 Nov 2027", "8PM"], [null, "8PM"], ["14 Nov 2027", "8PM"]),
+    ],
+    [
+      "missing on the first clock",
+      datedCard([null, "8PM"], ["13 Nov 2027", "9PM"], ["14 Nov 2027", "6:15PM"]),
+    ],
+    [
+      "a night that another label names too",
+      datedCard(["13 & 14 Nov 2027", "8PM"], ["14 Nov 2027", "9PM"]),
+    ],
+    [
+      "missing in the second of two cards",
+      datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027", "6:15PM"]) +
+        datedCard([null, "9PM"]).replace("Event Time", "Show Time"),
+    ],
+    ["a time after the day", datedCard(["13 Nov 2027", "8PM"], ["14 Nov 2027, from 2pm", "6PM"])],
+    ["Day 1, on the only clock", datedCard(["Day 1", "8PM"])],
+    ["a weekday behind the day, on the only clock", datedCard(["13 Nov 2027 (Sat)", "8PM"])],
+    ["the month before the day, on the only clock", datedCard(["Nov 13, 2027", "8PM"])],
+    ["Day 1 / Day 2, with the same clock", datedCard(["Day 1", "8PM"], ["Day 2", "8PM"])],
+    ["a list that is not read, on the only clock", datedCard(["13 Nov & 14 Nov 2027", "8PM"])],
+  ])("gives only the first night a clock when a label is %s", async (_label, html) => {
+    const event = await firstScraped(panel("13 & 14 Nov 2027", html));
+    expect(event).toMatchObject({
+      start_time: "2027-11-13T20:00:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-11-13", start_time: "20:00" },
+        { date: "2027-11-14", start_time: "00:00" },
+      ],
+    });
+  });
+
+  // `parseDateLine` skips "12 13", so the clock went to 14 Nov alone.
+  it("gives only the first night a clock when a list of nights lacks a comma", async () => {
+    const html = datedCard(["12 13 & 14 Nov 2027", "8PM"]);
+    const event = await firstScraped(panel("12 - 14 Nov 2027", html));
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-11-12", start_time: "20:00" },
+      { date: "2027-11-13", start_time: "00:00" },
+      { date: "2027-11-14", start_time: "00:00" },
+    ]);
+  });
+
+  const jsonLd = `<script type="application/ld+json">${JSON.stringify({
+    "@type": "Event",
+    name: "Concert",
+    startDate: "2027-11-13T20:00:00+08:00",
+  })}</script>`;
+
+  it.each([
+    ["does not name it", [["14 Nov 2027", "8PM"]], "20:00"],
+    [
+      "has no clock for it yet",
+      [
+        ["13 Nov 2027", "TBC"],
+        ["14 Nov 2027", "6PM"],
+      ],
+      "00:00",
+    ],
+    [
+      "has another clock for it",
+      [
+        ["13 Nov 2027", "7PM"],
+        ["14 Nov 2027", "7PM"],
+      ],
+      "00:00",
+    ],
+  ] as [string, [string, string][], string][])(
+    "keeps the hour of the structured data for the first night when the card %s",
+    async (_card, items, lastNight) => {
+      const html = panel("13 & 14 Nov 2027", jsonLd + datedCard(...items));
+      expect((await firstScraped(html))._pendingOccurrences).toEqual([
+        { date: "2027-11-13", start_time: "20:00" },
+        { date: "2027-11-14", start_time: lastNight },
+      ]);
+    },
+  );
+
+  it("starts with the first show when the structured data names a later one of that night", async () => {
+    const card = datedCard(["13 Nov 2027", "3PM", "8PM"], ["14 Nov 2027", "3PM"]);
+    const event = await firstScraped(panel("13 & 14 Nov 2027", jsonLd + card));
+    expect(event.start_time).toBe("2027-11-13T15:00:00+08:00");
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-11-13", start_time: "15:00" },
+      { date: "2027-11-13", start_time: "20:00" },
+      { date: "2027-11-14", start_time: "15:00" },
+    ]);
+  });
+
+  /** The first listed event when DeepSeek answers `start_time` and `end_time` for its text. */
+  async function firstScrapedWithAnswer(html: string, start_time: string, end_time?: string) {
+    vi.mocked(applyDateAutoFix).mockImplementation(async (event) => {
+      event.start_time = start_time;
+      if (end_time) event.end_time = end_time;
+    });
+    try {
+      return await firstScraped(html);
+    } finally {
+      vi.mocked(applyDateAutoFix).mockReset().mockResolvedValue(undefined);
+    }
+  }
+
+  // Every stored answer for a run of days ends on its last day, and a bare date comes
+  // back from the cache as SGT midnight in UTC.
+  it.each([
+    ["and the last day", "2027-01-29T16:00:00+00:00"],
+    ["and no end", undefined],
+  ])("lists every night of a run when DeepSeek reads an hour %s", async (_answer, end_time) => {
+    const start_time = "2027-01-29T11:30:00+00:00";
+    const event = await firstScrapedWithAnswer(panel("29 & 30 Jan 2027"), start_time, end_time);
+    expect(Date.parse(event.start_time)).toBe(Date.parse(start_time));
+    expect(event).toMatchObject({
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: [
+        { date: "2027-01-29", start_time: "19:30" },
+        { date: "2027-01-30", start_time: "19:30" },
+      ],
+    });
+  });
+
+  it.each([
+    ["the first night", datedCard(["29 Jan 2027", "TBC"], ["30 Jan 2027", "6PM"])],
+    ["the whole run", datedCard([null, "TBC"])],
+  ])("gives only the first night DeepSeek's hour when %s is TBC", async (_what, html) => {
+    const start_time = "2027-01-29T11:30:00+00:00";
+    const event = await firstScrapedWithAnswer(panel("29 & 30 Jan 2027", html), start_time);
+    expect(event._pendingOccurrences).toEqual([
+      { date: "2027-01-29", start_time: "19:30" },
+      { date: "2027-01-30", start_time: "00:00" },
+    ]);
+  });
+
+  // The listing text and the panel disagree, and an end taken from the panel could lie
+  // before the start.
+  it.each([
+    ["start day", "2027-02-19T16:00:00+00:00", undefined],
+    ["start day and hour", "2027-02-20T11:30:00+00:00", undefined],
+    ["last day", "2027-01-16T11:30:00+00:00", "2027-01-17T16:00:00+00:00"],
+  ])("leaves a run alone when DeepSeek reads another %s", async (_answer, start, end) => {
+    const event = await firstScrapedWithAnswer(panel("16 - 17 Jan 2027"), start, end);
+    expect(event).toMatchObject({
+      start_time: start,
+      end_time: end ?? null,
+      is_recurring: false,
+    });
+    expect(event._pendingOccurrences).toBeUndefined();
+  });
+
+  it("keeps the hours DeepSeek reads", async () => {
+    expect(
+      await firstScrapedWithAnswer(
+        panel("8 - 10 Jan 2027"),
+        "2027-01-08T10:00:00+08:00",
+        "2027-01-10T22:00:00+08:00",
+      ),
+    ).toMatchObject({
+      start_time: "2027-01-08T10:00:00+08:00",
+      end_time: "2027-01-10T22:00:00+08:00",
+      is_recurring: false,
+    });
+  });
+});
+
+/**
+ * #183. A row that no detail page can time keeps the days of its card. The repo
+ * stores a day without a clock as SGT midnight, and the site and the reports ask
+ * `isSGTMidnight` for it. The card wrote UTC midnight, which is 08:00 SGT: the
+ * site showed "8:00 am", and a day without an end was over at 11:00.
+ */
+describe("scrapeSportsHub — a row that no detail page can time (#183)", () => {
+  /** The rows of a scrape whose detail pages answer `detail(url)`; null is a 403. */
+  async function scraped(detail: (url: string) => string | null) {
+    const listing = loadFixture("sportshub", LISTING);
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const body = url === EVENTS_URL ? listing : detail(url);
+        return { ok: body !== null, status: body === null ? 403 : 200, text: async () => body };
+      }),
+    );
+    await scrapeSportsHub();
+    const rows = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    for (const { title, start_time, end_time } of rows) {
+      expect(isSGTMidnight(start_time), `${title} starts ${start_time}`).toBe(true);
+      if (end_time) expect(isSGTMidnight(end_time), `${title} ends ${end_time}`).toBe(true);
+    }
+    return (title: string) => {
+      const { start_time, end_time } = rows.find((e) => e.title.startsWith(title))!;
+      return [sgtDate(start_time), end_time && sgtDate(end_time)];
+    };
+  }
+
+  it("is stored at SGT midnight on the days of its card", async () => {
+    const days = await scraped(() => null);
+
+    expect(days("Power Station")).toEqual(["2026-08-20", null]);
+    expect(days("Good Pet Fair")).toEqual(["2026-08-22", "2026-08-23"]);
+    expect(days("Fan Swap Zone")).toEqual(["2026-08-14", "2026-12-22"]);
+  });
+
+  it("stays at SGT midnight when its page corrects the days", async () => {
+    const days = await scraped((url) =>
+      url.includes("pet-fair")
+        ? "<p>Date: 29 Aug 2026 - 31 Aug 2026</p>"
+        : url.includes("power-station")
+          ? "<p>Date: 22 Aug 2026</p>"
+          : null,
+    );
+
+    expect(days("Power Station")).toEqual(["2026-08-22", null]);
+    expect(days("Good Pet Fair")).toEqual(["2026-08-29", "2026-08-31"]);
   });
 });

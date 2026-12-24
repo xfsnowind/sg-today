@@ -7,8 +7,8 @@
 // closes before the first post of the groups reading that pool
 // (availability.ts), tags the rest with when their sign-up closes,
 // and writes output/social/fb-groups/{monday}/_pool.json + _pool.txt (one
-// line per event, for the model to pick from). The week lists (groups with
-// `scope: "week"`, posted Mon/Tue) get _pool-week.json + _pool-week.txt over
+// line per event, for the model to pick from). The week lists (groups that
+// post Mon/Tue, `scopeOf`) get _pool-week.json + _pool-week.txt over
 // Mon 00:00 – next Mon 00:00: the week is queried and probed once, and the
 // weekend pool is cut from it. It also prints each group's post date for the
 // week, applying the repost gap from when each group's last post went up.
@@ -16,13 +16,14 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 import { closedBeforePost, PROBED_SOURCES, signupClosesAt } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
 import {
   FB_GROUPS,
   groupLink,
   postDate,
+  scopeOf,
   weekDir,
   weekTag,
   type FbScope,
@@ -50,7 +51,7 @@ const tag = weekTag(friday); // throws on a non-Friday
 const root = resolve(import.meta.dirname, "..", "output/social/fb-groups");
 const dir = join(root, weekDir(friday));
 const weekend = weekendWindow(friday);
-const weekLists = FB_GROUPS.some((g) => g.scope === "week");
+const weekLists = FB_GROUPS.some((g) => scopeOf(g) === "week");
 const w = weekLists ? weekWindow(friday) : weekend;
 
 const events: Event[] = [];
@@ -62,6 +63,7 @@ for (let from = 0; ; from += 1000) {
     .lt("start_time", w.to)
     .or(`start_time.gte.${w.from},end_time.gte.${w.from}`)
     .order("start_time")
+    .order("id")
     .range(from, from + 999);
   if (error) throw error;
   events.push(...(data as Event[]));
@@ -81,7 +83,7 @@ for (const g of FB_GROUPS) {
 // groups (Mon/Tue): each drops a sign-up closed by the first of its own
 // groups' posts, and its line shows the deadline for the later ones.
 const firstPost = (scope: FbScope) =>
-  FB_GROUPS.filter((g) => g.scope === scope)
+  FB_GROUPS.filter((g) => scopeOf(g) === scope)
     .map((g) => postDate(g, friday, lastPosted.get(g.slug)))
     .filter((d) => d !== null)
     .sort()[0] ?? weekDir(friday);
@@ -158,7 +160,7 @@ for (const g of FB_GROUPS) {
   const d = postDate(g, friday, lastPosted.get(g.slug));
   const last = lastPosted.get(g.slug) ? ` (last ${lastPosted.get(g.slug)})` : "";
   console.log(
-    `  ${g.n} ${g.name} [${g.scope} list]: ${d ? `${d}, ${postTimeLabel(g.slot)}` : `SKIP this week — repost gap${g.postBy ? ` runs past ${g.postBy}` : ""}`}${last}` +
+    `  ${g.n} ${g.name} [${scopeOf(g)} list]: ${d ? `${d}, ${postTimeLabel(g.slot)}` : `SKIP this week — repost gap${g.postBy ? ` runs past ${g.postBy}` : ""}`}${last}` +
       `\n      link: ${groupLink(g, friday) ?? "none (rules ban links)"}`,
   );
 }

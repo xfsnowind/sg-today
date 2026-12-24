@@ -107,6 +107,32 @@ test.describe("E2E-08 time sections and cards", () => {
     await expect(cardsIn(page, "Afternoon Plans").last()).toHaveText(`E2E sold-out matinee ${DAY}`);
   });
 
+  // #336, #350: a day with two sessions has two occurrence rows.
+  test("two sessions of one event on a day: a card each, with its own time", async ({ page }) => {
+    const tour = fixtureEvent({
+      id: "e2e-tour",
+      title: "E2E gallery tour",
+      start_time: sgt(DAY, "14:00"),
+      end_time: sgt("2026-06-30", "15:00"),
+      is_recurring: true,
+    });
+    const session = (start_time: string, end_time: string) => ({
+      date: DAY,
+      start_time,
+      end_time,
+      event: tour,
+    });
+    await mockEvents(page, {
+      occurrences: [session("14:00:00", "15:00:00"), session("16:00:00", "17:00:00")],
+    });
+    await page.goto(`/?mockDate=${DAY}T08:00:00`);
+
+    await expect(cardsIn(page, "Afternoon Plans")).toHaveText([tour.title, tour.title]);
+    const cards = section(page, "Afternoon Plans").getByRole("link", { name: /E2E gallery tour/ });
+    await expect(cards.first()).toContainText("2:00 pm – 3:00 pm");
+    await expect(cards.last()).toContainText("4:00 pm – 5:00 pm");
+  });
+
   test("tomorrow at 20:00: no section is Ended", async ({ page }) => {
     await mockEvents(page, { rows: dayRows(SAT) });
     await page.goto(`/?date=tomorrow&mockDate=${DAY}T20:00:00`);
@@ -162,7 +188,7 @@ test.describe("E2E-09 multi-day grouping", () => {
   };
   const pill = (page: Page, name: string) =>
     page
-      .locator("div", { has: page.getByRole("tablist", { name: "Event categories" }) })
+      .locator("div", { has: page.getByRole("group", { name: "Event categories" }) })
       .last()
       .getByRole("button", { name: new RegExp(`^${name}( · \\d+)?$`) });
 
@@ -221,11 +247,10 @@ test.describe("E2E-09 multi-day grouping", () => {
 // - A search keeps rows that have ended and the cards say so. The row ended at
 //   13:00 on a 2099 day and the dev clock reads 14:00 that day, so its card is
 //   over. Its afternoon section is not, so the card carries its own badge.
-// - Today EventCard reads the real clock, which says 2099 is far off, so there
-//   is no badge. SWC-03 step 2 fixes that and removes `test.fail()`.
+// - By the real clock 2099 is far off: a card that reads that one shows no
+//   badge.
 // ─────────────────────────────────────────────────────────────────────────────
 test("E2E-10 a card that ended by the dev clock shows Ended and is dimmed", async ({ page }) => {
-  test.fail(true, "EventCard reads the real clock under ?mockDate= until SWC-03 step 2");
   await mockEvents(page, {
     rows: [
       fixtureEvent({

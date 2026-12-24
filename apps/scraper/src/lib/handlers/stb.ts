@@ -3,26 +3,23 @@
  * Parses MM-DD-YYYY format from VisitSingapore API.
  */
 
-import type { ScheduleResult } from "../schedule-parser.js";
-import { fromSGTWallClock, toUtcIso } from "../sgt-time.js";
+import { ymdIfReal } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /**
- * Parse Visit Singapore date format "MM-DD-YYYY" to the SGT midnight of that
- * day, the date-only shape `isSGTMidnight` reads. UTC midnight is 08:00 SGT,
- * which every reader took for a real start time (#261).
- *
- * Month and day are added to 1 January, so an out-of-range value rolls over
- * as `Date.UTC` did ("15-04-2026" is 4 March 2027); rejecting it is #269.
+ * Parse Visit Singapore date format "MM-DD-YYYY" to SGT midnight of that day,
+ * the shape of a date without a time (`isSGTMidnight`). UTC midnight is 08:00
+ * SGT, which every reader took for a real start time (#261).
  */
 export function parseDate(raw: string): string | null {
   const match = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
   if (!match) return null;
   const [, mm, dd, yyyy] = match;
-  const day = fromSGTWallClock(`${yyyy}-01-01`).plus({
-    months: Number(mm) - 1,
-    days: Number(dd) - 1,
-  });
-  return toUtcIso(day);
+  // `Date.UTC` has no invalid date to report: it rolls a day the calendar
+  // does not have into the next month ("04-31-2026" → 1 May), and a month
+  // past 12 into the next year ("15-04-2026" → 4 Mar 2027) (#269).
+  const ymd = ymdIfReal(parseInt(yyyy, 10), parseInt(mm, 10) - 1, parseInt(dd, 10));
+  return ymd === null ? null : `${ymd}T00:00:00+08:00`;
 }
 
 export function handle(

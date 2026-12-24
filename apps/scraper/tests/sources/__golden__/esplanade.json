@@ -1,13 +1,43 @@
 {
   "events": [
     {
-      "category": [
-        "arts"
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-31",
+          "end_time": "18:10",
+          "start_time": "17:30"
+        },
+        {
+          "date": "2026-12-31",
+          "end_time": "19:10",
+          "start_time": "18:30"
+        },
+        {
+          "date": "2026-12-31",
+          "end_time": "20:10",
+          "start_time": "19:30"
+        },
+        {
+          "date": "2026-12-31",
+          "end_time": "21:10",
+          "start_time": "20:30"
+        },
+        {
+          "date": "2026-12-31",
+          "end_time": "22:10",
+          "start_time": "21:30"
+        },
+        {
+          "date": "2027-01-01",
+          "end_time": null,
+          "start_time": "00:30"
+        }
       ],
       "description": null,
-      "end_time": "2027-01-01T00:00:00.000Z",
+      "end_time": "2026-12-31T16:00:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "raw_date_text": "2026-12-31T09:30:00.000Z",
       "source": "esplanade",
@@ -18,14 +48,54 @@
       "title": "Countdown to 2027"
     },
     {
-      "category": [
-        "arts"
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-15",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2026-12-16",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2026-12-17",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2026-12-18",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2026-12-19",
+          "end_time": "16:30",
+          "start_time": "15:00"
+        },
+        {
+          "date": "2026-12-19",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2026-12-20",
+          "end_time": "16:30",
+          "start_time": "15:00"
+        },
+        {
+          "date": "2026-12-20",
+          "end_time": "21:30",
+          "start_time": "20:00"
+        }
       ],
       "currency": "SGD",
       "description": null,
       "end_time": "2026-12-20T13:30:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "price_max": 178,
       "price_min": 108,
@@ -38,13 +108,23 @@
       "title": "Crazy Christmas® Jam"
     },
     {
-      "category": [
-        "others"
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-11",
+          "end_time": "19:15",
+          "start_time": "18:45"
+        },
+        {
+          "date": "2026-12-11",
+          "end_time": "20:15",
+          "start_time": "19:45"
+        }
       ],
       "description": null,
       "end_time": "2026-12-11T12:15:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": false,
       "is_sold_out": false,
       "raw_date_text": "2026-12-11T10:45:00.000Z",
       "source": "esplanade",
@@ -55,14 +135,24 @@
       "title": "I Can’t Wait for Christmas!"
     },
     {
-      "category": [
-        "music"
+      "_pendingOccurrences": [
+        {
+          "date": "2026-12-11",
+          "end_time": "21:15",
+          "start_time": "19:30"
+        },
+        {
+          "date": "2026-12-12",
+          "end_time": "21:15",
+          "start_time": "19:30"
+        }
       ],
       "currency": "SGD",
       "description": null,
       "end_time": "2026-12-12T13:15:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "price_max": 228,
       "price_min": 36,
@@ -75,14 +165,29 @@
       "title": "SSO Christmas Concert"
     },
     {
-      "category": [
-        "arts"
+      "_pendingOccurrences": [
+        {
+          "date": "2027-08-27",
+          "end_time": "22:00",
+          "start_time": "20:00"
+        },
+        {
+          "date": "2027-08-28",
+          "end_time": "16:00",
+          "start_time": "14:00"
+        },
+        {
+          "date": "2027-08-28",
+          "end_time": "22:00",
+          "start_time": "20:00"
+        }
       ],
       "currency": "SGD",
       "description": null,
       "end_time": "2027-08-28T14:00:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "price_max": 148,
       "price_min": 48,
@@ -95,14 +200,24 @@
       "title": "Beauty and The Beast"
     },
     {
-      "category": [
-        "music"
+      "_pendingOccurrences": [
+        {
+          "date": "2027-01-08",
+          "end_time": "21:30",
+          "start_time": "19:30"
+        },
+        {
+          "date": "2027-01-09",
+          "end_time": "21:30",
+          "start_time": "19:30"
+        }
       ],
       "currency": "SGD",
       "description": null,
       "end_time": "2027-01-09T13:30:00.000Z",
       "image_url": null,
       "is_free": false,
+      "is_recurring": true,
       "is_sold_out": false,
       "price_max": 100,
       "price_min": 10.5,

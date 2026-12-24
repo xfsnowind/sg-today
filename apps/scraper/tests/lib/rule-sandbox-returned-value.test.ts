@@ -12,7 +12,7 @@
  *
  * Each case runs in a child process with a hard timeout that SIGKILLs only that
  * child, so a hang fails the test instead of the runner. A resolve hook swaps
- * `lib/supabase.js` for a stub that answers from `globalThis.__rows`: no
+ * `lib/store/supabase.js` for a stub that answers from `globalThis.__rows`: no
  * client, no network. The child prints one line when the call ends, with the
  * rule failures recorded for the digest; a pinned child prints nothing.
  */
@@ -20,11 +20,12 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, it, expect } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const RULE_ENGINE = new URL("../../src/lib/rule-engine.ts", import.meta.url).href;
-const PRICE_RUNNER = new URL("../../src/lib/price-runner.ts", import.meta.url).href;
+const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
+const LEARNED_RULES = new URL("../../src/lib/rules/learned-rules.ts", import.meta.url).href;
+const PRICE_RUNNER = new URL("../../src/lib/price/price-runner.ts", import.meta.url).href;
 
 /** Far above the sandbox timeout and a child's start-up, far below the 20 s test timeout. */
 const CHILD_TIMEOUT_MS = 8000;
@@ -38,7 +39,7 @@ const SUPABASE_STUB = `export const supabase = { from(table) {
   return chain;
 } };`;
 const RESOLVE_HOOK = `export async function resolve(s, c, next) {
-  if (s === "./supabase.js") return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
+  if (s.endsWith("/supabase.js")) return { url: ${JSON.stringify("data:text/javascript," + encodeURIComponent(SUPABASE_STUB))}, shortCircuit: true };
   return next(s, c);
 }`;
 
@@ -83,7 +84,7 @@ interface ChildRun {
   stderr: string;
 }
 
-/** Run `script` in a child whose `say` prints one JSON line and whose `lib/supabase.js` is the stub. */
+/** Run `script` in a child whose `say` prints one JSON line and whose `lib/store/supabase.js` is the stub. */
 function runInChild(script: string): ChildRun {
   const prelude = `
 import { register } from "node:module";
@@ -122,7 +123,8 @@ function tryDateRule(body: string): ChildRun {
     is_active: true,
   };
   return runInChild(`
-const { tryRules, drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
+const { tryRules } = await import(${JSON.stringify(RULE_ENGINE)});
+const { drainRuleFailures } = await import(${JSON.stringify(LEARNED_RULES)});
 const out = tryRules([${JSON.stringify(rule)}], ${JSON.stringify(TEXT)});
 say({ out, failures: drainRuleFailures().map((f) => f.error) });
 `);
@@ -142,7 +144,7 @@ function tryPriceRule(body: string): ChildRun {
   return runInChild(`
 globalThis.__rows = { price_patterns: [${JSON.stringify(row)}] };
 const { tryPricePatterns } = await import(${JSON.stringify(PRICE_RUNNER)});
-const { drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
+const { drainRuleFailures } = await import(${JSON.stringify(LEARNED_RULES)});
 const out = await tryPricePatterns("visitsg", ${JSON.stringify(PRICE_TEXT)});
 say({ out, failures: drainRuleFailures().map((f) => f.error) });
 `);

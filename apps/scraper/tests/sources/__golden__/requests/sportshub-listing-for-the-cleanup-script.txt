@@ -1,0 +1,51 @@
+=== sends
+
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1","start_time":"2027-03-01T00:00:00+08:00"}]}
+
+=== 200, an empty body
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+returns: {"seenIds":[],"live":[]}
+
+=== HTTP 403
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: Error: upstream listing returned HTTP 403
+
+=== HTTP 404
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: Error: upstream listing returned HTTP 404
+
+=== HTTP 429
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: Error: upstream listing returned HTTP 429
+
+=== HTTP 500
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: Error: upstream listing returned HTTP 500
+
+=== no connection
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: TypeError: fetch failed
+
+=== no answer in time
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: TimeoutError: The operation was aborted due to timeout
+
+=== a body that stops halfway
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+throws: TimeoutError: The operation was aborted due to timeout
+

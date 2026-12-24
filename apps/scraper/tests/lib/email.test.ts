@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("sendScrapeDigest", () => {
   const originalFetch = globalThis.fetch;
@@ -48,7 +49,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     expect(mockFetch).not.toHaveBeenCalled();
@@ -60,7 +61,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     expect(mockFetch).not.toHaveBeenCalled();
@@ -71,7 +72,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn();
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -89,7 +90,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     // Otherwise-empty digest — health alone must force the send.
     await sendScrapeDigest(
       makeDigest({
@@ -118,7 +119,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -148,7 +149,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: {
@@ -170,7 +171,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: {
@@ -200,7 +201,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: {
@@ -227,7 +228,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: {
@@ -254,7 +255,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: {
@@ -303,7 +304,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         health: { failedSources: [], zeroFoundSources: [], occurrenceFallbackHits: 0 },
@@ -319,7 +320,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     expect(mockFetch).toHaveBeenCalledWith(
@@ -348,7 +349,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -362,7 +363,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -375,7 +376,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -390,7 +391,7 @@ describe("sendScrapeDigest", () => {
     vi.stubGlobal("fetch", mockFetch);
 
     try {
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -405,7 +406,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -419,7 +420,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest({ ruleSaveFailures: [] }));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -431,7 +432,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         ruleSaveFailures: [
@@ -491,7 +492,7 @@ describe("sendScrapeDigest", () => {
       newPrice: { min: 10, max: 20, currency: "SGD" },
     }));
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved, needsReview, rulesSaved: 0 },
@@ -513,7 +514,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: {
@@ -537,7 +538,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: {
@@ -560,7 +561,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -574,7 +575,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: {
@@ -600,7 +601,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: {
@@ -624,7 +625,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -653,7 +654,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: false, status: 500 });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
   });
 
@@ -661,7 +662,7 @@ describe("sendScrapeDigest", () => {
     process.env.RESEND_API_KEY = "re_test_key";
     vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("Network down")));
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await expect(sendScrapeDigest(makeDigest())).resolves.toBeUndefined();
   });
 
@@ -670,16 +671,16 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12, eventbrite: 8, onepa: 4 },
           category_batches: 3,
           category_events: 60,
           price_calls_by_source: { visitsg: 5, mandai: 2 },
           total_api_calls: 12 + 8 + 4 + 3 + 5 + 2,
-        },
+        }),
       }),
     );
 
@@ -703,16 +704,16 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 5 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 5,
-        },
+        }),
       }),
     );
 
@@ -725,7 +726,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -737,16 +738,16 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: {},
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 0,
-        },
+        }),
       }),
     );
 
@@ -759,20 +760,20 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
         category: { fixed: [], rulesSaved: 0 },
         price: { fixed: [], rulesSaved: 0 },
         ruleSaveFailures: [],
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 7 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 7,
-        },
+        }),
       }),
     );
 
@@ -788,14 +789,14 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
         category: { fixed: [], rulesSaved: 0 },
         price: { fixed: [], rulesSaved: 0 },
         ruleSaveFailures: [],
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: {},
           date_cache_hits_by_source: { sistic: 5, eventbrite: 4, onepa: 10 },
           category_batches: 0,
@@ -803,7 +804,7 @@ describe("sendScrapeDigest", () => {
           category_cache_hits_by_source: { sistic: 3 },
           price_calls_by_source: {},
           total_api_calls: 0,
-        },
+        }),
       }),
     );
 
@@ -820,10 +821,10 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -852,7 +853,7 @@ describe("sendScrapeDigest", () => {
               usage: { prompt: 500, completion: 110, total: 610 },
             },
           ],
-        },
+        }),
       }),
     );
 
@@ -868,17 +869,17 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { onepa: 1 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 1,
           calls: [{ source: "onepa", kind: "date", title: "Mystery Event", outcome: "failed" }],
-        },
+        }),
       }),
     );
 
@@ -892,10 +893,10 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -923,7 +924,7 @@ describe("sendScrapeDigest", () => {
             },
           ],
           total_tokens: { prompt: 900, completion: 1800, total: 2700 },
-        },
+        }),
       }),
     );
 
@@ -945,10 +946,10 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -968,7 +969,7 @@ describe("sendScrapeDigest", () => {
             },
           ],
           total_tokens: { prompt: 400, completion: 800, total: 1200 },
-        },
+        }),
       }),
     );
 
@@ -985,10 +986,10 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12 },
           category_batches: 2,
           category_events: 30,
@@ -1002,7 +1003,7 @@ describe("sendScrapeDigest", () => {
             },
           },
           total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
-        },
+        }),
       }),
     );
 
@@ -1021,17 +1022,17 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 12,
           total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
-        },
+        }),
       }),
     );
 
@@ -1044,16 +1045,16 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 3 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 3,
-        },
+        }),
       }),
     );
 
@@ -1077,17 +1078,17 @@ describe("sendScrapeDigest", () => {
       usage: { prompt: 10, completion: 2, total: 12 },
     }));
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 60 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 60,
           calls,
-        },
+        }),
       }),
     );
 
@@ -1102,7 +1103,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest(), "Fast scrape");
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -1115,7 +1116,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(makeDigest());
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -1127,7 +1128,7 @@ describe("sendScrapeDigest", () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
         date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -1161,7 +1162,7 @@ describe("sendScrapeDigest", () => {
       process.env.RESEND_API_KEY = "re_test_key";
       const mockFetch = vi.fn().mockResolvedValue({ ok: true, text: async () => "{}" });
       vi.stubGlobal("fetch", mockFetch);
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(digest);
       return mockFetch;
     }
@@ -1234,7 +1235,7 @@ describe("sendScrapeDigest", () => {
       process.env.RESEND_API_KEY = "re_test_key";
       const mockFetch = vi.fn();
       vi.stubGlobal("fetch", mockFetch);
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -1313,7 +1314,7 @@ describe("digest — parser structure warnings", () => {
   it("names the source, the detail, the selector and the count", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(digest({ health: health() }));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -1327,7 +1328,7 @@ describe("digest — parser structure warnings", () => {
     // Without it the operator must re-fetch the page to learn what changed.
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(digest({ health: health() }));
 
     const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
@@ -1337,7 +1338,7 @@ describe("digest — parser structure warnings", () => {
   });
 
   it("escalates the subject — a silent quality regression is not background noise", async () => {
-    const { hasEscalatedHealth } = await import("../../src/lib/email.js");
+    const { hasEscalatedHealth } = await import("../../src/lib/digest/health-summary.js");
     expect(hasEscalatedHealth(health() as ScrapeDigest["health"])).toBe(true);
   });
 
@@ -1347,7 +1348,7 @@ describe("digest — parser structure warnings", () => {
   it("headline names the escalation's real cause, not a streak nobody has", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       digest({
         health: health({ zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } }),
@@ -1361,10 +1362,10 @@ describe("digest — parser structure warnings", () => {
   });
 
   it("headline lists only the sources whose streak reached the threshold", async () => {
-    const { ZERO_STREAK_ALERT_DAYS } = await import("../../src/lib/email.js");
+    const { ZERO_STREAK_ALERT_DAYS } = await import("../../src/lib/digest/health-summary.js");
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       digest({
         health: health({
@@ -1383,7 +1384,7 @@ describe("digest — parser structure warnings", () => {
   it("says nothing when no parser reported a mismatch", async () => {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       digest({
         health: health({ structureWarnings: [] }),
@@ -1462,7 +1463,7 @@ describe("digest — listing truncation", () => {
   async function send(structureWarnings: unknown[]) {
     const mockFetch = vi.fn().mockResolvedValue({ ok: true });
     vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(digest(structureWarnings));
     return JSON.parse(mockFetch.mock.calls[0][1].body as string) as {
       subject: string;
@@ -1484,7 +1485,7 @@ describe("digest — listing truncation", () => {
   it("an upstream ceiling is reported but does not escalate the subject", async () => {
     const body = await send([UPSTREAM]);
     expect(body.subject).not.toContain("ACTION REQUIRED");
-    const { hasEscalatedHealth } = await import("../../src/lib/email.js");
+    const { hasEscalatedHealth } = await import("../../src/lib/digest/health-summary.js");
     expect(hasEscalatedHealth(digest([UPSTREAM]).health)).toBe(false);
     // Never hidden: the at-a-glance line still names it.
     const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));

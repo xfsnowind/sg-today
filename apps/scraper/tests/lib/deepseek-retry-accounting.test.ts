@@ -53,7 +53,7 @@ describe("retry-aware token accounting", () => {
     process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
     process.env.DEEPSEEK_RETRY_BASE_MS = "1";
     delete process.env.SKIP_DEEPSEEK;
-    const mod = await import("../../src/lib/deepseek.js");
+    const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
   });
 
@@ -76,7 +76,7 @@ describe("retry-aware token accounting", () => {
       }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "9 May 2026, 7pm", { title: "Retried Event" });
 
     expect(n).toBe(2);
@@ -105,7 +105,7 @@ describe("retry-aware token accounting", () => {
       }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("eventbrite", "raw", { title: "Three Attempts" });
 
     expect(deepseek.calls()).toEqual([
@@ -131,7 +131,7 @@ describe("retry-aware token accounting", () => {
       }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeek("sistic", "raw", { title: "Timed Out" });
 
     expect(out).toBeNull();
@@ -165,7 +165,7 @@ describe("retry-aware token accounting", () => {
       vi.fn(async () => response(200, okBody(USAGE_A))),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "raw", { title: "Clean Call" });
 
     // No `timed_out` key at all: toEqual fails on `timed_out: false` as well.
@@ -190,7 +190,7 @@ describe("retry-aware token accounting", () => {
     const mockFetch = vi.fn(async () => ({ ok: false, status: 401 }) as unknown as Response);
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeek("sistic", "auth fail", { title: "Bad Key" });
 
     expect(out).toBeNull();
@@ -212,7 +212,7 @@ describe("retry-aware token accounting", () => {
       }),
     );
 
-    const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekPrice } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeekPrice("visitsg", "Tickets from $20", { title: "Priced Event" });
 
     expect(deepseek.calls()).toEqual([

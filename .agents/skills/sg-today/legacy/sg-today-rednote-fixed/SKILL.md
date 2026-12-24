@@ -111,9 +111,9 @@ They search 小红书 for: `新加坡周末` / `新加坡免费` / `新加坡亲
 
 ### How to apply during selection
 
-Use `audience: "cn"` when calling `selectEvents()`. The query helper applies a **+2 Chinese-friendly keyword bonus** (see `CN_FRIENDLY_KEYWORDS` in `apps/scraper/src/social/query.ts`). Beyond that automated bonus, when you have a tie or are picking the highlight event, **apply the persona table above** as a tiebreaker — pick the one that's more photogenic / more culturally Chinese / more "deal-hunt rewarding".
+Use `audience: "cn"` when calling `selectEvents()`. The query helper applies a **+2 Chinese-friendly keyword bonus** (see `CN_FRIENDLY_KEYWORDS` in `apps/scraper/src/social/score.ts`). Beyond that automated bonus, when you have a tie or are picking the highlight event, **apply the persona table above** as a tiebreaker — pick the one that's more photogenic / more culturally Chinese / more "deal-hunt rewarding".
 
-If a generated rednote post looks too "western" (e.g. all English-titled jazz nights at heartland community centres), the fix is in TWO places: (a) grow the keyword list in `query.ts` so future runs catch more CJK-flavoured events automatically; (b) re-pick during composition using the persona table.
+If a generated rednote post looks too "western" (e.g. all English-titled jazz nights at heartland community centres), the fix is in TWO places: (a) grow the keyword list in `score.ts` so future runs catch more CJK-flavoured events automatically; (b) re-pick during composition using the persona table.
 
 ### Topic-cluster cap (mandatory)
 
@@ -147,7 +147,7 @@ Record the cluster assignment (cluster → events) in your Step 6 report, so a s
 **Hardcoded prep scripts MUST call `assertEventsAreFuture` before writing manifest.json.** Prep scripts (`apps/scraper/scripts/_prep-*.mjs`, gitignored) that hardcode an event list copied from a previous date's prep BYPASS `queryEvents` and its built-in guard. Whenever you write a prep / render script that constructs an event list by hand (not via `queryEvents`), end the script with:
 
 ```ts
-import { assertEventsAreFuture } from "../src/social/query.js";
+import { assertEventsAreFuture } from "../src/social/theme-window.js";
 
 const RELEASE = "2026-05-20"; // ← MUST be the parent output dir name
 assertEventsAreFuture(events, RELEASE, "_prep-2026-05-20-rednote-family");
@@ -172,7 +172,7 @@ See `../_shared/social-post-self-audit.md` Pre-flight #4 for the full anti-patte
 
 Run a one-off tsx script to call `queryEvents()` and `toSelectedEvent()` with `audience: "cn"`. The query helper does three things:
 
-1. **Selects events** by date filter / category / value bias / Chinese-flavour bonus. The `dateFilter` (`week`, `weekend`, `next-week`, `today`) enforces `start_time >= releaseDate` (the post directory date you passed in, NOT today). If you forget to pass `releaseDate` in the options bag, it falls back to `SIMULATE_DATE`, then to today's SGT date — that fallback is convenient for one-off scripts but **incorrect for normal generation**: a Tue script writing a Wed post must use Wed as the baseline. See `computeDateWindow` in `query.ts` for the exact window math. The defence-in-depth assert in `queryEvents` will throw if any past event somehow slips through; trust the throw, fix the caller.
+1. **Selects events** by date filter / category / value bias / Chinese-flavour bonus. The `dateFilter` (`week`, `weekend`, `next-week`, `today`) enforces `start_time >= releaseDate` (the post directory date you passed in, NOT today). `releaseDate` and `platform` are both required, and `releaseDate` is never today: a Tue script writing a Wed post must use Wed as the baseline. See `computeDateWindow` in `theme-window.ts` for the exact window math. The defence-in-depth assert in `queryEvents` will throw if any past event somehow slips through; trust the throw, fix the caller.
 2. **Extracts venue** (`extractVenueFromDescription`) — many events have `venue_id = NULL` but encode the venue inside `events.description` in a recognisable shape (sistic short-line, sportshub trailing parens, onepa CC parens, nlb `📍 Library —`). Falls back to `"Singapore"` only when no rule matches.
 3. **Enriches image_url** (`resolveBestImage` in `image-enricher.ts`) — fetches each selected event's source detail page and pulls a higher-resolution hero. On any failure the original `image_url` is preserved.
 
@@ -180,13 +180,14 @@ Run a one-off tsx script to call `queryEvents()` and `toSelectedEvent()` with `a
 cd apps/scraper && pnpm exec tsx --env-file=../../.env -e '
   (async () => {
     const { THEMES } = await import("./src/social/types.js");
-    const { queryEvents, toSelectedEvent } = await import("./src/social/query.js");
+    const { queryEvents } = await import("./src/social/query.js");
+    const { toSelectedEvent } = await import("./src/social/event-facts.js");
     const theme = process.argv[1];
     const maxEvents = parseInt(process.argv[2] ?? "17", 10);   // eventTarget("<theme>", "rednote")
-    const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "cn");
+    const { events, dateRange } = await queryEvents(THEMES[theme], maxEvents, "cn", { releaseDate: process.argv[3], platform: "rednote" });
     console.log(JSON.stringify({ theme, dateRange, events: events.map(toSelectedEvent) }, null, 2));
   })();
-' weekend-guide 12
+' weekend-guide 12 {date}   # {date} = the post directory
 ```
 
 Capture stdout — that is the canonical event list for this run. Each `SelectedEvent` carries `title`, `venue` (already extracted), `time`, `price`, `category`, `source_url`, `image_url` (already enriched), `is_free`. See `apps/scraper/src/social/types.ts`.
@@ -434,7 +435,7 @@ Per slide the script prints `✓` with the gate's advisories, or `✗` with the 
 >
 > **Replacement for image-unusable events.** When `image_url` is null / 404 / placeholder / `< 1KB`, OR aspect is outside `[0.4, 3.0]`, do ONE of the following — never fall through to `LAYOUTS`:
 >
-> 1. **Drop the event from the carousel** (preferred). `selectEvents` in `query.ts` already filters `image_url=null` at line 115. If your event got past that and the image still won't load, drop it from the candidate list and re-query for a backfill — never rendering it is better than rendering it badly.
+> 1. **Drop the event from the carousel** (preferred). `selectEvents` in `select.ts` already filters `image_url=null`. If your event got past that and the image still won't load, drop it from the candidate list and re-query for a backfill — never rendering it is better than rendering it badly.
 > 2. **Pick a photo-light P×S combo** that treats the photo as a small decorative element rather than the canvas. Recommended pairs: `P14-encircled × S05-mega-letter-frame` (small circular photo, four corner glyphs do the design work), `P10-centered × S13-industrial-top-text` (small middle photo band, oversized type carries the slide), `P01-flat × S10-handwriting-note` (paper bg, handwritten title + meta — photo is incidental).
 >
 > The "Image is unusable" / "Aspect is pathological" rows in Step 2.A still apply — they now route to one of the above two responses, not to `LAYOUTS`.
@@ -647,7 +648,7 @@ A passing run shows the required headings AND the RN body length ≤ 900. If ANY
 
 ### Step 4 — Write post.json
 
-Write `apps/scraper/output/social/{date}/rednote/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "rednote"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/query.ts`).
+Write `apps/scraper/output/social/{date}/rednote/{theme}/post.json` matching the `PostOutput` shape in `apps/scraper/src/social/types.ts`. Required fields: `platform: "rednote"`, `theme`, `generated_at` (ISO), `date_range`, `title`, `text`, `tags`, `hook_style`, `highlight_event`, `images: ["event-1.jpg", …]`, `events: [...]`. On each `events[i]` entry persist: `source_url` (from the original `SelectedEvent` — **mandatory**, the cross-post dedup key), `image_file`, `photo_treatment` (P-slug or null), `style_example` (S-slug or null), `layout` (LAYOUTS key or null), `palette_preset`, `palette_brand`. This lets retrospective audits compare combos by engagement AND lets the next post's `loadRecentSelectedUrls` scan suppress weak repeats (see `apps/scraper/src/social/post-history.ts`).
 
 **Why `source_url` is mandatory.** `queryEvents` auto-scans a 7-day rolling window of post.json files on the same platform (the release date directory itself plus the 6 prior days — `offset 0..6` in `loadRecentSelectedUrls`) and feeds the union of `events[].source_url` into `scoreEvent` as a `-5` penalty (cross-post dedup). Per-platform isolation: rednote's post.json files never affect instagram's dedup set and vice versa. A post.json that omits `source_url` is invisible to the dedup scan — the next post still happily reselects the same marquee event. The penalty is soft (a strong marquee survives) but the scan must HAVE the keys to make the decision. The `offset=0` inclusion is what makes `/sg-today-weekly-batch-fixed`'s Phase A serial selection work even within the same calendar day (defence-in-depth — in normal weekly cadence each theme writes to a different publish date so cross-day scans pick up the prior themes).
 

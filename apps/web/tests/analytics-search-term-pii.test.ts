@@ -92,12 +92,16 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(`yoga ${phone}`)).toBe(expected);
   });
 
-  it.each(["S 1234567 D", "S-1234567-D", "s 1234567 d", "S 1234567"])(
-    "redacts the NRIC written with separators %s",
-    (id) => {
-      expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
-    },
-  );
+  it.each([
+    "S 1234567 D",
+    "S-1234567-D",
+    "s 1234567 d",
+    "S 1234567",
+    "S\u20101234567",
+    "S\u20131234567\u2013D",
+  ])("redacts the NRIC written with separators %s", (id) => {
+    expect(sentTerm(`yoga ${id}`)).toBe("yoga [redacted]");
+  });
 
   // A Chinese IME in full-width mode types these; the site has a /zh locale.
   it.each(["Ｓ１２３４５６７Ｄ", "９１２３ ４５６７", "９１２３　４５６７", "９１２３４５６７"])(
@@ -130,6 +134,90 @@ describe("search terms sent to GA4", () => {
     expect(sentTerm(term)).toBe(expected);
   });
 
+  // The search box sends what it holds after a 300 ms pause, so someone who
+  // stops while typing an NRIC or a phone number sends the part typed so far,
+  // at the end of the term (#366). An NRIC letter with 5 or 6 digits, and 5 to
+  // 7 digits of a phone number, whole, split after the fourth, or after +65.
+  it.each([
+    ["S123456", "[redacted]"],
+    ["yoga S123456", "yoga [redacted]"],
+    ["yoga S12345", "yoga [redacted]"],
+    ["yoga s123456", "yoga [redacted]"],
+    ["yoga S 123456", "yoga [redacted]"],
+    ["yoga S-12345", "yoga [redacted]"],
+    ["yoga Ｓ１２３４５６", "yoga [redacted]"],
+    ["yoga S\u2010123456", "yoga [redacted]"],
+    ["yoga S\u201312345", "yoga [redacted]"],
+    ["yogaS123456", "yoga[redacted]"],
+    ["myicS12345", "myic[redacted]"],
+    ["9123456", "[redacted]"],
+    ["yoga 91234", "yoga [redacted]"],
+    ["yoga 612345", "yoga [redacted]"],
+    ["yoga 8123456", "yoga [redacted]"],
+    ["yoga 31234", "yoga [redacted]"],
+    ["yoga 9123 456", "yoga [redacted]"],
+    ["yoga 9123 4", "yoga [redacted]"],
+    ["yoga 9123-45", "yoga [redacted]"],
+    ["yoga 9123–456", "yoga [redacted]"],
+    ["yoga ９１２３　４５６", "yoga [redacted]"],
+    ["yoga +65 9123 456", "yoga +65 [redacted]"],
+    ["yoga +65 912 345", "yoga [redacted]"],
+    ["yoga +65 91234", "yoga +65 [redacted]"],
+  ])("redacts the number cut short at the end of %s", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
+  // The same pause cuts an email before its domain has a dot, which the full
+  // email pattern needs (#366 review).
+  it.each([
+    ["yoga john.tan@gmail", "yoga [redacted]"],
+    ["john.tan@", "[redacted]"],
+    ["yoga john.tan@gmail.", "yoga [redacted]"],
+    ["yoga john.tan@gmail.c", "yoga [redacted]"],
+    ["yoga Ｊｏｈｎ＠ｇｍａｉｌ", "yoga [redacted]"],
+  ])("redacts the email cut short at the end of %s", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
+  // An @ with nothing glued before it is not an email, nor is one with more
+  // text after it, since the pause cuts only at the end.
+  it.each(["@home", "yoga @home", "meet @ 7pm", "jazz @esplanade", "music@esplanade tonight"])(
+    "keeps %s, which is not an email cut short",
+    (term) => {
+      expect(sentTerm(term)).toBe(term);
+    },
+  );
+
+  // The pause cuts a term at its end, so a short number with more text after
+  // it was typed whole; four digits or fewer is too little of either number.
+  it.each([
+    "trail run S1000",
+    "yoga S1234",
+    "yoga 9123",
+    "yoga +65 9123",
+    "yoga 912 345",
+    "S138617 Star Vista",
+    "30000 steps challenge",
+    "concerts 2026",
+    "events 12345",
+  ])("keeps %s, which is not a number cut short", (term) => {
+    expect(sentTerm(term)).toBe(term);
+  });
+
+  // An NRIC letter with 6 digits, or 5 to 7 digits that start 3, 6, 8 or 9, is
+  // also how a postal code or a price is written. In the GA4 copy, at the end
+  // of a search, it goes too: the half-typed NRIC or phone number cannot be
+  // told apart from it, and nothing the visitor sees changes (#366, D11 in #69).
+  it.each([
+    ["Star Vista S138617", "Star Vista [redacted]"],
+    ["Singapore 618956", "Singapore [redacted]"],
+    ["prize $30000", "prize $[redacted]"],
+    ["posts123456", "post[redacted]"],
+    ["music@esplanade", "[redacted]"],
+  ])("redacts %s, written like a number or an email cut short", (term, expected) => {
+    expect(sentTerm(term)).toBe(expected);
+  });
+
   it.each([
     "christmas market 2026-12-24 10:30",
     "jazz under $25",
@@ -141,8 +229,9 @@ describe("search terms sent to GA4", () => {
     "Esplanade Concert Hall",
     "M1 Singapore Fringe Festival",
     "F1 Singapore Grand Prix",
+    "F1",
+    "S1000",
     "Singapore 018956",
-    "Star Vista S138617",
     "S1000 trail run",
     "T1 terminal",
     "jazz $1234 5678",
@@ -151,8 +240,25 @@ describe("search terms sent to GA4", () => {
     "ABC1234567",
     "TS12345678",
     "events 1234567",
+    "1234567",
   ])("keeps the ordinary search %s as it is", (term) => {
     expect(sentTerm(term)).toBe(term);
+  });
+
+  // A page URL with a long ?search= is redacted on every page view, so a long
+  // term must cost time in proportion to its length. The email pattern used to
+  // retry each run of email characters from every position in it: 15.6 s on a
+  // 100,000-character term (#371 review). The bound is loose for slow runners.
+  it.each([
+    ["no @", "a".repeat(100_000)],
+    ["digits", "1".repeat(100_000) + "a"],
+    ["an @ with no domain", "a".repeat(100_000) + "@"],
+    ["an @ with a dotless domain", "a".repeat(100_000) + "@b x"],
+    ["a long domain", "a@" + "b-".repeat(50_000) + "!"],
+  ])("redacts a 100,000-character term with %s in well under a second", (_shape, term) => {
+    const start = performance.now();
+    sentTerm(term);
+    expect(performance.now() - start).toBeLessThan(1000);
   });
 
   it("redacts from_search the same way", () => {

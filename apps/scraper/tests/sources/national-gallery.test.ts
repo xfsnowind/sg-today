@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,15 +13,27 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/store/ended-rows.js", () => ({
+  loadEndedRowIds: vi.fn().mockResolvedValue(new Set()),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { loadEndedRowIds } from "../../src/lib/store/ended-rows.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import {
   scrapeNatGallery,
   slugFromUrl,
@@ -88,8 +100,17 @@ const childrensCarnival = {
   image: ["https://www.nationalgallery.sg/content/dam/childrens-carnival.png"],
 };
 
+/** The pauses a run took, in ms. Every test passes this, so none really waits. */
+const pauses: number[] = [];
+const noWait = {
+  sleep: async (ms: number) => {
+    pauses.push(ms);
+  },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
+  pauses.length = 0;
 });
 
 describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
@@ -217,35 +238,7 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
   // 2026-10-13, when a failed sitemap reached the digest as a bare zero.
   it("throws and does not call upsert when sitemap fetch fails", async () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
-    await expect(scrapeNatGallery()).rejects.toThrow(/Could not fetch sitemap: HTTP 500/);
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros when sitemap is empty", async () => {
-    mockFetch.mockImplementation(async () => ({
-      ok: true,
-      status: 200,
-      url: SITEMAP_URL,
-      text: async () => sitemapXml([]),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros when no URLs survive filtering", async () => {
-    const urls = [
-      "https://www.nationalgallery.sg/sg/en/about.html",
-      "https://www.nationalgallery.sg/sg/en/visit.html",
-    ];
-    mockFetch.mockImplementation(async (url: string) => ({
-      ok: true,
-      status: 200,
-      url,
-      text: async () => sitemapXml(urls),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/Could not fetch sitemap: HTTP 500/);
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
@@ -466,6 +459,20 @@ describe("looksLikePlaceholderStart", () => {
       looksLikePlaceholderStart("2026-04-29T11:00:00.000+08:00", "2026-04-29T11:00:00.000+08:00"),
     ).toBe(false);
   });
+  it("returns true for a run with 23:59 on both ends (#774)", () => {
+    expect(
+      looksLikePlaceholderStart("2026-06-27T23:59:00.000+08:00", "2027-03-13T23:59:00.000+08:00"),
+    ).toBe(true);
+  });
+  it.each([
+    ["08:00 to 08:00 the next day", "2026-04-29T08:00", "2026-04-30T08:00"],
+    ["08:30 on both ends of a run", "2026-04-29T08:30", "2026-06-29T08:30"],
+    ["a night from 23:00 to 23:59", "2026-04-29T23:00", "2026-04-29T23:59"],
+    ["23:59 to 23:59 the next day", "2026-04-29T23:59", "2026-04-30T23:59"],
+    ["a run from 23:59 with an end of its own", "2026-04-29T23:59", "2026-06-29T18:00"],
+  ])("returns false for %s", (_name, start, end) => {
+    expect(looksLikePlaceholderStart(`${start}:00.000+08:00`, `${end}:00.000+08:00`)).toBe(false);
+  });
   it("returns false for null end", () => {
     expect(looksLikePlaceholderStart("2025-07-18T08:00:00.000+08:00", null)).toBe(false);
   });
@@ -578,6 +585,308 @@ describe("placeholder end fallback (P1)", () => {
     const e = inserted[0];
     expect(e.start_time).toBe("2026-03-21T11:00:00.000+08:00");
     expect(e.end_time).toBe("2026-03-21T13:00:00.000+08:00");
+  });
+});
+
+/** Scrape one page: a JSON-LD event with these dates and, below it, this "When:" line. */
+async function scrapeOne(startDate: string, endDate: string, when: string) {
+  const url = "https://www.nationalgallery.sg/sg/en/exhibitions/long-run.html";
+  const html = detailHtml({ name: "Long run", startDate, endDate }, when);
+  mockFetch.mockImplementation(async (u: string) => ({
+    ok: true,
+    status: 200,
+    url: u,
+    text: async () => (u === SITEMAP_URL ? sitemapXml([url]) : html),
+  }));
+  await scrapeNatGallery();
+  return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+}
+
+describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The first three are the pages of 2026-12-23, wording and spacing as served.
+  it.each([
+    ["SINGAPORAMA", "2026-01-09T00:00", "2027-03-14T23:59", "9 Jan –  14 Mar 2027"],
+    ["Lai Foong Moi", "2026-08-14T00:00", "2027-10-03T23:59", "14 Aug 2026 – 3 Oct 2027 "],
+    [
+      "Tchang Ju Chi, 08:00 to 08:00",
+      "2025-07-18T08:00",
+      "2026-06-21T08:00",
+      "18 Jul- 21 Jun 2026<br />18 Jul 2025 – 21 Jun 2026",
+    ],
+    ["an end at SGT midnight", "2026-08-14T00:00", "2027-10-03T00:00", "14 Aug 2026 – 3 Oct 2027"],
+    ["a worded range", "2026-08-14T00:00", "2027-10-03T23:59", "Now till 3 October 2027"],
+    [
+      "weekdays behind the dates",
+      "2026-01-09T00:00",
+      "2027-03-14T23:59",
+      "9 January 2026, Friday – 14 March 2027, Sunday",
+    ],
+    [
+      "a weekday between the date and the dash",
+      "2026-01-09T00:00",
+      "2027-03-14T23:59",
+      "9 Jan Fri – 14 Mar 2027 Sun",
+    ],
+  ])("keeps the end: %s", async (_name, start, end, when) => {
+    const startDate = `${start}:00.000+08:00`;
+    const endDate = `${end}:00.000+08:00`;
+
+    const e = await scrapeOne(startDate, endDate, when);
+
+    expect(e.end_time).toBe(endDate);
+    expect(e.start_time).toBe(startDate);
+    expect(e.raw_date_text).toBe(startDate);
+  });
+
+  it.each([
+    ["Ongoing", "2025-06-01T00:00", "2028-06-01T00:00", "Ongoing"],
+    ["another end date", "2025-01-25T00:00", "2030-12-30T16:30", "1 Apr – 23 Aug 2026, 10am – 7pm"],
+    [
+      "a year-3000 end, even stated",
+      "2025-05-26T00:00",
+      "3000-05-26T00:00",
+      "26 May 2025 – 26 May 3000",
+    ],
+    [
+      "an end that is the start, even stated",
+      "2026-07-11T20:00",
+      "2026-07-11T20:00",
+      "10 – 11 Jul 2026",
+    ],
+    ["a range with no year", "2026-08-14T00:00", "2027-10-03T23:59", "14 Aug – 3 Oct"],
+    ["a lone date, which closes no range", "2025-01-01T00:00", "2026-12-11T23:59", "11 Dec 2026"],
+    [
+      "a lone date after its weekday and a dash",
+      "2025-12-01T00:00",
+      "2027-03-14T23:59",
+      "Sunday – 14 Mar 2027, 2pm",
+    ],
+    [
+      "the same on the second line",
+      "2025-12-01T00:00",
+      "2027-03-14T23:59",
+      "Artist talk<br />Sunday – 14 Mar 2027, 2pm",
+    ],
+  ])("still clears the end: %s", async (_name, start, end, when) => {
+    const e = await scrapeOne(`${start}:00.000+08:00`, `${end}:00.000+08:00`, when);
+    expect(e.end_time).toBeNull();
+  });
+
+  it("stops a tour's sessions at the stated end instead of one year out", async () => {
+    // 03:00 SGT Sat 21 Feb 2026.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-20T19:00:00.000Z"));
+
+    const e = await scrapeOne(
+      "2025-01-10T00:00:00.000+08:00",
+      "2026-03-01T23:59:00.000+08:00",
+      "10 Jan 2025 – 1 Mar 2026<br />Fri-Sun 3.30pm",
+    );
+
+    const dates = (e._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
+  });
+
+  // The JSON-LD run is longer than the period whose hours the text ends with (#662).
+  it("gives the hours of a period to the shows of that period only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T03:00:00+08:00"));
+
+    const e = await scrapeOne(
+      "2026-10-01T00:00:00.000+08:00",
+      "2027-02-28T23:59:00.000+08:00",
+      "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+    );
+
+    const sessions = (e._pendingOccurrences as { date: string; start_time: string }[]).map(
+      (o) => `${o.date} ${o.start_time}`,
+    );
+    expect(sessions).toEqual([
+      ...["2026-11-28 21:05", "2026-12-05 21:05", "2026-12-12 21:05"],
+      ...["2026-12-19 21:05", "2026-12-26 21:05", "2027-01-02 21:05"],
+    ]);
+  });
+
+  // "Building Highlights" and its siblings write a line per language (#336).
+  it("writes the tours of every line, two on a day that has two", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-02-20T19:00:00.000Z"));
+
+    const e = await scrapeOne(
+      "2025-01-10T00:00:00.000+08:00",
+      "2026-03-01T23:59:00.000+08:00",
+      "10 Jan 2025 – 1 Mar 2026<br />English: Fri-Sun 3.30pm<br />Mandarin: Sat 1.30pm",
+    );
+
+    const sessions = (e._pendingOccurrences as { date: string; start_time: string }[]).map(
+      (o) => `${o.date} ${o.start_time}`,
+    );
+    expect(sessions).toEqual([
+      "2026-02-21 13:30",
+      "2026-02-21 15:30",
+      "2026-02-22 15:30",
+      "2026-02-27 15:30",
+      "2026-02-28 13:30",
+      "2026-02-28 15:30",
+      "2026-03-01 15:30",
+    ]);
+    expect(e.start_time).toBe("2026-02-21T13:30+08:00");
+  });
+});
+
+describe("the sessions of a weekly tour (#435, #508)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** The 03:00 SGT scrape of `day`. */
+  function scrapeOn(day: string) {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${day}T03:00:00+08:00`));
+  }
+  const sessions = (e: { _pendingOccurrences?: { date: string }[] }) =>
+    e._pendingOccurrences?.map((o) => o.date);
+  const at = (day: string, time = "00:00") => `${day}T${time}:00.000+08:00`;
+
+  it.each([
+    ["an end the page states", at("2027-06-27"), "6 Mar – 27 Jun 2027<br />Sat-Sun 3.30pm"],
+    ["a year-3000 end", at("3000-06-27"), "From 6 Mar 2027<br />Sat-Sun 3.30pm"],
+  ])("start no earlier than the tour does: %s", async (_name, end, when) => {
+    scrapeOn("2026-12-23");
+    const e = await scrapeOne(at("2027-03-06"), end, when);
+
+    expect(sessions(e)?.slice(0, 3)).toEqual(["2027-03-06", "2027-03-07", "2027-03-13"]);
+    expect(e.start_time).toBe("2027-03-06T15:30+08:00");
+  });
+
+  it("go on from today when the tour has run for more than a year", async () => {
+    scrapeOn("2026-12-23");
+    const e = await scrapeOne(
+      at("2025-01-04"),
+      at("2027-06-27"),
+      "Sat, 4 Jan 2025 – Sun, 27 Jun 2027<br />Sat-Sun 3.30pm",
+    );
+
+    expect(
+      sessions(e)
+        ?.filter((d) => d >= "2026-12-23")
+        .slice(0, 2),
+    ).toEqual(["2026-12-26", "2026-12-27"]);
+  });
+
+  // Monday 30 March 2026: the run ends on Thursday, and no weekend is left in it.
+  it("leave a tour over once the last one is past, days before the run ends", async () => {
+    scrapeOn("2026-03-30");
+    const e = await scrapeOne(
+      at("2025-01-10"),
+      at("2026-04-02", "23:59"),
+      "10 Jan 2025 – 2 Apr 2026<br />Sat-Sun 3.30pm",
+    );
+
+    expect(e.is_recurring).toBe(true);
+    expect(sessions(e)).toEqual(["2026-03-29"]);
+    expect(e.start_time).toBe("2026-03-29T15:30+08:00");
+  });
+
+  it("are read from a run stamped 08:00 on both ends", async () => {
+    scrapeOn("2026-02-21");
+    const e = await scrapeOne(
+      at("2026-01-10", "08:00"),
+      at("2026-03-01", "08:00"),
+      "10 Jan – 1 Mar 2026<br />Sat-Sun 3.30pm",
+    );
+
+    expect(sessions(e)).toEqual(["2026-02-21", "2026-02-22", "2026-02-28", "2026-03-01"]);
+    expect(e.start_time).toBe("2026-02-21T15:30+08:00");
+  });
+
+  // An exhibition carries the same 08:00 stamps, and its line gives opening hours.
+  it.each([
+    "10 Jan – 1 Mar 2027<br />10am – 7pm (Fri: 10am – 9pm)",
+    "10 Jan – 1 Mar 2027<br />Daily 10am – 7pm, Fri 10am – 9pm",
+    "10 Jan – 1 Mar 2027<br />Mon–Thu: 10am – 7pm<br />Fri–Sun: 10am – 9pm",
+    "10 Jan – 1 Mar 2027<br />Fri: 10am – 12am",
+  ])("are not made from the opening hours of an exhibition: %s", async (when) => {
+    scrapeOn("2027-01-20");
+    const [start, end] = [at("2027-01-10", "08:00"), at("2027-03-01", "08:00")];
+    const e = await scrapeOne(start, end, when);
+
+    expect(sessions(e)).toBeUndefined();
+    expect(e.start_time).toBe(start);
+    expect(e.end_time).toBe(end);
+  });
+});
+
+describe("a run stamped 23:59 on both ends (#774)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-24T03:00:00+08:00"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // The first two are the stored rows of 2026-12-24. No page text of theirs is at hand.
+  it.each([
+    ["nine months", "2026-06-27T23:59:00.000+08:00", "2027-03-13T23:59:00.000+08:00", "Ongoing"],
+    ["three years", "2025-01-17T23:59:59.000+08:00", "2027-12-31T23:59:59.000+08:00", "Ongoing"],
+    [
+      "opening hours",
+      "2026-11-01T23:59:00.000+08:00",
+      "2027-03-01T23:59:00.000+08:00",
+      "1 Nov 2026 – 1 Mar 2027<br />Daily 10am – 7pm, Fri 10am – 9pm",
+    ],
+  ])("starts at midnight, which is no time, and keeps its end: %s", async (_, start, end, when) => {
+    const e = await scrapeOne(start, end, when);
+
+    expect(e.start_time).toBe(`${start.slice(0, 10)}T00:00:00+08:00`);
+    expect(e.end_time).toBe(end);
+    expect(e.is_recurring).toBeUndefined();
+  });
+
+  it("starts at midnight when its end is a filler too, which is cleared", async () => {
+    const [start, end] = ["2026-06-27T23:59:00.000+08:00", "3000-06-27T23:59:00.000+08:00"];
+    const e = await scrapeOne(start, end, "Ongoing");
+    expect([e.start_time, e.end_time]).toEqual(["2026-06-27T00:00:00+08:00", null]);
+  });
+
+  it("takes the sessions its When line names", async () => {
+    const e = await scrapeOne(
+      "2026-06-27T23:59:00.000+08:00",
+      "2027-01-10T23:59:00.000+08:00",
+      "27 Jun 2026 – 10 Jan 2027<br />Sat 2pm – 4pm",
+    );
+
+    const sessions = e._pendingOccurrences as { date: string; start_time: string }[];
+    expect(sessions.map((o) => `${o.date} ${o.start_time}`)).toEqual([
+      "2026-12-26 14:00",
+      "2027-01-02 14:00",
+      "2027-01-09 14:00",
+    ]);
+  });
+
+  it("leaves a night that really starts at 11pm as it is", async () => {
+    const [start, end] = ["2026-12-31T23:00:00.000+08:00", "2026-12-31T23:59:00.000+08:00"];
+    const e = await scrapeOne(start, end, "31 Dec 2026, 11pm");
+    expect([e.start_time, e.end_time]).toEqual([start, end]);
+  });
+});
+
+describe("a start and an end on the same 08:00 stamp", () => {
+  // There is no run to keep, so the schedule is all the page gives.
+  it("takes a weekend of long days from the When line", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2027-01-20T03:00:00+08:00"));
+    const stamp = "2027-01-10T08:00:00.000+08:00";
+    const e = await scrapeOne(stamp, stamp, "Sat–Sun: 10am – 5pm");
+    vi.useRealTimers();
+
+    expect(e.is_recurring).toBe(true);
+    expect(e.start_time).toBe("2027-01-23T10:00+08:00");
   });
 });
 
@@ -909,7 +1218,7 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
   // so the digest could only say "ZERO events found" — not whether the
   // gallery refused us or the listing emptied, which need opposite fixes.
   beforeEach(async () => {
-    const { resetFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { resetFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     resetFetchFailures();
   });
 
@@ -920,8 +1229,8 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
       url,
       text: async () => "Forbidden",
     }));
-    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*403/);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/sitemap.*403/);
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, status: 403 }),
     ]);
@@ -932,8 +1241,8 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
     mockFetch.mockImplementation(async () => {
       throw new Error("fetch failed");
     });
-    await expect(scrapeNatGallery()).rejects.toThrow(/sitemap.*fetch failed/);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/sitemap.*fetch failed/);
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: SITEMAP_URL, error: "fetch failed" }),
     ]);
@@ -949,11 +1258,376 @@ describe("fetch failures are reported, never a quiet zero (digest 2026-10-13)", 
         return { ok: true, status: 200, url, text: async () => detailHtml(artAliveWorkshop) };
       return { ok: false, status: 503, url, text: async () => "" };
     });
-    const result = await scrapeNatGallery();
+    const result = await scrapeNatGallery(noWait);
     expect(result.found).toBe(1);
-    const { drainFetchFailures } = await import("../../src/lib/fetch-failure-stats.js");
+    const { drainFetchFailures } = await import("../../src/lib/health/fetch-failure-stats.js");
     expect(drainFetchFailures()).toEqual([
       expect.objectContaining({ source: "natgallery", url: refused, status: 503 }),
     ]);
+  });
+});
+
+/**
+ * 2026-12-24 (SGT): all 262 event pages failed, 1 timeout + 8 HTTP 503 + 253
+ * HTTP 429. The run asked for every page within 37 s of being refused, wrote
+ * nothing, and reported "0 events — may be a quiet day" while the digest called
+ * the source's abandoned-row warning cleared.
+ *
+ * The 429 was not our pace: visitsg asked this site for one page 3.6 s before
+ * the crawl began and got a 429 too, and 23 earlier runs read the same pages at
+ * the same speed without one. So the fix is to wait and ask again, not only to
+ * ask more slowly.
+ */
+describe("a site that refuses us (digest 2026-12-24)", () => {
+  const pageUrl = (i: number) => `https://www.nationalgallery.sg/sg/en/talks/talk-${i}.html`;
+  const pageUrls = (n: number) => Array.from({ length: n }, (_, i) => pageUrl(i));
+  const future = {
+    ...artAliveWorkshop,
+    startDate: "2027-01-16T11:00:00.000+08:00",
+    endDate: "2027-01-16T13:00:00.000+08:00",
+  };
+
+  /** Serves the sitemap; `page` answers the event pages. Returns the pages asked for. */
+  function serve(
+    urls: string[],
+    page: (url: string, nth: number) => { status: number; retryAfter?: string },
+  ): string[] {
+    const asked: string[] = [];
+    mockFetch.mockImplementation(async (url: string) => {
+      if (url === SITEMAP_URL)
+        return { ok: true, status: 200, url, text: async () => sitemapXml(urls) };
+      asked.push(url);
+      const { status, retryAfter } = page(url, asked.length);
+      return {
+        ok: status === 200,
+        status,
+        url,
+        headers: new Headers(retryAfter ? { "retry-after": retryAfter } : {}),
+        text: async () => (status === 200 ? detailHtml({ ...future, name: url }) : ""),
+      };
+    });
+    return asked;
+  }
+
+  let warn: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+    warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  });
+
+  // Not restoreAllMocks: that also drops the module mocks' return values.
+  afterEach(() => {
+    warn.mockRestore();
+  });
+
+  it("stops asking on the first 429, waits, and then reads every page", async () => {
+    const askedBeforePause: number[] = [];
+    let refusing = true;
+    const asked = serve(pageUrls(40), () => ({ status: refusing ? 429 : 200 }));
+    const result = await scrapeNatGallery({
+      sleep: async () => {
+        askedBeforePause.push(asked.length);
+        refusing = false;
+      },
+    });
+
+    expect(askedBeforePause).toEqual([5]); // one batch, not all 40
+    expect(result.found).toBe(40);
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  it("gives up after its pauses: fails, names the cause, and asks for few pages", async () => {
+    const asked = serve(pageUrls(262), () => ({ status: 429 }));
+
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(
+      /none of the 262 event pages.*HTTP 429 ×/s,
+    );
+
+    expect(pauses).toEqual([60_000, 120_000]);
+    expect(asked.length).toBeLessThan(20);
+    expect(vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows)).toEqual([]);
+    // Every page is accounted for: the refused ones, and those we never asked for.
+    const failures = drainFetchFailures();
+    expect(failures.reduce((n, f) => n + (f.count ?? 0), 0)).toBe(262);
+    expect(failures.find((f) => f.status === 429)).toBeDefined();
+    expect(failures.find((f) => f.error?.includes("not requested"))).toBeDefined();
+  });
+
+  it("marks the abandoned-row check skipped, so its last warning is not called cleared", async () => {
+    serve(pageUrls(10), () => ({ status: 429 }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow();
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "natgallery", skippedCheck: "abandonedRows" }),
+    ]);
+  });
+
+  it("retries a page that failed with a 5xx or a timeout, and reports nothing once it loads", async () => {
+    const tries = new Map<string, number>();
+    serve(pageUrls(12), (url) => {
+      const n = (tries.get(url) ?? 0) + 1;
+      tries.set(url, n);
+      return { status: url === pageUrl(3) && n === 1 ? 503 : 200 };
+    });
+    const result = await scrapeNatGallery(noWait);
+    expect(result.found).toBe(12);
+    expect(pauses).toEqual([60_000]);
+    expect(tries.get(pageUrl(4))).toBe(1); // only the failed page is asked for again
+    expect(drainFetchFailures()).toEqual([]);
+  });
+
+  it("waits as long as Retry-After asks", async () => {
+    let refusing = true;
+    serve(pageUrls(3), () => ({ status: refusing ? 429 : 200, retryAfter: "90" }));
+    const result = await scrapeNatGallery({
+      sleep: async (ms) => {
+        pauses.push(ms);
+        refusing = false;
+      },
+    });
+    expect(pauses).toEqual([90_000]);
+    expect(result.found).toBe(3);
+  });
+
+  it("does not ask again when Retry-After is longer than it can wait", async () => {
+    const asked = serve(pageUrls(30), () => ({ status: 429, retryAfter: "3600" }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/HTTP 429/);
+    expect(pauses).toEqual([]);
+    expect(asked).toHaveLength(5);
+  });
+
+  // Each page is an event. One of 40 is under the share that reads as a block, so
+  // without `fewEscalate` it would be filed under Watch, out of the subject line.
+  it("escalates a single page it could not read, however many it read", async () => {
+    serve(pageUrls(40), (url) => ({ status: url === pageUrl(7) ? 503 : 200 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(39);
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({ status: 503, count: 1, urls: [pageUrl(7)] }),
+    ]);
+    expect(failures[0].scattered).toBeUndefined();
+  });
+
+  it("does not wait for a page that is gone", async () => {
+    serve(pageUrls(2), (url) => ({ status: url === pageUrl(0) ? 404 : 200 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(pauses).toEqual([]);
+  });
+
+  it("reports a changed address when most pages are gone, not a few dead links", async () => {
+    serve(pageUrls(10), (url) => ({ status: url === pageUrl(0) ? 200 : 404 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(drainFetchFailures()).toEqual([
+      expect.objectContaining({ status: 404, count: 9, moved: { checked: 10 } }),
+    ]);
+  });
+
+  it("logs what the refusal says about itself, so the next one can be traced", async () => {
+    serve(pageUrls(3), () => ({ status: 429, retryAfter: "3600" }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow();
+    const logged = warn.mock.calls.map((c) => c.join(" "));
+    expect(
+      logged.filter((l) => l.includes("HTTP 429") && l.includes("retry-after=3600")),
+    ).toHaveLength(1);
+  });
+
+  it("fails when every page loaded and none held an event", async () => {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => (url === SITEMAP_URL ? sitemapXml(pageUrls(3)) : "<html></html>"),
+    }));
+    await expect(scrapeNatGallery(noWait)).rejects.toThrow(/none of the 3 event pages/);
+  });
+});
+
+// PR #640 review: each of these was a success with 0 events, "may be a quiet day".
+describe("a sitemap that names no event page to read", () => {
+  const about = "https://www.nationalgallery.sg/sg/en/about.html";
+  const over = "https://www.nationalgallery.sg/sg/en/talks/over.html";
+  const moved = Array.from(
+    { length: 300 },
+    (_, i) => `https://www.nationalgallery.sg/sg/en/whats-on/show-${i}.html`,
+  );
+
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it.each([
+    ["is a challenge page", "<html>Just a moment...</html>", "0 total URLs, 0 event URLs"],
+    ["is empty", "", "0 total URLs, 0 event URLs"],
+    ["lists nothing", sitemapXml([]), "0 total URLs, 0 event URLs"],
+    ["has only other pages", sitemapXml([about]), "1 total URLs, 0 event URLs"],
+    ["has only addresses of a new shape", sitemapXml(moved), "300 total URLs, 0 event URLs"],
+    [
+      "has only events that are over",
+      sitemapXml([over]),
+      "1 total URLs, 1 event URLs after filter, 1 skipped",
+    ],
+  ])("fails the run when it %s", async (_name, body, counts) => {
+    vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["over"]));
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => body,
+    }));
+
+    const failure = await scrapeNatGallery(noWait).catch((e: Error) => e);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(counts);
+    expect((failure as Error).message).toContain(`${body.length}-byte sitemap`);
+    // The check learned nothing, so yesterday's abandoned-row warning keeps its day count.
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "natgallery", skippedCheck: "abandonedRows" }),
+    ]);
+  });
+});
+
+// 223 of the 262 pages read on 2026-12-23 were for events that ended long ago.
+describe("pages of ended events", () => {
+  it("are not requested, and do not turn the abandoned-row check off", async () => {
+    resetStructureWarnings();
+    vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["over"]));
+    const live = "https://www.nationalgallery.sg/sg/en/talks/live.html";
+    const over = "https://www.nationalgallery.sg/sg/en/talks/over.html";
+    const asked: string[] = [];
+    mockFetch.mockImplementation(async (url: string) => {
+      asked.push(url);
+      return {
+        ok: true,
+        status: 200,
+        url,
+        text: async () =>
+          url === SITEMAP_URL ? sitemapXml([over, live]) : detailHtml(artAliveWorkshop),
+      };
+    });
+    expect((await scrapeNatGallery(noWait)).found).toBe(1);
+    expect(asked).toEqual([SITEMAP_URL, live]);
+    const skips = drainStructureWarnings().filter((w) => w.detail.includes("(read "));
+    expect(skips).toEqual([]);
+  });
+
+  // A long-running exhibition is stored with no end_time (the page says
+  // "Ongoing"). Its start is long past, and it is still on.
+  it("are only those with a known end", async () => {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () =>
+        url === SITEMAP_URL
+          ? sitemapXml(["https://www.nationalgallery.sg/sg/en/talks/a.html"])
+          : detailHtml(artAliveWorkshop),
+    }));
+    await scrapeNatGallery(noWait);
+    expect(loadEndedRowIds).toHaveBeenCalledWith("natgallery", { knownEndOnly: true });
+  });
+});
+
+// POP! Quiz, 2026-12-24: the workshop page has the hour and the $10 fee, the
+// Light to Night page only the dates. Dedup merges rows of one source only when
+// they start at the same minute, so both would have been on the site.
+describe("a festival programme that also has a page of its own", () => {
+  const workshop = "https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html";
+  const programmes =
+    "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes";
+  const dated = {
+    ...artAliveWorkshop,
+    name: "POP! Quiz",
+    startDate: "2027-01-15T00:00:00.000+08:00",
+    endDate: "2027-01-22T23:59:00.000+08:00",
+  };
+  const timed = { ...dated, startDate: "2027-01-15T20:30:00.000+08:00" };
+
+  async function idsOf(
+    pages: Record<string, Record<string, unknown> & { when?: string }>,
+  ): Promise<string[]> {
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () =>
+        url === SITEMAP_URL
+          ? sitemapXml(Object.keys(pages))
+          : detailHtml(pages[url], pages[url].when),
+    }));
+    await scrapeNatGallery(noWait);
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as Array<{ source_id: string }>;
+    return rows.map((r) => r.source_id);
+  }
+
+  it("is written once, from its own page", async () => {
+    expect(await idsOf({ [`${programmes}/pop-quiz.html`]: dated, [workshop]: timed })).toEqual([
+      "POP-Quiz",
+    ]);
+  });
+
+  it("is kept when the other page is for another day or another title", async () => {
+    const otherDay = { ...timed, startDate: "2027-02-15T20:30:00.000+08:00" };
+    expect(
+      await idsOf({
+        [`${programmes}/pop-quiz.html`]: dated,
+        [`${programmes}/social-house.html`]: { ...dated, name: "Social House" },
+        [workshop]: otherDay,
+      }),
+    ).toEqual(["pop-quiz", "social-house", "POP-Quiz"]);
+  });
+
+  // PR #640 review: a week after its end the own page is no longer read, and the
+  // festival page came back as a new row of an event long stored.
+  describe("once its own page is skipped as over", () => {
+    const today = { ...artAliveWorkshop, startDate: "2027-02-10T11:00:00.000+08:00" };
+    const live = "https://www.nationalgallery.sg/sg/en/talks/live.html";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2027-02-10T03:00:00+08:00"), toFake: ["Date"] });
+      vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["POP-Quiz"]));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("is not written as a new row", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: dated,
+          [workshop]: timed,
+          [live]: today,
+        }),
+      ).toEqual(["live"]);
+    });
+
+    it("is written when it is another event: not over, or of another name", async () => {
+      const nextYear = {
+        ...dated,
+        startDate: "2028-01-14T00:00:00.000+08:00",
+        endDate: "2028-01-21T23:59:00.000+08:00",
+      };
+      expect(
+        await idsOf({
+          [`${programmes.replace("2027", "2028")}/pop-quiz.html`]: nextYear,
+          [`${programmes}/social-house.html`]: { ...dated, name: "Social House" },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz", "social-house"]);
+    });
+
+    it("is written while it has a session to come, whatever the end of its first one", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: {
+            ...dated,
+            when: "15 January &amp; 19 February 2027, 8pm",
+          },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz"]);
+    });
   });
 });

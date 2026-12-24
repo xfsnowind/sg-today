@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { getConcerts, type ConcertQuery } from "../src/concerts";
 import { getEvents } from "../src/events";
 
 /**
@@ -109,9 +110,9 @@ const filterOf = (table: string, param: string) =>
 
 describe("getEvents category filter", () => {
   it("filters the events read and the occurrence read by the category", async () => {
-    const { data, count } = await getEvents(client, { date: "week", category: "music" });
+    const { data, dbMatchCount } = await getEvents(client, { date: "week", category: "music" });
     expect(ids(data)).toEqual(["e-music", "r-music"]);
-    expect(count).toBe(2);
+    expect(dbMatchCount).toBe(2);
     expect(filterOf("events", "category")).toEqual([["cs.{music}"]]);
     expect(filterOf("event_occurrences", "event.category")).toEqual([["cs.{music}"]]);
   });
@@ -177,10 +178,64 @@ describe("getEvents when a read fails", () => {
     await expect(getEvents(client, { date: "past" })).rejects.toMatchObject({ code: "57014" });
   });
 
+  it("throws the error of a failed concert read", async () => {
+    fail = () => statementTimeout();
+    await expect(getConcerts(client)).rejects.toMatchObject({
+      code: "57014",
+    });
+  });
+
+  it("throws when a later page of the whole window fails", async () => {
+    let page = 0;
+    fail = (t) => {
+      if (t !== "events") return null;
+      if (++page > 1) return statementTimeout();
+      return new Response(JSON.stringify(ONE_OFF), {
+        status: 200,
+        headers: { "Content-Type": "application/json", "Content-Range": "0-1/3" },
+      });
+    };
+    await expect(getEvents(client, { date: "week", fetchAll: true })).rejects.toMatchObject({
+      code: "57014",
+    });
+    expect(page).toBe(2);
+  });
+
   it("throws when the request never reaches the database", async () => {
     fail = () => new TypeError("fetch failed");
     await expect(getEvents(client, { date: "week" })).rejects.toMatchObject({
       message: "TypeError: fetch failed",
     });
   });
+});
+
+/**
+ * #466: rows that tie on the sort column have no order that holds between two
+ * requests, so a paged read needs a unique last key. `getEvents` reads pages in
+ * every mode below: its own walk under `fetchAll`, the caller's "load more"
+ * (`offset`) otherwise, and always for the occurrences.
+ */
+describe("page order", () => {
+  const expectUniqueLastKey = () => {
+    const orders = sent.map((r) => r.params.get("order"));
+    expect(orders.length).toBeGreaterThan(0);
+    for (const order of orders) expect(order).toMatch(/^[a-z_.]+,id\.asc$/);
+  };
+
+  it.each<[string, Parameters<typeof getEvents>[1]]>([
+    ["one page", { date: "week" }],
+    ["the whole window", { date: "week", fetchAll: true }],
+    ["the past archive", { date: "past" }],
+  ])("ends every sort with the unique id: %s", async (_mode, options) => {
+    await getEvents(client, options);
+    expectUniqueLastKey();
+  });
+
+  it.each<ConcertQuery>([{}, { orderBy: "on_sale_at" }])(
+    "ends every sort with the unique id: concerts %o",
+    async (query) => {
+      await getConcerts(client, query);
+      expectUniqueLastKey();
+    },
+  );
 });

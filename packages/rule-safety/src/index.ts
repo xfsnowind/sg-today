@@ -9,7 +9,7 @@
  *
  * Intentionally pure (no `node:vm`, no Node globals) so the Next.js edge runtime
  * (admin `confirm` route) can import it as well as the scraper. The runtime
- * `node:vm` sandbox lives in the scraper's lib/rule-safety.ts, not here.
+ * `node:vm` sandbox lives in the scraper's lib/rules/rule-safety.ts, not here.
  */
 
 export const MAX_RULE_BODY_LENGTH = 4000;
@@ -49,6 +49,19 @@ const BRACKET_STRING_ACCESS = /\[[^\]]*["'`]/;
 const REASSEMBLY_PRIMITIVES =
   /\b(fromCharCode|fromCodePoint|atob|unescape|decodeURI|decodeURIComponent)\b/;
 
+// JavaScript reads `\u0063onst` as `const`, and a string literal also decodes
+// `\x63`. The token lists also read the names as the engine does. The bracket rule
+// keeps the text as written: `[\u0022\u201c]` is a character class of quotes.
+const ESCAPED_CHAR = /\\u\{([0-9a-f]+)\}|\\u([0-9a-f]{4})|\\x([0-9a-f]{2})/gi;
+const MAX_CODE_POINT = 0x10ffff;
+
+function decodeEscapes(body: string): string {
+  return body.replace(ESCAPED_CHAR, (escape: string, ...hex: string[]) => {
+    const codePoint = parseInt(hex[0] ?? hex[1] ?? hex[2]!, 16);
+    return codePoint <= MAX_CODE_POINT ? String.fromCodePoint(codePoint) : escape;
+  });
+}
+
 /**
  * Static pre-persist gate against the bypasses documented above. Callers should
  * skip the DB write (and surface it) rather than throw.
@@ -56,13 +69,15 @@ const REASSEMBLY_PRIMITIVES =
  * Defense-in-depth only — a static reject-list cannot be complete against a
  * Turing-complete body. The real isolation is the scraper's node:vm sandbox
  * (runExtractSandboxed) and, in the admin pages, the opaque-origin Worker of
- * apps/web/lib/rule-sandbox.ts.
+ * apps/web/lib/admin/rule-sandbox.ts.
  */
 export function isRuleBodySafe(body: unknown): body is string {
   if (typeof body !== "string") return false;
   if (body.length === 0 || body.length > MAX_RULE_BODY_LENGTH) return false;
-  if (FORBIDDEN.test(body)) return false;
-  if (REASSEMBLY_PRIMITIVES.test(body)) return false;
+  for (const text of [body, decodeEscapes(body)]) {
+    if (FORBIDDEN.test(text)) return false;
+    if (REASSEMBLY_PRIMITIVES.test(text)) return false;
+  }
   return !BRACKET_STRING_ACCESS.test(body);
 }
 
@@ -110,7 +125,7 @@ const REDOS_PATTERNS: RegExp[] = [
   //    `\{\d+,\d+\}` requires BOTH bounds so a fixed `{n}` never matches. NOTE:
   //    a pattern hiding the range behind an inner group (`(\d{2,4}(?:x)?)+`)
   //    slips this heuristic — the scraper's execute path bounds it via the
-  //    vm-timeout `safeRegexTest` (apps/scraper/src/lib/rule-safety.ts), so
+  //    vm-timeout `safeRegexTest` (apps/scraper/src/lib/rules/rule-safety.ts), so
   //    heuristic completeness is no longer load-bearing for the scraper.
   /\([^()]*\{\d+,\d+\}\)\s*(?:[*+]|\{\d+,\})/,
   // 6. Nested variant of rule 5 — a range brace tailing nested groups, e.g.
@@ -125,7 +140,7 @@ const REDOS_PATTERNS: RegExp[] = [
  * run against untrusted scraped text: rejects the catastrophic-backtracking
  * families above. A cheap PRE-FILTER applied on BOTH persist and execute; since
  * a heuristic cannot be complete, the scraper's execute path ALSO wraps `.test()`
- * in a `node:vm` timeout (`safeRegexTest` in apps/scraper/src/lib/rule-safety.ts
+ * in a `node:vm` timeout (`safeRegexTest` in apps/scraper/src/lib/rules/rule-safety.ts
  * — the real bound). The edge/browser admin preview can't use `node:vm`, so this
  * gate is its only regex protection there (full iframe/Worker isolation is a
  * tracked follow-up).

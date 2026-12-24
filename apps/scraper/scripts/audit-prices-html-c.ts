@@ -18,7 +18,7 @@
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { writeFile, mkdir } from "node:fs/promises";
-import { supabase } from "../src/lib/supabase.js";
+import { supabase } from "../src/lib/store/supabase.js";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "..", "..", "..");

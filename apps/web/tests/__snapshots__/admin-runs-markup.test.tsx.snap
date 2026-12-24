@@ -1,0 +1,1659 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`Run Scraper > asks for a run, reloads the list after 5 seconds and is ready again after 12 > idle 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button></div>"`;
+
+exports[`Run Scraper > asks for a run, reloads the list after 5 seconds and is ready again after 12 > triggered 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-green-100 text-green-700" disabled="">✓ Triggered</button></div>"`;
+
+exports[`Run Scraper > asks for a run, reloads the list after 5 seconds and is ready again after 12 > triggering 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50" disabled="">Triggering…</button></div>"`;
+
+exports[`Run Scraper > shows a refusal for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">GitHub API error: 422</span></div>"`;
+
+exports[`Run Scraper > shows a refusal without a reason for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">HTTP 500</span></div>"`;
+
+exports[`Run Scraper > shows an error page for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">Unexpected token '&lt;', "&lt;html&gt;Bad "... is not valid JSON</span></div>"`;
+
+exports[`Run Scraper > shows no connection for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">Failed to fetch</span></div>"`;
+
+exports[`a run card > Run AI Fix with a refusal 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Run not found</div>"`;
+
+exports[`a run card > Run AI Fix with a refusal without a reason 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: HTTP 500</div>"`;
+
+exports[`a run card > Run AI Fix with an error page 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Request failed</div>"`;
+
+exports[`a run card > Run AI Fix with mixed outcomes 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Processed 7 — 1 resolved, 2 unavailable (http_503, truncated), 2 write failed (permission denied), 1 skipped (event no longer exists)</div>"`;
+
+exports[`a run card > Run AI Fix with no connection 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Request failed</div>"`;
+
+exports[`a run card > Run AI Fix with nothing to ask 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: No actionable events</div>"`;
+
+exports[`a run card > Run AI Fix with resolved rows only 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Processed 7 — 1 resolved</div>"`;
+
+exports[`a run card > open: eventbrite 1`] = `
+"<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">eventbrite</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:05 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-red-100 text-red-700">failed</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>3 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▲ hide</button>
+</div>
+</div>
+<div class="border-t border-[var(--color-border)] px-4 py-3 space-y-3">
+<div class="flex gap-6 text-xs text-[var(--color-text-secondary)]">
+<span>Found: 3</span>
+<span class="text-green-600">Created: 0</span>
+<span class="text-blue-600">Updated: 0</span>
+<span class="text-[var(--color-text-muted)]">Duration: 42s</span>
+</div>
+<div class="text-xs text-red-600 font-mono bg-red-50 rounded p-2 whitespace-pre-wrap">HTTP 403
+  at fetchListing</div>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
+</div>
+</div>"
+`;
+
+exports[`a run card > open: gbtb 1`] = `
+"<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">gbtb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:12 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-yellow-100 text-yellow-700">running</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>0 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▲ hide</button>
+</div>
+</div>
+<div class="border-t border-[var(--color-border)] px-4 py-3 space-y-3">
+<div class="flex gap-6 text-xs text-[var(--color-text-secondary)]">
+<span>Found: 0</span>
+<span class="text-green-600">Created: 0</span>
+<span class="text-blue-600">Updated: 0</span>
+</div>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
+</div>
+</div>"
+`;
+
+exports[`a run card > open: sistic 1`] = `
+"<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">sistic<span class="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">×2</span>
+</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:10 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">8 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 62.5%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 25%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 12.5%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-[var(--color-text-secondary)]">63%</span>
+<span class="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">2 date-only</span>
+<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">1 AI failed</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">Run AI Fix</button>
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▲ hide</button>
+</div>
+</div>
+<div class="border-t border-[var(--color-border)] px-4 py-3 space-y-3">
+<div class="flex gap-6 text-xs text-[var(--color-text-secondary)]">
+<span>Found: 20</span>
+<span class="text-green-600">Created: 4</span>
+<span class="text-blue-600">Updated: 16</span>
+<span class="text-[var(--color-text-muted)]">Duration: 1m 5s</span>
+</div>
+<div class="flex gap-6 text-xs font-medium border-t border-[var(--color-border)] pt-3">
+<span class="text-[var(--color-text-secondary)]">Total: 8</span>
+<span class="text-green-600">OK: 5</span>
+<span class="text-yellow-600">Date-only: 2</span>
+<span class="text-red-600">AI failed: 1</span>
+</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="pb-1 pr-3 font-medium">Event</th>
+<th class="pb-1 pr-3 font-medium">Raw date text</th>
+<th class="pb-1 font-medium">Issue</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="py-1.5 pr-3 max-w-[220px]">
+<a href="https://example.com/e1" target="_blank" rel="noopener noreferrer" class="text-[var(--color-orange)] hover:underline truncate block">Event e1 with a title that is longer than the fo</a>
+</td>
+<td class="py-1.5 pr-3 text-[var(--color-text-muted)] max-w-[260px] truncate">Sat 3 Jan 2026, 8pm</td>
+<td class="py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-yellow-100 text-yellow-700">date only</span>
+</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="py-1.5 pr-3 max-w-[220px]">
+<span class="truncate block">Gig</span>
+</td>
+<td class="py-1.5 pr-3 text-[var(--color-text-muted)] max-w-[260px] truncate">—</td>
+<td class="py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">AI failed</span>
+</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="py-1.5 pr-3 max-w-[220px]">
+<a href="https://example.com/e3" target="_blank" rel="noopener noreferrer" class="text-[var(--color-orange)] hover:underline truncate block">Event e3 with a title that is longer than the fo</a>
+</td>
+<td class="py-1.5 pr-3 text-[var(--color-text-muted)] max-w-[260px] truncate">Sat 3 Jan 2026, 8pm</td>
+<td class="py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-yellow-100 text-yellow-700">no time</span>
+</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>"
+`;
+
+exports[`a run card > open: visitsg 1`] = `
+"<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">visitsg</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:02 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">4 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-green-600">100%</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▲ hide</button>
+</div>
+</div>
+<div class="border-t border-[var(--color-border)] px-4 py-3 space-y-3">
+<div class="flex gap-6 text-xs text-[var(--color-text-secondary)]">
+<span>Found: 10</span>
+<span class="text-green-600">Created: 2</span>
+<span class="text-blue-600">Updated: 8</span>
+<span class="text-[var(--color-text-muted)]">Duration: 2m 0s</span>
+</div>
+<div class="flex gap-6 text-xs font-medium border-t border-[var(--color-border)] pt-3">
+<span class="text-[var(--color-text-secondary)]">Total: 4</span>
+<span class="text-green-600">OK: 4</span>
+<span class="text-yellow-600">Date-only: 0</span>
+<span class="text-red-600">AI failed: 0</span>
+</div>
+<p class="text-xs text-[var(--color-text-muted)]">No extraction issues.</p>
+</div>
+</div>"
+`;
+
+exports[`a session > opens from the list and goes back to it 1`] = `
+"<div>
+<div class="flex items-start justify-between gap-4 mb-6">
+<div class="flex items-center gap-3">
+<button class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">← Back</button>
+<div>
+<h2 class="text-lg font-semibold">Thu, 13 Aug · 03:00 am</h2>
+<p class="text-xs text-[var(--color-text-muted)]">5 sources · 12m 0s total</p>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1 shrink-0">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run AI Audit</button>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-[var(--color-text-primary)]">16</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Total events</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-green-600">10</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Extracted by rules</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-yellow-600">2</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Date-only</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-red-600">1</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Needs review</div>
+</div>
+</div>
+<div class="flex items-center gap-3 mb-6 px-1">
+<div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
+</div>
+<div class="flex flex-col gap-2">
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">eventbrite</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:05 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-red-100 text-red-700">failed</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>3 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">gbtb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:12 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-yellow-100 text-yellow-700">running</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>0 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">sistic<span class="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">×2</span>
+</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:10 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">8 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 62.5%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 25%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 12.5%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-[var(--color-text-secondary)]">63%</span>
+<span class="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">2 date-only</span>
+<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">1 AI failed</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">Run AI Fix</button>
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">visitsg</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:02 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">4 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-green-600">100%</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`a session > shows a refusal of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">DEEPSEEK_API_KEY is not set</span></div>"`;
+
+exports[`a session > shows a refusal without a reason of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">HTTP 500</span></div>"`;
+
+exports[`a session > shows an error page of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">Unexpected token '&lt;', "&lt;html&gt;Bad "... is not valid JSON</span></div>"`;
+
+exports[`a session > shows no connection of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">Failed to fetch</span></div>"`;
+
+exports[`a session > with a live audit answer > done 1`] = `
+"<div>
+<div class="flex items-start justify-between gap-4 mb-6">
+<div class="flex items-center gap-3">
+<button class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">← Back</button>
+<div>
+<h2 class="text-lg font-semibold">Thu, 13 Aug · 03:00 am</h2>
+<p class="text-xs text-[var(--color-text-muted)]">5 sources · 12m 0s total</p>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1 shrink-0">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-green-100 text-green-700">✓ Audit complete</button>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-[var(--color-text-primary)]">16</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Total events</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-green-600">10</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Extracted by rules</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-yellow-600">2</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Date-only</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-red-600">1</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Needs review</div>
+</div>
+</div>
+<div class="flex items-center gap-3 mb-6 px-1">
+<div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+<div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+<span class="text-sm font-semibold">AI Audit Report</span>
+<span class="ml-2 text-xs text-[var(--color-text-muted)]">13 Aug, 12:31 pm</span>
+</div>
+<p role="alert" class="px-4 py-2 text-xs text-red-600 border-b border-[var(--color-border)]">Audit not stored for sistic: statement timeout</p>
+<table class="w-full text-sm">
+<thead>
+<tr class="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-2 font-medium">Metric</th>
+<th class="px-4 py-2 font-medium text-right">Count</th>
+<th class="px-4 py-2 font-medium text-right">%</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Total events audited</td>
+<td class="px-4 py-2 text-right font-medium ">13</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">100%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
+<td class="px-4 py-2 text-right font-medium text-green-600">10</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
+<td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
+<td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
+<td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI unavailable (no answer, not counted)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Write failed (event not updated)</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Skipped (event no longer exists)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+</tbody>
+</table>
+<div class="border-t border-[var(--color-border)]">
+<div class="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">By source</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-1.5 font-medium">Source</th>
+<th class="px-4 py-1.5 font-medium text-right">Total</th>
+<th class="px-4 py-1.5 font-medium text-right">Rules ok</th>
+<th class="px-4 py-1.5 font-medium text-right">AI fixed</th>
+<th class="px-4 py-1.5 font-medium text-right">Failed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono">sistic</td>
+<td class="px-4 py-1.5 text-right">9</td>
+<td class="px-4 py-1.5 text-right text-green-600">6</td>
+<td class="px-4 py-1.5 text-right text-blue-600">1</td>
+<td class="px-4 py-1.5 text-right text-red-600">1</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono">visitsg</td>
+<td class="px-4 py-1.5 text-right">4</td>
+<td class="px-4 py-1.5 text-right text-green-600">4</td>
+<td class="px-4 py-1.5 text-right text-blue-600">0</td>
+<td class="px-4 py-1.5 text-right text-red-600">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-[var(--color-border)]">
+<div class="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">Event detail — 5 processed (4 skipped, cap reached)</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-1.5 font-medium">Source</th>
+<th class="px-4 py-1.5 font-medium">Event</th>
+<th class="px-4 py-1.5 font-medium">Raw text</th>
+<th class="px-4 py-1.5 font-medium">AI result</th>
+<th class="px-4 py-1.5 font-medium text-right">Conf.</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<a href="https://example.com/show" target="_blank" rel="noopener noreferrer" class="text-[var(--color-orange)] hover:underline truncate block">Show with a title that is longer than th</a>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700">✓ 2026-01-03T20:00:00+08:00</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">95%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Gig</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">—</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">failed</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">30%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Play</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">skipped: event no longer exists</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Fair</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">unavailable (http_503)</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Tour</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">write failed (permission denied)</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">30%</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">eventbrite</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:05 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-red-100 text-red-700">failed</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>3 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">gbtb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:12 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-yellow-100 text-yellow-700">running</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>0 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">sistic<span class="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">×2</span>
+</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:10 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">8 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 62.5%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 25%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 12.5%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-[var(--color-text-secondary)]">63%</span>
+<span class="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">2 date-only</span>
+<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">1 AI failed</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">Run AI Fix</button>
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">visitsg</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:02 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">4 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-green-600">100%</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`a session > with a live audit answer > running 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50" disabled="">Running AI Audit…</button></div>"`;
+
+exports[`a session > with a live audit answer that has nothing to list 1`] = `
+"<div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+<div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+<span class="text-sm font-semibold">AI Audit Report</span>
+<span class="ml-2 text-xs text-[var(--color-text-muted)]">13 Aug, 12:31 pm</span>
+</div>
+<table class="w-full text-sm">
+<thead>
+<tr class="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-2 font-medium">Metric</th>
+<th class="px-4 py-2 font-medium text-right">Count</th>
+<th class="px-4 py-2 font-medium text-right">%</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Total events audited</td>
+<td class="px-4 py-2 text-right font-medium ">13</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">100%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
+<td class="px-4 py-2 text-right font-medium text-green-600">10</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
+<td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
+<td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
+<td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+</tbody>
+</table>
+<div class="border-t border-[var(--color-border)]">
+<div class="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">By source</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-1.5 font-medium">Source</th>
+<th class="px-4 py-1.5 font-medium text-right">Total</th>
+<th class="px-4 py-1.5 font-medium text-right">Rules ok</th>
+<th class="px-4 py-1.5 font-medium text-right">AI fixed</th>
+<th class="px-4 py-1.5 font-medium text-right">Failed</th>
+</tr>
+</thead>
+<tbody>
+</tbody>
+</table>
+</div>
+</div>"
+`;
+
+exports[`a session > with a stored audit > audited again 1`] = `
+"<div>
+<div class="flex items-start justify-between gap-4 mb-6">
+<div class="flex items-center gap-3">
+<button class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">← Back</button>
+<div>
+<h2 class="text-lg font-semibold">Thu, 13 Aug · 03:00 am</h2>
+<p class="text-xs text-[var(--color-text-muted)]">5 sources · 12m 0s total</p>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1 shrink-0">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-green-100 text-green-700">✓ Audit complete</button>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-[var(--color-text-primary)]">16</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Total events</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-green-600">10</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Extracted by rules</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-yellow-600">2</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Date-only</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-red-600">1</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Needs review</div>
+</div>
+</div>
+<div class="flex items-center gap-3 mb-6 px-1">
+<div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+<div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+<span class="text-sm font-semibold">AI Audit Report</span>
+<span class="ml-2 text-xs text-[var(--color-text-muted)]">13 Aug, 12:31 pm</span>
+</div>
+<p role="alert" class="px-4 py-2 text-xs text-red-600 border-b border-[var(--color-border)]">Audit not stored for sistic: statement timeout</p>
+<table class="w-full text-sm">
+<thead>
+<tr class="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-2 font-medium">Metric</th>
+<th class="px-4 py-2 font-medium text-right">Count</th>
+<th class="px-4 py-2 font-medium text-right">%</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Total events audited</td>
+<td class="px-4 py-2 text-right font-medium ">13</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">100%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
+<td class="px-4 py-2 text-right font-medium text-green-600">10</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
+<td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
+<td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
+<td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI unavailable (no answer, not counted)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Write failed (event not updated)</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Skipped (event no longer exists)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+</tbody>
+</table>
+<div class="border-t border-[var(--color-border)]">
+<div class="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">By source</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-1.5 font-medium">Source</th>
+<th class="px-4 py-1.5 font-medium text-right">Total</th>
+<th class="px-4 py-1.5 font-medium text-right">Rules ok</th>
+<th class="px-4 py-1.5 font-medium text-right">AI fixed</th>
+<th class="px-4 py-1.5 font-medium text-right">Failed</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono">sistic</td>
+<td class="px-4 py-1.5 text-right">9</td>
+<td class="px-4 py-1.5 text-right text-green-600">6</td>
+<td class="px-4 py-1.5 text-right text-blue-600">1</td>
+<td class="px-4 py-1.5 text-right text-red-600">1</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono">visitsg</td>
+<td class="px-4 py-1.5 text-right">4</td>
+<td class="px-4 py-1.5 text-right text-green-600">4</td>
+<td class="px-4 py-1.5 text-right text-blue-600">0</td>
+<td class="px-4 py-1.5 text-right text-red-600">0</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="border-t border-[var(--color-border)]">
+<div class="px-4 py-2 text-xs font-medium text-[var(--color-text-muted)] bg-gray-50">Event detail — 5 processed (4 skipped, cap reached)</div>
+<table class="w-full text-xs">
+<thead>
+<tr class="text-left text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-1.5 font-medium">Source</th>
+<th class="px-4 py-1.5 font-medium">Event</th>
+<th class="px-4 py-1.5 font-medium">Raw text</th>
+<th class="px-4 py-1.5 font-medium">AI result</th>
+<th class="px-4 py-1.5 font-medium text-right">Conf.</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<a href="https://example.com/show" target="_blank" rel="noopener noreferrer" class="text-[var(--color-orange)] hover:underline truncate block">Show with a title that is longer than th</a>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-blue-100 text-blue-700">✓ 2026-01-03T20:00:00+08:00</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">95%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Gig</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">—</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">failed</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">30%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Play</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">skipped: event no longer exists</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Fair</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-gray-100 text-gray-600">unavailable (http_503)</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-1.5 font-mono shrink-0">sistic</td>
+<td class="px-4 py-1.5 max-w-[180px]">
+<span class="truncate block">Tour</span>
+</td>
+<td class="px-4 py-1.5 max-w-[200px] truncate text-[var(--color-text-muted)]">Sat 3 Jan 2026, 8pm</td>
+<td class="px-4 py-1.5">
+<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-red-100 text-red-700">write failed (permission denied)</span>
+</td>
+<td class="px-4 py-1.5 text-right text-[var(--color-text-muted)]">30%</td>
+</tr>
+</tbody>
+</table>
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">eventbrite</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:05 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-red-100 text-red-700">failed</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>3 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">gbtb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:12 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-yellow-100 text-yellow-700">running</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>0 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">sistic<span class="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">×2</span>
+</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:10 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">8 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 62.5%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 25%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 12.5%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-[var(--color-text-secondary)]">63%</span>
+<span class="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">2 date-only</span>
+<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">1 AI failed</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">Run AI Fix</button>
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">visitsg</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:02 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">4 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-green-600">100%</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`a session > with a stored audit > stored 1`] = `
+"<div>
+<div class="flex items-start justify-between gap-4 mb-6">
+<div class="flex items-center gap-3">
+<button class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">← Back</button>
+<div>
+<h2 class="text-lg font-semibold">Thu, 13 Aug · 03:00 am</h2>
+<p class="text-xs text-[var(--color-text-muted)]">5 sources · 12m 0s total</p>
+</div>
+</div>
+<div class="flex flex-col items-end gap-1 shrink-0">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Re-run AI Audit</button>
+<span class="text-xs text-[var(--color-text-muted)]">Previously audited</span>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-[var(--color-text-primary)]">16</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Total events</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-green-600">10</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Extracted by rules</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-yellow-600">2</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Date-only</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-red-600">1</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Needs review</div>
+</div>
+</div>
+<div class="flex items-center gap-3 mb-6 px-1">
+<div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+<div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+<span class="text-sm font-semibold">AI Audit Report</span>
+</div>
+<table class="w-full text-sm">
+<thead>
+<tr class="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-2 font-medium">Metric</th>
+<th class="px-4 py-2 font-medium text-right">Count</th>
+<th class="px-4 py-2 font-medium text-right">%</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Total events audited</td>
+<td class="px-4 py-2 text-right font-medium ">16</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">100%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
+<td class="px-4 py-2 text-right font-medium text-green-600">10</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
+<td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
+<td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
+<td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">2</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI unavailable (no answer, not counted)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">3</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">23%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Write failed (event not updated)</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">4</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">31%</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Skipped (event no longer exists)</td>
+<td class="px-4 py-2 text-right font-medium text-gray-600">5</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">38%</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="flex flex-col gap-2">
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">eventbrite</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:05 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-red-100 text-red-700">failed</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>3 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">gbtb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:12 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-yellow-100 text-yellow-700">running</span>
+<div class="flex items-center gap-3 text-xs text-[var(--color-text-secondary)]">
+<span>0 found</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">sistic<span class="text-[10px] font-normal px-1.5 py-0.5 rounded-full bg-gray-100 text-[var(--color-text-muted)]">×2</span>
+</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:10 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">8 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 62.5%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 25%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 12.5%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-[var(--color-text-secondary)]">63%</span>
+<span class="px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 text-[10px] font-medium shrink-0">2 date-only</span>
+<span class="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-medium shrink-0">1 AI failed</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity">Run AI Fix</button>
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">visitsg</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:02 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">4 events</span>
+<div class="flex h-1.5 w-20 rounded-full overflow-hidden bg-gray-100 shrink-0">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="font-medium shrink-0 text-green-600">100%</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`a session > with a stored audit of no events 1`] = `
+"<div>
+<div class="flex items-start justify-between gap-4 mb-6">
+<div class="flex items-center gap-3">
+<button class="text-sm text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer shrink-0">← Back</button>
+<div>
+<h2 class="text-lg font-semibold">Thu, 13 Aug · 03:00 am</h2>
+<p class="text-xs text-[var(--color-text-muted)]">1 sources · 9s total</p>
+</div>
+</div>
+</div>
+<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-4">
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-[var(--color-text-primary)]">0</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Total events</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-green-600">0</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Extracted by rules</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-yellow-600">0</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Date-only</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white px-4 py-3">
+<div class="text-2xl font-bold text-red-600">0</div>
+<div class="text-xs text-[var(--color-text-muted)] mt-0.5">Needs review</div>
+</div>
+</div>
+<div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
+<div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
+<span class="text-sm font-semibold">AI Audit Report</span>
+</div>
+<table class="w-full text-sm">
+<thead>
+<tr class="text-left text-xs text-[var(--color-text-muted)] border-b border-[var(--color-border)]">
+<th class="px-4 py-2 font-medium">Metric</th>
+<th class="px-4 py-2 font-medium text-right">Count</th>
+<th class="px-4 py-2 font-medium text-right">%</th>
+</tr>
+</thead>
+<tbody>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Total events audited</td>
+<td class="px-4 py-2 text-right font-medium ">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
+<td class="px-4 py-2 text-right font-medium text-green-600">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
+<td class="px-4 py-2 text-right font-medium text-yellow-600">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
+<td class="px-4 py-2 text-right font-medium text-orange-600">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
+<td class="px-4 py-2 text-right font-medium text-blue-600">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+<tr class="border-b border-[var(--color-border)] last:border-0">
+<td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
+<td class="px-4 py-2 text-right font-medium text-red-600">0</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">—</td>
+</tr>
+</tbody>
+</table>
+</div>
+<div class="flex flex-col gap-2">
+<div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
+<div class="flex items-center gap-4 px-4 py-3 flex-wrap">
+<span class="font-mono text-sm font-semibold w-28 shrink-0 flex items-center gap-1.5">nlb</span>
+<span class="text-xs text-[var(--color-text-muted)] shrink-0">13 Aug, 03:00 am</span>
+<span class="text-xs font-medium px-2 py-0.5 rounded shrink-0 bg-green-100 text-green-700">success</span>
+<div class="flex items-center gap-2 text-xs min-w-0">
+<span class="text-[var(--color-text-muted)] shrink-0">0 events</span>
+</div>
+<div class="ml-auto flex items-center gap-2">
+<button class="text-xs text-[var(--color-text-muted)] hover:text-[var(--color-text-primary)] cursor-pointer w-16 text-right">▼ details</button>
+</div>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`the list > after a failed load 1`] = `
+"<div>
+<div class="flex items-center justify-between mb-6 gap-3 flex-wrap">
+<h1 class="text-xl font-semibold">Scraper Runs</h1>
+<div class="flex items-center gap-3 flex-wrap">
+<div class="flex items-center gap-2 flex-wrap ">
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">From<input aria-label="From" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">To<input aria-label="To" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+</div>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">Per page:<select aria-label="Days per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white">
+<option value="3">3</option>
+<option value="7">7</option>
+<option value="14">14</option>
+<option value="30">30</option>
+</select>
+</label>
+<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors">Refresh</button>
+<div class="flex flex-col items-end gap-1">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button>
+</div>
+</div>
+</div>
+<p role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">Couldn't load runs: HTTP 500: statement timeout</p>
+</div>"
+`;
+
+exports[`the list > on page 2, then with a date filter and another page size > inverted range 1`] = `"<span role="status" class="text-xs text-red-600">From is after To — showing the previous range</span>"`;
+
+exports[`the list > on page 2, then with a date filter and another page size > one day 1`] = `
+"<div>
+<div class="flex items-center justify-between mb-6 gap-3 flex-wrap">
+<h1 class="text-xl font-semibold">Scraper Runs</h1>
+<div class="flex items-center gap-3 flex-wrap">
+<span class="text-xs text-[var(--color-text-muted)]">Updated 13 Aug, 12:30 pm</span>
+<div class="flex items-center gap-2 flex-wrap ">
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">From<input aria-label="From" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="2026-08-12">
+</label>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">To<input aria-label="To" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="2026-08-12">
+</label>
+<button type="button" aria-label="Clear date range" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)]">Clear dates</button>
+</div>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">Per page:<select aria-label="Days per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white">
+<option value="3">3</option>
+<option value="7">7</option>
+<option value="14">14</option>
+<option value="30">30</option>
+</select>
+</label>
+<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors">Refresh</button>
+<div class="flex flex-col items-end gap-1">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-6">
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="text-sm font-semibold text-[var(--color-text-primary)]">Wed, 12 Aug</span>
+<div class="flex-1 h-px bg-[var(--color-border)]">
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">03:00 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">3m 0s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">6 events</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="text-xs font-medium text-green-600">100%</span>
+</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">02:30 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">9s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">0 events</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+</div>
+</div>
+</div>
+</div>"
+`;
+
+exports[`the list > on page 2, then with a date filter and another page size > page 2 1`] = `
+"<div>
+<div class="flex items-center justify-between mb-6 gap-3 flex-wrap">
+<h1 class="text-xl font-semibold">Scraper Runs</h1>
+<div class="flex items-center gap-3 flex-wrap">
+<span class="text-xs text-[var(--color-text-muted)]">Updated 13 Aug, 12:30 pm</span>
+<div class="flex items-center gap-2 flex-wrap ">
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">From<input aria-label="From" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">To<input aria-label="To" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+</div>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">Per page:<select aria-label="Days per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white">
+<option value="3">3</option>
+<option value="7">7</option>
+<option value="14">14</option>
+<option value="30">30</option>
+</select>
+</label>
+<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors">Refresh</button>
+<div class="flex flex-col items-end gap-1">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button>
+</div>
+</div>
+</div>
+<p role="status" aria-label="Older history beyond the scan" class="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 mb-3">Showing the 20 most recent days this scan could reach. Older runs exist — set<strong> From</strong> to jump to an earlier window.</p>
+<nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+<span class="text-xs text-[var(--color-text-muted)]">Showing 8–14 of 20 days · Page 2 of 3</span>
+<div class="flex items-center gap-1.5">
+<button type="button" aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">« First</button>
+<button type="button" aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">‹ Prev</button>
+<button type="button" aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">Next ›</button>
+<button type="button" aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">Last »</button>
+</div>
+</nav>
+<div class="flex flex-col gap-6">
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="text-sm font-semibold text-[var(--color-text-primary)]">Thu, 13 Aug</span>
+<div class="flex-1 h-px bg-[var(--color-border)]">
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">12:00 pm</div>
+<div class="text-xs text-[var(--color-text-muted)]">30s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">10 events</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">03:00 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">12m 0s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">5 sources</span>
+<span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">error</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">16 events</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-xs font-medium text-orange-600">77%</span>
+<span class="text-[10px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-medium">2 date-only</span>
+<span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">1 AI failed</span>
+</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+</div>
+</div>
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="text-sm font-semibold text-[var(--color-text-primary)]">Wed, 12 Aug</span>
+<div class="flex-1 h-px bg-[var(--color-border)]">
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">03:00 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">3m 0s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">6 events</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="text-xs font-medium text-green-600">100%</span>
+</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">02:30 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">9s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">0 events</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+</div>
+</div>
+</div>
+<nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+<span class="text-xs text-[var(--color-text-muted)]">Showing 8–14 of 20 days · Page 2 of 3</span>
+<div class="flex items-center gap-1.5">
+<button type="button" aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">« First</button>
+<button type="button" aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">‹ Prev</button>
+<button type="button" aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">Next ›</button>
+<button type="button" aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white">Last »</button>
+</div>
+</nav>
+</div>"
+`;
+
+exports[`the list > while it loads 1`] = `"<p class="text-[var(--color-text-muted)] text-sm">Loading runs…</p>"`;
+
+exports[`the list > while it refreshes, and when that fails > failed refresh 1`] = `"<p role="alert" class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3">Couldn't load runs: Failed to fetch</p>"`;
+
+exports[`the list > while it refreshes, and when that fails > refreshing 1`] = `"<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors" disabled="">Refreshing…</button>"`;
+
+exports[`the list > with no runs 1`] = `
+"<div>
+<div class="flex items-center justify-between mb-6 gap-3 flex-wrap">
+<h1 class="text-xl font-semibold">Scraper Runs</h1>
+<div class="flex items-center gap-3 flex-wrap">
+<span class="text-xs text-[var(--color-text-muted)]">Updated 13 Aug, 12:30 pm</span>
+<div class="flex items-center gap-2 flex-wrap ">
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">From<input aria-label="From" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">To<input aria-label="To" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+</div>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">Per page:<select aria-label="Days per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white">
+<option value="3">3</option>
+<option value="7">7</option>
+<option value="14">14</option>
+<option value="30">30</option>
+</select>
+</label>
+<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors">Refresh</button>
+<div class="flex flex-col items-end gap-1">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button>
+</div>
+</div>
+</div>
+<p class="text-[var(--color-text-muted)] text-sm">No runs found.</p>
+</div>"
+`;
+
+exports[`the list > with several sessions on two days 1`] = `
+"<div>
+<div class="flex items-center justify-between mb-6 gap-3 flex-wrap">
+<h1 class="text-xl font-semibold">Scraper Runs</h1>
+<div class="flex items-center gap-3 flex-wrap">
+<span class="text-xs text-[var(--color-text-muted)]">Updated 13 Aug, 12:30 pm</span>
+<div class="flex items-center gap-2 flex-wrap ">
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">From<input aria-label="From" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">To<input aria-label="To" class="text-sm px-2 py-1.5 rounded-lg border border-[var(--color-border)] bg-white text-[var(--color-text-primary)]" type="date" value="">
+</label>
+</div>
+<label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">Per page:<select aria-label="Days per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white">
+<option value="3">3</option>
+<option value="7">7</option>
+<option value="14">14</option>
+<option value="30">30</option>
+</select>
+</label>
+<button class="text-xs px-3 py-1 rounded border border-[var(--color-border)] hover:bg-gray-50 disabled:opacity-50 cursor-pointer transition-colors">Refresh</button>
+<div class="flex flex-col items-end gap-1">
+<button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50">Run Scraper</button>
+</div>
+</div>
+</div>
+<div class="flex flex-col gap-6">
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="text-sm font-semibold text-[var(--color-text-primary)]">Thu, 13 Aug</span>
+<div class="flex-1 h-px bg-[var(--color-border)]">
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">12:00 pm</div>
+<div class="text-xs text-[var(--color-text-muted)]">30s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">10 events</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">03:00 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">12m 0s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">5 sources</span>
+<span class="ml-2 text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">error</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">16 events</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
+</div>
+</div>
+<span class="text-xs font-medium text-orange-600">77%</span>
+<span class="text-[10px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-medium">2 date-only</span>
+<span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">1 AI failed</span>
+</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+</div>
+</div>
+<div>
+<div class="flex items-center gap-3 mb-2">
+<span class="text-sm font-semibold text-[var(--color-text-primary)]">Wed, 12 Aug</span>
+<div class="flex-1 h-px bg-[var(--color-border)]">
+</div>
+</div>
+<div class="flex flex-col gap-2">
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">03:00 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">3m 0s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">6 events</div>
+<div class="flex items-center gap-2 shrink-0">
+<div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
+<div class="bg-green-500 h-full" style="width: 100%;">
+</div>
+<div class="bg-yellow-400 h-full" style="width: 0%;">
+</div>
+<div class="bg-red-400 h-full" style="width: 0%;">
+</div>
+</div>
+<span class="text-xs font-medium text-green-600">100%</span>
+</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+<button class="w-full text-left border border-[var(--color-border)] rounded-lg bg-white px-4 py-3 hover:border-[var(--color-orange)] hover:shadow-sm transition-all cursor-pointer">
+<div class="flex items-center gap-4 flex-wrap">
+<div class="shrink-0 w-36">
+<div class="text-sm font-semibold">02:30 am</div>
+<div class="text-xs text-[var(--color-text-muted)]">9s</div>
+</div>
+<div class="shrink-0">
+<span class="text-xs text-[var(--color-text-secondary)]">1 sources</span>
+</div>
+<div class="text-xs text-[var(--color-text-secondary)] shrink-0">0 events</div>
+<span class="ml-auto text-xs text-[var(--color-text-muted)]">→</span>
+</div>
+</button>
+</div>
+</div>
+</div>
+</div>"
+`;

@@ -1,3 +1,4 @@
+import type React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
@@ -26,6 +27,7 @@ vi.mock("next-intl", () => ({
 
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
+import { trackEvent } from "@sg-today/analytics";
 import { SearchBar } from "@/components/search-bar";
 
 // The self-routing path (no onSearch prop — SearchBar lives in the root
@@ -41,6 +43,25 @@ async function typeAndSettle(term: string) {
     await vi.advanceTimersByTimeAsync(350); // past the 300ms debounce
   });
 }
+
+describe("the / shortcut", () => {
+  it.each([
+    [639, "mobile"],
+    [640, "desktop"],
+  ])("at %ipx reports %s", (width, device) => {
+    const original = window.innerWidth;
+    window.innerWidth = width;
+    try {
+      render(<SearchBar />);
+      fireEvent.keyDown(document.body, { key: "/" });
+    } finally {
+      window.innerWidth = original;
+    }
+    expect(trackEvent).toHaveBeenLastCalledWith("search_shortcut", { device });
+    // On a phone the shortcut opens the full-width box too.
+    expect(screen.getAllByRole("searchbox")).toHaveLength(device === "mobile" ? 2 : 1);
+  });
+});
 
 describe("<SearchBar> self-routing", () => {
   // Same-path querystring updates go through the NATIVE history API (shallow,
@@ -124,6 +145,22 @@ describe("<SearchBar> self-routing", () => {
     expect(historySpy).not.toHaveBeenCalled();
   });
 
+  // Such a path is the 404 page, which filters nothing: the address changed and
+  // the page stayed (#472).
+  it.each([
+    ["/events/concerts", "/?search=jazz"],
+    ["/zh/events/today/concerts", "/zh?search=jazz"],
+  ])(
+    "routes %s, which only ends like a page that filters, to the home page",
+    async (path, home) => {
+      mockPathname = path;
+      render(<SearchBar />);
+      await typeAndSettle("jazz");
+      expect(replace).toHaveBeenCalledWith(home, { scroll: false });
+      expect(historySpy).not.toHaveBeenCalled();
+    },
+  );
+
   it("home page updates in place (shallow)", async () => {
     mockPathname = "/";
     render(<SearchBar />);
@@ -158,5 +195,123 @@ describe("<SearchBar> self-routing", () => {
     await typeAndSettle("jazz");
     expect(historySpy).toHaveBeenCalledWith(null, "", "/?category=music&search=jazz");
     expect(replace).not.toHaveBeenCalled();
+  });
+});
+
+// The 404 page for an unknown path brings its own nav (<NotFoundPage>), so the
+// search that leaves it unmounts the box being typed in and mounts the home
+// page's. The visitor must not notice (#494).
+describe("<SearchBar> on a page with its own nav, when the search leaves it", () => {
+  const box = () => screen.getAllByRole<HTMLInputElement>("searchbox", { name: /search events/i });
+  const search = () => new URLSearchParams(window.location.search).get("search");
+
+  function type(input: HTMLInputElement, value: string, caret = value.length) {
+    act(() => input.focus());
+    fireEvent.change(input, { target: { value } });
+    input.setSelectionRange(caret, caret);
+  }
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(350)));
+
+  /** What the router does with `replace("/?search=…")`: another tree, another nav. */
+  function arriveHome(rerender: (ui: React.ReactElement) => void, term: string) {
+    mockPathname = "/";
+    mockSearchParams.set("search", term);
+    window.history.replaceState(null, "", `/?search=${encodeURIComponent(term)}`);
+    rerender(<SearchBar key="home" />);
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    replace.mockClear();
+    mockPathname = "/no-such-page";
+    window.history.replaceState(null, "", "/no-such-page");
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("keeps the focus and the caret, and searches what was typed meanwhile", async () => {
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
+    type(box()[0], "jaz");
+    await settle();
+    expect(replace).toHaveBeenCalledWith("/?search=jaz", { scroll: false });
+
+    type(box()[0], "jazz con", 4); // typed while the home page was loading
+    arriveHome(rerender, "jaz");
+
+    expect(box()[0]).toHaveFocus();
+    expect(box()[0]).toHaveValue("jazz con");
+    expect(box()[0].selectionStart).toBe(4);
+    await settle();
+    expect(search()).toBe("jazz con");
+    expect(replace).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the mobile search panel open", async () => {
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
+    fireEvent.click(screen.getByRole("button", { name: "Open search" }));
+    type(box()[1], "jazz");
+    await settle();
+    arriveHome(rerender, "jazz");
+    expect(box()).toHaveLength(2);
+    expect(box()[1]).toHaveFocus();
+    expect(box()[1]).toHaveValue("jazz");
+  });
+
+  it("leaves the focus alone when the visitor had already left the box", async () => {
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
+    type(box()[0], "jazz");
+    await settle();
+    act(() => box()[0].blur());
+    arriveHome(rerender, "jazz");
+    expect(document.body).toHaveFocus();
+    expect(box()[0]).toHaveValue("jazz");
+  });
+
+  it("does not carry anything over when the box goes away for another reason", async () => {
+    const { rerender } = render(<SearchBar key="404" leavesWithPage />);
+    type(box()[0], "jazz");
+    arriveHome(rerender, ""); // the visitor went home before the search ran
+    expect(document.body).toHaveFocus();
+    expect(box()[0]).toHaveValue("");
+  });
+
+  it("does not leave the page in the middle of an IME composition", async () => {
+    render(<SearchBar leavesWithPage />);
+    type(box()[0], "音乐");
+    fireEvent.compositionStart(box()[0]);
+    await settle();
+    expect(replace).not.toHaveBeenCalled();
+
+    fireEvent.change(box()[0], { target: { value: "音乐节" } });
+    fireEvent.compositionEnd(box()[0]);
+    await settle();
+    expect(replace).toHaveBeenCalledTimes(1);
+    expect(replace).toHaveBeenCalledWith(`/?search=${encodeURIComponent("音乐节")}`, {
+      scroll: false,
+    });
+  });
+
+  // The nav of every other page survives the jump, and an Android keyboard
+  // composes each word, so waiting there would hold a search back for nothing.
+  it("does leave a page whose nav stays, in the middle of a composition", async () => {
+    mockPathname = "/about";
+    render(<SearchBar />);
+    type(box()[0], "jazz ");
+    fireEvent.compositionStart(box()[0]);
+    await settle();
+    expect(replace).toHaveBeenCalledWith("/?search=jazz", { scroll: false });
+  });
+
+  it("hands nothing over from a box that stayed", async () => {
+    mockPathname = "/about";
+    const { rerender } = render(<SearchBar key="en" />);
+    type(box()[0], "jazz");
+    await settle();
+    type(box()[0], "jazz club");
+    arriveHome(rerender, "jazz"); // e.g. the locale was switched afterwards
+    expect(document.body).toHaveFocus();
+    expect(box()[0]).toHaveValue("jazz");
   });
 });

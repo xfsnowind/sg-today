@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { POST } from "@/app/admin/api/rule-mutation/route";
+import type { AdminCheck } from "@/lib/admin/require-admin";
 
 // Capture the chain calls made against the service-role client so we can assert
 // the route writes with getAdminSupabase() (service_role) rather than the anon
@@ -17,22 +18,22 @@ const selectEq = vi.fn(() => ({ single }));
 const select = vi.fn(() => ({ eq: selectEq }));
 const from = vi.fn(() => ({ update, delete: del, select }));
 
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from }),
 }));
 
-// requireAdmin is exercised in its own suite (tests/require-admin.test.ts).
-// Here we mock it: default resolves (authenticated), and one test flips it to
-// throw a 401 Response to assert the route gates before touching the DB.
-const requireAdmin = vi.fn<(request: Request) => Promise<{ email: string }>>();
-vi.mock("@/lib/require-admin", () => ({
+// requireAdmin is exercised in its own suite (tests/lib/admin/require-admin.test.ts).
+// Here we mock it: by default the caller is an admin, and one test flips it to
+// a refusal to assert the route gates before touching the DB.
+const requireAdmin = vi.fn<(request: Request) => Promise<AdminCheck>>();
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: (request: Request) => requireAdmin(request),
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
   selectedRow = null;
-  requireAdmin.mockResolvedValue({ email: "admin@example.com" });
+  requireAdmin.mockResolvedValue({ ok: true, email: "admin@example.com" });
 });
 
 function makeRequest(body: unknown): Request {
@@ -45,9 +46,10 @@ function makeRequest(body: unknown): Request {
 
 describe("POST /admin/api/rule-mutation", () => {
   it("returns 401 and never touches the DB when unauthenticated", async () => {
-    requireAdmin.mockRejectedValueOnce(
-      new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
-    );
+    requireAdmin.mockResolvedValueOnce({
+      ok: false,
+      response: new Response(JSON.stringify({ error: "unauthorized" }), { status: 401 }),
+    });
     const res = await POST(makeRequest({ table: "date_format_rules", action: "delete", id: "r1" }));
     expect(res.status).toBe(401);
     expect(from).not.toHaveBeenCalled();

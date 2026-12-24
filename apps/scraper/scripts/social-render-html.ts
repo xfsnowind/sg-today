@@ -15,13 +15,12 @@
 // It also writes {post dir}/base.css on first run if absent: the fonts shipped
 // in apps/scraper/fonts as @font-face rules, plus the canvas box.
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { chromium } from "playwright";
 import { lintHtmlSlide, type Finding, type SlideMeasure } from "../src/social/html-gates.js";
-
-const CANVAS = { rednote: { w: 1080, h: 1440 }, instagram: { w: 1080, h: 1920 } } as const;
-type Platform = keyof typeof CANVAS;
+import { CANVAS } from "../src/social/image-lint.js";
+import { SLIDE_IMAGES } from "../src/social/post-dir.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const dirArg = args.find((a) => !a.startsWith("--"));
@@ -37,7 +36,7 @@ if (!platform) {
   console.error(`social:render-html: ${dir} is not under a rednote/ or instagram/ directory`);
   process.exit(2);
 }
-const canvas = CANVAS[platform as Platform];
+const canvas = { w: CANVAS[platform].width, h: CANVAS[platform].height };
 
 const fontsDir = resolve(import.meta.dirname, "..", "fonts");
 const baseCss = join(dir, "base.css");
@@ -126,7 +125,7 @@ const names = readdirSync(slidesDir)
   .map((f) => f.slice(0, -5))
   .filter((n) => only === null || only.has(n))
   .sort();
-const outDir = platform === "instagram" ? join(dir, "reel") : dir;
+const outDir = join(dir, dirname(SLIDE_IMAGES[platform].cover));
 mkdirSync(outDir, { recursive: true });
 
 const report: Record<string, { findings: Finding[]; maxFontPx: number }> = {};

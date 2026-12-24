@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { parseDateString, handle } from "../../../src/lib/handlers/esplanade.js";
-import { parseDateRangeString } from "../../../src/lib/date-utils.js";
+import { parseDateRangeString } from "../../../src/lib/dates/date-utils.js";
 
 describe("parseDateString (re-export of parseDateRangeString)", () => {
   it("is the same function as parseDateRangeString", () => {

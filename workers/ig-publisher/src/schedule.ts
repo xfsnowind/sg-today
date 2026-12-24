@@ -1,4 +1,5 @@
-import { slotsFor, THEME_SLOTS } from "./slots.js";
+import { sgtParts } from "@sg-today/types";
+import { slotsFor } from "./slots.js";
 
 /**
  * Pure scheduling logic — kept out of the Durable Object so it is testable
@@ -128,14 +129,8 @@ export function matchesSlot(p: { theme?: string; publishAt?: number }): boolean 
 
   // Compare in SGT wall-clock, which is what the slots are expressed in. A
   // theme with a repeat slot (weekend-essentials, Sat 09:00) may land on any.
-  const sgt = new Date(p.publishAt + 8 * 3_600_000);
+  const { weekday, hour, minute } = sgtParts(p.publishAt);
   return slots.some(
-    (slot) =>
-      sgt.getUTCDay() === slot.weekday &&
-      sgt.getUTCHours() === slot.hour &&
-      sgt.getUTCMinutes() === slot.minute,
+    (slot) => slot.weekday === weekday && slot.hour === hour && slot.minute === minute,
   );
 }
-
-/** Exported for callers that want to show the expected slot in an error. */
-export { THEME_SLOTS };

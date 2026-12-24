@@ -4,20 +4,26 @@
  * One fetch per source page, cached by URL (query string stripped) across
  * the whole run — the twelve Phase A jobs share most of their candidates.
  */
-import { dropUnavailable, probeUrl, readAvailability, type Availability } from "./availability.js";
+import {
+  dropUnavailable,
+  probeUrl,
+  readAvailability,
+  type AvailabilityOpts,
+  type PageReading,
+} from "./availability.js";
 
 const UA = "Mozilla/5.0 (compatible; SGToday/1.0; +https://sgtoday.sg)";
-const cache = new Map<string, Promise<Availability>>();
+const cache = new Map<string, Promise<PageReading>>();
 
-/** One event's verdict, cached. `social:fb-pool` reads it to keep NLB audience tiers. */
+/** What one event's page says, cached. `social:fb-pool` reads it to keep NLB audience tiers. */
 export function probeAvailability(e: {
   source: string | null;
   source_url: string;
-}): Promise<Availability> {
+}): Promise<PageReading> {
   return probe(e);
 }
 
-function probe(e: { source: string | null; source_url: string }): Promise<Availability> {
+function probe(e: { source: string | null; source_url: string }): Promise<PageReading> {
   // SISTIC: the detail API, not the client-rendered page (probeUrl).
   const url = probeUrl(e.source, e.source_url);
   let hit = cache.get(url);
@@ -44,7 +50,7 @@ export async function availablePool<
 >(
   candidates: E[],
   log: (line: string) => void = console.log,
-  opts: { childAudience?: boolean; adultAudience?: boolean; publishDate?: string } = {},
+  opts: AvailabilityOpts = {},
 ): Promise<E[]> {
   // Warm the cache in parallel; dropUnavailable then reads it in order.
   await Promise.allSettled(

@@ -21,7 +21,7 @@
  * `feeSettings`-based logic prevail.
  */
 
-const NUM = String.raw`\d+(?:\.\d+)?`;
+import { AMOUNT as NUM, MAX_REASONABLE_PRICE, type PriceOrFree, toNumber } from "./_price-base.js";
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
 // phrases match before single-word substrings. The optional trailing
@@ -98,10 +98,6 @@ interface RawMatch {
   rangeMax?: number;
 }
 
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
-}
-
 function hasForeignCurrencyNear(text: string, index: number, length: number): boolean {
   const start = Math.max(0, index - 10);
   const end = Math.min(text.length, index + length + 10);
@@ -172,7 +168,8 @@ function collectLabelledPrices(text: string): RawMatch[] {
 
 /**
  * Pass 2: bare `$N` anywhere, dropping any whose surrounding 50-char window
- * mentions sponsor money, prizes, credits, processing fees, etc.
+ * mentions sponsor money, prizes, credits, processing fees, etc. Without a label
+ * "We raised $50,000" is no price either.
  */
 function collectBareDollarPrices(text: string): RawMatch[] {
   const out: RawMatch[] = [];
@@ -187,16 +184,14 @@ function collectBareDollarPrices(text: string): RawMatch[] {
     if (hasMagnitudeSuffix(text, idx, len)) continue;
     if (hasNonPriceSuffix(text, idx, len)) continue;
     const n = toNumber(m[1]);
-    if (Number.isFinite(n) && n > 0) {
+    if (n > 0 && n <= MAX_REASONABLE_PRICE) {
       out.push({ amount: n, index: idx });
     }
   }
   return out;
 }
 
-export function extractMeetupPriceFromText(
-  text: string,
-): { min: number; max: number; currency: string; isFree: boolean } | null {
+export function extractMeetupPriceFromText(text: string): PriceOrFree | null {
   if (!text) return null;
 
   const labelled = collectLabelledPrices(text);

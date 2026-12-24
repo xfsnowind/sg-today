@@ -10,41 +10,7 @@
  */
 
 import { Link } from "@/i18n/navigation";
-import type { ReactNode } from "react";
-
-export interface FaqItem {
-  id: string;
-  question: string;
-  answer: ReactNode;
-  plainAnswer: string;
-}
-
-export interface FaqSection {
-  id: string;
-  title: string;
-  description?: string;
-  items: FaqItem[];
-}
-
-const ContactLink = ({ category, children }: { category?: string; children: ReactNode }) => (
-  <Link
-    href={category ? `/contact?category=${category}` : "/contact"}
-    className="text-[var(--color-orange)] hover:underline font-medium"
-  >
-    {children}
-  </Link>
-);
-
-const ExtLink = ({ href, children }: { href: string; children: ReactNode }) => (
-  <a
-    href={href}
-    target="_blank"
-    rel="noopener noreferrer"
-    className="text-[var(--color-orange)] hover:underline font-medium"
-  >
-    {children}
-  </a>
-);
+import { ContactLink, ExtLink, type FaqItem, type FaqSection } from "./faq-data";
 
 export const FAQ_SECTIONS: readonly FaqSection[] = [
   {
@@ -73,13 +39,12 @@ export const FAQ_SECTIONS: readonly FaqSection[] = [
         question: "活动数据多久更新一次？",
         answer: (
           <p>
-            所有来源每天更新一次。Eventbrite、SISTIC、OnePA 在新加坡时间 00:00
-            抓取；更新较慢的场馆和博物馆来源在新加坡时间凌晨 03:00
-            抓取。每张活动卡片都链接回原始来源，以获取最新详情。
+            所有来源每天更新一次，约在新加坡时间凌晨
+            03:00。每张活动卡片都链接回原始来源，以获取最新详情。
           </p>
         ),
         plainAnswer:
-          "所有来源每天更新一次。Eventbrite、SISTIC、OnePA 在新加坡时间 00:00 抓取；更新较慢的场馆和博物馆来源在新加坡时间凌晨 03:00 抓取。每张活动卡片都链接回原始来源，以获取最新详情。",
+          "所有来源每天更新一次，约在新加坡时间凌晨 03:00。每张活动卡片都链接回原始来源，以获取最新详情。",
       },
       {
         id: "events-verified",

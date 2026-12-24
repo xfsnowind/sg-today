@@ -1,0 +1,125 @@
+SG Today Scraper Report
+========================
+Total processed: 1482
+
+  AT A GLANCE
+  ▸ 1,482 events processed
+  ▸ Date:     3 auto-resolved · 2 need review  ⚠️ REVIEW
+  ▸ Category: 2 reclassified · 2 rules saved
+  ▸ Price:    3 corrected
+  ▸ DeepSeek: 13 calls · 36,916 tok · 72 cache hits saved
+
+⚠️  Scraper Health ⚠️
+════════════════════
+✅ No action needed (2):
+  - eventbrite: the ToS purge deleted 4 ended rows; the 404 sweep checked 132 rows and cancelled 1.
+  - Expected empty (known, not a break): activesg
+
+──── Date / Time ────
+Auto-resolved: 3
+Needs review:  2
+Rules saved:   1
+Active rules in DB: 41 across 9 sources
+
+Auto-Resolved:
+- "Orchid Lantern Walk" (gbtb) -> 2027-01-08T19:30:00+08:00 [rule saved]
+- "Silent Night" (sistic) -> 2027-02-20T16:00:00+00:00 [one-off]
+- "Tide Pool Tour" (nparks) -> next full moon [one-off]
+
+Needs Manual Review:
+- "Fern Talk" (gbtb) confidence 55, raw="every other Sunday until the ferns are gone, or until the ha"
+- "Open Hour" (onepa) confidence 0, raw="tbc"
+
+Review at: https://sgtoday.sg/admin/review
+
+──── Category ────
+Events reclassified: 2
+Rules saved:         2
+
+- "Board Games" (meetup) [others] -> [community, family]
+- "Ramen Night" (luma) [] -> [food]
+
+──── Price ────
+Events corrected: 3
+Rules saved:      0
+
+- "Night Run" (meetup) free -> SGD 12-12
+- "Pottery" (onepa) $?-$40 -> SGD 35.5-40
+- "Gala" (sistic) $80-$? -> USD 80-380
+
+──── DeepSeek API ────
+Total API calls: 13
+HTTP requests billed: 19 (2 from ceiling escalations, 4 from retries)
+Fully timed out: 2 calls (5 requests billed, no answer)
+Total tokens: 36,916 (in 9,800 / out 27,116, 20,044 reasoning)
+
+Calls by event (11):
+- gbtb              "Orchid Lantern Walk"                           date        → resolved        612 tok
+- sistic            "The Extremely Long Winded Tale of a Very Sm…"  date        → low-confidence  1,200 tok  ×3
+- sistic            "Two Ceilings"                                  date        → truncated       1,600 tok  ↑escalated
+- sistic            "Silent Night"                                  date        → failed          ? tok  ×3 (timeout, no response)
+- sistic            "Silent Night"                                  learn       → resolved        ? tok
+- gbtb              "Weekend Tram"                                  occurrence  → resolved        ? tok
+- sportshub         "Mars Live"                                     onsale      → resolved        ? tok
+- nparks            "Mangrove Kayak"                                price       → resolved        ? tok
+- a-source-name-past-the-cap  "Quiz"                                          price       → resolved        ? tok  ↑escalated
+- category-batch    "3 events"                                      category    → resolved        24,000 tok  [anchor] (re-asked without anchors)
+- category-batch    "1 event"                                       category    → failed          8,300 tok
+
+⚠️  Paid calls with no reported outcome: 2
+    (excludes category + occurrence + onsale calls, which have no per-event row)
+- nparks  Mangrove Kayak  price → resolved
+- a-source-name-past-the-cap  Quiz  price → resolved
+    Each of these was billed and claimed success while showing nothing.
+    Usually a resolve path that does not feed autofix-buffer.
+
+Tokens by source:
+- category-batch  category     2 calls  32,300 (in 6,300 / out 26,000)
+- sistic          date        12 calls   2,800 (in 2,000 / out 800)
+- gbtb            occurrence   1 call    1,204 (in 1,000 / out 204)
+- gbtb            date         1 call      612 (in 500 / out 112)
+  TOTAL  36,916 (in 9,800 / out 27,116)
+
+Date cache hits (saved): 13 — sistic: 11 · gbtb: 2
+
+Date (4 calls) by source:
+- sistic: 3
+- gbtb: 1
+
+Occurrence (1 calls) by source:
+- gbtb: 1
+
+Rule learning (2 calls) by source:
+- sistic: 2
+
+Price (3 calls) by source:
+- meetup: 2
+- nparks: 1
+
+On-sale cache hits (saved): 8 — sportshub: 6 · sistic: 2
+
+On-sale (1 calls) by source:
+- sportshub: 1
+
+Category (2 batches, 4 events) — billed per batch, mixed sources
+
+Rule learning: 2 of 4 saved
+- sistic  "Silent Night"  → saved "sistic_day_month"
+- sistic  "Two Ceilings"  → saved "?"
+- gbtb  "Weekend Tram"  → rejected (unsafe-body)
+- gbtb  "Fern Talk"  → rejected (undefined)
+
+Category cache hits (saved): 51 — luma: 40 · meetup: 11
+  of which via normalised title: 5 — meetup: 4 · gbtb: 1
+
+Category:
+- Batches: 2
+- Events:  4 (avg 2.0/batch)
+
+Events in category batches (2):
+  batch 1 — 3 events, resolved:
+    - meetup            Board Games  [mt-1]
+    - a-source-name-past-the-cap  Ramen Night
+    - Night Run  [ev-3]
+  batch 2 — 1 event, failed:
+    - Open Studio

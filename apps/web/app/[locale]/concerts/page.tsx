@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
-import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -12,7 +12,7 @@ import {
   StaticBreadcrumbJsonLd,
 } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { HEADLINER_SOURCE, rankConcertList } from "@/lib/concert-rail-rank";
+import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
 import { ConcertsClient } from "./concerts-client";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
@@ -26,8 +26,8 @@ export const dynamic = "force-static";
 export const revalidate = 3600;
 
 /**
- * Server-side ceiling. `fetchAll` is deliberately NOT set: `EventFilters`
- * documents that bounded server surfaces should not use it because the payload
+ * Server-side ceiling. `fetchAll` is deliberately NOT set: `ConcertQuery`
+ * documents that a server page should not use it because the payload
  * is embedded in the rendered output, and this page's HTML ships to every
  * visitor. The client refetches the complete set on mount.
  *
@@ -39,7 +39,7 @@ export const revalidate = 3600;
  * Malone, so crawlers and LLMs saw the wrong page entirely. `rankConcertList`
  * therefore has to run on the SERVER too, not just after hydration — but
  * ordering alone cannot fix a truncated fetch, so the headliners are fetched
- * explicitly (see `fetchConcertsForSsr`).
+ * explicitly (see `fetchHomeConcerts`).
  */
 const SSR_LIMIT = 100;
 
@@ -69,29 +69,13 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
   let initialCount = 0;
 
   try {
-    const supabase = getServerSupabase();
-    // Two reads, because one bounded read cannot carry both. The release-time
-    // page is what makes "just on sale" meaningful; the source-scoped read
-    // guarantees the headliners are present regardless of where a null
-    // release time sorts.
-    const [main, headliners] = await Promise.all([
-      getEvents(supabase, {
-        concertsOnly: true,
-        orderBy: "on_sale_at",
-        limit: SSR_LIMIT,
-      }),
-      getEvents(supabase, {
-        concertsOnly: true,
-        source: HEADLINER_SOURCE,
-        limit: HEADLINER_SSR_LIMIT,
-      }),
-    ]);
-    const seen = new Set(main.data.map((e) => e.id));
-    const merged = [...main.data, ...headliners.data.filter((e) => !seen.has(e.id))];
-    // Same ranking the client applies, so first paint and post-hydration agree.
-    initialEvents = rankConcertList(merged);
-    initialCount = main.count;
-  } catch {
+    const { concerts, dbMatchCount } = await fetchHomeConcerts(getServerSupabase(), {
+      limits: { main: SSR_LIMIT, headliners: HEADLINER_SSR_LIMIT },
+    });
+    initialEvents = concerts;
+    initialCount = dbMatchCount;
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client renders the empty state if the prefetch fails.
   }
 

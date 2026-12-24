@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { safeParseEvent, looksLikePlaceholderInstant } from "../../src/lib/jsonld-event-safe.js";
+import {
+  safeParseEvent,
+  looksLikePlaceholderInstant,
+} from "../../src/lib/jsonld/jsonld-event-safe.js";
 
 describe("looksLikePlaceholderInstant", () => {
   // A midnight instant 365+ days ahead of the clock is a placeholder, so the

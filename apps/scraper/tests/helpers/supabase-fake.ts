@@ -1,6 +1,6 @@
 /**
  * An in-memory PostgREST behind the supabase-js query builder, for tests that
- * mock `src/lib/supabase.js`. It stores rows and answers each request from
+ * mock `src/lib/store/supabase.js`. It stores rows and answers each request from
  * them, so a test asserts the rows left behind and the responses the code saw,
  * not the builder calls that produced them.
  *
@@ -20,7 +20,11 @@
  * - unique keys hold: a repeated key fails with 23505, an upsert whose
  *   `onConflict` names no unique key with 42P10, and an upsert whose rows repeat
  *   one key value with 21000. A failed write changes nothing;
+ * - a row that the table's `refuses` turns down fails its whole request;
  * - a comparison with NULL matches nothing, as in SQL (`is` tests for NULL);
+ * - a table named in the schema's `children` can be embedded in a select. A filter
+ *   on `child.column` picks the child rows, and drops a parent left without any
+ *   only under `child!inner(...)`, or by `child.not.is.null` in an `or()`;
  * - `fault` fails chosen requests. `{ error }` resolves `{ data: null, error }`,
  *   the way PostgREST reports a failed query. `{ fetchFailed }` resolves what
  *   postgrest-js makes of a fetch that throws (no network, DNS, abort):
@@ -35,7 +39,7 @@
  *     const { fakeSupabase } = await import("../helpers/supabase-fake.js");
  *     return fakeSupabase();
  *   });
- *   vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+ *   vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
  *
  * A builder method it does not implement is undefined, so a query that uses
  * one fails loudly instead of being answered unfiltered.
@@ -82,8 +86,18 @@ interface TableSchema {
    * the rows inserted into the table, failed inserts too, as a sequence does.
    */
   defaults?: (n: number) => Row;
+  /**
+   * Tables whose rows point at this one, each with the column that holds this one's
+   * `id`. `events` has its `event_occurrences` without being told.
+   */
+  children?: Record<string, string>;
   /** Runs on every row an update (or an upsert's update) writes, like a BEFORE UPDATE trigger. */
   onUpdate?: (row: Row) => void;
+  /**
+   * Postgres's message for a value it cannot read into its column, such as 27:00
+   * in a timestamptz, or undefined. One such row fails the whole request.
+   */
+  refuses?: (row: Row) => string | undefined;
 }
 
 interface FakeSupabaseOptions {
@@ -124,6 +138,8 @@ const ZONELESS = /^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
 
 export function fakeSupabase(options: FakeSupabaseOptions = {}) {
   const schema = options.schema ?? {};
+  const childrenOf = (table: string) =>
+    schema[table]?.children ?? (table === "events" ? { event_occurrences: "event_id" } : {});
   const tables = new Map<string, Row[]>();
   const inserted = new Map<string, number>();
 
@@ -140,7 +156,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     fault: undefined as ((request: FakeRequest) => Fault | undefined) | undefined,
     maxRows: options.maxRows ?? 1000,
     /** Replace every table with copies of `seed`'s rows. Clears `requests`, `fault`, `maxRows`. */
-    reset(seed: Record<string, Row[]> = {}): void {
+    reset(seed: Record<string, readonly object[]> = {}): void {
       tables.clear();
       inserted.clear();
       for (const [table, seeded] of Object.entries(seed)) {
@@ -178,6 +194,7 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
 
   function request(table: string, op: Operation, spec: RequestSpec) {
     const filters: Filter[] = [];
+    const childFilters: Array<{ child: string; filter: Filter }> = [];
     const order: OrderBy[] = [];
     let range: [number, number] | undefined;
     let limit = Infinity;
@@ -185,8 +202,18 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
     let single: "single" | "maybe" | undefined;
 
     const where = (filter: Filter) => (filters.push(filter), builder);
-    const compared = (test: (c: number) => boolean) => (column: string, value: unknown) =>
-      where((r) => r[column] != null && test(compare(r[column], value)));
+    const compared = (test: (c: number) => boolean) => (column: string, value: unknown) => {
+      const [child, field] = column.split(".");
+      if (field === undefined) {
+        return where((r) => r[column] != null && test(compare(r[column], value)));
+      }
+      if (!(child in childrenOf(table))) {
+        throw new Error(`fakeSupabase: "${child}" is not in the children of "${table}"`);
+      }
+      const filter: Filter = (r) => r[field] != null && test(compare(r[field], value));
+      childFilters.push({ child, filter });
+      return builder;
+    };
 
     const builder = {
       eq: (column: string, value: unknown) =>
@@ -196,6 +223,11 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       in: (column: string, values: unknown[]) =>
         where((r) => r[column] != null && values.includes(r[column])),
       is: (column: string, value: null | boolean) => where((r) => (r[column] ?? null) === value),
+      contains: (column: string, values: unknown[]) =>
+        where((r) => {
+          const stored = r[column];
+          return Array.isArray(stored) && values.every((v) => stored.includes(v));
+        }),
       not: (column: string, operator: string, value: unknown) => {
         if (operator === "is") return where((r) => (r[column] ?? null) !== value);
         if (operator === "eq") return builder.neq(column, value);
@@ -248,9 +280,29 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
       return Promise.resolve(answer(req.n));
     }
 
+    /** The rows with each embedded child table's rows, as PostgREST joins them. */
+    function withChildren(parents: Row[]): Row[] {
+      let joined = parents;
+      for (const [child, key] of Object.entries(childrenOf(table))) {
+        const embed = new RegExp(`(?:^|,)\\s*${child}(!inner)?\\(`).exec(columns ?? "");
+        if (!embed) continue;
+        const tests = childFilters.filter((f) => f.child === child);
+        joined = joined.map((parent) => ({
+          ...parent,
+          [child]: rows(child).filter(
+            (r) => r[key] === parent.id && tests.every(({ filter }) => filter(r)),
+          ),
+        }));
+        if (embed[1]) joined = joined.filter((parent) => (parent[child] as Row[]).length > 0);
+      }
+      return joined;
+    }
+
     function answer(n: number): FakeResponse {
       const all = rows(table);
-      const hits = all.filter((r) => filters.every((f) => f(r)));
+      // Joined first: a filter can ask whether a parent has a matching child row.
+      const joined = op === "select" ? withChildren(all) : all;
+      const hits = joined.filter((r) => filters.every((f) => f(r)));
       if (op === "select") {
         const sorted = sortRows(hits, order, options.unstableTies && n % 2 === 0 ? -1 : 1);
         const from = range?.[0] ?? 0;
@@ -269,6 +321,10 @@ export function fakeSupabase(options: FakeSupabaseOptions = {}) {
           ? hits.map((target) => ({ target, row: updatedRow(target, spec.patch ?? {}) }))
           : planInsert(op);
       if ("error" in writes) return failure(writes.error, writes.status);
+      for (const { row } of writes) {
+        const message = schema[table]?.refuses?.(row);
+        if (message) return failure({ code: "22007", message }, 400);
+      }
       const clash = commit(writes);
       if (clash) return failure(clash.error, clash.status);
       const written = writes.map((w) => w.row);
@@ -500,9 +556,14 @@ function fetchFailure(thrown: unknown): FakeResponse {
 /**
  * One `column.operator.value` condition of an `or()` / `and()` filter, which
  * PostgREST reads as text and casts to the column's type. A NULL column matches
- * only `is.null`. `not.` and `in.(...)` conditions are not implemented.
+ * only `is.null`. `not.is.null` on an embedded child table asks for a matching
+ * child row. Other `not.` conditions and `in.(...)` are not implemented.
  */
 function orBranch(condition: string): Filter {
+  const present = /^([A-Za-z_][A-Za-z0-9_]*)\.not\.is\.null$/.exec(condition.trim())?.[1];
+  if (present) {
+    return ({ [present]: v }) => (Array.isArray(v) ? v.length > 0 : v != null);
+  }
   const match = /^([A-Za-z_][A-Za-z0-9_]*)\.(eq|neq|gt|gte|lt|lte|is)\.([^(),]*)$/.exec(
     condition.trim(),
   );

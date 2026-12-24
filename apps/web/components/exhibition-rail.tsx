@@ -2,13 +2,11 @@
 
 import { useMemo } from "react";
 import { useTranslations } from "next-intl";
-import type { Event, DateFilter } from "@sg-today/types";
-import { trackEvent } from "@sg-today/analytics";
-import { RailHeader } from "./rail-header";
-import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
+import type { Event, DateView } from "@sg-today/types";
+import { Rail } from "./rail";
+import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/events/classify";
 import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
-import { ExhibitionEndCard } from "./exhibition-end-card";
 import { useNow } from "@/lib/render-clock";
 
 export const RAIL_MAX = 8;
@@ -50,13 +48,11 @@ function rankForRail(e: Event, now: Date): number {
 
 export function ExhibitionRail({
   events,
-  mockNow,
   dateFilter = "today",
 }: {
   events: Event[];
-  mockNow?: Date;
   /** "range" = custom from/to window (issue #45) — treated like any non-today filter (no status pill). */
-  dateFilter?: DateFilter | "range";
+  dateFilter?: DateView;
 }) {
   const t = useTranslations("exhibitionRail");
   const showStatus = dateFilter === "today";
@@ -65,8 +61,7 @@ export function ExhibitionRail({
   // visitor's hydrating render must rank against the same instant, or React
   // discards the server tree. It also carries the 10-minute tick this rail
   // used to run itself.
-  const clock = useNow();
-  const now = mockNow ?? clock;
+  const now = useNow();
 
   const { railEvents, totalCount } = useMemo(() => {
     // Dedup occurrence-expanded rows so a Daily Mandai event or a year-long
@@ -79,47 +74,27 @@ export function ExhibitionRail({
 
   if (totalCount === 0) return null;
 
-  const remaining = totalCount - railEvents.length;
-
   return (
-    <section className="mb-6" aria-label={t("ariaLabel")}>
-      <RailHeader
-        icon="🏛️"
-        title={t("title")}
-        countLabel={t("ongoing", { count: totalCount })}
-        href="/exhibitions"
-        seeAllLabel={t("seeAll", { count: totalCount })}
-        onSeeAllClick={() =>
-          trackEvent("exhibition_see_all_click", {
-            placement: "rail_header",
-            remaining: totalCount,
-          })
-        }
-      />
-
-      <div
-        role="list"
-        aria-label={t("featuredAriaLabel")}
-        className="flex items-stretch gap-2 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-1 [scrollbar-width:thin] [-webkit-overflow-scrolling:touch]"
-        style={{ scrollPaddingLeft: "16px" }}
-      >
-        {railEvents.map((event, i) => (
-          <div key={event.id} role="listitem" className="snap-start flex">
-            <ExhibitionCard
-              event={event}
-              now={now}
-              showStatus={showStatus}
-              variant="rail"
-              priority={i < 3}
-            />
-          </div>
-        ))}
-        {remaining > 0 && (
-          <div className="snap-start flex">
-            <ExhibitionEndCard remaining={remaining} />
-          </div>
-        )}
-      </div>
-    </section>
+    <Rail
+      namespace="exhibitionRail"
+      icon="🏛️"
+      countLabel={t("ongoing", { count: totalCount })}
+      href="/exhibitions"
+      seeAllEvent="exhibition_see_all_click"
+      total={totalCount}
+      shown={railEvents.length}
+    >
+      {railEvents.map((event, i) => (
+        <div key={event.id} role="listitem" className="snap-start flex">
+          <ExhibitionCard
+            event={event}
+            now={now}
+            showStatus={showStatus}
+            variant="rail"
+            priority={i < 3}
+          />
+        </div>
+      ))}
+    </Rail>
   );
 }

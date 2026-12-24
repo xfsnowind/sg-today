@@ -4,6 +4,7 @@ import {
   regularFloorOverPromotion,
   floorWhenListingOmitsMin,
   regularFloorOverDealTier,
+  sisticDetailPriceFloor,
 } from "../../../src/lib/handlers/sistic-price.js";
 
 // Verbatim `ticket_pricing` from the SISTIC detail API (dino2026, 2026-09-30).
@@ -27,6 +28,15 @@ describe("publicPriceFloor", () => {
   it("ignores amounts in footnotes, which are not tier lines", () => {
     // "S$30 photo experience voucher" must not become the floor.
     expect(publicPriceFloor(DINO, 38, 168)).toBe(52);
+  });
+
+  // Counted as the page writes it, "&amp;" included, this label is over the 60
+  // characters that a tier line's label may have. Decoded first, it would be a tier.
+  it("counts a label's length before it decodes &amp;", () => {
+    const html =
+      "<p>Wheelchair: S$38</p>" +
+      "<p>Standard Seating at the Upper Circle, Rows A to F &amp; Boxes: S$52</p><p>VIP: S$90</p>";
+    expect(publicPriceFloor(html, 38, 90)).toBe(90);
   });
 
   it("leaves the API floor alone when the cheapest tier is public", () => {
@@ -227,5 +237,45 @@ describe("regularFloorOverDealTier", () => {
     expect(regularFloorOverDealTier(null, 15, 30)).toBeNull();
     expect(regularFloorOverDealTier("<p>Students - $15</p>", 15, 30)).toBeNull();
     expect(regularFloorOverDealTier(TOSCA, null, 30)).toBeNull();
+  });
+});
+
+describe("sisticDetailPriceFloor", () => {
+  const PROMOTION = [{ title: "Duo bundle" }];
+  const listing = (price_min: number | null, price_max: number | null, is_free = false) => ({
+    price_min,
+    price_max,
+    is_free,
+  });
+
+  it.each([
+    [
+      "a wheelchair tier, before the promotion that is there too",
+      listing(38, 168),
+      { ticket_pricing: DINO, promotions: PROMOTION },
+      52,
+    ],
+    [
+      "a promotion price",
+      listing(70, 138),
+      { ticket_pricing: "<p>Standard: S$118, S$88, S$78<br>VIP: S$138</p>", promotions: PROMOTION },
+      78,
+    ],
+    [
+      "a group bundle",
+      listing(98, 158),
+      { ticket_pricing: "<p>Standard: S$158<br>Group bundle of 5 or more: S$98</p>" },
+      158,
+    ],
+    ["no minimum", listing(null, 68), { ticket_pricing: "<p>Standard: S$68</p>" }, 68],
+  ])("replaces a listing floor that is %s", (_, event, detail, floor) => {
+    expect(sisticDetailPriceFloor(event, detail)).toBe(floor);
+  });
+
+  it("keeps the listing's figure where it is right, free, or has no detail to check it", () => {
+    const pricing = { ticket_pricing: "<p>Standard: S$68</p>" };
+    expect(sisticDetailPriceFloor(listing(68, 68), pricing)).toBeNull();
+    expect(sisticDetailPriceFloor(listing(null, 68, true), pricing)).toBeNull();
+    expect(sisticDetailPriceFloor(listing(38, 168), undefined)).toBeNull();
   });
 });

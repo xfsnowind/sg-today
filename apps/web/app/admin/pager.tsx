@@ -12,7 +12,7 @@
  * per-page: a live "Prev" on page 1 walks to a negative index, and a page index
  * left past the end after a filter change renders an empty list that reads as
  * "no results" when the rows are merely out of view. Callers still own the
- * clamping of their own index — see the `currentPage` computation on each page —
+ * clamping of their own index (`currentPage` in `rule-list-page.tsx`),
  * but the disabled edges live here.
  */
 export function Pager({
@@ -119,14 +119,6 @@ export function Pager({
 /** Page-size options shared by the ROW-paginated admin list pages. */
 export const PAGE_SIZE_OPTIONS = [50, 100, 200] as const;
 export const DEFAULT_PAGE_SIZE = 50;
-
-/**
- * Page-size options for `/admin/runs`, whose page unit is a DAY rather than a
- * row — a day of scraper history is 18+ rows, so the row-count options above
- * would be nonsense there.
- */
-export const DAY_PAGE_SIZE_OPTIONS = [3, 7, 14, 30] as const;
-export const DEFAULT_DAY_PAGE_SIZE = 7;
 
 /** The `Per page:` select, so the pages don't drift apart. */
 export function PageSizeSelect({

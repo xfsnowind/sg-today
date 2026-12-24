@@ -1,9 +1,10 @@
 "use client";
 
-import { useRef, useCallback, useState, useEffect } from "react";
+import { useRef, useCallback, useState, useEffect, useLayoutEffect } from "react";
 import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
+import { isSmViewport } from "@/lib/breakpoints";
 import { useRenderSearchParams } from "@/lib/url-state";
 
 interface SearchBarProps {
@@ -13,6 +14,9 @@ interface SearchBarProps {
   // root layout above any specific page.
   onSearch?: (query: string) => void;
   initialValue?: string;
+  // The page renders this box itself instead of the [locale] layout, so a
+  // search that leaves the page unmounts it.
+  leavesWithPage?: boolean;
 }
 
 /**
@@ -22,7 +26,24 @@ interface SearchBarProps {
  */
 const SELF_FILTERING_ROUTES = ["exhibitions", "concerts"] as const;
 
-export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
+/** A box somebody is typing in, as its page goes away. */
+interface TypingInProgress {
+  /** The search that took the visitor off the page. */
+  search: string;
+  value: string;
+  caret: [start: number | null, end: number | null];
+  inMobilePanel: boolean;
+}
+
+/**
+ * Left by a box whose own search unmounts it, for the box on the page it opens.
+ * The nav of the [locale] layout stays mounted across pages, but the 404 page
+ * for an unknown path brings its own (<NotFoundPage>), so a pause while typing
+ * there took the box away under the visitor's hands (#494).
+ */
+let typingInProgress: TypingInProgress | null = null;
+
+export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
@@ -34,6 +55,14 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   // bumps the router which re-renders SearchBar with the lagging
   // `urlSearch` while the user is still typing.
   const lastEmittedRef = useRef<string | null>(initialValue ?? urlSearch);
+  // The search that is about to unmount this box (`leavesWithPage`), once there is one.
+  const leavingForRef = useRef<string | null>(null);
+  // IME composition guard — Chinese / Japanese / Korean input methods
+  // fire onChange for every intermediate keystroke (pinyin syllable, etc).
+  // We mark the input as composing between onCompositionStart and
+  // onCompositionEnd; debounced emit only fires when not composing so
+  // we don't ship "搜" when the user is on the way to "搜索".
+  const composingRef = useRef(false);
 
   // Keep local input value in sync with URL when no parent owns search —
   // covers back/forward navigation from /?search=foo to / and similar.
@@ -70,7 +99,7 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       // next/navigation's usePathname includes the locale prefix.
       const localeHome = pathname === "/zh" || pathname.startsWith("/zh/") ? "/zh" : "/";
       const filtersInPlace = SELF_FILTERING_ROUTES.some((r) =>
-        new RegExp(`\\/${r}\\/?$`).test(pathname),
+        new RegExp(`^(?:/zh)?/${r}/?$`).test(pathname),
       );
       const base = filtersInPlace ? pathname.replace(/\/+$/, "") : localeHome;
       const target = base === "/" ? `/${qs ? `?${qs}` : ""}` : `${base}${qs ? `?${qs}` : ""}`;
@@ -83,10 +112,16 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
         // useSearchParams/usePathname track native history calls since 14.1.
         window.history.replaceState(null, "", target);
       } else {
+        if (leavesWithPage) {
+          // Unmounting the box would break the composition off. Its end arms
+          // the search again.
+          if (composingRef.current) return;
+          leavingForRef.current = next;
+        }
         router.replace(target, { scroll: false });
       }
     },
-    [router, pathname],
+    [router, pathname, leavesWithPage],
   );
 
   const emit = onSearch ?? applyRouteSearch;
@@ -96,12 +131,57 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const mobileInputRef = useRef<HTMLInputElement>(null);
 
-  // IME composition guard — Chinese / Japanese / Korean input methods
-  // fire onChange for every intermediate keystroke (pinyin syllable, etc).
-  // We mark the input as composing between onCompositionStart and
-  // onCompositionEnd; debounced emit only fires when not composing so
-  // we don't ship "搜" when the user is on the way to "搜索".
-  const composingRef = useRef(false);
+  const searchAfterPause = useCallback(
+    (next: string) => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      timerRef.current = setTimeout(() => {
+        const trimmed = next.trim();
+        if (trimmed) trackEvent("search", { search_term: trimmed });
+        emit(trimmed);
+      }, 300);
+    },
+    [emit],
+  );
+
+  // Take over from the box this visitor was typing in, if there was one.
+  const [resumed, setResumed] = useState<TypingInProgress | null>(null);
+  useLayoutEffect(() => {
+    const typing = typingInProgress;
+    typingInProgress = null;
+    if (!typing || typing.search !== urlSearch) return;
+    setValue(typing.value);
+    setIsExpanded(typing.inMobilePanel);
+    setResumed(typing);
+    if (typing.value.trim() !== typing.search) searchAfterPause(typing.value);
+    // Mount only: a box that is already there has nothing to take over.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useLayoutEffect(() => {
+    if (!resumed) return;
+    const input = resumed.inMobilePanel ? mobileInputRef.current : inputRef.current;
+    input?.focus({ preventScroll: true });
+    input?.setSelectionRange(...resumed.caret);
+  }, [resumed]);
+
+  // And leave it to the next one. A layout effect, because it is cleaned up
+  // while the input is still in the page, before the next box's effects run.
+  useLayoutEffect(
+    () => () => {
+      const input = [inputRef.current, mobileInputRef.current].find(
+        (el) => el !== null && el === document.activeElement,
+      );
+      if (leavingForRef.current === null || !input) return;
+      if (timerRef.current) clearTimeout(timerRef.current);
+      typingInProgress = {
+        search: leavingForRef.current,
+        value: input.value,
+        caret: [input.selectionStart, input.selectionEnd],
+        inMobilePanel: input === mobileInputRef.current,
+      };
+    },
+    [],
+  );
+
   const handleCompositionStart = useCallback(() => {
     composingRef.current = true;
   }, []);
@@ -112,14 +192,9 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       // debounce so it's emitted just like a regular keystroke.
       const next = (e.target as HTMLInputElement).value;
       setValue(next);
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        const trimmed = next.trim();
-        if (trimmed) trackEvent("search", { search_term: trimmed });
-        emit(trimmed);
-      }, 300);
+      searchAfterPause(next);
     },
-    [emit],
+    [searchAfterPause],
   );
 
   const handleChange = useCallback(
@@ -127,14 +202,9 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
       const next = e.target.value;
       setValue(next);
       if (composingRef.current) return;
-      if (timerRef.current) clearTimeout(timerRef.current);
-      timerRef.current = setTimeout(() => {
-        const trimmed = next.trim();
-        if (trimmed) trackEvent("search", { search_term: trimmed });
-        emit(trimmed);
-      }, 300);
+      searchAfterPause(next);
     },
-    [emit],
+    [searchAfterPause],
   );
 
   const clearSearch = useCallback(() => {
@@ -153,9 +223,10 @@ export function SearchBar({ onSearch, initialValue }: SearchBarProps) {
         !["INPUT", "TEXTAREA", "SELECT"].includes((e.target as HTMLElement).tagName)
       ) {
         e.preventDefault();
-        trackEvent("search_shortcut", { device: window.innerWidth < 640 ? "mobile" : "desktop" });
+        const isDesktop = isSmViewport();
+        trackEvent("search_shortcut", { device: isDesktop ? "desktop" : "mobile" });
         // On mobile, expand first
-        if (window.innerWidth < 640) {
+        if (!isDesktop) {
           setIsExpanded(true);
           requestAnimationFrame(() => mobileInputRef.current?.focus());
         } else {

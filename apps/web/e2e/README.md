@@ -138,7 +138,9 @@ Each spec file starts with a JSDoc block that names:
 The `gate` project (`gate.setup.ts`, E2E-01) runs before `desktop` and
 `mobile`. It fails the run when `/` or `/exhibitions` renders its empty state,
 which is also what a dev server without `NEXT_PUBLIC_SUPABASE_*` renders. So
-a spec may assume the database returns events and exhibitions:
+a spec may assume the database returns events and exhibitions. The gate does not
+read `/concerts`, so test13 opens it through its own `openConcerts`, which fails
+when the page lists no concert:
 
 - A step that finds no cards, no sections or no "View all" where the live
   data always has them FAILS. Assert it (`await expect(cards.first()).toBeVisible()`),
@@ -149,9 +151,9 @@ a spec may assume the database returns events and exhibitions:
   a given day (no exhibition closing this week → no Last chance rail, no
   headliner on sale). A step-level `test.skip()` skips the rest of the test,
   so inside a step prefer the early return.
-- A one-shot read (`count()`, `isVisible()`) right after `goto` sees a page
-  whose body has not rendered yet. Open the page with `openPage` or
-  `refetched` from `gate.ts` first (§8b).
+- A one-shot read (`count()`, `isVisible()`) right after `goto` sees the
+  server's HTML, before a filter in the URL is applied. Open the page with
+  `openPage` or `refetched` from `gate.ts` first (§8b).
 
 A skip still passes, so CI's "E2E skip count" step
 (`scripts/e2e-skip-report.mjs`) lists every skipped test with its reason in
@@ -286,9 +288,11 @@ await expect(scrollTopButton).toHaveCSS("opacity", "1");
 
 `e2e/gate.ts` packages the two waits most specs need:
 
-- `openPage(page, path)`: `goto`, then the H1 is visible. `goto` returns at
-  the load event, and on `/`, `/exhibitions` and `/concerts` the page body is
-  not in the DOM yet, so a one-shot read right after it sees an empty page.
+- `openPage(page, path)`: `goto`, then the H1 is visible and the page is
+  hydrated (`hydrated(page)`). `goto` returns at the load event, with the
+  server's HTML on screen: a filter in the URL is not applied yet, and a value
+  typed or selected is lost when the field hydrates. Playwright's own checks do
+  not cover that, because the field is visible and enabled.
 - `refetched(page, action)`: run a `goto` or a filter change on the home page,
   then wait for the Supabase read it starts to land and the spinner to clear.
   The spinner alone is no signal, because it is also absent before the read
@@ -297,7 +301,7 @@ await expect(scrollTopButton).toHaveCSS("opacity", "1");
 About 25 `networkidle` calls remain, in files not otherwise touched since
 (test5, test9, test10-mobile-i18n) and in three places that keep it on
 purpose: `/concerts` (test13, test13-mobile) refetches with no loading state to
-wait for, and test14's last group counts requests, so network quiet is what it
+wait for, and test14's third group counts requests, so network quiet is what it
 measures. Convert the others when a file is next touched.
 
 ---

@@ -76,7 +76,7 @@ These rules must be validated after every scraper change or feature update.
 
 ## Rule 9: All-Day / Placeholder Time Handling
 
-The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/event-utils.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
+The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/events/classify.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
 
 - **NO_TIME_SOURCES**: `esplanade`, `natgallery`, `sportshub`, `visitsg`, `onepa` (plus `sistic` for the all-day check).
 - **Placeholder shapes recognised** (any one is enough to be considered all-day):
@@ -91,13 +91,15 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 
 - Categories are auto-assigned by multi-layer matching in `categorizeEvent()`:
   1. **Word-boundary keyword regex** (not substring matching) — keywords use `\b` boundaries to avoid false positives (e.g., "art" should not match "start")
-  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., `\btour\b.*\bin singapore\b` for music, `k.?dz` for family)
+  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., "tour … in Singapore" for music, unless it reads "in Singapore's" with no venue after it; `k.?dz` for family)
   3. **TITLE_ONLY_KEYWORDS** — generic words (`walk`, `run`) match only against title to prevent false matches from description phrases like "will walk through a demo"
   4. **FALSE_POSITIVE_PHRASES** — excluded patterns: `storytime`, `singles night`, `jalan jalan`, `cardio dance`, `dance health`, `perfume making`
+     - `storytime` is stripped so no other table reads it, but family still reads it from the unstripped text (`STRIPPED_KEYWORD_PATTERNS`). Before #348 it sat only in the family table, which runs after the strip, so a storytime-only event fell to `others`
+     - `world-class` / `high-class` (any dash, no-break space or run of whitespace between the words) and `top-class` / `first-class` (dash only) are praise, not a class: without the strip, `\bclass\b` filed rugby and concerts under workshops (#260). A spaced "first class" or "top class" stays, because "your first class is free" and "join our top class" are real classes
   5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
   6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
-  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`)
-- **DeepSeek category fix** (`category-fix.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
+  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`); an `@` or an HTML entity between two words becomes a space or its apostrophe (`Yoga@Bishan`, `Children&rsquo;s`)
+- **DeepSeek category fix** (`category-batch.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
 - `conference`, `summit`, `symposium` are NOT workshop keywords (these are large events, categorized as "others")
 - `meditation` and `meditate` are workshop keywords (not sports)
@@ -114,7 +116,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 - Detection: `start_time` is more than 24 hours before current time → event is "long-running"
 - For long-running events with `end_time` still in the future: display in current time-of-day section, show daily time only
 - Date prefix (e.g., "Sat, 5 Apr · ") is only shown for future events that start on a different day than today
-- This rule applies to all date filter views (Today, Tomorrow, Weekend, Week)
+- This rule applies to the views of one day (Today, Tomorrow). Weekend, This Week, Next Week and a custom range print the start date on every timed card, because a long-running row sits under the first day of the view, which is not the day it started (ba658a43, #642)
 
 ## Validation Checklist
 
@@ -131,15 +133,15 @@ Run after every scraper change:
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
 11. Cross-source dedup: max 5-10 true duplicates per run
-12. Long-running events (started > 1 day ago) must NOT show start date prefix on card
+12. In the Today and Tomorrow views, long-running events (started > 1 day ago) must NOT show start date prefix on card
 
 ## Known Limitations
 
 - OnePA: API does not return images — gradient placeholders used
 - Esplanade: anchor scan extracts dates only, no specific times
-- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends, and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
+- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end; 08:00 or 23:59 SGT on both ends of a run). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
-- Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
+- Visit SG: a card gives days and no time, so its row starts and ends at SGT midnight (#261). Rows last written before that change say 08:00 SGT; the frontend recognises the multi-day ones via `isAllDayEvent` Rule 9
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
 - Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail

@@ -1,6 +1,7 @@
 import React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { act, render, screen } from "@testing-library/react";
+import { renderToString } from "react-dom/server";
 import type { Event } from "@sg-today/types";
 
 vi.mock("next-intl", () => ({
@@ -43,15 +44,38 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: mockTrackEvent }));
 // `now` so the tests below can assert the clock reaches the card at all.
 vi.mock("@/components/concert-card", () => ({
   ConcertCard: ({ event, now }: { event: Event; now: Date | null }) => (
-    <div data-testid="card" data-has-clock={now ? "yes" : "no"}>
+    <div data-testid="card" data-has-clock={now ? "yes" : "no"} data-start={event.start_time}>
       {event.title}
     </div>
   ),
 }));
 
-import { ConcertRail } from "@/components/concert-rail";
+import { ConcertRail as Rail } from "@/components/concert-rail";
+import { useConcertRail } from "@/app/[locale]/_home/use-concert-rail";
+import { RenderClockProvider } from "@/lib/render-clock";
+
+/** The rail as the home page shows it. */
+function ConcertRail({
+  events,
+  totalCount,
+  mockNow,
+}: {
+  events: Event[];
+  totalCount: number;
+  mockNow?: Date;
+}) {
+  const { shown, clock } = useConcertRail(events, mockNow);
+  return <Rail events={shown} totalCount={totalCount} now={clock} />;
+}
 
 const NOW = new Date("2026-09-03T12:00:00Z");
+
+/** The rail on the page, whose layout holds the clock. */
+const live = (concerts: Event[]) => (
+  <RenderClockProvider renderedAt={Date.now()}>
+    <ConcertRail events={concerts} totalCount={concerts.length} />
+  </RenderClockProvider>
+);
 
 function concert(over: Partial<Event> & { id: string }): Event {
   return {
@@ -178,24 +202,20 @@ describe("<ConcertRail>", () => {
     );
   });
 
-  // 🚨 The hydration constraint. Without a mockNow the FIRST render must not
-  // read a clock: the server renders with its own (on Cloudflare, the last
-  // BUILD time — there is no ISR), so a start_time between the two values puts
-  // a card in one tree and not the other and React discards the subtree. With
-  // `now` null the first render trusts the query's own `start_time > now`
-  // bound, which is what makes SSR and the first client render identical.
-  it("does not filter on a clock before the effect runs", () => {
+  // 🚨 The hydration constraint. The server renders with its own clock (on
+  // Cloudflare the last BUILD time, there is no ISR), so a start between that
+  // and the visitor's time would put a card in one tree and not in the other,
+  // and React discards the subtree. The first render trusts the query's bound.
+  it("reads no clock in the render that makes the HTML, and one after it", () => {
     vi.useFakeTimers();
     vi.setSystemTime(NOW);
-    // This event is in the past by the real clock — a render-time `new Date()`
-    // would drop it on the client and keep it on the server.
-    const stale = concert({ id: "borderline", start_time: "2026-09-01T12:00:00Z" });
+    const started = [concert({ id: "borderline", start_time: "2026-09-01T12:00:00Z" })];
 
-    // React runs effects synchronously in this environment, so assert on the
-    // SETTLED tree: after the effect the stale row is gone, which proves the
-    // clock arrived via the effect rather than during render.
-    render(<ConcertRail events={[stale]} totalCount={1} />);
+    const html = renderToString(live(started));
+    expect(html).toContain("Concert borderline");
+    expect(html).toContain('data-has-clock="no"');
 
+    render(live(started));
     expect(screen.queryAllByTestId("card")).toHaveLength(0);
   });
 
@@ -204,7 +224,7 @@ describe("<ConcertRail>", () => {
     vi.setSystemTime(new Date("2026-09-03T11:59:00Z"));
     const soon = concert({ id: "starting", start_time: "2026-09-03T12:00:00Z" });
 
-    render(<ConcertRail events={[soon]} totalCount={1} />);
+    render(live([soon]));
     expect(screen.getAllByTestId("card")).toHaveLength(1);
 
     // The interval callback sets state, so it has to run inside act() for
@@ -215,6 +235,31 @@ describe("<ConcertRail>", () => {
     });
 
     expect(screen.queryAllByTestId("card")).toHaveLength(0);
+  });
+
+  it("moves a run to its next night when one starts mid-session, then drops it", () => {
+    const nights = ["03", "04"].map((d) => ({
+      start_time: `2026-09-${d}T20:00:00+08:00`,
+      end_time: null,
+    }));
+    const run = concert({
+      id: "run",
+      is_recurring: true,
+      ...nights[0],
+      _upcoming_performances: nights,
+    });
+    const starts = () => screen.queryAllByTestId("card").map((n) => n.dataset.start);
+
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-09-03T19:55:00+08:00"));
+    render(live([run]));
+    expect(starts()).toEqual([nights[0].start_time]);
+
+    act(() => void vi.advanceTimersByTime(600_000));
+    expect(starts()).toEqual([nights[1].start_time]);
+
+    act(() => void vi.advanceTimersByTime(86_400_000));
+    expect(starts()).toEqual([]);
   });
 });
 

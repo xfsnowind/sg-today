@@ -124,27 +124,27 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
   Quote the rule in a comment above the flag, and put the date the rules were
   read in the comment above the group (`// … rules read 2026-MM-DD`).
 - `audience`: `events` / `kids` / `neighbourhood`, or a theme — `nightlife` /
-  `music` / `arts` / `fitness` / `food` — whose `landing` is that category's
+  `music` / `arts` / `fitness` / `food` — whose `link.landing` is that category's
   weekend page (`weekend/music`, `weekend/arts`, `weekend/sports`,
   `weekend/food`); a new theme needs a row in `/sg-today-fb-groups`' pick
   table. A neighbourhood group needs
   an `area`; if its estates are not covered by `areaOf`, ADD an area (a new
   `FbArea` value, its regex, and its `{tag}` in `fb-pool.ts` `AREA_TAG`), with
   tests for venues in and out of it.
-- `slot` and `scope`: spread posts over Mon–Fri so one day does not carry
-  most of them. A group that posts at once and has no repost gap can take a
-  week list (`scope: "week"`, Monday or Tuesday, `landing: "week…"`); a group
-  with admin approval or a repost gap takes the weekend list (`scope:
-  "weekend"`, Wednesday to Friday), and with approval posts early (Wednesday).
+- `slot`: spread posts over Mon–Fri so one day does not carry most of them.
+  The day decides the list (`scopeOf`). A group that posts at once and has no
+  repost gap can take a week list (Monday or Tuesday, `landing: "week…"`); a
+  group with admin approval or a repost gap takes the weekend list (Wednesday
+  to Friday, `landing: "weekend…"`), and with approval posts early (Wednesday).
 - `sharesMembersWith` both ways for groups over the same estate.
 - `angle`: a lead no other group of the same audience already has.
 
-Write the failing test first in `src/social/__tests__/fb-groups.test.ts`
+Write the failing test first in `tests/social/fb-groups.test.ts`
 (the slug list test, plus one per rule that changed a flag), watch it fail,
 then add the entry:
 
 ```bash
-cd apps/scraper && pnpm vitest run src/social/__tests__/fb- && pnpm lint && pnpm tsc --noEmit -p .
+cd apps/scraper && pnpm vitest run tests/social/fb- && pnpm lint && pnpm tsc --noEmit -p .
 ```
 
 Then update the Facebook Plan in `docs/marketing/strategy/overview.md` (groups

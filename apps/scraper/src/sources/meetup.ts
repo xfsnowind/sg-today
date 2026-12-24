@@ -1,22 +1,14 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import { truncateWellFormed } from "../lib/well-formed-text.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { withinBudget } from "../lib/health/budget-cap.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { truncateWellFormed } from "../lib/store/well-formed-text.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 // www.meetup.com/gql2 answers every anonymous POST with a Fastly 403 (empty
 // body) since 2026-11-28 — reproduced from a residential IP too, so it is not a
@@ -142,7 +134,7 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
 }
 
-export function normalizeEvent(node: MeetupEventNode): EventInsert {
+export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
   const feeAmount = node.feeSettings?.amount ?? null;
   const feeCurrency = node.feeSettings?.currency ?? null;
   const rawDescription = node.description ? String(node.description) : null;
@@ -170,12 +162,11 @@ export function normalizeEvent(node: MeetupEventNode): EventInsert {
     }
   }
 
-  const insert: EventInsert = {
+  const insert: ScraperEvent = {
     title: node.title ?? "Untitled",
     description,
     start_time: node.dateTime ?? new Date().toISOString(),
     end_time: node.endTime ?? null,
-    category: categorizeEvent(node.title ?? "", description, isFree, "meetup"),
     price_min: priceMin,
     price_max: priceMax,
     currency,
@@ -225,58 +216,42 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * reports the rest as a budget truncation (#236).
  */
 export async function enrichOnlineEventTimezones(
-  events: EventInsert[],
+  events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
   // _meetupOnline is a transient marker set during normalizeEvent. We can't
-  // re-derive eventType from the EventInsert shape, so the scrapeMeetup
+  // re-derive eventType from the ScraperEvent shape, so the scrapeMeetup
   // pipeline tags online events on the way in.
   const candidates = events.flatMap((ev) =>
     (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline && ev.source_url
       ? [{ ev, url: ev.source_url }]
       : [],
   );
-  if (candidates.length > ONLINE_TZ_FETCH_LIMIT) {
-    const detail =
-      `${candidates.length} online event pages to read but the fetch budget is ` +
-      `${ONLINE_TZ_FETCH_LIMIT} — ${candidates.length - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-      "so their timezones are not checked";
-    console.error(`[meetup] ${detail}`);
-    recordStructureWarning({
-      source: "meetup",
-      selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
-      detail,
-      url: GQL_ENDPOINT,
-      truncation: "budget",
-    });
-  }
-
-  const toRead = candidates.slice(0, ONLINE_TZ_FETCH_LIMIT);
+  const toRead = withinBudget(candidates, ONLINE_TZ_FETCH_LIMIT, (listed) => ({
+    source: "meetup",
+    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+    detail:
+      `${listed} online event pages to read but the fetch budget is ` +
+      `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+      "so their timezones are not checked",
+    url: GQL_ENDPOINT,
+  }));
   let count = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, url } of toRead) {
-    let html: string;
-    try {
-      const res = await fetchFn(url, {
+    const page = await fetchTextRecorded(
+      "meetup",
+      url,
+      {
         headers: BROWSER_HEADERS,
         signal: AbortSignal.timeout(ONLINE_TZ_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "meetup", url, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      failed.push({
-        source: "meetup",
-        url,
-        error: err instanceof Error ? err.message : String(err),
-      });
-      continue;
-    }
+        record: (failure) => failed.push(failure),
+      },
+      fetchFn,
+    );
+    if (!page.ok) continue;
     try {
-      const ld = extractEventJsonLd(html);
+      const ld = extractEventJsonLd(page.body);
       if (!ld?.startDate) continue;
 
       const newStart = new Date(String(ld.startDate));
@@ -299,7 +274,7 @@ export async function enrichOnlineEventTimezones(
       // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
-  recordSweepFailures(failed, toRead.length);
+  recordSweepFailures(failed, new Set(toRead.map(({ url }) => url)).size);
   if (toRead.length > 0) {
     const unread = failed.length > 0 ? ` (${failed.length} failed to load)` : "";
     console.log(
@@ -327,19 +302,20 @@ async function fetchAllEvents(): Promise<MeetupEventNode[]> {
   return allNodes;
 }
 
-export async function scrapeMeetup(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
+export const scrapeMeetup = defineSource({
+  source: "meetup",
+  listing: "partial",
+  collect: collectMeetup,
+});
+
+async function collectMeetup(): Promise<PartlyCollected> {
   const rawNodes = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 
   const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
 
-  // For online events, the GraphQL feed always reports +08:00 (caller's
-  // filter timezone) regardless of the host's actual location. Re-fetch
-  // the detail page's JSON-LD to recover the true offset for non-SG hosts.
+  // A backstop for online events with a host outside Singapore: the feed has
+  // carried the host's own offset since 2026-11-30, and stamped +08:00 before.
   await enrichOnlineEventTimezones(allEvents);
 
   // Strip the transient _meetupOnline marker — it's only used to route the
@@ -350,45 +326,7 @@ export async function scrapeMeetup(): Promise<{
   }
 
   // Generate occurrences for recurring events
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
+  for (const event of allEvents) attachPendingOccurrences(event);
 
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      }
-    }
-  }
-
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("meetup", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

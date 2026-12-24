@@ -1,17 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
-}));
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("community"),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeReddit } from "../../src/sources/reddit.js";
 
 function makeRedditPost(overrides: Record<string, unknown> = {}) {

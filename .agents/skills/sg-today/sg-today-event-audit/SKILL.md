@@ -135,7 +135,7 @@ Subagents MUST follow them to keep the report signal high:
    prefer the prose "Event time:" / "Show time:" labels; trace whether
    `parseDateString` or `mergeDateWithTime` is the source of the
    double-shift. (The SGT↔UTC arithmetic in `sources/sports-hub.ts` and
-   `lib/handlers/sportshub.ts` now routes through `lib/sgt-time.ts`, which
+   `lib/handlers/sportshub.ts` now routes through `lib/dates/sgt-time.ts`, which
    eliminates the double-shift class by construction. Verifier-side
    detection of this signature is still useful for catching CMS-emitted
    placeholder times.)
@@ -264,7 +264,7 @@ Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; 
 All 6 invariants below MUST hold for every audit run. The Phase-1 wrapper enforces them; if you bypass the wrapper, you are responsible for preserving each.
 
 1. **Storage:** local Docker Postgres only. Started via `supabase start` (Supabase CLI), torn down via `supabase stop --no-backup` (volume wiped).
-2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` → `runPriceFix` → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/category-fix.ts`, `lib/price-auto-fix.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
+2. **Scraper code parity:** the audit runs **the exact same `apps/scraper/src/...` code that prod runs** — same TypeScript files, same imports, same git working tree. The audit pipeline (`src/audit.ts:main`) mirrors the production cron's order: scrape → dedup → `runValidationAndAutoFix` (date) → `runCategoryFix` → `runPriceFix` → `runOccurrenceGenerationCron` → snapshot. `audit.ts` calls these via lib modules (`lib/audit/audit-sweeps.ts`, `lib/occurrence-cron.ts`) instead of importing `index.ts` — `index.ts`'s top-level cron.schedule block would fire on import otherwise. By default `SKIP_DEEPSEEK=1` short-circuits all DeepSeek call sites; passing `--with-deepseek` drops that short-circuit and exercises every learning loop. No other config, gate, or feature flag changes between local-audit and prod.
 3. **Prod isolation:** the only prod read is `audit:seed-rules` copying `date_format_rules` (read-only via `PROD_SUPABASE_SERVICE_ROLE_KEY`). Prod is **never** written to. Inspecting the local Supabase URL after `supabase start` shows `127.0.0.1:54321`, never the prod URL.
 4. **Seed parity:** `date_format_rules` is fetched from prod **before** the scraper starts (Phase-1 step 2). This guarantees the audit measures *current scraper code + current prod rules*, not *current scraper code + empty rules*.
 5. **Verdict coverage:** every event gets four verdicts:
@@ -320,7 +320,7 @@ The wrapper logs per-source counts at the end, e.g.:
 
 After Phase 1 finishes, `<repo-root>/tmp/` contains all three Phase-2 inputs:
 
-- `audit.db` — events snapshot from local DB (includes `price_min`, `price_max`, `currency`, `ticket_url`; see `apps/scraper/src/lib/audit-db.ts`)
+- `audit.db` — events snapshot from local DB (includes `price_min`, `price_max`, `currency`, `ticket_url`; see `apps/scraper/src/lib/audit/audit-db.ts`)
 - `audit-is-recurring.json` — `{ [event_id]: boolean }`
 - `audit-occurrences.json` — `{ [event_id]: [{date, start_time, end_time}, ...] }`
 
@@ -371,9 +371,9 @@ For larger audits (>1500 events) at the 10-agent cap, push further on host-disti
 
 #### Reuse existing extractors
 
-Per-source price extraction already lives in `apps/scraper/scripts/audit-prices.ts`. Tell agents to read that file and call into its helpers (`extractEventbrite`, `extractSistic`, `extractNatGallery`, `extractNparks`, `extractMeetup`, `extractGenericFromHtml`, `findJsonLdOffers`, etc.) rather than re-implementing the logic. Per-source HTML/API patterns are already encoded there.
+Per-source price extraction already lives in `apps/scraper/src/lib/audit/price-verify.ts`. Tell agents to read that file and call into its helpers rather than re-implementing the logic: `observeEventbriteApi(json)`, `observeSisticHtml(html)`, `observeNatGalleryHtml(html)`, `observeNparksHtml(html)`, `observeMeetupHtml(html)`, `observeGenericHtml(html)`, `findJsonLdOffers(html)` read a page the agent already fetched. `observeEvent(row)` in `price-verify-io.ts` next to it also does the fetching. Per-source HTML/API patterns are already encoded there.
 
-For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised past wheelchair-only tiers via `ticket_pricing` (`publicPriceFloor`, `src/lib/handlers/sistic-price.ts`, since `ea21d1c4`) — so compare against the cheapest public tier, not the cheapest tier overall. The static HTML reader from `audit-prices.ts` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
+For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised past wheelchair-only tiers via `ticket_pricing` (`publicPriceFloor`, `src/lib/handlers/sistic-price.ts`, since `ea21d1c4`) — so compare against the cheapest public tier, not the cheapest tier overall. The static HTML reader `observeSisticHtml` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
 
 For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the trustworthy price signal — the list API returns 0 for everything. The on-event scraper already lifts this; verify the same path.
 
@@ -623,6 +623,9 @@ offers parser. The shared module lives at
   "FOC"). Does NOT match bare `\bfree\b` — "feel free", "free shipping",
   "free membership sign up", "Free Programmes" nav text all must NOT
   trip the detector.
+- `PRICE_NOISE_RE` — minimum spending / gift card / "over $50" / "USD $"
+  / four-digit `S$`. Used by the STB scraper and `observeGenericHtml`; each
+  adds the phrases that only it skips in its own file.
 - `extractJsonLdOffers(html)` — Event.offers / AggregateOffer parser
   returning `{min, max, currency, isFree}`.
 
@@ -639,15 +642,15 @@ positives that the reviewer has to triage. Importing from the shared module
 makes that drift impossible by construction.
 
 **Per-source price strategy** (reuse the helpers in
-`apps/scraper/scripts/audit-prices.ts` — do NOT re-implement):
+`apps/scraper/src/lib/audit/price-verify.ts` — do NOT re-implement):
 
-- **Eventbrite** — `extractEventbrite()`: prefers the per-event API
+- **Eventbrite** — `observeEvent()` (`price-verify-io.ts`): prefers the per-event API
   (`https://www.eventbriteapi.com/v3/events/{source_id}/?expand=ticket_availability`,
   `Authorization: Bearer ${EVENTBRITE_API_KEY}`) which returns
   `ticket_availability.minimum_ticket_price` / `maximum_ticket_price`. HTML JSON-LD
   fallback if the API key is missing or the call fails.
-- **Meetup** — `extractMeetup()`: JSON-LD offers first, then `feeSettings` inline JSON.
-- **SISTIC** — the static HTML reader in `extractSistic()` does NOT see the
+- **Meetup** — `observeMeetupHtml()`: JSON-LD offers first, then `feeSettings` inline JSON.
+- **SISTIC** — the static HTML reader `observeSisticHtml()` does NOT see the
   SPA-rendered prices and will return UNKNOWN — expected. The scraper's price
   comes from the listing API's `min_price` / `max_price` (`/api/events`), and
   since `ea21d1c4` `price_min` is raised past wheelchair-only tiers using the
@@ -660,10 +663,10 @@ makes that drift impossible by construction.
 - **OnePA** — fetch source_url and look for inline `"minPrice":N,"maxPrice":N` JSON.
   This is the canonical price; the list API returns 0 for everything. Static HTML
   often returns UNKNOWN — accept that classification when the inline JSON is absent.
-- **NatGallery** — `extractNatGallery()`: parses the visible "Ticket Information:" block.
-- **NParks** — `extractNparks()`: reads the first `event-card-type-cost` pill.
+- **NatGallery** — `observeNatGalleryHtml()`: parses the visible "Ticket Information:" block.
+- **NParks** — `observeNparksHtml()`: reads the first `event-card-type-cost` pill.
 - **GBTB / SportHub / VisitSG / NLB / Mandai / Sentosa / Esplanade / ActiveSG** —
-  `extractGeneric()` → `extractGenericFromHtml()`: JSON-LD `offers` first, then
+  `observeGenericHtml()`: JSON-LD `offers` first, then
   `<meta product:price:amount>`, then context-anchored "$X" / "S$X" matches in body
   text (skipping noise phrases like "minimum spending of $50").
 
@@ -676,7 +679,7 @@ Price classification:
 
 When `is_free` is `true` in DB AND source page has no $ AND no free signal AND
 both DB price fields are null → classify as `price_correct` (both agree there is no fee).
-This matches the existing `audit-prices.ts` `classify()` rule.
+This matches the existing `classifyPrice()` rule in `price-verify.ts`.
 
 > **Critical: never label `price_unverifiable` when ANY signal was observed.**
 > A "Free" pill / ticket-block / EB API `min=0 max=0 free=true` are all
@@ -719,7 +722,7 @@ Common-sense rules:
 
 **Source-aware defaults — do NOT flag the following:**
 
-The scraper applies source-aware category defaults (see `apps/scraper/src/lib/categorize.ts` —
+The scraper applies source-aware category defaults (see `apps/scraper/src/lib/category/categorize.ts` —
 e.g. natgallery/esplanade/sistic events default to `arts`, sportshub/kallang to `sports`,
 mandai to `family`). The audit's title-keyword heuristic is naïve (e.g. "Curator Tour"
 matches a generic "tour"→music keyword and would flag `arts → music` for a correctly-`arts`
@@ -953,7 +956,8 @@ Pipeline inside the script:
    - all others → CDP probe via `http://localhost:3456` proxy (5s + 4×2s
      hydration) → JSON-LD scan + body-text festival range scanner +
      daily/ongoing marker + tier-anchored body $X price extraction.
-3. **Universal classifier ladder** (apply in order, first match wins):
+3. **Universal classifier ladder** (apply in order, first match wins; the
+   checks are in `apps/scraper/src/lib/audit/audit-retry.ts`):
    - dt: JSON-LD startDate match → range covers DB+today → subEvent[] match
      → festival range scan → daily/ongoing+within-90d → API field match
      → otherwise `permanently_unverifiable`.
@@ -979,7 +983,8 @@ rounds.
 `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts`) remain
 in `apps/scraper/scripts/` as reference implementations. Use them when
 the comprehensive agent doesn't cover a new failure pattern — copy the
-relevant logic into `agent-retry-comprehensive.ts` so the next audit
+relevant logic into `agent-retry-comprehensive.ts` (a probe) or
+`src/lib/audit/audit-retry.ts` (a date or price check) so the next audit
 benefits.
 
 #### Legacy multi-round flow (for reference)
@@ -1017,7 +1022,7 @@ per-request `sleep 5` and applied uniformly by the retry agent.
 4. **Eventbrite "Multiple dates"** — check `raw_date_text` in DB OR call
    `https://www.eventbrite.sg/api/v3/destination/events/?event_ids={id}` —
    the response also enumerates the full session list for the occurrence verdict.
-5. **Eventbrite `price_unverifiable`** — refetch via `extractEventbrite()` with the
+5. **Eventbrite `price_unverifiable`** — refetch via `observeEvent()` with the
    API key to recover `ticket_availability` (search-API responses often drop it).
 6. **`occurrence_empty` for recurring** — re-confirm `is_recurring=true` against
    the source page. If the source clearly is recurring, the occurrence-generation
@@ -1066,7 +1071,7 @@ by curl/fetch alone** — not because the source has no data, but because:
   permanent under rule 8, but a real Chrome with cookies + JS challenge
   resolution gets through immediately).
 - **SPA shells with no static HTML** (sistic ArtScience pages render prices
-  client-side via React; static `extractSistic()` returns UNKNOWN).
+  client-side via React; static `observeSisticHtml()` returns UNKNOWN).
 - **Cloudfront / WAF on venue subdomains** that pattern-match scripted UAs.
 
 The user's local Chrome has legitimate cookies, fingerprint, and a real JS
@@ -1351,7 +1356,9 @@ tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise
 (One row per source, sorted by accuracy ascending — worst first. Last row is
 **TOTAL** with bolded values across all numeric columns. Accuracy denominator
 excludes `Unverifiable / Fetch Failed / Permanently Unverifiable` from the
-denominator.)
+denominator. `no_source_url` counts as unverifiable, and so does a date,
+occurrence or price verdict that is not in the Phase 2 list. A recurring event
+without an occurrence verdict is unverifiable too.)
 
 ### Date/Time Issues by Source
 
@@ -1363,9 +1370,11 @@ table:
 
 Title is a markdown link to `source_url` with affiliate / utm params preserved
 (reuse the value from `tmp/audit-merged.json`). Issue is one of `wrong_date`,
-`wrong_time`. List ALL events individually — never summarise with "N more"
-(except for the very long sistic batch where the report uses `_(32 more)_`
-as the LAST row of a long table). Every title MUST be a clickable link.
+`wrong_year_off_by_one` (both counted under `Wrong Date`), `wrong_time`,
+`wrong_end_time` (both under `Wrong Time`). List ALL events individually —
+never summarise with "N more" (except for the very long sistic batch where the
+report uses `_(32 more)_` as the LAST row of a long table). Every title MUST be
+a clickable link.
 
 ### Confirmed Unverifiable Events (N total)
 
@@ -1459,7 +1468,7 @@ free, or free event tagged paid). Same column spec.
 ### Suggested keyword updates
 
 If patterns emerge (e.g. "many comedy shows tagged `others`"), suggest concrete
-additions to `apps/scraper/src/lib/categorize.ts`.
+additions to `apps/scraper/src/lib/category/categorize.ts`.
 
 ---
 
@@ -1544,9 +1553,9 @@ The triage output is the input for the fix recommendations below — focus on `s
 Print a short summary to the terminal (full detail lives in the Markdown report). Then suggest concrete fixes:
 
 - **Date/time errors** — usually live in `apps/scraper/src/lib/handlers/{source}.ts` or `apps/scraper/src/sources/{source}.ts`. Investigate per-source.
-- **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
-- **Category errors** — update keywords in `apps/scraper/src/lib/categorize.ts` per the report's "Suggested keyword updates" section.
-- **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `audit-prices.ts`.
+- **Occurrence errors** — `parseOccurrenceText()` in `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts` (or the per-source caller) is the first place to look for `occurrence_missing` / `occurrence_wrong_time`. For `occurrence_empty`, verify `shouldGenerateOccurrences()` in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts` and the `runOccurrenceGeneration()` DeepSeek fallback in `apps/scraper/src/index.ts`. The actual session generation lives in `generateOccurrences()` (`apps/scraper/src/lib/occurrences/occurrence-generator.ts`); persistence is `upsertOccurrences()` in `apps/scraper/src/lib/store/upsert.ts`. For `occurrence_extra`, the scraper isn't pruning removed sessions — consider deleting and regenerating on schedule changes.
+- **Category errors** — update keywords in `apps/scraper/src/lib/category/categorize.ts` per the report's "Suggested keyword updates" section.
+- **Price errors** — extend the per-source price extraction in `apps/scraper/src/sources/{source}.ts` and/or add detail-page enrichment matching the patterns in `apps/scraper/src/lib/audit/price-verify.ts` (the page reading) and `price-verify-io.ts` (the fetching).
 
 After applying fixes, **re-run this audit** end-to-end to confirm the delta. The local-audit pipeline is fast (~15-30 min) and isolated, so iterating fix → audit → fix is cheap:
 

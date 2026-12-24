@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { DateRangePicker, parseRangeParams } from "@/components/date-range-picker";
 import { VisitDatePicker } from "@/app/[locale]/exhibitions/visit-date-picker";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 const trackEventMock = vi.fn();
 vi.mock("@sg-today/analytics", () => ({
@@ -64,18 +65,22 @@ beforeEach(() => {
   trackEventMock.mockClear();
 });
 
-function renderPicker(props: Partial<React.ComponentProps<typeof DateRangePicker>> = {}) {
+/** `now` null: the real clock. */
+function renderPicker(
+  props: Partial<React.ComponentProps<typeof DateRangePicker>> = {},
+  now: Date | null = FAKE_NOW,
+) {
   const onChange = vi.fn();
-  render(
+  const picker = (
     <DateRangePicker
       value={{ from: null, to: null }}
       onChange={onChange}
       i18nNamespace="dateRange"
       analyticsPrefix="date_range"
-      mockNow={FAKE_NOW}
       {...props}
-    />,
+    />
   );
+  render(now ? <RenderClockOverride now={now}>{picker}</RenderClockOverride> : picker);
   return { onChange };
 }
 
@@ -121,7 +126,7 @@ describe("<DateRangePicker>", () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
   });
 
-  it("preset (from mockNow) → Apply commits the draft and fires prefixed analytics", () => {
+  it("preset (from the page's clock) → Apply commits the draft and fires prefixed analytics", () => {
     const { onChange } = renderPicker();
     const dialog = openDialog();
 
@@ -131,7 +136,7 @@ describe("<DateRangePicker>", () => {
     expect(apply).toBeEnabled();
     fireEvent.click(apply);
 
-    // mockNow is Wed 2026-04-15 SGT → this weekend = Sat 18 / Sun 19
+    // FAKE_NOW is Wed 2026-04-15 SGT → this weekend = Sat 18 / Sun 19
     expect(onChange).toHaveBeenCalledWith({ from: "2026-04-18", to: "2026-04-19" });
     expect(trackEventMock).toHaveBeenCalledWith("date_range_apply", {
       from: "2026-04-18",
@@ -143,7 +148,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("Apply is disabled while the draft equals the committed value", () => {
-    renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" } });
+    renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
   });
@@ -159,7 +164,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("Clear immediately commits {null, null}", () => {
-    const { onChange } = renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" } });
+    const { onChange } = renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19") });
     openDialog();
     fireEvent.click(screen.getByRole("button", { name: "Clear" }));
 
@@ -168,7 +173,7 @@ describe("<DateRangePicker>", () => {
   });
 
   it("shows the live count suffix on an active trigger (audit #121 pattern)", () => {
-    renderPicker({ value: { from: "2026-04-18", to: "2026-04-19" }, count: 42 });
+    renderPicker({ value: parseRangeParams("2026-04-18", "2026-04-19"), count: 42 });
     const trigger = screen.getByRole("button", { name: "home:aria" });
     expect(trigger).toHaveTextContent("42");
   });
@@ -193,7 +198,7 @@ describe("<DateRangePicker>", () => {
     it("pill variant adopts the active-pill gradient when a range is applied", () => {
       renderPicker({
         triggerVariant: "pill",
-        value: { from: "2026-04-18", to: "2026-04-19" },
+        value: parseRangeParams("2026-04-18", "2026-04-19"),
       });
       const trigger = screen.getByRole("button", { name: "home:aria" });
       expect(trigger.className).toContain("bg-gradient");
@@ -276,7 +281,10 @@ describe("<DateRangePicker>", () => {
     it("first tap on a to-only draft fills `from` and keeps the committed `to` (review F13)", () => {
       // ?to= URLs are a supported state — a user opening a shared "until X"
       // link to add a start date must not silently lose the upper bound.
-      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      const { onChange } = renderPicker({
+        ...calendar,
+        value: parseRangeParams(null, "2026-04-20"),
+      });
       openDialog();
       fireEvent.click(screen.getByRole("button", { name: "17 April 2026" }));
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -284,7 +292,10 @@ describe("<DateRangePicker>", () => {
     });
 
     it("a tap past a to-only draft's upper bound restarts the range", () => {
-      const { onChange } = renderPicker({ ...calendar, value: { from: null, to: "2026-04-20" } });
+      const { onChange } = renderPicker({
+        ...calendar,
+        value: parseRangeParams(null, "2026-04-20"),
+      });
       openDialog();
       fireEvent.click(screen.getByRole("button", { name: "25 April 2026" }));
       fireEvent.click(screen.getByRole("button", { name: "Apply" }));
@@ -375,13 +386,13 @@ describe("<DateRangePicker>", () => {
     });
 
     it("re-derives the clock when the popover reopens across SGT midnight (review F11)", () => {
-      // Without mockNow the clock is the real one — a tab left open past
+      // On the real clock — a tab left open past
       // midnight used to keep yesterday as the disablePast floor (yesterday
       // stayed pickable) because todayIso/presets froze at mount.
       vi.useFakeTimers();
       vi.setSystemTime(FAKE_NOW); // Wed 2026-04-15 SGT
       try {
-        renderPicker({ ...calendar, mockNow: undefined });
+        renderPicker(calendar, null);
         openDialog();
         expect(screen.getByRole("button", { name: "15 April 2026" })).toBeEnabled();
         fireEvent.keyDown(document, { key: "Escape" });
@@ -442,7 +453,8 @@ describe("<DateRangePicker>", () => {
         // 2026-04-18 is announced as the 18th, not NY's 17th.
         expect(screen.getByRole("button", { name: "18 April 2026" })).toBeInTheDocument();
       } finally {
-        process.env.TZ = origTZ;
+        if (origTZ === undefined) delete process.env.TZ;
+        else process.env.TZ = origTZ;
       }
     });
 
@@ -450,9 +462,7 @@ describe("<DateRangePicker>", () => {
       // Thu 2026-04-30 SGT (month end) — "This weekend" resolves to
       // 2026-05-02/03, which lives in NEXT month. Without the jump the
       // selection would be applied invisibly off-screen.
-      renderPicker({
-        mockNow: new Date("2026-04-30T06:00:00Z"),
-      });
+      renderPicker({}, new Date("2026-04-30T06:00:00Z"));
       openDialog();
       expect(screen.getByText("April 2026")).toBeInTheDocument();
       fireEvent.click(screen.getByRole("button", { name: "This weekend" }));
@@ -500,14 +510,14 @@ describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
     // The calendar can't PRODUCE an out-of-bounds draft (those days are
     // disabled), but URL params are not clamped — a stale shared link loads
     // and opening the picker must show the error with Apply disabled.
-    renderPicker({ ...bounded, value: { from: "2026-04-10", to: "2026-04-16" } });
+    renderPicker({ ...bounded, value: parseRangeParams("2026-04-10", "2026-04-16") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });
 
   it("surfaces the bounds error for an end date beyond today+30d", () => {
-    renderPicker({ ...bounded, value: { from: "2026-04-16", to: "2026-05-16" } });
+    renderPicker({ ...bounded, value: parseRangeParams("2026-04-16", "2026-05-16") });
     openDialog();
     expect(screen.getByRole("button", { name: "Apply" })).toBeDisabled();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
@@ -518,7 +528,7 @@ describe("<DateRangePicker> bounded mode (disablePast + maxAheadDays)", () => {
     // disablePast was off, silently accepting a stale URL value older than
     // any day the calendar can even display. Day cells and validation now
     // share one predicate, so such a value surfaces the bounds error.
-    renderPicker({ value: { from: "2026-01-01", to: "2026-04-16" } }); // floor: 2026-03-16
+    renderPicker({ value: parseRangeParams("2026-01-01", "2026-04-16") }); // floor: 2026-03-16
     openDialog();
     expect(screen.getByText(/Pick dates between/)).toBeInTheDocument();
   });
@@ -546,8 +556,8 @@ describe("<VisitDatePicker> (exhibitions wrapper)", () => {
   });
 
   it("uses the range calendar with presets and the home bounds", () => {
-    // The wrapper takes no mockNow prop — freeze the clock so the calendar
-    // month is deterministic (Wed 2026-04-15 SGT, same as FAKE_NOW).
+    // Freeze the clock so the calendar month is deterministic (Wed 2026-04-15
+    // SGT, same as FAKE_NOW).
     vi.useFakeTimers();
     vi.setSystemTime(FAKE_NOW);
     render(<VisitDatePicker value={{ from: null, to: null }} onChange={() => {}} />);

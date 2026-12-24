@@ -1,10 +1,6 @@
 {
   "events": [
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "description": "Exhibition | Limited Period",
       "end_time": "2026-12-31T17:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-br/herbarium_pressed-in-pixels.jpg",
@@ -19,10 +15,6 @@
       "title": "Pressed in Pixels - Digitalising the Singapore Herbarium"
     },
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "description": "Guided Tour | Limited Period",
       "end_time": "2026-12-31T18:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-e-e/exhibitions/guided-exhibition-tours/cornucopia-5_hero.jpg",
@@ -37,11 +29,6 @@
       "title": "Guided Exhibition Tours: June - December 2026"
     },
     {
-      "category": [
-        "arts",
-        "workshops",
-        "free"
-      ],
       "description": "Guided Tour | Recurring",
       "end_time": "2027-01-02T10:30:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-visitor-services/skbg-card.jpg",
@@ -56,11 +43,6 @@
       "title": "Nature Sketching in the Gardens"
     },
     {
-      "category": [
-        "arts",
-        "sports",
-        "free"
-      ],
       "description": "Competition | One-Off",
       "end_time": "2027-01-31T00:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-e-e/sculptures/saw-2027-activation/240.jpg",
@@ -75,11 +57,6 @@
       "title": "Strike a Pose! Sculpture Trail Challenge Singapore Art Week 2027"
     },
     {
-      "category": [
-        "arts",
-        "workshops",
-        "free"
-      ],
       "description": "Lecture / Talk | One-Off",
       "end_time": "2027-01-15T16:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-edu/speaker-series/card-sbg-speaker-series.jpg",
@@ -94,10 +71,6 @@
       "title": "Speaker Series (15 January 2027): Light Forms (Exhibition at the Botanical Art Gallery)"
     },
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "description": "Festival | Limited Period",
       "end_time": "2027-01-03T22:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/sbg/sbg-edu/nov-dec-2026/card-evolution-garden-tour.png",
@@ -112,11 +85,6 @@
       "title": "Gardens-A-Glow 2026"
     },
     {
-      "category": [
-        "arts",
-        "sports",
-        "free"
-      ],
       "description": "Guided Tour | One-Off",
       "end_time": "2027-01-02T11:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/parks-north-east/coney-island-park/227.jpg",
@@ -131,10 +99,6 @@
       "title": "Ecolife Guided Walk @ Coney Island Park"
     },
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "description": "Exhibition | One-Off",
       "end_time": "2027-03-31T18:00:00+08:00",
       "image_url": "https://www.nparks.gov.sg/images/default-source/events/fort-canning-park/digital-posters_jubilee_2.jpg",
@@ -149,10 +113,6 @@
       "title": "Jubilee Park and The Foothills Exhibition"
     },
     {
-      "category": [
-        "workshops",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Workshop | One-Off",
       "end_time": "2027-01-22T10:30:00+08:00",
@@ -170,13 +130,10 @@
       "title": "Donation of $300 per tree: Plant-A-Tree Programme at Ang Mo Kio Town Garden East on 22 January 2027"
     },
     {
-      "category": [
-        "arts"
-      ],
       "currency": "SGD",
       "description": "Guided Tour | Recurring",
       "end_time": "2027-01-09T11:00:00+08:00",
-      "image_url": "https://www.nparks.gov.sg/images/default-source/events/btnr/children&#39;s-programmes/coco-photo_card.jpg",
+      "image_url": "https://www.nparks.gov.sg/images/default-source/events/btnr/children's-programmes/coco-photo_card.jpg",
       "is_free": false,
       "is_sold_out": false,
       "price_max": 9.17,
@@ -187,7 +144,7 @@
       "source_url": "https://www.nparks.gov.sg/visit/events/event-detail/CC27_01/4321_Coco-Friends-Programme",
       "start_time": "2027-01-09T10:00:00+08:00",
       "ticket_url": "https://www.nparks.gov.sg/visit/events/event-detail/CC27_01/4321_Coco-Friends-Programme",
-      "title": "Coco &amp; Friends Programme"
+      "title": "Coco & Friends Programme"
     }
   ],
   "fetchFailures": [],

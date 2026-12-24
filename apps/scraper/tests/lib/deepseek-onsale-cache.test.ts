@@ -24,7 +24,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -32,8 +32,8 @@ import {
   ONSALE_CACHE_TTL_DAYS,
   getCachedOnSale,
   putCachedOnSale,
-} from "../../src/lib/deepseek-onsale-cache.js";
-import { hashRawText } from "../../src/lib/deepseek-cache.js";
+} from "../../src/lib/deepseek/deepseek-onsale-cache.js";
+import { hashRawText } from "../../src/lib/deepseek/deepseek-cache.js";
 
 beforeEach(() => mockFrom.mockReset());
 
@@ -221,6 +221,13 @@ describe("putCachedOnSale", () => {
     const payload = upsert.mock.calls[0][0] as Record<string, unknown>;
     expect(payload.confidence).not.toBeNull();
     expect(payload.raw_text_sample).toBeTruthy();
+  });
+
+  it("writes a whole confidence, as the integer column refuses a fraction", async () => {
+    const upsert = mockUpsert();
+    await putCachedOnSale("sportshub", SIG, { onSaleAt: null, tiers: [], confidence: 92.5 });
+
+    expect(upsert.mock.calls[0][0].confidence).toBe(92);
   });
 
   it("keys on the signature, not the raw body", async () => {

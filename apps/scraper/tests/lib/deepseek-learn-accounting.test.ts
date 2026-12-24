@@ -53,6 +53,13 @@ const EXTRACTED = {
   is_reusable: true,
 };
 
+const RULE = {
+  pattern_name: "sistic_weekly",
+  regex_pattern: "Every",
+  extract_function: "return null;",
+  examples: ["Every Fri & Sat, 7pm"],
+};
+
 /** The call row a single-attempt call with `reply`'s default usage leaves in the digest. */
 function row(fields: { kind: string; title: string; outcome: string }) {
   return {
@@ -81,11 +88,8 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
   });
 
   it("logs a learnRule call as kind 'learn', not 'date'", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", {
       title: "dollar0926",
@@ -104,7 +108,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
 
   it("still logs a plain extraction call as kind 'date'", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(EXTRACTED)));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "26 Sep 2026, 7pm", { title: "dollar0926" });
 
@@ -119,7 +123,7 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     // The model answered, and answered confidently — about the DATE. It returned
     // no rule, so this call bought nothing and must not read as a success.
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: null })));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "one-off prose", { title: "love0926", learnRule: true });
 
@@ -129,15 +133,8 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
   });
 
   it("reports a learn call that produced a rule as 'resolved'", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply({ ...EXTRACTED, rule: { pattern_name: "sistic_weekly", regex_pattern: "Every" } }),
-        ),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", { title: "ok", learnRule: true });
 
@@ -150,11 +147,9 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     // wrong thing entirely.
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(reply({ ...EXTRACTED, confidence: 40, rule: { pattern_name: "p" } })),
+      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, confidence: 40, rule: RULE })),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "lowconf", learnRule: true });
 
@@ -173,11 +168,8 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     // never made (it was an occurrence call). The claim this case protects —
     // "a learn call still counts as spend" — is unchanged: the call is counted
     // in the total, under the learn bucket and not the date one.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "t", learnRule: true });
 

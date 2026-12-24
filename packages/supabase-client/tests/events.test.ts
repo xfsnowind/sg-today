@@ -1,92 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { getEvents, fetchAllPages } from "../src/events";
-
-// M1 (round-3): the recurring-occurrence query used a single .limit(CAP), so a
-// window with more than CAP occurrences silently dropped its furthest days.
-// fetchAllPages walks pages until a short page proves exhaustion, only flagging
-// `truncated` if it hits the safety page cap.
-describe("fetchAllPages (M1 occurrence pagination)", () => {
-  it("accumulates across pages until the exact count is reached", async () => {
-    const all = Array.from({ length: 23 }, (_, i) => i);
-    const calls: number[] = [];
-    const { rows, truncated } = await fetchAllPages(
-      (offset, size) => {
-        calls.push(offset);
-        return Promise.resolve({ rows: all.slice(offset, offset + size), total: all.length });
-      },
-      10,
-      50,
-    );
-    expect(rows).toEqual(all); // 10 + 10 + 3
-    expect(truncated).toBe(false);
-    expect(calls).toEqual([0, 10, 20]); // stopped once rows.length reached total (23)
-  });
-
-  it("falls back to the short-page signal when no count is available", async () => {
-    const { rows, truncated } = await fetchAllPages(
-      (offset, size) => Promise.resolve({ rows: [1, 2].slice(offset, offset + size), total: null }),
-      10,
-      50,
-    );
-    expect(rows).toEqual([1, 2]);
-    expect(truncated).toBe(false);
-  });
-
-  it("flags truncation when the safety page cap is hit", async () => {
-    // Every page is full and total never reached → stops at maxPages.
-    const { rows, truncated } = await fetchAllPages(
-      (_offset, size) =>
-        Promise.resolve({ rows: Array.from({ length: size }, () => 1), total: 999 }),
-      10,
-      3,
-    );
-    expect(rows).toHaveLength(30); // 3 pages × 10
-    expect(truncated).toBe(true);
-  });
-
-  // STAB-3 (round-5): PostgREST clamps EVERY response to the project's
-  // db-max-rows. Exhaustion is driven by the exact `total` (count:"exact"),
-  // NOT page-fullness — so pagination is robust to the server clamping a page
-  // below the requested pageSize (the old `batch.length < pageSize` heuristic
-  // silently truncated whenever pageSize exceeded the server cap).
-  describe("is robust to the server clamping pages below pageSize (STAB-3)", () => {
-    const serverMaxRows = 500;
-    const clampedFetch = (total: number) => (offset: number, size: number) =>
-      Promise.resolve({
-        rows: Array.from(
-          { length: Math.min(size, serverMaxRows, Math.max(0, total - offset)) },
-          (_, i) => offset + i,
-        ),
-        total,
-      });
-
-    it("retrieves every row even when the server cap is BELOW pageSize", async () => {
-      // pageSize 1000 > server cap 500: every page clamps to 500, but the exact
-      // total drives the walk so all 1500 rows are collected (the old heuristic
-      // would have stopped after page 0 with only 500).
-      const { rows, truncated } = await fetchAllPages(clampedFetch(1500), 1000, 10);
-      expect(rows).toHaveLength(1500);
-      expect(truncated).toBe(false);
-    });
-
-    it("exits in a single round-trip when the whole window fits one page", async () => {
-      const calls: number[] = [];
-      const { rows } = await fetchAllPages(
-        (offset, size) => {
-          calls.push(offset);
-          return Promise.resolve({
-            rows: Array.from({ length: Math.min(size, 40 - offset) }, (_, i) => offset + i),
-            total: 40,
-          });
-        },
-        1000,
-        10,
-      );
-      expect(rows).toHaveLength(40);
-      expect(calls).toEqual([0]); // total (40) collected on page 0 → no extra request
-    });
-  });
-});
+import { getConcerts } from "../src/concerts";
+import { getEvents } from "../src/events";
 
 // Issue #31: getEvents now reads the local clock instead of calling
 // `client.rpc("now")`. Tests freeze the clock per-scenario via
@@ -568,7 +482,7 @@ describe("getEvents", () => {
       const result = await getEvents(client as never, { date: "today" });
 
       // Both fully returned this page → count == data length here.
-      expect(result.count).toBe(2);
+      expect(result.dbMatchCount).toBe(2);
       expect(result.data.length).toBe(2);
     });
 
@@ -595,8 +509,8 @@ describe("getEvents", () => {
 
       const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
 
-      expect(result.count).toBe(50);
-      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.dbMatchCount).toBe(50);
+      expect(result.dbMatchCount).toBeGreaterThan(result.data.length);
     });
 
     it("does not re-fetch recurring occurrences on load-more (offset>0), avoiding duplicates (H4)", async () => {
@@ -645,7 +559,7 @@ describe("getEvents", () => {
         | undefined;
       expect(selectOpts?.head).toBe(true);
       // Total still counts the recurring occurrences (stable across pages).
-      expect(result.count).toBe(60);
+      expect(result.dbMatchCount).toBe(60);
     });
 
     it("hasMore is false when Query 1 returns a short page, even if count over-counts (M4)", async () => {
@@ -674,8 +588,8 @@ describe("getEvents", () => {
 
       // count (50 DB total) still exceeds the single displayed row — the old
       // `events.length < totalCount` gate would show "Load more" forever.
-      expect(result.count).toBe(50);
-      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.dbMatchCount).toBe(50);
+      expect(result.dbMatchCount).toBeGreaterThan(result.data.length);
       expect(result.hasMore).toBe(false); // but load-more stops at the true end
     });
 
@@ -1255,7 +1169,7 @@ describe("getEvents", () => {
   // /?date=weekend&category=tech&search=ai: the hero read "5 events" and the
   // list rendered 2. All five matched the DB window; the three missing ones had
   // ENDED earlier that same Saturday, so `isEventOver` stripped them from
-  // `data` while `count` — the pre-filter DB total (see the `total` note at the
+  // `data` while `dbMatchCount` — the pre-filter DB total (see the `total` note at the
   // end of getEvents) — still counted them. Hiding a named thing the user
   // explicitly asked for is the wrong answer to "where is my event": the search
   // path now KEEPS ended rows and the card greys them with an "Ended" badge, so
@@ -1293,7 +1207,7 @@ describe("getEvents", () => {
 
       expect(result.data.map((e) => e.id)).toEqual(["evt-ended", "evt-live"]);
       // The whole point: the hero stat no longer over-reports the list.
-      expect(result.count).toBe(result.data.length);
+      expect(result.dbMatchCount).toBe(result.data.length);
     });
 
     it("still drops the same ended row when no search is active", async () => {
@@ -1325,7 +1239,7 @@ describe("getEvents", () => {
     });
 
     it("does NOT keep them when the search sanitizes away to nothing", async () => {
-      // sanitizeSearch strips the PostgREST metacharacters; `search: "***"`
+      // searchFilter strips the PostgREST metacharacters; `search: "***"`
       // leaves an empty string, which means no search clause reached the query.
       // Keying the carve-out off the RAW input would widen the result set for
       // a query that was never applied.
@@ -1339,7 +1253,7 @@ describe("getEvents", () => {
       expect(result.data.map((e) => e.id)).toEqual(["evt-live"]);
     });
 
-    it("does NOT keep them for concertsOnly, which has no Ended treatment", async () => {
+    it("getConcerts does NOT keep them: a concert card has no Ended treatment", async () => {
       // The concert rail is a shelf of what is coming up. It renders through
       // ConcertCard, which has no greyed/Ended state, so a past concert there
       // is indistinguishable noise rather than an answered lookup.
@@ -1348,7 +1262,7 @@ describe("getEvents", () => {
         serverNow: SAT_2155,
       });
 
-      const result = await getEvents(client as never, { concertsOnly: true, search: "ai" });
+      const result = await getConcerts(client as never, { search: "ai" });
 
       expect(result.data.map((e) => e.id)).toEqual(["evt-live"]);
     });
@@ -1440,7 +1354,7 @@ describe("getEvents", () => {
       const result = await getEvents(client as never, { date: "today", fetchAll: true });
 
       expect(result.data.map((e) => e.id)).toEqual(["evt-0", "evt-1", "evt-2", "evt-3", "evt-4"]);
-      expect(result.count).toBe(5);
+      expect(result.dbMatchCount).toBe(5);
       expect(result.hasMore).toBe(false);
       expect(result.nextOffset).toBe(5);
       // Offsets advance by rows actually collected (2+2+1), not page stride.
@@ -1493,7 +1407,7 @@ describe("getEvents", () => {
 
       expect(result.data.filter((e) => !e._occurrence_date)).toHaveLength(3);
       expect(result.data.find((e) => e.id === "evt-rec-1")?._occurrence_date).toBe("2026-04-18");
-      expect(result.count).toBe(4);
+      expect(result.dbMatchCount).toBe(4);
     });
 
     it("ignores fetchAll for the past filter — the archive keeps offset/limit pagination", async () => {
@@ -1592,7 +1506,7 @@ describe("getEvents", () => {
 });
 
 // ---------------------------------------------------------------------------
-// #60 — the concert section's own query branch
+// #60 — the concert section's own query
 // ---------------------------------------------------------------------------
 //
 // These assert the QUERY we emit, not the rows we get back. This package's
@@ -1600,29 +1514,61 @@ describe("getEvents", () => {
 // chain, so `.order()` does not actually sort and `.contains()` does not
 // actually filter. Asserting returned rows would only re-check the fixture.
 // The emitted query is the only thing this layer owns.
-describe("getEvents — concertsOnly (#60)", () => {
+//
+// "Future" for a concert read at 12:00 SGT on 15 Apr 2026, for both kinds of
+// row: a one-night show by its start, a recurring one by an occurrence that has
+// not started (#417). A start at today's midnight is an unknown time, so tonight's
+// show is still ahead, stored either way (#430). A run stored as one row between two
+// midnights is ahead until its last day is over: one pair per day it may have
+// started, for a run of up to a week (#461).
+const RUN_DAYS: [first: string, lasts: string[]][] = [
+  ["08", ["14"]],
+  ["09", ["14", "15"]],
+  ["10", ["14", "15", "16"]],
+  ["11", ["14", "15", "16", "17"]],
+  ["12", ["14", "15", "16", "17", "18"]],
+  ["13", ["14", "15", "16", "17", "18", "19"]],
+];
+const midnightAfter = (day: string) => `2026-04-${day}T16:00:00.000Z`; // 00:00 SGT, the next day
+const RUNS_UNDER_WAY = RUN_DAYS.map(
+  ([first, lasts]) =>
+    `and(start_time.eq.${midnightAfter(first)},end_time.in.(${lasts.map(midnightAfter).join(",")}))`,
+).join(",");
+const FUTURE = [
+  [
+    "and(is_recurring.eq.false,start_time.gt.2026-04-15T04:00:00.000Z)," +
+      "and(is_recurring.eq.false,start_time.eq.2026-04-14T16:00:00.000Z)," +
+      "and(is_recurring.eq.true,event_occurrences.not.is.null)," +
+      `and(is_recurring.eq.false,source.in.(sistic,sportshub),or(${RUNS_UNDER_WAY}))`,
+  ],
+  [
+    "date.gt.2026-04-15,start_time.is.null,start_time.eq.00:00:00,start_time.gt.12:00:00",
+    { referencedTable: "event_occurrences" },
+  ],
+];
+
+describe("getConcerts (#60)", () => {
   const wednesday = new Date("2026-04-15T12:00:00+08:00");
 
-  it("filters to future music and ignores the date window", async () => {
+  it("filters to future music, in no date window", async () => {
     const { client, eventsQuery, occurrencesQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true, date: "today" });
+    await getConcerts(client as never);
 
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
     // No date window may be applied — bypassing it is the whole point.
-    expect(eventsQuery.or).not.toHaveBeenCalled();
+    expect(eventsQuery.lt).not.toHaveBeenCalled();
     // And the occurrence query must not run at all.
     expect(occurrencesQuery.select).not.toHaveBeenCalled();
   });
 
-  // The concert branch returns early, so it skips the shared category filter.
-  // A caller's `category` would otherwise be silently dropped — no error, just
-  // an unfiltered result that looks plausible.
+  // A caller's `category` must not be dropped silently: no error, just an
+  // unfiltered result that looks plausible.
   it("ANDs a caller category on top of music", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true, category: "family" });
+    await getConcerts(client as never, { category: "family" });
 
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["family"]);
@@ -1631,7 +1577,7 @@ describe("getEvents — concertsOnly (#60)", () => {
   it("does not re-apply music when the caller already asked for music", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true, category: "music" });
+    await getConcerts(client as never, { category: "music" });
 
     const musicCalls = eventsQuery.contains.mock.calls.filter(
       (c: unknown[]) => JSON.stringify(c) === JSON.stringify(["category", ["music"]]),
@@ -1639,10 +1585,10 @@ describe("getEvents — concertsOnly (#60)", () => {
     expect(musicCalls).toHaveLength(1);
   });
 
-  it("still applies a search term inside the concert branch", async () => {
+  it("applies a search term", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true, search: "taylor" });
+    await getConcerts(client as never, { search: "taylor" });
 
     expect(eventsQuery.or).toHaveBeenCalledWith("title.ilike.%taylor%,description.ilike.%taylor%");
   });
@@ -1650,7 +1596,7 @@ describe("getEvents — concertsOnly (#60)", () => {
   it("orders by on_sale_at desc nulls last", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true, orderBy: "on_sale_at" });
+    await getConcerts(client as never, { orderBy: "on_sale_at" });
 
     // nullsFirst:false keeps rows without a release time at the tail rather
     // than leading the rail with unknowns.
@@ -1660,18 +1606,17 @@ describe("getEvents — concertsOnly (#60)", () => {
     });
   });
 
-  it("keeps the existing start_time ordering when orderBy is absent", async () => {
+  it("orders by start_time when orderBy is absent", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { date: "today" });
+    await getConcerts(client as never);
 
     expect(eventsQuery.order).toHaveBeenCalledWith("start_time", { ascending: true });
   });
 
-  // 🚨 The count must be ZEROED, not merely the rows. createQueryMock defaults
-  // `count` to the row count, so an empty occurrencesData makes
-  // `count === data.length` true whether or not the fix is present. A NON-ZERO
-  // Q2 count makes the zeroing the only reason this can pass.
+  // createQueryMock defaults `count` to the row count, so with an empty
+  // occurrencesData `count === data.length` would hold whatever is read. A
+  // NON-ZERO occurrence count makes the total prove it.
   it("does not fold occurrence counts into the total", async () => {
     const futureConcert = {
       id: "c1",
@@ -1687,48 +1632,10 @@ describe("getEvents — concertsOnly (#60)", () => {
       occurrencesCount: 47,
     });
 
-    const { data, count } = await getEvents(client as never, { concertsOnly: true });
+    const { data, dbMatchCount } = await getConcerts(client as never);
 
-    expect(count).toBe(data.length);
+    expect(dbMatchCount).toBe(data.length);
     expect(occurrencesQuery.select).not.toHaveBeenCalled();
-  });
-
-  // 🚨 `date: "past"` is contradictory with a future-only branch. Left alone it
-  // yields `start_time > now AND start_time < today-00:00` — an empty set — and
-  // the past branch also returns BEFORE the Q2 patch can run. `date` is a
-  // runtime UI value on an edge route where a throw is a full 500 page, so
-  // normalise rather than throw: a contradictory filter is bad input, not a bug.
-  it("neutralises a contradictory past filter instead of returning nothing", async () => {
-    const { client, eventsQuery } = createClient({ serverNow: wednesday });
-
-    await getEvents(client as never, { concertsOnly: true, date: "past" });
-
-    expect(eventsQuery.lt).not.toHaveBeenCalled();
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
-  });
-});
-
-// The branch above bypasses the date WINDOW in SQL, but the post-query
-// `isEventOver` filter still keys off `date` — so `date` could still change the
-// result of a filter that claims to ignore it. It must not.
-describe("getEvents — concertsOnly is insensitive to date (#60)", () => {
-  const wednesday = new Date("2026-04-15T12:00:00+08:00");
-  const futureConcert = {
-    id: "c1",
-    start_time: "2026-06-01T12:00:00Z",
-    end_time: "2026-06-01T15:00:00Z",
-    is_recurring: false,
-    category: ["music"],
-  };
-
-  it("returns the same rows whichever date preset is passed", async () => {
-    const results: number[] = [];
-    for (const date of ["today", "tomorrow", "weekend", "week", "next-week", "past"] as const) {
-      const { client } = createClient({ serverNow: wednesday, eventsData: [futureConcert] });
-      const { data } = await getEvents(client as never, { concertsOnly: true, date });
-      results.push(data.length);
-    }
-    expect(new Set(results)).toEqual(new Set([1]));
   });
 
   // A concert whose end_time has already passed must NOT survive, even though
@@ -1744,13 +1651,13 @@ describe("getEvents — concertsOnly is insensitive to date (#60)", () => {
     };
     const { client } = createClient({ serverNow: wednesday, eventsData: [over] });
 
-    const { data } = await getEvents(client as never, { concertsOnly: true });
+    const { data } = await getConcerts(client as never);
 
     expect(data).toHaveLength(0);
   });
 });
 
-describe("getEvents — source filter (#60 SSR payload)", () => {
+describe("source filter", () => {
   const wednesday = new Date("2026-04-15T12:00:00+08:00");
 
   // Why this filter exists: the /concerts SSR read is bounded, and ordering it
@@ -1758,31 +1665,20 @@ describe("getEvents — source filter (#60 SSR payload)", () => {
   // has a null release time, so they sort to the tail of ~250). Ordering by
   // `start_time` instead still cut 19 of 22, because 100 chronological rows
   // only reach a month out. Fetching them explicitly is the only fix.
-  it("restricts to the requested source", async () => {
+  it("restricts the concerts to the requested source", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { source: "sportshub" });
-
-    expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
-  });
-
-  it("applies alongside concertsOnly, which returns early", async () => {
-    // The concert branch short-circuits past the shared filters below it, so a
-    // filter added there would be silently dropped on this exact path — the
-    // one it was added for.
-    const { client, eventsQuery } = createClient({ serverNow: wednesday });
-
-    await getEvents(client as never, { concertsOnly: true, source: "sportshub" });
+    await getConcerts(client as never, { source: "sportshub" });
 
     expect(eventsQuery.eq).toHaveBeenCalledWith("source", "sportshub");
     expect(eventsQuery.contains).toHaveBeenCalledWith("category", ["music"]);
-    expect(eventsQuery.gt).toHaveBeenCalledWith("start_time", wednesday.toISOString());
+    expect(eventsQuery.or.mock.calls).toEqual(FUTURE);
   });
 
   it("is not applied when omitted", async () => {
     const { client, eventsQuery } = createClient({ serverNow: wednesday });
 
-    await getEvents(client as never, { concertsOnly: true });
+    await getConcerts(client as never);
 
     const sourceCalls = eventsQuery.eq.mock.calls.filter((c: unknown[]) => c[0] === "source");
     expect(sourceCalls).toHaveLength(0);

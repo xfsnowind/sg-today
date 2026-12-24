@@ -8,15 +8,14 @@
  * tag never reached a row. That rule's own tests call `categorizeEvent`
  * directly, which is why they stayed green while no row ever got it.
  *
- * Real `parseCardListingJson` / `parseEventCards`, `categorizeEvent` and
- * `upsertEvents`. Offline: supabase and the category caches are mocked and
- * nothing calls fetch.
+ * Real `parseCardListingJson`, `categorizeEvent` and `upsertEvents`. Offline:
+ * supabase and the category caches are mocked and nothing calls fetch.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const { mockUpsert } = vi.hoisted(() => ({ mockUpsert: vi.fn() }));
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockImplementation(() => ({
       select: vi.fn().mockReturnValue({
@@ -26,25 +25,26 @@ vi.mock("../../src/lib/supabase.js", () => ({
     })),
   },
 }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   loadCategoryKeywords: vi.fn().mockResolvedValue([]),
   touchCategoryKeywords: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({
   enqueueSuspicious: vi.fn(),
   flushAll: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/occurrences/occurrence-backstop.js", () => ({
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { parseCardListingJson, parseEventCards } from "../../src/sources/sports-hub.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 
 function aemListing(cards: Record<string, unknown>[]): string {
   const escaped = JSON.stringify({ cardList: cards })
@@ -103,19 +103,57 @@ describe("sportshub CMS tag survives upsertEvents (#86)", () => {
 
     expect(await storedCategory(events)).toContain("sports");
   });
+});
 
-  it("the legacy listing's tag is honoured the same way", async () => {
-    const events = parseEventCards(`
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner"><span class="tags__item events">Sport</span></div>
-        <div class="event-card__body">
-          <a class="event-card__title" href="/events/hsbc-svns-singapore-2027">HSBC SVNS Singapore 2027</a>
-          <div class="event-card__location">National Stadium</div>
-          <div class="event-card__time">30 Jan 2027</div>
-          <div class="event-card__desc">Two days of world-class rugby action.</div>
-        </div>
-      </div>`);
+/**
+ * #259 — the venue is stored at the end of the description and nowhere else in the
+ * row, and the arena rule reads it there. The cut at 500 characters took it off every
+ * long text: 9 of 107 stored rows on 2026-12-23, six of them concerts.
+ */
+describe("sportshub's venue survives a long description (#259)", () => {
+  // No tour, live, concert or band, as on the real Maroon 5 card.
+  const LONG = "Get ready for a night with all the hits that fans know by heart. "
+    .repeat(10)
+    .trim();
+  const VENUE = "Singapore Indoor Stadium";
 
-    expect(await storedCategory(events)).toContain("sports");
+  const aemCard = (description: string, venue = VENUE) =>
+    parseCardListingJson(
+      aemListing([
+        {
+          title: "Maroon 5 Asia 2027",
+          description,
+          dates: ["2027-02-14"],
+          venue,
+          tag: { name: "Entertainment" },
+          webDetailPath: "/en/things-to-do/events/maroon-5-asia-2027.html",
+        },
+      ]),
+    );
+
+  it("makes room for it in the text, so the show is stored as music", async () => {
+    const events = aemCard(LONG);
+    const { description } = events[0];
+    expect(description).toHaveLength(500);
+    expect(description).toMatch(/^Get ready .+ \(Singapore Indoor Stadium\)$/);
+    expect(await storedCategory(events)).toContain("music");
+  });
+
+  it("does not cut an emoji in half to make room", () => {
+    const [event] = aemCard("🎤".repeat(300));
+    expect(event.description).toBe(`${"🎤".repeat(236)} (${VENUE})`);
+  });
+
+  it.each([
+    ["with", LONG],
+    ["without", ""],
+  ])("keeps to 500 characters %s a text when the venue field holds a longer one", (_w, text) => {
+    const [event] = aemCard(text, "Gate 5, then left. ".repeat(40));
+    expect(event.description).toHaveLength(500);
+  });
+
+  it("leaves a text alone that fits with its venue, to the last character", () => {
+    const fits = LONG.slice(0, 500 - ` (${VENUE})`.length);
+    expect(aemCard(fits)[0].description).toBe(`${fits} (${VENUE})`);
   });
 });

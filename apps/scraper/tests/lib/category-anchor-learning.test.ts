@@ -23,17 +23,17 @@
 import { describe, it, expect, vi } from "vitest";
 
 // Pure-function tests; supabase init throws on missing env.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
+import { buildCategoryPrompt } from "../../src/lib/category/category-batch.js";
 import {
-  buildCategoryPrompt,
   buildKeywordRules,
   chooseAnchor,
   extractCategoryKeyword,
-} from "../../src/lib/category-fix.js";
+} from "../../src/lib/category/category-anchor.js";
 
 describe("buildCategoryPrompt asks for an anchor", () => {
   const events = [

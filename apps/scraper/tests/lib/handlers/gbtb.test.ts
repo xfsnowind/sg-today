@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { parseDateRange, parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 // The daily scrape runs at 03:00 SGT, when the UTC date is still yesterday.
 const SUN_0300_SGT = new Date("2026-12-19T19:00:00Z");
@@ -58,6 +62,24 @@ describe("gbtb handler", () => {
       expect(end).toBeNull();
     });
 
+    it("parses 'DD Mon YYYY - DD Mon YYYY' full range", () => {
+      const [start, end] = parseDateRange("13 Mar 2026 - 15 Apr 2026");
+      expect(start).toContain("2026-03-13");
+      expect(end).toContain("2026-04-15");
+    });
+
+    it("parses single date '15 Apr 2026'", () => {
+      const [start, end] = parseDateRange("15 Apr 2026");
+      expect(start).toContain("2026-04-15");
+      expect(end).toBeNull();
+    });
+
+    it("handles em-dash separator in range", () => {
+      const [start, end] = parseDateRange("13 Mar – 15 Apr 2026");
+      expect(start).toContain("2026-03-13");
+      expect(end).toContain("2026-04-15");
+    });
+
     // #121: the nearest weekday is counted from the SGT date. Counted from the
     // UTC date, which at the 03:00 SGT scrape is still yesterday, "Every Sat"
     // on a Sunday gave the Saturday that had just ended.
@@ -73,6 +95,9 @@ describe("gbtb handler", () => {
         ["Every Sat & Sun only", "2026-12-20"],
         ["Every Sat and Sun", "2026-12-20"],
         ["Every Tue, Thu & Sat", "2026-12-22"],
+        ["Every Thurs 7.30pm", "2026-12-24"],
+        ["Every Saturdays", "2026-12-26"],
+        ["Every Wednesday", "2026-12-23"],
       ])("reads %s as the next such day, today included", (text, date) => {
         expect(parseDateRange(text)).toEqual([`${date}T00:00:00.000Z`, null]);
       });
@@ -320,5 +345,177 @@ describe("gbtb handler", () => {
         end: "18:00",
       });
     });
+  });
+});
+
+/**
+ * #598: a day the calendar does not have rolled over into the next month:
+ * "31 Feb 2027" was 3 Mar. Only a call that gives the event's title names the
+ * day in the digest; the pipeline reads the same text again.
+ */
+describe("gbtb: a day that is not on the calendar", () => {
+  freezeClockAt(SUN_0300_SGT);
+  beforeEach(() => resetStructureWarnings());
+
+  function read(text: string) {
+    const { kind, start, end } = parseDateRangeDetailed(text, "Orchid Show");
+    return {
+      kind,
+      start: start.slice(0, 10),
+      end: end && end.slice(0, 10),
+      named: drainStructureWarnings().map((w) => {
+        expect(w).toMatchObject({
+          source: "gbtb",
+          sample: `Orchid Show: ${text}`,
+          kind: "unwritten",
+        });
+        return w.detail.replace(" is not on the calendar, so", ":");
+      }),
+    };
+  }
+  const TODAY = "2026-12-20";
+  const unread = (day: string) => ({
+    kind: "fallback",
+    start: TODAY,
+    end: null,
+    named: [`"${day}": no date was read from it`],
+  });
+
+  it.each([
+    ["31 Feb 2027", "31 Feb 2027"],
+    ["Sat, 31 April 2027 10.00am - 6.00pm Flower Dome", "31 Apr 2027"],
+    ["From 31 Apr 2027", "31 Apr 2027"],
+    // Not 5 Mar, the only day in it that exists: that is the end.
+    ["Sun, 30 Feb - Fri, 5 Mar 2027 9.00am - 9.00pm Flower Dome", "30 Feb 2027"],
+    ["31 Nov 2025 -&nbsp;Sun, 31 May 2026", "31 Nov 2025"],
+    ["1 Mar - 32 Jun 2027", "32 Jun 2027"],
+    ["Until 32 Jun 2027", "32 Jun 2027"],
+  ])("reads no date from '%s'", (text, day) => {
+    expect(read(text)).toEqual(unread(day));
+  });
+
+  it.each([
+    ["1 Mar - 31 Apr 2027", "range", "2027-03-01", "2027-04-30", "31 Apr 2027"],
+    ["Fri, 1 Jan - Mon, 30 Feb 2028", "range", "2028-01-01", "2028-02-29", "30 Feb 2028"],
+    ["Until 31 Apr 2027", "until", TODAY, "2027-04-30", "31 Apr 2027"],
+  ])("ends '%s' on the last day of that month", (text, kind, start, end, day) => {
+    expect(read(text)).toEqual({
+      kind,
+      start,
+      end,
+      named: [`"${day}": the event ends on ${end}`],
+    });
+  });
+
+  // Both shapes are stored: "Sat, 28 Nov 2026 &amp;&nbsp;Mon, 30 Nov 2026" and
+  // "Thu, 17 Sep - Fri, 18 Sep 2026 Thu, 24 Sep - Sun, 27 Sep 2026".
+  it.each([
+    ["Tue, 31 Nov 2026 &amp;&nbsp;Wed, 2 Dec 2026", "single", "2026-12-02", null, "31 Nov 2026"],
+    [
+      "Thu, 31 Sep - Fri, 1 Oct 2027 Thu, 7 Oct - Sun, 10 Oct 2027",
+      "range",
+      "2027-10-07",
+      "2027-10-10",
+      "31 Sep 2027",
+    ],
+  ])("keeps the next date of '%s'", (text, kind, start, end, day) => {
+    expect(read(text)).toEqual({
+      kind,
+      start,
+      end,
+      named: [`"${day}": no date was read from it`],
+    });
+  });
+
+  it("reads 29 Feb of a leap year in every shape, and names nothing", () => {
+    const leapDay = "2028-02-29";
+    expect(read("29 Feb 2028")).toMatchObject({ start: leapDay, named: [] });
+    expect(read("From 29 Feb 2028")).toMatchObject({ start: leapDay, named: [] });
+    expect(read("Until 29 Feb 2028")).toMatchObject({ end: leapDay, named: [] });
+    expect(read("1 Feb - 29 Feb 2028")).toMatchObject({ end: leapDay, named: [] });
+  });
+
+  // Null would hand the text to the shared parser, which takes the 5 Mar with
+  // its times for the start.
+  it("gives the pipeline no date, and nothing to look for one in", () => {
+    const text = "Sun, 30 Feb - Fri, 5 Mar 2027 9.00am - 9.00pm Flower Dome";
+    expect(handle(text)).toEqual({ date: null, start: null, endDate: null, end: null });
+    expect(handle("1 Mar - 31 Apr 2027 9.00am - 9.00pm")).toEqual({
+      date: "2027-03-01",
+      start: "09:00",
+      endDate: "2027-04-30",
+      end: "21:00",
+    });
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+});
+
+/** #599: the first day took the year of the last, almost a year after the range had ended. */
+describe("gbtb: a range whose first day has no year", () => {
+  it.each([
+    ["28 Dec - 3 Jan 2027", "2026-12-28", "2027-01-03"],
+    ["Fri, 13 November – Sun, 3 January 2027 9.00am - 9.00pm", "2026-11-13", "2027-01-03"],
+    ["10 Jan to 3 Jan 2027", "2026-01-10", "2027-01-03"],
+    ["29 Feb - 3 Jan 2029", "2028-02-29", "2029-01-03"],
+    ["1 May - 31 Apr 2027", "2026-05-01", "2027-04-30"],
+  ])("starts '%s' in the year before", (text, start, end) => {
+    expect(parseDateRange(text)).toEqual([`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`]);
+  });
+
+  it.each([
+    ["1 Mar - 31 May 2027", "2027-03-01", "2027-05-31"],
+    // The stored label of 2027-12-26, whose weekdays are those of 2026.
+    ["Sat, 26 Dec - Sun, 27 Dec 2027", "2027-12-26", "2027-12-27"],
+    ["3 Jan - 3 Jan 2027", "2027-01-03", "2027-01-03"],
+    ["28 Dec 2027 - 3 Jan 2027", "2027-12-28", "2027-01-03"],
+  ])("keeps the years of '%s'", (text, start, end) => {
+    expect(parseDateRange(text)).toEqual([`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`]);
+  });
+});
+
+/** #681: the first days with more shows were read as the run of the whole event. */
+describe("gbtb: days with additional shows", () => {
+  freezeClockAt(SUN_0300_SGT);
+
+  const MORE = "24 Dec - 26 Dec 2026, 28 - 30 Dec &amp; 1 Jan 2027: Additional shows at 9.35pm";
+  const today = { date: "2026-12-20", endDate: null };
+  it.each([
+    [`Daily 7.45pm &amp; 8.45pm ${MORE} Supertree Grove`, { ...today, start: "19:45", end: null }],
+    [
+      `Every Sat 8.00pm ${MORE} Supertree Grove`,
+      { date: "2026-12-26", endDate: null, start: "20:00", end: null },
+    ],
+    [
+      `Fri, 27 Nov 2026 - Sun, 3 Jan 2027 7.45pm ${MORE}`,
+      { date: "2026-11-27", endDate: "2027-01-03", start: "19:45", end: null },
+    ],
+    [
+      `${MORE} - 10.00pm Fri, 27 Nov 2026 - Sun, 3 Jan 2027 7.45pm - 8.15pm`,
+      { date: "2026-11-27", endDate: "2027-01-03", start: "19:45", end: "20:15" },
+    ],
+  ])("are neither the run nor its hours: %s", (text, expected) => {
+    expect(handle(text)).toEqual(expected);
+  });
+
+  // The period of Borealis, whose shows have other hours in it, is its run (#662).
+  it.each([
+    "Every Sat, Sun &amp; Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+    "Daily 7.45pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+  ])("are not a period with other hours: %s", (text) => {
+    expect(parseDateRangeDetailed(text)).toMatchObject({
+      kind: "range",
+      start: "2026-11-27T00:00:00.000Z",
+      end: "2027-01-03T00:00:00.000Z",
+    });
+  });
+
+  it.each([
+    ["Daily 7.45pm", "daily"],
+    ["Daily 7.45pm from 5 Jan", "fallback"],
+    ["Daily 7.45pm, January 2027", "fallback"],
+    ["Daily Various timings", "fallback"],
+    ["Daily 9.00am - 9.00pm (closed on Mondays)", "fallback"],
+  ])("reads '%s' as kind '%s'", (text, kind) => {
+    expect(parseDateRangeDetailed(text).kind).toBe(kind);
   });
 });

@@ -7,23 +7,30 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { scrapeSentosa } from "../../src/sources/sentosa.js";
+import {
+  findEventListingComponent,
+  stripHtml,
+  type JssComponent,
+} from "../../src/lib/handlers/sentosa-listing.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
-import type { JssComponent } from "../../src/sources/sentosa.js";
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -150,7 +157,7 @@ describe("scrapeSentosa", () => {
     expect(evt2.source_id).toBe("evt-sentosa-002");
   });
 
-  // #86 — upsertEvents recomputes the category, so venue and category have to reach it.
+  // #86 — upsertEvents computes the category, so venue and category have to reach it.
   it("hands the venue and category to upsert as the category hint", async () => {
     serve(
       {
@@ -715,7 +722,7 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].ticket_url).toBeNull();
   });
 
-  it("handles JSS event with minimal fields (no description, startDate, or detailPath)", async () => {
+  it("handles JSS event with minimal fields (no description, endDate, or detailPath)", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
     serve(
@@ -746,8 +753,8 @@ describe("scrapeSentosa", () => {
                                   id: "jss-minimal-001",
                                   fields: {
                                     eventName: { value: "Minimal JSS Event" },
+                                    startDate: { value: "2026-04-25T00:00:00" },
                                     // No description
-                                    // No startDate
                                     // No endDate
                                     // No image
                                     // No ctaLink or detailPageUrl
@@ -774,8 +781,7 @@ describe("scrapeSentosa", () => {
     const evt = insertedEvents[0];
     expect(evt.title).toBe("Minimal JSS Event");
     expect(evt.description).toBeNull();
-    // startDate not provided → falls back to new Date().toISOString()
-    expect(evt.start_time).toBe(NOW);
+    expect(evt.start_time).toBe("2026-04-24T16:00:00.000Z");
     expect(evt.end_time).toBeNull();
     expect(evt.image_url).toBeNull();
     expect(evt.source_url).toBeNull();
@@ -882,6 +888,74 @@ describe("scrapeSentosa", () => {
     await scrapeSentosa();
 
     expect(statuses()).toEqual({ "ended-unlisted": "active" });
+  });
+});
+
+/** #598: `Date` reads "2027-02-30" as 2 March, and the event was written on it. */
+describe("scrapeSentosa, an event on a day that is not on the calendar", () => {
+  const badStart = { startDate: "2027-02-30T00:00:00", endDate: "2027-03-05T00:00:00" };
+  const badEnd = { startDate: "2027-04-01T00:00:00", endDate: "2027-04-31T00:00:00" };
+  const events = [
+    makeSentosaEvent({ id: "bad-start", eventName: "Beach Festival", ...badStart }),
+    makeSentosaEvent({ id: "bad-end", eventName: "Night Run", ...badEnd }),
+    makeSentosaEvent({ id: "good", eventName: "Kite Day" }),
+  ];
+  const expected = {
+    rows: [
+      ["Night Run", "2027-03-31T16:00:00.000Z", "2027-04-29T16:00:00.000Z"],
+      ["Kite Day", "2026-04-14T16:00:00.000Z", "2026-04-19T16:00:00.000Z"],
+    ],
+    named: [
+      '"30 Feb 2027" is not on the calendar, so "Beach Festival" was not written',
+      '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30',
+    ],
+  };
+  const outcome = () => {
+    const [rows] = vi.mocked(upsertEvents).mock.calls[0];
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named.every((w) => w.source === "sentosa" && w.kind === "unwritten")).toBe(true);
+    return {
+      rows: rows.map((r) => [r.title, r.start_time, r.end_time]),
+      named: named.map((w) => w.detail),
+    };
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetStructureWarnings();
+  });
+
+  it("is left out and named, and its stored row stays", async () => {
+    db.reset({
+      events: [
+        {
+          id: "stored",
+          source: "sentosa",
+          source_id: "bad-start",
+          status: "active",
+          end_time: "2026-04-01T00:00:00Z",
+        },
+      ],
+    });
+    serve({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse(events)) });
+
+    await scrapeSentosa();
+
+    expect(outcome()).toEqual(expected);
+    expect(db.rows("events")[0].status).toBe("active");
+  });
+
+  it("is left out and named when the fallback page lists it", async () => {
+    const listing = {
+      componentName: "EventListing",
+      fields: { eventsResults: { events, resultCount: events.length } },
+    };
+    const state = { sitecore: { route: { placeholders: { "jss-main": [listing] } } } };
+    const page = `<script type="application/json" id="__JSS_STATE__">${JSON.stringify(state)}</script>`;
+    serve(undefined, undefined, { ok: true, text: () => Promise.resolve(page) });
+
+    await scrapeSentosa();
+
+    expect(outcome()).toEqual(expected);
   });
 });
 
@@ -1105,8 +1179,10 @@ describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not
 
     expect(drainFetchFailures()).toEqual([]);
     const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings.map((w) => w.detail)).toEqual([
+      "month API answered 200 with a body that is not JSON",
+      "the fallback page answered 200 without its __JSS_STATE__ script",
+    ]);
     expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });

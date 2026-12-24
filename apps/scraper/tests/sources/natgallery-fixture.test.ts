@@ -5,7 +5,7 @@
  * JSON-LD lift. The fragile path is the **detail-page parse**, not the
  * sitemap walk; so this test exercises the pure extractors directly:
  *
- *   - `extractEventJsonLd` (lib/jsonld-extractor.ts)   — Event JSON-LD lift
+ *   - `extractEventJsonLd` (lib/jsonld/jsonld-extractor.ts)   — Event JSON-LD lift
  *   - `extractTicketBlock` + `parseTicketPrice`        — visible-prose price
  *   - `computeIsFree`                                  — free-flag decision
  *   - `looksLikePlaceholderEnd` + `looksLikePlaceholderStart`
@@ -25,13 +25,13 @@ import { loadFixture } from "../fixtures/_helpers/load.js";
 // Mock supabase + upsert side-effect modules so importing
 // `national-gallery.ts` (which pulls them in for the runner-level
 // `scrapeNatGallery` symbol) does not require live env vars.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));
 
-import { extractEventJsonLd } from "../../src/lib/jsonld-extractor.js";
+import { extractEventJsonLd } from "../../src/lib/jsonld/jsonld-extractor.js";
 import { extractTicketBlock, parseTicketPrice } from "../../src/lib/handlers/natgallery-ticket.js";
 import {
   computeIsFree,

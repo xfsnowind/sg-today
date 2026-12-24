@@ -18,14 +18,10 @@
  *     `enrichFromVenueJsonLd` lift consumes. extractEventJsonLd must
  *     surface the real 7:30pm startDate + S\$45 offer.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
-
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({ upsertEvents: vi.fn() }));
-
-import { extractCards, isVisitSgFree, toSourceId } from "../../src/sources/stb.js";
-import { extractEventJsonLd } from "../../src/lib/jsonld-extractor.js";
+import { extractCards, isVisitSgFree, toSourceId } from "../../src/lib/handlers/visitsg-cards.js";
+import { extractEventJsonLd } from "../../src/lib/jsonld/jsonld-extractor.js";
 
 describe("visitsg golden fixtures", () => {
   it("extractCards pulls all 4 inline JSON cards from the embedded blob", () => {

@@ -107,32 +107,33 @@ export const PLATFORM_LIMITS: Record<string, PlatformLimits> = {
 const FB_HOOK_MIN = 60;
 const FB_HOOK_MAX = 80;
 
-/** Extract a `## Heading` section's body. */
-/** Like `section` but treats `pattern` as a regex fragment, not a literal. */
-function sectionRe(text: string, pattern: string): string | null {
+/**
+ * The trimmed body of a `## Heading` section, or null when the file has none.
+ * It ends at the next `## ` or at the end of the file. A heading may carry a
+ * note, e.g. `## Threads post (text-only, conversational, ≤500 chars)`: anything
+ * between the name and the line end is allowed, or the section reads as missing.
+ *
+ * `heading` is a literal name. With `regex` it is a regex fragment, for a
+ * renamed heading's alternation (`requiredSections`).
+ */
+export function captionSection(
+  text: string,
+  heading: string,
+  { regex = false }: { regex?: boolean } = {},
+): string | null {
+  const name = regex ? heading : heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // `\Z` is not JS regex, hence the lookahead for "nothing follows".
   const re = new RegExp(
-    `^##[ \\t]*${pattern}[^\\n]*\r?\n([\\s\\S]*?)(?=^##[ \\t]|$(?![\\s\\S]))`,
+    `^##[ \\t]*${name}[^\\n]*\\r?\\n([\\s\\S]*?)(?=^##[ \\t]|$(?![\\s\\S]))`,
     "m",
   );
   const m = re.exec(text);
   return m ? m[1].trim() : null;
 }
 
-function section(text: string, heading: string): string | null {
-  // `\Z` is not JS regex; anchor the tail on the next `## ` or end-of-string.
-  // `heading` can contain CJK, so match it literally rather than as a word.
-  const esc = heading.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  // Headings sometimes carry a parenthetical note, e.g.
-  // `## Threads post (text-only, conversational, ≤500 chars)` — match the name
-  // then allow anything up to end-of-line, or the section is reported missing.
-  const re = new RegExp(`^##[ \\t]*${esc}[^\\n]*\r?\n([\\s\\S]*?)(?=^##[ \\t]|$(?![\\s\\S]))`, "m");
-  const m = re.exec(text);
-  return m ? m[1].trim() : null;
-}
-
-function countTags(s: string): number {
-  // `#` followed by non-space, non-`#` — covers CJK tags, which `\w` misses.
-  return (s.match(/#[^#\s]+/g) ?? []).length;
+/** Every `#tag` in `text`, with its `#`. Not `\w`, which misses CJK tags. */
+export function captionTags(text: string): string[] {
+  return text.match(/#[^#\s]+/g) ?? [];
 }
 
 /** Strip the `**Label:**` markers so counts reflect posted text, not scaffolding. */
@@ -158,7 +159,7 @@ export function lintCaption(platform: string, text: string, date?: string): stri
   if (!lim) return [`unknown platform "${platform}" — no limits defined`];
 
   const errs: string[] = [];
-  const raw = section(text, lim.bodySection);
+  const raw = captionSection(text, lim.bodySection);
   if (raw === null) {
     errs.push(`missing "## ${lim.bodySection}" section`);
     return errs;
@@ -200,7 +201,7 @@ export function lintCaption(platform: string, text: string, date?: string): stri
   }
 
   if (lim.titleSection) {
-    const titleSec = section(text, lim.titleSection);
+    const titleSec = captionSection(text, lim.titleSection);
     if (titleSec === null) errs.push(`missing "## ${lim.titleSection}" section`);
     else {
       // Only the FIRST line is the title — some files add a note beneath it.
@@ -213,8 +214,8 @@ export function lintCaption(platform: string, text: string, date?: string): stri
 
   if (lim.tagsMax !== null) {
     // Tags may sit in their own section (IG) or inline in the body (rednote).
-    const tagArea = section(text, "Hashtags") ?? raw;
-    const n = countTags(tagArea);
+    const tagArea = captionSection(text, "Hashtags") ?? raw;
+    const n = captionTags(tagArea).length;
     if (n > lim.tagsMax) errs.push(`${n} hashtags > max ${lim.tagsMax}`);
   }
 
@@ -226,7 +227,7 @@ export function lintCaption(platform: string, text: string, date?: string): stri
   // #新加坡本周 at 868 浏览 came from the skill's own palette; an unmeasured
   // name may not exist and gets minted as an empty new topic).
   if (platform === "rednote") {
-    const tags = (raw.match(/#[^#\s]+/g) ?? []).filter((t) => t !== "#SGToday");
+    const tags = captionTags(raw).filter((t) => t !== "#SGToday");
     errs.push(...rednoteTagProblems(tags));
     // No URL and no sgtoday.sg anywhere (see RN_NO_URL_FROM). The slides get
     // the same check in html-gates.
@@ -239,8 +240,8 @@ export function lintCaption(platform: string, text: string, date?: string): stri
 
   for (const req of lim.requiredSections ?? []) {
     // `req` is a regex fragment (it may carry an alternation for a renamed
-    // heading), so pass it through unescaped via sectionRe.
-    if (sectionRe(text, req) === null) {
+    // heading), so it goes through unescaped.
+    if (captionSection(text, req, { regex: true }) === null) {
       errs.push(`missing required "## ${req.replace("(?:cross-)?", "")}" section`);
     }
   }

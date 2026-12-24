@@ -1,7 +1,7 @@
-import type { Event } from "@sg-today/types";
+import { sgtDayOf, type Event } from "@sg-today/types";
 import { formatEventCard } from "./format";
+import { SITE_URL } from "@/lib/page-metadata";
 
-const BASE_URL = "https://sgtoday.sg";
 const SGT = "Asia/Singapore";
 
 const dayHeadingFormatter = new Intl.DateTimeFormat("en-GB", {
@@ -11,20 +11,25 @@ const dayHeadingFormatter = new Intl.DateTimeFormat("en-GB", {
   month: "short",
 });
 
+/** Section of the events that already run, on a page grouped by day. Sorts after every day key. */
+const ONGOING = "Ongoing";
+
 interface RenderOptions {
   heading: string;
   lead?: string;
+  /** In the order they are listed. */
   events: ReadonlyArray<Event & { occurrence_date?: string }>;
+  /** Those of {@link events} that started before the window: their first day gets no heading. */
+  running?: ReadonlySet<Event>;
   /**
-   * The read behind {@link events} stopped at its row limit (getEvents'
-   * `hasMore`), so the window holds more than these. There is no total to
-   * print: getEvents' `count` is the DB match before the ended-event filter
-   * and the r1/r2 merge (#104).
+   * The read behind {@link events} did not read everything, so the window holds
+   * more than these. There is no total to print: getEvents' `dbMatchCount` is
+   * the DB match before the ended-event filter and the r1/r2 merge (#104).
    */
   truncated?: boolean;
   /** Cap event cards in the markdown output. */
   limit?: number;
-  /** Group events under day headings (## Mon, 24 Apr). Default false. */
+  /** Group events under day headings (## Friday 24 Apr). Default false. */
   groupByDay?: boolean;
   /** Path to the HTML version, e.g. "/events/today". */
   canonicalPath?: string;
@@ -32,7 +37,7 @@ interface RenderOptions {
 
 function eventDateKey(event: Event & { occurrence_date?: string }): string {
   if (event.occurrence_date) return event.occurrence_date;
-  return new Date(event.start_time).toLocaleDateString("en-CA", { timeZone: SGT });
+  return sgtDayOf(new Date(event.start_time));
 }
 
 function dayHeading(dateKey: string): string {
@@ -45,7 +50,7 @@ function pluralEvents(n: number): string {
 }
 
 export function renderEventsMarkdown(opts: RenderOptions): string {
-  const { heading, lead, events, truncated, limit, groupByDay, canonicalPath } = opts;
+  const { heading, lead, events, running, truncated, limit, groupByDay, canonicalPath } = opts;
 
   const lines: string[] = [`# ${heading}`, ""];
   if (lead) {
@@ -54,10 +59,14 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   }
 
   if (events.length === 0) {
-    lines.push("_No events match this view right now._");
+    lines.push(
+      truncated
+        ? "_The events of this view are listed on the web page._"
+        : "_No events match this view right now._",
+    );
     if (canonicalPath) {
       lines.push("");
-      lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+      lines.push(`View on the web: ${SITE_URL}${canonicalPath}`);
     }
     return lines.join("\n").trimEnd() + "\n";
   }
@@ -78,14 +87,14 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   if (groupByDay) {
     const buckets = new Map<string, Array<Event & { occurrence_date?: string }>>();
     for (const e of shown) {
-      const key = eventDateKey(e);
+      const key = running?.has(e) ? ONGOING : eventDateKey(e);
       const bucket = buckets.get(key) ?? [];
       bucket.push(e);
       buckets.set(key, bucket);
     }
     const sortedKeys = [...buckets.keys()].sort();
     for (const key of sortedKeys) {
-      lines.push(`## ${dayHeading(key)}`);
+      lines.push(`## ${key === ONGOING ? key : dayHeading(key)}`);
       lines.push("");
       for (const e of buckets.get(key)!) {
         lines.push(formatEventCard(e));
@@ -102,7 +111,7 @@ export function renderEventsMarkdown(opts: RenderOptions): string {
   if (canonicalPath) {
     lines.push(`---`);
     lines.push("");
-    lines.push(`View on the web: ${BASE_URL}${canonicalPath}`);
+    lines.push(`View on the web: ${SITE_URL}${canonicalPath}`);
   }
 
   return lines.join("\n").trimEnd() + "\n";

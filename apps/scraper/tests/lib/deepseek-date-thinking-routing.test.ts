@@ -37,7 +37,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { dateTextNeedsThinking } from "../../src/lib/date-thinking-policy.js";
+import { dateTextNeedsThinking } from "../../src/lib/deepseek/date-thinking-policy.js";
 
 describe("dateTextNeedsThinking", () => {
   it("does not need thinking for a single date", () => {
@@ -220,7 +220,7 @@ describe("the request body carries the routing decision", () => {
       }),
     }));
     vi.stubGlobal("fetch", fetchMock as never);
-    const mod = await import("../../src/lib/deepseek.js");
+    const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
     await mod.callDeepSeek("heritage-fest", rawText, ctx as never);
     return JSON.parse((fetchMock.mock.calls[0] as never as [string, { body: string }])[1].body);

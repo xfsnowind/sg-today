@@ -2,9 +2,11 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import {
   CollectionPageJsonLd,
@@ -12,7 +14,7 @@ import {
   StaticBreadcrumbJsonLd,
 } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent } from "@/lib/events/classify";
 import { ExhibitionsClient } from "./exhibitions-client";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
@@ -46,11 +48,17 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
 
   try {
     initialEvents = await fetchExhibitionWeek(getServerSupabase());
-  } catch {
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client renders empty-state if SSG prefetch fails
   }
 
-  const exhibitions = initialEvents.filter((e) => isAllDayEvent(e));
+  // For the two lists that are cut. A crawler reads what opens this week, then what
+  // closes first, and not the shows that have run longest (#783).
+  const exhibitions = firstEventsFirst(
+    initialEvents.filter((e) => isAllDayEvent(e)),
+    "week",
+  );
 
   return (
     <>
@@ -79,6 +87,7 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
       <StaticEventsForCrawlers
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"
+        allDay
       />
       <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav locale={locale} />} />
     </>

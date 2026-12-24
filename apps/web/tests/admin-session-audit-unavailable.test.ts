@@ -40,7 +40,8 @@ const run = {
   },
 };
 
-// The route's three queries: select runs `.in()` ids, update an event or a run `.eq()` id.
+// The route's three queries: select runs `.in()` ids, update an event or a run `.eq()` id. The
+// event update ends in `.select()`, which brings back the row it matched (#362).
 const updates: { table: string; patch: Record<string, unknown> }[] = [];
 function chain(table: string) {
   const done = () => Promise.resolve({ data: [run], error: null });
@@ -48,15 +49,15 @@ function chain(table: string) {
     select: () => ({ in: done }),
     update: (patch: Record<string, unknown>) => {
       updates.push({ table, patch });
-      return { eq: done };
+      return { eq: () => Object.assign(done(), { select: done }) };
     },
   };
 }
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
 }));
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const reply = (content: string, finish_reason = "stop") =>

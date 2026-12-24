@@ -6,7 +6,7 @@
  * `new Function` in the admin's own window, where supabase-js keeps the session
  * in localStorage, so a body that passed `isRuleBodySafe` could read the token
  * and send it out. They now run it in an opaque-origin Worker
- * (`lib/rule-sandbox.ts`). jsdom has no Worker, so only a real browser can
+ * (`lib/admin/rule-sandbox.ts`). jsdom has no Worker, so only a real browser can
  * show the isolation holds.
  *
  * Supabase is mocked with page.route and no request reaches the database. The

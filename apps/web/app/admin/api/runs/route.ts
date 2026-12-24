@@ -1,13 +1,11 @@
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
-import { isValidIsoDay } from "@sg-today/types";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin/admin-day-pages";
+import { parseDayRange, sgtDayOf, type ScraperRun } from "@sg-today/types";
 
 export const runtime = "edge";
-
-/** Days per page. Mirrors `PAGE_SIZE_OPTIONS` on the client. */
-const ALLOWED_PAGE_SIZES = [3, 7, 14, 30];
-const DEFAULT_PAGE_SIZE = 7;
 
 /**
  * How many of the newest `scraper_runs` rows to scan when resolving the distinct
@@ -25,24 +23,24 @@ const DEFAULT_PAGE_SIZE = 7;
  */
 const DAY_SCAN_ROWS = 900;
 
-export async function GET(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const GET = adminRoute<RunsResponse>(async (request) => {
   const supabase = getAdminSupabase();
 
-  const params = new URL(request.url).searchParams;
-  const rawSize = Number(params.get("pageSize"));
-  const pageSize = ALLOWED_PAGE_SIZES.includes(rawSize) ? rawSize : DEFAULT_PAGE_SIZE;
-  const rawPage = Number(params.get("page"));
+  const { searchParams } = new URL(request.url);
+  const param = (name: keyof RunsQuery) => searchParams.get(name);
+  const rawSize = Number(param("pageSize"));
+  const pageSize = (DAY_PAGE_SIZE_OPTIONS as readonly number[]).includes(rawSize)
+    ? rawSize
+    : DEFAULT_DAY_PAGE_SIZE;
+  const rawPage = Number(param("page"));
   const requestedPage = Number.isFinite(rawPage) && rawPage > 0 ? Math.floor(rawPage) : 0;
 
   // Optional date filter. Absent (the default) means ALL data — no bound at all,
   // rather than a silent default window, which would hide history the same way
-  // the old `.limit(200)` did with a friendlier-looking cause.
-  const { from, to } = parseDayRange(params.get("from"), params.get("to"));
+  // the old `.limit(200)` did with a friendlier-looking cause. Checked here, not
+  // passed through: a junk value reaching PostgREST as a timestamp fails the whole
+  // request, so the page would show an error where it should show everything.
+  const { from, to } = parseDayRange(param("from"), param("to"));
 
   // Resolve the window from DISTINCT DAYS, not a row offset. The client clusters
   // rows into sessions by a 30-minute `started_at` gap, and a row-offset window
@@ -71,7 +69,7 @@ export async function GET(request: Request) {
 
   const days: string[] = [];
   for (const row of dayRows ?? []) {
-    const day = sgtDay(row.started_at as string);
+    const day = sgtDayOf(new Date(row.started_at));
     if (days[days.length - 1] !== day) days.push(day);
   }
 
@@ -124,7 +122,7 @@ export async function GET(request: Request) {
   // dropped server-side, so without this the client would keep showing a filter
   // that isn't in force and blame the data for the mismatch.
   return NextResponse.json({
-    runs: data ?? [],
+    runs: (data ?? []) as ScraperRun[],
     totalDays,
     page,
     pageSize,
@@ -133,28 +131,4 @@ export async function GET(request: Request) {
     to,
     scanTruncated,
   });
-}
-
-/**
- * Validate an optional `?from=`/`?to=` pair of SGT calendar days.
- *
- * Mirrors `parseRangeParams` in `components/date-range-picker.tsx`: each bound
- * must be a real day, and an inverted pair is dropped WHOLE rather than swapped —
- * `from > to` describes a window that cannot contain anything, and silently
- * swapping it would answer a question nobody asked. Both invalid → all data.
- *
- * Validating here rather than passing through matters: a junk value reaching
- * PostgREST as a timestamp fails the whole request, so the page would show an
- * error where it should simply show everything.
- */
-function parseDayRange(rawFrom: string | null, rawTo: string | null) {
-  const from = isValidIsoDay(rawFrom) ? rawFrom : null;
-  const to = isValidIsoDay(rawTo) ? rawTo : null;
-  if (from && to && from > to) return { from: null, to: null };
-  return { from, to };
-}
-
-/** The SGT calendar day an instant falls on, as `YYYY-MM-DD`. */
-function sgtDay(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-}
+});

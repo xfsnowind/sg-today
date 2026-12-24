@@ -139,7 +139,7 @@ Dead test code does not wait for the dead production code. A test is dead when n
 - [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`. Build it from the local fakes the defect fixes wrote: `eventsTable` in `tests/dedup.test.ts:42` (filters, paging, failed reads and writes, an `updated_at` trigger), the `price_patterns` table in `tests/lib/price-runner-save-dedup.test.ts` (unique-key errors 23505 and 42P10), and the clamping fakes in `tests/lib/zero-streaks-pagination.test.ts` (tie order that changes per request) and `tests/audit-validation-paging.test.ts`. `apps/web/tests/sitemap-lastmod-paging.test.ts` holds the same shape for web. The fake also needs a read that rejects instead of returning `{ error }`, which the read queues in `tests/lib/category-keyword-cache-read-failure.test.ts` and `tests/lib/price-runner-read-failure.test.ts` serve.
 - [ ] `Event` and `ScraperEvent` builders, one per app, replacing the pasted literals.
 - [ ] A translation helper for web tests that reads the real `messages/en.json`. `apps/web/tests/exhibition-card-zh.test.tsx` already serves the real `zh.json` through its `next-intl` mock, which is the shape to share.
-- [ ] A way to read DeepSeek accounting through `getStats()`. `deepseek-price-ceiling.test.ts`, `onsale-extract-skip-deepseek.test.ts` and `category-fix-output-ceiling.test.ts` read it directly after `resetStats()`.
+- [ ] A way to read DeepSeek accounting through `getStats()`. `deepseek-price-ceiling.test.ts`, `onsale-extract.test.ts` and `category-batch-thinking-disabled.test.ts` read it directly after `resetStats()`.
 - [ ] Done when one existing test file per helper runs on it and stays green.
 
 The digest helper exists: `renderHealthDigest` in `tests/lib/render-digest.ts` sends a health-only digest through the real Resend path and returns the email. `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts` use it. `email-health-summary.test.ts` and `email-warning-history.test.ts` still carry their own copy, which the TSV `action` column replaces.
@@ -147,6 +147,8 @@ The digest helper exists: `renderHealthDigest` in `tests/lib/render-digest.ts` s
 ### T4. Rewrite tests tied to the implementation as behavior tests
 
 This is the main test work. The 56 REWRITE files test behavior that matters, in a way that breaks when the internals change. Each is rewritten to assert what a user of the code can observe: a return value, a thrown error, the rows written, the request sent, the email produced. The TSV names the files and the reason for each.
+
+All 56 were done by 2026-12-24 ([#139](https://github.com/xfsnowind/sg-today/issues/139)): their TSV rows now say KEEP with today's reason, and the rows of the three files that were merged into others are gone. The tables under Result keep the counts of 2026-12-22.
 
 | Pattern today | Where | Rewrite to |
 | --- | --- | --- |
@@ -166,7 +168,7 @@ This is the main test work. The 56 REWRITE files test behavior that matters, in 
 These tests record what the code does today. They are the proof that a reshape changed nothing.
 
 - [ ] One recorded-page test per source: a saved listing and detail response in, `ScraperEvent[]` out, with the real date and price path. Today sports-hub and gbtb have one (gbtb's uses hand-trimmed JSON). Missing: eventbrite, sistic, onepa, luma, visitsg, natgallery, sentosa, nparks, esplanade, nlb, meetup, and mandai on its current template. The per-source table is in [refactor-test-audit/scraper-sources.md](refactor-test-audit/scraper-sources.md).
-- [ ] Golden files for the digest email: `tests/lib/email-golden.test.ts`. Three runs (healthy, zero streak, fetch failures) through `lib/email.ts`, text and HTML, sent with `renderHealthDigest` and pinned with `toMatchFileSnapshot`. Step 1 of SRUN-01 in #157 adds three fixtures to the same file. `lib/email.ts` is 2,868 lines and is tested only with substring checks. The fix for the open defect #275 changes the digest's "Active rules in DB" line. If the golden is recorded before that fix, the fix PR updates it.
+- [x] Golden files for the digest email: `tests/lib/email-golden.test.ts`, with the runs in `tests/lib/digest-runs.ts`. 14 runs pin the subject, the text and the HTML with `toMatchFileSnapshot`, one more file pins the headline for each cause, and 5 runs send nothing. They reached 892 of the 909 branches of the old `lib/digest/email.ts` before #157 split it.
 - [ ] A golden table for `categorizeEvent`: full output per title, not `toContain`.
 - [ ] `date-handler.ts`: one test per pair of layers that can both parse a text, asserting which wins, and one test that every key in the source-handler table loads.
 - [ ] `getEvents()`: category filter on both query paths, and the thrown error when Supabase fails.
@@ -191,18 +193,18 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 - [ ] The sistic detail-budget structure warning reaching the digest.
 - [ ] Admin routes `ai-fix`, `session-audit`, and `trigger`: the 401 path. What each sends is tested (`admin-ai-fix-unavailable`, `admin-session-audit-unavailable`, `admin-deepseek-ceiling`, `api-admin-trigger`), and so is the answer of `ai-fix` and `session-audit` to a failed run read (`admin-run-read-error`).
 - [ ] `requireAdmin` unmocked in one test per admin route.
-- [ ] `workers/ig-publisher/src/index.ts`: a publish that succeeds, pending to published through the Graph API. The interrupted and stuck paths are tested (`apps/scraper/tests/ig-publisher/stuck-publishing.test.ts`). Also `packages/analytics` `sanitizeParams` and `apps/web/middleware.ts`.
+- [ ] `workers/ig-publisher/src/index.ts`: a publish that succeeds, pending to published through the Graph API. The interrupted and stuck paths are tested (`workers/ig-publisher/tests/stuck-publishing.test.ts`). Also `packages/analytics` `sanitizeParams` and `apps/web/middleware.ts`.
 - [ ] `scripts/social-fb-publish.ts`: the publish step that writes `_published.json`. Arming is tested through `armSchedule` (`fb-history.test.ts`) and the due decisions through `stateOf` and `dueTarget` (`fb-schedule.test.ts`). Also `scripts/social-render-html.ts` measurement, and the selection that `social-phase-a.ts` and `social-select.ts` share.
 
 ### T8. Merge history-split files and settle test locations
 
-- [ ] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names.
-- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
+- [x] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names. A merged file has no row in the TSV any more, and the row of its target has the new count.
+- [x] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
 
 ### T9. Add the gates
 
 - [ ] E2e: the no-data gate is E2E-01 in #141 and is built there. This step only adds a CI check on the skip count.
-- [ ] Type-check `apps/scraper/scripts` and the three workers in CI (finding OPS-06 in [scripts-and-ci.md](../refactor/findings/scripts-and-ci.md)).
+- [x] Type-check `apps/scraper/scripts`, `apps/scraper/tests` and the three workers in CI (finding OPS-06 in [scripts-and-ci.md](../refactor/findings/scripts-and-ci.md)).
 - [ ] Run `apps/web/scripts/check-link-imports.sh` in CI, or delete the claim from `CLAUDE.md`.
 - [ ] A guard test that `lib/handlers/` imports no I/O module. It holds today, so it can be turned on at once.
 - [ ] Correct the coverage and test-count line in `CLAUDE.md` from a measured run.

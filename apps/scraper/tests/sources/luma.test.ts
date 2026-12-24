@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -22,27 +22,25 @@ const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
 const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
 
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
 }));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/lib/occurrences/occurrence-generator.js")>();
   return {
     ...actual,
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
   };
 });
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("others"),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   scrapeLuma,
   fetchListing,
@@ -52,11 +50,14 @@ import {
   filterOutsideSingapore,
   CATEGORY_SLUGS,
 } from "../../src/sources/luma.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import type { LumaEventEntry } from "../../src/sources/luma.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -566,6 +567,23 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
     vi.mocked(console.error).mockRestore();
   });
 
+  it("category page 404 → a missing listing each, not a withdrawn event page (#504)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const gone = { ok: false, status: 404, text: () => Promise.resolve("") };
+    routeFetch(makeListingHtml(range("p", 1)), {
+      ai: gone,
+      arts: gone,
+      tech: makeCategoryHtml([entryWithId("evt-tech")]),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "evt-tech"]);
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings();
+    expect(warnings.map((w) => w.kind)).toEqual(["listing-404", "listing-404"]);
+    expect(warnings.map((w) => w.url).sort()).toEqual([`${CATEGORY_URL}ai`, `${CATEGORY_URL}arts`]);
+    vi.mocked(console.error).mockRestore();
+  });
+
   it("category page network error → recordFetchFailure with the error, others still ingested", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     routeFetch(makeListingHtml(range("p", 1)), {
@@ -673,5 +691,42 @@ describe("scrapeLuma — category pages + Singapore filter end to end", () => {
     expect(res.found).toBe(2);
     const upserted = vi.mocked(upsertEvents).mock.calls[0][0] as EventInsert[];
     expect(upserted.map((e) => e.source_id)).toEqual(["evt-pop", "evt-ai"]);
+  });
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The __NEXT_DATA__ tag's attributes (2026-12-23).
+// - luma.com added crossorigin="anonymous" to the tag. The exact-tag regex
+//   stopped matching, and every run from 2026-12-22 19:00 UTC threw
+//   "__NEXT_DATA__ script not found" with the data still on the page.
+// - The tag is found by its id, so extra attributes, or the same ones in
+//   another order, still read. The exact old shape is pinned by the tests
+//   above, which build it with makeListingHtml / makeCategoryHtml.
+// - A page with no __NEXT_DATA__ at all (a challenge page, a rebuilt site)
+//   must still fail loudly.
+// ─────────────────────────────────────────────────────────────────────────────
+describe("luma __NEXT_DATA__ tag attributes", () => {
+  const OLD_TAG = '<script id="__NEXT_DATA__" type="application/json">';
+  const withTag = (html: string, attrs: string) => html.replace(OLD_TAG, `<script ${attrs}>`);
+
+  it("reads the popular and category pages when the tag carries crossorigin (the live shape)", async () => {
+    const live = 'id="__NEXT_DATA__" type="application/json" crossorigin="anonymous"';
+    routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), live), {
+      ai: withTag(makeCategoryHtml([entryWithId("evt-ai")]), live),
+    });
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["evt-popular", "evt-ai"]);
+  });
+
+  it("reads the tag whatever order its attributes come in", async () => {
+    const reordered = 'type="application/json" nonce="n0" id="__NEXT_DATA__"';
+    routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), reordered));
+    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    expect(ids).toEqual(["evt-popular"]);
+  });
+
+  it("still throws when the popular page has no __NEXT_DATA__ at all", async () => {
+    routeFetch("<html><body>Checking your browser…</body></html>");
+    await expect(fetchListing()).rejects.toThrow("Luma: __NEXT_DATA__ script not found");
   });
 });

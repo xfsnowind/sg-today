@@ -1,9 +1,7 @@
 import type { Event } from "@sg-today/types";
-import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
+import { classify, EXHIBITION_TYPE_META, groupByExhibitionType } from "@/lib/exhibition-types";
 import { formatEventCard } from "./format";
-
-const BASE_URL = "https://sgtoday.sg";
-const SPARSE_THRESHOLD = 3;
+import { SITE_URL } from "@/lib/page-metadata";
 
 interface RenderOptions {
   events: ReadonlyArray<Event>;
@@ -20,7 +18,7 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
   if (events.length === 0) {
     lines.push("_No exhibitions match this view right now._");
     lines.push("");
-    lines.push(`View on the web: ${BASE_URL}/exhibitions`);
+    lines.push(`View on the web: ${SITE_URL}/exhibitions`);
     return lines.join("\n");
   }
 
@@ -30,31 +28,9 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
   );
   lines.push("");
 
-  // Group → fold sparse types into other_experiences
-  const buckets = new Map<ExhibitionType, Event[]>();
-  for (const e of events) {
-    const { type } = classify(e);
-    const list = buckets.get(type) ?? [];
-    list.push(e);
-    buckets.set(type, list);
-  }
-
-  const folded: Event[] = buckets.get("other_experiences") ?? [];
-  for (const [type, list] of buckets) {
-    if (type === "other_experiences") continue;
-    if (list.length < SPARSE_THRESHOLD) {
-      folded.push(...list);
-      buckets.delete(type);
-    }
-  }
-  if (folded.length > 0) buckets.set("other_experiences", folded);
-
-  // Render in canonical order
-  const ordered = [...buckets.entries()].sort(
-    (a, b) => EXHIBITION_TYPE_META[a[0]].order - EXHIBITION_TYPE_META[b[0]].order,
-  );
-
-  for (const [type, list] of ordered) {
+  // Folded in the order the types come here, where the page folds them in section order.
+  const foldOrder = events.map((e) => classify(e).type);
+  for (const [type, list] of groupByExhibitionType(events, foldOrder)) {
     const meta = EXHIBITION_TYPE_META[type];
     lines.push(`## ${meta.emoji} ${meta.label}`);
     lines.push("");
@@ -66,6 +42,6 @@ export function renderExhibitionsMarkdown(opts: RenderOptions): string {
 
   lines.push("---");
   lines.push("");
-  lines.push(`View on the web: ${BASE_URL}/exhibitions`);
+  lines.push(`View on the web: ${SITE_URL}/exhibitions`);
   return lines.join("\n").trimEnd() + "\n";
 }

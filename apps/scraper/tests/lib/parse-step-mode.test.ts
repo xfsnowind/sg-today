@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseStepMode, VALID_MODES } from "../../src/lib/parse-step-mode.js";
+import { parseStepMode, VALID_MODES } from "../../src/lib/run/parse-step-mode.js";
 
 describe("parseStepMode", () => {
   // 2026-08-28: `all` joined the set when scrape + dedup merged into a single

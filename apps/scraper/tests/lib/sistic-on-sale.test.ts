@@ -2,17 +2,18 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 // sistic.ts pulls in the persistence layer at import time; these pure
 // mapping functions need none of it. Same shape as tests/sources/sistic.test.ts.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
 
-import { parseOnSaleDate, mapDetailToTicketFields } from "../../src/sources/sistic.js";
+import { parseOnSaleDate, mapDetailToTicketFields } from "../../src/lib/handlers/sistic-detail.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { sisticRows } from "../helpers/sistic-rows.js";
 
 beforeEach(() => {
   resetStructureWarnings();
@@ -158,12 +159,12 @@ describe("mapDetailToTicketFields", () => {
   });
 });
 
-describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {
-  // The sink is what carries `on_sale_date` out of the enrichment pass. Without
-  // it the mapping functions above are correct but never reached: the insert
-  // objects are built BEFORE any detail is fetched, so a spread at construction
-  // time would always see undefined.
-  it("records each fetched payload under its source_id", async () => {
+describe("enrichWithDetailTimes keeps the detail page (#60 wiring)", () => {
+  // The row is what carries `on_sale_date` out of the enrichment pass. Without
+  // it the mapping functions above are correct but never reached: the events are
+  // built BEFORE any detail is fetched, so a spread at construction time would
+  // always see undefined.
+  it("puts each fetched payload on its row", async () => {
     const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
     const payload = {
       event_date: "Sun, 5 Apr 2026, 2pm",
@@ -190,33 +191,10 @@ describe("enrichWithDetailTimes detail sink (#60 wiring)", () => {
         source_id: "abc",
       },
     ];
-    const sink = new Map();
-    await enrichWithDetailTimes(inserts as never, new Map([["abc", 0]]), undefined, sink);
+    const rows = sisticRows(inserts);
+    await enrichWithDetailTimes(rows);
 
-    expect(sink.get("abc")).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
-  });
-
-  // Omitting the sink must be byte-identical to the pre-#60 behaviour — the
-  // ~78 existing assertions in tests/sources/sistic.test.ts call it that way.
-  it("is a no-op extra argument when no sink is passed", async () => {
-    const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
-    );
-    const inserts = [
-      {
-        title: "Concert",
-        start_time: "2026-04-05T00:00:00.000Z",
-        category: ["music"],
-        is_free: false,
-        source: "sistic",
-        source_id: "abc",
-      },
-    ];
-    await expect(
-      enrichWithDetailTimes(inserts as never, new Map([["abc", 0]])),
-    ).resolves.toBeUndefined();
+    expect(rows[0].detail).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
   });
 });
 
@@ -263,17 +241,11 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    const sink = new Map();
-    await enrichWithDetailTimes(
-      [makeInsert("known-time", "2026-04-05T11:30:00.000Z")] as never,
-      new Map([["known-time", 0]]),
-      undefined,
-      sink,
-      new Set(),
-    );
+    const rows = sisticRows([makeInsert("known-time", "2026-04-05T11:30:00.000Z")]);
+    await enrichWithDetailTimes(rows, new Set());
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(sink.get("known-time")).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
+    expect(rows[0].detail).toMatchObject({ on_sale_date: "2026-07-20T15:00:00" });
   });
 
   // 🔴 The whole point of the gate: SISTIC has ~343 events against
@@ -289,10 +261,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await enrichWithDetailTimes(
-      [makeInsert("already", "2026-04-05T11:30:00.000Z")] as never,
-      new Map([["already", 0]]),
-      undefined,
-      new Map(),
+      sisticRows([makeInsert("already", "2026-04-05T11:30:00.000Z")]),
       new Set(["already"]),
     );
 
@@ -312,10 +281,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     await enrichWithDetailTimes(
-      [makeInsert("needs-time", "2026-04-05T00:00:00.000Z")] as never,
-      new Map([["needs-time", 0]]),
-      undefined,
-      new Map(),
+      sisticRows([makeInsert("needs-time", "2026-04-05T00:00:00.000Z")]),
       new Set(["needs-time"]),
     );
 
@@ -333,10 +299,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     });
     vi.stubGlobal("fetch", fetchMock);
 
-    await enrichWithDetailTimes(
-      [makeInsert("known-time", "2026-04-05T11:30:00.000Z")] as never,
-      new Map([["known-time", 0]]),
-    );
+    await enrichWithDetailTimes(sisticRows([makeInsert("known-time", "2026-04-05T11:30:00.000Z")]));
 
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -346,10 +309,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
   // ceiling — so the operator has to be told how many were dropped.
   it("reports how many events it dropped when the budget is exhausted", async () => {
     const { enrichWithDetailTimes } = await import("../../src/sources/sistic.js");
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }),
-    );
+    vi.stubGlobal("fetch", async () => Response.json({ event_date: "" }));
     const errors: string[] = [];
     const spy = vi.spyOn(console, "error").mockImplementation((...a) => {
       errors.push(a.join(" "));
@@ -362,9 +322,8 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
     const inserts = Array.from({ length: MAX_DETAIL_FETCHES + 10 }, (_, i) =>
       makeInsert(`e${i}`, "2026-04-05T00:00:00.000Z"),
     );
-    const aliasMap = new Map(inserts.map((e, i) => [e.source_id, i]));
 
-    await enrichWithDetailTimes(inserts as never, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // The digest's copy, which is what reaches the operator, and the log line.
     const detail = `detail budget exhausted at ${MAX_DETAIL_FETCHES} — 10 events skipped this run`;
@@ -374,6 +333,7 @@ describe("enrichWithDetailTimes incremental gate (#60 Task 3)", () => {
         selector: "detailFetchBudget",
         detail,
         url: "https://cms.sistic.com.sg/sistic/docroot/api/event-detail",
+        truncation: "budget",
         count: 1,
       },
     ]);

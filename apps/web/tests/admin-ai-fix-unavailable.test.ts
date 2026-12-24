@@ -24,7 +24,8 @@ const run = {
   },
 };
 
-// The route's two queries: select the run `.eq()` id `.maybeSingle()`, update an event `.eq()` id.
+// The route's two queries: select the run `.eq()` id `.maybeSingle()`, update an event `.eq()` id
+// `.select()`, which brings back the row it matched (#362).
 const updates: { table: string; patch: Record<string, unknown> }[] = [];
 function chain(table: string) {
   return {
@@ -33,15 +34,19 @@ function chain(table: string) {
     }),
     update: (patch: Record<string, unknown>) => {
       updates.push({ table, patch });
-      return { eq: () => Promise.resolve({ data: null, error: null }) };
+      return {
+        eq: (_col: string, id: string) => ({
+          select: () => Promise.resolve({ data: [{ id }], error: null }),
+        }),
+      };
     },
   };
 }
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
 }));
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const reply = (content: string, finish_reason = "stop") =>
@@ -121,6 +126,14 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
       answer: async () =>
         reply(
           '{"extracted":{"start_date":"2026-05-03","start_time":"8pm","end_date":null,"end_time":null},"confidence":95}',
+        ),
+    },
+    // A time that Postgres refuses: the write failed, after the answer was paid for.
+    {
+      reason: "parse",
+      answer: async () =>
+        reply(
+          '{"extracted":{"start_date":"2026-05-03","start_time":"27:00","end_date":null,"end_time":null},"confidence":95}',
         ),
     },
   ])("reports $reason as unavailable and writes no event", async ({ reason, answer }) => {

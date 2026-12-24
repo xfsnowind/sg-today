@@ -18,22 +18,8 @@
  * timestamp for the earliest occurrence.
  */
 import type { OccurrenceInsert } from "@sg-today/types";
-import { fromSGTWallClock, toUtcIso } from "../sgt-time.js";
-
-const MONTHS: Record<string, number> = {
-  jan: 0,
-  feb: 1,
-  mar: 2,
-  apr: 3,
-  may: 4,
-  jun: 5,
-  jul: 6,
-  aug: 7,
-  sep: 8,
-  oct: 9,
-  nov: 10,
-  dec: 11,
-};
+import { MONTH_MAP, ymd } from "../dates/date-utils.js";
+import { fromSGTWallClock, toUtcIso } from "../dates/sgt-time.js";
 
 export interface HeritageFestDateResult {
   start_time: string; // UTC ISO of the earliest occurrence
@@ -134,16 +120,16 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
     let endMonth: number | undefined;
     if (m) {
       startDay = Number.parseInt(m[1], 10);
-      startMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+      startMonth = MONTH_MAP[m[2].toLowerCase().slice(0, 3)];
       endDay = Number.parseInt(m[3], 10);
-      endMonth = MONTHS[m[4].toLowerCase().slice(0, 3)];
+      endMonth = MONTH_MAP[m[4].toLowerCase().slice(0, 3)];
     } else {
       // Same-month range: "1 - 24 May" / "16 - 17 May".
       m = beforeTime.match(/(\d{1,2})\s*[-–—]\s*(\d{1,2})\s+([A-Za-z]{3,9})/);
       if (m) {
         startDay = Number.parseInt(m[1], 10);
         endDay = Number.parseInt(m[2], 10);
-        endMonth = MONTHS[m[3].toLowerCase().slice(0, 3)];
+        endMonth = MONTH_MAP[m[3].toLowerCase().slice(0, 3)];
         startMonth = endMonth;
       }
     }
@@ -152,8 +138,8 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
     // Across-year wrap (start Dec, end Jan). The festival never wraps this way
     // in practice, but the check is cheap.
     const endYear = endMonth >= startMonth ? startYear : startYear + 1;
-    const startYmd = `${startYear}-${String(startMonth + 1).padStart(2, "0")}-${String(startDay).padStart(2, "0")}`;
-    const endYmd = `${endYear}-${String(endMonth + 1).padStart(2, "0")}-${String(endDay).padStart(2, "0")}`;
+    const startYmd = ymd(startYear, startMonth, startDay!);
+    const endYmd = ymd(endYear, endMonth, endDay!);
     return {
       start_time: sgtToUtcIso(startYmd, hhmmR ?? "00:00"),
       end_time: sgtToUtcIso(endYmd, "23:59"),
@@ -174,7 +160,7 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
   const dmRe = /((?:\d{1,2}\s*,\s*)*\d{1,2})\s+([A-Za-z]{3,9})/g;
   const segments: { days: number[]; month: number }[] = [];
   for (const m of raw.matchAll(dmRe)) {
-    const segMonth = MONTHS[m[2].toLowerCase().slice(0, 3)];
+    const segMonth = MONTH_MAP[m[2].toLowerCase().slice(0, 3)];
     if (segMonth === undefined) continue;
     const segDays = m[1]
       .split(",")
@@ -200,10 +186,10 @@ export function parseHeritageFestDate(prose: string, now: Date): HeritageFestDat
 
   const dated = segments
     .flatMap((seg) =>
-      seg.days.map((day) => {
-        const ymd = `${yearForCluster}-${String(seg.month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
-        return { ymd, ms: Date.UTC(yearForCluster, seg.month, day) };
-      }),
+      seg.days.map((day) => ({
+        ymd: ymd(yearForCluster, seg.month, day),
+        ms: Date.UTC(yearForCluster, seg.month, day),
+      })),
     )
     .filter((d) => d.ms <= oneYearOut)
     .sort((a, b) => a.ms - b.ms);

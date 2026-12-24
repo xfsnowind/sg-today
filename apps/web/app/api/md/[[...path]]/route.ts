@@ -1,8 +1,11 @@
-import { getEvents } from "@sg-today/supabase-client";
+import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { fetchFirstEvents } from "@/lib/fetch-first-events";
+import { isAllDayEvent } from "@/lib/events/classify";
 import { estimateTokens } from "@/lib/markdown/tokens";
+import { SITE_URL } from "@/lib/page-metadata";
+import { READ_FAILED_HEADERS } from "@/lib/read-error";
 import {
   renderAboutMarkdown,
   renderFaqMarkdown,
@@ -12,21 +15,18 @@ import {
 import { renderEventsMarkdown } from "@/lib/markdown/events";
 import { renderExhibitionsMarkdown } from "@/lib/markdown/exhibitions";
 import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
-import { DATES, CATEGORIES, DATE_LABELS, CATEGORY_LABELS } from "@/lib/ssg-constants";
+import { MARKDOWN_PAGES, parseMarkdownRoute, type MarkdownPage } from "@/lib/markdown/paths";
+import { DATE_LABELS, CATEGORY_LABELS, isDateParam, isCategoryParam } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
-import { isValidIsoDay } from "@sg-today/types";
-import type { Event } from "@sg-today/types";
+import { parseDayRange } from "@sg-today/types";
+import type { DayRange, Event } from "@sg-today/types";
 
 export const runtime = "edge";
 
-const CACHE_HEADER = "public, max-age=3600, s-maxage=3600";
+/** Events on one page. An assistant cannot scroll on, so what comes first matters (#753). */
+const EVENTS_PER_PAGE = 50;
 
-function isDate(s: string): s is DateParam {
-  return (DATES as readonly string[]).includes(s);
-}
-function isCategory(s: string): s is CategoryParam {
-  return (CATEGORIES as readonly string[]).includes(s);
-}
+const CACHE_HEADER = "public, max-age=3600, s-maxage=3600";
 
 function markdownResponse(body: string, status = 200): Response {
   return new Response(body, {
@@ -40,20 +40,54 @@ function markdownResponse(body: string, status = 200): Response {
   });
 }
 
+/** A page made from rows. Apart, so that only a failed read asks for a retry. */
+interface ReadPage<T> {
+  read: () => Promise<T>;
+  render: (rows: T) => string;
+}
+
+interface EventRows {
+  /** In the order they are listed. */
+  events: Event[];
+  /** Those of `events` that started before the window. */
+  running?: ReadonlySet<Event>;
+  truncated: boolean;
+}
+
+/**
+ * A failed read must not look like a day without events: an assistant would
+ * tell its user that nothing is on, and the CDN would repeat it for an hour.
+ */
+async function readMarkdown<T>(path: string, { read, render }: ReadPage<T>): Promise<Response> {
+  let rows: T;
+  try {
+    rows = await read();
+  } catch (error) {
+    console.error(`[api/md] ${path} could not be read:`, error);
+    return new Response(
+      `# Temporarily unavailable\n\nThe event list could not be read just now. Try again in a minute, or open [${SITE_URL}](${SITE_URL}).\n`,
+      {
+        status: 503,
+        headers: {
+          ...READ_FAILED_HEADERS,
+          "Content-Type": "text/markdown; charset=utf-8",
+          Vary: "Accept",
+        },
+      },
+    );
+  }
+  return markdownResponse(render(rows));
+}
+
 function notFoundMarkdown(slug: string): Response {
   const body = `# Not found
 
-The path \`${slug}\` doesn't have a markdown view. The HTML site is the source of truth — try [https://sgtoday.sg](https://sgtoday.sg) or one of the canonical pages:
+The path \`${slug}\` doesn't have a markdown view. The HTML site is the source of truth — try [${SITE_URL}](${SITE_URL}) or one of the canonical pages:
 
-- [/](https://sgtoday.sg/) — today's events
-- [/about](https://sgtoday.sg/about)
-- [/faq](https://sgtoday.sg/faq)
-- [/contact](https://sgtoday.sg/contact)
-- [/privacy](https://sgtoday.sg/privacy)
-- [/exhibitions](https://sgtoday.sg/exhibitions)
-- [/concerts](https://sgtoday.sg/concerts)
-- [/events/today](https://sgtoday.sg/events/today)
-- [/events/{date}/{category}](https://sgtoday.sg/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
+- [/](${SITE_URL}/) — today's events
+${MARKDOWN_PAGES.map((page) => `- [/${page}](${SITE_URL}/${page})`).join("\n")}
+- [/events/today](${SITE_URL}/events/today)
+- [/events/{date}/{category}](${SITE_URL}/events/today/music) — date ∈ today / tomorrow / weekend / week / next-week, category ∈ music / arts / food / sports / family / workshops / tech / others
 `;
   return markdownResponse(body, 404);
 }
@@ -62,68 +96,49 @@ async function fetchEventsForDate(
   date: DateParam,
   category?: CategoryParam,
   search?: string,
-  range?: { from?: string; to?: string },
-): Promise<{ events: Event[]; truncated: boolean }> {
-  try {
-    const supabase = getServerSupabase();
-    const { data, hasMore } = await getEvents(supabase, {
-      date,
-      category,
-      search,
-      from: range?.from,
-      to: range?.to,
-      limit: 200,
-    });
+  range?: DayRange,
+): Promise<EventRows> {
+  const supabase = getServerSupabase();
+  const view = {
+    date,
+    category,
+    from: range?.from ?? undefined,
+    to: range?.to ?? undefined,
+  };
+  if (search) {
+    const { data, hasMore } = await getEvents(supabase, { ...view, search, limit: 200 });
     return { events: data, truncated: hasMore };
-  } catch {
-    return { events: [], truncated: false };
   }
+  return fetchFirstEvents(supabase, view, EVENTS_PER_PAGE);
 }
 
 async function fetchExhibitions(): Promise<Event[]> {
-  try {
-    // The rows and the filter the HTML /exhibitions page lists (#79).
-    const week = await fetchExhibitionWeek(getServerSupabase());
-    return week.filter((e) => isAllDayEvent(e));
-  } catch {
-    return [];
-  }
+  // The rows and the filter the HTML /exhibitions page lists (#79).
+  const week = await fetchExhibitionWeek(getServerSupabase());
+  return week.filter((e) => isAllDayEvent(e));
 }
 
 async function fetchConcerts(): Promise<Event[]> {
-  try {
-    const supabase = getServerSupabase();
-    // A bounded server read, since this body is the response. The HTML
-    // page's client refetches; a markdown consumer gets the first 200,
-    // which is the whole catalogue today (211 measured).
-    const { data } = await getEvents(supabase, {
-      concertsOnly: true,
-      orderBy: "start_time",
-      limit: 200,
-    });
-    return data;
-  } catch {
-    return [];
-  }
+  // A bounded server read, since this body is the response. The HTML page's
+  // client refetches; a markdown consumer gets only this, so the bound sits
+  // above the whole catalogue (276 on 2026-12-23, recurring concerts included).
+  const { data } = await getConcerts(getServerSupabase(), {
+    orderBy: "start_time",
+    limit: 400,
+  });
+  return data;
 }
 
-async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
+function homepage(searchParams: URLSearchParams): ReadPage<EventRows> {
   const dateParam = searchParams.get("date");
   const categoryParam = searchParams.get("category");
   const search = searchParams.get("search") ?? undefined;
-  const date = dateParam && isDate(dateParam) ? dateParam : "today";
-  const category = categoryParam && isCategory(categoryParam) ? categoryParam : undefined;
+  const date = dateParam && isDateParam(dateParam) ? dateParam : "today";
+  const category = categoryParam && isCategoryParam(categoryParam) ? categoryParam : undefined;
   // Review F12: the markdown twin honours ?from=/?to= like the HTML page
-  // (the middleware rewrite preserves the query). Same rules as the client:
-  // real calendar days only, an inverted pair is dropped whole.
-  let from = isValidIsoDay(searchParams.get("from")) ? searchParams.get("from")! : undefined;
-  let to = isValidIsoDay(searchParams.get("to")) ? searchParams.get("to")! : undefined;
-  if (from && to && from > to) {
-    from = undefined;
-    to = undefined;
-  }
+  // (the middleware rewrite preserves the query).
+  const { from, to } = parseDayRange(searchParams.get("from"), searchParams.get("to"));
   const hasRange = !!(from || to);
-  const { events, truncated } = await fetchEventsForDate(date, category, search, { from, to });
 
   const rangeLabel = hasRange
     ? from && to
@@ -137,8 +152,7 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
     : category
       ? `${CATEGORY_LABELS[category]} in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`
       : `Things to Do in Singapore — ${rangeLabel ?? DATE_LABELS[date]}`;
-  const lead =
-    "Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at https://sgtoday.sg.";
+  const lead = `Refreshed daily from official venue calendars. Markdown twin of the homepage; the canonical HTML view is at ${SITE_URL}.`;
 
   const rangeQs = hasRange
     ? [from && `from=${from}`, to && `to=${to}`].filter(Boolean).join("&")
@@ -153,83 +167,74 @@ async function renderHomepage(searchParams: URLSearchParams): Promise<string> {
           ? "/"
           : `/events/${date}`;
 
-  return renderEventsMarkdown({
-    heading,
-    lead,
-    events,
-    truncated,
-    limit: 50,
-    // A custom window spans days like the multi-day presets do.
-    groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
-    canonicalPath,
-  });
+  return {
+    read: () => fetchEventsForDate(date, category, search, { from, to }),
+    render: (rows) =>
+      renderEventsMarkdown({
+        ...rows,
+        heading,
+        lead,
+        limit: EVENTS_PER_PAGE,
+        // A custom window spans days like the multi-day presets do.
+        groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
+        canonicalPath,
+      }),
+  };
 }
 
-async function renderEventsPage(date: DateParam, category?: CategoryParam): Promise<string> {
-  const { events, truncated } = await fetchEventsForDate(date, category);
+function eventsPage(date: DateParam, category?: CategoryParam): ReadPage<EventRows> {
   const heading = category
     ? `Singapore ${CATEGORY_LABELS[category]} — ${DATE_LABELS[date]}`
     : `Singapore Events ${DATE_LABELS[date]}`;
   const canonicalPath = category ? `/events/${date}/${category}` : `/events/${date}`;
-  return renderEventsMarkdown({
-    heading,
-    events,
-    truncated,
-    limit: 50,
-    groupByDay: date === "week" || date === "next-week" || date === "weekend",
-    canonicalPath,
-  });
+  return {
+    read: () => fetchEventsForDate(date, category),
+    render: (rows) =>
+      renderEventsMarkdown({
+        ...rows,
+        heading,
+        limit: EVENTS_PER_PAGE,
+        groupByDay: date === "week" || date === "next-week" || date === "weekend",
+        canonicalPath,
+      }),
+  };
 }
+
+/** A page without rows is its render alone: it reads nothing, so it never asks for a retry. */
+const PAGES: Record<MarkdownPage, (() => string) | ReadPage<Event[]>> = {
+  about: renderAboutMarkdown,
+  faq: renderFaqMarkdown,
+  contact: renderContactMarkdown,
+  privacy: renderPrivacyMarkdown,
+  exhibitions: {
+    read: fetchExhibitions,
+    render: (events) => renderExhibitionsMarkdown({ events }),
+  },
+  concerts: {
+    read: fetchConcerts,
+    render: (events) => renderConcertsMarkdown({ events }),
+  },
+};
 
 export async function GET(
   request: Request,
   context: { params: Promise<{ path?: string[] }> },
 ): Promise<Response> {
-  const { path } = await context.params;
-  const segments = path ?? [];
+  const segments = (await context.params).path ?? [];
   const url = new URL(request.url);
+  const route = parseMarkdownRoute(segments);
+  if (!route) return notFoundMarkdown("/" + segments.join("/"));
 
-  // /api/md or /api/md/  → homepage
-  if (segments.length === 0) {
-    const body = await renderHomepage(url.searchParams);
-    return markdownResponse(body);
-  }
-
-  const [first, ...rest] = segments;
-
-  switch (first) {
-    case "about":
-      if (rest.length === 0) return markdownResponse(renderAboutMarkdown());
-      break;
-    case "faq":
-      if (rest.length === 0) return markdownResponse(renderFaqMarkdown());
-      break;
-    case "contact":
-      if (rest.length === 0) return markdownResponse(renderContactMarkdown());
-      break;
-    case "privacy":
-      if (rest.length === 0) return markdownResponse(renderPrivacyMarkdown());
-      break;
-    case "exhibitions":
-      if (rest.length === 0) {
-        const events = await fetchExhibitions();
-        return markdownResponse(renderExhibitionsMarkdown({ events }));
-      }
-      break;
-    case "concerts":
-      if (rest.length === 0) {
-        const events = await fetchConcerts();
-        return markdownResponse(renderConcertsMarkdown({ events }));
-      }
-      break;
-    case "events": {
-      const [dateSeg, categorySeg, ...extra] = rest;
-      if (!dateSeg || !isDate(dateSeg) || extra.length > 0) break;
-      if (categorySeg !== undefined && !isCategory(categorySeg)) break;
-      const body = await renderEventsPage(dateSeg, categorySeg);
-      return markdownResponse(body);
+  switch (route.kind) {
+    case "home":
+      return readMarkdown(url.pathname + url.search, homepage(url.searchParams));
+    case "page": {
+      const page = PAGES[route.page];
+      return typeof page === "function"
+        ? markdownResponse(page())
+        : readMarkdown(url.pathname, page);
     }
+    case "events":
+      return readMarkdown(url.pathname, eventsPage(route.date, route.category));
   }
-
-  return notFoundMarkdown("/" + segments.join("/"));
 }

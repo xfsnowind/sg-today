@@ -1,5 +1,7 @@
 # Test audit: apps/scraper/tests/lib/[n-z]*.test.ts (top level)
 
+State of 2026-12-24 (#146): the 8 MERGE files are merged into their 5 targets. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
+
 ## Summary
 44 files, 639 tests. All 44 were opened. Verdicts are per file. Per-test actions are in the TSV.
 
@@ -13,9 +15,7 @@
 
 Individual tests to delete (all are duplicates; delete only during the merge):
 - occurrence-classifier.test.ts:114 duplicates :41.
-- rule-engine.test.ts:261, :295 and :365 duplicate rule-engine-save-dedup.test.ts:49/:65/:82. rule-engine.test.ts:87 is subsumed by rule-engine-failure-visibility.test.ts:93.
-- price-auto-fix.test.ts:131 and price-autofix-rule-independence.test.ts:167 assert the same thing. Keep one.
-- rule-validator-date-only.test.ts:89 duplicates rule-validator-selfcheck.test.ts:123.
+- rule-engine.test.ts 'upserts a rule to supabase', 'handles empty examples array' and 'persists is_active=false when caller opts in' repeat cases of the saveRule dedup block of the same file.
 - sistic-on-sale.test.ts:159 is subsumed by :237.
 
 No test file targets dead code. knip.json lists no file under apps/scraper/src/lib.
@@ -49,7 +49,6 @@ Runs used: 2 of 10. schedule-parser and occurrence-text-parser pass (155 tests).
 - sports-hub-fetch-telemetry.test.ts uses the 2026-08-24 fixture without the clock pin that sports-hub-onsale.test.ts:83 added after that suite broke in October.
 
 **6. Stale or dead setup.**
-- price-autofix-rule-independence.test.ts:40 mocks `../../src/lib/deepseek-price-cache.js`. That module does not exist and nothing imports it.
 - price-asked-state.test.ts:55-64 says the dedup cache "exposes no reset hook". `clearScrapeSessionDedup()` exists (scrape-session-dedup.ts:30).
 - upsert.test.ts re-stubs `mockIn` and `mockUpsertSelect` in about 25 tests with the values beforeEach already sets (e.g. :200, :222, :259, :374).
 
@@ -62,10 +61,9 @@ Runs used: 2 of 10. schedule-parser and occurrence-text-parser pass (155 tests).
 - rule-engine.test.ts:119-129, :162-170, :193-201, :209-217, :226-248.
 - price-runner.test.ts:36-48 and :81-93 (jscpd clone).
 - onsale-extract.test.ts:64-98.
-- persist-occurrences.test.ts:12-24 and persist-occurrences-orphan-guard.test.ts:48-55.
 - occurrence-backstop-truncation.test.ts:56-66.
 - upcoming-releases.test.ts:41-49.
-- rule-validator.test.ts:46-69, rule-validator-selfcheck.test.ts:37-46 and rule-validator-date-only.test.ts:29-38 (jscpd clone).
+- rule-validator.test.ts:46-69.
 - The recorders in price-asked-hydrate.test.ts:25-47, price-fix-respects-asked.test.ts:24-45 and sistic-on-sale-incremental.test.ts:36-63 already show the shape the fake should have.
 
 **A source-scraper mock preamble.** It mocks supabase, upsert, persist-occurrences, inline-autofix, abandoned-rows and date-handler.
@@ -74,18 +72,18 @@ Runs used: 2 of 10. schedule-parser and occurrence-text-parser pass (155 tests).
 
 **A sportshub `stubFetch(listing, detail)` helper.** Copy sports-hub-onsale.test.ts:58-67. The same code is inlined at sports-hub-fetch-telemetry.test.ts:64, :82, :99, :121 and sports-hub-onsale.test.ts:196.
 
-**A `makeRule()` / DateFormatRule builder.** rule-engine.test.ts:19 and rule-engine-failure-visibility.test.ts:28 each build one. The merge removes the second.
+**A `makeRule()` / DateFormatRule builder.** rule-engine.test.ts:20 and rule-result-validation.test.ts:29 each build one.
 
 **Env-flag save/restore.** The `process.env.X = "0"; try { } finally { restore }` block appears in price-asked-hydrate.test.ts:162, price-asked-state.test.ts:247 and :268, upsert.test.ts:558 and :577, and sports-hub-onsale.test.ts:135 and :146. Use `vi.stubEnv` with `vi.unstubAllEnvs`.
 
 ## Coverage gaps
 Each gap was checked with `rg` over apps/scraper/tests and scripts.
 
-1. `src/lib/price-runner.ts` `savePricePattern`. Covered by `price-runner-save-dedup.test.ts` (#84) over a stateful `price_patterns` fake; four other files only mock it.
-   - It upserts with `onConflict: "source,pattern_name"`. rule-engine dropped that model-chosen key on 2026-08-10 after 71 duplicate rules piled up (rule-engine-save-dedup.test.ts header). price_patterns can drift the same way.
+1. `src/lib/price/price-runner.ts` `savePricePattern`. Covered by `price-runner-save-dedup.test.ts` (#84) over a stateful `price_patterns` fake; four other files only mock it.
+   - It upserts with `onConflict: "source,pattern_name"`. rule-engine dropped that model-chosen key on 2026-08-10 after 71 duplicate rules piled up (rule-engine.test.ts, the saveRule dedup block). price_patterns can drift the same way.
    - `loadPricePatterns` has no created_at tie-break. rule-engine added one on 2026-10-11 to fix nondeterministic rule order.
    - Add a characterization test first (payload, conflict key, throw on error). Changing the key is a MODIFY that needs the four-step audit.
-2. `src/lib/zero-streaks.ts` `getZeroStreaks`. `zero-streaks-pagination.test.ts` (#85) covers the paged read past the 1000-row clamp, tied `started_at` values and a failed page.
+2. `src/lib/health/zero-streaks.ts` `getZeroStreaks`. `zero-streaks-pagination.test.ts` (#85) covers the paged read past the 1000-row clamp, tied `started_at` values and a failed page.
    - It drives the subject-line escalation, CLAUDE.md rule 3.
    - It computes "today" with a manual `Date.now() + 8 * 3600 * 1000` (zero-streaks.ts:38 and :135), which CLAUDE.md forbids.
    - Still untested: the 90-day window and the SGT day boundary.
@@ -93,14 +91,14 @@ Each gap was checked with `rg` over apps/scraper/tests and scripts.
    - The #238 describe feeds it a failing `scraper_runs` chain and asserts `digest.health.zeroStreaks` (`{}`) and `zeroStreaksReadFailure`. No test asserts the streaks of a successful read through the orchestrator.
    - `occurrenceFallbackHits` is never asserted. email-health-summary.test.ts covers only the rendering.
    - Add an `occurrenceFallbackHits` assertion and a successful-read case to orchestrator.test.ts.
-4. `src/lib/occurrence-fallback-stats.ts`. No test.
+4. `src/lib/health/occurrence-fallback-stats.ts`. No test.
    - upsert.test.ts:1696 runs the non-atomic fallback but does not assert that `recordOccurrenceFallback` fires. That counter is what puts the "Occurrence RPC fallback hits" line in the digest (email.ts:907).
    - Add an assertion to the existing fallback test.
 5. sistic detail-budget structure warning (`selector: "detailFetchBudget"`, sistic.ts:805). rg finds 0 test hits. A budget truncation that only reaches stdout is the silent-failure class CLAUDE.md forbids. Fix sistic-on-sale.test.ts:358.
-6. `src/lib/reasoning-usage.ts` `sumReasoning`. No direct test (rg finds 0 hits in tests). It runs inside `deepseek-stats` and the category re-ask; `category-fix-output-ceiling.test.ts:193` (#77) asserts one number-plus-number sum through `getStats()`. CLAUDE.md calls `usage.reasoning` the first thing to read when a bill moves. Add a small unit test covering undefined plus undefined and number plus undefined.
-7. `src/lib/on-sale-tiers-column.ts`. Covered only indirectly through sports-hub-onsale.test.ts:131. Add a unit test like on-sale-column.test.ts. A wrong default loses whole batches.
-8. Sampling query of `src/lib/rule-validator.ts`. Which history rows are replayed (source filter, review_status set, limit, order) is never asserted, because all three files use `mockReturnThis`. Add a contract test with the recorder fake.
-9. Ordering and filtering in `src/lib/price-runner.ts` `loadPricePatterns`. The `is_active` filter and the `priority` order are unasserted (pattern 3). The ReDoS skip in `tryPricePatterns` (`isRegexPatternSafe`) has no price-side test.
+6. `src/lib/deepseek/reasoning-usage.ts` `sumReasoning`. No direct test (rg finds 0 hits in tests). It runs inside `deepseek-stats` and the category re-ask; `category-fix-output-ceiling.test.ts:193` (#77) asserts one number-plus-number sum through `getStats()`. CLAUDE.md calls `usage.reasoning` the first thing to read when a bill moves. Add a small unit test covering undefined plus undefined and number plus undefined.
+7. `src/lib/onsale/on-sale-tiers-column.ts`. Covered only indirectly through sports-hub-onsale.test.ts:131. Add a unit test like on-sale-column.test.ts. A wrong default loses whole batches.
+8. Sampling query of `src/lib/rules/rule-validator.ts`. Which history rows are replayed (source filter, review_status set, limit, order) is never asserted, because rule-validator.test.ts uses `mockReturnThis`. Add a contract test with the recorder fake.
+9. Ordering and filtering in `src/lib/price/price-runner.ts` `loadPricePatterns`. The `is_active` filter and the `priority` order are unasserted (pattern 3). The ReDoS skip in `tryPricePatterns` (`isRegexPatternSafe`) has no price-side test.
 
 Out of slice but relevant: run-daily and scraper-schedule tests live at tests/run-daily.test.ts and tests/scraper-schedule.test.ts, not in tests/lib. They were not audited here.
 
@@ -116,7 +114,7 @@ These tests break on a pure internal reshape (moved files, renamed exports, merg
   - :320 and :512 compare the exact select column string.
   - They mock five sibling lib modules by path (category-fix-buffer, inline-autofix, deepseek-category-cache, deepseek-stats, category-keyword-cache) and assert `enqueueSuspicious` and `applyOccurrenceAutoFix` call shapes. Merging those modules into upsert breaks them.
   - The PostgREST fake removes the first class of breakage. The enqueue assertions are acceptable, because they are the hand-off to the category pipeline.
-- **Every nested-chain mock listed under Shared helpers** (rule-engine, price-runner, onsale-extract, persist-occurrences x2, occurrence-backstop-truncation, upcoming-releases). These break on any change to the order of builder calls.
+- **Every nested-chain mock listed under Shared helpers** (rule-engine, price-runner, onsale-extract, occurrence-backstop-truncation, upcoming-releases). These break on any change to the order of builder calls.
 - **Path-mocked lib dependencies in the source-scraper suites:** sistic-fetch-telemetry, sistic-on-sale, sports-hub-fetch-telemetry and sports-hub-onsale. Merging upsert with persist-occurrences, or date-handler with inline-autofix, leaves a stale mock. The real module then loads and hits `supabase.ts`, which throws at import.
 - **price-asked-state.test.ts:25-36 and occurrence-backstop-truncation.test.ts:34-66.** They mock deepseek.js, price-auto-fix.js, auto-fix.js and autofix-buffer.js by path and export name. Re-exporting `callDeepSeekWithFailure` from another module breaks them.
 - **Deliberate source-text guards.** These are correct to keep, but they must be edited alongside any move:
@@ -124,7 +122,7 @@ These tests break on a pure internal reshape (moved files, renamed exports, merg
   - structure-warnings.test.ts:109 expects exactly `["sources/luma.ts"]`.
   - persist-occurrences.test.ts:93 scans `src/sources`.
   - Renaming `hydratePriceAskState`, `applyPriceAutoFix` or `upsertOccurrences` breaks them.
-- **rule-safety.test.ts:2-3** imports through both `src/lib/rule-safety.js` and `@sg-today/rule-safety`. Collapsing the re-export breaks one of the two import paths.
+- **rule-safety.test.ts:2-3** imports through both `src/lib/rules/rule-safety.js` and `@sg-today/rule-safety`. Collapsing the re-export breaks one of the two import paths.
 
 ## Not opened
 None. All 44 files were read.

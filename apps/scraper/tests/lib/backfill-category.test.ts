@@ -11,7 +11,7 @@ import {
   computeCategoryDelta,
   filterDeltasByCategory,
   type BackfillRow,
-} from "../../src/lib/backfill-category.js";
+} from "../../src/lib/category/backfill-category.js";
 
 function row(o: Partial<BackfillRow> = {}): BackfillRow {
   return {
@@ -125,6 +125,20 @@ describe("computeCategoryDelta", () => {
       },
     ]);
     expect(d?.added).toContain("food");
+  });
+
+  it("applies a rule for one source to the rows of that source alone", () => {
+    const rule = { keyword: "nasi lemak", category: "food", source: "meetup", priority: 5 };
+    const rules = [{ ...rule, match_scope: "both" as const }];
+    const added = (source: string) =>
+      computeCategoryDelta(row({ title: "Nasi Lemak Morning", source }), rules)?.added;
+    expect(added("meetup")).toEqual(["food"]);
+    expect(added("luma")).toBeUndefined();
+  });
+
+  it("reads the description", () => {
+    const d = computeCategoryDelta(row({ title: "An Evening Out", description: "A jazz concert" }));
+    expect(d?.added).toEqual(["music"]);
   });
 });
 

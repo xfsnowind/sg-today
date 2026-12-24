@@ -1,20 +1,17 @@
 import { NextResponse } from "next/server";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
-import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { ConfirmRequest } from "@/lib/admin/contracts";
+import type { ApiOk } from "@/lib/api-answers";
 import { readErrorMessage } from "@/lib/read-error";
 
 export const runtime = "edge";
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<ApiOk>(async (request) => {
   const supabase = getAdminSupabase();
-  const body = await request.json();
-  const { eventId, startTime, endTime, saveRule, rule } = body;
+  const { eventId, startTime, endTime, saveRule, rule } =
+    (await request.json()) as Partial<ConfirmRequest>;
 
   if (!eventId) return NextResponse.json({ error: "eventId required" }, { status: 400 });
 
@@ -42,12 +39,19 @@ export async function POST(request: Request) {
 
   // A failed write is answered as a failure, naming the step, or the editor
   // reads it as saved (#286). A failed event write stops before the rule, so
-  // a retry does not hit the rule's unique keys.
-  const eventWrite = await supabase.from("events").update(update).eq("id", eventId);
+  // a retry does not hit the rule's unique keys. An UPDATE that matches no row
+  // is no error, so the ids it wrote say whether the event is still there (#510).
+  const eventWrite = await supabase.from("events").update(update).eq("id", eventId).select("id");
   if (eventWrite.error) {
     return NextResponse.json(
       { error: `event not updated: ${readErrorMessage(eventWrite.error, eventWrite.status)}` },
       { status: 500 },
+    );
+  }
+  if (!eventWrite.data.length) {
+    return NextResponse.json(
+      { error: "event not updated: it is no longer in the database" },
+      { status: 404 },
     );
   }
 
@@ -74,4 +78,4 @@ export async function POST(request: Request) {
   }
 
   return NextResponse.json({ ok: true });
-}
+});

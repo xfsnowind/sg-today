@@ -13,9 +13,11 @@ vi.mock("@/i18n/navigation", () => ({
 }));
 
 const mockedGetEvents = vi.fn();
+const mockedGetConcerts = vi.fn();
 
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockedGetEvents(...args),
+  getConcerts: (...args: unknown[]) => mockedGetConcerts(...args),
 }));
 
 vi.mock("@/lib/supabase-server", () => ({
@@ -77,9 +79,22 @@ async function callGet(path: string, pathParam: string[] | undefined): Promise<R
   return GET(makeRequest(path), { params: Promise.resolve({ path: pathParam }) });
 }
 
+/** Every row starts inside the window: the parts `running` and `over` are empty. */
+function serveEvents(page: { data: Event[]; dbMatchCount: number; hasMore: boolean }) {
+  mockedGetEvents.mockImplementation((_client: unknown, { part }: { part?: string }) =>
+    Promise.resolve(
+      part === "running" || part === "over"
+        ? { data: [], dbMatchCount: 0, hasMore: false, nextOffset: 0 }
+        : { ...page, nextOffset: page.data.length },
+    ),
+  );
+}
+
 beforeEach(() => {
   mockedGetEvents.mockReset();
-  mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+  serveEvents({ data: [makeEvent()], dbMatchCount: 1, hasMore: false });
+  mockedGetConcerts.mockReset();
+  mockedGetConcerts.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
 });
 
 afterEach(() => {
@@ -102,6 +117,13 @@ describe("GET /api/md", () => {
     expect(res.headers.get("cache-control")).toMatch(/max-age/);
     const tokens = Number(res.headers.get("x-markdown-tokens"));
     expect(tokens).toBeGreaterThan(0);
+  });
+
+  it("asks for more concerts than the catalogue holds (#417)", async () => {
+    // "Every upcoming concert" is what the page says. `limit` counts the
+    // recurring runs too, and 200 cut the 276 of 2026-12-23.
+    await callGet("/api/md/concerts", ["concerts"]);
+    expect(mockedGetConcerts.mock.calls[0][1]).toMatchObject({ limit: 400 });
   });
 
   it("passes validated ?from=&to= through to getEvents on the homepage (review F12)", async () => {
@@ -127,11 +149,63 @@ describe("GET /api/md", () => {
     expect(args.to).toBe("2026-07-12");
 
     mockedGetEvents.mockClear();
-    mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
     await callGet("/api/md?from=2026-07-20&to=2026-07-10", undefined);
     args = mockedGetEvents.mock.calls[0]?.[1] as { from?: string; to?: string };
     expect(args.from).toBeUndefined();
     expect(args.to).toBeUndefined();
+  });
+
+  describe("when the database read fails (#590)", () => {
+    const failed = new Error("canceling statement due to statement timeout");
+    beforeEach(() => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockedGetEvents.mockRejectedValue(failed);
+      mockedGetConcerts.mockRejectedValue(failed);
+    });
+
+    it.each([
+      ["/", undefined],
+      ["/?search=jazz", undefined],
+      ["/events/today", ["events", "today"]],
+      ["/events/weekend/music", ["events", "weekend", "music"]],
+      ["/exhibitions", ["exhibitions"]],
+      ["/concerts", ["concerts"]],
+    ])("%s says so instead of listing nothing", async (path, segments) => {
+      const res = await callGet(path, segments);
+      expect(res.status).toBe(503);
+      expect(res.headers.get("retry-after")).toBe("60");
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      expect(res.headers.get("vary")).toBe("Accept");
+      expect(res.headers.get("content-type")).toBe("text/markdown; charset=utf-8");
+      const body = await res.text();
+      expect(body).toMatch(/^# Temporarily unavailable/);
+      expect(body).not.toMatch(/no (events|concerts|exhibitions)/i);
+      expect(console.error).toHaveBeenCalledWith(expect.stringContaining(path), failed);
+    });
+
+    it("the pages that read nothing still answer", async () => {
+      expect((await callGet("/about", ["about"])).status).toBe(200);
+      expect((await callGet("/nope", ["nope"])).status).toBe(404);
+    });
+  });
+
+  it.each([
+    ["/", undefined, "No events match this view right now"],
+    ["/events/today", ["events", "today"], "No events match this view right now"],
+    ["/exhibitions", ["exhibitions"], "No exhibitions match this view right now"],
+    ["/concerts", ["concerts"], "No upcoming concerts right now"],
+  ])("%s without rows is still an answer that may be cached", async (path, segments, says) => {
+    mockedGetEvents.mockResolvedValue({ data: [], hasMore: false });
+    mockedGetConcerts.mockResolvedValue({ data: [], hasMore: false });
+    const res = await callGet(path, segments);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=3600, s-maxage=3600");
+    expect(await res.text()).toContain(says);
+  });
+
+  it("a row that cannot be written out is an error of ours, not a read to try again", async () => {
+    mockedGetConcerts.mockResolvedValue({ data: [null], hasMore: false });
+    await expect(callGet("/concerts", ["concerts"])).rejects.toThrow(TypeError);
   });
 
   it("returns 404 markdown for unknown paths", async () => {
@@ -182,7 +256,7 @@ describe("GET /api/md", () => {
           is_free: true,
         }),
       ],
-      count: 1,
+      dbMatchCount: 1,
     });
     const res = await callGet("/api/md/exhibitions", ["exhibitions"]);
     expect(res.status).toBe(200);
@@ -213,7 +287,7 @@ describe("GET /api/md", () => {
       const concert = makeEvent({ id: "concert", title: "Evening Concert" });
       mockedGetEvents.mockResolvedValue({
         data: [exhibition("ex", "Long Exhibition"), concert],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body).toContain("Long Exhibition");
@@ -237,7 +311,7 @@ describe("GET /api/md", () => {
         });
       mockedGetEvents.mockResolvedValue({
         data: [occurrence("2026-04-25"), occurrence("2026-04-26")],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body.split("### Daily Wildlife Show").length - 1).toBe(1);
@@ -261,7 +335,7 @@ describe("GET /api/md", () => {
           const page = opts.fetchAll ? window.slice(offset) : window.slice(offset, offset + limit);
           return Promise.resolve({
             data: page.filter((e) => !isEnded(e)),
-            count: window.length,
+            dbMatchCount: window.length,
             hasMore: !opts.fetchAll && page.length >= limit,
             nextOffset: offset + page.length,
           });
@@ -317,7 +391,7 @@ describe("GET /api/md", () => {
         });
       mockedGetEvents.mockResolvedValue({
         data: [occurrence("2026-12-19"), occurrence("2026-12-20")],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body).toContain("- **When:** 1 Nov 2026 → 31 Jan 2027");
@@ -352,11 +426,11 @@ describe("GET /api/md", () => {
     expect(res.status).toBe(404);
   });
 
-  // #104: getEvents' `count` is the DB match total before the isEventOver
+  // #104: getEvents' `dbMatchCount` is the DB match total before the isEventOver
   // filter and the r1/r2 merge (prod 2026-09-12: `week` 1,035 against 279
   // cards). The HTML page stopped showing it in fc3e552d; the count line must
   // describe the cards this response holds.
-  describe("the count line describes the listed events, not getEvents().count (#104)", () => {
+  describe("the count line describes the listed events, not getEvents().dbMatchCount (#104)", () => {
     const countLine = (body: string) => body.split("\n").find((l) => /^_.*events?\b.*\._$/.test(l));
 
     for (const [label, path, param] of [
@@ -365,31 +439,41 @@ describe("GET /api/md", () => {
     ] as const) {
       it(`${label} counts the rows it lists`, async () => {
         // Nine rows matched the window; seven had ended, so two came back.
-        mockedGetEvents.mockResolvedValue({
+        serveEvents({
           data: [makeEvent({ id: "a" }), makeEvent({ id: "b" })],
-          count: 9,
+          dbMatchCount: 9,
           hasMore: false,
-          nextOffset: 9,
         });
         const body = await (await callGet(path, param ? [...param] : undefined)).text();
         expect(countLine(body)).toBe("_2 events._");
       });
 
-      it(`${label} says the list is cut off when the bounded read hit its limit`, async () => {
-        // The 200-row page filled, so the window holds more than this read
-        // returned, and `count` (900) is no total for what renders either.
-        mockedGetEvents.mockResolvedValue({
-          data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
-          count: 900,
-          hasMore: true,
-          nextOffset: 200,
-        });
+      it(`${label} says the list is cut off when the window holds more`, async () => {
+        // No time of day and no end: never over, whatever the clock of this run says.
+        const undated = { start_time: "2026-04-24T16:00:00.000Z", end_time: null };
+        const data = Array.from({ length: 51 }, (_, i) => makeEvent({ id: `e${i}`, ...undated }));
+        serveEvents({ data, dbMatchCount: 900, hasMore: true });
         const body = await (await callGet(path, param ? [...param] : undefined)).text();
         expect(body).not.toContain("900");
         expect(countLine(body)).toBe(
-          "_Showing the first 3 events; more are listed on the web page._",
+          "_Showing the first 50 events; more are listed on the web page._",
         );
       });
     }
+
+    it("a search says the list is cut off when the bounded read hit its limit", async () => {
+      // The 200-row page filled, so more rows match than this read returned,
+      // and `dbMatchCount` (900) is no total for what renders either.
+      serveEvents({
+        data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
+        dbMatchCount: 900,
+        hasMore: true,
+      });
+      const body = await (await callGet("/api/md?date=week&search=jazz", undefined)).text();
+      expect(body).not.toContain("900");
+      expect(countLine(body)).toBe(
+        "_Showing the first 3 events; more are listed on the web page._",
+      );
+    });
   });
 });

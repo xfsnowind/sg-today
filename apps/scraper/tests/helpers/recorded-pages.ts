@@ -23,19 +23,22 @@
  *     const { fakeSupabase } = await import("../helpers/supabase-fake.js");
  *     return fakeSupabase();
  *   });
- *   vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
- *   vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+ *   vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+ *   vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
  */
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { vi } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { takeUpserted } from "./upsert-capture.js";
 
 export const RECORDINGS_DIR = join(
@@ -153,11 +156,13 @@ interface ReplayedRun<T> {
 /**
  * Run `scrape` against `source`'s recording with the clock at the recording's
  * time. A request the recording lacks answers 404 and is listed in
- * `unrecorded`; a test should expect that list to be empty.
+ * `unrecorded`; a test should expect that list to be empty. `change` edits each
+ * body first, for a site that no longer answers as it did.
  */
 export async function replayRecording<T>(
   source: string,
   scrape: () => Promise<T>,
+  change: (body: string) => string = (body) => body,
 ): Promise<ReplayedRun<T>> {
   const recording = loadRecording(source);
   const byKey = new Map(
@@ -177,7 +182,7 @@ export async function replayRecording<T>(
       unrecorded.push(key);
       return new Response("not in the recording", { status: 404 });
     }
-    return recordedResponse(exchange, readRecordedBody(source, exchange));
+    return recordedResponse(exchange, change(readRecordedBody(source, exchange)));
   });
   resetFetchFailures();
   resetStructureWarnings();

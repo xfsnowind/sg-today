@@ -120,7 +120,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### 事件选择 — 跨平台共享评分规则
 
-以下规则适用于小红书和 Instagram 的**每一个** carousel theme。代码权威：`apps/scraper/src/social/types.ts` (`THEMES`) + `apps/scraper/src/social/query.ts` (`scoreEvent`、`selectEvents`)。
+以下规则适用于小红书和 Instagram 的**每一个** carousel theme。代码权威：`apps/scraper/src/social/types.ts` (`THEMES`) + 同目录的 `score.ts` (`scoreEvent`)、`select.ts` (`selectEvents`)。
 
 **"免费" 是软信号，从来不是硬过滤。** 在所有 theme（包括 `weekend-essentials`）里，免费活动通过 `valueBias` 获得加分，但一个有强势照片 / 标志性场馆 / 受众加分的付费 marquee 仍然可以凭分胜出。把 free 作为 SQL 硬过滤（`categoryFilter="free"` 在查询阶段排除付费活动）的旧路径**已经在 theme 默认值里弃用** —— 代码里只保留它作为未来 CLI flag 的可选覆盖。
 
@@ -129,7 +129,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **免费 ghetto。** 一份排除所有付费活动的 "周末免费" 指南，最终只剩图书馆 storytimes + NLB workshops，视觉同质化严重，并错过本可作为 carousel 锚点的本地 band gig 或 pop-up 市集。
 - **硬过滤脆弱性。** 当可用的免费活动恰好都聚集在同一个 topic（比如 8 个里有 5 个是同一系列的读书会），主题集群上限（`≤ 2 / topic`）就没有别的选项可退。把 free 软化成 +1 评分加分，让集群上限可以伸到付费活动去填空缺。
 
-各 theme 的偏好权重（在 `query.ts`）：
+各 theme 的偏好权重（在 `score.ts`）：
 
 | `valueBias` | 免费活动分 | 付费活动分 | 使用 theme |
 |---|---|---|---|
@@ -511,7 +511,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 ### 6.2 联盟链接现状 —— 2026-10-05 核查
 
-`tagAffiliateUrl()`（`apps/scraper/src/lib/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
+`tagAffiliateUrl()`（`apps/scraper/src/lib/store/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
 
 | 外链域名 | 条数 | 写入的参数 | 有佣金吗 |
 |----------|------|-----------|---------|

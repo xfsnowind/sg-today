@@ -1,13 +1,18 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import type { EventInsert } from "@sg-today/types";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const SUBREDDITS = ["singapore", "askSingapore"];
 const KEYWORDS = "event+OR+festival+OR+concert+OR+exhibition+OR+workshop+OR+happening";
 
-export async function scrapeReddit(): Promise<{ found: number; created: number; updated: number }> {
-  const allEvents: EventInsert[] = [];
+export const scrapeReddit = defineSource({
+  source: "reddit",
+  listing: "partial",
+  collect: collectReddit,
+});
+
+async function collectReddit(): Promise<PartlyCollected> {
+  const allEvents: ScraperEvent[] = [];
 
   for (const sub of SUBREDDITS) {
     const url = `https://www.reddit.com/r/${sub}/search.json?q=${KEYWORDS}&restrict_sr=1&sort=new&limit=50`;
@@ -24,7 +29,6 @@ export async function scrapeReddit(): Promise<{ found: number; created: number; 
         title: p.title,
         description: p.selftext?.slice(0, 500) ?? null,
         start_time: created.toISOString(),
-        category: categorizeEvent(p.title, p.selftext),
         is_free: true,
         ticket_url: p.url?.startsWith("https://www.reddit.com") ? null : p.url,
         image_url: p.thumbnail?.startsWith("http") ? p.thumbnail : null,
@@ -35,6 +39,5 @@ export async function scrapeReddit(): Promise<{ found: number; created: number; 
     }
   }
 
-  const { created, updated } = await upsertEvents(allEvents);
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

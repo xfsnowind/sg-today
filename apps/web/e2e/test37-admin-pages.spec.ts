@@ -55,6 +55,9 @@ test.describe("admin sign-in", () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 2: page smoke behind a mocked session (E2E-42).
+// - review: a save answered late leaves the next editor as it is (#672).
+// - review: a save that fails after its editor was closed is said in view, and
+//   an emptied last page shows the one before it (#682).
 // - review: rows render, the pager moves the offset.
 // - rules: the toggle and Confirm post the row id to rule-mutation; Cancel
 //   posts nothing.
@@ -175,6 +178,109 @@ async function mockAdminPages(page: Page): Promise<AdminMock> {
 }
 
 test.describe("admin pages behind a mocked session", () => {
+  // Its own list, because the smoke below counts on 60 rows.
+  // jsdom moves no focus, so only a browser shows that typing can go on.
+  test("review: a save answered late leaves the next editor as it is", async ({ page }) => {
+    const mock = await mockAdminPages(page);
+    let rows = reviewRows(0, 3);
+    await page.route(/\/rest\/v1\/events\?/, (route) => {
+      const id = new URL(route.request().url()).searchParams.get("id")?.replace("eq.", "");
+      return reply(route, id ? rows.find((row) => row.id === id) : rows, {
+        "content-range": `0-${rows.length - 1}/${rows.length}`,
+      });
+    });
+    let answerSave = () => {};
+    const answered = new Promise<void>((resolve) => (answerSave = resolve));
+    const saved: unknown[] = [];
+    await page.route("**/admin/api/confirm", async (route) => {
+      saved.push(route.request().postDataJSON().eventId);
+      await answered;
+      rows = rows.slice(1);
+      return route.fulfill({ json: { ok: true } });
+    });
+    await signIn(page);
+    const row = (n: number) => page.getByText(`Review row ${n}`, { exact: true });
+
+    await row(1).click();
+    await page.getByRole("button", { name: "Save Event Only" }).click();
+    await expect.poll(() => saved).toEqual(["review-1"]);
+    await row(2).click();
+    await page.getByLabel("Save rule to rule list").check();
+    const ruleName = page.locator("div:has(> label:text-is('Rule Name')) > input");
+    await ruleName.pressSequentially("day");
+
+    answerSave();
+    await expect(page.getByText("2 total")).toBeVisible();
+    await expect(row(1)).toHaveCount(0);
+    await expect(ruleName).toBeFocused();
+    await page.keyboard.type("-month");
+    await expect(ruleName).toHaveValue("day-month");
+    expect(mock.unexpected).toEqual([]);
+  });
+
+  // jsdom has no viewport, and only the real client turns a 416 into the error
+  // the page looks for.
+  test("review: a failed save is said in view, and an emptied page shows the one before", async ({
+    page,
+  }) => {
+    const mock = await mockAdminPages(page);
+    let rows = reviewRows(0, 51);
+    await page.route(/\/rest\/v1\/events\?/, (route) => {
+      const query = new URL(route.request().url()).searchParams;
+      const id = query.get("id")?.replace("eq.", "");
+      const offset = Number(query.get("offset") ?? 0);
+      if (offset > rows.length && route.request().method() !== "OPTIONS") {
+        return route.fulfill({
+          status: 416,
+          headers: { ...CORS, "content-range": `*/${rows.length}` },
+          json: { code: "PGRST103", message: "Requested range not satisfiable" },
+        });
+      }
+      const window = rows.slice(offset, offset + 50);
+      return reply(route, id ? rows.find((row) => row.id === id) : window, {
+        "content-range": `${offset}-${offset + window.length - 1}/${rows.length}`,
+      });
+    });
+    let refuseSave = () => {};
+    const refused = new Promise<void>((resolve) => (refuseSave = resolve));
+    const saved: unknown[] = [];
+    await page.route("**/admin/api/confirm", async (route) => {
+      saved.push(route.request().postDataJSON().eventId);
+      if (saved.length === 1) {
+        await refused;
+        return route.fulfill({ status: 500, json: { error: "event not updated: timeout" } });
+      }
+      rows = rows.slice(0, 48);
+      return route.fulfill({ json: { ok: true } });
+    });
+    await signIn(page);
+    const row = (n: number) => page.getByText(`Review row ${n}`, { exact: true });
+    const save = page.getByRole("button", { name: "Save Event Only" });
+
+    await row(1).click();
+    await save.click();
+    await expect.poll(() => saved).toEqual(["review-1"]);
+    await row(50).click();
+    await save.scrollIntoViewIfNeeded();
+    refuseSave();
+    const notice = page.getByRole("alert").filter({ hasText: "Save failed" });
+    await expect(notice).toContainText(
+      'Save failed for "Review row 1": event not updated: timeout',
+    );
+    await expect(notice).toBeInViewport();
+    await notice.getByRole("button", { name: "Dismiss" }).click();
+    await expect(notice).toHaveCount(0);
+
+    await page.getByRole("button", { name: "Next page" }).first().click();
+    await row(51).click();
+    await save.click();
+    await expect(page.getByText("48 total")).toBeVisible();
+    await expect(row(48)).toBeVisible();
+    await expect(page.getByText("No events to review")).toHaveCount(0);
+    expect(saved).toEqual(["review-1", "review-51"]);
+    expect(mock.unexpected).toEqual([]);
+  });
+
   test("review, rules, runs, scrapers, logout", async ({ page }) => {
     test.setTimeout(90_000);
     const mock = await mockAdminPages(page);

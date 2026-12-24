@@ -12,9 +12,9 @@ type Row = { source_id: string; title: string; start_time: string; updated_at: s
 let dbRows: Row[] = [];
 let updates: { patch: Record<string, unknown>; ids: string[] }[] = [];
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const readBuilder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "gt", "order", "limit", "range"]) {
+  for (const op of ["select", "eq", "gte", "or", "order", "limit", "range"]) {
     readBuilder[op] = () => {
       if (op === "range") {
         return Promise.resolve({ data: dbRows, count: dbRows.length, error: null });
@@ -44,10 +44,17 @@ import {
   findAbandonedRows,
   pairAbandonedRows,
   retireAbandonedRows,
-} from "../../src/lib/abandoned-rows.js";
+  type LiveListing,
+} from "../../src/lib/store/abandoned-rows.js";
 import { EVENTS_URL, readSportsHubLiveListing } from "../../src/sources/sports-hub.js";
 
 const future = "2026-12-17T12:00:00.000Z";
+/** An event of the live listing. It starts when `row` does, unless told otherwise. */
+const listed = (source_id: string, title: string, start_time = future): LiveListing => ({
+  source_id,
+  title,
+  start_time,
+});
 const row = (id: string, title?: string): Row => ({
   source_id: id,
   // A realistic multi-word title: the pairing matcher needs at least two
@@ -67,7 +74,7 @@ afterEach(() => {
 });
 
 describe("findAbandonedRows", () => {
-  it("returns the future active rows the listing no longer mentions", async () => {
+  it("returns the active rows the listing no longer mentions", async () => {
     dbRows = [row("old-slug"), row("still-listed")];
 
     const out = await findAbandonedRows("sportshub", new Set(["still-listed", "brand-new"]));
@@ -103,7 +110,7 @@ describe("retireAbandonedRows", () => {
     // still upstream under a new id (see the pairing tests below).
     const res = await retireAbandonedRows("sportshub", new Set(["new-slug"]), {
       apply: true,
-      live: [{ source_id: "new-slug", title: "Concert old-slug World Tour" }],
+      live: [listed("new-slug", "Concert old-slug World Tour")],
     });
 
     expect(res.retired).toBe(1);
@@ -121,9 +128,9 @@ describe("retireAbandonedRows", () => {
       apply: true,
       limit: 2,
       live: [
-        { source_id: "kept", title: "Concert g1 World Tour" },
-        { source_id: "kept2", title: "Concert g2 World Tour" },
-        { source_id: "kept3", title: "Concert g3 World Tour" },
+        listed("kept", "Concert g1 World Tour"),
+        listed("kept2", "Concert g2 World Tour"),
+        listed("kept3", "Concert g3 World Tour"),
       ],
     });
 
@@ -169,12 +176,7 @@ describe("pairAbandonedRows", () => {
           updated_at: "2026-06-24T00:00:00.000Z",
         },
       ],
-      [
-        {
-          source_id: "bts-world-tour--arirang--in-singapore",
-          title: "BTS World Tour 'Arirang' In Singapore",
-        },
-      ],
+      [listed("bts-world-tour--arirang--in-singapore", "BTS World Tour 'Arirang' In Singapore")],
     );
 
     expect(pairs).toHaveLength(1);
@@ -191,7 +193,7 @@ describe("pairAbandonedRows", () => {
           updated_at: "2026-06-24T00:00:00.000Z",
         },
       ],
-      [{ source_id: "unrelated-event", title: "Completely Different Thing" }],
+      [listed("unrelated-event", "Completely Different Thing")],
     );
 
     expect(pairs[0].liveId).toBeNull();
@@ -209,7 +211,13 @@ describe("pairAbandonedRows", () => {
           updated_at: "2026-08-29T00:00:00.000Z",
         },
       ],
-      [{ source_id: "guns-n--roses-world-tour-2026", title: "Guns N' Roses World Tour 2026" }],
+      [
+        listed(
+          "guns-n--roses-world-tour-2026",
+          "Guns N' Roses World Tour 2026",
+          "2026-11-25T12:00:00.000Z",
+        ),
+      ],
     );
 
     expect(pairs[0].liveId).toBe("guns-n--roses-world-tour-2026");
@@ -228,7 +236,7 @@ describe("pairAbandonedRows", () => {
           updated_at: "2026-06-24T00:00:00.000Z",
         },
       ],
-      [{ source_id: "the-battleground", title: "The Battleground - 60-Second Dance Challenge" }],
+      [listed("the-battleground", "The Battleground - 60-Second Dance Challenge")],
     );
 
     expect(pairs[0].liveId).toBeNull();
@@ -249,15 +257,101 @@ describe("pairAbandonedRows", () => {
         },
       ],
       [
-        {
-          source_id: `${series}-2026-11-13`,
-          title:
-            "Mizuho Blue Challenge - The Kallang Football Series Singapore: Singapore vs Paraguay",
-        },
+        listed(
+          `${series}-2026-11-13`,
+          "Mizuho Blue Challenge - The Kallang Football Series Singapore: Singapore vs Paraguay",
+          "2026-11-13T12:00:00+00:00",
+        ),
       ],
     );
 
     expect(pairs[0].liveId).toBe(`${series}-2026-11-13`);
+  });
+
+  const pairOf = (stored: Pick<Row, "title" | "start_time">, live: LiveListing) =>
+    pairAbandonedRows(
+      [{ source_id: "old", updated_at: "2026-06-24T00:00:00.000Z", ...stored }],
+      [live],
+    )[0].liveId;
+  const MIZUHO = "Mizuho Blue Challenge - The Kallang Football Series Singapore";
+
+  // #758: without its short words a title can be left with words that any show has.
+  // All titles but the last are stored ones.
+  it.each([
+    [
+      "Sam Lee「One Day」World Tour - Singapore",
+      "2026-09-05T12:00:00+00:00",
+      "IVE WORLD TOUR <SHOW WHAT I AM> IN SINGAPORE",
+      "2026-05-09T00:00:00+08:00",
+    ],
+    [
+      "Super 24 2026",
+      "2026-08-27T16:00:00+00:00",
+      "YOASOBI 11-CITY ASIA-OCEANIA TOUR 2026-2027 超惑星 “SUPER PLANET” in Singapore",
+      "2027-02-20T00:00:00+08:00",
+    ],
+    [
+      `${MIZUHO}: Singapore vs Paraguay`,
+      "2026-11-13T12:00:00+00:00",
+      `${MIZUHO}: Singapore vs Brazil & Japan vs Paraguay`,
+      "2026-11-17T09:00:00+00:00",
+    ],
+    [
+      "周杰倫 World Tour Singapore",
+      "2026-11-13T12:00:00+00:00",
+      "張惠妹 World Tour Singapore",
+      "2026-12-04T00:00:00+08:00",
+    ],
+  ])(
+    "does not pair %s with another show that has its long words",
+    (title, start_time, ...other) => {
+      expect(pairOf({ title, start_time }, listed("other", ...other))).toBeNull();
+    },
+  );
+
+  // A card's date is wrong at times, and the scrape corrects it from the show's page. A show
+  // of many days starts later each time the listing drops the days that are over.
+  it.each([
+    [
+      "Power Station “Life Goes On” World Tour – Singapore",
+      "2026-08-22T11:00:00+00:00",
+      "Power Station “Life Goes On” World Tour - Singapore",
+      "2026-08-20T00:00:00+08:00",
+    ],
+    [
+      "Fan Swap Zone at Kallang Wave Mall",
+      "2026-10-03T03:00:00+00:00",
+      "Fan Swap Zone at Kallang Wave Mall",
+      "2026-11-28T00:00:00+08:00",
+    ],
+    [
+      "BIGBANG 2026-2027 WORLD TOUR &lt; XX : COSMOS &gt; In Singapore",
+      "2026-10-17T11:00:00+00:00",
+      "BIGBANG 2026-2027 World Tour < XX : COSMOS > in Singapore",
+      "2027-02-20T00:00:00+08:00",
+    ],
+    [
+      "Pokémon RUN 30 Singapore",
+      "2026-10-17T11:00:00+00:00",
+      "Pokemon Run 30 Singapore",
+      "2026-10-24T00:00:00+08:00",
+    ],
+  ])("pairs %s with the show of the same title on another day", (title, start_time, ...same) => {
+    expect(pairOf({ title, start_time }, listed("new", ...same))).toBe("new");
+  });
+
+  it.each([
+    ["the same day", "2026-11-13T12:00:00+00:00", "new"],
+    ["the same day, with no clock", "2026-11-12T16:00:00+00:00", "new"],
+    ["the day before", "2026-11-12T12:00:00+00:00", "new"],
+    ["the day after", "2026-11-14T12:00:00+00:00", "new"],
+    ["two days before", "2026-11-11T12:00:00+00:00", null],
+    ["two days after", "2026-11-15T12:00:00+00:00", null],
+    ["a day that cannot be read", "2026-02-30T00:00:00+08:00", null],
+  ])("a title with more words belongs to the show when it starts %s", (_, start, liveId) => {
+    const match = listed("new", `${MIZUHO}: Singapore vs Paraguay`, start);
+    const series = { title: MIZUHO, start_time: "2026-11-13T12:00:00+00:00" };
+    expect(pairOf(series, match)).toBe(liveId);
   });
 });
 
@@ -274,8 +368,8 @@ describe("retireAbandonedRows — only retires PAIRED rows", () => {
       {
         apply: true,
         live: [
-          { source_id: "renamed-show-v2", title: "Concert renamed-show World Tour" },
-          { source_id: "something-else", title: "Unrelated Other Happening" },
+          listed("renamed-show-v2", "Concert renamed-show World Tour"),
+          listed("something-else", "Unrelated Other Happening"),
         ],
       },
     );
@@ -322,9 +416,10 @@ describe("retire:abandoned on the sportshub listing", () => {
   }
 
   it("pairs a stale row to a card with dates, never to a card without", async () => {
+    const tenJanuary = "2027-01-10T12:00:00+00:00";
     dbRows = [
-      row("renamed-old-slug", "Concert Renamed World Tour"),
-      row("postponed-old-slug", "Concert Postponed World Tour"),
+      { ...row("renamed-old-slug", "Concert Renamed World Tour"), start_time: tenJanuary },
+      { ...row("postponed-old-slug", "Concert Postponed World Tour"), start_time: tenJanuary },
     ];
     stubListing([
       {

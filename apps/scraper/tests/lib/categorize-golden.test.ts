@@ -1,27 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/categorize.js";
+import {
+  categorizeEvent,
+  type CategorizeInput,
+  type CategoryKeywordRule,
+} from "../../src/lib/category/categorize.js";
 
 /**
  * A golden table for `categorizeEvent`: each input maps to the whole output,
- * the categories in order and the learned keywords that fired. It records
- * today's behaviour, so a reshape of the function (SEXT-11 in #69: an object
- * signature, the fired keywords returned instead of written to a Set) must
- * keep every row equal.
+ * the categories in order and the learned keywords that fired. A reshape of the
+ * function must keep every row equal.
  *
  * One row per branch of the function: each keyword table, the title-only
  * words, the false-positive strip, the punctuation fold, the source rules, the
  * free and "others" fallbacks, and Step 0's learned keywords.
  */
 
-interface Row {
-  title: string;
-  description?: string | null;
-  isFree?: boolean;
-  source?: string;
-  priceMin?: number | null;
-  priceMax?: number | null;
-  dbKeywords?: CategoryKeywordRule[];
-}
+/** A row that names no source is of one without a rule of its own. */
+type Row = Omit<CategorizeInput, "source"> & { source?: string };
 
 const rule = (
   r: Partial<CategoryKeywordRule> & Pick<CategoryKeywordRule, "keyword" | "category">,
@@ -120,9 +115,28 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     { categories: ["sports"], fired: [] },
   ],
   [
-    "storytime is stripped before the family table reads it",
+    "storytime is stripped, but family still reads it (#348)",
     { title: "Storytime at the Library", isFree: false },
-    { categories: ["others"], fired: [] },
+    { categories: ["family"], fired: [] },
+  ],
+  [
+    "storytime's family keeps its place in the category order",
+    { title: "Storytime Concert", isFree: false },
+    { categories: ["music", "family"], fired: [] },
+  ],
+  [
+    "storytime's family comes before a category later in the table",
+    { title: "Storytime & Craft Workshop", isFree: false },
+    { categories: ["family", "workshops"], fired: [] },
+  ],
+  [
+    "a learned keyword still skips storytime's family",
+    {
+      title: "Book Club Storytime",
+      isFree: false,
+      learnedRules: [rule({ keyword: "book club", category: "arts" })],
+    },
+    { categories: ["arts"], fired: ["book club"] },
   ],
 
   // Punctuation fold and the extra patterns.
@@ -159,7 +173,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     { categories: ["music"], fired: [] },
   ],
   [
-    "the same title from no source is others",
+    "the same title from a source without the rule is others",
     { title: "Ed Sheeran Live", isFree: false },
     { categories: ["others"], fired: [] },
   ],
@@ -229,12 +243,12 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
   // Step 0: learned keywords replace the hardcoded tables when one fires.
   [
     "a learned keyword fires at a separator boundary",
-    { title: "Chit-Chat Café", isFree: false, dbKeywords: [CHIT] },
+    { title: "Chit-Chat Café", isFree: false, learnedRules: [CHIT] },
     { categories: ["family"], fired: ["chit"] },
   ],
   [
     "a learned keyword inside a word does not fire",
-    { title: "Chitchat Hour", isFree: false, dbKeywords: [CHIT] },
+    { title: "Chitchat Hour", isFree: false, learnedRules: [CHIT] },
     { categories: ["others"], fired: [] },
   ],
   [
@@ -242,7 +256,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     {
       title: "Jazz Night",
       isFree: false,
-      dbKeywords: [rule({ keyword: "Jazz Night", category: "arts" })],
+      learnedRules: [rule({ keyword: "Jazz Night", category: "arts" })],
     },
     { categories: ["arts"], fired: ["Jazz Night"] },
   ],
@@ -252,7 +266,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
       title: "Jazz Night",
       isFree: false,
       source: "esplanade",
-      dbKeywords: [rule({ keyword: "jazz night", category: "arts", source: "sistic" })],
+      learnedRules: [rule({ keyword: "jazz night", category: "arts", source: "sistic" })],
     },
     { categories: ["music"], fired: [] },
   ],
@@ -262,7 +276,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
       title: "Evening Session",
       description: "a mahjong social",
       isFree: false,
-      dbKeywords: [rule({ keyword: "mahjong", category: "family", match_scope: "description" })],
+      learnedRules: [rule({ keyword: "mahjong", category: "family", match_scope: "description" })],
     },
     { categories: ["family"], fired: ["mahjong"] },
   ],
@@ -272,7 +286,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
       title: "Evening Session",
       description: "a mahjong social",
       isFree: false,
-      dbKeywords: [rule({ keyword: "mahjong", category: "family", match_scope: "title" })],
+      learnedRules: [rule({ keyword: "mahjong", category: "family", match_scope: "title" })],
     },
     { categories: ["others"], fired: [] },
   ],
@@ -281,7 +295,7 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     {
       title: "Chit-Chat and Mahjong",
       isFree: false,
-      dbKeywords: [
+      learnedRules: [
         rule({ keyword: "mahjong", category: "arts" }),
         CHIT,
         rule({ keyword: "chat", category: "family" }),
@@ -291,24 +305,13 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
   ],
   [
     "free still follows a learned category",
-    { title: "Chit-Chat Café", isFree: true, dbKeywords: [CHIT] },
+    { title: "Chit-Chat Café", isFree: true, learnedRules: [CHIT] },
     { categories: ["family", "free"], fired: ["chit"] },
   ],
 ];
 
 describe("categorizeEvent golden table", () => {
   it.each(TABLE)("%s", (_name, row, expected) => {
-    const fired = new Set<string>();
-    const categories = categorizeEvent(
-      row.title,
-      row.description,
-      row.isFree,
-      row.source,
-      row.priceMin,
-      row.priceMax,
-      row.dbKeywords,
-      fired,
-    );
-    expect({ categories, fired: [...fired] }).toEqual(expected);
+    expect(categorizeEvent({ source: "eventbrite", ...row })).toEqual(expected);
   });
 });

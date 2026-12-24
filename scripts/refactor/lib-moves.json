@@ -1,0 +1,70 @@
+{
+  "run": [
+    "orchestrator.ts",
+    "parse-step-mode.ts",
+    "run-daily.ts",
+    "scrape-session-dedup.ts",
+    "scraper-schedule.ts"
+  ],
+  "store": [
+    "abandoned-rows.ts",
+    "affiliate.ts",
+    "cleanup-eventbrite.ts",
+    "ended-rows.ts",
+    "supabase.ts",
+    "upsert-error.ts",
+    "upsert.ts",
+    "well-formed-text.ts"
+  ],
+  "dedup": ["dedup-utils.ts"],
+  "health": [
+    "extraction-report.ts",
+    "fetch-failure-stats.ts",
+    "health-history.ts",
+    "listing-failure.ts",
+    "occurrence-fallback-stats.ts",
+    "structure-warnings.ts",
+    "zero-streaks.ts"
+  ],
+  "digest": ["email.ts", "upcoming-releases-query.ts", "upcoming-releases.ts"],
+  "fetch": ["fetch.ts", "html-utils.ts", "map-with-concurrency.ts", "sitemap-parser.ts"],
+  "jsonld": ["json-ld-authoritative-sources.ts", "jsonld-event-safe.ts", "jsonld-extractor.ts"],
+  "dates": ["date-handler.ts", "date-utils.ts", "schedule-parser.ts", "sgt-time.ts"],
+  "occurrences": [
+    "occurrence-classifier.ts",
+    "occurrence-generator.ts",
+    "occurrence-text-parser.ts",
+    "persist-occurrences.ts"
+  ],
+  "rules": ["active-rules.ts", "rule-engine.ts", "rule-safety.ts", "rule-validator.ts"],
+  "autofix": ["auto-fix.ts", "autofix-buffer.ts", "inline-autofix.ts"],
+  "deepseek": [
+    "date-thinking-policy.ts",
+    "deepseek-answer-policy.ts",
+    "deepseek-cache.ts",
+    "deepseek-category-cache.ts",
+    "deepseek-onsale-cache.ts",
+    "deepseek-stats.ts",
+    "deepseek.ts",
+    "reasoning-usage.ts"
+  ],
+  "category": [
+    "backfill-category.ts",
+    "categorize.ts",
+    "category-fix-buffer.ts",
+    "category-fix.ts",
+    "category-keyword-cache.ts",
+    "category-title-key.ts"
+  ],
+  "price": ["price-ask-state.ts", "price-auto-fix.ts", "price-prose.ts", "price-runner.ts"],
+  "onsale": [
+    "on-sale-column.ts",
+    "on-sale-state.ts",
+    "on-sale-tiers-column.ts",
+    "onsale-extract.ts",
+    "onsale-parse.ts"
+  ],
+  "audit": ["audit-db.ts", "validator.ts"],
+  "handlers": ["kallang-detail.ts"],
+  ".": ["inline-rule-learning.ts", "partition.ts", "seed-tech-keywords.ts"]
+}

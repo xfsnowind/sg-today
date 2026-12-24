@@ -16,45 +16,25 @@
  * the message says and when it is worth sending at all.
  */
 
-export interface AlertPost {
-  id: string;
-  theme: string;
-  publishAt: number;
+import { sendResendEmail } from "@sg-today/integrations";
+import { formatSgtShort } from "@sg-today/types";
+import type { ScheduledPost } from "./schedule.js";
+
+/**
+ * What an alert says about a post. `state` is any string: `pnpm ig:queue` reads
+ * posts from /status JSON, and may meet a state it does not know.
+ */
+export interface AlertPost extends Pick<
+  ScheduledPost,
+  "id" | "theme" | "publishAt" | "attempts" | "publishingSince" | "error"
+> {
   state: string;
-  attempts: number;
-  publishingSince?: number;
-  error?: string;
 }
 
 /** Rendered alert, or null when there is nothing worth emailing about. */
 export interface Alert {
   subject: string;
   body: string;
-}
-
-const SGT_OFFSET_HOURS = 8;
-
-/** `Mon 31 Aug 08:00` in SGT. Workers have no tz database, so offset by hand. */
-export function formatSgt(epochMs: number): string {
-  const d = new Date(epochMs + SGT_OFFSET_HOURS * 3600_000);
-  const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-  const months = [
-    "Jan",
-    "Feb",
-    "Mar",
-    "Apr",
-    "May",
-    "Jun",
-    "Jul",
-    "Aug",
-    "Sep",
-    "Oct",
-    "Nov",
-    "Dec",
-  ];
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${days[d.getUTCDay()]} ${d.getUTCDate()} ${months[d.getUTCMonth()]} ${hh}:${mm}`;
 }
 
 /**
@@ -71,8 +51,8 @@ export function renderFailureAlert(post: AlertPost, now: number): Alert {
     ``,
     `  post     ${post.id}`,
     `  theme    ${post.theme}`,
-    `  slot     ${formatSgt(post.publishAt)} SGT`,
-    `  now      ${formatSgt(now)} SGT (${lateHours.toFixed(1)}h after the slot)`,
+    `  slot     ${formatSgtShort(post.publishAt)} SGT`,
+    `  now      ${formatSgtShort(now)} SGT (${lateHours.toFixed(1)}h after the slot)`,
     `  attempts ${post.attempts}`,
     `  error    ${post.error ?? "(none recorded)"}`,
     ``,
@@ -152,7 +132,7 @@ export function renderStuckAlert(
     lines.push(
       `  ${p.id}`,
       `    state    ${p.state}`,
-      `    slot     ${formatSgt(p.publishAt)} SGT (${((now - p.publishAt) / 3600_000).toFixed(1)}h ago)`,
+      `    slot     ${formatSgtShort(p.publishAt)} SGT (${((now - p.publishAt) / 3600_000).toFixed(1)}h ago)`,
       `    attempts ${p.attempts}`,
       `    error    ${p.error ?? "(none recorded)"}`,
       ``,
@@ -192,19 +172,13 @@ export async function sendAlert(alert: Alert, env: SendAlertEnv): Promise<boolea
     return false;
   }
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
-        from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
-        to: env.ADMIN_EMAIL,
-        subject: alert.subject,
-        text: alert.body,
-      }),
-      signal: AbortSignal.timeout(10_000),
+    const res = await sendResendEmail({
+      apiKey: env.RESEND_API_KEY,
+      from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
+      to: env.ADMIN_EMAIL,
+      subject: alert.subject,
+      text: alert.body,
+      timeoutMs: 10_000,
     });
     if (!res.ok) {
       console.error(`[ig-publisher] alert send failed: HTTP ${res.status}`);

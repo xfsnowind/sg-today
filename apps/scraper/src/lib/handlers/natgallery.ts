@@ -3,8 +3,8 @@
  * Handles "Now till DD Mon YYYY" pattern + standard ranges via shared utility.
  */
 
-import { MONTH_MAP, parseDateRangeString } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP, parseDateRangeString } from "../dates/date-utils.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
 
 /**
  * Parse a National Gallery date string.

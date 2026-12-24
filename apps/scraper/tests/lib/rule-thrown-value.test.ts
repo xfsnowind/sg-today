@@ -44,15 +44,17 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { tryRules, drainRuleFailures } from "../../src/lib/rule-engine.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
+
+import { tryRules } from "../../src/lib/rules/rule-engine.js";
 import {
   tryPricePatterns,
   clearPricePatternCache,
   type PricePattern,
-} from "../../src/lib/price-runner.js";
-import { isRuleBodySafe } from "../../src/lib/rule-safety.js";
+} from "../../src/lib/price/price-runner.js";
+import { isRuleBodySafe } from "../../src/lib/rules/rule-safety.js";
 
 const LOOPING_TO_STRING = "throw { toString: function () { while (true) {} } };";
 const THROWING_GETTER = "throw { get toString() { throw new Error('no text'); } };";

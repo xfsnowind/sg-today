@@ -18,26 +18,32 @@ import { DateTime } from "luxon";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 import { makeScraperEvent } from "../helpers/event.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/rule-engine.js", async (orig) => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/rules/rule-engine.js", async (orig) => ({
   ...((await orig()) as object),
   saveRule: vi.fn(),
   isCoveredByActiveRule: async () => false,
 }));
-vi.mock("../../src/lib/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
+vi.mock("../../src/lib/rules/rule-validator.js", () => ({ validateRuleBeforePersist: vi.fn() }));
+vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn(),
   putCachedDeepSeekDate: vi.fn(),
 }));
 
-import { callDeepSeekWithFailure, _resetDeepSeekThrottle } from "../../src/lib/deepseek.js";
-import { processAutoFix } from "../../src/lib/auto-fix.js";
-import { applyDateAutoFix } from "../../src/lib/inline-autofix.js";
-import { clearScrapeSessionDedup } from "../../src/lib/scrape-session-dedup.js";
-import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix-buffer.js";
-import { getCachedDeepSeekDate, putCachedDeepSeekDate } from "../../src/lib/deepseek-cache.js";
+import {
+  callDeepSeekWithFailure,
+  _resetDeepSeekThrottle,
+} from "../../src/lib/deepseek/deepseek.js";
+import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
+import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import {
+  getCachedDeepSeekDate,
+  putCachedDeepSeekDate,
+} from "../../src/lib/deepseek/deepseek-cache.js";
 
-/** A start the rest of the pipeline can read: Luxon is what lib/sgt-time.ts uses. */
+/** A start the rest of the pipeline can read: Luxon is what lib/dates/sgt-time.ts uses. */
 const readable = (iso: string | null) => iso === null || DateTime.fromISO(iso).isValid;
 
 const WELL_FORMED = {
@@ -109,7 +115,7 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
 
     const out = await callDeepSeekWithFailure("nparks", "Sun 20 Dec", { title: "Guided walk" });
 
-    expect(out).toEqual({ response: null, failure: "unparseable" });
+    expect(out).toEqual({ response: null, failure: "malformed" });
     expect(ledger.calls().map((c) => c.outcome)).toEqual(["failed"]);
   });
 
@@ -131,11 +137,14 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
 
   // sistic reads an hour past 23 as the next day on purpose (normalizeOverflowTime,
   // 391dacf1: "some SISTIC/DeepSeek responses use entertainment-industry
-  // midnight-rollover notation"), so the check is on the shape, not the range.
+  // midnight-rollover notation"), so its detail call asks for those hours to pass.
   it('keeps an hour past 23 ("27:00"), which sistic normalizes to the next day', async () => {
     answer({ ...WELL_FORMED, start_time: "27:00" });
 
-    const out = await callDeepSeekWithFailure("sistic", "Late show", { title: "Late show" });
+    const out = await callDeepSeekWithFailure("sistic", "Late show", {
+      title: "Late show",
+      keepHoursPastMidnight: ["start_time"],
+    });
 
     expect(out.response?.extracted.start_time).toBe("27:00");
   });

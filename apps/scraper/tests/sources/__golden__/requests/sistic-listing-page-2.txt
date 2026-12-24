@@ -1,0 +1,199 @@
+=== sends
+
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-2
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-2
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] Page 2: fetched 1 events (total so far: 2)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 2 event details (2 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+log: [sistic] Enriched "Musical 2" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 2 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+row: {source_id:musical-2,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-2}
+returns: {"found":2,"created":2,"updated":0}
+
+=== 200, an empty body
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+error: [sistic] Fetch error on page 2: SyntaxError: Unexpected end of JSON input
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"error":"Unexpected end of JSON input","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, not JSON
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+error: [sistic] Fetch error on page 2: SyntaxError: Unexpected token '<', "<html>Just"... is not valid JSON
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"error":"Unexpected token '<', \"<html>Just\"... is not valid JSON","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, null
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+throws: TypeError: Cannot read properties of null (reading 'data')
+
+=== 200, {}
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, structure warning: {"count":1,"detail":"page 2 came back empty at record 30 of 31, before the listing's last page","selector":"events API data","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+warn: [sistic] HTTP 403 on page 2
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"source":"sistic","status":403,"urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+warn: [sistic] HTTP 404 on page 2
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, structure warning: {"count":1,"detail":"listing page 2 answered HTTP 404 and ended the walk: read 1 of 31 records","kind":"listing-404","selector":"events API page","source":"sistic","url":"https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+warn: [sistic] HTTP 429 on page 2
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"source":"sistic","status":429,"urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+warn: [sistic] HTTP 500 on page 2
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"source":"sistic","status":500,"urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+error: [sistic] Fetch error on page 2: TypeError: fetch failed
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+error: [sistic] Fetch error on page 2: TimeoutError: The operation was aborted due to timeout
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=0&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30
+GET https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=musical-1
+log: [sistic] Total records reported: 31
+log: [sistic] Page 1: fetched 1 events (total so far: 1)
+error: [sistic] Fetch error on page 2: TimeoutError: The operation was aborted due to timeout
+log: [sistic] 0 events already have a release time — skipping their detail fetch
+log: [sistic] Fetching 1 event details (1 need a start time, 0 need a release time)
+log: [sistic] Enriched "Musical 1" → 2027-03-06T14:00:00+08:00 (end: 15:00)
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sistic","urls":["https://cms.sistic.com.sg/sistic/docroot/api/events?client=1&first=30&limit=30"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 1 of 31 records)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sistic"}
+row: {source_id:musical-1,start_time:2027-03-06T14:00:00+08:00,end_time:2027-03-28T15:00:00+08:00,price_min:45,price_max:120,source_url:https://www.sistic.com.sg/events/musical-1}
+returns: {"found":1,"created":1,"updated":0}
+

@@ -4,15 +4,15 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import {
   loadPricePatterns,
   clearPricePatternCache,
   tryPricePatterns,
   type PricePattern,
-} from "../../src/lib/price-runner.js";
-import { drainRuleFailures } from "../../src/lib/rule-engine.js";
+} from "../../src/lib/price/price-runner.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
 
 function makePattern(overrides: Partial<PricePattern> = {}): PricePattern {
   return {
@@ -55,7 +55,7 @@ describe("loadPricePatterns", () => {
     const first = makePattern({ id: "first" });
     serve(first);
     await loadPricePatterns("visitsg");
-    db.rows("price_patterns").push(makePattern({ id: "added-later" }));
+    db.rows("price_patterns").push({ ...makePattern({ id: "added-later" }) });
 
     expect(await loadPricePatterns("visitsg")).toEqual([first]);
     expect(db.requests).toHaveLength(1);

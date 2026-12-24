@@ -1,9 +1,13 @@
 /**
- * Keep the live-music THEME to music.
+ * What only the live-music theme does: it keeps to music, it takes shows months
+ * out whose tickets are news, and it has its own lifts and quota. theme-policy.ts
+ * says where each one applies.
+ *
+ * Why the theme narrows its own category:
  *
  * `live-music` selects `categoryFilter: "music"`, and on the site that
  * category deliberately covers shows generally — comedy and theatre included
- * (owner's call, 2026-09-02; see the sportshub rule in lib/categorize.ts). So a
+ * (owner's call, 2026-09-02; see the sportshub rule in lib/category/categorize.ts). So a
  * dinosaur show and a racing talk are correctly "music" there, and the
  * 2026-10-01 live-music posts carried both. The narrowing belongs to the theme,
  * not the category.
@@ -12,6 +16,10 @@
  * is a better signal than any title keyword: "DINO-A-LIVE" and "Racing Live"
  * are exactly the titles the category's tour/live hint was written to catch.
  */
+import type { Event } from "@sg-today/types";
+import { sgtMidnightMs } from "../lib/dates/sgt-time.js";
+import { computeDateWindow } from "./theme-window.js";
+import { THEMES } from "./types.js";
 
 /** SISTIC primary genres that are shows but not music. Add a genre only after seeing it on a real event. */
 export const NON_MUSIC_SISTIC_GENRES = new Set([
@@ -177,3 +185,163 @@ export async function dropNonMusicShows<
   });
   return out;
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Tickets as the news
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * How recently a concert's tickets must have gone on sale to count as news.
+ *
+ * Mirrors `JUST_ON_SALE_DAYS` in `apps/web/lib/concert-badge.ts` — the badge a
+ * reader sees on the site and the lift a post gets should agree on what "just
+ * on sale" means. It is duplicated rather than imported because the scraper
+ * cannot reach into apps/web; if you change one, change both.
+ */
+const JUST_ON_SALE_DAYS = 30;
+
+/**
+ * Days from an event's ticket release to the post, null when either date is
+ * missing or unreadable. Negative before the release: tickets nobody can buy
+ * yet earn no lift, but they are news, because the reader can still be on time.
+ */
+function daysOnSale(event: Event, releaseDate: string | null): number | null {
+  if (!releaseDate || !event.on_sale_at) return null;
+  const days = (sgtMidnightMs(releaseDate) - Date.parse(event.on_sale_at)) / 86_400_000;
+  return Number.isNaN(days) ? null : days;
+}
+
+/**
+ * Lift for a concert whose tickets went on sale in the last
+ * `JUST_ON_SALE_DAYS` — the one piece of genuinely fresh news a weekly post
+ * can carry.
+ *
+ * Deliberately a SOFT +2, capped there on purpose. The cross-post dedup
+ * penalty is -5 and its JSDoc already notes it sits at the edge of being
+ * outvoted; anything above +2 would let a marquee concert repeat every week
+ * for a month after its tickets dropped, which is precisely what the dedup
+ * penalty exists to prevent. There is deliberately NO filter on `on_sale_at`:
+ * 26 of sportshub's future music events have it null, and excluding those
+ * would drop every stadium headliner from the pool.
+ *
+ * `releaseDate` is the clock, never `Date.now()` — post output is committed,
+ * so re-running a past release week must reproduce the same ranking.
+ */
+export function justOnSaleBonus(event: Event, releaseDate: string | null): number {
+  const days = daysOnSale(event, releaseDate);
+  return days !== null && days >= 0 && days <= JUST_ON_SALE_DAYS ? 2 : 0;
+}
+
+/**
+ * Whether an event's TICKETS are the news, independent of when it plays.
+ *
+ * 🚨 THE SECOND DOOR INTO THE `live-music` POOL, and the only reason the arena
+ * headliners are reachable at all. Measured: all 22 of the Sports Hub's future
+ * music events play between October and next April, so a seven-day
+ * "what's on next week" window can never contain one — and no scoring change
+ * lifts an event that is not in the pool. Stray Kids, YOASOBI and NCT 127 are
+ * eligible because their tickets moved, not because they play soon.
+ *
+ * Deliberately NOT a widened date window: stretching the window to next April
+ * would drag in every listing between here and there and drown the theme.
+ *
+ * `null` is NOT news. It means no release time was ever read — true of 26
+ * sportshub music events before #61 — and admitting nulls would pull the whole
+ * back catalogue into every post.
+ *
+ * Shares `JUST_ON_SALE_DAYS` with `justOnSaleBonus` and with the site's badge,
+ * so "just on sale" means one thing across the card, the filter and the post.
+ */
+export function isTicketNews(event: Event, releaseDate: string | null): boolean {
+  const days = daysOnSale(event, releaseDate);
+  return days !== null && days <= JUST_ON_SALE_DAYS;
+}
+
+/**
+ * The `live-music` candidate pool: next week's shows PLUS this week's ticket
+ * news.
+ *
+ * 🚨 TWO DOORS, and the second one is why the theme changed at all. The date
+ * window alone cannot reach the arena headliners — all 22 of the Sports Hub's
+ * future music events play between October and next April, so a seven-day
+ * window structurally excludes every one of them and no scoring change can
+ * rescue an event that is not in the pool.
+ *
+ * Door 1: the show plays inside the window (`start_time` in `[start, end)`).
+ * Door 2: the TICKETS are the news (`isTicketNews`) AND the show has not
+ *         already played.
+ *
+ * That second condition on door 2 is load-bearing: tickets that moved last
+ * week for a concert that happened yesterday are not something a reader can
+ * act on, and admitting them would also violate `assertEventsAreFuture`.
+ *
+ * Applied in memory rather than as a second SQL predicate because the two
+ * doors are an OR over different columns, and PostgREST's `.or()` across
+ * `start_time` and `on_sale_at` ranges is far harder to read than this.
+ */
+export function liveMusicWindowPool(events: Event[], releaseDate: string): Event[] {
+  const window = computeDateWindow(THEMES["live-music"], releaseDate);
+  const startMs = Date.parse(window.start);
+  const endMs = Date.parse(window.end);
+  const releaseMs = sgtMidnightMs(releaseDate);
+
+  return events.filter((e) => {
+    const showMs = Date.parse(e.start_time);
+    if (!Number.isFinite(showMs)) return false;
+    if (showMs >= startMs && showMs < endMs) return true;
+    // Ticket news only counts while the show is still ahead of the reader.
+    return showMs >= releaseMs && isTicketNews(e, releaseDate);
+  });
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// What ranks first
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Titles that mark a real gig rather than a routine listing in the `music`
+ * category. The Thursday `live-music` theme is sold as "concert / party /
+ * festival" but no such category exists, so these lift the actual shows above
+ * the community-band and music-appreciation entries that share the category.
+ *
+ * Deliberately a SOFT +2, not a filter: a marquee show with no keyword in its
+ * title (an artist name alone is common) must still be able to win on image +
+ * venue + price signals.
+ */
+const LIVE_MUSIC_KEYWORDS = [
+  "festival",
+  "fest ",
+  "concert",
+  "party",
+  "live",
+  "gig",
+  "tour",
+  "night",
+] as const;
+
+export function liveMusicBonus(event: Event): number {
+  const title = (event.title ?? "").toLowerCase();
+  // Flat bonus — a title naming three of these is not three times the draw.
+  return LIVE_MUSIC_KEYWORDS.some((k) => title.includes(k)) ? 2 : 0;
+}
+
+/**
+ * Slots reserved for Sports Hub events on the `live-music` theme.
+ *
+ * 🚨 A QUOTA, NOT A SCORE BONUS, because scoring provably cannot do this job.
+ * Measured over 222 future music events: sportshub already has the HIGHEST
+ * mean score (7.1 vs sistic's 6.2) and yet held only 3 of the top 15 slots —
+ * sistic brings 185 candidates to sportshub's 22 and wins on volume. And the
+ * category cap in select.ts admits only 2 sportshub events in the first pass,
+ * since 21 of its 22 carry `category[0] === "music"`.
+ *
+ * 🚨 A CEILING, NOT AN EXEMPTION. 22 candidates into a 17-slot rednote post
+ * would be nearly the whole thing — including `[POSTPONED] Post Malone` and
+ * `Fan Swap Zone at Kallang Wave Mall`, which is a merch meetup rather than a
+ * concert. Half the post keeps the priority meaningful without letting one
+ * source define it.
+ *
+ * Never a FLOOR: when the Sports Hub has fewer than this to offer, the unused
+ * slots go straight back to the general pool rather than shipping short.
+ */
+export const SPORTSHUB_QUOTA = 8;

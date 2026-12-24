@@ -27,27 +27,30 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { EVENTS_URL } from "../../src/sources/sports-hub.js";
 
 const LISTING = "listing-aem-cardlisting-2026-08-24.html";
@@ -138,6 +141,13 @@ describe("sportshub detail-page telemetry", () => {
 // log then blamed a markup change, so the digest could not tell an access
 // block from a parse break from a quiet day.
 describe("sportshub listing telemetry", () => {
+  /** Every run that read no listing says that it did not look for abandoned rows. */
+  const ABANDONED_CHECK = "abandonedRows check";
+  const warnedSelectors = () =>
+    drainStructureWarnings()
+      .filter((w) => w.source === "sportshub")
+      .map((w) => w.selector);
+
   beforeEach(() => {
     resetFetchFailures();
     resetStructureWarnings();
@@ -156,7 +166,7 @@ describe("sportshub listing telemetry", () => {
     const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
     expect(rows.map((f) => f.status)).toEqual([500]);
     expect(rows[0].urls).toContain(EVENTS_URL);
-    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+    expect(warnedSelectors()).toEqual([ABANDONED_CHECK]);
   });
 
   it("records a network error on the listing as a fetch failure", async () => {
@@ -173,7 +183,7 @@ describe("sportshub listing telemetry", () => {
     expect(result.found).toBe(0);
     const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
     expect(rows.some((f) => f.error?.includes("socket hang up"))).toBe(true);
-    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+    expect(warnedSelectors()).toEqual([ABANDONED_CHECK]);
   });
 
   it("records a structure warning when the listing answers 200 but yields no events", async () => {
@@ -191,8 +201,6 @@ describe("sportshub listing telemetry", () => {
 
     expect(result.found).toBe(0);
     expect(drainFetchFailures().filter((f) => f.source === "sportshub")).toEqual([]);
-    const warnings = drainStructureWarnings().filter((w) => w.source === "sportshub");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0].url).toBe(EVENTS_URL);
+    expect(warnedSelectors()).toEqual(["cardListing data-props cardList", ABANDONED_CHECK]);
   });
 });

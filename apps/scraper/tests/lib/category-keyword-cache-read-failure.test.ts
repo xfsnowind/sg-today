@@ -14,13 +14,13 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import {
   clearCategoryKeywordCache,
   loadCategoryKeywords,
-} from "../../src/lib/category-keyword-cache.js";
-import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rule-engine.js";
+} from "../../src/lib/category/category-keyword-cache.js";
+import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
 
 const KEYWORD = {
   keyword: "morning exercise",

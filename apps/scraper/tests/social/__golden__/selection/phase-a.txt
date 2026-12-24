@@ -1,0 +1,1082 @@
+Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentials 2026-03-07 Sat 09:00), 14 jobs
+
+  rednote   next-week           pub 2026-03-01  target 17  floor 12
+  rednote   week-preview        pub 2026-03-02  target 17  floor 12
+  rednote   tech                pub 2026-03-03  target 6  floor 6
+  rednote   family              pub 2026-03-04  target 17  floor 12
+  rednote   live-music          pub 2026-03-05  target 17  floor 12
+  rednote   friday-night        pub 2026-03-06  target 12  floor 8
+  rednote   weekend-essentials  pub 2026-03-07  target 17  floor 12
+  instagram next-week           pub 2026-03-01  target 14  floor 9
+  instagram week-preview        pub 2026-03-02  target 14  floor 9
+  instagram tech                pub 2026-03-03  target 6  floor 6
+  instagram family              pub 2026-03-04  target 14  floor 9
+  instagram live-music          pub 2026-03-05  target 14  floor 9
+  instagram friday-night        pub 2026-03-06  target 10  floor 6
+  instagram weekend-essentials  pub 2026-03-06  target 14  floor 9
+  repost    weekend-essentials  pub 2026-03-07 09:00  (instagram; social:repost after Phase D, no selection)
+
+=== rednote/next-week (pub 2026-03-01, audience=cn, floor=17) ===
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: this event is full): nparks-full@06
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  − unavailable (full: no seats available): nlb-full@06
+  − unavailable (gone: event not found): nlb-deleted@06
+  − unavailable (full: salesStatus sold_out): eb-sold-out@06
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@06
+  ⚠ availability unreadable, kept: eb-unread@06 — no salesStatus on page
+  17/17 selected from 51 candidates
+  window: 3 Mar — 6 Mar
+     1. [other] free-landmark@06
+     2. [other] paid-95-landmark@06
+     3. [comedy] x-family-adult@06
+     4. [tech] genre-coding-jam@06
+     5. [library-reading] genre-baby@06
+     6. [craft-workshop] cluster-a@06
+     7. [craft-workshop] cluster-b@06
+     8. [social-game] eb-age-18@06
+     9. [other] ng-adults@06
+    10. [other] nparks-open@06
+    11. [other] price-unknown@06
+    12. [other] night-out@06
+    13. [other] paid-35@06
+    14. [other] night-out@03
+    15. [other] eb-unread@06
+    16. [other] meetup-open@06
+    17. [other] free-plain@06
+  cover: C06-photo-grid-stacked  (distinct 14, similar 3, hero marquee, ok photo appeal, count headline)
+  variety: pool P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 S01 S02 S03 S04 S05 S06
+           title count-lead, body by-day, hook scene
+  ✓ /tmp/rednote-next-week.json
+  ✓ ./output/social/2026-03-01/rednote/next-week/post.json (placeholder)
+
+=== rednote/week-preview (pub 2026-03-02, audience=cn, floor=17) ===
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: this event is full): nparks-full@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  − unavailable (full: no seats available): nlb-full@06
+  − unavailable (gone: event not found): nlb-deleted@06
+  − unavailable (full: salesStatus sold_out): eb-sold-out@06
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@06
+  − unavailable (full: soldout_status 1): sistic-sold-out@06
+  − unavailable (gone: detail API has no such event): sistic-gone@06
+  17/17 selected from 51 candidates
+  window: 4 Mar — 7 Mar
+     1. [other] cjk@06
+     2. [other] nparks-form-date@06
+     3. [craft-workshop] cluster-c@06
+     4. [music-live] music-gig@06
+     5. [other] music-routine@06
+     6. [other] ng-families@06
+     7. [other] sistic-concert@06
+     8. [other] paid-95-landmark@04
+     9. [other] paid-95-landmark@07
+    10. [other] night-out@07
+    11. [other] night-out@06
+    12. [other] nlb-open-adults@06
+    13. [other] luma-open@06
+    14. [other] eb-sales-ended@06
+    15. [other] nparks-days-before@06
+    16. [other] luma-deadline@06
+    17. [other] cjk@07
+  cover: C07-swiss-color-block  (distinct 14, similar 3, hero no, ok photo appeal, count headline; C06-photo-grid-stacked rotated out — used nearby)
+  variety: pool S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14
+           title question, body by-period, hook data
+  ✓ /tmp/rednote-week-preview.json
+  ✓ ./output/social/2026-03-02/rednote/week-preview/post.json (placeholder)
+
+=== rednote/tech (pub 2026-03-03, audience=cn, floor=6) ===
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  − unavailable (full: salesStatus sold_out): eb-sold-out@06
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@06
+  − unavailable (gone: event not found): luma-deleted@03
+  − unavailable (gone: event not found): meetup-deleted@04
+  3/6 selected from 18 candidates
+  window: 3 Mar — 6 Mar
+     1. [other] tech-usd@06
+     2. [other] eb-sales-ended@03
+     3. [other] meetup-open@03
+  ⚠ UNDER FLOOR: 3 < floor 6 (target 6)
+  cover: C05-programme-listing  (distinct 2, similar 2, hero no, low photo appeal, no count headline)
+  variety: pool P15 P16 S01 S02 S03 S04 S05 S06
+           title headliner, body highlights-first, hook suspense
+  ✓ /tmp/rednote-tech.json
+  ✓ ./output/social/2026-03-03/rednote/tech/post.json (placeholder)
+
+=== rednote/family (pub 2026-03-04, audience=cn, floor=17) ===
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (adult: admits ages 12 and up): sistic-age-12@06
+  − unavailable (adult: Adults): ng-adults@05
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (full: no seats available): nlb-full@06
+  − unavailable (gone: event not found): nlb-deleted@06
+  − unavailable (gone: event not found): nlb-deleted@04
+  − unavailable (gone: libcal 404 page): nlb-whoops@05
+  − unavailable (gone: programme cancelled): nlb-cancelled@07
+  − unavailable (adult: admits ages 18 and up): eb-age-18@07
+  − unavailable (gone: event not found): nlb-deleted@07
+  − unavailable (gone: libcal 404 page): nlb-whoops@07
+  − unavailable (full: no seats available): nlb-full@07
+  − unavailable (adult: Adults): nlb-open-adults@07
+  − unavailable (full: registration closed): nlb-closed@07
+  − unavailable (adult: Adults): ng-adults@07
+  − unavailable (full: no seats available): nlb-full@08
+  − unavailable (adult: admits ages 12 and up): sistic-age-12@04
+  − unavailable (adult: admits ages 12 and up): sistic-age-12@07
+  − unavailable (adult: Adults): ng-adults@06
+  − unavailable (adult: Adults): nlb-open-adults@06
+  − unavailable (adult: admits ages 18 and up): eb-age-18@06
+  ⚠ availability unreadable, kept: nlb-unread@06 — HTTP 503
+  ⚠ availability unreadable, kept: nlb-unread@07 — HTTP 503
+  17/17 selected from 51 candidates
+  window: 4 Mar — 8 Mar
+     1. [other] ng-families@04
+     2. [other] nparks-open@05
+     3. [library-reading] genre-baby@07
+     4. [craft-workshop] cluster-b@04
+     5. [craft-workshop] cluster-c@05
+     6. [library-reading] genre-baby@08
+     7. [other] nparks-open@07
+     8. [other] kids-play@06
+     9. [other] nlb-unread@06
+    10. [other] x-same-activity
+    11. [other] nlb-open-kids@06
+    12. [craft-workshop] cluster-b@07
+    13. [craft-workshop] cluster-c@07
+    14. [other] nlb-open-kids@07
+    15. [other] nlb-unread@07
+    16. [other] ng-families@07
+    17. [craft-workshop] cluster-a@07
+  cover: C02-grid-overlay  (distinct 9, similar 6, hero marquee, ok photo appeal, no count headline; C06-photo-grid-stacked rotated out — used nearby)
+  variety: pool S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14
+           title angle, body timeline, hook exclamation
+  ✓ /tmp/rednote-family.json
+  ✓ ./output/social/2026-03-04/rednote/family/post.json (placeholder)
+
+=== rednote/live-music (pub 2026-03-05, audience=cn, floor=17) ===
+  − not music (genre "Theatre"): genre-theatre@12
+  − not music (genre "comedy (title)"): genre-comedy-title@13
+  − not music (genre "not a performance (title)"): genre-coding-jam@14
+  − not music (genre "baby programme"): genre-baby@15
+  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail API returned no payload
+  − unavailable (full: soldout_status 1): sistic-sold-out@09
+  − unavailable (gone: detail API has no such event): sistic-gone@10
+  − unavailable (full: registration closes 2026-03-03T23:59:00+08:00, before the post): sistic-sales-end@15
+  14/17 selected from 22 candidates
+  window: 9 Mar — 18 Aug
+     1. [other] arena-9
+     2. [other] arena-6
+     3. [music-live] music-gig@11
+     4. [other] arena-10
+     5. [other] arena-7
+     6. [other] arena-8
+     7. [other] arena-3
+     8. [other] arena-1
+     9. [other] arena-4
+    10. [other] kpop@09
+    11. [other] sistic-concert@14
+    12. [other] tickets-open-soon
+    13. [other] sistic-age-12@11
+    14. [other] music-routine@12
+  · under target: 14/17 (floor 12 met)
+  cover: C04-editorial-masthead  (distinct 14, similar 0, hero marquee, ok photo appeal, no count headline; C02-grid-overlay rotated out — used nearby)
+  variety: pool P15 P16 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03
+           title date-lead, body numbered, hook question
+  ✓ /tmp/rednote-live-music.json
+  ✓ ./output/social/2026-03-05/rednote/live-music/post.json (placeholder)
+
+=== rednote/friday-night (pub 2026-03-06, audience=cn, floor=12) ===
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: this event is full): nparks-full@06
+  − unavailable (full: registration closes 2026-03-03T23:59:00+08:00, before the post): sistic-sales-end@06
+  − unavailable (gone: redirected to page-not-found): nparks-moved@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  − unavailable (full: no seats available): nlb-full@06
+  − unavailable (gone: event not found): nlb-deleted@06
+  − unavailable (full: salesStatus sold_out): eb-sold-out@06
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@06
+  − unavailable (full: soldout_status 1): sistic-sold-out@06
+  − unavailable (gone: detail API has no such event): sistic-gone@06
+  − unavailable (gone: overseas venue: Shanghai Art Museum): ng-abroad@06
+  − unavailable (full: 3 on the waitlist): meetup-waitlist@06
+  9/12 selected from 36 candidates
+  window: 6 Mar
+     1. [other] sistic-age-12@06
+     2. [other] paid-10@06
+     3. [comedy] genre-comedy-title@06
+     4. [other] night-out@06
+     5. [other] paid-95-landmark@06
+     6. [other] paid-35@06
+     7. [other] genre-theatre@06
+     8. [other] kpop@06
+     9. [other] x-family-office@06
+  · under target: 9/12 (floor 8 met)
+  cover: C03-duotone-type  (distinct 8, similar 2, hero marquee, ok photo appeal, count headline; C07-swiss-color-block rotated out — used nearby)
+  variety: pool P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 S01
+           title hint-bar, body by-day, hook scene
+  ✓ /tmp/rednote-friday-night.json
+  ✓ ./output/social/2026-03-06/rednote/friday-night/post.json (placeholder)
+
+=== rednote/weekend-essentials (pub 2026-03-07, audience=cn, floor=17) ===
+  − unavailable (gone: programme cancelled): nlb-cancelled@07
+  − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@07
+  − unavailable (full: registration closes 2026-03-04T00:00:00+08:00, before the post): eb-sales-ended@07
+  − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@07
+  − unavailable (gone: overseas venue: Shanghai Art Museum): ng-abroad@07
+  − unavailable (gone: event not found): nlb-deleted@07
+  − unavailable (full: registration closes 2026-03-03T23:59:59+08:00, before the post): luma-deadline@07
+  − unavailable (gone: libcal 404 page): nlb-whoops@07
+  − unavailable (full: closed event (participants only)): luma-members@07
+  − unavailable (gone: event not found): meetup-deleted@07
+  − unavailable (gone: event not found): luma-deleted@07
+  − unavailable (full: no seats available): nlb-full@07
+  − unavailable (gone: redirected to page-not-found): nparks-moved@07
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@07
+  − unavailable (full: registration closed): nlb-closed@07
+  − unavailable (online: online attendance mode): eb-online@07
+  − unavailable (full: 3 on the waitlist): meetup-waitlist@07
+  − unavailable (full: salesStatus sold_out): eb-sold-out@07
+  − unavailable (full: this event is full): nparks-full@07
+  − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@08
+  − unavailable (full: no seats available): nlb-full@08
+  − unavailable (full: registration closes 2026-03-03T23:59:59+08:00, before the post): luma-deadline@08
+  − unavailable (online: online attendance mode): eb-online@08
+  ⚠ availability unreadable, kept: eb-unread@07 — no salesStatus on page
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: x-sales-pitch@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: free-landmark@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: kpop@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: paid-95-landmark@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: night-out@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: x-cancelled-text@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: eb-unread@07
+  · starts before 10:00 (09:00 slot + 1h lead), dropped: meetup-open@07
+  14/17 selected from 51 candidates
+  window: 7 Mar — 8 Mar
+     1. [other] cjk@08
+     2. [other] x-family-office@07
+     3. [social-game] eb-age-18@07
+     4. [comedy] x-family-adult@07
+     5. [tech] genre-coding-jam@07
+     6. [other] music-routine@07
+     7. [other] paid-35@07
+     8. [other] paid-10@07
+     9. [other] free-plain@07
+    10. [other] x-same-activity
+    11. [other] nlb-open-adults@07
+    12. [other] luma-open@07
+    13. [other] ng-adults@07
+    14. [other] sistic-concert@07
+  · under target: 14/17 (floor 12 met)
+  cover: C06-photo-grid-stacked  (distinct 10, similar 5, hero no, ok photo appeal, count headline)
+  variety: pool S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06
+           title count-lead, body by-period, hook data
+  ✓ /tmp/rednote-weekend-essentials.json
+  ✓ ./output/social/2026-03-07/rednote/weekend-essentials/post.json (placeholder)
+
+=== instagram/next-week (pub 2026-03-01, audience=general, floor=14) ===
+  − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@02
+  − unavailable (full: closed event (participants only)): luma-members@02
+  − unavailable (full: registration closed): nlb-closed@02
+  − unavailable (gone: programme cancelled): nlb-cancelled@03
+  − unavailable (gone: event not found): luma-deleted@03
+  − unavailable (gone: event not found): meetup-deleted@04
+  − unavailable (gone: event not found): nlb-deleted@04
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@05
+  − unavailable (gone: libcal 404 page): nlb-whoops@05
+  ⚠ availability unreadable, kept: eb-unread@04 — no salesStatus on page
+  14/14 selected from 42 candidates
+  window: 2 Mar — 6 Mar
+     1. [other] free-landmark@03
+     2. [other] free-landmark@06
+     3. [social-game] eb-age-18@02
+     4. [tech] genre-coding-jam@06
+     5. [craft-workshop] cluster-a@03
+     6. [craft-workshop] cluster-b@04
+     7. [comedy] x-family-adult@05
+     8. [comedy] x-family-adult@06
+     9. [other] x-same-activity
+    10. [other] paid-95-landmark@04
+    11. [other] nparks-open@05
+    12. [other] music-routine@05
+    13. [other] paid-95-landmark@06
+    14. [other] night-out@03
+  cover: C06-photo-grid-stacked  (distinct 10, similar 5, hero marquee, ok photo appeal, count headline)
+  variety: pool P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 S01 S02 S03, hook scene
+  ✓ /tmp/instagram-next-week.json
+  ✓ ./output/social/2026-03-01/instagram/next-week/post.json (placeholder)
+
+=== instagram/week-preview (pub 2026-03-02, audience=general, floor=14) ===
+  − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@02
+  − unavailable (full: registration closed): nlb-closed@02
+  − unavailable (full: closed event (participants only)): luma-members@02
+  − unavailable (gone: programme cancelled): nlb-cancelled@03
+  − unavailable (full: this event is full): nparks-full@06
+  − unavailable (gone: event not found): luma-deleted@03
+  − unavailable (gone: event not found): meetup-deleted@04
+  − unavailable (gone: event not found): nlb-deleted@04
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@05
+  − unavailable (gone: libcal 404 page): nlb-whoops@05
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  ⚠ availability unreadable, kept: eb-unread@04 — no salesStatus on page
+  ⚠ availability unreadable, kept: nlb-unread@06 — HTTP 503
+  ⚠ availability unreadable, kept: eb-unread@06 — no salesStatus on page
+  14/14 selected from 42 candidates
+  window: 2 Mar — 7 Mar
+     1. [other] free-landmark@07
+     2. [other] free-plain@02
+     3. [library-reading] genre-baby@06
+     4. [craft-workshop] cluster-c@05
+     5. [craft-workshop] cluster-a@06
+     6. [other] music-routine@06
+     7. [other] paid-95-landmark@07
+     8. [other] paid-35@05
+     9. [other] night-out@06
+    10. [other] night-out@07
+    11. [other] eb-sales-ended@03
+    12. [other] meetup-open@03
+    13. [other] ng-families@04
+    14. [other] eb-unread@04
+  cover: C07-swiss-color-block  (distinct 12, similar 2, hero marquee, ok photo appeal, count headline)
+  variety: pool S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06 P07 P08, hook data
+  ✓ /tmp/instagram-week-preview.json
+  ✓ ./output/social/2026-03-02/instagram/week-preview/post.json (placeholder)
+
+=== instagram/tech (pub 2026-03-03, audience=general, floor=6) ===
+  − unavailable (gone: event not found): luma-deleted@03
+  − unavailable (gone: event not found): meetup-deleted@04
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@05
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  − unavailable (full: salesStatus sold_out): eb-sold-out@06
+  ⚠ availability unreadable, kept: eb-unread@06 — no salesStatus on page
+  4/6 selected from 18 candidates
+  window: 6 Mar
+     1. [other] eb-unread@06
+     2. [other] meetup-open@06
+     3. [other] luma-open@06
+     4. [other] eb-sales-ended@06
+  ⚠ UNDER FLOOR: 4 < floor 6 (target 6)
+  cover: C05-programme-listing  (distinct 3, similar 2, hero no, low photo appeal, no count headline)
+  variety: pool P09 P10 P11 P12 P13 P14 P15 P16 S01, hook suspense
+  ✓ /tmp/instagram-tech.json
+  ✓ ./output/social/2026-03-03/instagram/tech/post.json (placeholder)
+
+=== instagram/family (pub 2026-03-04, audience=general, floor=14) ===
+  − unavailable (gone: event not found): nlb-deleted@04
+  − unavailable (gone: libcal 404 page): nlb-whoops@05
+  − unavailable (adult: Adults): ng-adults@05
+  − unavailable (adult: Adults): ng-adults@06
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (adult: Adults): nlb-open-adults@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (adult: admits ages 18 and up): eb-age-18@06
+  − unavailable (full: no seats available): nlb-full@06
+  − unavailable (gone: event not found): nlb-deleted@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@07
+  − unavailable (adult: admits ages 18 and up): eb-age-18@07
+  − unavailable (gone: event not found): nlb-deleted@07
+  − unavailable (gone: libcal 404 page): nlb-whoops@07
+  − unavailable (full: no seats available): nlb-full@07
+  − unavailable (adult: Adults): nlb-open-adults@07
+  − unavailable (full: registration closed): nlb-closed@07
+  − unavailable (adult: Adults): ng-adults@07
+  − unavailable (full: no seats available): nlb-full@08
+  − unavailable (adult: admits ages 12 and up): sistic-age-12@04
+  − unavailable (adult: admits ages 12 and up): sistic-age-12@06
+  ⚠ availability unreadable, kept: nlb-unread@06 — HTTP 503
+  ⚠ availability unreadable, kept: nlb-unread@07 — HTTP 503
+  14/14 selected from 42 candidates
+  window: 6 Mar — 8 Mar
+     1. [other] nparks-open@06
+     2. [other] nparks-open@07
+     3. [library-reading] genre-baby@07
+     4. [library-reading] genre-baby@08
+     5. [craft-workshop] cluster-b@06
+     6. [craft-workshop] cluster-c@06
+     7. [other] nlb-unread@06
+     8. [other] x-same-activity
+     9. [other] nlb-open-kids@06
+    10. [other] ng-families@06
+    11. [craft-workshop] cluster-b@07
+    12. [craft-workshop] cluster-c@07
+    13. [other] nlb-open-kids@07
+    14. [other] nlb-unread@07
+  cover: C02-grid-overlay  (distinct 7, similar 5, hero no, ok photo appeal, no count headline; C06-photo-grid-stacked rotated out — used nearby)
+  variety: pool S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06, hook exclamation
+  ✓ /tmp/instagram-family.json
+  ✓ ./output/social/2026-03-04/instagram/family/post.json (placeholder)
+
+=== instagram/live-music (pub 2026-03-05, audience=general, floor=14) ===
+  − not music (genre "Theatre"): genre-theatre@12
+  − not music (genre "comedy (title)"): genre-comedy-title@13
+  − not music (genre "not a performance (title)"): genre-coding-jam@14
+  − not music (genre "baby programme"): genre-baby@15
+  ⚠ genre unreadable, kept: sistic-gone@10 — SISTIC detail API returned no payload
+  − unavailable (full: soldout_status 1): sistic-sold-out@09
+  − unavailable (gone: detail API has no such event): sistic-gone@10
+  − unavailable (full: registration closes 2026-03-03T23:59:00+08:00, before the post): sistic-sales-end@15
+  14/14 selected from 22 candidates
+  window: 9 Mar — 18 Aug
+     1. [other] arena-9
+     2. [other] arena-6
+     3. [music-live] music-gig@11
+     4. [other] arena-10
+     5. [other] arena-7
+     6. [other] arena-8
+     7. [other] arena-3
+     8. [other] arena-1
+     9. [other] arena-4
+    10. [other] sistic-concert@14
+    11. [other] kpop@09
+    12. [other] tickets-open-soon
+    13. [other] sistic-age-12@11
+    14. [other] music-routine@12
+  cover: C04-editorial-masthead  (distinct 14, similar 0, hero marquee, ok photo appeal, no count headline; C02-grid-overlay rotated out — used nearby)
+  variety: pool P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 S01 S02 S03 S04 S05 S06 S07 S08 S09, hook question
+  ✓ /tmp/instagram-live-music.json
+  ✓ ./output/social/2026-03-05/instagram/live-music/post.json (placeholder)
+
+=== instagram/friday-night (pub 2026-03-06, audience=general, floor=10) ===
+  − unavailable (online: online attendance mode): eb-online@06
+  − unavailable (full: this event is full): nparks-full@06
+  − unavailable (gone: redirected to page-not-found): nparks-moved@06
+  − unavailable (full: registration closed): nlb-closed@06
+  − unavailable (gone: libcal 404 page): nlb-whoops@06
+  − unavailable (full: closed event (participants only)): luma-members@06
+  − unavailable (gone: overseas venue: Shanghai Art Museum): ng-abroad@06
+  − unavailable (gone: programme cancelled): nlb-cancelled@06
+  − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@06
+  − unavailable (gone: event not found): meetup-deleted@06
+  − unavailable (gone: event not found): luma-deleted@06
+  10/10 selected from 30 candidates
+  window: 6 Mar
+     1. [music-live] music-gig@06
+     2. [comedy] genre-comedy-title@06
+     3. [other] x-family-office@06
+     4. [other] ng-adults@06
+     5. [social-game] eb-age-18@06
+     6. [other] price-unknown@06
+     7. [other] paid-35@06
+     8. [other] night-out@06
+     9. [other] paid-95-landmark@06
+    10. [other] free-plain@06
+  cover: C03-duotone-type  (distinct 10, similar 1, hero marquee, ok photo appeal, count headline; C07-swiss-color-block rotated out — used nearby)
+  variety: pool S10 S11 S12 S13 S14 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10, hook scene
+  ✓ /tmp/instagram-friday-night.json
+  ✓ ./output/social/2026-03-06/instagram/friday-night/post.json (placeholder)
+
+=== instagram/weekend-essentials (pub 2026-03-06, audience=general, floor=14) ===
+  − unavailable (gone: programme cancelled): nlb-cancelled@07
+  − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@07
+  − unavailable (full: registration closes 2026-03-04T00:00:00+08:00, before the post): eb-sales-ended@07
+  − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@07
+  − unavailable (gone: overseas venue: Shanghai Art Museum): ng-abroad@07
+  − unavailable (gone: event not found): nlb-deleted@07
+  − unavailable (full: registration closes 2026-03-03T23:59:59+08:00, before the post): luma-deadline@07
+  − unavailable (gone: libcal 404 page): nlb-whoops@07
+  − unavailable (full: closed event (participants only)): luma-members@07
+  − unavailable (gone: event not found): meetup-deleted@07
+  − unavailable (gone: event not found): luma-deleted@07
+  − unavailable (full: no seats available): nlb-full@07
+  − unavailable (gone: redirected to page-not-found): nparks-moved@07
+  − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@07
+  − unavailable (full: registration closed): nlb-closed@07
+  − unavailable (online: online attendance mode): eb-online@07
+  − unavailable (full: 3 on the waitlist): meetup-waitlist@07
+  ⚠ availability unreadable, kept: eb-unread@07 — no salesStatus on page
+  14/14 selected from 42 candidates
+  window: 7 Mar
+     1. [other] free-plain@07
+     2. [other] cjk@07
+     3. [social-game] eb-age-18@07
+     4. [comedy] x-family-adult@07
+     5. [craft-workshop] cluster-a@07
+     6. [other] x-family-office@07
+     7. [other] music-routine@07
+     8. [other] sistic-concert@07
+     9. [other] paid-35@07
+    10. [other] paid-10@07
+    11. [other] paid-95-landmark@07
+    12. [other] night-out@07
+    13. [other] eb-unread@07
+    14. [other] meetup-open@07
+  cover: C06-photo-grid-stacked  (distinct 9, similar 5, hero marquee, ok photo appeal, count headline)
+  variety: pool P11 P12 P13 P14 P15 P16 S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 S12 S13, hook data
+  ✓ /tmp/instagram-weekend-essentials.json
+  ✓ ./output/social/2026-03-06/instagram/weekend-essentials/post.json (placeholder)
+
+✓ Phase A complete — 14 jobs, batch 2026-03-01 (Sun)
+
+⚠ 2 post(s) under floor — report these, do NOT pad:
+    rednote/tech: 3/6 (floor)
+    instagram/tech: 4/6 (floor)
+
+· 3 post(s) short of target (floor met, shipping):
+    rednote/live-music: 14/17
+    rednote/friday-night: 9/12
+    rednote/weekend-essentials: 14/17
+
+======== the week after, --themes live-music
+Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentials 2026-03-14 Sat 09:00), 2 jobs
+
+  rednote   live-music          pub 2026-03-12  target 17  floor 12
+  instagram live-music          pub 2026-03-12  target 14  floor 9
+
+=== rednote/live-music (pub 2026-03-12, audience=cn, floor=17) ===
+  9/17 selected from 9 candidates
+  window: 10 Jun — 18 Aug
+     1. [other] arena-2
+     2. [other] arena-5
+     3. [other] arena-0
+     4. [other] arena-9
+     5. [other] arena-6
+     6. [other] arena-10
+     7. [other] arena-7
+     8. [other] arena-8
+     9. [other] tickets-open-soon
+  ⚠ UNDER FLOOR: 9 < floor 12 (target 17)
+  cover: C07-swiss-color-block  (distinct 9, similar 0, hero marquee, ok photo appeal, no count headline; C02-grid-overlay rotated out — used nearby)
+  variety: pool P07 P08 P09 P10 P11 P12 P13 P14 P15 P16 S01 S02 S03 S04
+           title question, body highlights-first, hook suspense
+  ✓ /tmp/rednote-live-music.json
+  ✓ ./output/social/2026-03-12/rednote/live-music/post.json (placeholder)
+
+=== instagram/live-music (pub 2026-03-12, audience=general, floor=14) ===
+  9/14 selected from 9 candidates
+  window: 10 Jun — 18 Aug
+     1. [other] arena-2
+     2. [other] arena-5
+     3. [other] arena-0
+     4. [other] arena-9
+     5. [other] arena-6
+     6. [other] arena-10
+     7. [other] arena-7
+     8. [other] arena-8
+     9. [other] tickets-open-soon
+  · under target: 9/14 (floor 9 met)
+  cover: C07-swiss-color-block  (distinct 9, similar 0, hero marquee, ok photo appeal, no count headline; C02-grid-overlay rotated out — used nearby)
+  variety: pool S14 P01 P02 P03 P04 P05 P06 P07 P08 P09 P10 P11 P12 P13, hook suspense
+  ✓ /tmp/instagram-live-music.json
+  ✓ ./output/social/2026-03-12/instagram/live-music/post.json (placeholder)
+
+✓ Phase A complete — 2 jobs, batch 2026-03-08 (Sun)
+
+⚠ 1 post(s) under floor — report these, do NOT pad:
+    rednote/live-music: 9/12 (floor)
+
+· 1 post(s) short of target (floor met, shipping):
+    instagram/live-music: 9/14
+
+======== lists
+/tmp/instagram-family.json
+/tmp/instagram-friday-night.json
+/tmp/instagram-live-music.json
+/tmp/instagram-next-week.json
+/tmp/instagram-tech.json
+/tmp/instagram-week-preview.json
+/tmp/instagram-weekend-essentials.json
+/tmp/rednote-family.json
+/tmp/rednote-friday-night.json
+/tmp/rednote-live-music.json
+/tmp/rednote-next-week.json
+/tmp/rednote-tech.json
+/tmp/rednote-week-preview.json
+/tmp/rednote-weekend-essentials.json
+
+======== /tmp/instagram-live-music.json
+{
+  "events": [
+    {
+      "title": "arena-2",
+      "venue": "",
+      "time": "Wed, 8:00 pm",
+      "start_time": "2026-08-12T12:00:00.000Z",
+      "price": "$40",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-2",
+      "image_url": "https://img.test/arena-2.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$40"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-5",
+      "venue": "",
+      "time": "Sat, 8:00 pm",
+      "start_time": "2026-08-15T12:00:00.000Z",
+      "price": "$70",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-5",
+      "image_url": "https://img.test/arena-5.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$70"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-0",
+      "venue": "",
+      "time": "Wed, 8:00 pm",
+      "start_time": "2026-06-10T12:00:00.000Z",
+      "price": "$20",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-0",
+      "image_url": "https://img.test/arena-0.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$20"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-9",
+      "venue": "",
+      "time": "Wed, 8:00 pm",
+      "start_time": "2026-06-10T12:00:00.000Z",
+      "price": "$110",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-9",
+      "image_url": "https://img.test/arena-9.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$110"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-6",
+      "venue": "",
+      "time": "Tue, 8:00 pm",
+      "start_time": "2026-06-16T12:00:00.000Z",
+      "price": "$80",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-6",
+      "image_url": "https://img.test/arena-6.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$80"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-10",
+      "venue": "",
+      "time": "Sat, 8:00 pm",
+      "start_time": "2026-07-11T12:00:00.000Z",
+      "price": "$120",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-10",
+      "image_url": "https://img.test/arena-10.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$120"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-7",
+      "venue": "",
+      "time": "Fri, 8:00 pm",
+      "start_time": "2026-07-17T12:00:00.000Z",
+      "price": "$90",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-7",
+      "image_url": "https://img.test/arena-7.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$90"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "arena-8",
+      "venue": "",
+      "time": "Tue, 8:00 pm",
+      "start_time": "2026-08-18T12:00:00.000Z",
+      "price": "$100",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://sportshub.test/shows/arena-8",
+      "image_url": "https://img.test/arena-8.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "sportshub",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$100"
+      },
+      "venue_zh": ""
+    },
+    {
+      "title": "tickets-open-soon",
+      "venue": "",
+      "time": "Wed, 8:00 pm",
+      "start_time": "2026-08-12T12:00:00.000Z",
+      "price": "$90",
+      "category": [
+        "music"
+      ],
+      "source_url": "https://visitsg.test/shows/tickets-open-soon",
+      "image_url": "https://img.test/tickets-open-soon.jpg",
+      "is_free": false,
+      "description": "",
+      "source": "visitsg",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$90"
+      },
+      "venue_zh": ""
+    }
+  ],
+  "dateRange": "10 Jun — 18 Aug",
+  "releaseDate": "2026-03-12",
+  "cover_template": "C07-swiss-color-block",
+  "variety": {
+    "template_pool": [
+      "S14",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P09",
+      "P10",
+      "P11",
+      "P12",
+      "P13"
+    ],
+    "cover_template": "C07-swiss-color-block",
+    "hook_style": "suspense"
+  }
+}
+
+======== the placeholder post.json of rednote/family
+{
+  "platform": "rednote",
+  "theme": "family",
+  "generated_at": "2026-02-27T04:00:00.000Z",
+  "date_range": "4 Mar — 8 Mar",
+  "cover_template": "C02-grid-overlay",
+  "variety": {
+    "template_pool": [
+      "S07",
+      "S08",
+      "S09",
+      "S10",
+      "S11",
+      "S12",
+      "S13",
+      "S14",
+      "P01",
+      "P02",
+      "P03",
+      "P04",
+      "P05",
+      "P06",
+      "P07",
+      "P08",
+      "P09",
+      "P10",
+      "P11",
+      "P12",
+      "P13",
+      "P14"
+    ],
+    "cover_template": "C02-grid-overlay",
+    "hook_style": "exclamation",
+    "title_style": "angle",
+    "body_style": "timeline"
+  },
+  "_placeholder": true,
+  "_note": "Phase A — the Phase B sub-agent overwrites this with slide metadata",
+  "events": [
+    {
+      "source_url": "https://natgallery.test/events/ng-families-03-04?utm_source=sgtoday",
+      "title": "ng-families@04",
+      "image_url": "https://img.test/ng-families-03-04.jpg",
+      "time": "Wed, 7:30 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://nparks.test/events/nparks-open-03-05?utm_source=sgtoday",
+      "title": "nparks-open@05",
+      "image_url": "https://www.nparks.gov.sg/a/b/dawn-card.jpg",
+      "time": "Thu, 5:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://esplanade.test/events/genre-baby-03-07?utm_source=sgtoday",
+      "title": "genre-baby@07",
+      "image_url": "https://img.test/genre-baby-03-07.jpg",
+      "time": "Sat, 10:00 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/cluster-b-03-04?utm_source=sgtoday",
+      "title": "cluster-b@04",
+      "image_url": "https://img.test/cluster-b-03-04.jpg",
+      "time": "Wed, 5:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/cluster-c-03-05?utm_source=sgtoday",
+      "title": "cluster-c@05",
+      "image_url": "https://img.test/cluster-c-03-05.jpg",
+      "time": "Thu, 7:30 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://esplanade.test/events/genre-baby-03-08?utm_source=sgtoday",
+      "title": "genre-baby@08",
+      "image_url": "https://img.test/genre-baby-03-08.jpg",
+      "time": "Sun, 5:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://nparks.test/events/nparks-open-03-07?utm_source=sgtoday",
+      "title": "nparks-open@07",
+      "image_url": "https://www.nparks.gov.sg/a/b/dawn-card.jpg",
+      "time": "Sat, 10:00 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://mandai.test/events/kids-play-03-06?utm_source=sgtoday",
+      "title": "kids-play@06",
+      "image_url": "https://img.test/kids-play-03-06.jpg",
+      "time": "Fri, 7:30 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "$20",
+      "price_fact": {
+        "kind": "paid",
+        "text": "$20"
+      }
+    },
+    {
+      "source_url": "https://nlb.test/events/nlb-unread-03-06?utm_source=sgtoday",
+      "title": "nlb-unread@06",
+      "image_url": "https://img.test/nlb-unread-03-06.jpg",
+      "time": "Fri, 5:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/x-same-activity-03-06?utm_source=sgtoday",
+      "title": "x-same-activity",
+      "image_url": "https://img.test/x-same-activity-03-06.jpg",
+      "time": "Fri, 9:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://nlb.test/events/nlb-open-kids-03-06?utm_source=sgtoday",
+      "title": "nlb-open-kids@06",
+      "image_url": "https://img.test/nlb-open-kids-03-06.jpg",
+      "time": "Fri, 9:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/cluster-b-03-07?utm_source=sgtoday",
+      "title": "cluster-b@07",
+      "image_url": "https://img.test/cluster-b-03-07.jpg",
+      "time": "Sat, 12:00 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/cluster-c-03-07?utm_source=sgtoday",
+      "title": "cluster-c@07",
+      "image_url": "https://img.test/cluster-c-03-07.jpg",
+      "time": "Sat, 7:30 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://nlb.test/events/nlb-open-kids-03-07?utm_source=sgtoday",
+      "title": "nlb-open-kids@07",
+      "image_url": "https://img.test/nlb-open-kids-03-07.jpg",
+      "time": "Sat, 9:30 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://nlb.test/events/nlb-unread-03-07?utm_source=sgtoday",
+      "title": "nlb-unread@07",
+      "image_url": "https://img.test/nlb-unread-03-07.jpg",
+      "time": "Sat, 10:00 am",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://natgallery.test/events/ng-families-03-07?utm_source=sgtoday",
+      "title": "ng-families@07",
+      "image_url": "https://img.test/ng-families-03-07.jpg",
+      "time": "Sat, 2:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    },
+    {
+      "source_url": "https://onepa.test/events/cluster-a-03-07?utm_source=sgtoday",
+      "title": "cluster-a@07",
+      "image_url": "https://img.test/cluster-a-03-07.jpg",
+      "time": "Sat, 7:00 pm",
+      "venue": "",
+      "venue_zh": "",
+      "price": "Free",
+      "price_fact": {
+        "kind": "free",
+        "text": "Free"
+      }
+    }
+  ]
+}

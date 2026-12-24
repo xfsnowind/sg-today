@@ -15,6 +15,7 @@ async function main() {
       .from("events")
       .select("id, is_recurring")
       .eq("status", "active")
+      .order("id")
       .range(from, from + 999);
     if (error) throw error;
     if (!data?.length) break;
@@ -44,6 +45,7 @@ async function main() {
       .from("event_occurrences")
       .select("event_id, date, start_time, end_time")
       .order("event_id", { ascending: true })
+      .order("id")
       .range(from, from + 999);
     if (error) throw error;
     if (!data?.length) break;

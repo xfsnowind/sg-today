@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
-import { computeDateWindow, scoreEvent } from "../../src/social/query.js";
+import { scoreEvent } from "../../src/social/score.js";
+import { computeDateWindow } from "../../src/social/theme-window.js";
 import { coverSignalsFor } from "../../src/social/cover-signals.js";
 import { THEMES } from "../../src/social/types.js";
 import type { Event } from "@sg-today/types";

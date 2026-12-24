@@ -150,7 +150,9 @@ const QUERY_ROUTES: Array<{ route: string; applied?: (page: Page) => Promise<voi
   {
     route: "/?date=week&category=tech",
     applied: (page) =>
-      expect(page.getByRole("tab", { name: /Tech/ })).toHaveAttribute("aria-selected", "true"),
+      expect(
+        page.getByRole("group", { name: "Event categories" }).getByRole("button", { name: /Tech/ }),
+      ).toHaveAttribute("aria-pressed", "true"),
   },
   { route: `/?from=${sgtDay(2)}&to=${sgtDay(4)}` },
   {
@@ -195,8 +197,9 @@ test.describe("Test 14: prerendered pages hydrate when opened with a query strin
 // - The home page refreshes its events on mount. Hydrating with the build's
 //   empty query must not fire that refresh with the default filters, and the
 //   URL's filters must all land in the same round, `search` included.
-// - A round is three getEvents calls, and the main one pages, so each round is
-//   counted by its concert-rail read: `order=on_sale_at`, no `source=` filter.
+// - A round is one getEvents and two getConcerts calls, and getEvents pages, so
+//   each round is counted by its concert-rail read: `order=on_sale_at`, no
+//   `source=` filter.
 // ─────────────────────────────────────────────────────────────────────────────
 const isConcertRailRead = (url: URL) =>
   url.pathname.endsWith("/rest/v1/events") &&
@@ -225,4 +228,76 @@ test.describe("Test 14: a filtered full load fetches the events once", () => {
       for (const value of wanted.values()) expect(sent).toContain(value);
     });
   }
+});
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Group 4: app/[locale]/error.tsx's script runs while React waits for it (#296).
+// - Next passes that component to the page's router element by value, so the
+//   element is a lazy node until the script has run. The [locale] layout renders
+//   it inside its own <div>.
+// - The React in Next 15.5 claims an element's server HTML twice when a lazy
+//   DIRECT child resolves before React's next task (fixed by
+//   facebook/react#35494), then reports #418 and rebuilds the page.
+// - A normal load hits that moment 1 or 2 times in 100. So the script is held
+//   until React has stopped at the layout's <div>, and React's next task is held
+//   until the script has run.
+// ─────────────────────────────────────────────────────────────────────────────
+const ERROR_BOUNDARY_SCRIPT = /locale(?:%5D|\])[/_]error[-_]/;
+
+async function runErrorBoundaryScriptWhileReactWaits(page: Page) {
+  let release = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.exposeFunction("__releaseScript", () => release());
+  await page.route(ERROR_BOUNDARY_SCRIPT, async (route) => {
+    await released;
+    await route.continue();
+  });
+  await page.addInitScript((script) => {
+    const w = window as unknown as { __releaseScript: () => void; __scriptRanInHold?: boolean };
+    let held = false;
+    // React stores its fiber on a DOM node once that element is done. The
+    // layout's second JSON-LD script is the element right before the <div>.
+    const reactIsPastJsonLd = () => {
+      const jsonLd = document.querySelectorAll('body > script[type="application/ld+json"]')[1];
+      return !!jsonLd && Object.keys(jsonLd).some((key) => key.startsWith("__reactFiber$"));
+    };
+    // React's scheduler posts a message to itself for each next task.
+    const post = MessagePort.prototype.postMessage as (this: MessagePort, message: unknown) => void;
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+      if (held || !reactIsPastJsonLd()) return post.call(this, message);
+      held = true;
+      const onLoad = (e: globalThis.Event) => {
+        if (!(e.target instanceof HTMLScriptElement) || !new RegExp(script).test(e.target.src)) {
+          return;
+        }
+        document.removeEventListener("load", onLoad, true);
+        w.__scriptRanInHold = true;
+        setTimeout(() => post.call(this, message));
+      };
+      document.addEventListener("load", onLoad, true);
+      w.__releaseScript();
+    };
+  }, ERROR_BOUNDARY_SCRIPT.source);
+}
+
+test.describe("Test 14: the layout hydrates when its error boundary arrives late", () => {
+  test("/concerts hydrates without a mismatch when the script runs while React waits", async ({
+    page,
+  }) => {
+    test.slow();
+    await installHydrationProbe(page);
+    await runErrorBoundaryScriptWhileReactWaits(page);
+
+    // Not the load event: the page never gets there when a renamed script or a
+    // changed React leaves the hold without an end.
+    await page.goto("/concerts", { waitUntil: "commit" });
+    await page.waitForFunction(
+      () => (window as unknown as { __scriptRanInHold?: boolean }).__scriptRanInHold,
+      null,
+      { timeout: 20_000 },
+    );
+    await expectCleanHydration(page);
+  });
 });

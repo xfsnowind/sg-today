@@ -7,12 +7,12 @@
  * boundaries can't help — `"2026"` IS a whole word. Only the reusable rule is
  * withheld; the DeepSeek correction to `events.category` still lands.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
-// category-fix.ts imports supabase, whose module-load init throws without env.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-
-import { isUsableCategoryKeyword, buildKeywordRules } from "../../src/lib/category-fix.js";
+import {
+  isUsableCategoryKeyword,
+  buildKeywordRules,
+} from "../../src/lib/category/category-anchor.js";
 
 describe("isUsableCategoryKeyword", () => {
   it("rejects a bare year — the production rule that mislabelled 3,247 events", () => {
@@ -91,5 +91,71 @@ describe("buildKeywordRules admission", () => {
     ]);
     expect(rules).toHaveLength(1);
     expect(rules[0].keyword).toBe("coldplay world tour 2026");
+  });
+});
+
+/**
+ * #796 — most onePA titles open with the organiser, so the anchor was often only
+ * a community club or a residents' network. "nee soon" -> workshops decided 400
+ * stored events, and a karaoke session in Nee Soon was no longer `music`.
+ */
+describe("an anchor that only names the organiser (#796)", () => {
+  const learned = (
+    title: string,
+    description: string | null,
+    modelAnchor: string | null = null,
+    source = "onepa",
+  ) =>
+    buildKeywordRules({ title, source, description }, ["family"], modelAnchor).map(
+      (rule) => rule.keyword,
+    );
+
+  it.each<[string, string, string | null]>([
+    ["[Zhenghua CSN] Zhenghua Football Holiday Camp - June 2026", "(Zhenghua CC)", "Zhenghua"],
+    ["Nee Soon Central CC MAEC Malam Goyang Riang", "A night. (Nee Soon Central CC)", "Nee Soon"],
+    ["Punggol Gems RN - Egg Boiling Activity", "(Punggol Gems RN)", null],
+    ["St George's - Trip to Mandai Rainforest Wild", "(St George's RN)", null],
+    // Written with the initials of the name.
+    ["BGRN - Cardio Dance 13 June", "(Telok Blangah 'Blangah Garden' RN)", null],
+    ["BEZ6 - Mid-Autumn Busking 2026", "(Bishan East Zone 6 RN)", null],
+    ["BRP Crest RN - The Sheng Siong Show", "(Bedok Reservoir-Punggol Crest RN)", null],
+    // An event without a summary (#405).
+    ["Zhenghua CC - Rummy O", "📍 Dance Studio (Zhenghua CC)", null],
+    ["Zhenghua CC - Rummy O", "📍 Zhenghua CC, MPH", null],
+    ["Zhenghua CC - Rummy O", "📍 Zhenghua CC MPH (Level 2)", null],
+    // Cut inside the label of the organiser, who is not the club of the event.
+    ["[Limbang - SMP] Simplified Physical Yoga Exercise", "(Stagmont Park RN)", null],
+  ])("learns nothing from %j %j", (title, description, modelAnchor) => {
+    expect(learned(title, description, modelAnchor)).toEqual([]);
+  });
+
+  it("learns the activity of the same organiser", () => {
+    const organiser = "(Punggol Gems RN)";
+    expect(
+      learned("Punggol Gems RN - Yakult Factory Tour", organiser, "Yakult Factory Tour"),
+    ).toEqual(["yakult factory tour"]);
+    expect(learned("SWRN RUMMY-O 25 JUN 26", "(Selegie-Waterloo RN)", "SWRN RUMMY")).toEqual([
+      "swrn rummy",
+    ]);
+  });
+
+  it("does not take the room for the organiser", () => {
+    expect(
+      learned("Dance Studio Open Day", "📍 Dance Studio (Tampines CC)", "Dance Studio"),
+    ).toEqual(["dance studio"]);
+  });
+
+  it("learns a name when the event does not say who runs it", () => {
+    expect(learned("Punggol Gems RN - Egg Boiling Activity", null)).toEqual(["punggol gems rn"]);
+  });
+
+  it("learns the name of an attraction from another source", () => {
+    const museum = "Lee Kong Chian Natural History Museum";
+    expect(learned(museum, museum, null, "sistic")).toEqual([museum.toLowerCase()]);
+  });
+
+  it("learns a series of another source that is cut inside its label", () => {
+    const title = "[Social Event for the Young @ Heart] Karaoke Social Mixer";
+    expect(learned(title, null, null, "meetup")).toEqual(["[social event for the young"]);
   });
 });

@@ -6,7 +6,7 @@
  *
  * The bound comes from the scraper's measured date answers. With thinking on,
  * the worst legitimate one needed 2,172 completion tokens
- * (`apps/scraper/tests/lib/deepseek-date-ceiling-calibration.test.ts`). These
+ * (`apps/scraper/tests/lib/deepseek-truncation-escalation.test.ts`). These
  * routes never re-ask on a truncation, so the ceiling keeps the 1.55x margin a
  * one-shot thinking call keeps (issue #72), and must stay below the runaway.
  *
@@ -43,20 +43,22 @@ const run = {
 };
 
 // Minimal PostgREST chain. A filter (`.eq()`, `.in()`) ends the query: awaiting
-// it yields a list, and `.maybeSingle()` on it yields one run.
+// it yields a list, `.maybeSingle()` on it yields one run, and `.select()` on
+// it (an event update returning the row it matched, #362) yields the list.
 function chain() {
   const filtered = () =>
     Object.assign(Promise.resolve({ data: [run], error: null }), {
       maybeSingle: () => Promise.resolve({ data: run, error: null }),
+      select: () => Promise.resolve({ data: [run], error: null }),
     });
   const builder = { select: () => builder, update: () => builder, eq: filtered, in: filtered };
   return builder;
 }
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: () => chain() }),
 }));
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const bodies: Record<string, unknown>[] = [];

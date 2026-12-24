@@ -34,7 +34,7 @@ import { extractKallangDatesPanel } from "../../../src/lib/handlers/sportshub-da
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../../src/lib/structure-warnings.js";
+} from "../../../src/lib/health/structure-warnings.js";
 
 const fixture = (name: string) =>
   readFileSync(resolve(process.cwd(), `tests/fixtures/sportshub/${name}`), "utf8");
@@ -114,6 +114,19 @@ describe("extractKallangDatesPanel", () => {
     </div>`;
     expect(extractKallangDatesPanel(html)).toBeNull();
     expect(drainStructureWarnings()[0].detail).toMatch(/no date/i);
+  });
+
+  it.each([
+    ["15 May 2026, 7:75pm", null],
+    ["15 May 2026, from 7:60pm", null],
+    ["15 May 2026, 12pm to 7:75pm", "12:00"],
+  ])("keeps the day and takes no hour that a clock does not have: %s", (line, startTime) => {
+    const panel = extractKallangDatesPanel(
+      `<div class="tkg-detail-card__group-info"><ul><li><i class="icon icon-calendar"></i>
+         <span><p>${line}</p></span></li></ul></div>`,
+    );
+
+    expect(panel).toMatchObject({ dates: ["2026-05-15"], startTime, endTime: null });
   });
 
   it("records nothing on a healthy page", () => {
