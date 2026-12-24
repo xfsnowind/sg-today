@@ -718,7 +718,7 @@ describe("scrapeSentosa", () => {
     expect(insertedEvents[0].ticket_url).toBeNull();
   });
 
-  it("handles JSS event with minimal fields (no description, startDate, or detailPath)", async () => {
+  it("handles JSS event with minimal fields (no description, endDate, or detailPath)", async () => {
     const emptyApiResponse = makeSentosaApiResponse([]);
 
     serve(
@@ -749,8 +749,8 @@ describe("scrapeSentosa", () => {
                                   id: "jss-minimal-001",
                                   fields: {
                                     eventName: { value: "Minimal JSS Event" },
+                                    startDate: { value: "2026-04-25T00:00:00" },
                                     // No description
-                                    // No startDate
                                     // No endDate
                                     // No image
                                     // No ctaLink or detailPageUrl
@@ -777,8 +777,7 @@ describe("scrapeSentosa", () => {
     const evt = insertedEvents[0];
     expect(evt.title).toBe("Minimal JSS Event");
     expect(evt.description).toBeNull();
-    // startDate not provided → falls back to new Date().toISOString()
-    expect(evt.start_time).toBe(NOW);
+    expect(evt.start_time).toBe("2026-04-24T16:00:00.000Z");
     expect(evt.end_time).toBeNull();
     expect(evt.image_url).toBeNull();
     expect(evt.source_url).toBeNull();
@@ -1176,8 +1175,10 @@ describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not
 
     expect(drainFetchFailures()).toEqual([]);
     const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0].detail).toMatch(/not JSON/);
+    expect(warnings.map((w) => w.detail)).toEqual([
+      "month API answered 200 with a body that is not JSON",
+      "the fallback page answered 200 without its __JSS_STATE__ script",
+    ]);
     expect(warnings[0].sample).toContain("<!DOCTYPE");
   });
 });

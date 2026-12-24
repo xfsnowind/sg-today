@@ -1339,10 +1339,12 @@ Key properties:
   it meant paying for the same rejection every run (`cskypark2018`,
   ~2,100 tokens × 3 runs). They write with `floor: 0` and apply the 80
   bar to the cached copy exactly as to a fresh one.
-- **Errors are non-fatal.** Cache read/write errors fall through to
-  a fresh DeepSeek call; the digest's "⚠️ Rule Save Failures"
-  section still surfaces issues separately when `saveRule` itself
-  fails.
+- **Errors are non-fatal, and in the digest.** Cache read/write errors
+  fall through to a fresh DeepSeek call, now or on the next run. Each is
+  a "Database step failed" line, one per source and step
+  (`recordAnswerCacheFailure`, #702). The digest's "⚠️ Rule Save
+  Failures" section still surfaces issues separately when `saveRule`
+  itself fails.
 
 #### Cross-cron answer cache (category)
 
@@ -1661,19 +1663,30 @@ The 14 active sources fall into 4 ergonomic groups:
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, 6 pages × 48). A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
-| **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
+| **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
-| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, or a missing/non-numeric `resultCount` (API or JSS) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
+| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 100 a run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346) | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
-| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575) | None — API gives canonical fields | API `eventStartDate` | `eventCharges` numeric | none |
+| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710) | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents` (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` capped best-effort override (display-window guard); cap 30/run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
 | **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
 | **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
+
+**A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
+their whole listing to `reportMissingFields` (`lib/health/missing-fields.ts`),
+which counts the events without an id, a title or a start. Such an event is
+not written: before, nlb, gbtb and sentosa put it on the day of the run. Each
+field is one structure warning, `44 of 44 listed events have no usable
+eventDate.startDateTime`. More than half means that the field was renamed: the
+subject escalates, and the line gives the names that stand there now. Up to
+half is a Watch line with the names of the events. visitsg (#264) and mandai
+(#594) draw the line at the same place. The stored data is far from it: 0 of
+3,739 nlb rows and 2 of 116 gbtb rows came without a date (2026-12-23).
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/run/orchestrator.ts:182`. See
@@ -2166,6 +2179,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   itself and not the pipeline (`GbtbDateResult.settled`): the rules learned
   for gbtb come first there, and one of them gives the first day the last
   one's year.
+- **`info` without any text (#710)**: the event is not written, and its
+  stored row is `unwritten`, not abandoned. It used to move to the day of
+  each run.
 - **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
   Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes
@@ -2178,17 +2194,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   year; kind `"fallback"`): `handle()` returns null, so the row goes
   on to the shared parsers and then `applyDateAutoFix`. Until that
   answers, it sits on today's SGT date at SGT midnight with no end.
-- **`is_recurring` for "Every Sat & Sun" schedules**
+- **`is_recurring` for a run whose text says so**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
+- **A week without an end** ("Every Thurs 7.30pm", "Ongoing Wed - Fri: 4.00pm
+  …"): `parseDateRangeDetailed` gives its `weekdays`, and `showsAhead()` its shows
+  in the next 32 days, written again on every run. It had the next show only, so
+  the site had it on no later week (#689). Only a text made of `WEEK_WORDS` gets
+  them: weekdays, hours and the words of the gardens' places. A date,
+  "fortnightly", "No shows on Mondays" or a new place leaves it at its next show,
+  and a Watch line of the digest quotes it: add the word if it limits nothing.
+  "Daily" below follows the same rule. "Ongoing" with hours and no weekday
+  (Cloud Forest) stays on the day of the scrape.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
 - **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
-  row starts today and has no end, and `everyDay()` gives it every show of the next
-  30 days, today included, as mandai does. Every run writes them again. Dates in
+  row starts today and has no end, and `showsAhead()` gives it every show of the next
+  32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
+  picker of the home page goes, #709). Every run writes them again. Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). The additional shows
@@ -2449,7 +2475,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - `mandai-price.ts` — extracts $ amounts and free-admission
     keywords from descriptions while skipping fee-context phrases
 - **`is_recurring`** for Mandai's daily/weekly attractions;
-  occurrence generation produces ~30-day forward windows.
+  occurrence generation produces forward windows of `OPEN_RUN_DAYS` (32) days.
 
 #### meetup
 

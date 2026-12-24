@@ -3,6 +3,13 @@ import { ymd } from "../dates/date-utils.js";
 import { fromDate, fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 
 /**
+ * On how many days, today included, a run without an end is stored. The date picker of the
+ * home page goes to today + 30 (`maxAheadDays`), which is 31 days. Until the 03:00 scrape
+ * the rows are those of the day before, which is one more (#709).
+ */
+export const OPEN_RUN_DAYS = 32;
+
+/**
  * Extract the SGT time portion (HH:MM) from an ISO timestamp.
  * Returns null if the timestamp is null/invalid or the time is midnight (no meaningful time).
  */

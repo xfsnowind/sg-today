@@ -56,6 +56,10 @@ vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { enrichWithDetailTimes } from "../../src/sources/sistic.js";
 import { sisticRows } from "../helpers/sistic-rows.js";
@@ -83,8 +87,34 @@ function deepseekReply(extracted: Record<string, string | null>) {
   };
 }
 
+/** The digest lines of a date cache that fails both its read and its write. */
+const cacheFailures = (source: string) => [
+  {
+    source,
+    selector: "date answer cache read",
+    detail: "stored DeepSeek date answer not read — this run may pay for it again",
+    sample: "select failed: HTTP 502",
+    kind: "database",
+    count: 1,
+  },
+  {
+    source,
+    selector: "date answer cache write",
+    detail: "paid DeepSeek date answer not cached — a later run may pay for it again",
+    sample: "upsert failed: HTTP 502",
+    kind: "database",
+    count: 1,
+  },
+];
+function breakCache() {
+  mockGetCachedDate.mockRejectedValue(new Error("select failed: HTTP 502"));
+  mockPutCachedDate.mockRejectedValue(new Error("upsert failed: HTTP 502"));
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
+  resetStructureWarnings();
   mockGetCachedDate.mockResolvedValue(null);
   mockPutCachedDate.mockResolvedValue(undefined);
   process.env.DEEPSEEK_API_KEY = "fake-deepseek-285";
@@ -177,6 +207,17 @@ describe("#399 sistic: an answer's end date is the day the event ends", () => {
     expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
   });
 
+  it("uses the answer when the date cache fails, and the digest says so", async () => {
+    serve();
+    breakCache();
+    const inserts = [row()];
+
+    await enrichWithDetailTimes(sisticRows(inserts));
+
+    expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
+    expect(drainStructureWarnings()).toEqual(cacheFailures("sistic"));
+  });
+
   it("takes a cached answer's end as it is", async () => {
     serve();
     mockGetCachedDate.mockResolvedValue({
@@ -262,5 +303,17 @@ describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
 
     const row = upserted();
     expect(row.start_time, `review_status=${row.review_status}`).toBe("2026-09-10T00:00:00.000Z");
+  });
+
+  it("uses the answer when the date cache fails, and the digest says so", async () => {
+    serve({ start_date: "2026-09-10", start_time: "19:00", end_date: null, end_time: null });
+    breakCache();
+
+    await scrapeEventbrite();
+
+    expect(upserted().start_time).toBe("2026-09-10T11:00:00.000Z");
+    expect(drainStructureWarnings().filter((w) => w.kind === "database")).toEqual(
+      cacheFailures("eventbrite"),
+    );
   });
 });
