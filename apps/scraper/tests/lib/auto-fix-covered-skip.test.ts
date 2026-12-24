@@ -91,7 +91,7 @@ describe("processAutoFix: phase 2 skipped when an active rule already covers the
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
     expect(callDeepSeek.mock.calls[1][2].learnRule).toBe(true);
-    expect(r.ruleSaved).toBe(true);
+    expect(r.learned?.saved).toBe(true);
   });
 
   it("learns as before when the coverage check itself fails", async () => {
@@ -102,7 +102,7 @@ describe("processAutoFix: phase 2 skipped when an active rule already covers the
     const r = await run();
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
-    expect(r.ruleSaved).toBe(true);
+    expect(r.learned?.saved).toBe(true);
   });
 
   it("does not consult coverage when phase 2 was never wanted", async () => {

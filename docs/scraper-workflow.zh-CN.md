@@ -967,8 +967,8 @@ throttle 的指数退避已经处理过瞬时错误）。
    `unsafe-body` / `unsafe-regex` 意味着生成的 JS 或正则试图逃出沙箱。
    合并计数会把后者埋进前者里。
 
-**两个 learn 调用点都必须上报,这一点是关键。** `auto-fix.ts`
-(`processAutoFix`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
+**两个 learn 调用点都必须上报,这一点是关键。** `learnDateRule`
+(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
 把各自的闸门映射到**同一套** `reason` 词汇;同一种拒绝有两种拼法会让
 分组失去意义。只上报其中一个会让摘要自相矛盾:"incl. N rule-learning"
 这个标签是按 `kind` 统计的,而 `kind` 对**两个**调用点都会打;区段却是
@@ -976,14 +976,14 @@ throttle 的指数退避已经处理过瞬时错误）。
 而混合的一轮会打印出两个互相矛盾的数字。
 
 自 2026-08-14 起,`learnRuleFromInlineCall` **没有任何调用点**(见下面
-"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `auto-fix.ts`。
+"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `learnDateRule`。
 上述一致性保留而不删除,因为它正是让那两个数字对得上的东西;而这个辅助
 函数仍然是未来某个"inline 文本流确实可达"的源接入时的入口。
 
 **响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
 (`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
-之前短路,因此两个调用点都不得为它上报 —— `auto-fix.ts` 因此保留整个响应
-对象,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
+之前短路,因此两个调用点都不得为它上报 —— `learnDateRule` 因此先看响应
+对象本身,再看它的规则,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
 "拒绝"写进 `tmp/deepseek-stats.json`,而那一轮确定性审计其实一次调用都没发。
 真正花掉了调用但没产出的情况,返回的是 `rule` 为 null 的响应对象;那一种
 是要上报的。
@@ -1104,7 +1104,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 机制：
 
 ```
-caller (2 个 bypass 点 + processAutoFix)
+caller (2 个 bypass 点 + askDate,两种兜底都经过它)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1279,7 +1279,7 @@ upsertEvents recompute → suspicious 行？
     │     ├─ confidence ≥ 70（一次性 OR < 80）   → 解析事件 AND saveRule({ is_active: false })
     │     ├─ rule == null（DeepSeek 没提建议）
     │     │                                      → 解析事件，不写规则
-    │     └─ deepseekResponse === null（SKIP_DEEPSEEK 或没 key）
+    │     └─ 没有答案（SKIP_DEEPSEEK、没 key，或调用失败）
     │                                           → no-op，review_status 维持 null
     │
     ▼  ④ saveRule (lib/rules/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，

@@ -1,6 +1,6 @@
 # Scraper dates, occurrences, and learned rules
 
-This module turns the date text a scraper collects into `start_time`, `end_time`, and per-day `event_occurrences` rows. A handler chain in `apps/scraper/src/lib/dates/date-handler.ts` tries an ISO fast path, then DeepSeek-learned rules from `date_format_rules`, then shared parsers, then one handler per source. When every layer misses, `lib/autofix/date-backstop.ts` asks DeepSeek during the scrape and `lib/autofix/auto-fix.ts` may learn a new rule from the answer. Recurring events get their sessions from `lib/occurrences/occurrence-text-parser.ts` and `lib/occurrences/occurrence-generator.ts`, and `lib/occurrences/persist-occurrences.ts` writes them after the upsert. Learned rule bodies run inside a `node:vm` sandbox in `lib/rules/rule-safety.ts`.
+This module turns the date text a scraper collects into `start_time`, `end_time`, and per-day `event_occurrences` rows. A handler chain in `apps/scraper/src/lib/dates/date-handler.ts` tries an ISO fast path, then DeepSeek-learned rules from `date_format_rules`, then shared parsers, then one handler per source. When every layer misses, `lib/autofix/date-backstop.ts` asks DeepSeek during the scrape and `lib/rules/date-rule-learning.ts` may learn a new rule from the answer. Recurring events get their sessions from `lib/occurrences/occurrence-text-parser.ts` and `lib/occurrences/occurrence-generator.ts`, and `lib/occurrences/persist-occurrences.ts` writes them after the upsert. Learned rule bodies run inside a `node:vm` sandbox in `lib/rules/rule-safety.ts`.
 
 ## Entry points
 
@@ -25,7 +25,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
    5. Layer 3.5 runs `parseMultiSessionNotes` for text that does have an explicit date.
 3. `scheduleToISO` turns a `ScheduleResult` into `YYYY-MM-DDTHH:MM:SS+08:00` through `fromSGTWallClock`. It clamps the hour to 0..23 first.
 4. When the chain returns null or no time, the source calls `applyDateAutoFix`. It skips events that already hold more than one pending occurrence. It shares one call per `(source, raw_date_text)` through `dedupedDeepSeekCall`, then calls `processAutoFix`.
-5. `processAutoFix` reads `deepseek_date_cache` first. On a miss it calls DeepSeek once for the date (phase 1). It applies answers at confidence 70 or higher. At 80 or higher, with `rule_feasible` (or `is_reusable` from an older prompt) and no active rule that already parses the text, it makes a second call for a rule (phase 2). The rule then passes `checkRuleCandidate` (`isRuleBodySafe`, then `isRegexPatternSafe`) and `validateRuleBeforePersist` before `saveRule` writes it. Every answer, positive or negative, goes through `answerToCache`.
+5. `processAutoFix` asks `askDate` (`lib/deepseek/date-answer.ts`), which reads `deepseek_date_cache` first and on a miss calls DeepSeek once for the date (phase 1). `processAutoFix` applies answers at confidence 70 or higher. At 80 or higher, with `rule_feasible` (or `is_reusable` from an older prompt) and no active rule that already parses the text, `learnDateRule` makes a second call for a rule (phase 2). The rule then passes `checkRuleCandidate` (`isRuleBodySafe`, then `isRegexPatternSafe`) and `validateRuleBeforePersist` before `saveRule` writes it. Then `askDate` stores the answer, positive or negative, as `answerToCache` allows. `applyOccurrenceAutoFix` asks the same way, with its own `DatePolicy` and no rule.
 6. `validateRuleBeforePersist` (`lib/rules/rule-validator.ts`) runs the candidate on its own examples, then on the 25 newest verified `events` rows for the source. A matched sample that resolves to `00:00` or lands more than 30 minutes off rejects the rule.
 7. For recurring events luma, meetup, esplanade and sportshub call `attachPendingOccurrences` (`lib/occurrences/pending-occurrences.ts`); eventbrite, gbtb and sistic take the same steps with rules of their own, and natgallery reads its "When:" prose instead. The first step is `shouldGenerateOccurrences` (`lib/occurrences/occurrence-classifier.ts`). A yes sets `is_recurring` and `recurrence_pattern`. `parseOccurrenceText` returns either concrete `occurrences` or `weekdays` plus a date range, and `generateOccurrences` expands the weekdays, capped at 366 days. The rows go on `event._pendingOccurrences`.
 8. `upsertEvents` calls `applyOccurrenceAutoFix` for a recurring event with no rows. It asks DeepSeek for one session and applies it at confidence 80 or higher.
@@ -63,7 +63,7 @@ The slice has 52 files and 11,929 lines.
 | `lib/occurrences/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 228 |
 | `lib/occurrences/pending-occurrences.ts` | Put the sessions of a row's date text on the row, the row's own days and times standing in for what the text leaves out | `attachPendingOccurrences`, `buildPendingOccurrences` | 53 |
 | `lib/occurrences/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 136 |
-| `lib/occurrences/occurrence-backstop.ts` | One session from DeepSeek for a recurring event with no rows, inside `upsertEvents` | `applyOccurrenceAutoFix` | 232 |
+| `lib/occurrences/occurrence-backstop.ts` | One session from DeepSeek for a recurring event with no rows, inside `upsertEvents` | `applyOccurrenceAutoFix` | 114 |
 | `lib/health/occurrence-fallback-stats.ts` | Counter for the non-atomic occurrence write path | `recordOccurrenceFallback`, `getOccurrenceFallbackHits`, `resetOccurrenceFallbackHits` | 22 |
 
 ### Learned rules and the DeepSeek backstop
@@ -75,8 +75,9 @@ The slice has 52 files and 11,929 lines.
 | `lib/rules/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 259 |
 | `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
 | `lib/rules/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 44 |
-| `lib/autofix/auto-fix.ts` | Two-phase DeepSeek date fix with cache and rule learning | `processAutoFix` | 337 |
-| `lib/autofix/date-backstop.ts` | Mutate an event from the date answer. The price and occurrence backstops are in `lib/price/` and `lib/occurrences/` | `applyDateAutoFix` | 100 |
+| `lib/rules/date-rule-learning.ts` | Phase 2 of the date backstop: is a rule worth a call, the call, the gates, the save | `learnDateRule`, `RuleVerdict` | 135 |
+| `lib/autofix/auto-fix.ts` | One raw date text to the dates to apply and the rule learned from it | `processAutoFix`, `AutoFixResult` | 60 |
+| `lib/autofix/date-backstop.ts` | Mutate an event from the date answer. The price and occurrence backstops are in `lib/price/` and `lib/occurrences/` | `applyDateAutoFix` | 95 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
 | `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 108 |
 
@@ -121,13 +122,13 @@ The slice has 52 files and 11,929 lines.
 ## Data shapes
 
 - `ScheduleResult` (`lib/dates/schedule-parser.ts:30`) is `{ date, start, endDate, end, endDay? }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `endDay` is the day an `end` in the small hours falls on, set only by a parser that knows it (#399). `RuleResult` in `lib/rules/rule-engine.ts:7` has the first four fields.
-- `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `processAutoFix` emits the same form by string concatenation.
+- `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `DATE_POLICY` (`lib/deepseek/date-answer.ts`) emits the same form through `formatSgtIso`.
 - The older range parsers (`parseDateRangeString`, `handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`, `handlers/stb.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel.
 - `OccurrenceInsert` (`packages/types/src/event.ts:224`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
 - `OccurrenceTextResult` holds either `occurrences` or `weekdays` with `startTime`, `endTime`, `startDate`, `endDate`, and an optional `SchedulePattern`.
 - `ScraperEvent` fields written here: `start_time`, `end_time`, `raw_date_text`, `is_recurring`, `recurrence_pattern`, `_pendingOccurrences`, `review_status`.
 - `DateFormatRule` (`packages/types/src/event.ts:280`) mirrors a `date_format_rules` row. `extract_logic` is a JavaScript function body written by DeepSeek.
-- `AutoFixResult` (`lib/autofix/auto-fix.ts:32`) carries `resolved`, `answered`, `confidence`, the ISO pair, and the rule-save outcome.
+- `AutoFixResult` (`lib/autofix/auto-fix.ts`) carries `resolved` with the ISO pair, the `DateAnswer` behind it (`skipped`, `unanswered`, or `answered` with dates, confidence and response), and what became of the learned rule.
 
 Tables:
 
@@ -136,7 +137,7 @@ Tables:
 | `date_format_rules` | `loadRules`, `getActiveRuleCount` | `saveRule` (upsert on `source, regex_pattern`) |
 | `events` | `validateRuleBeforePersist` (samples), `persistPendingOccurrences` and `applyOccurrenceAutoFix` (id lookup) | `persistPendingOccurrences` (orphan demotion only) |
 | `event_occurrences` | `applyOccurrenceAutoFix` (row count) | `upsertOccurrences` in `lib/store/upsert.ts`, called from `persistPendingOccurrences` |
-| `deepseek_date_cache` | `processAutoFix`, `applyOccurrenceAutoFix` through `lib/deepseek/deepseek-cache.ts` | the same two, through `lib/deepseek/deepseek-cache.ts` |
+| `deepseek_date_cache` | `askDate`, for `processAutoFix` and `applyOccurrenceAutoFix` | the same |
 
 ## Invariants and traps
 
