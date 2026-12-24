@@ -81,9 +81,9 @@ async function callGet(path: string, pathParam: string[] | undefined): Promise<R
 
 beforeEach(() => {
   mockedGetEvents.mockReset();
-  mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+  mockedGetEvents.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
   mockedGetConcerts.mockReset();
-  mockedGetConcerts.mockResolvedValue({ data: [makeEvent()], count: 1 });
+  mockedGetConcerts.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
 });
 
 afterEach(() => {
@@ -138,7 +138,7 @@ describe("GET /api/md", () => {
     expect(args.to).toBe("2026-07-12");
 
     mockedGetEvents.mockClear();
-    mockedGetEvents.mockResolvedValue({ data: [makeEvent()], count: 1 });
+    mockedGetEvents.mockResolvedValue({ data: [makeEvent()], dbMatchCount: 1 });
     await callGet("/api/md?from=2026-07-20&to=2026-07-10", undefined);
     args = mockedGetEvents.mock.calls[0]?.[1] as { from?: string; to?: string };
     expect(args.from).toBeUndefined();
@@ -246,7 +246,7 @@ describe("GET /api/md", () => {
           is_free: true,
         }),
       ],
-      count: 1,
+      dbMatchCount: 1,
     });
     const res = await callGet("/api/md/exhibitions", ["exhibitions"]);
     expect(res.status).toBe(200);
@@ -277,7 +277,7 @@ describe("GET /api/md", () => {
       const concert = makeEvent({ id: "concert", title: "Evening Concert" });
       mockedGetEvents.mockResolvedValue({
         data: [exhibition("ex", "Long Exhibition"), concert],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body).toContain("Long Exhibition");
@@ -301,7 +301,7 @@ describe("GET /api/md", () => {
         });
       mockedGetEvents.mockResolvedValue({
         data: [occurrence("2026-04-25"), occurrence("2026-04-26")],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body.split("### Daily Wildlife Show").length - 1).toBe(1);
@@ -325,7 +325,7 @@ describe("GET /api/md", () => {
           const page = opts.fetchAll ? window.slice(offset) : window.slice(offset, offset + limit);
           return Promise.resolve({
             data: page.filter((e) => !isEnded(e)),
-            count: window.length,
+            dbMatchCount: window.length,
             hasMore: !opts.fetchAll && page.length >= limit,
             nextOffset: offset + page.length,
           });
@@ -381,7 +381,7 @@ describe("GET /api/md", () => {
         });
       mockedGetEvents.mockResolvedValue({
         data: [occurrence("2026-12-19"), occurrence("2026-12-20")],
-        count: 2,
+        dbMatchCount: 2,
       });
       const body = await exhibitionsMarkdown();
       expect(body).toContain("- **When:** 1 Nov 2026 → 31 Jan 2027");
@@ -416,11 +416,11 @@ describe("GET /api/md", () => {
     expect(res.status).toBe(404);
   });
 
-  // #104: getEvents' `count` is the DB match total before the isEventOver
+  // #104: getEvents' `dbMatchCount` is the DB match total before the isEventOver
   // filter and the r1/r2 merge (prod 2026-09-12: `week` 1,035 against 279
   // cards). The HTML page stopped showing it in fc3e552d; the count line must
   // describe the cards this response holds.
-  describe("the count line describes the listed events, not getEvents().count (#104)", () => {
+  describe("the count line describes the listed events, not getEvents().dbMatchCount (#104)", () => {
     const countLine = (body: string) => body.split("\n").find((l) => /^_.*events?\b.*\._$/.test(l));
 
     for (const [label, path, param] of [
@@ -431,7 +431,7 @@ describe("GET /api/md", () => {
         // Nine rows matched the window; seven had ended, so two came back.
         mockedGetEvents.mockResolvedValue({
           data: [makeEvent({ id: "a" }), makeEvent({ id: "b" })],
-          count: 9,
+          dbMatchCount: 9,
           hasMore: false,
           nextOffset: 9,
         });
@@ -441,10 +441,10 @@ describe("GET /api/md", () => {
 
       it(`${label} says the list is cut off when the bounded read hit its limit`, async () => {
         // The 200-row page filled, so the window holds more than this read
-        // returned, and `count` (900) is no total for what renders either.
+        // returned, and `dbMatchCount` (900) is no total for what renders either.
         mockedGetEvents.mockResolvedValue({
           data: [makeEvent({ id: "a" }), makeEvent({ id: "b" }), makeEvent({ id: "c" })],
-          count: 900,
+          dbMatchCount: 900,
           hasMore: true,
           nextOffset: 200,
         });
