@@ -18,7 +18,7 @@ GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
 returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1","start_time":"2027-03-01T00:00:00+08:00"}]}
 
 === 200, an empty body
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"}
+digest, structure warning: {"count":1,"detail":"the block with cards of other events was not found on an event page, so its sentences are not read: the event keeps the price and the ticket release that are stored, unless the page has a price table","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"}
 returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1","start_time":"2027-03-01T00:00:00+08:00"}]}
 
 === HTTP 403

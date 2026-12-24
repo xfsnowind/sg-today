@@ -87,5 +87,5 @@ export function extractKallangPriceTable(html: string): PriceRange | null {
  * announced", do not count.
  */
 export function namesTicketPrices(html: string): boolean {
-  return /Ticket Prices(?:(?!NOTE|Booking Fee).){0,300}?\$\s*\d/.test(stripPriceHtml(html));
+  return /Ticket Prices(?:(?!NOTE|Booking Fee).){0,300}?\$\s*\d/i.test(stripPriceHtml(html));
 }

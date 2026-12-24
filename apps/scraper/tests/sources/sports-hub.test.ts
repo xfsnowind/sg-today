@@ -22,7 +22,7 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 import { scrapeSportsHub } from "../../src/sources/sports-hub.js";
-import { KALLANG } from "../helpers/source-pages.js";
+import { KALLANG, kallangOthers } from "../helpers/source-pages.js";
 import { page, visit, type Answer } from "../helpers/stub-site.js";
 
 type Card = Record<string, unknown>;
@@ -49,7 +49,7 @@ function days(from: string, to: string): string[] {
 interface Site {
   /** The listing that is live now. */
   listing: Answer;
-  /** The page of an event, or of every event. */
+  /** What the page of every event says before the cards of other events, or its answer. */
   event?: Answer | string;
   /** The body DeepSeek answers with, to every question or to this one. */
   deepseek?: object | ((question: string) => object);
@@ -67,7 +67,9 @@ const deepseekSays = (extracted: Record<string, string | null>) => {
   return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }] };
 };
 
-function scrape({ listing: current, event = NOTHING, deepseek = {} }: Site) {
+const notAnEventPage: Answer = (url) => page(NOTHING, url);
+
+function scrape({ listing: current, event = notAnEventPage, deepseek = {} }: Site) {
   return visit(
     scrapeSportsHub,
     (url, limit, body = "") => {
@@ -76,7 +78,7 @@ function scrape({ listing: current, event = NOTHING, deepseek = {} }: Site) {
       }
       if (url === LISTING) return current(url, limit);
       if (url.split("?")[0] === OLD_LISTING) return page(NOTHING, url);
-      return typeof event === "string" ? page(event, url) : event(url, limit);
+      return typeof event === "string" ? page(event + kallangOthers, url) : event(url, limit);
     },
     NOW,
   );
@@ -532,14 +534,14 @@ describe("scrapeSportsHub, the price", () => {
     expect(row).toMatchObject({ price_min: 248, price_max: 388 });
   });
 
-  // Audit 2026-04-29: four events were stored at S$10, the fee of a refused bag.
+  // Audit 2026-04-29: four events were stored at S$10, the fee of a refused bag. Until #836
+  // the row had no price keys then, so a wrong stored price stayed. Now it is taken away.
   it("is not the fee of the venue's rules", async () => {
     const { row } = await only(concert, {
       event: "<html><body>For a non-refundable fee of S$10 per item, the Stadium ...</body></html>",
     });
 
-    expect(row).not.toHaveProperty("price_min");
-    expect(row).not.toHaveProperty("price_max");
+    expect(row).toMatchObject({ price_min: null, price_max: null });
   });
 
   it("is read too for an event whose text has its hours, and DeepSeek is not asked", async () => {

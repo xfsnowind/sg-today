@@ -37,6 +37,7 @@ vi.mock("../../src/lib/onsale/onsale-extract.js", async (original) => {
   return { ...actual, extractOnSale: vi.fn(actual.extractOnSale) };
 });
 
+import { kallangOthers } from "../helpers/source-pages.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
 import {
   drainStructureWarnings,
@@ -168,7 +169,7 @@ describe("sportshub on-sale wiring", () => {
       <div class="cmp-text__wrapper">
         <h3>General Sale</h3>
         <p><b>Start:</b> 13 Aug 2028 : 10AM</p>
-      </div>
+      </div>${kallangOthers}
       </body></html>`,
       listing,
     );

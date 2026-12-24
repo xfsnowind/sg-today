@@ -300,15 +300,17 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-11-25T00:00:00+08:00
 log: [sportshub] Enriched from Event Time panel "The Show" → 2026-11-25T20:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -375,7 +377,6 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-06-12T00:00:00+08:00
 log: [sportshub] Enriched from JSON-LD "The Show" → 2026-06-12T20:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 digest, structure warning: {"count":1,"detail":"Event Information panel not found on detail page","sample":"<!doctype html>\n<html>\n  <head>\n    <title>Major Concert Night</title>\n    <script type=\"application/ld+json\">\n      {\n        \"@context\": \"https://schema.org\",\n        \"@type\": \"MusicEvent\",\n        ","selector":"div.tkg-detail-card__group-info","source":"sportshub"}
 row:
   _categoryHint: "Entertainment"
@@ -403,16 +404,18 @@ log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-06-21T00:00:00+08:00
 log: [sportshub] Enriched from JSON-LD "The Show" → 2026-06-21T00:00:00+08:00
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 digest, structure warning: {"count":1,"detail":"Event Information panel not found on detail page","sample":"<!doctype html>\n<html>\n  <head>\n    <title>Sports Day Out</title>\n    <script type=\"application/ld+json\">\n      {\n        \"@context\": \"https://schema.org\",\n        \"@type\": \"Event\",\n        \"name\": \"S","selector":"div.tkg-detail-card__group-info","source":"sportshub"}
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-06-21T00:00:00+08:00"
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -426,15 +429,17 @@ returns: {"created":1,"found":1,"updated":0}
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2027-04-10T00:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -447,17 +452,19 @@ returns: {"created":1,"found":1,"updated":0}
 === sportshub/detail-panel-br-labelled-2026-10-13.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-24","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-25","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-12-22T19:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -471,17 +478,19 @@ returns: {"created":1,"found":1,"updated":0}
 === sportshub/detail-panel-daylist-2026-08-26.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-08-21"},{"date":"2026-08-22"},{"date":"2026-09-04"},{"date":"2026-09-05"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -495,15 +504,17 @@ returns: {"created":1,"found":1,"updated":0}
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-12-31T00:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -542,17 +553,19 @@ returns: {"created":1,"found":1,"updated":0}
 === sportshub/detail-panel-multidate-2026-08-26.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-10-03","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-12-22T19:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -568,16 +581,18 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-10-02T00:00:00+08:00
 warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-10-03T00:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: false
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -591,17 +606,19 @@ returns: {"created":1,"found":1,"updated":0}
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2026-08-29T00:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-08-29","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-30","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-31","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-01","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-02","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-03","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-04","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-05","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-06","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-07","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-08","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-09","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-10","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-11","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-12","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-13","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-14","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-15","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-16","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-17","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-18","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-19","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-20","end_time":"21:00","start_time":"17:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2026-09-20T21:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   recurrence_pattern: "1 Jul 2026"
   source: "sportshub"
@@ -616,17 +633,19 @@ returns: {"created":1,"found":1,"updated":0}
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2027-03-06T00:00:00+08:00
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2027-03-06","end_time":"22:00","start_time":"18:00"},{"date":"2027-03-07","end_time":"22:00","start_time":"18:00"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: "2027-03-07T22:00:00+08:00"
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
@@ -639,17 +658,19 @@ returns: {"created":1,"found":1,"updated":0}
 === sportshub/detail-panel-weekdays-2026-08-26.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
-digest, structure warning: {"count":1,"detail":"the cards of other events were not found on an event page, so a price or an hour of theirs can be stored for this event","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"}
 row:
   _categoryHint: "Entertainment"
   _pendingOccurrences: [{"date":"2026-12-17"},{"date":"2026-12-19"},{"date":"2026-12-20"},{"date":"2026-12-22"}]
   category: ["music"]
+  currency: "SGD"
   description: "Live in concert (National Stadium)"
   end_time: null
   image_url: null
   is_free: false
   is_recurring: true
   is_sold_out: false
+  price_max: null
+  price_min: null
   raw_date_text: "1 Jul 2026"
   source: "sportshub"
   source_id: "the-show"
