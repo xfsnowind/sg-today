@@ -25,7 +25,9 @@ returns: {"found":1,"created":1,"updated":0}
 === 200, an empty body
 GET https://www.nationalgallery.sg/sitemap.xml
 log: [natgallery] Sitemap: 0 total URLs, 0 event URLs after filter, 0 skipped (row ended)
-returns: {"found":0,"created":0,"updated":0}
+log: [natgallery] Parsed 0 events from 0 pages
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of an unknown number of event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"natgallery"}
+throws: Error: [natgallery] no event page to read, expected <loc> addresses like /sg/en/talks/<name>.html; 0-byte sitemap: 0 total URLs, 0 event URLs after filter, 0 skipped (row ended)
 
 === HTTP 403
 GET https://www.nationalgallery.sg/sitemap.xml
