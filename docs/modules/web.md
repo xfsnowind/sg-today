@@ -94,7 +94,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
 | `feed.xml/route.ts` | RSS of today's events | `GET` | 55 |
-| `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
+| `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 83 |
 
 ### API routes (`app/api/`)
 
@@ -233,7 +233,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
-| `source-utils.ts` | Source labels and URLs | `prettySourceName`, `SOURCE_COUNT` | 62 |
+| `source-utils.ts` | Source labels and URLs, and the measured date accuracy we publish | `prettySourceName`, `SOURCE_COUNT`, `DATE_ACCURACY` | 69 |
 | `social-links.ts` | Social profile links | `SOCIAL_LINKS` | 16 |
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
 | `supabase.ts`, `supabase-server.ts` | Browser singleton and server anon clients | `getSupabase`, `getServerSupabase` | 20, 10 |
