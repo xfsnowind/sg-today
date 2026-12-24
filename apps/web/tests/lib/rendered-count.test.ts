@@ -2,7 +2,7 @@
  * `countRenderedEvents` — the number the hero, the date pill, the range trigger
  * and MobileFilters all show.
  *
- * It exists because the previous source for that number was `getEvents`' `count`
+ * It exists because the previous source for that number was `getEvents`' `dbMatchCount`
  * (the pre-filter PostgREST total), and the two sets are not the same one. The
  * rule now is: the number counts exactly the rows the page turns into cards, so
  * it is derived from the rendered array rather than reported alongside it.

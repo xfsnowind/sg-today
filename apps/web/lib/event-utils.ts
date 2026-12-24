@@ -71,7 +71,7 @@ export function compareForDisplay(a: RankableEvent, b: RankableEvent, nowMs?: nu
  * stat, the active date pill, the range trigger and MobileFilters all show.
  *
  * DERIVED from the rendered array on purpose. The number used to be
- * `getEvents`' `count`, which is the pre-filter PostgREST total: it counts rows
+ * `getEvents`' `dbMatchCount`, which is the pre-filter PostgREST total: it counts rows
  * the query matched, not rows the page keeps after `isEventOver` and the r1/r2
  * merge. Measured against prod on 2026-09-12 the two had drifted far apart —
  * `?date=week` reported 1,035 over 288 rendered cards (five of the week's seven

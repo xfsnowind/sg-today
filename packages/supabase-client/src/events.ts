@@ -130,7 +130,7 @@ export async function getEvents(
     const data = rows.filter((e) => isEventOver(e, nowMs));
     // H3: the true DB total (not the filtered slice) so past-filter load-more
     // works; the slice length is a fallback only if the driver omitted the count.
-    return { data, count: count ?? data.length, hasMore, nextOffset };
+    return { data, dbMatchCount: count ?? data.length, hasMore, nextOffset };
   }
 
   const startDate = toSGTDate(start);
@@ -272,5 +272,5 @@ export async function getEvents(
   // (the over-counted total kept a "Load more" that only fetched empty pages).
   // fetchAll mode: the window is complete unless the safety cap truncated the walk,
   // in which case the caller resumes from nextOffset.
-  return { data: filtered, count: total, hasMore: r1.hasMore, nextOffset: r1.nextOffset };
+  return { data: filtered, dbMatchCount: total, hasMore: r1.hasMore, nextOffset: r1.nextOffset };
 }
