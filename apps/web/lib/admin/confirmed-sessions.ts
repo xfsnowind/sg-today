@@ -53,11 +53,14 @@ export function timeFields({ start_time, end_time }: Omit<StoredTime, "schedule_
 /**
  * The sessions and the pattern of an event once its time is `start` to `end`.
  *
- * Only what the operator changed counts, so an unchanged time changes nothing, however
- * little the stored sessions agree with it:
+ * Only what the operator changed counts, so an unchanged time changes no session, however
+ * little the stored ones agree with it:
  * - another start day drops the sessions before it, or all of them when none is on it;
  * - another end day drops the sessions after it;
  * - another clock drops none. It moves the sessions that had the old clock.
+ *
+ * The pattern sums up the sessions and changes with them. Without a stored session it has
+ * only the confirmed time to agree with, changed or not.
  */
 export function fitSeries(
   stored: StoredTime,
@@ -109,11 +112,12 @@ export function fitSeries(
     );
   });
 
+  const alone = sessions.length === 0;
   const pattern = fitPattern(stored.schedule_pattern, {
-    weekday: newDay ? WEEKDAYS[sgtParts(new Date(start).getTime()).weekday] : null,
-    startClock,
-    endClock,
-    unlisted: sessions.length > 0 && kept.length === 0,
+    weekday: newDay || alone ? WEEKDAYS[sgtParts(new Date(start).getTime()).weekday] : null,
+    startClock: alone ? to.clock : startClock,
+    endClock: alone ? last.clock : endClock,
+    unlisted: !alone && kept.length === 0,
   });
   return {
     sessions: moved,
@@ -128,7 +132,7 @@ export function fitSeries(
 function fitPattern(
   pattern: SchedulePattern | null,
   now: {
-    /** Of a new start day. */
+    /** The one it has to have, or null to leave its weekdays alone. */
     weekday: SchedulePatternByDay | null;
     startClock: string | null;
     endClock: string | null;
