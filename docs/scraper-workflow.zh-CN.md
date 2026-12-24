@@ -33,7 +33,7 @@
        │   规则学习        (§2.8) ← 持久化学到的规则       │
        │                                                 │
        ▼                        ▼                        │
-       └─── 运行报告 (§2.10) — 每组摘要邮件 ───────────────┘
+       └─── 运行报告 (§2.10) — 一封摘要邮件 ───────────────┘
                                   + 重置 stats
                                                          │
                                                          ▼
@@ -62,7 +62,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | **LLM 兜底** | 任何解析器漏掉时内联调 DeepSeek；带限流、dedup、计数；日期 + 分类的跨 cron 答案缓存把历史回答 memoize 起来，下次 scrape 跳过 HTTP 调用 | §2.7 |
 | **规则学习** | 把 LLM 的高置信回答持久化到 DB 规则表（`date_format_rules` / `price_patterns` / `category_keywords`），下次 scrape 主路径直接命中，无需 DeepSeek | §2.8 |
 | **跨源去重** | 跨源折叠 `(title, venue, day)` 重复 | §2.9 |
-| **运行报告** | 每组摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
+| **运行报告** | 每次 scrape 一封摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
 | **运营后台** | Admin 页面 —— 待审队列 + 规则浏览器 + 单源手动触发 | §2.11 |
 | **影子环境审计** | 在隔离的本地 Supabase 上跑完整流水线做准确度测量 | §2.12 |
 
@@ -158,8 +158,8 @@ cron（见表格下方的说明）。
 
 ### 1.5 运行节奏总结
 
-- **生产 2 封邮件/天** —— fast 00:00 + slow 03:00 SGT。
-  `dedup` cron 不发邮件。手动 `all` 跑 = 2 封（slow + fast）。
+- **生产每天一封摘要邮件**，由 03:00 SGT 的 scrape 发出。它之后的
+  dedup 步骤不发邮件。手动跑一次 `all` 或 `scrape` 就多一封。
   细节见 §2.10 运行报告。
 - **没有 post-scrape cron。** 日期 / 价格 / 分类 / occurrence 兜底
   全部在抓取期间内联运行（§2.7 LLM 兜底）。
@@ -178,14 +178,13 @@ cron（见表格下方的说明）。
 
 **文件。**
 - `apps/scraper/src/index.ts` —— argv 解析；分发到下列之一：
-  `--source <name>`（单源，跳过后置步骤）、`--mode scrape|dedup`
-  （单 orchestrator 步骤，GitHub Actions 用；`fast`/`slow` 仍作为
+  `--source <name>`（单源，跳过后置步骤）、`--mode all|scrape|dedup`
+  （GitHub Actions 跑 `all`，也就是 scrape → dedup；另外两个只跑一步；`fast`/`slow` 仍作为
   `scrape` 的废弃别名被接受）。`--mode` 的解析放在
   `lib/run/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
   导入（它顶层会初始化 Supabase 并注册 `cron.schedule`），否则别名
   行为将完全没有覆盖。此外还有 `--cron`（自带 `node-cron` 的长驻
-  模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
-  `all` 选项用）。
+  模式）、默认 `once`（scrape → dedup，`start:local` 用）。
 - `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
   交给 `runSources()`（`lib/run/run-sources.ts`）的 `ALL_SOURCES` 清单。
   一次运行从头到尾都在 `runSources()` 这一个函数里，每个进程内存储何时
@@ -222,11 +221,12 @@ cron（见表格下方的说明）。
   `fast` 组里，生产却在 `slow` 组抓。有测试把 schedule 清单钉在
   `ALL_SOURCES` 上。
 - `apps/scraper/src/runner.ts` —— `runScraper(name, fn)` 包装器：
-  打日志、记录到 `scraper_runs` 表、吞掉单源错误以免拖垮整组。
+  打日志、记录到 `scraper_runs` 表、吞掉单源错误，其他源照样跑。
 
 **不变量。**
-- 每个 scraper-group 都重置进程内状态（dedup map + DeepSeek stats +
-  autofix buffer），所以每封摘要邮件正好对应一个 group。
+- 每次 scrape 都会清空进程内的存储（见上面第 1 步和第 5 步），所以一封
+  摘要邮件报告的就是它自己那次 scrape。例外是在发邮件之前抛错的
+  scrape：它发现的东西会出现在同一进程的下一封里。
 - 用 `Promise.allSettled` 而不是 `Promise.all` —— 单个源失败不能
   中止其他源。
 - 即使有 scraper 报错也照样发摘要；`runScraper` 把失败记录到
@@ -438,7 +438,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   post-scrape cron 被删掉时就不再写 `raw_price_text` —— 于是低置信或单边
   的答案让事件逐字节不变，下次 scrape 再付一次钱。实测：同一张 visitsg
   卡片在**连续两次 slow run** 中都以 confidence 90 被回答（2,903 然后
-  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用），
+  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用，被截断或
+  格式不对的也算，如 `"from 20"`，#674），
   戳和 snippet 都会写入（就地 mutate，由待执行的 `upsertEvents` 带上）。
   抑制是有期限的 —— `PRICE_ASK_TTL_DAYS` = 30，从本模块导出以便 scrape
   与 audit 两条路径共用同一个值 —— 因为场馆可能改价；snippet 变了会立即
@@ -564,7 +565,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 **Sticky-learning 闭环**（§2.7 LLM 兜底 → §2.8 规则学习）。
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
-buffer。group 末尾，`flushAll()` 把它排到
+buffer。所有 source 跑完之后，`flushAll()` 把它排到
 `lib/category/category-batch.ts:processBatch()`：
 
 1. 按到达顺序 20 个一批(`chunkCategoryBatches()`,与
@@ -814,8 +815,8 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ END-OF-GROUP —— 分类修复。                                    │
-│ 在该组所有 scraper 跑完后、摘要邮件之前执行。                   │
+│ 抓取结束时 —— 分类修复。                                      │
+│ 所有 source 跑完后、摘要邮件之前执行一次。                      │
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
@@ -895,9 +896,10 @@ DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超�
 AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-05-02 的
 `--with-deepseek` audit 就是这样卡死的：每批命中 429 → 7s 退避 → 下一批重复）。
 
-**为什么 25 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
-下并行，慢组里有 5 个 source 带 DeepSeek 循环，所以最坏情况是 5 × 5 = 25 个在飞。
-那是 25 个**在等待**的 socket，而不是 25 RPM 的压力：因为发起时刻被串行化为间隔
+**为什么最坏情况仍然安全。** 各 source 本来就在 `Promise.allSettled` 下并行。
+15 个 source 都可能走到 DeepSeek 循环，因为场次兜底在 `upsertEvents` 里；同一个
+source 的几个循环是一个接一个跑的。所以最坏情况是 15 × 5 = 75 个在飞。
+那是 75 个**在等待**的 socket，而不是 75 RPM 的压力：因为发起时刻被串行化为间隔
 1s，**有效 RPM 始终被 `DEEPSEEK_MIN_INTERVAL_MS` 钳在 60，与扇出无关**。稳态在飞数
 为 `min(callers, ceil(fetch / interval))` —— 用复现该 promise 链的探针实测：25 个
 排队调用者、间隔 100ms、每次调用 500ms，在飞峰值自限为 5。**切勿同时调高
@@ -912,7 +914,7 @@ AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-
 
 #### Scrape-session DeepSeek dedup
 
-`lib/run/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
+`lib/run/scrape-session-dedup.ts` 在一次 scrape 内对正在飞的
 DeepSeek 调用做 dedup。Sistic 的 `Promise.all(batch=5)` 和连续跑的
 源都会让共享 `raw_date_text` 的事件烧掉重复 DeepSeek HTTP 请求。
 dedup map 的键是 `(source ‖ rawText)`；第一个调用方的 promise 会
@@ -1016,21 +1018,16 @@ throttle 的指数退避已经处理过瞬时错误）。
 把免费跳过也记下来只会把真正花钱的行淹没。
 
 **已知限制 —— null 返回值承担了两种含义。** `callDeepSeek` 在两种互不相关
-的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但没通过
-`hasExtracted` 形状守卫。如果 phase-2 的响应带着有效的 `rule` 但 `extracted`
-畸形或缺失,就落在第二种;而两个调用点都把 null 读作"没花掉调用",于是这次
-尝试**在任何地方都不会被上报** —— 没有 `learn_outcomes` 行,一次花掉 5-10k
-输出 token 的调用就这样从摘要里消失了。
+的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但答案
+不能用:调用失败或被截断、没有 `extracted`,或者 `rule` 少了字段、字段类型
+不对。两个调用点都把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
+行,也不算进 "Rule learning: N of M"。但它没有丢:发出去的每次调用都由
+`askDeepSeek` 记下来,摘要的调用记录里有它的一行 `failed`,带 token 数。
 
 这是两种错误里较轻的那个:另一种做法(把所有 null 都报成 `no-rule`)会往
 `tmp/deepseek-stats.json` 里写入幽灵拒绝记录,而那轮 `SKIP_DEEPSEEK` 审计
-其实一次调用都没发——那是一个**错的**数字,而不是一个**缺失的**数字。两者
-都不对。要正确区分,需要 `callDeepSeek` 把"没调用"和"调用了但响应不可用"
-分开,而它目前并不携带这个信号,改动范围也超出这一层上报逻辑。实际未观察到过
-(一个能满足规则 schema、却连远为简单的 `extracted` 形状都不满足的响应,
-可能性很低),所以只记录而不修。出于同样的原因，`extracted` 四个字段的格式
-检查(#285,见 `docs/data-pipeline.md` §2)不用于 phase-2 调用：它们只读
-`rule`,再检查其余字段只会让更多花了钱的调用落进这条不上报的路径。
+其实一次调用都没发。日期字段和置信度的检查(见 `docs/data-pipeline.md` §2)
+不用于 phase-2 调用:它们只读 `rule`。
 
 没有第 3 部分时，被拒的规则只能在 Actions 日志的 `console.warn` 里看到
 —— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
@@ -1209,7 +1206,7 @@ upsertEvents recompute → suspicious 行？
     │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
-    ▼ end-of-group flushAll → processBatch
+    ▼ 抓取结束时 flushAll → processBatch
     │
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
@@ -1275,8 +1272,10 @@ upsertEvents recompute → suspicious 行？
 
 - `saveRule` 在 Supabase 出错时抛异常，所以持久化失败会大声暴露
   （不会被静默丢失）。
-- 低置信度规则以 `is_active=false` 持久化，在 admin UI 暴露给
-  人工提升。
+- 日期规则要么以启用状态存下，要么不存（2026-08-10 起）：把握不足的
+  答案不会去要规则，被拒的规则写进摘要邮件，不入库。只有价格规则在答案
+  把握不足或格式是一次性的时候以 `is_active=false` 存下，等人在 admin UI
+  里提升。
 - 活跃规则数作为可观测性指标在每封摘要邮件里导出。
 
 #### 闭环全貌（日期）
@@ -1292,23 +1291,22 @@ upsertEvents recompute → suspicious 行？
     │     raw_date_text 为空时短路；否则：
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
-    │     callDeepSeek(source, raw_date_text)
-    │     ├─ confidence < 70                    → review_status = "needs_review"
-    │     ├─ confidence ≥ 70 + reusable + ≥ 80  → 解析事件 AND saveRule({ is_active: true })
-    │     ├─ confidence ≥ 70（一次性 OR < 80）   → 解析事件 AND saveRule({ is_active: false })
-    │     ├─ rule == null（DeepSeek 没提建议）
-    │     │                                      → 解析事件，不写规则
+    │     askDate(DATE_POLICY, source, raw_date_text)
+    │     ├─ 没有日期，或 confidence < 70        → review_status = "needs_review"
+    │     ├─ confidence 70-79，或一次性格式      → 解析事件，不要规则
+    │     ├─ confidence ≥ 80 且 rule_feasible    → 解析事件，然后 ④
     │     └─ 没有答案（SKIP_DEEPSEEK、没 key，或调用失败）
     │                                           → no-op，review_status 维持 null
     │
-    ▼  ④ saveRule (lib/rules/rule-engine.ts) —— DB 错时抛，由 ③ 捕获，
-    │     再通过摘要邮件的 "⚠️ Rule Save Failures" 区段暴露
+    ▼  ④ learnDateRule (lib/rules/date-rule-learning.ts)
+    │     第二次调用；已有启用的规则能读这段文本时不调用
+    │     ├─ 规则通过所有闸门                    → saveRule({ is_active: true })
+    │     ├─ 没给规则，或被闸门拒绝              → 不入库，摘要 "Rule learning" 里
+    │     │                                       写 "rejected (原因)"
+    │     └─ 调用失败，或规则格式不对            → 不入库，调用记录里是 `failed`
+    │     被拒的规则和写库失败还会列在 "⚠️ Rule Save Failures" 区段
     │
-    ▼  ⑤ admin 审阅 /admin/rules
-    │     is_active=false 的规则带琥珀色 "needs review" 徽章
-    │     切到 true 提升
-    │
-    ▼  ⑥ 下次 scrape —— extractDateTime Layer 1 命中新规则
+    ▼  ⑤ 下次 scrape —— extractDateTime Layer 1 命中新规则
     │
     └─ 闭环关闭。新格式从此对解析器是原生的。
 ```
@@ -1332,16 +1330,16 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每个
-scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
+`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每次
+scrape 排干一次，让摘要邮件反映这次 scrape
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
-`recordTotalProcessed`）；orchestrator 调 `drainAutoFix()` 原子地
+`recordTotalProcessed`）；`runSources()` 调 `drainAutoFix()` 原子地
 快照并重置状态。
 
 为什么用 buffer 而不是返回值：`applyDateAutoFix` /
 `applyPriceAutoFix` / `runCategoryFix` 的调用点很多（单源 scraper、
-`upsertEvents`、end-of-group flush）。把返回值穿过每个调用点会动
+`upsertEvents`、scrape 结束时的 flush）。把返回值穿过每个调用点会动
 > 10 个文件；进程级 buffer 让每个 helper 的签名保持稳定。
 
 Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
@@ -1355,18 +1353,18 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 **职责。** 折叠多个源中重复的事件（例如一个 Sistic 列出的演唱会
 也在 Eventbrite 上）。
 
-**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()`（04:00
-SGT cron，独立于 `upsertEvents` 内部的单源 dedup）调用的 `dedup()`
-函数。
+**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()` 在 scrape
+之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
+内部的单源 dedup）。
 
 **策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
 vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
 venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup cron 的工作。
+dedup 步骤的工作。
 
 ### 2.10 运行报告 —— 邮件摘要
 
-**职责。** 每个 scraper-group 一封邮件，包含：处理事件数、
+**职责。** 每次 scrape 一封邮件，包含：处理事件数、
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
@@ -1387,7 +1385,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 - ⚠️ Rule Save Failures —— 暴露任何捕获到的 `ruleSaveError`。
 - ⚠️ Scraper Health —— 失败和无数据的源（带连续无数据天数）、解析器
   结构变化、列表截断、被拒绝的抓取、404、预期为空的源，以及（自 2026-12-20
-  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
+  起）执行抛错的已学日期规则和价格规则（#91、#130），读取失败的已学日期规则、价格规则和分类关键词（#134、#243、#253），读不到的连续无数据天数（#238），`scraper_runs` 没有记下的运行（#156），以及 Eventbrite 清理的计数和失败的数据库调用（#116）。自 2026-12-08
   起，每条告警还带上它的历史（`lib/health/health-history.ts`，存在
   `scrape_health_snapshots` 表里）：`NEW since the last run` 或
   `N days running`（自 2026-12-16 起，中间隔过正常运行又回来的信号写
@@ -1882,7 +1880,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `"fallback"`）：`handle()` 返回 null，条目继续走共享解析器，再进
   `applyDateAutoFix`。在它给出答案之前，行落在 SGT 今天的 SGT 零点，
   没有结束时间。
-- **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
+- **"Every Sat & Sun" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
@@ -1890,6 +1888,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
+- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
+  开始，没有结束，`everyDay()` 给它从今天起 30 天的每一场，和 mandai 一样，每次抓取
+  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
+  网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 
@@ -2197,8 +2200,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
                 console.log(await processAutoFix("sistic", "Sun, 5 Apr 2026, 2pm"))'
    ```
 5. 如果 `confidence < 70`，格式真的有歧义。考虑加单源 handler。
-6. 如果 `confidence ≥ 70` 但 `is_active=false`，规则在待审 bucket 里；
-   去 `/admin/rules` 提升。
+6. 如果日期解决了，`/admin/rules` 里却没有新规则，看摘要的
+   "Rule learning" 一行，里面有被拒的原因。被拒的日期规则不入库，
+   所以没有可以提升的东西。
 7. 如果问题在入口（DeepSeek 永远看不到事件），核对 scraper 的
    risk-tag 接线是否对得上失败模式。
 

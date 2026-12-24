@@ -131,7 +131,7 @@ export async function dedup(): Promise<void> {
     // An empty page ends the walk even when `count` disagrees (concurrent
     // deletes would otherwise spin here).
     if (!data || data.length === 0) break;
-    events.push(...(data as ActiveEvent[]));
+    events.push(...data);
     if (events.length >= (count ?? 0)) break;
   }
 

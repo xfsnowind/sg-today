@@ -7,6 +7,7 @@ import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-tod
 import { ymdIfReal } from "../dates/date-utils.js";
 import { sgtDate } from "../dates/sgt-time.js";
 import { lastSessionDate, sessionEndIso } from "../occurrences/occurrence-generator.js";
+import type { PriceOrFree } from "./_price-base.js";
 
 export function toISOTimestamp(date: string, time: string, timezone?: string): string {
   const tz = timezone && timezone !== "" ? timezone : "Asia/Singapore";
@@ -196,13 +197,6 @@ export function eventbriteToEvent(
   };
 }
 
-export interface EventbritePrice {
-  min: number;
-  max: number;
-  currency: string;
-  isFree: boolean;
-}
-
 interface TicketClassesAnswer {
   is_free?: boolean;
   ticket_classes?: Array<{
@@ -212,7 +206,7 @@ interface TicketClassesAnswer {
   }>;
 }
 
-export function priceFromTicketClasses(data: TicketClassesAnswer): EventbritePrice | null {
+export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree | null {
   const apiIsFree = data.is_free === true;
   const classes = data.ticket_classes ?? [];
 
