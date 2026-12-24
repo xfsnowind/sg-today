@@ -24,7 +24,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classif
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
