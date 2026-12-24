@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 53 files and 12,325 lines.
+The slice has 53 files and 12,098 lines.
 
 ### Chain and shared parsers
 
@@ -87,8 +87,8 @@ The slice has 53 files and 12,325 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/jsonld/jsonld-extractor.ts` | First `@type: "Event"` node of an HTML page, or its one node of an Event subtype | `extractEventJsonLd` | 88 |
-| `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate, plus a typed parser with no production caller | `looksLikePlaceholderInstant`, `safeParseEvent` | 265 |
+| `lib/jsonld/jsonld-extractor.ts` | First `@type: "Event"` node of an HTML page, or its one node of an Event subtype | `extractEventJsonLd` | 82 |
+| `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate | `looksLikePlaceholderInstant` | 44 |
 | `lib/jsonld/json-ld-authoritative-sources.ts` | Sources that `src/audit.ts` keeps out of DeepSeek autofix | `JSON_LD_AUTHORITATIVE_SOURCES` | 20 |
 
 ### Per-source handlers
@@ -160,7 +160,6 @@ Tables:
 Full entries are in the findings file for this round.
 
 - What DATE-02 left of the pasted occurrence block. gbtb: a run is open all seven days unless its text says "every", and an end without a clock time counts as midnight of the last day. sistic: it shares the days (`scheduleDays`), but an event is marked recurring only once it has a session, 00:00 UTC counts as no time, and a run without a first day gets no weeks. natgallery: the first session becomes the row's start, and a placeholder end is capped at a year.
-- `safeParseEvent` and its types have never had a production caller. DATE-03.
 - `learnRuleFromInlineCall` has no caller and its gates have drifted from `processAutoFix`. DATE-04.
 - What DATE-06 left, because each differs from the shared one: the full month names in `handlers/mandai.ts`, the weekday table of `handlers/gbtb.ts`, and the month regexes with full names or `sept` (`schedule-parser.ts`, `handlers/gbtb.ts`, `handlers/sportshub.ts`, `onsale/onsale-parse.ts`).
 - Eleven 12-hour clock parsers in eleven files of `lib/`. DATE-07 joined two that were equal.
