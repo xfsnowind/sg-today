@@ -43,7 +43,7 @@ vi.mock("../../src/lib/occurrences/occurrence-backstop.js", () => ({
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { parseCardListingJson } from "../../src/sources/sports-hub.js";
+import { parseCardListingJson } from "../../src/lib/handlers/sportshub-listing.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 
 function aemListing(cards: Record<string, unknown>[]): string {

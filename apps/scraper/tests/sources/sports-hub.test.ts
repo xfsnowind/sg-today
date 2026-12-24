@@ -212,6 +212,33 @@ describe("scrapeSportsHub", () => {
     expect(run.rows.map((row) => row.source_id)).toEqual(["hsbc-rugby-sevens-2026"]);
   });
 
+  it("takes the first of two cards with one id, and the log counts both", async () => {
+    const moved = rugby.webDetailPath.replace("things-to-do", "sports");
+
+    const run = await scrapeCards([rugby, { ...rugby, title: "Rugby", webDetailPath: moved }]);
+
+    expect(run.rows.map((row) => row.title)).toEqual(["HSBC Singapore Rugby Sevens"]);
+    expect(run.log[0]).toContain("AEM cardListing: 2 events");
+  });
+
+  it("keeps the order of the listing when a later page answers first", async () => {
+    let answered = () => {};
+    const second = new Promise<void>((resolve) => (answered = resolve));
+
+    const run = await scrapeCards([rugby, concert], {
+      event: async (url) => {
+        if (url.includes("night-concert")) answered();
+        else await second.then(() => new Promise((resolve) => setTimeout(resolve, 5)));
+        return page(NOTHING, url);
+      },
+    });
+
+    expect(run.rows.map((row) => row.source_id)).toEqual([
+      "hsbc-rugby-sevens-2026",
+      "night-concert",
+    ]);
+  });
+
   it("skips a card that has no day yet", async () => {
     const run = await scrapeCards([
       { ...concert, title: "Event Without Date", displayDate: "TBC", dates: [] },
@@ -305,6 +332,40 @@ describe.each<[string, string, () => void]>([
   });
 });
 
+describe("scrapeSportsHub, an hour on the Dates panel", () => {
+  // 08:00 in Singapore is midnight in UTC, which `needsTimeEnrichment` takes for no hour.
+  it("is not replaced by one in the text, not even 8 in the morning", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `${datesPanel("15 May 2026, 8am")}<p>Show Time: 8PM</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T08:00:00+08:00");
+  });
+});
+
+describe("scrapeSportsHub, a page with an hour that no clock has", () => {
+  const DAILY = "Open daily 11:00AM - 10:00PM.";
+
+  it("goes on to the opening hours when the show time is one", async () => {
+    const { row } = await only(concert, { event: `<p>Event Time: 45PM. ${DAILY}</p>` });
+
+    expect(row.start_time).toBe("2026-05-15T11:00:00+08:00");
+  });
+
+  // Unlike after a show time, the search ends here.
+  it("takes no other hour of the text when the second one after the doors is one", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `<p>DOORS OPEN TIME: 6PM, show 45PM. ${DAILY}</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T00:00:00+08:00");
+  });
+});
+
 describe("scrapeSportsHub, the hours of a run", () => {
   const fair = {
     ...concert,
@@ -355,6 +416,24 @@ describe("scrapeSportsHub, an event page that fails", () => {
       }),
     ]);
   });
+
+  // The day is read first. The text for the ticket release is next, and no character has
+  // this number.
+  it("keeps the day of the page when a later part of it cannot be read", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row, run } = await only(concert, {
+      event: "<p>Date: 23 May 2026</p><p>Event Time: 8PM &#9999999999;</p>",
+    });
+
+    expect(row.start_time).toBe("2026-05-23T00:00:00+08:00");
+    expect(run.failures).toEqual([
+      expect.objectContaining({
+        source: "sportshub",
+        error: expect.stringContaining("Invalid code point"),
+      }),
+    ]);
+  });
 });
 
 describe("scrapeSportsHub, the price", () => {
@@ -364,6 +443,15 @@ describe("scrapeSportsHub, the price", () => {
     });
 
     expect(row).toMatchObject({ price_min: 248, price_max: 388, currency: "SGD" });
+  });
+
+  it("is the one of the price line before that of the table with every category", async () => {
+    const { row } = await only(concert, {
+      event: `<table><tr><th>Category</th><th>Price</th></tr><tr><td>CAT 1</td><td>S$328</td></tr>
+        <tr><td>Package</td><td>S$1,288</td></tr></table><div>Price S$248 - S$388 View Pricing</div>`,
+    });
+
+    expect(row).toMatchObject({ price_min: 248, price_max: 388 });
   });
 
   // Audit 2026-04-29: four events were stored at S$10, the fee of a refused bag.
