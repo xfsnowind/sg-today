@@ -25,6 +25,7 @@ import {
   RUN,
   WEEKLY,
   WEEKLY_REMARK,
+  byTime,
   extractWeekdaysFromDaysPart,
   isUnderMonths,
   nameEachDay,
@@ -608,7 +609,7 @@ function parseDateList(
   const text = shortMonths(nameEachDay(asWritten));
   if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
   const { sessions } = readPureDates(text, groupedSessionYear(eventDate, todayYmd));
-  sessions.sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+  sessions.sort(byTime);
   const dates = sessions.map((s) => s.date);
   if (dates.length === 0 || !weekdaysFit(text, dates)) return null;
   if (DATE_WITHOUT_YEAR.test(text)) {
@@ -631,7 +632,8 @@ export function nextListed(
   todayYmd: string,
   runEnd?: string,
 ): ScheduleResult {
-  const firsts = sessions.filter((s, i) => s.date !== sessions[i - 1]?.date);
+  const shows = [...sessions].sort(byTime);
+  const firsts = shows.filter((s, i) => s.date !== shows[i - 1]?.date);
   return nextSession(
     firsts.map(({ date, start_time, end_time }) => ({
       dateStr: date,
