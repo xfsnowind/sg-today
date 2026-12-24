@@ -23,7 +23,7 @@ import {
   lastSessionDate,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
@@ -502,7 +502,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
   // the event over to applyDateAutoFix directly. applyDateAutoFix runs
-  // inline before upsertEvents (in lib/autofix/inline-autofix.ts) — DeepSeek runs
+  // inline before upsertEvents (in lib/autofix/date-backstop.ts) — DeepSeek runs
   // during the scrape, subject to throttle + scrape-session dedup, so the
   // row lands in DB with its corrected start_time/end_time on the same
   // scrape tick.

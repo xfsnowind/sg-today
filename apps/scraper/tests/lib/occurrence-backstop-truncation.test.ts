@@ -65,7 +65,7 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
   },
 }));
 
-import { applyOccurrenceAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyOccurrenceAutoFix } from "../../src/lib/occurrences/occurrence-backstop.js";
 
 const RAW = "Thu, 22 Oct – Sun, 29 Nov 2026  \n  Various Timings  \n  Gardens by the Bay";
 

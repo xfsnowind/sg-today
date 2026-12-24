@@ -229,7 +229,7 @@ function readUsage(raw: unknown): DeepSeekTokenUsage | undefined {
  * Same request/retry/throttle behaviour as `fetchDeepSeekJson`, but also
  * surfaces the response's `usage` token counts so the caller can log per-call
  * cost into `deepseek-stats`. `fetchDeepSeekJson` stays as the parsed-only
- * wrapper — `category-fix.ts` and the existing test mocks depend on its
+ * wrapper — `category-batch.ts` and the existing test mocks depend on its
  * "returns the parsed object" contract.
  *
  * `usage` is summed over EVERY attempt, not just the one that produced the

@@ -2039,7 +2039,7 @@ describe("a description only DeepSeek can read", () => {
    * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
    * and, further down the same email, two eventbrite date calls marked
    * `resolved`. Those two events appear in no section of the digest at all,
-   * because `recordDateAutoResolved` had a single caller in `lib/autofix/inline-autofix.ts`
+   * because `recordDateAutoResolved` had a single caller in `lib/autofix/date-backstop.ts`
    * and eventbrite reaches DeepSeek by its own path. The live table holds 29
    * eventbrite rows at `review_status = auto_resolved`, none of which was ever
    * reported.

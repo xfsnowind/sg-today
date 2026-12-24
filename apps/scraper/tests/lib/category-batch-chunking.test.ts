@@ -14,11 +14,8 @@ vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
-import {
-  ANCHOR_WORD_LIMIT,
-  needsAnchorSuggestion,
-  chunkCategoryBatches,
-} from "../../src/lib/category/category-fix.js";
+import { ANCHOR_WORD_LIMIT, needsAnchorSuggestion } from "../../src/lib/category/category-anchor.js";
+import { chunkCategoryBatches } from "../../src/lib/category/category-batch.js";
 
 const SHORT = "Morning Exercise";
 const LONG = "Make Friends At The International Culture Exchange";
