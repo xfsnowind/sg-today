@@ -65,15 +65,17 @@ import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 import { lastSessionDate } from "../../src/lib/occurrences/occurrence-generator.js";
 import {
   scrapeSistic,
-  normalizeOverflowTime,
   fetchDetailTime,
   enrichWithDetailTimes,
-  isScheduleText,
-  hasCalendarDate,
-  needsTimeEnrichment,
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
+import {
+  hasCalendarDate,
+  isScheduleText,
+  normalizeOverflowTime,
+  sisticNeedsDetailTime,
+} from "../../src/lib/handlers/sistic-detail.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -1475,7 +1477,7 @@ describe("enrichWithDetailTimes", () => {
   });
 });
 
-describe("needsTimeEnrichment", () => {
+describe("sisticNeedsDetailTime", () => {
   it.each([
     ["a day without a time, stored as UTC midnight", "2026-05-15T00:00:00.000Z", true],
     ["midnight in Singapore", "2026-05-15T00:00:00+08:00", true],
@@ -1486,7 +1488,7 @@ describe("needsTimeEnrichment", () => {
     ["11.59pm", "2026-05-15T23:59:00+08:00", false],
     ["no date at all", "soon", true],
   ])("%s", (_, startTime, needed) => {
-    expect(needsTimeEnrichment(startTime)).toBe(needed);
+    expect(sisticNeedsDetailTime(startTime)).toBe(needed);
   });
 });
 

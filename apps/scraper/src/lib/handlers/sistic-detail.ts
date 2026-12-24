@@ -1,0 +1,220 @@
+/**
+ * SISTIC's event-detail API: what its payload says of the ticket sale and the
+ * schedule. The request, and the DeepSeek question about a schedule that no parser
+ * reads, are in `sources/sistic.ts`.
+ */
+import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { fromSGTWallClock, sgtDate, toUtcIso } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
+import { runEndDay } from "../occurrences/occurrence-generator.js";
+
+export interface SisticDetailResponse {
+  event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
+  event_date_notes?: string | null; // HTML with detailed schedule
+  publish_end_date_time?: string | null; // always 23:59, NOT event time
+  /**
+   * Ticket release moment, SGT wall-clock with NO offset
+   * (`"2026-07-20T15:00:00"`). Present on 100% of upcoming concert details
+   * (108/108 sampled 2026-09-02). Historical, not a forecast — SISTIC lists
+   * an event only after its sale has started.
+   */
+  on_sale_date?: string | null;
+  /** HTML tier list ("Standard: S$128, S$88<br>Wheelchair : S$38"); read by publicPriceFloor. */
+  ticket_pricing?: string | null;
+  /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
+  primary_genre?: string | null;
+  /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
+  soldout_status?: number | null;
+  /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
+  promotions?: Array<{ title?: string | null }> | null;
+}
+
+// `fromSGTWallClock` is contracted for strings KNOWN to carry no offset
+// (sgt-time.ts:22-29). Luxon's `{ zone }` is only a DEFAULT: an input that
+// carries its own offset wins and `isValid` stays true — verified 2026-09-03,
+// `"2026-07-20T15:00:00Z"` comes back valid and 8 HOURS OFF. A bare date is
+// equally wrong (`"2026-07-20"` -> SGT midnight -> the day before, 16:00 UTC).
+// So validate the shape before trusting the wrapper.
+const BARE_SGT_LOCAL = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+/**
+ * Read SISTIC's `on_sale_date` as an SGT wall-clock instant (#60).
+ *
+ * Returns null — never a guess — on any shape we do not recognise, because a
+ * silently wrong instant is worse than an absent one: users would arrive for
+ * the ticket drop at the wrong moment. An unrecognised NON-EMPTY value also
+ * raises a structure warning so upstream format drift reaches the digest
+ * rather than only stdout (CLAUDE.md: scraper failures must never be silent).
+ * An absent field is the normal case for a non-ticketed event and is NOT
+ * reported.
+ */
+export function parseOnSaleDate(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  if (!BARE_SGT_LOCAL.test(raw)) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "on_sale_date",
+      detail: "unexpected shape — expected bare SGT local datetime",
+      sample: raw.slice(0, 60),
+    });
+    return null;
+  }
+  const dt = fromSGTWallClock(raw);
+  // isValid MUST be checked before toUtcIso: its `!` assertion (sgt-time.ts:52)
+  // is only safe on a checked DateTime.
+  return dt.isValid ? toUtcIso(dt) : null;
+}
+
+/**
+ * Project a SISTIC detail payload onto our ticket-state columns (#60).
+ *
+ * 🚨 Returns ALL THREE fields, always — never a partial object. postgrest-js
+ * computes `columns=` as the union of every key in the request
+ * (PostgrestQueryBuilder.ts:1080), and upsert.ts passes no `defaultToNull`, so
+ * `Prefer: missing=default` is NOT sent. When the whole batch was one request,
+ * a row missing a key the union contained got NULL from json_to_recordset — and
+ * `is_sold_out` is `not null` (initial_schema.sql:28), so the request was
+ * rejected and the ENTIRE batch lost: the 2026-08-11 failure mode. upsertEvents
+ * now sends one request per key set (#186), so a partial object would split the
+ * batch rather than sink it; returning all three keeps it in one request.
+ *
+ * `prior` carries the stored row, so an absent observation preserves what we
+ * already knew instead of asserting false. Same no-clobber shape as
+ * `image_url` in upsert.ts.
+ */
+export function mapDetailToTicketFields(
+  detail: SisticDetailResponse | undefined,
+  prior?: { on_sale_at?: string | null; is_sold_out?: boolean; is_sold_out_known?: boolean },
+): { on_sale_at: string | null; is_sold_out: boolean; is_sold_out_known: boolean } {
+  const kept = {
+    on_sale_at: prior?.on_sale_at ?? null,
+    is_sold_out: prior?.is_sold_out ?? false,
+    is_sold_out_known: prior?.is_sold_out_known ?? false,
+  };
+  if (!detail) return kept; // no observation this run
+
+  const onSaleAt = parseOnSaleDate(detail.on_sale_date);
+  const observed = detail.soldout_status != null;
+  return {
+    // A parse failure must not erase a release time captured earlier.
+    on_sale_at: onSaleAt ?? kept.on_sale_at,
+    is_sold_out: observed ? detail.soldout_status === 1 : kept.is_sold_out,
+    is_sold_out_known: observed || kept.is_sold_out_known,
+  };
+}
+
+/**
+ * Check if text contains schedule-like content (day names + times, or date patterns + times).
+ * Used to determine if DeepSeek should be called for complex schedule extraction
+ * when parseMultiSessionNotes couldn't handle the format.
+ */
+export function isScheduleText(text: string): boolean {
+  if (text.length < 15) return false;
+  const hasDayNames = /\b(?:mon|tue|wed|thu|fri|sat|sun)\w*\b/i.test(text);
+  const hasDatePattern = /\d{1,2}\s+(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)/i.test(
+    text,
+  );
+  const hasTimePattern = /\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)/i.test(text);
+  return (hasDayNames && hasTimePattern) || (hasDatePattern && hasTimePattern);
+}
+
+/**
+ * Does the text name a calendar date at all? ("15 May", "1st Sep",
+ * "October 3", "2026-05-15", "5/9/2026").
+ *
+ * The step-2 DeepSeek call asks for a start DATE, so text with none can only be
+ * answered by guessing from the current clock. Speedboat ("Hourly from 12 pm to
+ * 6 pm, Monday to Sunday", empty event_date) got "the next departure from now"
+ * at confidence 95 — cached 60 days and expiring the event the next day — then a
+ * low-confidence non-answer re-bought every run. Steps 3-4 already lift the time.
+ */
+export function hasCalendarDate(text: string): boolean {
+  const mon = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)";
+  // A date that only bounds the timetable ("up till 18 October 2026", "from 19
+  // October 2026 onwards", "valid till 31 Dec") names no session, so the call
+  // is still the clock-dependent one above. 2026-10-13: Speedboat's notes gained
+  // exactly these two and the gate let it through — 6,980 tokens, truncated
+  // twice, for a confidence-0 answer. A bare "from X" stays: it can be the start.
+  //
+  // Nor does "from X, opening hours will be …": the day an attraction's hours
+  // change. 2026-12-02..04: SkyPark Observation Deck (event_date "Daily") paid
+  // ~2,100 tokens a run for a date it never used, while step 4 lifted the hours.
+  const date = `(?:\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}[a-z]*|${mon}[a-z]*\\.?\\s+\\d{1,2}(?:st|nd|rd|th)?)(?:,?\\s+\\d{4})?`;
+  const sessions = text
+    .replace(new RegExp(`\\b(?:up\\s+(?:till|until|to)|until|till|through)\\s+${date}`, "gi"), " ")
+    .replace(new RegExp(`\\bfrom\\s+${date}\\s+onwards?\\b`, "gi"), " ")
+    .replace(
+      new RegExp(`\\bfrom\\s+${date},?\\s+(?:the\\s+)?(?:opening|operating)\\s+hours\\b`, "gi"),
+      " ",
+    );
+  return (
+    new RegExp(`\\b\\d{1,2}(?:st|nd|rd|th)?\\s+${mon}`, "i").test(sessions) ||
+    new RegExp(`\\b${mon}[a-z]*\\.?\\s+\\d{1,2}\\b`, "i").test(sessions) ||
+    /\b\d{4}-\d{2}-\d{2}\b/.test(sessions) ||
+    /\b\d{1,2}\/\d{1,2}\/\d{2,4}\b/.test(sessions)
+  );
+}
+
+/**
+ * Check if a start_time looks like it has no real time info or a suspicious
+ * early-morning time (00:00–06:59 SGT).  These events need enrichment from
+ * the detail API which has authoritative session times.
+ *
+ * Covers: midnight UTC placeholders ("T00:00:00.000Z"), midnight SGT, and
+ * bad DB-rule times like 03:00 SGT.
+ */
+export function sisticNeedsDetailTime(startTime: string): boolean {
+  // Midnight UTC placeholder — no time info at all
+  if (startTime.endsWith("T00:00:00.000Z")) return true;
+
+  // Parse and check SGT hour: 00:00–06:59 SGT is suspicious
+  const d = new Date(startTime);
+  if (isNaN(d.getTime())) return true;
+  // Convert to SGT (UTC+8)
+  const sgtHour = (d.getUTCHours() + 8) % 24;
+  return sgtHour >= 0 && sgtHour < 7;
+}
+
+/**
+ * Normalize times with hours >= 24 (e.g. "27:00" for 3 AM next day).
+ * Some SISTIC/DeepSeek responses use entertainment-industry midnight-rollover notation.
+ */
+export function normalizeOverflowTime(
+  dateStr: string,
+  timeHHMM: string,
+): { date: string; time: string } {
+  const [hoursStr, minutesStr] = timeHHMM.split(":");
+  const hours = parseInt(hoursStr, 10);
+  if (isNaN(hours) || hours < 24) return { date: dateStr, time: timeHHMM };
+  const extraDays = Math.floor(hours / 24);
+  const normalizedHours = hours % 24;
+  const d = new Date(`${dateStr}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + extraDays);
+  const newDate = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}-${String(d.getUTCDate()).padStart(2, "0")}`;
+  return {
+    date: newDate,
+    time: `${String(normalizedHours).padStart(2, "0")}:${minutesStr ?? "00"}`,
+  };
+}
+
+/**
+ * Put the detail page's times back on a row that DeepSeek dated. An answer with
+ * no time is written at SGT midnight, over the time already read (#443).
+ */
+export function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefined): void {
+  if (read?.start && read.start !== "00:00" && isSGTMidnight(event.start_time)) {
+    const day = sgtDate(event.start_time);
+    const lastDay = event.end_time ? sgtDate(event.end_time) : day;
+    const start = normalizeOverflowTime(day, read.start);
+    event.start_time = `${start.date}T${start.time}:00+08:00`;
+    if (read.end) {
+      const end = normalizeOverflowTime(runEndDay(day, lastDay, read.start, read.end), read.end);
+      event.end_time = `${end.date}T${end.time}:00+08:00`;
+    }
+  }
+  // The answer's end can be the midnight its start day began with.
+  if (event.end_time && new Date(event.end_time) < new Date(event.start_time)) {
+    event.end_time = null;
+  }
+}

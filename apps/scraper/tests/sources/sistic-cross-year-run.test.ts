@@ -34,10 +34,12 @@ import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   enrichWithDetailTimes,
   generateSisticOccurrences,
-  isWithinStructuredRun,
   scrapeSistic,
-  structuredRunHasEnded,
 } from "../../src/sources/sistic.js";
+import {
+  isWithinStructuredRun,
+  structuredRunHasEnded,
+} from "../../src/lib/handlers/sistic-listing.js";
 import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 
 // SISTIC writes the year only at the end of a range, so a run that crosses New
