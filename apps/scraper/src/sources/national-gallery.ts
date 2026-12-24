@@ -16,13 +16,9 @@
 
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
-import {
-  type Fetched,
-  fetchTextRecorded,
-  type RecordFailure,
-} from "../lib/fetch/fetch-recorded.js";
+import { type Fetched, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
-import { recordFetchFailure } from "../lib/health/fetch-failure-stats.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { loadEndedRowIds } from "../lib/store/ended-rows.js";
@@ -111,6 +107,7 @@ export function slugFromUrl(url: string): string {
 
 type Page = Extract<Fetched<string>, { ok: true }>;
 type Refusal = Extract<Fetched<string>, { ok: false }> & { headers?: Headers };
+type Failure = Omit<FetchFailure, "count">;
 
 /** Who answered, for the log: the site sits behind Cloudflare and Adobe's CDN. */
 const EVIDENCE_HEADERS = ["server", "retry-after", "cf-ray", "cf-mitigated", "x-served-by"];
@@ -136,7 +133,7 @@ async function fetchText(url: string): Promise<Page | Refusal> {
   return page.ok ? page : { ...page, headers };
 }
 
-const reasonOf = (f: Refusal) => f.error ?? `HTTP ${f.status}`;
+const reasonOf = (f: Pick<FetchFailure, "error" | "status">) => f.error ?? `HTTP ${f.status}`;
 
 /** Worth asking again: a rate limit, a server error, a timeout. Not a 403 or a 404. */
 function isTransient(f: Refusal): boolean {
@@ -159,25 +156,17 @@ const GONE = new Set([404, 410]);
  * that fail one by one are asked for again the same way, at the end.
  *
  * A failure that a later try repairs is only logged. What is still unread after
- * the last pause is given to `report`, pages never asked for included.
+ * the last pause is in `failed`, pages never asked for included: the caller must
+ * record it.
  */
 async function readPages(
   urls: string[],
   sleep: Sleep,
-  report: RecordFailure = recordFetchFailure,
-): Promise<{ pages: Page[]; failures: string[]; unread: number }> {
+): Promise<{ pages: Page[]; failed: Failure[] }> {
   const pages: Page[] = [];
-  const failures: string[] = [];
-  let unread = 0;
-  const fail = (url: string, f: Refusal) => {
-    failures.push(reasonOf(f));
-    if (f.status === undefined || !GONE.has(f.status)) unread++;
-    report({
-      source: "natgallery",
-      url,
-      ...(f.status === undefined ? { error: f.error } : { status: f.status }),
-    });
-  };
+  const failed: Failure[] = [];
+  const fail = (url: string, { status, error }: Refusal) =>
+    failed.push({ source: "natgallery", url, ...(status === undefined ? { error } : { status }) });
 
   let queue = urls;
   for (let round = 0; ; round++) {
@@ -202,7 +191,7 @@ async function readPages(
       }
       if (transient === FETCH_CONCURRENCY) refused = true;
     }
-    if (again.length === 0) return { pages, failures, unread };
+    if (again.length === 0) return { pages, failed };
 
     const unasked = queue.slice(next);
     const { url, failure } = again.find((a) => a.failure.status === 429) ?? again[0];
@@ -222,7 +211,7 @@ async function readPages(
       for (const a of again) fail(a.url, a.failure);
       const error = `not requested, the site kept refusing (${reasonOf(failure)})`;
       for (const u of unasked) fail(u, { ok: false, error });
-      return { pages, failures, unread };
+      return { pages, failed };
     }
     await sleep(pause);
     queue = [...again.map((a) => a.url), ...unasked];
@@ -230,9 +219,9 @@ async function readPages(
 }
 
 /** `HTTP 429 ×253, HTTP 503 ×8`, most frequent first. */
-function countFailures(failures: string[]): string {
+function countFailures(failed: Failure[]): string {
   const counts = new Map<string, number>();
-  for (const f of failures) counts.set(f, (counts.get(f) ?? 0) + 1);
+  for (const what of failed.map(reasonOf)) counts.set(what, (counts.get(what) ?? 0) + 1);
   return [...counts]
     .sort((a, b) => b[1] - a[1])
     .map(([what, n]) => `${what} ×${n}`)
@@ -506,10 +495,11 @@ function dropRepeatedProgrammes(events: ScraperEvent[]): ScraperEvent[] {
 async function collectNatGallery({
   sleep = realSleep,
 }: { sleep?: Sleep } = {}): Promise<Collected | null> {
-  const sitemap = await readPages([SITEMAP_URL], sleep, recordListingFailure);
+  const sitemap = await readPages([SITEMAP_URL], sleep);
   // The sitemap is the only listing, so without it a zero is never real.
   if (sitemap.pages.length === 0) {
-    throw new Error(`[natgallery] Could not fetch sitemap: ${sitemap.failures[0]}`);
+    for (const f of sitemap.failed) recordListingFailure(f);
+    throw new Error(`[natgallery] Could not fetch sitemap: ${reasonOf(sitemap.failed[0])}`);
   }
 
   const allUrls = parseSitemapXml(sitemap.pages[0].body);
@@ -525,7 +515,11 @@ async function collectNatGallery({
 
   if (eventUrls.length === 0) return null;
 
-  const { pages, failures, unread } = await readPages(eventUrls, sleep);
+  const { pages, failed } = await readPages(eventUrls, sleep);
+  const unread = failed.filter((f) => !f.status || !GONE.has(f.status)).length;
+  const answered = eventUrls.length - unread;
+  // `fewEscalate`: each page is an event, so one we could not read is one we lost.
+  recordSweepFailures(failed, eventUrls.length, { fewEscalate: true, answered });
   const { events, listed } = extractEvents(pages);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
 
@@ -539,7 +533,7 @@ async function collectNatGallery({
   // A page that loaded but yielded no event is watched, not abandoned (#419).
   const unwritten = new Set([...listed].filter((id) => !seen.has(id)));
   const coverage = {
-    read: eventUrls.length - unread,
+    read: answered,
     total: eventUrls.length,
     unit: "event pages",
   };
@@ -552,7 +546,7 @@ async function collectNatGallery({
     throw new Error(
       `[natgallery] none of the ${eventUrls.length} event pages gave an event: ` +
         `${pages.length} loaded` +
-        (failures.length > 0 ? `; ${countFailures(failures)}` : ""),
+        (failed.length > 0 ? `; ${countFailures(failed)}` : ""),
     );
   };
 
