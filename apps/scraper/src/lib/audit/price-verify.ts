@@ -18,6 +18,7 @@ import {
   hasFeeContextBefore,
   toNumber,
 } from "../handlers/_price-base.js";
+import { kallangOwnPart } from "../handlers/kallang-detail.js";
 import { extractTicketBlock, parseTicketPrice } from "../handlers/natgallery-ticket.js";
 
 export const PRICE_SOURCES = [
@@ -479,6 +480,9 @@ export const HTML_OBSERVERS: Partial<Record<PriceSource, (html: string) => Obser
   sistic: observeSisticHtml,
   natgallery: observeNatGalleryHtml,
   nparks: observeNparksHtml,
+  // Its pages end with cards of other events, and their prices (#836). When those cards are
+  // not found, nothing is observed.
+  sportshub: (html) => observeGenericHtml(kallangOwnPart(html).prose),
 };
 
 // ---------- Verdict logic ----------
