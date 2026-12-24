@@ -221,6 +221,24 @@ describe("scrapeSportsHub", () => {
     expect(run.log[0]).toContain("AEM cardListing: 2 events");
   });
 
+  it("keeps the order of the listing when a later page answers first", async () => {
+    let answered = () => {};
+    const second = new Promise<void>((resolve) => (answered = resolve));
+
+    const run = await scrapeCards([rugby, concert], {
+      event: async (url) => {
+        if (url.includes("night-concert")) answered();
+        else await second.then(() => new Promise((resolve) => setTimeout(resolve, 5)));
+        return page(NOTHING, url);
+      },
+    });
+
+    expect(run.rows.map((row) => row.source_id)).toEqual([
+      "hsbc-rugby-sevens-2026",
+      "night-concert",
+    ]);
+  });
+
   it("skips a card that has no day yet", async () => {
     const run = await scrapeCards([
       { ...concert, title: "Event Without Date", displayDate: "TBC", dates: [] },
@@ -425,6 +443,15 @@ describe("scrapeSportsHub, the price", () => {
     });
 
     expect(row).toMatchObject({ price_min: 248, price_max: 388, currency: "SGD" });
+  });
+
+  it("is the one of the price line before that of the table with every category", async () => {
+    const { row } = await only(concert, {
+      event: `<table><tr><th>Category</th><th>Price</th></tr><tr><td>CAT 1</td><td>S$328</td></tr>
+        <tr><td>Package</td><td>S$1,288</td></tr></table><div>Price S$248 - S$388 View Pricing</div>`,
+    });
+
+    expect(row).toMatchObject({ price_min: 248, price_max: 388 });
   });
 
   // Audit 2026-04-29: four events were stored at S$10, the fee of a refused bag.

@@ -36,13 +36,31 @@ describe("applyKallangDetail", () => {
     expect(run).toBeNull();
   });
 
-  it("gives a row per match of a page that prices them apart, and leaves none to finish", () => {
-    const { rows, run } = applyKallangDetail(show(), loadFixture("kallang", "mizuho-detail.html"));
+  it("gives a row per match of a page that prices them apart", () => {
+    const { rows } = applyKallangDetail(show(), loadFixture("kallang", "mizuho-detail.html"));
 
     expect(rows.map((row) => `${row.source_id} ${row.start_time} ${row.price_min}`)).toEqual([
       "the-show-2026-11-13 2026-11-13T20:00:00+08:00 28",
       "the-show-2026-11-14 2026-11-14T18:15:00+08:00 98",
       "the-show-2026-11-17 2026-11-17T18:00:00+08:00 98",
+    ]);
+  });
+
+  it("leaves no run to finish when the matches are on days in a row", () => {
+    const { rows, run } = applyKallangDetail(
+      show(),
+      `<div class="tkg-detail-card__group-info"><ul class="tkg-icon-text"><li>
+         <i class="icon icon-calendar"></i><span><p>12 & 13 Mar 2027</p></span>
+       </li></ul></div>
+       <table>
+         <tr><th>Category</th><th>12 Mar 2027</th><th>13 Mar 2027</th></tr>
+         <tr><td>CAT 1</td><td>S$20</td><td>S$30</td></tr>
+       </table>`,
+    );
+
+    expect(rows.map((row) => row.source_id)).toEqual([
+      "the-show-2027-03-12",
+      "the-show-2027-03-13",
     ]);
     expect(run).toBeNull();
   });

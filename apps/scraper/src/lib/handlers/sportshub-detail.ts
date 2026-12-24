@@ -36,8 +36,9 @@ export interface KallangDetail {
 }
 
 /**
- * Reads the page into `event`, part by part. It is changed in place, so that a part that
- * cannot be read leaves what the parts before it gave.
+ * Reads the page into `event`, part by part. It is changed in place, so that when a part
+ * throws, what the parts before it wrote stays. The run is lost then, as it is handed back:
+ * a part that can throw belongs before the Dates panel.
  */
 export function applyKallangDetail(event: ScraperEvent, html: string): KallangDetail {
   moveToDayOfPage(event, html);
