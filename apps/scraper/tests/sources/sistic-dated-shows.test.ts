@@ -570,6 +570,32 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     });
   });
 
+  // The page and the listing of 2026-12-25. The site had the workshop on no day of December.
+  it.each([
+    ["2026-12-24T03:00", "2026-12-24"],
+    ["2026-12-31T03:00", "2026-12-31"],
+  ])("has every day of a month that is 'Daily', at %s (#833)", async (now, today) => {
+    const event_date = "Mon, 01 Sep - Thu, 31 Dec 2026";
+    const row = await rowAt(now, {
+      alias: "lite_commonTouchsep25",
+      start_date: "Mon, 01 Sep 2025",
+      end_date: "Thu, 31 Dec 2026",
+      listed: event_date,
+      event_date,
+      event_date_notes:
+        "<p><strong><u>November 2026 Sessions</u></strong><br>Every Monday, Thursday, Friday, " +
+        "Saturday &amp; Sunday: 11AM &amp; 3PM<br><br><strong><u>December 2026 Sessions</u>" +
+        "</strong><br>Daily: 11AM &amp; 3PM</p>",
+    });
+    expect(row).toMatchObject({ start: `${today}T11:00:00+08:00`, is_recurring: true });
+    expect(row.shows).toHaveLength(44 + 62);
+    expect(row.shows.at(-1)).toBe("2026-12-31 15:00");
+    expect(row.shows.filter((show) => show.startsWith(today))).toEqual([
+      `${today} 11:00`,
+      `${today} 15:00`,
+    ]);
+  });
+
   it("takes no show from event_date when the notes say more than it", async () => {
     const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({
