@@ -80,7 +80,7 @@ const MAX_DESCRIPTION = 500;
  */
 function withVenue(text: string, venue: string): string | null {
   if (!text) return venue || null;
-  const place = venue ? ` (${venue})` : "";
+  const place = venue ? truncateWellFormed(` (${venue})`, MAX_DESCRIPTION) : "";
   return truncateWellFormed(text, MAX_DESCRIPTION - place.length) + place;
 }
 
