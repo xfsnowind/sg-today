@@ -48,7 +48,7 @@ const stored = (price_asked_at: string | null) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
-  ask.mockResolvedValue({ resolved: false, price: null, deepseekResponse: null, truncated: false });
+  ask.mockResolvedValue({ resolved: false, price: null, deepseekResponse: null, unusable: false });
   clearPricePatternCache();
   clearScrapeSessionDedup();
 });

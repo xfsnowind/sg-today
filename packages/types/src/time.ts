@@ -66,6 +66,8 @@ export interface DateFieldOptions {
    * end for no end and keeps the start (#551).
    */
   keepHoursPastMidnight?: readonly ("start_time" | "end_time")[];
+  /** The reader takes `end_time` on the start day and does not look at `end_date`. */
+  endsOnStartDay?: boolean;
 }
 
 /**
@@ -79,32 +81,36 @@ export interface DateFieldOptions {
  * A field that is absent or "" reads as null. 24:00 is the midnight that ends
  * the day, to Postgres and to JS. A later hour ("27:00") is refused, except in
  * the times that `keepHoursPastMidnight` names, for a reader that handles it.
+ * So is the year 0000, which Postgres does not have. Neither is refused where
+ * no reader uses it: a time without its day, or an end without a start day.
  */
 export function parseDateFields(
   extracted: Record<string, unknown>,
-  { keepHoursPastMidnight = [] }: DateFieldOptions = {},
+  { keepHoursPastMidnight = [], endsOnStartDay = false }: DateFieldOptions = {},
 ): DateFields | null {
   const orNull = (v: unknown) => (v === undefined || v === "" ? null : v);
-  // Postgres has no year 0000.
-  const isDay = (v: unknown) => v === null || (isValidIsoDay(v) && v >= "0001");
-  const isTime = (field: "start_time" | "end_time", v: unknown) =>
-    v === null ||
-    (typeof v === "string" &&
-      /^\d{2}:[0-5]\d$/.test(v) &&
-      (v <= "24:00" || keepHoursPastMidnight.includes(field)));
+  const isDay = (v: unknown) => v === null || isValidIsoDay(v);
+  const isTime = (v: unknown) => v === null || (typeof v === "string" && /^\d{2}:[0-5]\d$/.test(v));
 
-  const fields = {
+  const read = {
     start_date: orNull(extracted.start_date),
     start_time: orNull(extracted.start_time),
     end_date: orNull(extracted.end_date),
     end_time: orNull(extracted.end_time),
   };
+  if (![read.start_date, read.end_date].every(isDay)) return null;
+  if (![read.start_time, read.end_time].every(isTime)) return null;
+
+  const fields = read as DateFields;
+  const isInstant = (day: string | null, field: "start_time" | "end_time") =>
+    day === null ||
+    (day >= "0001" &&
+      ((fields[field] ?? "00:00") <= "24:00" || keepHoursPastMidnight.includes(field)));
   const ok =
-    isDay(fields.start_date) &&
-    isDay(fields.end_date) &&
-    isTime("start_time", fields.start_time) &&
-    isTime("end_time", fields.end_time);
-  return ok ? (fields as DateFields) : null;
+    fields.start_date === null ||
+    (isInstant(fields.start_date, "start_time") &&
+      isInstant(endsOnStartDay ? fields.start_date : fields.end_date, "end_time"));
+  return ok ? fields : null;
 }
 
 const SGT_OFFSET_MS = 8 * 60 * 60 * 1000;

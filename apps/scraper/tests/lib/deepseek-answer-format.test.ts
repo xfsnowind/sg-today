@@ -115,7 +115,7 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
 
     const out = await callDeepSeekWithFailure("nparks", "Sun 20 Dec", { title: "Guided walk" });
 
-    expect(out).toEqual({ response: null, failure: "unparseable" });
+    expect(out).toEqual({ response: null, failure: "malformed" });
     expect(ledger.calls().map((c) => c.outcome)).toEqual(["failed"]);
   });
 
