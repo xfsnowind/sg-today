@@ -181,17 +181,23 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       "Thu & Fri (15 Apr - 16 Apr 2027): 8pm<br>Box office: Mon - Fri (1 Apr - 16 Apr 2027): 10am - 6pm",
     ],
   ])("starts with the first show of the run beside %s (#751)", async (_, event_date_notes) => {
-    const event_date = "Thu, 15 Apr - Fri, 16 Apr 2027";
-    const row = await rowAt("2026-12-24T03:00", {
-      alias: "title0427",
-      start_date: "Thu, 15 Apr 2027",
-      end_date: "Fri, 16 Apr 2027",
-      listed: event_date,
-      event_date,
-      event_date_notes,
-    });
-    expect(row).toMatchObject({ start: "2027-04-15T20:00:00+08:00" });
-    expect(row.shows).toEqual(expect.arrayContaining(["2027-04-15 20:00", "2027-04-16 20:00"]));
+    // The last two are not read as a run. The listing's first day stands in for its start.
+    for (const event_date of [
+      "Thu, 15 Apr - Fri, 16 Apr 2027",
+      "15 Apr - 16 Apr 2027",
+      "Thu, 15 Apr - Fri 16 Apr 2027, 8pm",
+    ]) {
+      const row = await rowAt("2026-12-24T03:00", {
+        alias: "title0427",
+        start_date: "Thu, 15 Apr 2027",
+        end_date: "Fri, 16 Apr 2027",
+        listed: "Thu, 15 Apr - Fri, 16 Apr 2027",
+        event_date,
+        event_date_notes,
+      });
+      expect(row, event_date).toMatchObject({ start: "2027-04-15T20:00:00+08:00" });
+      expect(row.shows).toEqual(expect.arrayContaining(["2027-04-15 20:00", "2027-04-16 20:00"]));
+    }
   });
 
   // As a Thursday the 14th is that of 2022, and then the next show is a Friday of December, 8pm.
