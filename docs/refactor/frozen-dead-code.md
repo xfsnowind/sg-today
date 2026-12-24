@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-12 | 7,601 lines at the top level serve only the `-fixed` path | delete ~7,550 lines + ~3,500 test lines / ~40 files, or move 15 files | The `-fixed` skills are a documented fallback. Last local use 2026-09-30. |
 | DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, `source-parsers.test.ts` (only its OnePA block is left), the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
@@ -70,11 +69,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **SOC-01** (`docs/refactor/findings/scraper-social.md`)
-  - `apps/scraper/src/social/generate.ts`, `text.ts`, `translate.ts`, `translation-loader.ts`, `templates/rednote.ts`, `templates/instagram.ts` (whole files)
-  - every export of `apps/scraper/src/social/image.ts` except `downloadImage` (`hexToRgb`, `createGradientBuffer`, `ensureOutputDir`, `renderText`, `compositeOnBase`, `createCoverImage`, `createEventSlide`, `createCtaImage`), and the private helpers only they use
-  - `GeneratedText`, `BRAND_ORANGE` and `BRAND_ORANGE_LIGHT` in `apps/scraper/src/social/types.ts`
-  - the `@anthropic-ai/sdk` dependency in `apps/scraper/package.json`
 - **SOC-12** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/legacy/**` (all files)
   - `apps/scraper/src/social/ps/contract.ts`, `ps/slide-data.ts`, `ps/type-helpers.ts` (whole files)
@@ -157,11 +151,8 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
-| SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
-| SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
 | SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
-| SOC-01 | the `toSelectedEvent` re-export in `query.ts` | Goes with `generate.ts`, its only importer |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
 | DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
@@ -191,7 +182,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
 | `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
-| `apps/scraper/src/social/__tests__/text.test.ts`, `translate.test.ts` | 21 | SOC-01 |
 | `apps/scraper/src/social/__tests__/contrast.test.ts`, `placement.test.ts`, `render-harness.test.ts`, `render-kit.test.ts`, `slide-lint.test.ts`, `text-metrics.test.ts` | 169 | SOC-12 |
 | `apps/scraper/src/social/legacy/__tests__/` (6 files: `combo-check`, `ps`, `ps-fixes`, `ps-styles`, `render-plan`, `render-ps-args`) | 78 | SOC-12 |
 | `apps/scraper/src/social/__tests__/covers.test.ts` | 10 | SOC-12 (9 template tests), SOC-08 (1 `pickCoverTemplate` test) |
@@ -207,8 +197,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/social/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
-| `apps/scraper/tests/social/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
 | `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
 | `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
