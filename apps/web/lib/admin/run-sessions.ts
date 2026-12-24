@@ -30,7 +30,7 @@ export interface MergedRun extends ScraperRun {
  * Whether the scraper reported what it extracted. An AI audit used to store a report
  * with only its own counts on a run without one (#608).
  */
-export const hasExtractionReport = (report: ExtractionReport | null): boolean =>
+export const hasExtractionReport = (report: ExtractionReport | null): report is ExtractionReport =>
   report?.failed_events != null;
 
 const time = (run: ScraperRun) => new Date(run.started_at).getTime();
@@ -109,6 +109,7 @@ export interface AuditSummary {
   aiUnavailable: number;
   aiWriteFailed: number;
   aiGone: number;
+  aiSkippedConfirmed: number;
   // The page shows these for the route's answer only. For a stored audit they are null.
   auditedAt: string | null;
   bySource: SessionAuditResponse["by_source"] | null;
@@ -127,6 +128,7 @@ export function toAuditSummary(res: SessionAuditResponse): AuditSummary {
     aiUnavailable: res.ai_unavailable,
     aiWriteFailed: res.ai_write_failed,
     aiGone: res.ai_gone,
+    aiSkippedConfirmed: res.ai_skipped_confirmed,
     auditedAt: res.audited_at,
     bySource: res.by_source,
     rows: res.audit_rows,
@@ -148,6 +150,7 @@ export function storedAuditSummary(session: Session): AuditSummary | null {
     aiUnavailable: sum(runs, (run) => run.extraction_report?.ai_unavailable ?? 0),
     aiWriteFailed: sum(runs, (run) => run.extraction_report?.ai_write_failed ?? 0),
     aiGone: sum(runs, (run) => run.extraction_report?.ai_gone ?? 0),
+    aiSkippedConfirmed: sum(runs, (run) => run.extraction_report?.ai_skipped_confirmed ?? 0),
     auditedAt: null,
     bySource: null,
     rows: null,

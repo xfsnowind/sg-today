@@ -11,10 +11,10 @@
  * here but not for the date cache because an event's GENRE does not change, so a
  * short clock protects no correctness and just discards paid-for answers — at
  * the previous 30 days, 74.5% of production rows were expired. Correctness is
- * guarded independently of the TTL: admin edits win via
- * `review_status='confirmed'` (`takesCachedAnswer`), and re-corrections
- * overwrite `categories`. Kept finite so a bad unnoticed classification still
- * ages out.
+ * guarded independently of the TTL: re-corrections overwrite `categories`. Kept
+ * finite so a bad unnoticed classification still ages out.
+ * `review_status='confirmed'` does not hold an answer back (#402): it is about
+ * the event's time.
  *
  * Errors: get/put both throw on Supabase error. The callers report it with
  * `recordAnswerCacheFailure` and go on (the upsert path asks DeepSeek instead).

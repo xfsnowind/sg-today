@@ -225,6 +225,16 @@ const PLACES: Place[] = [
     },
   },
   {
+    name: "luma event page",
+    run: scrapeLuma,
+    asks: `${LUMA}/meetup-1`,
+    good: jsonLd({ startDate: "2027-01-01T20:00:00+08:00", endDate: "2027-01-01T22:00:00+08:00" }),
+    rest: {
+      [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: [lumaEntry(1)] } } }),
+      [`${LUMA}/discover/singapore/`]: nextData({ initialEvents: [] }),
+    },
+  },
+  {
     name: "onepa token",
     run: scrapeOnePA,
     asks: `${ONEPA}/auth/user/anonymous-token`,

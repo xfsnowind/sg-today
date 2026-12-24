@@ -32,7 +32,7 @@ export function extractCategoryKeyword(title: string): string {
  * fallback noise; latter is a flag, not a category). One row per non-skip
  * category; empty when keyword extraction fails.
  */
-export interface BuiltKeywordRule extends CategoryKeywordRule {
+interface BuiltKeywordRule extends CategoryKeywordRule {
   category: CategoryId;
   is_active: boolean;
   auto_generated: boolean;
@@ -141,7 +141,7 @@ function wordsOf(text: string): string[] {
  * Does `word` spell the start of this name, each word in full or by its initial?
  * "bgrn" is "Blangah Garden RN", "bbz11" is "Bukit Batok Zone 11 RN".
  */
-function spells(word: string, [next, ...rest]: string[]): boolean {
+export function spells(word: string, [next, ...rest]: string[]): boolean {
   if (!word) return true;
   if (!next) return false;
   return (

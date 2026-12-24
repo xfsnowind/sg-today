@@ -32,7 +32,7 @@ under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
 | `mandai` | 1 HTML + 1 JSON | `parseDataProps`, `parseMandaiDateLabels`, `extractMandaiPrice`, `isLikelyMandaiEvent` | `data-props` entity-decoding, `Daily` → 30-day occurrence expansion, `&`-separated discrete dates, sponsorship-PDF rejection |
 | `visitsg` (STB) | 2 HTML | `extractCards`, `isVisitSgFree`, `toSourceId`, `extractEventJsonLd` (venue lift) | "Free Programmes" pill marker, "S$25" price short-circuit, "complimentary" prose, "Free shipping with $80 ticket" decoy, Esplanade venue JSON-LD lift |
 | `natgallery` (National Gallery) | 3 HTML | `extractEventJsonLd`, `extractTicketBlock`, `parseTicketPrice`, `computeIsFree`, `looksLikePlaceholderEnd`, `looksLikePlaceholderStart` | Standard $20 exhibition, free talk with "Free admission" prose, year-3000 endDate sentinel |
-| `nparks` | 3 HTML | `parseEventCards` | "Free" pill → is_free=true, "Donation of $300 per tree" title short-circuit (audit-2026-06-21 P2a Pattern A), regular paid workshop |
+| `nparks` | 3 HTML | `parseEventCards` | "Free" pill → is_free=true, "Donation of $300 per tree" → paid (#511), regular paid workshop |
 | `heritage-fest` | 2 HTML | `parseFestCards`, `parseHeritageFestDate`, `maxFestPage` | Multi-month comma list "21 May, 28 May, 4, 11 Jun" (cluster year-inference fix), bare "17 May" no-time, date-range BAIL → DeepSeek backstop |
 
 **Per-commit summary:**

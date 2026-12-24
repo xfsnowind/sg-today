@@ -307,6 +307,30 @@ describe("scrapeGBTB", () => {
       expect(asked).not.toContain(`POST ${LLM_API_URL}`);
     });
 
+    it("reads the stored starts of all of them in one request", async () => {
+      // Two weeks or less, so that no run asks for the rows of its sessions.
+      const starts = ["2026-06-20T01:00:00.000Z", "2026-06-25T01:00:00.000Z"];
+      const [first, second] = ["sgf", "orchids"].map((id) => ({
+        ...until,
+        url: `${PATH}/${id}.html`,
+      }));
+      const run = async (...items: Item[]) => {
+        db.reset({
+          events: [
+            { ...STORED, start_time: starts[0] },
+            { ...STORED, source_id: "orchids", start_time: starts[1] },
+          ],
+        });
+        const { rows } = await scrapeItems(items);
+        const reads = db.requests.filter(({ table }) => table === "events").length;
+        return { starts: rows.map((row) => row.start_time), reads };
+      };
+
+      const { reads } = await run(first);
+
+      expect(await run(first, second)).toEqual({ starts, reads });
+    });
+
     // #95: a failed read is not "no stored row". Collapsing to the end date would
     // write it over the real opening date, and the next run would keep it.
     it("fails the run and writes nothing when reading the stored start_time errors", async () => {

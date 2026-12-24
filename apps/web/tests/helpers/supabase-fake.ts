@@ -11,4 +11,4 @@
  *   });
  *   vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.client }));
  */
-export { fakeSupabase } from "../../../scraper/tests/helpers/supabase-fake";
+export { addReplaceOccurrences, fakeSupabase } from "../../../scraper/tests/helpers/supabase-fake";

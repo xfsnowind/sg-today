@@ -147,10 +147,12 @@ export function fetchFailureSignal(
 const absorbedKey = (f: FetchFailure): string => fetchKey(f, f.moved ? "" : "|scattered");
 
 export function structureWarningSignal(
-  w: Pick<StructureWarning, "source" | "selector" | "detail" | "truncation">,
+  w: Pick<StructureWarning, "source" | "selector" | "detail" | "truncation" | "subject">,
 ): HealthSignal {
+  const key = `structure|${w.source}|${w.truncation ?? "break"}|${fold(w.selector)}|${fold(w.detail)}`;
   return {
-    key: `structure|${w.source}|${w.truncation ?? "break"}|${fold(w.selector)}|${fold(w.detail)}`,
+    // An id is not a count, so it is not folded.
+    key: w.subject ? `${key}|${w.subject}` : key,
     label: `${w.source}: ${w.detail}`,
     source: w.source,
   };

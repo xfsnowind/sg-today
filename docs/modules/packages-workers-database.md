@@ -68,7 +68,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 284 |
-| `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 43 |
+| `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 44 |
 | `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `EventTimes`, `isDateOnlyEnd`, `eventEndMs`, `eventLastDay`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 259 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
@@ -225,7 +225,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ## Overlap and duplication
 
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
-- The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
+- The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's.
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
 - The table `categories` has no reader. The owner keeps it (PWD-07, #705).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).

@@ -203,7 +203,7 @@ function releaseInstant(tiers: OnSaleTier[]): string | null {
   return stamps.at(-1) ?? null;
 }
 
-export interface ExtractOnSaleResult {
+interface ExtractOnSaleResult {
   /** Earliest tier still in the future; null when none is upcoming. */
   onSaleAt: string | null;
   /** Every tier found, past ones included. */

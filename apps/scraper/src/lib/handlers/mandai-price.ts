@@ -5,7 +5,7 @@ import {
   MAX_REASONABLE_PRICE,
 } from "./_price-base.js";
 
-export interface MandaiPriceResult {
+interface MandaiPriceResult {
   price_min: number | null;
   price_max: number | null;
   currency: "SGD";

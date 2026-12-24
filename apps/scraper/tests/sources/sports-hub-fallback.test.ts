@@ -97,6 +97,17 @@ const seen = (shows: number, notStored: number, names?: string) => ({
   count: 1,
 });
 
+const CAP_LINE = {
+  source: "sportshub",
+  selector: "listing pages (MAX_PAGES)",
+  detail:
+    "read 3 listing pages, and the site does not say how many there are, so the events on the " +
+    "rest are not read this run",
+  url: OLD_LISTING,
+  truncation: "budget",
+  count: 1,
+};
+
 describe("sportshub, a run without the listing's blob (#293)", () => {
   it.each<[string, Site]>([
     [
@@ -172,6 +183,15 @@ describe("sportshub, a run without the listing's blob (#293)", () => {
       `GET ${OLD_LISTING}?page=2`,
     ]);
     expect(run.watched).toEqual([seen(1, 1, "BTS WORLD TOUR 'ARIRANG' IN SINGAPORE")]);
+  });
+
+  it.each([
+    ["says that the old listing can go on after the third page", 3, [CAP_LINE]],
+    ["says nothing of a cap when the old listing ends before the third page", 2, []],
+  ])("%s", async (_what, pages, lines) => {
+    const run = await scrape({ oldListing: Array.from({ length: pages }, () => oldBts) });
+
+    expect(run.warnings.filter((w) => w.truncation)).toEqual(lines);
   });
 
   it("fails when the stored shows cannot be read", async () => {

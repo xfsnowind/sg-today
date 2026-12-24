@@ -456,6 +456,7 @@ const OUTLIVES_A_RUN: Record<string, string> = {
   "lib/audit/price-verify-io.ts": "scripts/audit-prices.ts fetches with it, no run does",
   "lib/category/categorize.ts": "patterns made from keywords that are in the code",
   "lib/dates/date-handler.ts": "a date handler that cannot be imported, reported once per process",
+  "lib/dedup/one-event.ts": "what the title of a row says, held weakly by the row",
   "lib/deepseek/deepseek.ts": "when the last call went out, for the pause before the next",
 };
 
