@@ -169,16 +169,3 @@ export async function fetchPhoto(
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return res;
 }
-
-/** Concurrent batch resolver — used by social/query.ts after selectEvents. */
-export async function resolveBestImagesForEvents<
-  E extends {
-    source: string | null;
-    source_url: string | null;
-    image_url: string | null;
-  },
->(events: E[]): Promise<string[]> {
-  return Promise.all(events.map((e) => resolveBestImage(e.source, e.source_url, e.image_url))).then(
-    (arr) => arr.map((url) => url ?? ""),
-  );
-}

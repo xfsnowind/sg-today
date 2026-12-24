@@ -48,7 +48,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
 | SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
 | SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
-| SOC-06 | `resolveBestImagesForEvents` has no caller | ~11 lines removed / 1 file |  |
 | SOC-08 | `pickCoverTemplate` and `assignCoverTemplates` are called only by tests | ~16 lines removed / 1 file, plus 2 tests |  |
 | SOC-14 | The `ValueBias` copy in `query.ts` is exported but never imported | 1 keyword / 1 file |  |
 | PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
@@ -130,8 +129,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
   - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
-- **SOC-06** (`docs/refactor/findings/scraper-social.md`)
-  - `resolveBestImagesForEvents` in `apps/scraper/src/social/image-enricher.ts`. `query.ts` writes the same `Promise.all` inline. `resolveBestImage` is live.
 - **SOC-08** (`docs/refactor/findings/scraper-social.md`)
   - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, in `cover-signals.ts`.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
@@ -152,7 +149,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
-| SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
 | DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
