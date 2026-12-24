@@ -501,7 +501,7 @@ read this way (§ eventbrite).
   each still paid 2,293 tokens: the write direction worked (object →
   `upsertEvents` → DB) and the read direction simply did not exist.
   `applyDateAutoFix` gets away with the same pattern only because it
-  runs INSIDE `upsertEvents`, which has already queried `existingMap`.
+  runs INSIDE `upsertEvents`, which has already read the stored rows.
   `hydratePriceAskState(source, events)` does ONE batched read per
   scrape (same shape as that query), never clobbers a
   `raw_price_text` the current run derived, is gated by
@@ -548,7 +548,7 @@ read this way (§ eventbrite).
 
 **Upsert-time price-priority correction.** A non-zero `price_min`
 always wins over an optimistic `is_free=true` flag — see
-`lib/store/upsert.ts`.
+`lib/store/upsert-plan.ts`.
 
 ### 2.5 Category Tagging
 
@@ -1620,7 +1620,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each, merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_availability` (cap 250/run) for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
-| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
+| **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, 6 pages × 48). A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
@@ -1708,6 +1708,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   nor the lines after it may say that the event is weekly.
   Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
   (#420, open), and so does a list under a heading.
+- **A row does not end before its last session (#612).** The weekly reading ends
+  the row with the next session, and the daily purge deletes a row by its end.
+  "Every Saturday (5 Dec, 12 Dec, 19 Dec)" has all of its sessions, so the row
+  now ends with the last one within the API's run.
 - **`eb.timezone` may not be SGT.** `toISOTimestamp(date, time, tz)`
   uses `Intl.DateTimeFormat` to convert non-SGT to UTC correctly.
   Mistakes here surface as wrong_time off by 60–150 min.
