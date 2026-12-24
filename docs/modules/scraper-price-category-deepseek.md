@@ -63,7 +63,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 
 ### Price
 
-Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports.
+Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports.
 
 The visitsg and mandai prose path:
 
@@ -126,7 +126,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
-| `handlers/_price-base.ts` | Shared fee and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 224 |
+| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 232 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 178 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 52 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |

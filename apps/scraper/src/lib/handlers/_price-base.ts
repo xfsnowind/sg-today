@@ -74,6 +74,14 @@ export function hasFeeContextBefore(text: string, matchIndex: number, windowChar
   return FEE_CONTEXT_RE.test(window);
 }
 
+/**
+ * Phrases that show the `$N` near them is no ticket price: a minimum spend, a
+ * gift card, a threshold ("over $50"), "USD $", or an amount of four digits.
+ * The STB scraper and the audit verifier share these, and each adds its own.
+ */
+export const PRICE_NOISE_RE =
+  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|usd\s*\$|s\$\d{4,}/i;
+
 /* ---------------- Text and numbers ---------------- */
 
 /** An amount above this is not a ticket price. */
