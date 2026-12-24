@@ -4,7 +4,7 @@ import { render, screen, fireEvent, act } from "@testing-library/react";
 import { evaluate, RuleResultPreview } from "@/app/admin/rule-result-preview";
 
 // The preview evaluates extract_logic in-browser (Cloudflare Pages forbids
-// new Function server-side), in the Worker sandbox of lib/rule-sandbox.ts, so
+// new Function server-side), in the Worker sandbox of lib/admin/rule-sandbox.ts, so
 // a result arrives asynchronously. extract_logic ships in four shapes across
 // prod; the preview must run all of them. These cases lock that in.
 //

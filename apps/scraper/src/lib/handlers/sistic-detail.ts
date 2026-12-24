@@ -3,7 +3,7 @@
  * schedule. The request, and the DeepSeek question about a schedule that no parser
  * reads, are in `sources/sistic.ts`.
  */
-import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, sgtParts, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
 import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
 import {
   parseEventDateExplicit,
@@ -185,9 +185,7 @@ export function sisticNeedsDetailTime(startTime: string): boolean {
   // Parse and check SGT hour: 00:00–06:59 SGT is suspicious
   const d = new Date(startTime);
   if (isNaN(d.getTime())) return true;
-  // Convert to SGT (UTC+8)
-  const sgtHour = (d.getUTCHours() + 8) % 24;
-  return sgtHour >= 0 && sgtHour < 7;
+  return sgtParts(d.getTime()).hour < 7;
 }
 
 /**

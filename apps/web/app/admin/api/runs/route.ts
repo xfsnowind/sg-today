@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
-import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin/admin-day-pages";
 import { parseDayRange, sgtDayOf, type ScraperRun } from "@sg-today/types";
 
 export const runtime = "edge";

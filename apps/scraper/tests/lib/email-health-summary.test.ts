@@ -861,7 +861,7 @@ describe("digest health summary", () => {
         await send({
           ruleFailures: [
             ...Array.from({ length: 7 }, (_, i) => ({
-              kind: "date",
+              kind: "date" as const,
               source: "esplanade",
               patternName: `esplanade_rule_${i}`,
               error: "SyntaxError: Function statements require a function name",

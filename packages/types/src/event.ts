@@ -1,4 +1,4 @@
-import type { DateFields, IsoDay } from "./time";
+import type { DateFields } from "./time";
 
 /**
  * Structured schema.org `Schedule` for recurring events (I4).
@@ -131,87 +131,10 @@ export interface Category {
   is_active: boolean;
 }
 
-/** An event of one scraper run whose date or time could not be settled. */
-export interface FailedEvent {
-  id: string;
-  title: string;
-  source_url: string | null;
-  raw_date_text: string | null;
-  start_time: string | null;
-  review_status: string | null;
-  issue: "midnight_utc" | "needs_review" | "no_time_in_source";
-}
-
-/**
- * `scraper_runs.extraction_report`: how well one run read its dates. The scraper
- * writes it; the admin session audit adds the `ai_*` counts to the same JSON.
- */
-export interface ExtractionReport {
-  generated_at: string;
-  source: string;
-  total: number;
-  ok: number;
-  midnight_utc: number;
-  needs_review: number;
-  failed_events: FailedEvent[];
-  ai_resolved?: number;
-  ai_failed?: number;
-  ai_unavailable?: number;
-  ai_write_failed?: number;
-  ai_gone?: number;
-  ai_audited_at?: string;
-}
-
-export interface ScraperRun {
-  id: string;
-  source: string;
-  started_at: string;
-  finished_at: string | null;
-  events_found: number;
-  events_created: number;
-  events_updated: number;
-  status: "running" | "success" | "failed";
-  error_message: string | null;
-  extraction_report: ExtractionReport | null;
-}
-
 export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week" | "past";
 
 /** The days a list is showing: a preset, or a range that the reader chose. */
 export type DateView = DateFilter | "range";
-
-export interface EventFilters {
-  category?: string;
-  date?: DateFilter;
-  /**
-   * Arbitrary date-range lower bound (YYYY-MM-DD, SGT day). When either
-   * `from` or `to` is set, the range takes precedence over `date`.
-   * Missing `from` defaults to today (SGT).
-   */
-  from?: IsoDay;
-  /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
-  to?: IsoDay;
-  search?: string;
-  offset?: number;
-  limit?: number;
-  /**
-   * Fetch the WHOLE window instead of a single `limit`-sized page: Query 1
-   * (non-recurring) pages internally until the exact match count is reached,
-   * so the result is complete regardless of the PostgREST db-max-rows clamp.
-   * Ignored for `date: "past"` (the archive has no lower bound — a whole-
-   * window walk would pull the full history) — past keeps offset/limit
-   * pagination. Bounded server surfaces (SSR/SSG/feed/markdown) should NOT
-   * set this: the payload is embedded in the rendered output.
-   */
-  fetchAll?: boolean;
-  /**
-   * Restrict to these scraper sources. /exhibitions reads only the sources
-   * that can list an exhibition (#79).
-   */
-  source?: readonly string[];
-  /** Dev-only: the time to read at instead of now (YYYY-MM-DDTHH:mm:ss, SGT). */
-  mockDate?: string;
-}
 
 export interface EventInsert {
   title: string;
@@ -374,45 +297,3 @@ export interface VenueInsert {
   area?: string | null;
   website?: string | null;
 }
-
-export const CATEGORIES = [
-  { id: "all", label: "All", icon: "✦" },
-  { id: "music", label: "Music & Nightlife", icon: "🎵" },
-  { id: "arts", label: "Arts & Culture", icon: "🎨" },
-  { id: "food", label: "Food & Drink", icon: "🍜" },
-  { id: "sports", label: "Sports & Fitness", icon: "⚽" },
-  { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
-  { id: "tech", label: "Tech", icon: "💻" },
-  { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
-  { id: "others", label: "Others", icon: "📌" },
-] as const;
-
-/** A category an event can carry; "all" is only the filter's first tab. */
-export type CategoryId = Exclude<(typeof CATEGORIES)[number]["id"], "all">;
-
-export const CATEGORY_IDS: readonly CategoryId[] = CATEGORIES.flatMap((c) =>
-  c.id === "all" ? [] : [c.id],
-);
-
-// `label` is a fallback only — apps/web resolves `id` through next-intl
-// (`timeSection.morning|afternoon|evening`) so the section heading follows
-// the active locale. Keeping the English label here lets non-i18n consumers
-// (scraper logs, CLI utilities) print a sensible name without pulling in
-// translation files.
-export const TIME_SECTIONS = [
-  { id: "morning", label: "Early Birds", icon: "🌅", startHour: 0, endHour: 12 },
-  { id: "afternoon", label: "Afternoon Plans", icon: "☀️", startHour: 12, endHour: 18 },
-  { id: "evening", label: "After Dark", icon: "🌙", startHour: 18, endHour: 24 },
-] as const;
-
-export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
-  music: ["#f0e8ff", "#e8f0ff"],
-  food: ["#fff5e0", "#fff0e0"],
-  sports: ["#e0fff5", "#e0f5ff"],
-  arts: ["#e0f0ff", "#ece0ff"],
-  workshops: ["#fff0e0", "#fff5e0"],
-  tech: ["#e0f0ff", "#e0e8ff"],
-  family: ["#ffe8f0", "#ffe0e8"],
-  free: ["#e0fff5", "#e8fff0"],
-  others: ["#f0f0f0", "#e8e8e8"],
-};

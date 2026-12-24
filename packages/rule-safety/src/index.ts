@@ -69,7 +69,7 @@ function decodeEscapes(body: string): string {
  * Defense-in-depth only — a static reject-list cannot be complete against a
  * Turing-complete body. The real isolation is the scraper's node:vm sandbox
  * (runExtractSandboxed) and, in the admin pages, the opaque-origin Worker of
- * apps/web/lib/rule-sandbox.ts.
+ * apps/web/lib/admin/rule-sandbox.ts.
  */
 export function isRuleBodySafe(body: unknown): body is string {
   if (typeof body !== "string") return false;

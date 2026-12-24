@@ -2,15 +2,15 @@
 
 import { useId, useMemo, useRef, useState } from "react";
 import { useTranslations } from "next-intl";
-import type { DateFilter } from "@sg-today/types";
+import { sgtParts, type DateFilter } from "@sg-today/types";
 import { splitForOverflow, useFitCount } from "@/lib/hooks/use-fit-count";
 import { useNow } from "@/lib/render-clock";
 
 type TFunc = (key: string) => string;
 
 export function getDateLabels(now: Date, t?: TFunc): { value: DateFilter; label: string }[] {
-  const sgtDow = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" })).getDay();
-  const isWeekend = sgtDow === 0 || sgtDow === 6;
+  const { weekday } = sgtParts(now.getTime());
+  const isWeekend = weekday === 0 || weekday === 6;
   const label = (key: string, fallback: string) => (t ? t(key) : fallback);
 
   return [

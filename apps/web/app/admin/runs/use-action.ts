@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { adminFetch } from "@/lib/admin-fetch";
+import { adminFetch } from "@/lib/admin/admin-fetch";
 import type { ApiError } from "@/lib/api-answers";
 
 /** The route answered, but not with a 2xx. */

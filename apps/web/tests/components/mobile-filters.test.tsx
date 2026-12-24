@@ -31,10 +31,10 @@ function renderFilters(props: Partial<ComponentProps<typeof MobileFilters>> = {}
 
 // Audit #120's cue that a filter is applied: a dot drawn inside the pill whose
 // native <select> carries `label`. It is decorative (aria-hidden), so there is
-// no role or name to find it by; it is the one aria-hidden element a pill has.
+// no role or name to find it by; it is the one empty aria-hidden element a pill has.
 function hasActiveDot(label: string): boolean {
   const pill = screen.getByLabelText(label).parentElement!;
-  return pill.querySelector('[aria-hidden="true"]') !== null;
+  return pill.querySelector('[aria-hidden="true"]:empty') !== null;
 }
 
 beforeEach(() => {
@@ -98,9 +98,7 @@ describe("<MobileFilters>", () => {
 
     it("shows the Custom dates sentinel as the selected date option while a range is active", () => {
       renderFilters({ range, onRangeChange: () => {} });
-      const dateSelect = screen.getByLabelText("Date filter") as HTMLSelectElement;
-      expect(dateSelect.value).toBe("custom-range");
-      expect(screen.getByRole("option", { name: "Custom dates" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Date filter")).toHaveDisplayValue("Custom dates");
     });
 
     it("omits the sentinel option when no range is active", () => {

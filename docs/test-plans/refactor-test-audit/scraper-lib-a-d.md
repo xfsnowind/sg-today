@@ -93,7 +93,7 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
 3. **DeepSeek env setup.** `DEEPSEEK_API_KEY`, `DEEPSEEK_MIN_INTERVAL_MS=0`, `DEEPSEEK_RETRY_BASE_MS=1`, `delete SKIP_DEEPSEEK`, `_resetDeepSeekThrottle()`: the same 5-8 lines in 10 files.
 4. **One module-mock harness.** The processBatch harness (`category-batch-cache.test.ts:16-53`) is repeated in `category-batch-stats` and `category-batch-thinking-disabled`, and three times inside `category-fix-buffer`. `vi.mock` must sit in the test file, so it is best removed by merging, not by importing a helper.
 5. **processBatch event fixtures.** `makeBatch(n)` exists twice (`category-batch-thinking-disabled:77`, `category-batch-stats:51`). A `makeEvent` variant lives in `category-fix-buffer:38`.
-6. **`sanitizeUntrusted`.** It lives in both `apps/scraper/src/lib/deepseek/deepseek.ts` and the web app, with cloned tests (`deepseek.test.ts:54-96` and `apps/web/tests/sanitize-untrusted.test.ts:38-80`). One shared implementation means one test file.
+6. **`sanitizeUntrusted`.** It lives in both `apps/scraper/src/lib/deepseek/deepseek.ts` and the web app, with cloned tests (`deepseek.test.ts:54-96` and `apps/web/tests/lib/admin/sanitize-untrusted.test.ts:38-80`). One shared implementation means one test file.
 
 ## Coverage gaps
 
