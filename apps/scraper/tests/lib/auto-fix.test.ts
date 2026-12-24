@@ -61,7 +61,7 @@ describe("processAutoFix", () => {
 
     const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(true);
+    expect(result.learned?.saved).toBe(true);
     expect(result.startTime).toBe("2026-04-07T10:30:00+08:00");
     expect(saveRule).toHaveBeenCalledOnce();
   });
@@ -76,7 +76,7 @@ describe("processAutoFix", () => {
 
     const result = await processAutoFix("sistic", "TBA around 2pm");
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(false);
+    expect(result.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
   });
 
@@ -108,14 +108,14 @@ describe("processAutoFix", () => {
 
     const result = await processAutoFix("sistic", "Coming Soon");
     expect(result.resolved).toBe(false);
-    expect(result.deepseekResponse).not.toBeNull();
+    expect(result.answer).toMatchObject({ kind: "answered", confidence: 20 });
   });
 
   it("fails when DeepSeek returns null", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue(null);
     const result = await processAutoFix("sistic", "anything");
     expect(result.resolved).toBe(false);
-    expect(result.deepseekResponse).toBeNull();
+    expect(result.answer).toEqual({ kind: "skipped" });
   });
 
   it("builds correct end_time when both date and time provided", async () => {
@@ -175,7 +175,7 @@ describe("processAutoFix", () => {
     expect(result.endTime).toBe("2026-06-15T00:00:00+08:00");
   });
 
-  it("captures ruleSaveError when saveRule throws but still marks event resolved", async () => {
+  it("reports the error when saveRule throws but still marks event resolved", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
       is_reusable: true,
@@ -194,12 +194,14 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(false);
-    expect(result.ruleSaveError).toContain("extract_logic NOT NULL violation");
+    expect(result.learned).toMatchObject({
+      saved: false,
+      error: expect.stringContaining("extract_logic NOT NULL violation"),
+    });
     expect(result.startTime).toBe("2026-04-07T10:30:00+08:00");
   });
 
-  it("returns ruleSaveError = null on the happy path", async () => {
+  it("reports the saved rule on the happy path", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: { start_date: "2026-04-07", start_time: "10:30", end_date: null, end_time: null },
       is_reusable: true,
@@ -216,8 +218,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(true);
-    expect(result.ruleSaveError).toBeNull();
+    expect(result.learned).toEqual({ saved: true, patternName: "ok" });
   });
 
   // --- Issue #8: tiered thresholds + is_active=false bypass -----------------
@@ -239,8 +240,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "Sat, 07 Apr 2026 10.30AM");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(true);
-    expect(result.ruleSavedActive).toBe(true);
+    expect(result.learned?.saved).toBe(true);
     expect(saveRule).toHaveBeenCalledWith(
       "sistic",
       expect.objectContaining({ pattern_name: "active_rule" }),
@@ -267,8 +267,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "TBA around 2pm");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(false);
-    expect(result.ruleSavedActive).toBe(false);
+    expect(result.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
     // And no second call was made to generate a rule nobody would activate.
     expect(callDeepSeek).toHaveBeenCalledTimes(1);
@@ -291,8 +290,7 @@ describe("processAutoFix", () => {
 
     expect(result.resolved).toBe(true);
     expect(result.startTime).toBe("2026-04-07T19:00:00+08:00");
-    expect(result.ruleSaved).toBe(false);
-    expect(result.ruleSavedActive).toBe(false);
+    expect(result.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
     expect(callDeepSeek).toHaveBeenCalledTimes(1);
   });
@@ -314,7 +312,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "very vague text");
 
     expect(result.resolved).toBe(false);
-    expect(result.ruleSaved).toBe(false);
+    expect(result.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
   });
 
@@ -342,8 +340,10 @@ describe("processAutoFix", () => {
     // rule write is gated. Next scrape gets another DeepSeek pass.
     expect(result.resolved).toBe(true);
     expect(saveRule).not.toHaveBeenCalled();
-    expect(result.ruleSaved).toBe(false);
-    expect(result.ruleSaveError).toContain("rule rejected");
+    expect(result.learned).toMatchObject({
+      saved: false,
+      error: expect.stringContaining("rule rejected"),
+    });
   });
 
   it("I8: calls saveRule when validateRuleBeforePersist returns true (default healthy path)", async () => {
@@ -364,8 +364,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("nparks", "Sat, 07 Apr 2026 10.30AM");
 
     expect(saveRule).toHaveBeenCalledOnce();
-    expect(result.ruleSaved).toBe(true);
-    expect(result.ruleSaveError).toBeNull();
+    expect(result.learned).toEqual({ saved: true, patternName: "healthy" });
   });
 
   it("resolves but does NOT call saveRule when DeepSeek returns rule=null", async () => {
@@ -379,7 +378,7 @@ describe("processAutoFix", () => {
     const result = await processAutoFix("sistic", "rule-less response");
 
     expect(result.resolved).toBe(true);
-    expect(result.ruleSaved).toBe(false);
+    expect(result.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
   });
 
@@ -563,7 +562,7 @@ describe("processAutoFix: rule_feasible gates phase 2", () => {
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
     expect(vi.mocked(callDeepSeek).mock.calls[1][2]?.learnRule).toBe(true);
-    expect(r.ruleSaved).toBe(true);
+    expect(r.learned?.saved).toBe(true);
   });
 
   it("falls back to is_reusable when rule_feasible is absent", async () => {
@@ -572,7 +571,7 @@ describe("processAutoFix: rule_feasible gates phase 2", () => {
     const r = await run();
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
-    expect(r.ruleSaved).toBe(true);
+    expect(r.learned?.saved).toBe(true);
   });
 
   it("still declines when rule_feasible is absent and is_reusable is false", async () => {

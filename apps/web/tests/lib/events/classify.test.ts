@@ -1,13 +1,10 @@
 import { describe, it, expect } from "vitest";
-import type { DateView } from "@sg-today/types";
 import {
   ALL_DAY_SOURCES,
   NO_TIME_SOURCES,
-  isSGTMidnight,
+  getSingaporeHour,
   isAllDayEvent,
-  formatTime,
-  isNew,
-} from "@/lib/event-utils";
+} from "@/lib/events/classify";
 
 describe("NO_TIME_SOURCES", () => {
   it("contains all expected sources", () => {
@@ -58,83 +55,6 @@ describe("NO_TIME_SOURCES", () => {
     expect(NO_TIME_SOURCES.has("sistic")).toBe(false);
     expect(NO_TIME_SOURCES.has("meetup")).toBe(false);
     expect(NO_TIME_SOURCES.has("")).toBe(false);
-  });
-});
-
-describe("isSGTMidnight", () => {
-  describe("returns true for SGT midnight", () => {
-    it("explicit +08:00 offset at 00:00 (NatGallery placeholder shape)", () => {
-      // 2025-04-02T00:00:00.000+08:00 — the exact shape NatGallery JSON-LD uses
-      expect(isSGTMidnight("2025-04-02T00:00:00.000+08:00")).toBe(true);
-    });
-
-    it("16:00 UTC = 00:00 SGT next day", () => {
-      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
-    });
-
-    it("date-only string (parsed as UTC midnight = 08:00 SGT) is NOT SGT midnight", () => {
-      // 2026-04-13 = 2026-04-13T00:00:00Z = 2026-04-13T08:00:00 SGT
-      expect(isSGTMidnight("2026-04-13")).toBe(false);
-    });
-  });
-
-  describe("returns false for non-midnight SGT", () => {
-    it("UTC midnight is 08:00 SGT", () => {
-      expect(isSGTMidnight("2026-04-13T00:00:00Z")).toBe(false);
-    });
-
-    it("noon UTC is 20:00 SGT", () => {
-      expect(isSGTMidnight("2026-04-13T12:00:00Z")).toBe(false);
-    });
-
-    it("01:00 SGT", () => {
-      expect(isSGTMidnight("2026-04-13T01:00:00+08:00")).toBe(false);
-    });
-
-    it("23:59 SGT", () => {
-      expect(isSGTMidnight("2026-04-13T23:59:00+08:00")).toBe(false);
-    });
-
-    it("11:33 SGT (OUTBOUND placeholder shape)", () => {
-      expect(isSGTMidnight("2025-05-26T11:33:00.000+08:00")).toBe(false);
-    });
-
-    it("00:01 SGT (one minute past midnight)", () => {
-      expect(isSGTMidnight("2026-04-13T00:01:00+08:00")).toBe(false);
-    });
-  });
-
-  describe("equivalent representations of the same SGT instant", () => {
-    it("0000 SGT == 1600 UTC previous day == 1100 EST same day", () => {
-      // All three represent 2026-04-13T00:00 SGT
-      expect(isSGTMidnight("2026-04-13T00:00:00+08:00")).toBe(true);
-      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
-      expect(isSGTMidnight("2026-04-12T11:00:00-05:00")).toBe(true);
-    });
-  });
-
-  describe("edge cases", () => {
-    it("returns false for null/undefined/empty", () => {
-      expect(isSGTMidnight(null)).toBe(false);
-      expect(isSGTMidnight(undefined)).toBe(false);
-      expect(isSGTMidnight("")).toBe(false);
-    });
-
-    it("returns false for malformed strings", () => {
-      expect(isSGTMidnight("not-a-date")).toBe(false);
-    });
-
-    it("non-zero seconds at SGT midnight is NOT midnight (we require :00:00)", () => {
-      expect(isSGTMidnight("2026-04-13T00:00:30+08:00")).toBe(false);
-    });
-
-    it("year boundary SGT midnight", () => {
-      expect(isSGTMidnight("2026-01-01T00:00:00+08:00")).toBe(true);
-    });
-
-    it("leap-year SGT midnight", () => {
-      expect(isSGTMidnight("2024-02-29T00:00:00+08:00")).toBe(true);
-    });
   });
 });
 
@@ -481,155 +401,24 @@ describe("ALL_DAY_SOURCES", () => {
   });
 });
 
-describe("formatTime — a midnight placeholder shows the date, not 12:00 am", () => {
-  // Maroon 5 rendered "Fri, 12 Feb · 12:00 am". The date is right and worth
-  // showing; the time is not — upstream publishes no clock for these shows
-  // (verified: the detail page has Date and Location panels, no icon-clock),
-  // so SGT midnight is a placeholder meaning "unknown", and printing it as
-  // 12:00 am states a start time nobody claimed.
-  //
-  // Last of the four symptoms tracing back to the fabricated 23:59 ends:
-  // clearing them routed these rows out of the all-day branch, which
-  // correctly restored the DATE and incorrectly exposed the placeholder.
-  const show = (start_time: string) =>
-    formatTime(
-      { start_time, end_time: null, source: "sportshub", is_recurring: false },
-      { locale: "en", now: new Date("2026-09-04T10:00:00+08:00") },
-    );
-
-  it("shows the date and omits the midnight time", () => {
-    const out = show("2027-02-11T16:00:00+00:00");
-    expect(out).toBeTruthy();
-    expect(out).toMatch(/12 Feb/);
-    expect(out).not.toMatch(/12:00\s*am/i);
-    expect(out!.trim().endsWith("·")).toBe(false);
+describe("getSingaporeHour", () => {
+  it("midnight UTC returns 8 (8am SGT)", () => {
+    expect(getSingaporeHour("2026-04-15T00:00:00Z")).toBe(8);
   });
 
-  it("still shows a real clock time", () => {
-    const out = show("2026-11-25T12:00:00+00:00");
-    expect(out).toMatch(/8:00\s*pm/i);
-  });
-});
-
-// Both helpers decide what a card SAYS from "now". A prerendered page is
-// rendered at build time and hydrated hours later, so a card must be able to
-// pass the render clock (lib/render-clock.tsx) instead of each helper reading
-// the wall clock — otherwise "8:00 pm" in the HTML becomes "Thu, 3 Dec · 8:00 pm"
-// in the browser and React discards the server tree.
-describe("formatTime / isNew — computed against the caller's clock", () => {
-  // 20:00–22:00 SGT on Thu 3 Dec 2026.
-  const EVENT = {
-    start_time: "2026-12-03T12:00:00+00:00",
-    end_time: "2026-12-03T14:00:00+00:00",
-    source: "eventbrite",
-    is_recurring: false,
-  };
-  const todayView = (now: Date) => formatTime(EVENT, { dateFilter: "today", locale: "en", now });
-
-  it("drops the date cue for an event on the caller's day", () => {
-    const sameDay = new Date("2026-12-03T02:00:00Z"); // 10:00 SGT, Thu
-    expect(todayView(sameDay)).toBe("8:00 pm – 10:00 pm");
+  it("noon UTC returns 20 (8pm SGT)", () => {
+    expect(getSingaporeHour("2026-04-15T12:00:00Z")).toBe(20);
   });
 
-  it("adds the date cue when the caller's day is another day", () => {
-    const dayBefore = new Date("2026-12-02T02:00:00Z"); // 10:00 SGT, Wed
-    expect(todayView(dayBefore)).toBe("Thu, 3 Dec · 8:00 pm – 10:00 pm");
+  it("2am UTC returns 10 (10am SGT)", () => {
+    expect(getSingaporeHour("2026-04-15T02:00:00Z")).toBe(10);
   });
 
-  it("isNew is measured from the caller's clock", () => {
-    const created = "2026-12-03T00:00:00Z";
-    expect(isNew(created, new Date("2026-12-03T11:59:00Z").getTime())).toBe(true);
-    expect(isNew(created, new Date("2026-12-03T12:00:00Z").getTime())).toBe(false);
-  });
-});
-
-/** What a card prints for a row in English at 14:00 SGT on Wednesday 15 April 2026. */
-describe("formatTime — the line a card prints", () => {
-  const cardTime = (
-    row: { start_time: string; end_time?: string | null; source?: string; is_recurring?: boolean },
-    { dateFilter, locale = "en" }: { dateFilter?: DateView; locale?: "en" | "zh" } = {},
-  ) =>
-    formatTime(
-      { end_time: null, source: "eventbrite", is_recurring: false, ...row },
-      { dateFilter, locale, now: new Date("2026-04-15T14:00:00+08:00") },
-    );
-  const at = (clock: string, day = "15") => `2026-04-${day}T${clock}:00+08:00`;
-
-  it.each(["esplanade", "natgallery", "visitsg", "sistic"])(
-    "nothing for an SGT-midnight row of %s, which runs all day",
-    (source) => expect(cardTime({ start_time: at("00:00"), source })).toBeNull(),
-  );
-
-  // Midnight here means "time unknown", never 12 am and never "runs all day":
-  // Jay Chou and Maroon 5 printed no date and no time on the live site until
-  // sportshub left the group above (2026-09-04).
-  it.each(["sportshub", "onepa"])("the date alone for an SGT-midnight row of %s", (source) =>
-    expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
-  );
-
-  it.each([
-    ["no end", null],
-    ["an SGT-midnight end, which is only a date", at("00:00", "16")],
-    ["an end equal to the start", at("14:00")],
-  ])("the start alone with %s", (_, end) =>
-    expect(cardTime({ start_time: at("14:00"), end_time: end })).toBe("2:00 pm"),
-  );
-
-  it("the start and the end when both are known", () => {
-    expect(cardTime({ start_time: at("14:00"), end_time: at("17:00") })).toBe("2:00 pm – 5:00 pm");
+  it("16:00 UTC returns 0 (midnight SGT, next day)", () => {
+    expect(getSingaporeHour("2026-04-15T16:00:00Z")).toBe(0);
   });
 
-  // UTC midnight is a real clock time.
-  it("8:00 am for a UTC-midnight start", () => {
-    expect(cardTime({ start_time: "2026-04-15T00:00:00Z" })).toBe("8:00 am");
-  });
-
-  it("the date too on another day, but not for a row that started days ago", () => {
-    expect(cardTime({ start_time: at("14:00", "16") })).toBe("Thu, 16 Apr · 2:00 pm");
-    expect(cardTime({ start_time: at("14:00", "10") })).toBe("2:00 pm");
-  });
-
-  // "range": a long-running event under the first day of a custom range needs
-  // the same cue as under This Weekend (review F5).
-  it.each<[DateView, string]>([
-    ["today", "2:00 pm"],
-    ["weekend", "Wed, 15 Apr · 2:00 pm"],
-    ["week", "Wed, 15 Apr · 2:00 pm"],
-    ["next-week", "Wed, 15 Apr · 2:00 pm"],
-    ["range", "Wed, 15 Apr · 2:00 pm"],
-  ])("under the %s filter, for a row of today: %s", (filter, line) =>
-    expect(cardTime({ start_time: at("14:00") }, { dateFilter: filter })).toBe(line),
-  );
-
-  // Such a row sits under the first day of the view, which is not its start, so
-  // a bare time would read as a start on that day.
-  it.each(["weekend", "week", "next-week", "range"] as const)(
-    "under the %s filter, for a row that started days ago: the date too",
-    (filter) =>
-      expect(cardTime({ start_time: at("14:00", "10") }, { dateFilter: filter })).toBe(
-        "Fri, 10 Apr · 2:00 pm",
-      ),
-  );
-
-  it("in Chinese: a 24-hour clock and Chinese day names", () => {
-    expect(
-      cardTime({ start_time: at("14:00", "16"), end_time: at("17:00", "16") }, { locale: "zh" }),
-    ).toBe("4月16日周四 · 14:00 – 17:00");
-  });
-
-  // The card asks without the row's schedule or series window, so it prints the
-  // hours of a row the sections put with the exhibitions.
-  it("the opening hours of a daily gbtb attraction, which isAllDayEvent calls all-day", () => {
-    const row = {
-      source: "gbtb",
-      start_time: at("09:00"),
-      end_time: at("21:00"),
-      is_recurring: true,
-      schedule_pattern: { repeatFrequency: "P1D" },
-      _parent_start_time: "2026-04-01T09:00:00+08:00",
-      _parent_end_time: "2026-06-30T21:00:00+08:00",
-    };
-    expect(isAllDayEvent(row)).toBe(true);
-    expect(cardTime(row)).toBe("9:00 am – 9:00 pm");
+  it("SGT timezone string 14:00+08:00 returns 14", () => {
+    expect(getSingaporeHour("2026-04-15T14:00:00+08:00")).toBe(14);
   });
 });

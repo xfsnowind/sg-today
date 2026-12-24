@@ -128,6 +128,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     if (validation.valid) continue;
 
     const fix = await processAutoFix(event.source, event.raw_date_text);
+    const deepseek_response = fix.answer.kind === "answered" ? fix.answer.response : null;
 
     if (fix.resolved && fix.startTime) {
       await supabase
@@ -136,7 +137,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
           start_time: fix.startTime,
           end_time: fix.endTime,
           review_status: "auto_resolved",
-          deepseek_response: fix.deepseekResponse,
+          deepseek_response,
         })
         .eq("id", event.id);
     } else {
@@ -144,7 +145,7 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
         .from("events")
         .update({
           review_status: "needs_review",
-          deepseek_response: fix.deepseekResponse,
+          deepseek_response,
         })
         .eq("id", event.id);
     }

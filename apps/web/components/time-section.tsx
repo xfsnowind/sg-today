@@ -7,7 +7,8 @@ import { sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
-import { compareForDisplay, getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
+import { compareForDisplay } from "@/lib/events/display";
+import { getSingaporeHour, isAllDayEvent } from "@/lib/events/classify";
 import { localeToBCP47 } from "@/lib/format-date";
 import { useNow } from "@/lib/render-clock";
 
