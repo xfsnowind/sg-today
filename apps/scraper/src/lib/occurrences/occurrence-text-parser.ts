@@ -822,16 +822,20 @@ const MONTHS_HEADING = new RegExp(
   String.raw`^\s*(${MONTH})[a-z]*(?:${DASH}(${MONTH})[a-z]*)?\s+(\d{4})\s+(?:schedule|sessions)\s*$`,
   "i",
 );
+const WHOLE_MONTH = String.raw`(?:${MONTH}|january|february|march|april|june|july|august|september|october|november|december)\b`;
 /** Any heading that begins with a month: "February Schedule", "February 2027 Classes". */
 const MONTH_LINE = new RegExp(
-  String.raw`^\s*${MONTH}[a-z]*(?:${DASH}${MONTH}[a-z]*)?(?:\s+\d{4})?(?:\s+\w+)?\s*$`,
-  "i",
+  String.raw`^\s*${WHOLE_MONTH}(?:${DASH}${WHOLE_MONTH})?(?:\s+\d{4})?(?:\s+\w+)?\s*$`,
+  "im",
 );
 /** "Preview (Wed, 14 Apr 2027): 8pm". */
 const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
 
-const hasSchedule = (line: string) =>
-  [WEEKLY, DATED, MONTH_LINE].some((grammar) => line.search(grammar) >= 0);
+/** Whether another reading would find shows in `text`. */
+const hasSchedule = (text: string) =>
+  text.search(DATED) >= 0 ||
+  MONTH_LINE.test(text) ||
+  !!tryParseRecurring(text.replace(/\n/g, " "))?.weekdays.length;
 
 /** The days of `run` in the months of a heading. */
 function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): DateSpan {
@@ -883,7 +887,7 @@ export function readWeekdaysAndDates(
     } else if (week.whole && !RUN.test(line) && startDate && endDate) {
       const slots = week.found.flatMap(slotsOf);
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
-    } else if (inMonths && !lines.slice(i).some(hasSchedule)) {
+    } else if (inMonths && !hasSchedule(lines.slice(i).join("\n"))) {
       break;
     } else {
       return null;
