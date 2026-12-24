@@ -1826,6 +1826,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **CSR shell HTML.** WebFetch returns no useful body. Always go to
   `cms.sistic.com.sg/.../api/event-detail?code={alias}` for
   date/time AND price.
+- **The listing can repeat one event and hide another.** Ties on the
+  start date are sorted differently per request, so a tie across a page
+  boundary can push an event out of every page (`life0227`,
+  2026-12-24). A page that repeats an event gets a second read centred
+  on its boundary. If ids are still missing, the abandoned-row check is
+  skipped, since the missing show may still be on sale.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show
@@ -2138,6 +2144,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Sitemap + JSON-LD pipeline** (no listing API). Filter
   sitemap.xml to `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`,
   then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
+  A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
+  Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **Ended events are not re-read.** The sitemap keeps every past event
+  (223 of 262 pages on 2026-12-23), so pages whose stored row ended are
+  skipped (`loadEndedRowIds`, re-read once per 30 days). A row with no
+  `end_time` is an exhibition still on, and a recurring row's is only its
+  first session's: both are always read.
+- **A refusal stops the crawl.** On 2026-12-24 all 262 pages failed
+  (253 × HTTP 429) and the run kept asking. Now the first 429, or a
+  batch in which nothing loads, pauses it for 60 s, then 120 s (or the
+  site's `Retry-After`, up to 180 s), and the unread pages are asked for
+  again. Zero events is a failed source, never a quiet day. The CI log
+  line has the refusal's headers, which tell a Cloudflare limit from an
+  Adobe CDN one.
 - **JSON-LD has no `offers`/price.**
   `lib/handlers/natgallery-ticket.ts` lifts prices from the
   "Ticket Information:" block (single amount or range, single OR

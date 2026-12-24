@@ -24,15 +24,29 @@ const NATGALLERY_EVENT_PATH_RE =
   /^https:\/\/www\.nationalgallery\.sg\/sg\/en\/(?:exhibitions|talks|workshops|festivals|guided-tours)\/[^/]+\.html$/;
 
 /**
+ * One programme of a festival. Light to Night 2027's own page carries no Event
+ * JSON-LD; its 22 programme pages do, one level down. The 2026 edition kept its
+ * programmes under `events/`, left out here: that festival is over, and the
+ * folder would add 67 pages to read.
+ */
+const NATGALLERY_PROGRAMME_PATH_RE =
+  /^https:\/\/www\.nationalgallery\.sg\/sg\/en\/festivals\/[^/]+\/programmes\/[^/]+\.html$/;
+
+/** Is this the page of one programme of a festival? */
+export function isNatGalleryProgrammeUrl(url: string): boolean {
+  return NATGALLERY_PROGRAMME_PATH_RE.test(url);
+}
+
+/**
  * Keep only NatGallery URLs that point to a single-level event detail page
- * under one of the 5 event categories.
+ * under one of the 5 event categories, or to one programme of a festival.
  *
  * Drops:
- *  - sub-pages (e.g. `.../festivals/painting-with-light-2025/closing.html`)
+ *  - other sub-pages (e.g. `.../festivals/painting-with-light-2025/closing.html`)
  *  - category index pages (e.g. `.../exhibitions.html`)
  *  - non-event sections (e.g. `.../about.html`, `.../visit.html`)
  *  - other domains
  */
 export function filterNatGalleryEventUrls(urls: string[]): string[] {
-  return urls.filter((u) => NATGALLERY_EVENT_PATH_RE.test(u));
+  return urls.filter((u) => NATGALLERY_EVENT_PATH_RE.test(u) || isNatGalleryProgrammeUrl(u));
 }

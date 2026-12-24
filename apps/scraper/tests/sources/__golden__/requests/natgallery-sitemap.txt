@@ -17,14 +17,14 @@ GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
 === 200, the page
 GET https://www.nationalgallery.sg/sitemap.xml
 GET https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html
-log: [natgallery] Sitemap: 1 total URLs, 1 event URLs after filter
+log: [natgallery] Sitemap: 1 total URLs, 1 event URLs after filter, 0 skipped (row ended)
 log: [natgallery] Parsed 1 events from 1 pages
 row: {source_id:show-1,start_time:2027-03-01T10:00:00+08:00,end_time:2027-04-01T19:00:00+08:00,source_url:https://www.nationalgallery.sg/sg/en/exhibitions/show-1.html}
 returns: {"found":1,"created":1,"updated":0}
 
 === 200, an empty body
 GET https://www.nationalgallery.sg/sitemap.xml
-log: [natgallery] Sitemap: 0 total URLs, 0 event URLs after filter
+log: [natgallery] Sitemap: 0 total URLs, 0 event URLs after filter, 0 skipped (row ended)
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 403
@@ -39,26 +39,51 @@ throws: Error: [natgallery] Could not fetch sitemap: HTTP 404
 
 === HTTP 429
 GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 429 from https://www.nationalgallery.sg/sitemap.xml (no headers); giving up
 digest, fetch failure: {"count":1,"source":"natgallery","status":429,"urls":["https://www.nationalgallery.sg/sitemap.xml"]}
 throws: Error: [natgallery] Could not fetch sitemap: HTTP 429
 
 === HTTP 500
 GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: HTTP 500 from https://www.nationalgallery.sg/sitemap.xml (no headers); giving up
 digest, fetch failure: {"count":1,"source":"natgallery","status":500,"urls":["https://www.nationalgallery.sg/sitemap.xml"]}
 throws: Error: [natgallery] Could not fetch sitemap: HTTP 500
 
 === no connection
 GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: fetch failed from https://www.nationalgallery.sg/sitemap.xml (no headers); giving up
 digest, fetch failure: {"count":1,"error":"fetch failed","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
 throws: Error: [natgallery] Could not fetch sitemap: fetch failed
 
 === no answer in time
 GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); giving up
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
 throws: Error: [natgallery] Could not fetch sitemap: The operation was aborted due to timeout
 
 === a body that stops halfway
 GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+GET https://www.nationalgallery.sg/sitemap.xml
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 60s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); asking again in 120s
+warn: [natgallery] 1 pages failed, 0 not asked for yet: The operation was aborted due to timeout from https://www.nationalgallery.sg/sitemap.xml (no headers); giving up
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"natgallery","urls":["https://www.nationalgallery.sg/sitemap.xml"]}
 throws: Error: [natgallery] Could not fetch sitemap: The operation was aborted due to timeout
 

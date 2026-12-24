@@ -5,7 +5,9 @@ reportAbandonedRows of natgallery: listed show-1, show-2, show-3; read 3 of 3 ev
 returns {"found":2,"created":2,"updated":0}
 
 === no event in the listing
-returns {"found":0,"created":0,"updated":0}
+upsertEvents: none
+reportAbandonedRows of natgallery: listed show-3; read 1 of 1 event pages; not written show-3
+throws Error: [natgallery] none of the 1 event pages gave an event: 1 loaded
 
 === the listing read in part
 upsertEvents: show-1
