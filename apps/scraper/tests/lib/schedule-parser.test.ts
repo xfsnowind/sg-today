@@ -339,6 +339,21 @@ describe("parseMultiSessionNotes", () => {
     expect(r).toEqual({ start: "14:00", end: "16:00", date: "2026-05-02", endDate: "2026-08-15" });
   });
 
+  // `end` is written on `endDate`: the first show's 9pm was the end of the last day (#834).
+  it.each([
+    ["when the last show does", "12PM - 1PM", { end: "13:00", endDay: undefined }],
+    ["on the morning after a last night", "10PM - 1AM", { end: "01:00", endDay: "2026-04-20" }],
+    ["at no known hour after a last show without one", "10PM", { end: null, endDay: undefined }],
+  ])("a list with the month in full ends %s", (_, last, end) => {
+    const html = `<p>Fri, 17 April 2026 8PM - 9PM</p><p>Sun, 19 April 2026 ${last}</p>`;
+    expect(parseMultiSessionNotes(html)).toEqual({
+      start: "20:00",
+      date: "2026-04-17",
+      endDate: "2026-04-19",
+      ...end,
+    });
+  });
+
   it("parses 'Wed, 15 Apr 2026 4PM - 5.30PM Sun, 19 Apr 2026, 4PM - 5.30PM...'", () => {
     const html =
       "Wed, 15 Apr 2026 4PM - 5.30PM Sun, 19 Apr 2026, 4PM - 5.30PM Wed, 22 Apr 2026, 4PM - 5.30PM";
