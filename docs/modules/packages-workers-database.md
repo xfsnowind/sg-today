@@ -4,7 +4,7 @@ This slice holds the code that the web app and the scraper share, the three Clou
 `packages/types` defines the event row shapes, the category list and the SGT day helpers.
 `packages/supabase-client` is the public read path (`getEvents()`, `getConcerts()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, `packages/analytics` wraps GA4, and `packages/integrations` sends mail through Resend.
 The workers proxy and resize event images (`image-proxy`), publish scheduled Instagram reels (`ig-publisher`, paused since 2026-11-28), and start the daily scrape (`scraper-trigger`).
-`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: every client is a `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check.
+`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: the clients of both apps are `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check. Six scripts of the scraper make an untyped client of their own: `scripts/audit-dump-rules.ts`, `audit-seed-rules.ts`, `audit-prices-html-d.ts` and `dump-audit-sidecars.ts`, `src/scripts/export-events.ts` and `delete-all-events.ts`.
 
 ## Entry points
 
