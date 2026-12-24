@@ -1588,7 +1588,8 @@ sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
 `runDedup()` after the scrape, in the same process (separate from
 per-source dedup inside `upsertEvents`). It reads the rows and writes the
-statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows alone.
+statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows and
+the last runs in `scraper_runs`, without I/O.
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
@@ -1630,6 +1631,16 @@ other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles (#742).
+
+Two rows with one full title and two starts are two sessions, and both stay
+(#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
+one day. But a source that changes its ids also leaves two such rows, and
+the old one must stay hidden (#60). They are two sessions when the source
+has listed both in one run, and has dropped neither for more than a day and
+a half. A row that replaces an old one is stored only after the old one was
+last listed. For a hidden row, `updated_at` is the time of its last listing
+only if that lies within a run of the source, because the write that hides
+a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
 
 ### 2.10 Run Report — email digest
 
