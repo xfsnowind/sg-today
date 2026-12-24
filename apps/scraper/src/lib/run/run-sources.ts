@@ -95,14 +95,14 @@ export async function runSources(
   return summaries;
 }
 
-/** A source whose run cannot be recorded ends it. */
+/** Stops at a source whose run cannot be recorded. */
 async function runInTurn(sources: Sources): Promise<ScraperRunSummary[]> {
   const summaries: ScraperRunSummary[] = [];
   for (const { source, fn } of sources) summaries.push(await runScraper(source, fn));
   return summaries;
 }
 
-/** A source whose run cannot be recorded is left out, and the others go on. */
+/** Leaves out a source whose run cannot be recorded, and goes on with the others. */
 async function runAtOnce(sources: Sources): Promise<ScraperRunSummary[]> {
   const settled = await Promise.allSettled(sources.map((s) => runScraper(s.source, s.fn)));
   return settled.flatMap((s) =>

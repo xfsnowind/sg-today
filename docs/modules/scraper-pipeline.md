@@ -8,9 +8,9 @@ The scraper pipeline is how one daily run turns upstream listings into rows in `
 | --- | --- | --- |
 | Production, daily 03:00 SGT | Cloudflare worker `workers/scraper-trigger` dispatches `.github/workflows/scraper.yml`, which runs `pnpm --filter @sg-today/scraper start -- --mode <mode>` | `apps/scraper/src/index.ts` |
 | Backup Actions schedule | `scraper.yml` cron `41 19 * * *` UTC, skipped by `scripts/scraper-run-guard.mjs` when the worker's run exists | same |
-| One source, local | `pnpm --filter @sg-today/scraper start:local -- --source <name>[,<name>]` | `index.ts` single-source branch, no digest, no dedup |
+| One source, local | `pnpm --filter @sg-today/scraper start:local -- --source <name>[,<name>]` | `index.ts` single-source branch: `runSources` with `report: null` and `inTurn`. No digest, no store emptied, no dedup |
 | Long-running scheduler | `start:local -- --cron` | `index.ts` cron branch, `startDailyCron` (`lib/run/run-daily.ts`) with `node-cron` on `SCHEDULE_GROUPS.daily`. A tick skips while the previous run is going and exits 1 once that run passes 23 hours |
-| Local shadow audit | `pnpm --filter @sg-today/scraper audit:local [-- --source a,b]` | `apps/scraper/src/audit.ts` |
+| Local shadow audit | `pnpm --filter @sg-today/scraper audit:local [-- --source a,b]` | `apps/scraper/src/audit.ts`: `runSources` with `report: null`, then dedup and its own checks |
 | Reset the DB | the `sg-today-reset-db` skill runs `tsx src/scripts/delete-all-events.ts` | `src/scripts/delete-all-events.ts` |
 
 `--mode` accepts `all`, `scrape` and `dedup` (`lib/run/parse-step-mode.ts`, `fast` and `slow` are deprecated aliases). The cadence, worker and backup cron are described in `docs/deployment-and-ops.md` §1 and `docs/scraper-workflow.md` §1.4.
@@ -46,11 +46,11 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 149 |
+| `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 153 |
 | `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 93 |
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
 | `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 289 |
-| `src/lib/run/run-sources.ts` | A run from start to end, and when each store that it writes to is emptied | `runSources`, `RunSignals`, `RunOptions` | 90 |
+| `src/lib/run/run-sources.ts` | A run from start to end, and when each store that it writes to is emptied | `runSources`, `RunSignals`, `RunOptions` | 113 |
 | `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 116 |
 | `src/lib/run/post-scrape.ts` | Eventbrite purge and 404 sweep after every source, as one result for the digest | `runPostScrape` | 26 |
 | `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
