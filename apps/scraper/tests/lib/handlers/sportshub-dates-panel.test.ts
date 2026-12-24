@@ -374,3 +374,11 @@ describe("bare start-only clock time ', 8pm' (digest warning 2026-12-10..15)", (
     expect(drainStructureWarnings()[0].detail).toContain("no date parsed");
   });
 });
+
+describe("a clock row with 'till' (Cheers to 2027, 2026-12-25)", () => {
+  it("reads the opening and the closing hour", () => {
+    const r = extractKallangDatesPanel(fixture("detail-hours-till-2026-12-25.html"));
+    expect(r!.dates).toHaveLength(21);
+    expect([r!.startTime, r!.endTime]).toEqual(["11:00", "21:00"]);
+  });
+});

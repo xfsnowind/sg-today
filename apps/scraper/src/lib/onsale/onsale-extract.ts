@@ -286,7 +286,9 @@ export async function extractOnSale(
     if (parseOnSaleTiers(signature).length === 0 && minimalOnSaleText(signature)) {
       recordOnSaleCacheHit(source);
     }
-    return { onSaleAt: cached.onSaleAt, tiers: cached.tiers, cached: true };
+    // Chosen again: the tier that was next on the day of the first read may be over today (#841).
+    const onSaleAt = releaseInstant(cached.tiers) ?? cached.onSaleAt;
+    return { onSaleAt, tiers: cached.tiers, cached: true };
   }
 
   // 🚨 REGEX FIRST. This is where ~all real coverage comes from, at zero cost

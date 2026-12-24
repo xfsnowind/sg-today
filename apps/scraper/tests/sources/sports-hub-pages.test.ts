@@ -28,6 +28,7 @@ import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.
 import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 import { stableJson } from "../helpers/recorded-pages.js";
+import { kallangOthers } from "../helpers/source-pages.js";
 import { BAD_ANSWERS, page, visit } from "../helpers/stub-site.js";
 
 /** Before every show of the recorded pages, so that each can still get its ticket release. */
@@ -54,10 +55,14 @@ const recorded = ["kallang", "sportshub"].flatMap((source) =>
     .map((file) => ({ source, file })),
 );
 
-/** A run that finds this recording: a listing without its event pages, or the page of `card`. */
+/**
+ * A run that finds this recording: a listing without its event pages, or the page of `card`.
+ * Some of the recordings are a part of a page, without the cards of other events that end it.
+ */
 function scrape(source: string, file: string) {
   const html = loadFixture(source, file);
-  const [list, event] = file.startsWith("listing-") ? [html, null] : [listing, html];
+  const whole = html.includes("cardcarousel") ? html : html + kallangOthers;
+  const [list, event] = file.startsWith("listing-") ? [html, null] : [listing, whole];
   return visit(
     scrapeSportsHub,
     (url, limit) => {

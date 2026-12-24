@@ -3,6 +3,7 @@
  * summary it prints. The database is a fake, every page a stub.
  */
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { kallangOthers } from "../helpers/source-pages.js";
 
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
@@ -64,7 +65,9 @@ const PAGES: Record<string, () => Response> = {
     `<div class="event-card-type-cost"><p><span>$10 | $15</span></p></div>`,
   ),
   "https://sistic.test/from": page("From SGD 38"),
-  "https://sportshub.test/match": page("Price S$88. A refundable deposit of S$10 per item."),
+  "https://sportshub.test/match": page(
+    `Price S$88. A refundable deposit of S$10 per item.${kallangOthers}`,
+  ),
 };
 
 const out: string[] = [];

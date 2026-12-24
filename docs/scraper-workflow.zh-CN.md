@@ -1463,6 +1463,14 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
 不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
 互相藏掉。这是有意的（见下文）。
 
+标题相近但写明的语言不同，就是两场活动，同一时刻开始也一样（#837）：国家
+胡姬花园 09:00 有 `Tour` 和 `Japanese Tour`，各有自己的页面。一个标题写了
+语言、另一个没写，也算不同。两个源之间不看这个词：图书馆的
+`PlayNow Tabletop Games Club 桌游活动 | Read Chinese`，在 Meetup 上就没有后面
+那部分。标题结尾的地点里也不看（地点前面的名称不少于 15 个字符时），所以
+"@ Chinese Garden" 和 "@ Pasir Panjang Park" 仍然是一个系列。
+"Chinese New Year" 里的 Chinese 也不算语言。
+
 标题完全相同、开始时间不同的两行是两个场次，两行都保留（#789）：国家
 图书馆的 `原来我也很厉害！` 同一天 12:00 和 15:00 各有一场。但是源站更换 id
 时也会留下这样的两行，其中旧的那行必须一直藏着（#60）。源站在同一次运行里
@@ -1610,7 +1618,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），读每个活动的页面，每次 run 最多 `DETAIL_FETCH_LIMIT` = 200 个（更多 = **budget** 截断，#280）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
+| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），先读最近开始的活动，每次 run 最多 `DETAIL_FETCH_LIMIT` = 80 页，每页隔 1.5 秒（**chosen** 截断，每次 run 都报，#835：读到第 98 页时网站回了 429）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
 | **heritage-museum** *(disabled)* | HTML 卡片抓取 | `heritage.sg/{museum}/whats-on/exhibitions`（changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis） | 无 —— 列表卡片含标题/图片/描述 | 无（常年展览 —— all-day，SGT 午夜占位；在 `NO_TIME_SOURCES`） | free（NHB 博物馆免费入场） | 按场馆 `source_id`（`{venue}::{slug}`）。 |
 | **heritage-fest** *(disabled)* | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
 
@@ -2196,7 +2204,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   写入 `start_time` 的每一步。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
-  门票价格）。
+  门票价格）。它先于座位类别的票价表。"Ticket prices starting from $148"
+  没写最高价，所以放在票价表之后最后才问，记作 148 到 148。
+- 🚨 **任何读取器都看不到页尾其他活动的卡片（#836）。** 每个活动页的末尾
+  都有一个 `div.cardcarousel`（"You May Also Like"），里面是另外三场演出
+  和它们的票价、钟点。`kallangOwnPart` 在读取任何内容之前先把它切掉。
+  2026 年 12 月其中一张卡片是 ENHYPEN 的 "priced from $168 to $388"，
+  列表上的 23 场演出全都存成了这个票价。
+- **页面里没有这个块时，一句正文都不读（#836）。** 这时页面标记变了，或者
+  页面只是空壳，那些卡片可能在任何位置。只读卡片里绝不会有的东西：票价表、
+  日期栏、“Event Time” 卡片。库里的票价和开票时间保留，digest 要求处理
+  （一条 `div.cardcarousel` 结构警告）。在录下的 32 页上把这个块改名后，
+  没有一个日期、钟点或票价来自那些卡片，也没有丢掉任何钟点。
+- **页面没写票价时，清掉库里的旧票价（#836）。** 不带票价键时 upsert 会
+  永远保留旧值，所以 `applyPrice` 写 `null`：表示票价未知，不等于免费
+  （`is_free` 来自卡片的 `priceType`）。三种情况保留库里的票价：页面没抓到；
+  页面里既没有 `div.cardcarousel` 也没有票价表；或者 "Ticket Prices" 下面
+  有金额但没有读取器认得，这时记一条 `Ticket Prices` 结构警告。
 - 🚨 **上游 2026-08-24 改了 slug 生成口径，遗弃了旧行。** 新口径把
   标点**逐字符**替换、不再折叠连续标点，所以 `'Arirang'` 产生两个
   连字符：`bts-world-tour-arirang-singapore` 变成

@@ -120,6 +120,9 @@ describe("callers of each kind of truncation", () => {
       onepa: "the rest closes for registration later and comes into reach by itself",
       eventbrite:
         "each event costs up to two more requests, and the API limits how many it answers an hour",
+      luma:
+        "the site refused the 98th of a run on 2026-12-25. The pages of the events that start " +
+        "first are read, and the others keep the times of the listing",
       meetup:
         "two in three events on the rest are in Singapore (counted on 2026-12-24), but more of " +
         "meetup would change what the home page shows first, which the owner decides",
