@@ -365,9 +365,17 @@ describe("onsaleSignature", () => {
   it.each([
     ["a limit on the tickets", "Up to 4 tickets per account at General Sale."],
     ["a time above the prices", "Doors open at 6.30PM Ticket Prices: S$98 at General Sale."],
+    ["a time below the prices", "General Sale Ticket Prices: S$98, doors open at 6.30PM"],
   ])("does not change with %s, which says nothing about a release", (_, remark) => {
     const tier = "General Sale Start: 5 Jun 2026 : 12PM.";
     expect(onsaleSignature(`${tier} ${remark}`)).toBe(onsaleSignature(tier));
+  });
+
+  it("does not change with the feedback widget between two tiers", () => {
+    const [tier, next] = ["General Sale Start: 5 Jun 2026 : 12PM", "Klook Sale"];
+    expect(onsaleSignature(`${tier} Give Feedback ${next}`)).toBe(
+      onsaleSignature(`${tier} ${next}`),
+    );
   });
 
   it("changes when a promoter adds a tier, so the cache re-extracts", () => {
