@@ -310,7 +310,12 @@ describe("parseMultiSessionNotes", () => {
     const r = parseMultiSessionNotes(
       `<p>1 Jul 2026 7PM${cut}5 Jul 2026 2PM - 4PM</p>Doors open 30 minutes before`,
     );
-    expect(r).toMatchObject({ start: "19:00", date: "2026-07-01", endDate: "2026-07-05" });
+    expect(r).toMatchObject({
+      start: "19:00",
+      end: null,
+      date: "2026-07-01",
+      endDate: "2026-07-05",
+    });
   });
 
   it("parses sessions in single <p> (no <br>) — Orchids workshop", () => {
