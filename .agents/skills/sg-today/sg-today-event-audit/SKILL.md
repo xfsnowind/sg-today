@@ -915,10 +915,8 @@ and the merge step is `merge-retry.ts`.
 #### Single-round comprehensive retry (canonical path, prefer this)
 
 Run **`apps/scraper/scripts/agent-retry-comprehensive.ts`** as the default
-Phase-4 step. It subsumes the five specialized agents (`agent-retry`,
-`agent-retry-cdp`, `agent-retry-cdp-deep`, `agent-retry-cdp-natgallery-visitsg`,
-`agent-sistic-recheck`) into one script that resolves every
-`permanently_unverifiable` / `occurrence_empty` candidate in a single pass:
+Phase-4 step. It resolves every `permanently_unverifiable` / `occurrence_empty`
+candidate in a single pass:
 
 **Prefer 3-shard parallel execution** when the candidate count is >150 — the script supports `RETRY_SLICE_INDEX` / `RETRY_SLICE_TOTAL` / `RETRY_OUTPUT_PATH` env vars. Single-process wall time at ~10s/candidate × 600+ candidates = 20+ min; 3 shards in parallel finish in ~7 min (CDP proxy can multiplex across tabs; each shard opens/closes its own tabs).
 
@@ -978,14 +976,17 @@ venue allow-list, SISTIC API, Eventbrite API, skip-list, etc.) into one
 script, so the next audit doesn't have to rediscover them across multiple
 rounds.
 
-**Specialized agents kept as fallbacks:** the five tracked agents
-(`agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`,
-`agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts`) remain
-in `apps/scraper/scripts/` as reference implementations. Use them when
-the comprehensive agent doesn't cover a new failure pattern — copy the
-relevant logic into `agent-retry-comprehensive.ts` (a probe) or
-`src/lib/audit/audit-retry.ts` (a date or price check) so the next audit
-benefits.
+**When a failure pattern is new:** add the logic to
+`agent-retry-comprehensive.ts` (a probe) or `src/lib/audit/audit-retry.ts`
+(a date or price check) so the next audit benefits. The five specialized
+agents it replaced (`agent-retry`, `agent-retry-cdp`, `agent-retry-cdp-deep`,
+`agent-retry-cdp-natgallery-visitsg`, `agent-sistic-recheck`) are deleted.
+To see how one of them handled a case, read it from git history:
+
+```bash
+f=apps/scraper/scripts/agent-retry-cdp-deep.ts   # from the repo root
+git show "$(git log -1 --format=%H --diff-filter=D -- $f)^:$f"
+```
 
 #### Legacy multi-round flow (for reference)
 
@@ -1043,7 +1044,7 @@ cd apps/scraper && pnpm tsx scripts/list-retry-candidates.ts
 # bucket plus a per-source breakdown — feed this into the retry agent's prompt.
 ```
 
-Spawn a single retry agent (its script lives at `apps/scraper/scripts/agent-retry.ts`,
+Spawn a single retry agent (its throwaway script is an `apps/scraper/scripts/agent-*.ts`,
 gitignored). It writes `tmp/audit-result-retry.json` (must be a wrapped
 object `{ agent_id, results: [...] }` for the merger to find it). Use
 `PATHS.retryResult` from `./audit-paths.js` for the output path.
@@ -1104,8 +1105,8 @@ CDP run: "部分站点对浏览器自动化操作检测严格，存在账号封�
 | Eventbrite events that 401'd in API | ❌ skip | The event was deleted or unpublished — page renders "Something went wrong" |
 | nlb.libcal.com transient HTTP 400 | ❌ skip | Already a transient that retried in Phase 4 — usually a deleted event |
 
-**Probe pattern** (build per agent retry — script lives at
-`apps/scraper/scripts/agent-retry-cdp.ts`, gitignored):
+**Probe pattern** (build per agent retry, in a throwaway
+`apps/scraper/scripts/agent-*.ts`, gitignored):
 
 1. **Open** a background tab via `curl -s "http://localhost:3456/new?url={cleanUrl}"`
    — strip `utm_*` and `aff` params; keep the rest. Returns `{targetId}`.
@@ -1155,8 +1156,8 @@ so re-runs can see what moved where.
 Run + merge:
 
 ```bash
-cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-retry-cdp.ts
-# writes tmp/audit-result-retry-cdp.json
+cd apps/scraper && pnpm tsx --env-file=../../.env.audit scripts/agent-<name>.ts
+# the script writes tmp/audit-result-retry-cdp.json
 # Then merge into audit-merged.json (one of two ways):
 #   a) Swap-rename: cp retry.json retry.json.bak; cp retry-cdp.json retry.json;
 #      pnpm tsx scripts/merge-retry.ts; restore the bak. (Quick & one-shot.)
@@ -1175,7 +1176,7 @@ match DB" check misses several legitimate event-page shapes. A deeper probe
 rescues most of them, leaving only truly source-side ambiguous cases
 (deleted events, social URLs, postponed exhibitions). The strategies below —
 applied **in order, first-match wins** — are the ones that work. Implement
-them via `apps/scraper/scripts/agent-retry-cdp-deep.ts` (gitignored throwaway).
+them in an `apps/scraper/scripts/agent-*.ts` (gitignored throwaway).
 
 ##### Why the simple Phase-4b check misses these
 

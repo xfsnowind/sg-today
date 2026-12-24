@@ -275,6 +275,32 @@ F. reportAbandonedRows           → 只对 complete 的列表：列表不再提
 还会在 digest 的 Watch 下记一行（`kind: "unwritten"`），不升级标题。
 内容相同的重复只打日志：meetup 翻页时几乎每天都会重复返回几条。
 
+**后台确认过的活动。** 它的时间以运营者确认的为准（owner 2026-12-24 决定，
+#401）。不管这次抓取读到什么、判定是什么（`needs_review` 也一样），
+`upsertEvents` 都保留 `confirmed` 行里存的 `start_time`、`end_time` 和
+`review_status`。标题、价格、图片、分类、售罄和取消照常跟着来源更新。
+库里的场次也保留，除非这次读到的就是确认过的时间。所以来源真的改期时，
+要运营者再确认一次，网站才会变。digest 会在 Watch 下说明，并写明已经持续
+几天：列表上的日期文字和以前不同的，每个活动一行；文字没变但我们读出来的时间
+不同，或者来源不给日期文字的，每个来源一行。这些都不升级标题。抓取读到的
+时间和确认的一致后，那一行就消失；已经结束的活动没有这一行。规则在
+`lib/store/confirmed-row.ts`。
+
+库里的行在所有等 DeepSeek 的步骤之后才读，所以等待期间确认的活动也算已
+确认。从读到写还剩几秒的间隙，因为 PostgREST 不能给 upsert 加条件。
+在这几秒里确认的活动会退回 `needs_review`，并在 Watch 下记一行，请运营者
+再确认一次：这时库里的时间已经是抓取写的，不能当成运营者确认过的。
+
+**确认时场次怎么变。** 网站按场次列出重复活动，卡片和 JSON-LD 以
+`schedule_pattern` 为准，所以两者都要和确认的时间一致
+（`apps/web/lib/admin/confirmed-sessions.ts`）。只改几点开始或结束时，原来
+在那个钟点的场次跟着改。换了开始日期时，去掉它之前的场次；那天没有场次时，
+全部去掉。换了结束日期时，去掉它之后的场次。表单会先写明要去掉几场，
+运营者同意这个数目之后才保存。每周规律换成新的钟点；星期几对不上，或者只有一部分场次
+换了钟点时，规律去掉。
+原样保存时间时，场次和它们的规律都不变；没有场次的活动，规律仍要和这个
+时间一致。结束早于开始时，拒绝保存。
+
 ### 2.3 日期解析
 
 **职责。** 把 `raw_date_text`（或结构化 API 字段）转换成 `start_time`
@@ -495,6 +521,16 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
 乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
 
+**写明金额的捐款算收费**（#511，所有者 2026-12-24 的决定）。
+"Donation of $300 per tree" 和 "Free admission. Donation of $10 welcome."
+都是收费活动。`_price-base.ts` 的 `readDonation` 从标题和描述里读出金额，
+源说免费的活动由 `upsertEvents` 把这个金额存成价格，所以对每个源都有效，
+`categorizeEvent` 也不会把它放进 `free` 分类。"Donations are welcome" 没有
+金额，不改变任何东西；献血也不算，别人捐的钱也不算："raised donations of
+$4,000"、"the sponsor makes a donation of $5"、"$2 from every book sold"。
+后面跟着 "for every participant" 的金额，只有写了 minimum、suggested 或
+recommended 才算，否则分不清由谁付。源没有说免费的活动，不会把捐款金额当成票价。
+
 ### 2.5 分类标注
 
 **职责。** 给每个事件分配一个或多个分类标签。
@@ -546,6 +582,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
+   收费的活动（`is_free: false`，或价格大于 0）不会进 `free`，不管关键词或学到的
+   规则怎么说：一场 $12 的桌游夜曾因为 "complimentary welcome drink" 进了这个分类（#813）。
 3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。`@` 和 HTML 实体隔开的是两个词，所以换成空格，
    `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
@@ -829,7 +867,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   触发：daysDiff > 2 + 标题/描述含 recurring 关键词，          │
 │         OR start_time 是 midnight UTC                        │
 │   调用：callDeepSeek("eventbrite", title + desc)              │
-│   上限：MAX_DESC_FETCHES = 20/run                             │
+│   上限：MAX_DESC_FETCHES = 50/run，先读先开始的               │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -1249,9 +1287,6 @@ caller (2 个 bypass 点 + askDate,两种兜底都经过它)
 
 upsertEvents recompute → suspicious 行？
     │
-    ├─ review_status='confirmed' → 跳过 cache，跳过 enqueue
-    │  （admin 已人工验证；永不覆盖）
-    │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ 行存在 + age ≤ TTL → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
     │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
@@ -1286,9 +1321,8 @@ upsertEvents recompute → suspicious 行？
   个事件混在一起；batch 组成每次 scrape 都不同，所以"batch prompt
   hash"几乎永不命中。自然的缓存键是事件身份 `(source, source_id)`，
   它稳定。
-- **`review_status='confirmed'` 是运行期闸门。** Admin 已修过的
-  事件缓存仍存在（不自动删除），但应用层跳过它，让人工修改始终
-  胜出。
+- **`confirmed` 的活动和其他活动一样参与（#402）。** 运营者确认的是活动的
+  时间，不是分类。2026-12-24 之前这里会跳过它，它就一直留在 `others`。
 - **TTL = 365 天，读时强制。** 过期行视为 miss 让下次 scrape 刷新；
   物理清理交给独立任务。`putCachedDeepSeekCategory` 显式写入
   `created_at`，所以重新纠正会重置计时（该列只在 insert 时取默认值）。
@@ -1377,7 +1411,7 @@ upsertEvents recompute → suspicious 行？
 | `null` | 默认 —— 走通 happy path 或自动解析无须人工介入 | scraper happy path / inline autofix | 下次 scrape 如果回归就重新走 inline autofix |
 | `auto_resolved` | DeepSeek 修复成功 | `auto-fix.ts`（被 `applyDateAutoFix` 调用） / `eventbrite.ts` 直接写 | 跳过 —— 无须再修 |
 | `needs_review` | DeepSeek 修不掉，需要人工 | `auto-fix.ts` | 在 `/admin/review` 暴露 |
-| `confirmed` | admin 手动验证过 | admin UI | 下次 scrape 跳过 |
+| `confirmed` | admin 验证过时间 | admin UI | 时间不变，其他内容跟着来源更新（§2.2）。AI fix 和 AI audit 跳过它（#124） |
 
 #### 进程级 autofix buffer
 
@@ -1420,7 +1454,7 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
    （`VENUE_PLACE`）。和这样的场馆比较时，onePA 的活动算在社区中心。
    两边的地点都已知，并且没有一个名称对得上时，两行都保留。标题没写
    地点、来源又什么地方都列的，和任何地点都对得上。多数描述里也写着
-   地点，但 dedup 不读描述（#742）。
+   地点，但这一步比较不读描述。
 2. **社区活动有自己的开始时间。** onePA 列出的是邻里自己的聚会，以及去
    别人的节庆的包车出游。onePA 的一行只有在两边同一时刻开始时，才算是
    别的源的那场活动。
@@ -1444,7 +1478,7 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
 三巴旺公园的 "Mid-Autumn Festival" 和每个社区的中秋活动标题都相近，但
 这些社区的活动彼此并不相近。
 不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
-互相藏掉（#742）。
+互相藏掉。这是有意的（见下文）。
 
 标题完全相同、开始时间不同的两行是两个场次，两行都保留（#789）：国家
 图书馆的 `原来我也很厉害！` 同一天 12:00 和 15:00 各有一场。但是源站更换 id
@@ -1453,6 +1487,37 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
 新行，总是在旧行最后一次被列出之后才存入。藏掉一行的那次写入也会更新
 `updated_at`，所以对藏着的行，`updated_at` 落在这个源的某次运行期间，才是它
 最后一次被列出的时间。为此 dedup 要读 `scraper_runs` 里最近的 100 次运行。
+
+**标题不同的同一场活动只留一张卡片**（#742）。同一类活动在几个社区同时各办
+一场时，只留一张卡片：所有者在 2026-12-24 这样决定。`lib/dedup/one-event.ts`
+里的规则负责找出 `areDuplicates` 漏掉的那些。每条规则都写明在哪些源上核对过，
+因为判断错了会藏掉一场活动，而且没有人会知道。
+
+| 规则 | 源 | 什么情况下两行算同一场活动 |
+| --- | --- | --- |
+| 同一类活动 | onepa、nlb | 去掉社区名、日期和 "celebration" 这类词之后标题相同；两场的时间有重叠，开始时间最多差一小时，结束时间最多差两天 |
+| 活动旁边的报名页 | onepa | 同一个社区、同一个开始时间，其中一个标题只多出 "Photobooth"、"Flea Market"、"For Vendors Only" 之类的词。保留活动本身，除非活动页已取消、售罄或撤下，而报名页还开放 |
+| 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同 |
+| 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词 |
+
+- onePA 的描述以主办社区结尾，NLB 的标题写明是哪家图书馆。在同一个社区里，
+  开始时间不同就是另一场；标题里的日期或编号不同，也是另一场。两个社区的
+  时间必须有重叠：错过 14:00 到 14:30 那场讲故事的人，还可以去 15:00 那场。
+  两个标题各写明一天而且不是同一天，就是两场；没写日期的标题按开始那天算。
+- 有些差别不管标题多长都让两行分开：写明给谁参加的词（"Seniors"、"Beginner"、
+  "Mandarin"）、不是日期的数字、不同的年龄范围、只有一个标题带中文名称。出租
+  房间或摊位的页面不和活动合并，只和另一个这样的页面合并。
+- 同一次徒步在 Meetup 和 Eventbrite 上各有一页时，两边的描述不同，没有规则能把它
+  和两次不同的徒步分开。它会显示两次。
+- 同一个源的两行由单独的一轮（`oneEventOfSource`）比较，范围是同一个 SGT 日。
+  它按优先顺序处理各行：读者能去的在前，然后是最后被列出的，再是现在显示的，
+  最后是排在前面的。所以一行只会藏在一张显示着的卡片后面，再跑一次也不会有变化。
+  已取消、售罄或源站已经撤下的排在最后，只给某个小区居民或会员的排在它前面
+  （`unfitness`）。
+  源站同时列出两行时，`sameSource` 也用这个顺序。
+- 两个源之间的比较和标题比较一起进行，`whyApart` 仍然可以让两行都保留。
+- 描述是另外读取的，只读 `DESCRIBED`（onepa、eventbrite）。如果所有源都读，
+  每次运行要多传 9 MB。
 
 ### 2.10 运行报告 —— 邮件摘要
 
@@ -1502,7 +1567,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | `/admin/rules` | `date_format_rules` 浏览器 —— 拆分计数、状态过滤、`is_active=false` 的"needs review"徽章 |
 | `/admin/category-keywords` | `category_keywords` 浏览器 —— 同样形状；按行展示 `source_event_count` + `created_at` + `last_used_at`（未命中则显示 "never used"） |
 | `/admin/price-patterns` | `price_patterns` 浏览器 —— 同样形状；按行展示 `match_count` + `last_matched_at` |
-| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复 |
+| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复。表单一开始填的是库里的时间，点 "Use these times" 才换成 DeepSeek 读到的。会去掉场次的时间，保存前先问（§2.2） |
 
 ### 2.12 影子环境审计 —— 隔离的本地 Supabase
 
@@ -1548,21 +1613,21 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 补缺失价格；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48）。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
-| **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
+| **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710）。超过 `MAX_PAGES` = 5 页 = **budget** 截断（#262） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
-| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form） | 只补价格：卡片写 "Free"、没有金额，或标题是捐款的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 100 个；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346） | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
+| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form），每页 9 条，读到翻页器的最后一页，最多 `MAX_PAGES` = 30 页；更多 = **budget** 截断（#262） | 只补价格：卡片写 "Free" 或没有金额的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 300 个（更多 = **budget** 截断）；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346），遇到 403 或 429 就停止读 detail 页 | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html` 里的 `cardListing` JSON blob；读不到 blob 的那轮什么都不写（#293） | 每个 detail 页：日期和时间、票价、开票文字 | blob 的 `dates[]` → detail 页的 Dates 面板 → 页面上带标签的时间 | `extractKallangPrice`（锚定"Price"标签）→ `extractKallangPriceTable` | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
-| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710） | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
+| **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710）。每个月最多 `MAX_PAGES` = 40 页、每页 20 条；更多 = **budget** 截断（#262）。遇到 403 或 429 后不再请求下个月 | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` 限量 best-effort 覆盖（展示窗口防护）；上限 30/run；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
+| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），读每个活动的页面，每次 run 最多 `DETAIL_FETCH_LIMIT` = 200 个（更多 = **budget** 截断，#280）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
 | **heritage-museum** *(disabled)* | HTML 卡片抓取 | `heritage.sg/{museum}/whats-on/exhibitions`（changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis） | 无 —— 列表卡片含标题/图片/描述 | 无（常年展览 —— all-day，SGT 午夜占位；在 `NO_TIME_SOURCES`） | free（NHB 博物馆免费入场） | 按场馆 `source_id`（`{venue}::{slug}`）。 |
 | **heritage-fest** *(disabled)* | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
 
@@ -1598,7 +1663,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **ToS §3.1（清理过期事件）。** 每次 fast scrape 后跑
   `purgePastEventbriteEvents()`，删除活动已结束的行，不看 `status` 和
   `review_status`：§3.1 对 owner 确认过的行没有例外。有结束时间的行，
-  `end_time < now` 就算结束。没有结束时间的行在 #580 之前永远不删，现在按网站
+  `end_time < now` 就算结束。结束时间正好是当天零点的行，可能只是写了最后一天、
+  没写几点，所以先读出来由 `isEventOver` 判断：到 12 点结束的派对删掉，今天是最后
+  一天的活动留到明天（#182）。没有结束时间的行在 #580 之前永远不删，现在按网站
   自己的规则判断，即 `packages/types` 的 `isEventOver`：开始后过了
   `DEFAULT_EVENT_DURATION_MS` 算结束；从新加坡时间零点开始的行表示不知道几点，
   永远不算结束。它的 `event_occurrences` 也必须全部结束，因为 `start_time` 可能
@@ -1702,8 +1769,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   "(22-25 June 2025 cohort)"，说的是别的事。以前它让活动在开始前一年就结束，ToS
   清理在每次抓取之后把这一行删掉。现在保留接口给的结束。那个月没有这一天时也一样：
   "Ages 25-35 June 2026" 以前会抛错，那一轮的活动一行都没写入（#611）。
-- **per-event 价格抓取上限。** 250/run（`MAX_PRICE_FETCHES`）；
-  截断时打日志。
+- **每个搜索读 5 页，这是有意选的（#807）。** 2026-12-22 地点搜索有 35 页。
+  每个活动最多还要两个请求（图片和价格），而 API 限制每小时回答多少个。
+  digest 每次 run 都写明每个搜索读到哪里，不升级标题。搜索还没完，某一页却走不
+  下去时（空页、全是已见过的活动、没有 `continuation`），这个搜索停下并升级标题
+  （`cursorCheck`）。
+- **每个付费活动都会去问价格。** 2026-12-22 上限是 250 个，310 个里有 60 个
+  没有价格。两个搜索合起来最多 500 个活动。遇到 403 或 429 就不再问，digest
+  写明问到了多少个，其余活动保留已存的价格。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
   （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
   和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
@@ -1789,7 +1862,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   没有 `end_time`，因为占位日期上的结束时间会被当成已过期。详情页只写一个单独的日期
   （"Sun, 10 Jan 2027"）不算给了日期，日期列表或 "From …" 才算。DeepSeek 也读不出
   日期时，新的行写在占位日期上等人审核；库里已有、网站还列着的行保持原样，并记一条
-  结构警告。
+  结构警告。`confirmed` 的行会照常写入：它的时间本来就不会变（#401），价格和票务信息可以更新。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
@@ -1857,9 +1930,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 #### onepa
 
 - **只有一个 API，不读 detail 页。** 先取匿名 token，再从
-  `/-api/carousels/recommendation-commerce-tile` 读最多 `MAX_PAGES=6`
-  页，每页 48 条。它是推荐轮播，活动可能在举办前就从里面消失，所以本次
-  没看到的行不报为 abandoned。
+  `/-api/carousels/recommendation-commerce-tile` 读前 `MAX_PAGES=20` 页，
+  每页 48 条，间隔半秒。2026-12-22 时整份列表是 39 页。这个上限是有意选的
+  （`docs/data-pipeline.md` §2），所以 digest 每次都写明读到了哪里，但不
+  升级标题（#733）。
+- **顺序是 `TicketEndDate`**，也就是报名截止的时间，所以后面几页的活动会
+  自己往前移，进入读取范围。每次都会核对这个顺序：有活动排反了、没有这个日期，
+  或某一页只是重复前面的页时，这个上限改记为 `budget` 截断并升级标题（#805
+  审查）。20 页大约覆盖两周，一个几个月的课程在结束前
+  两周左右上网站；2026-12-24 之前只读 6 页，要到最后一周。
+- **报名一截止，活动就离开列表**，有些在举办前几天就截止，所以本次没看到
+  的行不报为 abandoned。
 - **时间是 SGT 钟点，却带 `+00:00`。** `sgtFromUtcSlot` 把偏移改成
   `+08:00`，钟点不变。
 - **价格就是 API 的 `MinPrice` / `MaxPrice`。** 两个都是 0 表示免费。
@@ -1944,7 +2025,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      `free-roaming`、`free-flow` 不算；"free and ticketed programmes"
      只有一部分免费，也不算（#478）
   3. **负向短路** 当标题或描述显式含 `S$X` / `SGD X` / `$X` →
-     返回 `false`
+     返回 `false`。#511 之前，前面是空格的 `$` 读不到（"Free gift with
+     every $50 ticket"）。"$2 off drinks" 和 "Win $1,000 in prizes" 不算价格
 - **Upsert 价格优先矫正。** DB 中非零价格永远战胜乐观的 free flag。
 
 #### gbtb
@@ -1964,9 +2046,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   前面，其中一条会把最后一天的年份给第一天。
 - **`info` 里没有任何文字（#710）**：活动不入库，已存的行算作 `unwritten`，不算
   abandoned。以前它每次运行都被改到当天。
-- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
-  kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
-  营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
+- **`info` 里没有日期，也不是下面几种写法**（"Ongoing 9.00am - 9.00pm
+  18 Marina Gardens Drive"，kind `"fallback"`）：`handle()` 把它放在抓取当天
+  的 SGT 日期，带上营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
   只能按当前时钟回答，而答案缓存 60 天会一直重放那一天，第 2 天行
   就又结束了（sistic 的 `hasCalendarDate` 门是同一个教训）。#88 之前
   它被写成 UTC 日期，03:00 SGT 抓取时就已经结束。
@@ -1983,16 +2065,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   文字都由 `WEEK_WORDS` 组成时才这样：星期几、钟点、园区里的地名。旁边还有日期、
   “fortnightly”、“No shows on Mondays” 或新地名时，只留下一场，日报的 Watch 一栏
   会引用这段文字：那个词如果不限制场次，就把它加进去。下面的 "Daily" 也按这条规则。
-  只写 “Ongoing” 和钟点、没有星期几的（Cloud Forest）仍然只在抓取当天。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
   8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
-- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
-  开始，没有结束，`showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
+- **只写 "Daily" 或 "Ongoing" 和钟点、没有日期**（Garden Rhapsody；Cloud Forest 的
+  `Ongoing 9.00am - 9.00pm`，kind `"daily"`）：网站上每天都有它，其中 "Ongoing" 是
+  所有者 2026-12-24 的决定。行从今天开始，整个活动没有结束日，
+  `showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
   （`OPEN_RUN_DAYS`：首页日期选择器能选到的最远一天，#709），每次抓取
-  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  重新写。文字里写了星期几时，"Ongoing" 不等于每天："Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" 一周六天，和 "Ongoing Wed - Fri: 4.00pm" 一样。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
   网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
@@ -2069,7 +2153,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 #### nparks
 
-- **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。
+- **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。读到翻页器
+  写明的最后一页（2026-12-22 是 17 页），每页间隔半秒。
 - **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。日子在日历上不存在的
   卡片和读不出的一样，留在今天等 `applyDateAutoFix`（#598）。
 - **卡片的属性是 HTML（#636）。** 标题和图片地址都取自属性，所以要把其中的
@@ -2085,7 +2170,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   一页写着费用”一样。这时卡片的 "Free" 也不会清掉之前存下的费用：行带
   `_feeUnread` 标记，`upsertEvents` 保留已存的价格、币种和
   `is_free: false`。没有存过费用的活动，在页面加载成功之前仍然写卡片的
-  "Free"。
+  "Free"。遇到 403 或 429，这一轮就不再读 detail 页；列表页遇到时，一个
+  detail 页都不读。没去读的活动，和超过 `MAX_DETAIL_FETCHES` 的活动，都
+  同样打标记。
 - **页面打开了但没有票价，同样算没读到（#441）。** 每个活动页都有票价栏
   （2026-12-23 实测 49 页全有）；票价栏里既没有费用也没有 "Free" 的，是
   用 200 返回的 "Page not found" 或维护页。这一行同样打标记，结构警告在
@@ -2245,6 +2332,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   数字 event id 相同（`source_id` 不变）；唯一的 schema 差异是
   `Event.going` → `rsvps`，而请求一个不存在的字段会让**整个**查询
   校验失败，即 0 条事件。
+- **读 5 页，这是有意选的（#807）。** 2026-12-24 列表约 29 页、563 个活动。
+  前 5 页有 386 个新加坡活动里的 83 个，有 177 个线上活动里的 15 个，线上活动
+  几乎都在国外举办。多读会改变首页最先显示的活动（`docs/data-pipeline.md` §2），
+  所以由仓库所有者决定。digest 每天写明读到哪里，不升级标题。第一页之后有一页
+  失败时，翻页停下并升级标题，已读到的照常写入；如果是 403 或 429，也不再去读
+  线上活动的 detail 页。列表还没完，某一页却走不下去时（空页、全是已见过的活动、
+  没有游标），翻页也停下并升级标题（`cursorCheck`）。两页之间隔半秒。
 - **在线事件时区检测。** gql2 不管真实主办方时区都盖 `+08:00`；
   gql-ext 实测带主办方真实时区（2026-11-30：97 条里 9 条非 `+08:00`），
   所以重抓现在是兜底。`enrichOnlineEventTimezones` 对 `eventType ∈ {ONLINE, VIRTUAL}`
@@ -2254,7 +2348,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   超出上限的在线事件以 `budget` truncation 进 digest（#236）。
   页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
   并经 `recordSweepFailures` 记为 `meetup` 的 fetch failure：除非是被封
-  （有 403，或失败超过页面的 10%），否则记为 `scattered`（#126）。
+  （有 403，或失败超过页面的 10%），否则记为 `scattered`（#126）。遇到 403 或
+  429 就不再读下去，digest 写明读到哪里（#807）。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计
   把这些标 `permanently_unverifiable`。
 - **per-event 描述价格抽取。** `lib/handlers/meetup-price.ts` 读
@@ -2282,7 +2377,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    代码看到之前就已经记进 digest，拿到 `ok: false` 时只需决定日志怎么写、
    接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
    url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
-   不能走这两个函数。
+   不能走这两个函数。我们自己的上限让一部分没读到时，用
+   `lib/health/budget-cap.ts` 上报：`withinBudget` 截断一个清单，
+   `reportPageCap` 用于翻页停在上限。要从每个活动自己页面的 JSON-LD 取
+   开始和结束时间，调用 `overrideFromDetailJsonLd`
+   （`lib/jsonld/detail-override.ts`），上限、停顿和失败上报它都包了。
 3. **`ScraperEvent` 必填字段：** `title`、`start_time`、`is_free`、
    `source`、`source_id`（在源内唯一）。不要设 `category`：
    `upsertEvents` 会根据标题、描述和价格算出来。源如果有自己的分类
@@ -2325,7 +2424,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      走 `applyDateAutoFix`，eventbrite 走单源路径）解决了。
    - `needs_review` —— DeepSeek 答了，但置信度低于阈值 ——
      需要人工看。
-   - `confirmed` —— admin 已验证。
+   - `confirmed` —— 时间是运营者定的，不是 scraper 写的。要改，就在
+     `/admin/review` 再确认一次。
 4. 手动跑 autofix：
    ```bash
    cd apps/scraper

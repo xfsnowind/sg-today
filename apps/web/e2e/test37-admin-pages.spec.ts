@@ -56,6 +56,7 @@ test.describe("admin sign-in", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 2: page smoke behind a mocked session (E2E-42).
 // - review: a save answered late leaves the next editor as it is (#672).
+// - review: a save that costs sessions asks first, with the focus on the way back (#401).
 // - review: a save that fails after its editor was closed is said in view, and
 //   an emptied last page shows the one before it (#682).
 // - review: rows render, the pager moves the offset.
@@ -215,6 +216,49 @@ test.describe("admin pages behind a mocked session", () => {
     await expect(ruleName).toBeFocused();
     await page.keyboard.type("-month");
     await expect(ruleName).toHaveValue("day-month");
+    expect(mock.unexpected).toEqual([]);
+  });
+
+  test("review: a save that costs sessions asks first", async ({ page }) => {
+    const mock = await mockAdminPages(page);
+    let rows = reviewRows(0, 1).map((row) => ({ ...row, is_recurring: true }));
+    await page.route(/\/rest\/v1\/events\?/, (route) => {
+      const id = new URL(route.request().url()).searchParams.get("id");
+      return reply(route, id ? rows[0] : rows, { "content-range": `0-0/${rows.length}` });
+    });
+    await page.route(/\/rest\/v1\/event_occurrences\?/, (route) => reply(route, []));
+    const saved: { startTime: string; removeSessions?: number }[] = [];
+    await page.route("**/admin/api/confirm", (route) => {
+      const { startTime, removeSessions } = route.request().postDataJSON();
+      saved.push({ startTime, removeSessions });
+      if (removeSessions !== 2) {
+        const json = { error: "event not updated", sessionsToRemove: 2, sessions: 5 };
+        return route.fulfill({ status: 409, json });
+      }
+      rows = [];
+      return route.fulfill({ json: { ok: true } });
+    });
+    await signIn(page);
+
+    await page.getByText("Review row 1", { exact: true }).click();
+    const startDate = page.locator("div:has(> label:text-is('Start Date')) > input");
+    await expect(startDate).toHaveValue("2026-01-03");
+    await startDate.fill("2026-01-10");
+    const save = page.getByRole("button", { name: "Save Event Only" });
+    await save.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Remove 2 of 5 sessions?" });
+    await expect(dialog).toBeInViewport();
+    await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(dialog).toHaveCount(0);
+    await expect(startDate).toHaveValue("2026-01-10");
+    await expect(save).toBeFocused();
+
+    await page.keyboard.press("Enter");
+    await dialog.getByRole("button", { name: "Remove and save" }).click();
+    await expect(page.getByText("No events to review")).toBeVisible();
+    const startTime = "2026-01-10T20:00:00+08:00";
+    expect(saved).toEqual([{ startTime }, { startTime }, { startTime, removeSessions: 2 }]);
     expect(mock.unexpected).toEqual([]);
   });
 

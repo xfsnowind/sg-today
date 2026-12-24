@@ -1,3 +1,7 @@
+// Kept on purpose (SOC-12): it is the pairing gate of the `-fixed` skills
+// (/sg-today-rednote-fixed, -instagram-fixed, -weekly-batch-fixed), the fallback
+// for direct design that the owner chose to keep on 2026-09-30.
+//
 // CLI: is each slide's `P|S` pairing one the library can carry for its photo?
 // Exits 1 on any verdict but `ok`, so it works as a gate.
 //

@@ -1,4 +1,4 @@
-import { SOURCE_COUNT } from "@/lib/source-utils";
+import { DATE_ACCURACY, SOURCE_COUNT } from "@/lib/source-utils";
 import { SITE_URL } from "@/lib/page-metadata";
 
 export const runtime = "edge";
@@ -33,7 +33,7 @@ We follow each source's robots.txt, identify our scraper with a real User-Agent 
 
 - All sources: once daily, around 03:00 SGT
 
-Date accuracy is verified by an automated audit against source pages — last verified ≥99% accurate. See ${SITE_URL}/about for our mission and ${SITE_URL}/faq#how-often-updated for the refresh schedule.
+Dates are checked by an automated audit against source pages: ${DATE_ACCURACY}. See ${SITE_URL}/about for our mission and ${SITE_URL}/faq#how-often-updated for the refresh schedule.
 
 ## Key URLs for citation
 

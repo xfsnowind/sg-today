@@ -51,10 +51,11 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
-import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { reportCutShort } from "../lib/health/budget-cap.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -89,12 +90,19 @@ const SSR_PAGE_SIZE = 20;
 const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
-// start"). Best-effort, low cap — the listing start_at is already absolute,
-// so this is a safety net, not the primary path.
-const DETAIL_FETCH_LIMIT = 30;
-const DETAIL_FETCH_TIMEOUT_MS = 10_000;
-const OVERRIDE_THRESHOLD_MINUTES = 30;
+// start"). Best-effort — the listing start_at is already absolute, so this is
+// a safety net, not the primary path. A guard, not a sample: a run lists 87 to
+// 113 events since the category pages (December 2026), and at 30 it checked the
+// popular ones only (#280).
+const DETAIL_FETCH_LIMIT = 200;
+/**
+ * After so many event pages in a row without an answer the site is taken to block us by
+ * silence. Each costs the whole time limit: 200 of them are half an hour.
+ */
+const MAX_UNANSWERED = 5;
 
+/** Of a listing page. */
+const FETCH_TIMEOUT_MS = 10_000;
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -189,15 +197,32 @@ function reportTruncated(selector: string, url: string, detail: string): void {
 /**
  * The popular page, then every category page, unioned by api_id (popular
  * first). The popular page is the anchor: if it fails, the run fails. A
- * category page failure is recorded and the other pages still count.
+ * category page failure is recorded and the other pages still count, but a
+ * refusal ends the reading (`refused`).
  */
-export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
+export async function fetchListing(
+  fetchFn: typeof fetch = fetch,
+): Promise<{ entries: LumaEventEntry[]; refused: boolean }> {
   const popular = await fetchPopularPage(fetchFn);
 
   const categories: LumaEventEntry[] = [];
   // Sequential on purpose: 13 page loads a run, one at a time, like a reader.
-  for (const slug of CATEGORY_SLUGS) {
-    categories.push(...(await fetchCategoryPage(slug, fetchFn)));
+  let refused = false;
+  for (const [i, slug] of CATEGORY_SLUGS.entries()) {
+    const page = await fetchCategoryPage(slug, fetchFn);
+    categories.push(...page.entries);
+    if (page.refused) {
+      refused = true;
+      reportCutShort({
+        source: "luma",
+        selector: "category pages",
+        detail:
+          `the site refused category page ${i + 1} of ${CATEGORY_SLUGS.length}, so that one and the ` +
+          "later ones are not read and no start time is checked this run",
+        url: LISTING_URL,
+      });
+      break;
+    }
   }
 
   const seen = new Set<string>();
@@ -208,7 +233,7 @@ export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaE
     seen.add(id);
     merged.push(e);
   }
-  return merged;
+  return { entries: merged, refused };
 }
 
 async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
@@ -219,7 +244,7 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
   // losing the other sources' results. Matches the detail-page enrich timeout.
   const res = await fetchFn(LISTING_URL, {
     headers: BROWSER_HEADERS,
-    signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Luma fetch error: ${res.status}`);
   const events = parseNextData(await res.text()).props?.pageProps?.initialData?.data?.events;
@@ -244,14 +269,17 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
  * recorded by the fetch, a page without the events node goes to
  * recordStructureWarning, and either way the page contributes nothing.
  */
-async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
+async function fetchCategoryPage(
+  slug: string,
+  fetchFn: typeof fetch,
+): Promise<{ entries: LumaEventEntry[]; refused?: boolean }> {
   const url = `${CATEGORY_BASE}/${slug}`;
   const page = await fetchTextRecorded(
     "luma",
     url,
     {
       headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       record: recordListingFailure,
     },
     fetchFn,
@@ -259,7 +287,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
   if (!page.ok) {
     const why = page.status ? `HTTP ${page.status} (${url})` : `fetch error: ${page.error}`;
     console.error(`[luma] category page ${slug}: ${why}`);
-    return [];
+    return { entries: [], refused: isRefusal(page.status) };
   }
   const html = page.body;
 
@@ -279,7 +307,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
       url,
       sample: html.slice(0, 300),
     });
-    return [];
+    return { entries: [] };
   }
   if (events.length >= CATEGORY_PAGE_SIZE) {
     reportTruncated(
@@ -290,7 +318,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
         "only: the paginated discover API is not used, per Luma's ToS)",
     );
   }
-  return events as LumaEventEntry[];
+  return { entries: events as LumaEventEntry[] };
 }
 
 /**
@@ -377,61 +405,36 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
 }
 
 /**
- * Override start_time / end_time from the detail page's schema.org Event
- * JSON-LD when it differs from the listing by more than the threshold —
- * guards against the listing surfacing a "display window" instead of the
- * real run (issue #12 §3, same family as STB's feature-window trap).
- * Best-effort and capped: a page that fails is skipped, and recorded through
- * `recordSweepFailures` so a block reaches the digest (#126).
+ * Take the times of an event's own page where the listing shows a "display
+ * window" instead of the real run (issue #12 §3, same family as STB's
+ * feature-window trap).
  */
 export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
-  fetchFn: typeof fetch = fetch,
+  fetchFn?: typeof fetch,
 ): Promise<number> {
-  let fetched = 0;
-  let corrected = 0;
-  const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const ev of events) {
-    if (fetched >= DETAIL_FETCH_LIMIT) break;
-    if (!ev.source_url) continue;
-    fetched++;
-    const url = ev.source_url;
-    let html: string;
-    try {
-      const res = await fetchFn(url, {
-        headers: BROWSER_HEADERS,
-        signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "luma", url, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      failed.push({ source: "luma", url, error: err instanceof Error ? err.message : String(err) });
-      continue;
-    }
-    try {
-      const ld = extractEventJsonLd(html);
-      if (!ld?.startDate) continue;
-      const newStart = new Date(String(ld.startDate));
-      const oldStart = new Date(ev.start_time);
-      if (Number.isNaN(newStart.getTime()) || Number.isNaN(oldStart.getTime())) continue;
-      const deltaMin = Math.abs(newStart.getTime() - oldStart.getTime()) / 60_000;
-      if (deltaMin >= OVERRIDE_THRESHOLD_MINUTES) {
-        ev.start_time = newStart.toISOString();
-        if (ld.endDate) {
-          const newEnd = new Date(String(ld.endDate));
-          if (!Number.isNaN(newEnd.getTime())) ev.end_time = newEnd.toISOString();
-        }
-        corrected++;
-      }
-    } catch {
-      // Best-effort — skip a page whose JSON-LD will not parse.
-    }
-  }
-  recordSweepFailures(failed, fetched);
+  const { corrected } = await overrideFromDetailJsonLd(
+    events,
+    {
+      source: "luma",
+      url: LISTING_URL,
+      cap: DETAIL_FETCH_LIMIT,
+      overCap: (listed) => ({
+        selector: "event pages (DETAIL_FETCH_LIMIT)",
+        detail:
+          `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
+          `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
+      }),
+      maxUnanswered: MAX_UNANSWERED,
+      cutShort: (read, why) => ({
+        selector: "event pages",
+        detail:
+          `read ${read} event pages before ${why}, so the start times of the rest are not ` +
+          "checked this run",
+      }),
+    },
+    fetchFn,
+  );
   return corrected;
 }
 
@@ -442,7 +445,7 @@ export const scrapeLuma = defineSource({
 });
 
 async function collectLuma(): Promise<PartlyCollected | null> {
-  const rawEntries = await fetchListing();
+  const { entries: rawEntries, refused } = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {
     console.log(
@@ -460,7 +463,7 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
 
-  await enrichFromDetailJsonLd(allEvents);
+  if (!refused) await enrichFromDetailJsonLd(allEvents);
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).

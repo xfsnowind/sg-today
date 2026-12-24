@@ -90,6 +90,40 @@ describe("renderConcertsMarkdown", () => {
     expect(md).not.toContain("October 2026");
   });
 
+  describe("a run is listed at its next performance (#506)", () => {
+    const run = (...performances: { start_time: string; end_time: string | null }[]) =>
+      renderConcertsMarkdown({
+        events: [ev({ id: "run", ...performances[0], _upcoming_performances: performances })],
+      })
+        .split("\n")
+        .filter((line) => line.startsWith("- "));
+
+    it("names the other nights with their times", () => {
+      const night = (day: string, start: string) => ({
+        start_time: `2027-01-${day}T${start}:00+08:00`,
+        end_time: `2027-01-${day}T22:00:00+08:00`,
+      });
+      expect(run(night("16", "19:00"), night("17", "15:00"), night("17", "19:00"))).toEqual([
+        "- **When:** Sat 16 Jan · 7:00pm–10:00pm",
+        "- **Also on:** Sun 17 Jan · 3:00pm–10:00pm; Sun 17 Jan · 7:00pm–10:00pm",
+      ]);
+    });
+
+    it("names the other days of a run without a clock", () => {
+      const day = (d: string) => ({ start_time: `2027-01-${d}T00:00:00+08:00`, end_time: null });
+      expect(run(day("08"), day("09"), day("10"))).toEqual([
+        "- **When:** Fri 8 Jan · all day",
+        "- **Also on:** Sat 9 Jan · all day; Sun 10 Jan · all day",
+      ]);
+    });
+
+    it("adds no line to a single show", () => {
+      const md = renderConcertsMarkdown({ events: [ev({ id: "one" })] });
+      expect(md).toContain("**When:**");
+      expect(md).not.toContain("**Also on:**");
+    });
+  });
+
   // The release time is the whole point of #60 — it has to reach the LLM
   // surface too, not just the rendered page.
   it("states when tickets went on sale", () => {

@@ -1,4 +1,4 @@
-import { SOURCE_COUNT } from "@/lib/source-utils";
+import { DATE_ACCURACY, SOURCE_COUNT } from "@/lib/source-utils";
 
 export const runtime = "edge";
 
@@ -66,10 +66,11 @@ rebuild of the site when it is done, so the static pages (homepage,
   https://sgtoday.sg/contact?category=data-source. Reviewed within 48 h on weekdays.
 - Partnerships: same inbox, category=partnership.
 
-## Last verified accuracy
+## Measured accuracy
 
-- Date / time: ≥ 99% verified against source pages (round 6 audit, 2026-04-20).
-- Category: ~ 92.7% precision after the post-scrape DeepSeek correction pass.
+- Date / time: ${DATE_ACCURACY}.
+- Category: ~ 92.7% precision after the post-scrape DeepSeek correction pass
+  (audit of 2026-04-20).
 `;
 
 export async function GET() {

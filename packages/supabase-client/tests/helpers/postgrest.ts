@@ -5,7 +5,7 @@ import { createClient } from "@supabase/supabase-js";
  * and an `event_occurrences` table, so a test reads what the database is asked
  * and gets back what the database would return.
  *
- * It applies the filters the read functions send (`eq`, `in`, `gt`, `gte`,
+ * It applies the filters the read functions send (`eq`, `neq`, `in`, `gt`, `gte`,
  * `lt`, `is`, `not.is`, `cs`, `ilike`, `or`/`and`, the `event.` filters on an
  * embedded parent, the `event_occurrences.` filters on embedded children),
  * `order` with its null placement, and `offset`/`limit`, and clamps every
@@ -59,6 +59,8 @@ function test(row: Row, column: string, opValue: string): boolean {
       return !test(row, column, value);
     case "eq":
       return v != null && cmp(v, value) === 0;
+    case "neq":
+      return v != null && cmp(v, value) !== 0;
     case "in":
       return v != null && splitTop(value.slice(1, -1)).some((one) => cmp(v, one) === 0);
     case "is":

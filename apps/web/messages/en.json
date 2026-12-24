@@ -360,7 +360,6 @@
     "categoryEvents": "<span>{categoryLabel}</span> Events in Singapore {dateLabel}",
     "eventCount": "{count, plural, one {# event} other {# events}}",
     "eventsWord": "{count, plural, one {event} other {events}}",
-    "updatedAgo": "Updated {ago}",
     "noEvents": "No events {dateLabel} — try a different date.",
     "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed daily from 20+ official sources.",
     "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed daily from 20+ official sources."

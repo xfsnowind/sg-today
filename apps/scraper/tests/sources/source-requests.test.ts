@@ -93,6 +93,7 @@ import {
   nparksUrl,
   nparksCard,
   nparksPage,
+  nparksPager,
   MANDAI,
   mandaiPage,
   MEETUP,
@@ -221,6 +222,16 @@ const PLACES: Place[] = [
       [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: [lumaEntry(1)] } } }),
       [`${LUMA}/discover/singapore/`]: nextData({ initialEvents: [] }),
       [`${LUMA}/meetup-`]: "<html></html>",
+    },
+  },
+  {
+    name: "luma event page",
+    run: scrapeLuma,
+    asks: `${LUMA}/meetup-1`,
+    good: jsonLd({ startDate: "2027-01-01T20:00:00+08:00", endDate: "2027-01-01T22:00:00+08:00" }),
+    rest: {
+      [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: [lumaEntry(1)] } } }),
+      [`${LUMA}/discover/singapore/`]: nextData({ initialEvents: [] }),
     },
   },
   {
@@ -383,7 +394,7 @@ const PLACES: Place[] = [
     name: "nparks listing",
     run: scrapeNParks,
     asks: `${NPARKS}/EventList/`,
-    good: nparksCard(1),
+    good: nparksCard(1) + nparksPager(1),
     rest: { [nparksUrl(1)]: nparksPage },
   },
   {
@@ -391,7 +402,7 @@ const PLACES: Place[] = [
     run: scrapeNParks,
     asks: nparksUrl(1),
     good: nparksPage,
-    rest: { [`${NPARKS}/EventList/`]: nparksCard(1) },
+    rest: { [`${NPARKS}/EventList/`]: nparksCard(1) + nparksPager(1) },
   },
   {
     name: "mandai listing",
@@ -539,7 +550,7 @@ const LOOPS: Loop[] = [
     atOnce: 5,
     url: nparksUrl,
     page: nparksPage,
-    rest: { [NPARKS]: all.map(nparksCard).join("") },
+    rest: { [NPARKS]: all.map(nparksCard).join("") + nparksPager(1) },
   },
   {
     name: "sportshub event pages",

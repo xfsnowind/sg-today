@@ -639,3 +639,14 @@ function projection(columns: string): (row: Row) => Row {
   if (!list.every((c) => IDENTIFIER.test(c))) return (row) => ({ ...row });
   return (row) => Object.fromEntries(list.map((c) => [c, row[c] ?? null]));
 }
+
+/** Gives the client the `replace_event_occurrences` function of the migration of that name. */
+export function addReplaceOccurrences(db: ReturnType<typeof fakeSupabase>): void {
+  const replace = async (_: string, args: { p_event_id: string; p_rows: Row[] }) => {
+    const sessions = () => db.client.from("event_occurrences");
+    const removal = await sessions().delete().eq("event_id", args.p_event_id);
+    if (removal.error) return removal;
+    return sessions().insert(args.p_rows.map((row) => ({ ...row, event_id: args.p_event_id })));
+  };
+  Object.assign(db.client, { rpc: replace });
+}

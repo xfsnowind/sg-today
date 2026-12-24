@@ -46,11 +46,9 @@
 // do not re-derive these ratios by eye.
 import { createCanvas } from "@napi-rs/canvas";
 import { rasterInkWidth } from "./glyph-raster.js";
-// Side-effect import: registers the macOS-bundled CJK faces with canvas's
-// GlobalFonts. Not needed for the 1.0em CJK rule, but a renderer that draws
-// through `layouts/` has them registered, so the calibration probe must see the
-// same resolution the renderer will — otherwise it certifies a stack the
-// renderer then resolves differently.
+// This import registers no font by itself: `ensureFancyFontsRegistered` has to be
+// called, and nothing calls it. Canvas resolves the stacks from the fonts the OS
+// loaded.
 import "./layouts/register-fonts.js";
 
 const CJK = /[⺀-鿿豈-﫿＀-￯]/;

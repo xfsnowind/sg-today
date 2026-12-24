@@ -56,12 +56,6 @@ export interface SlideGeometry {
 /**
  * Canvas sizes for the SKILL-RENDERED pipeline: `social:render-html` draws at
  * them, `reel.ts` composes at them and this lint checks them.
- *
- * Deliberately not `PLATFORM_DIMENSIONS` from `types.ts`: that constant still
- * reads instagram 1080×1350 — the retired 4:5 carousel — because ~20 modules
- * under `src/social/layouts/` (the deprecated `generate:social` fallback the
- * skills forbid calling) depend on it. It is correct for that path and wrong
- * for this one, so this adds a constant rather than editing a load-bearing one.
  */
 export const CANVAS: Record<Platform, ImageDimensions> = {
   rednote: { width: 1080, height: 1440 },

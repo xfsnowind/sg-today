@@ -221,21 +221,12 @@ export interface SelectedEvent {
   is_free: boolean;
 }
 
-export interface GeneratedText {
-  title: string;
-  text: string;
-  tags: string[];
-  hook_style: string;
-  highlight_event: string;
-}
-
 /**
  * The `post.json` written next to each rendered post.
  *
- * The fields below `images` are optional because the DEPRECATED `templates/`
- * path (see `generate.ts`) does not write them, while the bespoke P×S pipeline
- * the skills drive does. They were absent from this interface until 2026-09-19,
- * so the type described neither writer accurately.
+ * The skills write it, not code, so nothing imports this type. The fields below
+ * `images` are optional because the two pipelines and the older posts on disk do
+ * not all have them.
  *
  * **What actually consumes this file.** `social:image-lint` reads `cover`,
  * `images`, `events[].source_url` and the slide count; `social:r2-push`/`-pull`
@@ -284,7 +275,7 @@ export interface PostOutput {
     photo_treatment?: string;
     /** The `S0m` style example this slide used. */
     style_example?: string;
-    /** Legacy `LAYOUTS` key; null on the bespoke P×S path. */
+    /** Key of a deleted `LAYOUTS` chassis, in old posts only. Null on the P×S path. */
     layout?: string | null;
     /**
      * The one template thumbnail (`P07-full-bleed-text`, `S05-mega-letter-frame`…)
@@ -301,11 +292,3 @@ export interface ImageDimensions {
   width: number;
   height: number;
 }
-
-export const PLATFORM_DIMENSIONS: Record<Platform, ImageDimensions> = {
-  rednote: { width: 1080, height: 1440 },
-  instagram: { width: 1080, height: 1350 },
-};
-
-export const BRAND_ORANGE = "#FF6B35";
-export const BRAND_ORANGE_LIGHT = "#FF8F5C";

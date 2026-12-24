@@ -3,7 +3,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import type { DateView, Event } from "@sg-today/types";
-import { sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
+import { isEventOver, isSGTMidnight, sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
@@ -264,6 +264,12 @@ export function TimeSections({
     const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const showEnded = dateFilter === "today";
+    // An event without a clock is on all day (#182), so today it stands in the part
+    // of the day that is now. In "Early Birds" it was called ended from noon on.
+    const hourOf = (e: Event) =>
+      showEnded && isSGTMidnight(e.start_time) && !isEventOver(e, now.getTime())
+        ? currentHour
+        : getSingaporeHour(e.start_time);
     const labelByTimeSection = {
       morning: t("morning"),
       afternoon: t("afternoon"),
@@ -271,7 +277,7 @@ export function TimeSections({
     } as const;
     const result = TIME_SECTIONS.map((section) => {
       const sectionEvents = timedEvents.filter((e) => {
-        const hour = getSingaporeHour(e.start_time);
+        const hour = hourOf(e);
         return hour >= section.startHour && hour < section.endHour;
       });
       return { ...section, label: labelByTimeSection[section.id], events: sectionEvents };
@@ -287,7 +293,7 @@ export function TimeSections({
     }
 
     return result;
-  }, [events, currentHour, dateFilter, isMultiDay, t]);
+  }, [events, now, currentHour, dateFilter, isMultiDay, t]);
 
   const dateSections = useMemo(() => {
     if (!isMultiDay) return [];

@@ -105,12 +105,30 @@ describe("formatWhenLine", () => {
   it("renders a date range for multi-day exhibitions", () => {
     const ev = makeEvent({
       start_time: "2026-04-24T16:00:00.000Z", // 25 Apr 00:00 SGT
-      end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT (exclusive-style end)
+      end_time: "2026-05-30T16:00:00.000Z", // 31 May 00:00 SGT, the last day (#505)
     });
     const line = formatWhenLine(ev);
     expect(line).toContain("25 Apr");
     expect(line).toContain("31 May");
     expect(line).toContain("→");
+  });
+
+  it("names both days of two days without a clock (#505)", () => {
+    const days = (start: string, end: string) =>
+      formatWhenLine(
+        makeEvent({ start_time: `${start}T00:00:00+08:00`, end_time: `${end}T00:00:00+08:00` }),
+      );
+    expect(days("2027-01-09", "2027-01-10")).toBe("9 Jan → 10 Jan");
+    expect(days("2027-01-09", "2027-01-09")).toBe("Sat 9 Jan · all day");
+  });
+
+  // nparks has one: 12 Jan 09:00 with 12 Jan 00:00 as its end.
+  it("gives no end time to an event whose end is the midnight before it starts (#182)", () => {
+    const event = makeEvent({
+      start_time: "2026-01-12T09:00:00+08:00",
+      end_time: "2026-01-12T00:00:00+08:00",
+    });
+    expect(formatWhenLine(event)).toBe("Mon 12 Jan · 9:00am");
   });
 
   describe("an all-day row (the exhibitions page)", () => {
@@ -122,10 +140,10 @@ describe("formatWhenLine", () => {
       expect(formatWhenLine(ev, { allDay: true })).toBe("1 Nov 2026 → 31 Jan 2027");
     });
 
-    it("still reads a midnight end as exclusive", () => {
+    it("reads a midnight end as the last day (changed by #505)", () => {
       const ev = makeEvent({
         start_time: "2026-04-24T00:00:00.000Z", // 24 Apr 08:00 SGT
-        end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT
+        end_time: "2026-05-30T16:00:00.000Z", // 31 May 00:00 SGT
       });
       expect(formatWhenLine(ev, { allDay: true })).toBe("24 Apr → 31 May");
     });
@@ -141,10 +159,11 @@ describe("formatWhenLine", () => {
 
     it("keeps a single day's time", () => {
       const ev = makeEvent({
+        source: "gbtb",
         start_time: "2026-04-25T01:00:00.000Z", // 25 Apr 09:00 SGT
         end_time: "2026-04-25T16:00:00.000Z", // 26 Apr 00:00 SGT: no second day
       });
-      expect(formatWhenLine(ev, { allDay: true })).toBe(formatWhenLine(ev));
+      expect(formatWhenLine(ev, { allDay: true })).toBe("Sat 25 Apr · 9:00am");
     });
   });
 
@@ -201,8 +220,17 @@ describe("formatWhenLine", () => {
       );
     });
 
-    it("does not decide what an end at midnight means: that line waits for #182", () => {
-      expect(timed("2027-01-06T15:00", "2027-01-31T00:00")).toBe("Wed 6 Jan · 3:00pm");
+    it("names the last day of a run whose end has no clock (#182)", () => {
+      expect(timed("2027-01-06T15:00", "2027-01-31T00:00")).toBe("6 Jan → 31 Jan · 3:00pm");
+      expect(timed("2026-12-30T20:00", "2026-12-31T00:00", { source: "sistic" })).toBe(
+        "30 Dec → 31 Dec · 8:00pm",
+      );
+    });
+
+    it("keeps one day for a party until 12 am", () => {
+      expect(timed("2026-12-31T20:00", "2027-01-01T00:00", { source: "eventbrite" })).toBe(
+        "Thu 31 Dec · 8:00pm",
+      );
     });
   });
 

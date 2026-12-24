@@ -135,21 +135,11 @@ returns: {"found":1,"created":1,"updated":0}
 === HTTP 403
 GET https://luma.com/singapore
 GET https://luma.com/discover/singapore/family
-GET https://luma.com/discover/singapore/books
-GET https://luma.com/discover/singapore/games
-GET https://luma.com/discover/singapore/tech
-GET https://luma.com/discover/singapore/food
-GET https://luma.com/discover/singapore/ai
-GET https://luma.com/discover/singapore/running
-GET https://luma.com/discover/singapore/arts
-GET https://luma.com/discover/singapore/climate
-GET https://luma.com/discover/singapore/fitness
-GET https://luma.com/discover/singapore/wellness
-GET https://luma.com/discover/singapore/crypto
-GET https://luma.com/meetup-1
 error: [luma] category page family: HTTP 403 (https://luma.com/discover/singapore/family)
+error: [luma] the site refused category page 1 of 12, so that one and the later ones are not read and no start time is checked this run
 log: [luma] Found 1 events from luma.com/singapore + 12 category pages
 digest, fetch failure: {"count":1,"source":"luma","status":403,"urls":["https://luma.com/discover/singapore/family"]}
+digest, structure warning: {"count":1,"detail":"the site refused category page 1 of 12, so that one and the later ones are not read and no start time is checked this run","kind":"unwritten","selector":"category pages","source":"luma","url":"https://luma.com/singapore"}
 row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
 returns: {"found":1,"created":1,"updated":0}
 
@@ -177,21 +167,11 @@ returns: {"found":1,"created":1,"updated":0}
 === HTTP 429
 GET https://luma.com/singapore
 GET https://luma.com/discover/singapore/family
-GET https://luma.com/discover/singapore/books
-GET https://luma.com/discover/singapore/games
-GET https://luma.com/discover/singapore/tech
-GET https://luma.com/discover/singapore/food
-GET https://luma.com/discover/singapore/ai
-GET https://luma.com/discover/singapore/running
-GET https://luma.com/discover/singapore/arts
-GET https://luma.com/discover/singapore/climate
-GET https://luma.com/discover/singapore/fitness
-GET https://luma.com/discover/singapore/wellness
-GET https://luma.com/discover/singapore/crypto
-GET https://luma.com/meetup-1
 error: [luma] category page family: HTTP 429 (https://luma.com/discover/singapore/family)
+error: [luma] the site refused category page 1 of 12, so that one and the later ones are not read and no start time is checked this run
 log: [luma] Found 1 events from luma.com/singapore + 12 category pages
 digest, fetch failure: {"count":1,"source":"luma","status":429,"urls":["https://luma.com/discover/singapore/family"]}
+digest, structure warning: {"count":1,"detail":"the site refused category page 1 of 12, so that one and the later ones are not read and no start time is checked this run","kind":"unwritten","selector":"category pages","source":"luma","url":"https://luma.com/singapore"}
 row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
 returns: {"found":1,"created":1,"updated":0}
 

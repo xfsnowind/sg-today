@@ -279,7 +279,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - **首发帖：** "Show r/singapore" — "我做了一个聚合新加坡20+数据源活动的网站"
   - 附首页截图
   - 简要提及技术栈（Next.js、Supabase、TypeScript）
-  - 亮点："我们验证每一条活动日期 — 99.3% 准确率"
+  - 亮点："活动日期会和来源网站核对 — 2026 年 6 月审计准确率 94.6%"
   - 征求反馈："还缺哪些数据源？看到错误信息？一键举报"
 - **持续参与：**
   - 监控 r/singapore 中 "things to do"、"what to do this weekend"、"events" 类帖子
