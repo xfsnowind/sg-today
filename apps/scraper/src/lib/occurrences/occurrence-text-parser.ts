@@ -572,6 +572,13 @@ const TWO_DAYS = new RegExp(
 /** "02 April" as `DATED` has it, "02 Apr". */
 export const shortMonths = (text: string) => text.replace(LONG_MONTH, (name) => name.slice(0, 3));
 
+const ONE_RUN = new RegExp(
+  String.raw`^\s*${EARLIER_DATE}${DASH}${DATE}(?:\s*[,:]?\s*(?:${TIMES})|\s*\(extended\))?[\s.]*$`,
+  "i",
+);
+/** Whether `text` is one run, with its hours or "(Extended)" at most: "2 Oct - 2 Apr 2027, 10am". */
+export const isOneRun = (text: string) => ONE_RUN.test(shortMonths(text));
+
 /**
  * Writes the dates as `DATED` has them: "02 April" as "02 Apr", and a run of two days as
  * the list it is, "8 Jan & 9 Jan 2027, 8pm". A longer run names only its ends, and not
@@ -723,7 +730,9 @@ function readPureWeek(
   text: string,
   read: { weekdays: number[]; startTime: string | null; endTime: string | null },
 ): { weekdays: number[]; slots?: WeeklySlot[] } {
-  const slots = readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf);
+  const found = readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf);
+  // A show can stand under two prices, see `withoutPrices`.
+  const slots = [...new Map(found.map((slot) => [JSON.stringify(slot), slot])).values()];
   for (const weekday of read.weekdays) {
     if (slots.some((s) => s.weekday === weekday)) continue;
     slots.push({ weekday, start_time: read.startTime!, end_time: read.endTime });
@@ -989,6 +998,8 @@ interface DaysOff {
   isOff: (show: OccurrenceInsert) => boolean;
   /** A show with a date of its own is on all the same. */
   ofWeek: boolean;
+  /** It names a time of day, so it is of one show: "Closed on 26 Dec, 5pm". */
+  ofShow: boolean;
 }
 
 /**
@@ -1008,7 +1019,7 @@ function readDaysOff(
     const { startDate = "", endDate = "9999" } = month;
     const isOff = ({ date }: OccurrenceInsert) =>
       date >= startDate && date <= endDate && weekdays.includes(weekdayOf(date));
-    return { isOff, ofWeek: true };
+    return { isOff, ofWeek: true, ofShow: false };
   }
   const { sessions } = readPureDates(`${dates}: ${times ?? "12am"}`, yearOf);
   const from = /\d{4}/.test(dates) ? 0 : "YYYY-".length;
@@ -1016,7 +1027,18 @@ function readDaysOff(
     sessions.some(
       (s) => date.endsWith(s.date.slice(from)) && (!times || s.start_time === start_time),
     );
-  return { isOff, ofWeek: false };
+  return { isOff, ofWeek: false, ofShow: !!times };
+}
+
+/** `text` without its lines of days off, for the older patterns: they take one for a show. */
+function withoutDaysOff(
+  text: string,
+  run: DateSpan,
+  yearOf: (month: number, day: number) => number,
+): string {
+  if (!isUnderMonths(scheduleLines(text, run))) return text;
+  const lines = text.split("\n").filter((line) => !readDaysOff(line, {}, yearOf));
+  return lines.join("\n");
 }
 
 /** The days of a span that are in `run`. The start is after the end when none is. */
@@ -1076,7 +1098,7 @@ export function readWeekdaysAndDates(
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
   const notes: string[] = [];
-  const daysOff: DaysOff[] = [];
+  const daysOff: (DaysOff & { line: string })[] = [];
   for (const [i, line] of lines.entries()) {
     const off = inMonths && readDaysOff(line, span, yearOf);
     const heading = MONTHS_HEADING.exec(line);
@@ -1095,7 +1117,7 @@ export function readWeekdaysAndDates(
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
       isMonthRead = true;
     } else if (off) {
-      daysOff.push(off);
+      daysOff.push({ ...off, line });
     } else if (inMonths && !(isMonthRead ? isAboutShows(line) : hasSchedule(ofMonth(lines, i)))) {
       notes.push(line);
     } else {
@@ -1103,6 +1125,9 @@ export function readWeekdaysAndDates(
     }
   }
   if (weekly.length === 0 || !(inMonths || dated.length > 0)) return null;
+  for (const { line, isOff, ofShow } of daysOff) {
+    if (ofShow && ![...dated, ...weekly].some(isOff)) notes.push(line);
+  }
   reportNotes(notes, source);
   const days = new Set(dated.map((o) => o.date));
   return [
@@ -1131,20 +1156,32 @@ function reportNotes(notes: string[], source?: string): void {
   });
 }
 
-/** "Thursdays and Fridays", and on the line below it "12PM - 1.30PM & 2PM - 3.30PM". */
+/** "Thursdays and Fridays", and on the next line that is not empty "12PM - 1.30PM & 2PM - 3.30PM". */
 const DAYS_ABOVE_TIMES = new RegExp(
-  String.raw`^([^\S\n]*(?:every\s+)?(?:${DAYS})[^\S\n]*:?)[^\S\n]*\n([^\S\n]*(?:${TIMES})[^\S\n]*)$`,
+  String.raw`^([^\S\n]*(?:every\s+)?(?:${DAYS})[^\S\n]*:?)((?:[^\S\n]*\n)+)([^\S\n]*(?:${TIMES})[^\S\n]*)$`,
   "gim",
 );
 
+/** A heading over the shows of one price: "Off-peak pricing", "Super Peak pricing" (#849). */
+const PRICE_HEADING = /^\W*(?:(?:off|non)[\s-]*|super\s+)?peak\s+pricing\W*$/im;
+/** Which price a show has on a holiday, "(excluding eve of PH & PH)". It is on all the same. */
+const HOLIDAY_PRICE = /\((?:in|ex)cluding\s+(?:eve\s+of\s+)?PH(?:\s*&\s*PH)?\)/gi;
+
+/** `text` without the headings of its prices, each an empty line, and without what they say. */
+function withoutPrices(text: string): string {
+  if (!PRICE_HEADING.test(text)) return text;
+  const lines = text.split("\n").map((line) => (PRICE_HEADING.test(line) ? "" : line));
+  return lines.join("\n").replace(HOLIDAY_PRICE, "");
+}
+
 /**
- * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and an
- * empty one is left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
+ * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and
+ * empty ones are left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
  * loses its star when the rest is schedule alone.
  */
 export function spellLines(text: string): string {
-  return text
-    .replace(DAYS_ABOVE_TIMES, "$1 $2\n")
+  return withoutPrices(text)
+    .replace(DAYS_ABOVE_TIMES, "$1 $3$2")
     .replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
       has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
     );
@@ -1153,14 +1190,34 @@ export function spellLines(text: string): string {
 /** The text without its HTML, a line for each of its own. */
 function plainLines(notes: string): string {
   const isHtml = /<[a-z]/i.test(notes);
-  const text = (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
+  return (isHtml ? notes.replace(/\s+/g, " ") : notes) // in HTML a line ends at a tag
     .replace(/<br\s*\/?>|<\/(?:p|li|div)>/gi, "\n")
     .replace(/<[^>]+>/g, " ") // strip remaining HTML tags
     .replace(/&amp;amp;/g, "&") // double-encoded &
     .replace(/&amp;/g, "&") // single-encoded &
     .replace(/&nbsp;/g, " ") // non-breaking space
     .replace(/[^\S\n]+/g, " ");
-  return spellLines(text);
+}
+
+/**
+ * Whether `lines` are a week under its prices that is not read in full. A part of it has a show too
+ * few, or one at the wrong time, so none of it is read.
+ */
+function isHalfWeek(lines: string, source?: string): boolean {
+  if (!PRICE_HEADING.test(lines)) return false;
+  const unread = spellLines(lines)
+    .split("\n")
+    .find((line) => !readPureLines(line, WEEKLY, WEEKLY_REMARK).whole);
+  if (unread === undefined) return false;
+  if (source) {
+    recordStructureWarning({
+      source,
+      selector: "week under its prices",
+      detail: `"${unread.trim()}" cannot be read, so no show of its week is`,
+      kind: "unwritten",
+    });
+  }
+  return true;
 }
 
 /** A text of that form as a weekly rule with the hours of the period, and the period. */
@@ -1286,7 +1343,7 @@ export function readDatesInBrackets(
   run: DateSpan;
   isWhole: boolean;
 } | null {
-  const plain = plainLines(notes);
+  const plain = spellLines(plainLines(notes));
   // A source can write its run and its hours in one text. A range of the hours is not the run.
   const dates = eventDate || plain;
   const yearOf = groupedSessionYear(dates, sgtDate(new Date().toISOString()));
@@ -1338,7 +1395,8 @@ export function readDatesInBrackets(
   const hasDates = isSchedule && opened !== rest && readDated().length > 0;
   if (ranged.length === 0 && !hasDates) return null;
 
-  const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
+  const older = (lines: string) =>
+    readDatedPatterns(withoutDaysOff(lines, run, yearOf), runText, yearOf, [], source) ?? [];
   const both = readWeekdaysAndDates(opened, run, yearOf, ranged, source);
   const read = [
     ...(both ?? ranged),
@@ -1445,7 +1503,7 @@ export function parseDatedSchedule(
   source?: string,
 ): OccurrenceTextResult | null {
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
-  const { sessions, isSchedule } = readPureDates(plainLines(text), yearOf, source);
+  const { sessions, isSchedule } = readPureDates(spellLines(plainLines(text)), yearOf, source);
   return isSchedule ? { occurrences: sessions } : null;
 }
 
@@ -1461,7 +1519,9 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  const text = plainLines(notes);
+  const written = plainLines(notes);
+  if (isHalfWeek(written, source)) return null;
+  const text = spellLines(written);
   // The last day of the period is no show, though it stands beside a time (#662). A longer
   // run in `eventDate` has weeks with the first hours too, which one weekly rule cannot say.
   const period = notes === eventDate ? readHoursOfAPeriod(text, source) : null;
@@ -1478,9 +1538,10 @@ export function parseOccurrenceText(
 
   const dropped: string[] = [];
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
-  const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
-  const pure = readPureDates(lines, yearOf, source);
   const run = runOf(eventDate, listed);
+  const shows = withoutDaysOff(lines, run, yearOf);
+  const dated = readDatedPatterns(shows, eventDate, yearOf, dropped, source);
+  const pure = readPureDates(lines, yearOf, source);
   const both = readWeekdaysAndDates(lines, run, yearOf, [], source);
   if (dated || pure.isSchedule || both) {
     if (!both) reportWeekdaysNotRead(text, run, source);

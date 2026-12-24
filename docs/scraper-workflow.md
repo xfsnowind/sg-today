@@ -920,13 +920,19 @@ exceptions: to read more, add what a real text needs to that grammar.
   own line.
 - *Other forms of the same lines* are read too (#845). A heading can have two months in a row
   ("November & December 2026 Sessions"), or no year ("December Schedule"), when the run has
-  these months exactly once. Weekdays can stand alone above a line with their times. A star
-  before a line of schedule and "(Preview)" behind a dated show say nothing of when it is.
+  these months exactly once. Weekdays can stand alone above their times, also with an empty
+  line between. A star before a line of schedule and "(Preview)" behind a dated show say nothing
+  of when it is.
   A month that cannot be placed leaves the weekdays on the whole run, and the digest says so.
 - *"Daily" under a heading with months* is every day of those months (#833). "December 2026
   Sessions", then "Daily: 11AM & 3PM", has two shows on each of the 31 days. So has "Every
   day" or "11AM & 3PM daily". It counts only as the first line under the heading and with no
   weekdays below it.
+- *A week of shows under their prices* is read in full or not at all (#849). "Off-peak
+  pricing", "Tues – Wed: 8pm (excluding PH)", "Peak pricing", "Sat: 2pm & 8pm" is how the big
+  musicals write it. The prices and the brackets on public holidays are passed over: a show that
+  costs more on a holiday stands there twice, and is one show. When a line of such a week cannot
+  be read, the event has no session and is on for its run, and the digest names the line.
 - *Another line under a month that has its shows* is a note, "Bookings close at 5pm the day
   before", and the months below it are read (#833). The digest names it under Watch when it has
   a day, a time or a word like "closed". A line that takes days out in clear words does so:
@@ -1731,6 +1737,7 @@ wrong answer hides an event and nobody is told.
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
+| Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
 - A onePA description ends with the community that runs the event, and an
   NLB title names the library. In ONE community, another start is another
@@ -1742,6 +1749,11 @@ wrong answer hides an event and nobody is told.
   for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
   no date, two age ranges, a Chinese name in one title only. A page that
   lets a room or a stall folds with no event, only with another such page.
+- SISTIC writes the museum in front of an exhibition: "ArtScience Museum at Marina Bay Sands ® -
+  Es Devlin: A Memory Palace" (#849). It is taken off before two titles are compared, because it
+  read as the place that ends a title, and all exhibitions that start on one day were one event.
+  The card of VisitSG stays, on any day: it has the first and the last day, and the ticket page
+  has neither. A card that was over when the ticket was last listed hides nothing.
 - One walk with a page on Meetup and one on Eventbrite has two texts, so no
   rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
@@ -2160,38 +2172,58 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` is conservative** — only set when
   `parseOccurrenceText` succeeds, to avoid orphan
   `is_recurring=true` events with no occurrences.
-- **A page without notes has its shows in `event_date` (#531).**
-  `parseDatedSchedule` reads the detail's `event_date` then, and only when it is
-  dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026, 7.30pm -
-  Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
-- **An open attraction can be listed on one day years ahead (#826).** teamLab
-  Future World has 31 Dec 2030 as its `start_date` and its `end_date`, so it
-  was on the site for that day alone. The date text does not show the
-  difference: 666 of the 1,119 rows stored on 2026-12-23 name one day twice,
-  and most of them are one-night shows. The detail page does. Its
-  `event_date` is `Daily`, and its `on_sale_date` is of 2021. `openSince` lets
-  such a row begin on the day its sale began, and its sessions, if the notes
-  give hours by weekday, cover that run. The sale must have begun more than
-  two years before the listed day: the longest that a stored one-night show
-  was on sale is 436 days (`comedy0727`). A listing of several weeks
-  (`clkc2015`, `Fri, 01 Nov - Sun, 01 Dec 2030`) stays as it is, because
-  `Daily` does not contradict it.
+- **The shows can stand in `event_date` (#531).** `parseDatedSchedule` reads the field when the
+  notes name no day, and together with the notes: "Sat, 23 Jan 2027" and "3pm & 8pm" are two shows
+  (#849). It reads only dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026,
+  7.30pm - Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
+- **Two shows on one day are two sessions (#849).** SISTIC lists such an event on one day, and the
+  row was that of the first show, so the page said at noon that the evening show had begun.
+- **Which run an event has, from its listing and its page (#826, #844, #849).** The listing writes
+  one day in the same way for a one-night show and for a musical of six weeks, so only the page
+  tells the two apart. `pageRun` decides by this table, and nothing else does:
+
+  | Listing | Page | Run | Digest |
+  | --- | --- | --- | --- |
+  | one day | `Daily`, and its sale began more than two years before that day (`asmfw2021`, listed on 31 Dec 2030) | since the sale began | |
+  | one day | `Daily`, up for more than two years after that day, and its newest picture is more than two years older (`digitallightc`) | from today on | |
+  | one day | any other `Daily` (`asmmth2026`, `asmed2027`) | from that day on, for half a year and while the page is up | named after that, and while the notes say "closed" or "opens" |
+  | one day | one run with that day in it, or at most 7 days from it (`moulin0427`, `kidsfest0227`) | that of the page | named when the day is outside |
+  | several days | one run that has a day of it and ends later (`khufu2027`) | until the end of the page | |
+  | any | a list of dates, and the notes have the shows until the last one | as one run, by its shows | |
+  | any | other days with a doubt | the listing's | named |
+  | over | `Daily` or `Ongoing` | the listing's | named |
+
+  - A doubt is: more than 7 days apart, or no day in common with a run of the listing; the same end
+    in another year; longer than a year beside one listed day; a weekday that the date does not
+    have; not one run ("21 Nov & 10 Jul 2027"); a page that is taken down before
+    (`publish_end_date_time`), which is a year late for `wizard1226` and so proves nothing alone.
+  - No field says when an exhibition opens. The sale begins months before, and the listed day can
+    be weeks before the opening too. So a `Daily` event is on no day before its listed one, unless
+    it has been open for years.
+  - Nor does a field say when it closes. ArtScience Museum has its exhibitions for five to eight
+    months, and the pages of two that are very likely over still said `Daily` 244 and 254 days
+    after their listed day.
+  - An event that is on from today on has sessions for the next 32 days (`OPEN_RUN_DAYS`), like the
+    places of gbtb, and no `end_time`.
+  - `kidsfest0227` has the weekdays of its shows and not their weekends. The shows have a row each
+    (`kidsfest0227a` to `e`), so the festival takes their sessions (`showsOfFestival`). When the
+    page of one of them was not read, the festival counts as not read either.
+  - This costs no request, because the listing has no clock time and every page is read already.
+- **An event whose page was not read keeps its stored row (#844, #849).** The listing alone has no
+  time and no shows, and for some events another day. So it writes a new row, and changes none that
+  the site still lists; one line under Watch names them. A page that is gone (404, or `{"data":[]}`)
+  counts as not read too while the listing still has the event. When the listing has it over, that
+  is an answer, and the stored row ends (#127). The page of a run of several days is asked for a
+  second time in the same scrape.
+- **A run starts with its next show (#849).** The time was that of the next weekday with a show, so
+  a musical that opens on a Thursday at 8pm started at 2pm in the run of a Saturday.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
   A show more than half a year (183 days) after the run gives no session and no end. An event
   without any other show has no session then, and is on for its run. The digest names it under
   Watch. The run ends on the later of the listing's `end_date` and the end in `event_date`,
-  because the listing can be the one that is wrong (#844). A show less late than that is the
+  because the listing can be the one that is wrong. A show less late than that is the
   page's word against the listing's, and the page is right (#426).
-- **A run can be extended on its page alone (#844).** The listing ended `khufu2027` on 30 Nov
-  2026, and its page says "2 Oct 2026 - 2 Apr 2027", so the expired filter dropped it on every
-  run. `extendedRun` takes the later end of the page when the two runs have a day in common and
-  `publish_end_date_time` is not before that end. Any other later end can be mistyped, or be a
-  day beside others ("21 Nov & 10 Jul 2027"): the listing stands, and the digest names the
-  event under Watch, unless its notes say which days have a show. So it does when the two have no
-  day in common: `moulin0427` is listed on 4 Apr 2027, and its page says 16 Feb to 28 Mar. This
-  costs no request, because the listing has no clock time and every page is read already. When
-  the page cannot be read, a listed end that has passed does not end the stored row.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`
