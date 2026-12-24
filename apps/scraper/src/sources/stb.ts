@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -13,7 +12,7 @@ import { parseEsplanadeDate } from "../lib/handlers/esplanade-event.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 import { extractPriceProse } from "../lib/price/price-prose.js";
 import { tryPricePatterns } from "../lib/price/price-runner.js";
 import { applyPriceAutoFix } from "../lib/autofix/inline-autofix.js";
@@ -278,10 +277,6 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
   const rawDescription = card.cardDescription_t ?? "";
   const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
 
-  // Extra context for categorization: pill category + title + description
-  const pillCategories = (card.cardPillCategory ?? []).join(" ");
-  const categoryHint = `${pillCategories} ${title}`;
-
   const isFree = isVisitSgFree(card);
 
   return {
@@ -289,8 +284,7 @@ function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent | null {
     description,
     start_time: startTime ?? "",
     end_time: endIso ?? null,
-    category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
-    _categoryHint: pillCategories,
+    _categoryHint: (card.cardPillCategory ?? []).join(" "),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: ctaUrl,
@@ -464,7 +458,7 @@ function recordUnreadableDates(
  * sources still rely on their hardcoded extractors and will be
  * migrated incrementally.
  */
-export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<void> {
+export async function enrichPriceFromPatterns(inserts: ScraperEvent[]): Promise<void> {
   // Bounded parallelism: independent per event, and a `for await` here let one
   // 5-minute DeepSeek timeout stall every remaining priceless card.
   const priceTargets = inserts.flatMap((ev) => {
@@ -474,7 +468,7 @@ export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<v
   });
 
   // Load "already asked DeepSeek about this prose" from the DB before the
-  // autofix runs. These `EventInsert`s were just built from the source page, so
+  // autofix runs. These `ScraperEvent`s were just built from the source page, so
   // `price_asked_at` is undefined on all of them until this point — without it
   // the skip inside applyPriceAutoFix can never fire and the same card is
   // re-billed every run (measured: 2,293 tokens on two consecutive slow runs
@@ -740,7 +734,7 @@ function extractSingaporeSubEvent(
  * we use them as-is.
  */
 export async function enrichFromVenueJsonLd(
-  inserts: EventInsert[],
+  inserts: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
   const candidates = inserts.flatMap((ev) => {

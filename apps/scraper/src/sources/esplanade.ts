@@ -21,7 +21,6 @@
  *   6. Lift the visible "Tickets from $XX" price label from body prose
  */
 
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
@@ -173,7 +172,6 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
         .trim()
         .slice(0, 500)
     : null;
-  const categoryHint = `${nd.title} ${nd.venue ?? ""}`;
 
   // Prefer the structured tier prices from the blob; fall back to the HTML
   // price table so a page that omits the tabs still gets a price.
@@ -201,7 +199,6 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
     description,
     start_time: nd.startTime,
     end_time: nd.endTime,
-    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: finalUrl,
@@ -250,11 +247,6 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     Array.isArray(ev.image) && ev.image.length > 0 && ev.image[0].startsWith("http")
       ? ev.image[0]
       : null;
-  const venueLabel =
-    typeof ev.location === "object" && ev.location !== null
-      ? ((ev.location as { name?: string }).name?.trim() ?? null)
-      : null;
-  const categoryHint = `${title} ${venueLabel ?? ""}`;
 
   const price = extractEsplanadePrice(fetched.body);
 
@@ -278,7 +270,6 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     description,
     start_time: startTime,
     end_time: endTime,
-    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: finalUrl,

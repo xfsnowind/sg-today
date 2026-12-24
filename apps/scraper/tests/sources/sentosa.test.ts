@@ -153,7 +153,7 @@ describe("scrapeSentosa", () => {
     expect(evt2.source_id).toBe("evt-sentosa-002");
   });
 
-  // #86 — upsertEvents recomputes the category, so venue and category have to reach it.
+  // #86 — upsertEvents computes the category, so venue and category have to reach it.
   it("hands the venue and category to upsert as the category hint", async () => {
     serve(
       {
