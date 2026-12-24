@@ -180,6 +180,16 @@ describe("formatWhenLine", () => {
       );
     });
 
+    it("keeps the clock of an all-day row that starts at 10:00 or later: that one is real", () => {
+      expect(timed("2027-04-02T20:00", "2027-04-04T21:00", { source: "sistic" })).toBe(
+        "2 Apr → 4 Apr · 8:00pm–9:00pm",
+      );
+    });
+
+    it("leaves out an end clock before the start clock: the last day has other hours", () => {
+      expect(timed("2027-04-16T19:30", "2027-04-17T17:20")).toBe("16 Apr → 17 Apr · 7:30pm");
+    });
+
     it("leaves out the clock when the start has none", () => {
       expect(timed("2027-01-15T00:00", "2027-01-17T22:00")).toBe("15 Jan → 17 Jan");
     });
@@ -187,7 +197,7 @@ describe("formatWhenLine", () => {
     it("keeps the line of a night out, which is shorter than 18 hours", () => {
       expect(timed("2026-12-31T17:00", "2027-01-01T10:59")).toBe("Thu 31 Dec · 5:00pm");
       expect(timed("2026-12-31T17:00", "2027-01-01T11:00")).toBe(
-        "31 Dec 2026 → 1 Jan 2027 · 5:00pm–11:00am",
+        "31 Dec 2026 → 1 Jan 2027 · 5:00pm",
       );
     });
 
