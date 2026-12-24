@@ -1876,8 +1876,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `generateOccurrences` 生成 occurrence。
 - **没有结束日的每周活动**（`Every Thurs 7.30pm`、`Ongoing Wed - Fri: 4.00pm …`）：
   `parseDateRangeDetailed` 给出 `weekdays`，`showsAhead()` 给出从今天起 30 天里的
-  每一场，每次抓取重新写。以前只有下一场，更后面的几周网站上看不到（#689）。旁边
-  还写着日期、年份、休息日、“No shows”、“suspended” 或 “of the month” 时，走上一条。
+  每一场，每次抓取重新写。以前只有下一场，更后面的几周网站上看不到（#689）。只有整段
+  文字都由 `WEEK_WORDS` 组成时才这样：星期几、钟点、园区里的地名。旁边还有日期、
+  “fortnightly”、“No shows on Mondays” 或新地名时，只留下一场，日报的 Watch 一栏
+  会引用这段文字：那个词如果不限制场次，就把它加进去。下面的 "Daily" 也按这条规则。
   只写 “Ongoing” 和钟点、没有星期几的（Cloud Forest）仍然只在抓取当天。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
   8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：

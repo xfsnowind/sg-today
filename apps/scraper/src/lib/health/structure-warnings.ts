@@ -65,8 +65,9 @@ export interface StructureWarning {
    * (#264, #269; more than half is a parse break and has no kind), the price
    * of a few nparks events whose page named none (#441, same rule), an event
    * whose `source_id` an earlier, different event of the run has (#451), a
-   * session on a day the calendar does not have, "29 Feb 2027" (#269), or an
-   * event whose own start or end is on such a day (#598). Filed under Watch and
+   * session on a day the calendar does not have, "29 Feb 2027" (#269), an
+   * event whose own start or end is on such a day (#598), or the later shows of a
+   * gbtb week whose text says more than the parser knows (#689). Filed under Watch and
    * never escalates: a show postponed to "To be announced" can stay so for weeks
    * (PR #327 review).
    *
