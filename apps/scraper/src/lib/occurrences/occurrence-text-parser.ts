@@ -668,6 +668,28 @@ export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   return { found, whole: true };
 }
 
+const BULLET = /^\s*[-•●]\s+(?=\d)/gm;
+/** "27 - 29 Jan 2027, 8pm" at the start of a line. */
+const DAYS_IN_A_ROW = new RegExp(
+  String.raw`^(\s*)(\d{1,2})\s*[-–—]\s*(\d{1,2})(?=\s+${MONTH}\b)`,
+  "gim",
+);
+
+/**
+ * Writes "27 - 29 Jan 2027, 8pm" as the list it is, "27 & 28 & 29 Jan 2027, 8pm", when
+ * another line has dates of its own: together they say which days have a show (#669). On
+ * its own such a line names only its ends, as in `spellDates`.
+ */
+export function nameEachDay(text: string): string {
+  const named = text
+    .replace(BULLET, "")
+    .replace(DAYS_IN_A_ROW, (run, _space, first: string, last: string) => {
+      const days = Array.from({ length: +last - +first + 1 }, (_, i) => +first + i);
+      return days.length > 1 ? days.join(" & ") : run;
+    });
+  return readPureLines(named, DATED, DATED_REMARK).found.length > 1 ? named : text;
+}
+
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
   return list.split(new RegExp(JOIN, "i")).flatMap((time) => {
     const [first = "", end] = time.match(new RegExp(TIME_TOKEN, "g")) ?? [];
@@ -681,10 +703,11 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
  */
 export function readPureDates(
-  text: string,
+  asWritten: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
+  const text = nameEachDay(asWritten);
   // Another spelling counts only when the whole text is schedule.
   const spelling = spellDates(text);
   const spelled = readPureLines(spelling, DATED, DATED_REMARK);
