@@ -143,8 +143,8 @@ describe("a gbtb text that is not such a week", () => {
       "Ongoing Wed - Fri: 4.00pm - 10.00pm. Suspended until further notice",
       ["Thu 12-24 16:00-22:00"],
     ],
-    ["Ongoing 9.00am - 9.00pm Cloud Forest", []],
     ["Ongoing 9.00am - 9.00pm Sun Pavilion", []],
+    ["Ongoing 9.00am - 9.00pm. Closed on Mondays", ["Thu 12-24 09:00-21:00"]],
   ])("keeps the sessions it had: %s", async (info, expected) => {
     expect((await scrape("2026-12-24", info)).shows).toEqual(expected);
   });
@@ -154,6 +154,7 @@ describe("a gbtb text that is not such a week", () => {
     "Every Sat 8.00pm - 9.00pm Kingfisher Wetlands",
     "Daily 7.45pm Kingfisher Wetlands",
     "Ongoing Wed - Fri: 4.00pm - 10.00pm Kingfisher Wetlands",
+    "Ongoing 9.00am - 9.00pm Kingfisher Wetlands",
   ])("is named in the digest when it is a week with a word more: %s", async (info) => {
     await scrape("2026-12-24", info);
 
