@@ -779,6 +779,7 @@ const RUN = {
       failedEvent("ev-5", "sure day, write refused"),
       failedEvent("ev-6", "sure day, event gone"),
       failedEvent("ev-7", null),
+      failedEvent("ev-9", "sure day, confirmed since"),
       failedEvent("ev-8", "no time", "no_time_in_source"),
     ],
   },
@@ -802,9 +803,11 @@ const ONE_OF_EACH: Replies = {
   "PATCH db/events?id=eq.ev-5": [403, { message: "permission denied" }],
   "PATCH db/events?id=eq.ev-6": [200, []],
   "PATCH db/events": [200, [{ id: "ev" }]],
+  "GET db/events?select=id&id=in.(ev-6)": [200, []],
+  "GET db/events": [200, [{ id: "ev-9" }]],
 };
 const resolves = (id: string, times: Record<string, string>, extracted: unknown) =>
-  updatesEvent(id, {
+  answersEvent(id, {
     ...times,
     review_status: "auto_resolved",
     deepseek_response: {
@@ -813,7 +816,13 @@ const resolves = (id: string, times: Record<string, string>, extracted: unknown)
     },
   });
 const DAY_TIMES = { start_time: "2026-12-26T00:00:00+08:00" };
+const NOT_CONFIRMED = "or=(review_status.is.null,review_status.neq.confirmed)";
+const answersEvent = (id: string, update: unknown) =>
+  updatesEvent(id, update).replace("&select=", `&${NOT_CONFIRMED}&select=`);
+const readsConfirmed = (ids: string) =>
+  `GET db/events?select=id&id=in.(${ids})&review_status=eq.confirmed`;
 const WRITES_ONE_OF_EACH = [
+  readsConfirmed("ev-1,ev-2,ev-3,ev-4,ev-5,ev-6,ev-9"),
   "POST deepseek",
   resolves(
     "ev-1",
@@ -823,12 +832,14 @@ const WRITES_ONE_OF_EACH = [
   "POST deepseek",
   resolves("ev-2", DAY_TIMES, DAY),
   "POST deepseek",
-  updatesEvent("ev-3", { review_status: "needs_review" }),
+  answersEvent("ev-3", { review_status: "needs_review" }),
   "POST deepseek",
   "POST deepseek",
   resolves("ev-5", DAY_TIMES, DAY),
   "POST deepseek",
   resolves("ev-6", DAY_TIMES, DAY),
+  // No row was written: is it gone, or confirmed since?
+  readsConfirmed("ev-6"),
 ];
 
 const readsRun = (id: string) =>
@@ -840,11 +851,12 @@ const AI_FIX: Row[] = [
     body: { run_id: "run-1" },
     replies: { "GET db/scraper_runs": [200, [RUN]], ...ONE_OF_EACH },
     answer: says(200, {
-      processed: 6,
+      processed: 7,
       resolved: 2,
       unavailable: 1,
       write_failed: 1,
       gone: 1,
+      skipped_confirmed: 1,
       results: [
         { id: "ev-1", status: "resolved", confidence: 95 },
         { id: "ev-2", status: "resolved", confidence: 95 },
@@ -852,6 +864,7 @@ const AI_FIX: Row[] = [
         { id: "ev-4", status: "unavailable", reason: "http_503" },
         { id: "ev-5", status: "write_failed", error: "permission denied" },
         { id: "ev-6", status: "gone" },
+        { id: "ev-9", status: "skipped_confirmed" },
       ],
     }),
     sent: [readsRun("run-1"), ...WRITES_ONE_OF_EACH],
@@ -923,6 +936,7 @@ const EMPTY_AUDIT = {
   ai_unavailable: 0,
   ai_write_failed: 0,
   ai_gone: 0,
+  ai_skipped_confirmed: 0,
   skipped: 0,
 };
 
@@ -943,6 +957,7 @@ const SESSION_AUDIT: Row[] = [
       ai_unavailable: 1,
       ai_write_failed: 1,
       ai_gone: 1,
+      ai_skipped_confirmed: 1,
       skipped: 0,
       by_source: [
         {
@@ -994,6 +1009,12 @@ const SESSION_AUDIT: Row[] = [
           extracted_start: null,
           confidence: 95,
         },
+        {
+          ...auditRow("ev-9", "sure day, confirmed since"),
+          ai_result: "skipped_confirmed",
+          extracted_start: null,
+          confidence: null,
+        },
       ],
       report_write_errors: [],
     }),
@@ -1008,6 +1029,7 @@ const SESSION_AUDIT: Row[] = [
           ai_unavailable: 1,
           ai_write_failed: 1,
           ai_gone: 1,
+          ai_skipped_confirmed: 1,
           ai_audited_at: NOW,
         },
       })}`,
@@ -1059,6 +1081,7 @@ const SESSION_AUDIT: Row[] = [
           ai_unavailable: 0,
           ai_write_failed: 0,
           ai_gone: 0,
+          ai_skipped_confirmed: 0,
           ai_audited_at: NOW,
         },
       })}`,
