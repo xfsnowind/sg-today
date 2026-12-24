@@ -122,6 +122,9 @@ describe("an anchor that only names the organiser (#796)", () => {
     // An event without a summary (#405).
     ["Zhenghua CC - Rummy O", "📍 Dance Studio (Zhenghua CC)", null],
     ["Zhenghua CC - Rummy O", "📍 Zhenghua CC, MPH", null],
+    ["Zhenghua CC - Rummy O", "📍 Zhenghua CC MPH (Level 2)", null],
+    // Cut inside the label of the organiser, who is not the club of the event.
+    ["[Limbang - SMP] Simplified Physical Yoga Exercise", "(Stagmont Park RN)", null],
   ])("learns nothing from %j %j", (title, description, modelAnchor) => {
     expect(learned(title, description, modelAnchor)).toEqual([]);
   });
@@ -149,5 +152,10 @@ describe("an anchor that only names the organiser (#796)", () => {
   it("learns the name of an attraction from another source", () => {
     const museum = "Lee Kong Chian Natural History Museum";
     expect(learned(museum, museum, null, "sistic")).toEqual([museum.toLowerCase()]);
+  });
+
+  it("learns a series of another source that is cut inside its label", () => {
+    const title = "[Social Event for the Young @ Heart] Karaoke Social Mixer";
+    expect(learned(title, null, null, "meetup")).toEqual(["[social event for the young"]);
   });
 });
