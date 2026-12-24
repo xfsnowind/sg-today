@@ -22,7 +22,7 @@
  *
  * Runs two scrape days over the real modules: DeepSeek is stubbed at `fetch`
  * and `deepseek_date_cache` lives in the PostgREST fake. That an event with no
- * answer at all is not queued is pinned in inline-autofix.test.ts.
+ * answer at all is not queued is pinned in backstops.test.ts.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
@@ -35,7 +35,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 

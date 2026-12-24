@@ -6,7 +6,7 @@ import { extractNparksCostPrice, extractNparksDetailPrice } from "../lib/handler
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { parseDateRange } from "../lib/handlers/nparks.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
@@ -424,7 +424,7 @@ async function collectNParks(): Promise<Collected | null> {
   // for events that have raw_date_text. PR 3 of inline-autofix-removal:
   // when the pipeline returns null we hand the event over to
   // `applyDateAutoFix` directly. applyDateAutoFix runs inline before
-  // upsertEvents (in lib/autofix/inline-autofix.ts) — DeepSeek runs during the
+  // upsertEvents (in lib/autofix/date-backstop.ts) — DeepSeek runs during the
   // scrape, subject to throttle + scrape-session dedup, so the row lands
   // in DB with its corrected start_time/end_time on the same scrape tick.
   // Events with no raw_date_text have nothing to feed DeepSeek; skip them.

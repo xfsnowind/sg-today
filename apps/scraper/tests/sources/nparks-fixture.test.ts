@@ -23,7 +23,7 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn(),
 }));
 

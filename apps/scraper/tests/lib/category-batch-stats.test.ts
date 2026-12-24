@@ -45,7 +45,7 @@ vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 function makeBatch(n: number) {

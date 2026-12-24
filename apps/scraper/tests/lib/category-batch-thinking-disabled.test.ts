@@ -67,7 +67,7 @@ vi.mock("../../src/lib/deepseek/deepseek.js", () => ({
   callDeepSeekPrice: vi.fn(),
 }));
 
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 
 /** Output tokens/event measured on 2026-09-06 with thinking disabled. */
 const MEASURED = { plain: 19, anchor: 31 };

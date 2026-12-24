@@ -4,7 +4,7 @@
  * answer DeepSeek had already billed was neither cached nor learned as a keyword
  * rule, so the next run found the event suspicious again and paid for it again.
  *
- * Runs the real category-fix, cache, keyword and upsert modules over the shared
+ * Runs the real category-batch, cache, keyword and upsert modules over the shared
  * PostgREST fake. DeepSeek is stubbed at `fetch`; nothing leaves the process.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -25,7 +25,8 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { processBatch, runCategoryFix } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
+import { runCategoryFix } from "../../src/lib/audit/audit-sweeps.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { _resetBuffer, flushAll } from "../../src/lib/category/category-fix-buffer.js";
 import { clearCategoryKeywordCache } from "../../src/lib/category/category-keyword-cache.js";

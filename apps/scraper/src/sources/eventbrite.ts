@@ -692,7 +692,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
       const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
       // The digest's date section is fed by this buffer, and NOTHING in this file
       // fed it: `recordDateAutoResolved` had exactly one caller
-      // (`lib/autofix/inline-autofix.ts`), which eventbrite does not go through. So every
+      // (`lib/autofix/date-backstop.ts`), which eventbrite does not go through. So every
       // date DeepSeek fixed here was invisible — 2026-09-05 printed
       // "Auto-resolved: 6" (all sportshub) while the call log on the same page
       // showed two eventbrite date calls `resolved`, and the live table holds 29
