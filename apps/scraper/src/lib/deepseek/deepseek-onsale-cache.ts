@@ -155,7 +155,8 @@ export async function putCachedOnSale(
       raw_text_sample: signature.slice(0, RAW_SAMPLE_MAX_CHARS),
       on_sale_at: answer.onSaleAt,
       on_sale_tiers: answer.tiers,
-      confidence: answer.confidence,
+      // An integer column, as in `putCachedDeepSeekDate`.
+      confidence: Math.floor(answer.confidence),
       created_at: now,
       last_hit_at: now,
     },
