@@ -45,44 +45,26 @@ describe("parseSentosaDate", () => {
     expect(result).toBe("2026-06-19T16:00:00.000Z");
   });
 
-  // Fallback shape (empty / invalid input): today's SGT midnight, NOT the
-  // scrape wall-clock. Asserting "is the SGT midnight of today" rather than a
-  // ±window because SGT midnight is hours away from the test's now().
-  function todaySgtMidnight(): string {
-    const ymd = new Intl.DateTimeFormat("en-CA", {
-      timeZone: "Asia/Singapore",
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit",
-    }).format(new Date());
-    return new Date(`${ymd}T00:00:00+08:00`).toISOString();
-  }
-
-  it("returns today's SGT midnight for empty string", () => {
-    expect(parseSentosaDate("")).toBe(todaySgtMidnight());
-  });
-
-  it("returns today's SGT midnight for invalid date string", () => {
-    expect(parseSentosaDate("not-a-date")).toBe(todaySgtMidnight());
-  });
-
-  it("reads a year that is not four digits in SGT (1, 10000) as no date", () => {
-    expect(parseSentosaDate("0001-01-01T00:00:00Z")).toBe(todaySgtMidnight());
-    expect(parseSentosaDate("9999-12-31T23:59:59Z")).toBe(todaySgtMidnight());
+  // Deliberate change (#736): each of these used to give today's SGT midnight, and
+  // the event was written as starting on the day of the run.
+  it.each([
+    [""],
+    ["not-a-date"],
+    ["5 Mar 2027"],
+    // A date that was never set, and one past the four-digit years in SGT.
+    ["0001-01-01T00:00:00"],
+    ["0001-01-01T00:00:00Z"],
+    ["9999-12-31T23:59:59Z"],
+    ["2027-02-32T00:00:00"],
+    ["2027-13-01T00:00:00"],
+  ])("gives no date for '%s'", (raw) => {
+    expect(parseSentosaDate(raw)).toBeNull();
+    expect(parseSentosaEnd(raw, "Beach Festival")).toBeNull();
   });
 
   it("floors 16:00 UTC to the SGT day that starts there", () => {
     expect(parseSentosaDate("2026-06-20T15:59:59Z")).toBe("2026-06-19T16:00:00.000Z");
     expect(parseSentosaDate("2026-06-20T16:00:00Z")).toBe("2026-06-20T16:00:00.000Z");
-  });
-
-  it("always returns a valid ISO string", () => {
-    const inputs = ["2026-04-01T00:00:00", "2026-12-31T23:59:59", "", "garbage"];
-    for (const input of inputs) {
-      const result = parseSentosaDate(input);
-      expect(() => new Date(result)).not.toThrow();
-      expect(new Date(result).toISOString()).toBe(result);
-    }
   });
 
   it("handles Date constructor throwing in try block", () => {
@@ -102,9 +84,7 @@ describe("parseSentosaDate", () => {
 
     try {
       // "throw-trigger" will be passed as "throw-trigger+08:00" to new Date(), which throws
-      const result = parseSentosaDate("throw-trigger");
-      // Should fall through to final fallback: new Date().toISOString()
-      expect(new OrigDate(result).toISOString()).toBe(result);
+      expect(parseSentosaDate("throw-trigger")).toBeNull();
     } finally {
       globalThis.Date = OrigDate;
     }
@@ -165,12 +145,6 @@ describe("sentosa: a day that is not on the calendar", () => {
     expect(parseSentosaEnd("2028-02-29T00:00:00", "Beach Festival")).toBe(
       "2028-02-28T16:00:00.000Z",
     );
-    // The placeholder of a date that was never set, and one `Date` refuses.
-    const today = parseSentosaDate("");
-    for (const raw of ["0001-01-01T00:00:00", "2027-02-32T00:00:00", "2027-13-01T00:00:00"]) {
-      expect(parseSentosaDate(raw)).toBe(today);
-      expect(parseSentosaEnd(raw, "Beach Festival")).toBe(today);
-    }
     expect(named()).toEqual([]);
   });
 });

@@ -63,6 +63,10 @@ const onceAPage =
 const renamed = (counted: string, field: string) =>
   `${counted} listed events have no usable ${field}, more than half, so the field was ` +
   "probably renamed and this run did not write them";
+/** The field is there, and its text cannot be read (#736). */
+const reshaped = (counted: string, field: string) =>
+  `${counted} listed events have no usable ${field}, more than half, so its format has ` +
+  "probably changed and this run did not write them";
 const left = (counted: string, field: string) =>
   `${counted} listed events have no usable ${field}, so this run did not write them`;
 
@@ -244,14 +248,14 @@ describe("the sentosa API", () => {
     endDate: `2027-03-0${n}T00:00:00`,
   }));
   /** Both months answer with these events. The fallback page lists "On the page". */
-  const scrape = (edit: Edit = (body) => body) => {
+  const scrape = (edit: Edit = (body) => body, stored: Record<string, unknown>[] = []) => {
     const onPage = { ...events[0], id: "page-1", eventName: "On the page" };
     const listing = {
       componentName: "EventListing",
       fields: { eventsResults: { events: [onPage], resultCount: 1 } },
     };
     const state = { sitecore: { route: { placeholders: { "jss-main": [listing] } } } };
-    db.reset();
+    db.reset({ events: stored });
     return visit(
       scrapeSentosa,
       siteWith({
@@ -287,6 +291,60 @@ describe("the sentosa API", () => {
       }),
     ]);
     expect(run.warnings[0].kind).toBeUndefined();
+  });
+
+  // #736: such an event was written as starting on the day of the run.
+  it.each([["TBC"], ["5 Mar 2027"], ["0001-01-01T00:00:00"]])(
+    "names the event whose startDate is %s, and does not write it",
+    async (text) => {
+      const row = {
+        id: "row-2",
+        source: "sentosa",
+        source_id: "sen-2",
+        status: "active",
+        start_time: "2026-10-31T16:00:00+00:00",
+        end_time: "2026-11-30T16:00:00+00:00",
+      };
+      const run = await scrape((body) => body.replace(events[1].startDate, text), [row]);
+
+      expect(run.rows.map((r) => r.source_id)).toEqual(["sen-1", "sen-3"]);
+      expect(run.warnings).toEqual([
+        expect.objectContaining({
+          source: "sentosa",
+          selector: `${API_LIST} startDate`,
+          detail: left("2 of 6", "startDate"),
+          sample: `Beach Party 2 ("${text}"); Beach Party 2 ("${text}")`,
+          kind: "unwritten",
+        }),
+      ]);
+      // Still listed, so the sweep of ended rows leaves its row alone.
+      expect(db.rows("events").map((r) => r.status)).toEqual(["active"]);
+    },
+  );
+
+  it("says that the format has changed when no startDate can be read", async () => {
+    const run = await scrape((body) => body.replace(/"2027-03-0(\d)T00:00:00"/g, '"$1 Mar 2027"'));
+
+    expect(run.rows).toEqual([]);
+    expect(run.warnings).toEqual([
+      expect.objectContaining({
+        source: "sentosa",
+        selector: `${API_LIST} startDate`,
+        detail: reshaped("6 of 6", "startDate"),
+        sample: 'startDate: "1 Mar 2027"',
+      }),
+    ]);
+    expect(run.warnings[0].kind).toBeUndefined();
+  });
+
+  // `parseSentosaDate` names such a day itself (#598), with the title.
+  it("names a startDate that is not on the calendar once", async () => {
+    const run = await scrape((body) => body.replace(events[1].startDate, "2027-02-30T00:00:00"));
+
+    expect(run.rows.map((r) => r.source_id)).toEqual(["sen-1", "sen-3"]);
+    expect(run.warnings.map((w) => w.detail)).toEqual([
+      '"30 Feb 2027" is not on the calendar, so "Beach Party 2" was not written',
+    ]);
   });
 });
 
