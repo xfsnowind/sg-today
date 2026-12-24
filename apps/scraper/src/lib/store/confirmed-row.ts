@@ -161,7 +161,12 @@ const startsAtEight = (text: string | null | undefined): boolean =>
   namedClockTimes(text ?? null).has("08:00") || /T00:00/.test(text ?? "");
 
 /** A start that is only a day, without an end, is over when that day is. */
-function isOver({ start_time, end_time }: Times, source: string, nowMs: number): boolean {
+function isOver(times: Reading, source: string, nowMs: number): boolean {
+  const { start_time, end_time, endsWithSessions } = times;
+  // That end is a day, also within 24 hours of the start, where a midnight is a party's end.
+  if (end_time && endsWithSessions) {
+    return Date.parse(formatSgtIso(sgtDate(end_time), "24:00")) < nowMs;
+  }
   const end = end_time ?? (isSGTMidnight(start_time) ? start_time : null);
   return isEventOver({ start_time, end_time: end, source }, nowMs);
 }

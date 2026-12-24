@@ -104,8 +104,7 @@ describe("two mandai cards with one title (#451)", () => {
     const { subject, text } = await digest();
     const watch = watchLines(text);
     expect(watch).toHaveLength(1);
-    expect(watch[0]).toContain("mandai: a listed event was not written");
-    expect(watch[0]).toContain("rhino-discovery-booth");
+    expect(watch[0]).toMatch(/mandai: the event \S*rhino-discovery-booth was not written/);
     expect(watch[0]).toMatch(/kept .*2027-09-19.*19 & 20 Sep 2027.*dropped .*2027-09-26/);
     expect(text).not.toContain("Needs action");
     expect(subject).not.toContain("ACTION REQUIRED");
@@ -157,7 +156,7 @@ describe("events that share a source_id in one batch (#451)", () => {
     expect(storedDates()).toEqual(["2027-09-18", "2027-09-25"]);
     const watch = watchLines((await digest()).text);
     expect(watch).toHaveLength(1);
-    expect(watch[0]).toContain("meetup: a listed event was not written");
+    expect(watch[0]).toContain("meetup: the event 310000001 was not written");
     expect(watch[0]).toContain(named);
   });
 
@@ -204,8 +203,8 @@ describe("events that share a source_id in one batch (#451)", () => {
         source: "meetup",
         selector: `310000001 dropped ${dropped}`,
         detail:
-          "a listed event was not written: an earlier event of this run with another title or " +
-          "time has the same source_id",
+          "the event 310000001 was not written: an earlier event of this run with another title " +
+          "or time has the same source_id",
         subject: "310000001",
         sample: `310000001 kept ${kept}, dropped ${dropped}`,
         kind: "unwritten",
