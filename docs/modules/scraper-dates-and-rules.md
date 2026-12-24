@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,222 lines.
+The slice has 54 files and 12,216 lines.
 
 ### Chain and shared parsers
 
@@ -107,7 +107,7 @@ The slice has 54 files and 12,222 lines.
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
 | `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
-| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead`, `attachRunSessions` | 387 |
+| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `handle`, `showsAhead`, `attachRunSessions` | 381 |
 | `handlers/gbtb-listing.ts` | An event of the gbtb calendar API to a row: the text of its spans, the `source_id`, the shows that are free by their title | `gbtbItemToEvent`, `gbtbInfoText`, `gbtbSourceId`, `GBTBItem`, `GBTBResponse`, `GBTB_SITE` | 100 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 256 |
@@ -167,4 +167,3 @@ Full entries are in the findings file for this round.
 - `parseMultiSessionNotes` and `parseOccurrenceText` parse the same SISTIC notes with two grammars. DATE-09.
 - Two JSON-LD walks. `extractEventJsonLd` picks one event of the page. `handlers/sportshub.ts` goes on to the next event when the first has no date it accepts. DATE-10.
 - Two tag-strip chains in `parseMultiSessionNotes` that decode entities differently from `toPlainText`. DATE-12.
-- The gbtb tuple wrapper `parseDateRange` has no production caller. DATE-14.
