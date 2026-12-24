@@ -1,4 +1,5 @@
 /** Sends the daily digest through the Resend API. The one part of the digest with side effects. */
+import { sendResendEmail } from "@sg-today/integrations";
 import { renderHtml } from "./render-html.js";
 import { renderSubject, renderText } from "./render-text.js";
 import { buildDigestReport, type ScrapeDigest } from "./report.js";
@@ -51,18 +52,18 @@ export async function sendScrapeDigest(digest: ScrapeDigest, runLabel?: string):
   const html = renderHtml(report, subject, now);
 
   try {
-    const res = await fetch("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.apiKey}`,
-      },
-      body: JSON.stringify({ from: env.from, to: env.to, subject, text, html }),
+    const res = await sendResendEmail({
+      apiKey: env.apiKey,
+      from: env.from,
+      to: env.to,
+      subject,
+      text,
+      html,
       // L3: the digest is the last step of the scrape; undici fetch has no
       // default timeout, so a hung Resend connection would stall the run (and
       // the dedup step after it) until the CI wall-clock kills it. Bound it —
       // the catch below handles the reject.
-      signal: AbortSignal.timeout(10_000),
+      timeoutMs: 10_000,
     });
 
     if (res.ok) {
