@@ -208,11 +208,13 @@ scrapers in this order, then send the digest."
   default = `once` (scrape → dedup, used by `start:local` and
   the `all` workflow choice).
 - `apps/scraper/src/lib/run/orchestrator.ts` — `runScrapers()`, plus the
-  `ALL_SOURCES` inventory it iterates. In order:
-  1. `clearScrapeSessionDedup()` — reset the DeepSeek call dedup map
-     for the session (closes R7).
-  2. `Promise.allSettled(...)` over every `runScraper(name, fn)` in
-     `ALL_SOURCES`.
+  `ALL_SOURCES` inventory it hands to `runSources()`
+  (`lib/run/run-sources.ts`). That one function holds the run and decides
+  when each in-process store is emptied. In order:
+  1. Empty what served only the last run: the DeepSeek call dedup map
+     (`clearScrapeSessionDedup()`, closes R7), the occurrence-fallback
+     counter and the caches of the three learned-rule tables.
+  2. `Promise.allSettled(...)` over every `runScraper(name, fn)`.
   3. `runPostScrape()` (`lib/run/post-scrape.ts`) —
      `purgePastEventbriteEvents()`, then
      `pruneCancelledEventbriteEvents()`: Eventbrite ToS §3.1 + soft
@@ -222,10 +224,18 @@ scrapers in this order, then send the digest."
   4. `flushAll()` from `category-fix-buffer.ts` — drain residual
      suspicious-category events to DeepSeek (batch < 20 leftovers);
      see Category Tagging §2.5 for the buffer protocol.
-  5. `sendScrapeDigest(buildScrapeDigest(), ...)` — send email
+  5. Empty the failure and autofix stores into one `RunSignals` value,
+     then `sendScrapeDigest(buildScrapeDigest(...), ...)` — send email
      (Run Report §2.10) + `resetStats()` for DeepSeek counters. One
      email per scrape, and its DeepSeek stats now cover the whole run
      rather than being split into two half-views by `resetStats()`.
+
+  `--source` and `src/audit.ts` call `runSources()` with
+  `report: null`, which leaves only step 2: no store is emptied, nothing
+  is purged or sent. `--source` also runs its sources one after the
+  other (`inTurn`). A new store needs its line in `run-sources.ts`:
+  `tests/lib/run-lifecycle.test.ts` fails on a file with module state
+  that `run-sources.ts` does not import.
 
   `ALL_SOURCES` is exported so `lib/run/scraper-schedule.ts` (the inventory
   behind /admin/scrapers) and `src/audit.ts` can both read from it
