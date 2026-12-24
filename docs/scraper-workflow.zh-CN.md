@@ -1598,7 +1598,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **ToS §3.1（清理过期事件）。** 每次 fast scrape 后跑
   `purgePastEventbriteEvents()`，删除活动已结束的行，不看 `status` 和
   `review_status`：§3.1 对 owner 确认过的行没有例外。有结束时间的行，
-  `end_time < now` 就算结束。没有结束时间的行在 #580 之前永远不删，现在按网站
+  `end_time < now` 就算结束。结束时间正好是当天零点的行，可能只是写了最后一天、
+  没写几点，所以先读出来由 `isEventOver` 判断：到 12 点结束的派对删掉，今天是最后
+  一天的活动留到明天（#182）。没有结束时间的行在 #580 之前永远不删，现在按网站
   自己的规则判断，即 `packages/types` 的 `isEventOver`：开始后过了
   `DEFAULT_EVENT_DURATION_MS` 算结束；从新加坡时间零点开始的行表示不知道几点，
   永远不算结束。它的 `event_occurrences` 也必须全部结束，因为 `start_time` 可能
