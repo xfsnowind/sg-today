@@ -133,14 +133,14 @@ describe("sportshub's venue survives a long description (#259)", () => {
     .trim();
   const VENUE = "Singapore Indoor Stadium";
 
-  const aemCard = (description: string) =>
+  const aemCard = (description: string, venue = VENUE) =>
     parseCardListingJson(
       aemListing([
         {
           title: "Maroon 5 Asia 2027",
           description,
           dates: ["2027-02-14"],
-          venue: VENUE,
+          venue,
           tag: { name: "Entertainment" },
           webDetailPath: "/en/things-to-do/events/maroon-5-asia-2027.html",
         },
@@ -172,6 +172,11 @@ describe("sportshub's venue survives a long description (#259)", () => {
   it("does not cut an emoji in half to make room", () => {
     const [event] = aemCard("🎤".repeat(300));
     expect(event.description).toBe(`${"🎤".repeat(236)} (${VENUE})`);
+  });
+
+  it("keeps to 500 characters when the venue field holds a longer text", () => {
+    const [event] = aemCard(LONG, "Gate 5, then left. ".repeat(40));
+    expect(event.description).toHaveLength(500);
   });
 
   it("leaves a text alone that fits with its venue, to the last character", () => {
