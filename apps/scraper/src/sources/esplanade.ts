@@ -129,7 +129,7 @@ export function selectDetailUrls(
  * (declining them is pinned behaviour); anything else is a structure warning —
  * the miss used to vanish without a word (1 of 200 pages on 2026-12-06).
  */
-function reportNoEvent(url: string, html: string, jsonLd: string): null {
+function reportNoEvent(url: string, html: string, jsonLd: string, unrealStart = false): null {
   const why = explainEsplanadeMiss(html);
   if (why.cancelled) {
     console.log(`[esplanade] "${why.title}" is withdrawn and has no dates — skipped (${url})`);
@@ -147,6 +147,8 @@ function reportNoEvent(url: string, html: string, jsonLd: string): null {
     detail,
     url,
     sample: why.title ?? (typeof html === "string" ? html.slice(0, 300) : undefined),
+    // The page's own mistake (#598), so there is no selector to repair.
+    ...((why.unrealStart || unrealStart) && { kind: "unwritten" as const }),
   });
   return null;
 }
@@ -233,16 +235,20 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 
   const startTime = parseEsplanadeDate(ev.startDate);
   if (!startTime) {
-    return reportNoEvent(url, fetched.body, `Event startDate unparseable (${ev.startDate})`);
+    const unrealStart = parseEsplanadeDate(ev.startDate, { end: true }) !== null;
+    const why = `Event startDate unparseable (${ev.startDate})`;
+    return reportNoEvent(url, fetched.body, why, unrealStart);
   }
-
-  const endTime = parseEsplanadeDate(ev.endDate);
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
   if (!sourceId) return reportNoEvent(url, fetched.body, `no source id from ${finalUrl}`);
 
   const title = ev.name.trim();
+  const end = parseEsplanadeDate(ev.endDate, { end: true, source: "esplanade", event: title });
+  // An end on "31 Apr" is moved to the 30th, which can be before a start that evening.
+  const isMoved = end !== parseEsplanadeDate(ev.endDate);
+  const endTime = isMoved && end && Date.parse(end) < Date.parse(startTime) ? null : end;
   const description = ev.description
     ? ev.description.trim().replace(/\r\n/g, "\n").slice(0, 500)
     : null;
