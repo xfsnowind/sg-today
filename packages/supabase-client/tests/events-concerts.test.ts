@@ -94,12 +94,12 @@ describe("getConcerts with a recurring concert (#417)", () => {
   });
 
   it("lists the run once, at its first night, beside a one-night show", async () => {
-    const { data, count } = await getConcerts(client, { orderBy: "on_sale_at" });
+    const { data, dbMatchCount } = await getConcerts(client, { orderBy: "on_sale_at" });
     expect(listed(data)).toEqual([
       ["one-night", "2027-01-16T11:00:00+00:00"],
       ["two-nights", "2027-01-16T19:00:00+08:00"],
     ]);
-    expect(count).toBe(2);
+    expect(dbMatchCount).toBe(2);
   });
 
   it("lists it in the Sports Hub headliner read", async () => {
@@ -112,16 +112,16 @@ describe("getConcerts with a recurring concert (#417)", () => {
 
   it("moves it to night two once night one has started", async () => {
     at("2027-01-16T20:00:00");
-    const { data, count } = await getConcerts(client);
+    const { data, dbMatchCount } = await getConcerts(client);
     expect(listed(data)).toEqual([["two-nights", "2027-01-17T19:00:00+08:00"]]);
-    expect(count).toBe(1);
+    expect(dbMatchCount).toBe(1);
   });
 
   it("drops it once the last night has started", async () => {
     at("2027-01-17T20:00:00");
-    const { data, count } = await getConcerts(client);
+    const { data, dbMatchCount } = await getConcerts(client);
     expect(data).toEqual([]);
-    expect(count).toBe(0);
+    expect(dbMatchCount).toBe(0);
   });
 
   it("returns a one-night show exactly as the events table holds it", async () => {
@@ -132,9 +132,9 @@ describe("getConcerts with a recurring concert (#417)", () => {
   it("counts a one-night show once when it also has an occurrence row", async () => {
     db.events = [ONE_NIGHT];
     db.occurrences = [night("one-night", "2027-01-16")];
-    const { data, count } = await getConcerts(client);
+    const { data, dbMatchCount } = await getConcerts(client);
     expect(listed(data)).toEqual([["one-night", "2027-01-16T11:00:00+00:00"]]);
-    expect(count).toBe(1);
+    expect(dbMatchCount).toBe(1);
   });
 
   it("lists a run whatever the number of nights the others have left", async () => {
@@ -149,12 +149,12 @@ describe("getConcerts with a recurring concert (#417)", () => {
       ),
       night("later", "2030-06-01"),
     ];
-    const { data, count } = await getConcerts(client);
+    const { data, dbMatchCount } = await getConcerts(client);
     expect(listed(data)).toEqual([
       ["later", "2030-06-01T19:00:00+08:00"],
       ["nightly", "2027-01-01T19:00:00+08:00"],
     ]);
-    expect(count).toBe(2);
+    expect(dbMatchCount).toBe(2);
     expect(db.sent.map((r) => r.table)).toEqual(["events"]);
   });
 
@@ -222,9 +222,9 @@ describe("getConcerts on show day, with an end before the start", () => {
       night("hidden", d, "12:00:00", null),
     );
     at(`2026-12-26T${clock}`);
-    const { data, count } = await getConcerts(client);
+    const { data, dbMatchCount } = await getConcerts(client);
     expect(data.map((e) => [e.start_time, e.end_time])).toEqual([[`${day}T12:00:00+08:00`, null]]);
-    expect(count).toBe(1);
+    expect(dbMatchCount).toBe(1);
   });
 
   it("ends a show past midnight on the next day", async () => {
@@ -255,8 +255,8 @@ describe("getConcerts on show day, with an end before the start", () => {
 // show that starts at midnight (#430).
 describe("getConcerts with a show whose time is unknown", () => {
   const ids = async () => {
-    const { data, count } = await getConcerts(client);
-    expect(count).toBe(data.length);
+    const { data, dbMatchCount } = await getConcerts(client);
+    expect(dbMatchCount).toBe(data.length);
     return data.map((e) => [e.id, e.start_time]);
   };
 
@@ -313,10 +313,10 @@ describe("getConcerts with a run stored as one row without clock times", () => {
   const run = (id: string, first: string, last: string, source = "sportshub") =>
     concert(id, { source, start: sgt(first), end: sgt(last) });
 
-  /** [id, start_time] per row; `count` must agree with the rows. */
+  /** [id, start_time] per row; `dbMatchCount` must agree with the rows. */
   const days = async () => {
-    const { data, count } = await getConcerts(client);
-    expect(count).toBe(data.length);
+    const { data, dbMatchCount } = await getConcerts(client);
+    expect(dbMatchCount).toBe(data.length);
     return data.map((e) => [e.id, e.start_time]);
   };
 
@@ -490,7 +490,7 @@ describe("getConcerts: limit and paging count the runs", () => {
   it("returns `limit` rows, the first in the asked order, in one request", async () => {
     const page = await getConcerts(client, { orderBy: "on_sale_at", limit: 3 });
     expect(page.data.map((e) => e.id)).toEqual(["run-0", "single-1", "run-2"]);
-    expect(page).toMatchObject({ count: 4, hasMore: true, nextOffset: 3 });
+    expect(page).toMatchObject({ dbMatchCount: 4, hasMore: true, nextOffset: 3 });
     expect(db.sent.map((r) => r.table)).toEqual(["events"]);
   });
 
@@ -503,7 +503,7 @@ describe("getConcerts: limit and paging count the runs", () => {
         limit: 3,
         offset,
       });
-      expect(page.count).toBe(4);
+      expect(page.dbMatchCount).toBe(4);
       seen.push(...page.data.map((e) => e.id));
       if (!page.hasMore) break;
       offset = page.nextOffset;
