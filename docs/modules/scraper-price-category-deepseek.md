@@ -21,7 +21,7 @@ Nothing here runs on its own. Callers start it.
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 | `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
 
-The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
+The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/occurrences/occurrence-backstop.ts`, `lib/rules/date-rule-learning.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `askDate` and `callDeepSeek` here.
 
 ## How it works
 
@@ -50,7 +50,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/i
 | `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `category/route-suspicious.ts` |
 | `deepseek_onsale_cache` | `deepseek-onsale-cache.ts` | `(source, hashRawText(source, signature))` | `ONSALE_CACHE_TTL_DAYS` = 365 | `onsale-extract.ts` |
 
-`deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.
+`date-answer.ts` takes the date and the occurrence backstop through the date cache: read, ask, store, with one `DatePolicy` each. sistic and eventbrite carry their own copy of those steps (PIPE-09). `deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.
 
 ### Category
 
@@ -93,7 +93,8 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | --- | --- | --- | --- |
 | `deepseek/deepseek-call.ts` | What a kind of call is, and the one function that makes a call | `DeepSeekCallSpec`, `askDeepSeek` | 142 |
 | `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 904 |
-| `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 120 |
+| `deepseek/date-answer.ts` | One date answer, from the cache or from a call, and stored. What differs between the date and the occurrence backstop is a `DatePolicy` | `askDate`, `DateAnswer`, `DATE_POLICY`, `OCCURRENCE_POLICY`, `DateSpan` | 195 |
+| `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 114 |
 | `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 469 |
 | `deepseek/reasoning-usage.ts` | Add up the token usage of two generations | `addUsage`, `sumReasoning` | 52 |
 
