@@ -1,4 +1,10 @@
-import { DEFAULT_EVENT_DURATION_MS, isSGTMidnight, sgtDayOf, type Event } from "@sg-today/types";
+import {
+  DEFAULT_EVENT_DURATION_MS,
+  eventEndMs,
+  isSGTMidnight,
+  sgtDayOf,
+  type Event,
+} from "@sg-today/types";
 import { httpUrlOrNull } from "./escape-html";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -31,8 +37,12 @@ interface EntryTimes {
  *
  * An end that is not after the start is no end: RFC 5545 requires DTEND after
  * DTSTART, and a one-day visitsg event is stored with the two equal (#439).
+ *
+ * After a clock start, `eventEndMs` tells an end at SGT midnight that is a last
+ * day (all of it counts) from a party until 12 am (#182).
  */
-function entryTimes({ start_time, end_time }: Event): EntryTimes {
+function entryTimes(event: Event): EntryTimes {
+  const { start_time, end_time } = event;
   const start = Date.parse(start_time);
   const end = end_time && Date.parse(end_time) > start ? Date.parse(end_time) : null;
   return isSGTMidnight(start_time)
@@ -40,7 +50,7 @@ function entryTimes({ start_time, end_time }: Event): EntryTimes {
     : {
         allDay: false,
         start: calendarInstant(start),
-        end: calendarInstant(end ?? start + DEFAULT_EVENT_DURATION_MS),
+        end: calendarInstant(end === null ? start + DEFAULT_EVENT_DURATION_MS : eventEndMs(event)),
       };
 }
 
