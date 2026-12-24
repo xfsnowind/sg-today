@@ -138,7 +138,7 @@ describe("scrapeNLB", () => {
     expect(evt2.is_free).toBe(false);
   });
 
-  // #86 — upsertEvents recomputes the category, so the event type has to reach it.
+  // #86 — upsertEvents computes the category, so the event type has to reach it.
   it("hands the event type and branch to upsert as the category hint", async () => {
     serve({ [APRIL]: [makeNLBResponse([makeNLBResult()])] });
 

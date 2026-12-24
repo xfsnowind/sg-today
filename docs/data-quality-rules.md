@@ -99,7 +99,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
   5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
   6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
   7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`); an `@` or an HTML entity between two words becomes a space or its apostrophe (`Yoga@Bishan`, `Children&rsquo;s`)
-- **DeepSeek category fix** (`category-fix.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
+- **DeepSeek category fix** (`category-batch.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
 - `conference`, `summit`, `symposium` are NOT workshop keywords (these are large events, categorized as "others")
 - `meditation` and `meditate` are workshop keywords (not sports)
@@ -116,7 +116,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 - Detection: `start_time` is more than 24 hours before current time → event is "long-running"
 - For long-running events with `end_time` still in the future: display in current time-of-day section, show daily time only
 - Date prefix (e.g., "Sat, 5 Apr · ") is only shown for future events that start on a different day than today
-- This rule applies to all date filter views (Today, Tomorrow, Weekend, Week)
+- This rule applies to the views of one day (Today, Tomorrow). Weekend, This Week, Next Week and a custom range print the start date on every timed card, because a long-running row sits under the first day of the view, which is not the day it started (ba658a43, #642)
 
 ## Validation Checklist
 
@@ -133,7 +133,7 @@ Run after every scraper change:
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
 11. Cross-source dedup: max 5-10 true duplicates per run
-12. Long-running events (started > 1 day ago) must NOT show start date prefix on card
+12. In the Today and Tomorrow views, long-running events (started > 1 day ago) must NOT show start date prefix on card
 
 ## Known Limitations
 

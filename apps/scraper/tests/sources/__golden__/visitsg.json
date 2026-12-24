@@ -2,9 +2,6 @@
   "events": [
     {
       "_categoryHint": "Entertainment",
-      "category": [
-        "arts"
-      ],
       "currency": "SGD",
       "description": "Get ready for an explosive night of pop-rock anthems, powerful vocals, and electrifying live energy as AGAINST THE CURRENT returns to Singapore with their ‘Till Death &amp; Back’ Tour at Capitol Theatre!",
       "end_time": "2027-01-19T00:00:00.000Z",
@@ -23,9 +20,6 @@
     },
     {
       "_categoryHint": "Attractions",
-      "category": [
-        "others"
-      ],
       "description": "Christmas Wonderland marks its 13th edition with dazzling new attractions alongside all-time festive favourites, from stunning light displays and Blizzard Time snowfall to carnival games and rides, festive shopping, and more at Gardens by the Bay.",
       "end_time": "2027-01-03T00:00:00.000Z",
       "image_url": "https://assets.content.stb.gov.sg/jnca2rro797epu3rz0aa0rnntugd",
@@ -41,9 +35,6 @@
     },
     {
       "_categoryHint": "Entertainment",
-      "category": [
-        "others"
-      ],
       "description": "The Ultimate Disney Fan Event is coming to Singapore! Mark your calendars and get ready for an unforgettable celebration of Disney stories and experiences. Tickets go on sale from November 2026. More details to follow.",
       "end_time": "2027-06-27T00:00:00.000Z",
       "image_url": null,
@@ -59,9 +50,6 @@
     },
     {
       "_categoryHint": "Entertainment",
-      "category": [
-        "others"
-      ],
       "currency": "SGD",
       "description": "Ring in 2027 by the sea at Canopy Changi Village’s New Year’s Eve countdown with Heineken. Enjoy DJ sets by Feosho and Maverick, a Glow Stamp Rally, and a lucky draw.",
       "end_time": "2027-01-01T01:00:00+08:00",
@@ -80,9 +68,6 @@
     },
     {
       "_categoryHint": "Arts Entertainment History & Culture",
-      "category": [
-        "music"
-      ],
       "description": "The award-winning period orchestra and chorus of the Bach Collegium Japan bring Handel's Messiah to life in their Singapore debut. Experience the familiar arias, glorious choruses, and that resounding finale of this timeless classic this December!",
       "end_time": "2026-12-27T00:00:00.000Z",
       "image_url": "https://assets.content.stb.gov.sg/events/f22fbb66-7314-4c68-9634-8d3279db26ec/BCJ Key Image (Border).png",
@@ -98,9 +83,6 @@
     },
     {
       "_categoryHint": "Arts History & Culture",
-      "category": [
-        "arts"
-      ],
       "currency": "SGD",
       "description": "An exhibition exploring 1960s Singapore and Malaya through the art of Lai Foong Moi, focusing on themes of identity, social transformation, and belonging. It is part of the Dalam Singapore series.",
       "end_time": "2027-10-03T23:59:00.000+08:00",
@@ -119,10 +101,6 @@
     },
     {
       "_categoryHint": "Sports",
-      "category": [
-        "sports",
-        "family"
-      ],
       "description": "Experience world-class rugby sevens at HSBC SVNS Singapore 2027, the only Southeast Asian stop on the HSBC SVNS Series, featuring two days of thrilling matches, entertainment and family-friendly festivities.",
       "end_time": "2026-12-31T00:00:00.000Z",
       "image_url": null,
@@ -138,9 +116,6 @@
     },
     {
       "_categoryHint": "show_all Popular",
-      "category": [
-        "others"
-      ],
       "description": "Bright lights, buzzing atmosphere and an unforgettable display of fireworks await at the Marina Bay Singapore Countdown.",
       "end_time": "2027-01-01T00:00:00.000Z",
       "image_url": null,
@@ -156,9 +131,6 @@
     },
     {
       "_categoryHint": "Festivals show_all",
-      "category": [
-        "others"
-      ],
       "description": "You might not get snow or reindeers, but Christmas in Singapore is as big as any other celebration during the year.",
       "end_time": "2026-12-25T00:00:00.000Z",
       "image_url": null,
@@ -174,9 +146,6 @@
     },
     {
       "_categoryHint": "Nature & Wildlife Attractions",
-      "category": [
-        "workshops"
-      ],
       "currency": "SGD",
       "description": "Embark on a multi-sensory journey into the depths of the Ocean through immersive 360° spatial projection, free-roaming VR adventure and hands-on wow moments at every turn.",
       "end_time": "2027-01-03T00:00:00.000Z",

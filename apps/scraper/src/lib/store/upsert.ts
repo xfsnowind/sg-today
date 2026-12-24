@@ -2,7 +2,7 @@ import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
 import { routeSuspiciousCategories, type WrittenRow } from "../category/route-suspicious.js";
-import { applyOccurrenceAutoFix } from "../autofix/inline-autofix.js";
+import { applyOccurrenceAutoFix } from "../occurrences/occurrence-backstop.js";
 import { ENDED_GRACE_DAYS } from "./ended-grace.js";
 import { ID_CHUNK } from "./ended-rows.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../fetch/map-with-concurrency.js";

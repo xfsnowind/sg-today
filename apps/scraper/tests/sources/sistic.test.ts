@@ -17,10 +17,8 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
   mockGetCachedDate: vi.fn().mockResolvedValue(null),
@@ -61,7 +59,7 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { lastSessionDate } from "../../src/lib/occurrences/occurrence-generator.js";
 import {
   scrapeSistic,
@@ -395,8 +393,7 @@ describe("scrapeSistic", () => {
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toBe("Sands Theatre");
     expect(ev1.raw_date_text).toBe("Wed, 15 Apr - Sun, 30 Jun 2026");
-    expect(Array.isArray(ev1.category)).toBe(true);
-    // #86 — upsertEvents recomputes the category, so the genre has to reach it.
+    // #86 — upsertEvents computes the category, so the genre has to reach it.
     expect(ev1._categoryHint).toBe("Musical");
 
     // Verify free event

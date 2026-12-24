@@ -2,7 +2,7 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { Event } from "@sg-today/types";
+import type { DateView, Event } from "@sg-today/types";
 import { sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
@@ -26,7 +26,7 @@ function CollapsibleSection({
   label: string;
   events: Event[];
   isPast: boolean;
-  dateFilter?: string;
+  dateFilter?: DateView;
   priorityCount?: number;
   markEnded?: boolean;
 }) {
@@ -155,7 +155,7 @@ function CollapsibleSection({
 
 /** Whether a section should show "Ended" badge — only for today's events */
 export function isSectionEnded(
-  dateFilter: string,
+  dateFilter: DateView,
   sectionEndHour: number,
   currentHour: number,
 ): boolean {
@@ -213,7 +213,7 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
  * boundary should be bucketed under this date, not their actual start date.
  * Returns null when no clamp applies (e.g., today, tomorrow, past).
  */
-export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string | null {
+export function getRangeStartDateKey(dateFilter: DateView, mockNow?: Date): string | null {
   const now = (mockNow ?? new Date()).getTime();
   const { weekday } = sgtParts(now);
   // In steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542).
@@ -233,7 +233,7 @@ export function TimeSections({
   markEnded = false,
 }: {
   events: Event[];
-  dateFilter?: string;
+  dateFilter?: DateView;
   /**
    * Show events that have already finished as visibly over (greyed, "Ended")
    * instead of assuming every row is attendable. Set when a search is active —

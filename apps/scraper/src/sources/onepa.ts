@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -245,14 +244,12 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const sourceUrl = buildSourceUrl(item);
 
   const title = item.Name;
-  const category = categorizeEvent(title, description, isFree, "onepa", minPrice, maxPrice);
 
   return {
     title,
     description,
     start_time: startTime,
     end_time: endTime,
-    category,
     is_free: isFree,
     is_sold_out: cancelled,
     // #404 — a cancellation is observed, so it is known: without the flag the

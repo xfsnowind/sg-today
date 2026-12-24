@@ -32,7 +32,7 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: vi.fn(),
 }));
 

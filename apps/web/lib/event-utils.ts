@@ -1,4 +1,10 @@
-import { isEventOver, isSGTMidnight, type Event, type SchedulePattern } from "@sg-today/types";
+import {
+  isEventOver,
+  isSGTMidnight,
+  type DateView,
+  type Event,
+  type SchedulePattern,
+} from "@sg-today/types";
 import { prettySourceName, sourceUrl } from "@/lib/source-utils";
 import { localeToBCP47 } from "@/lib/format-date";
 import { timesAreOnRows } from "@/lib/schedule-pattern";
@@ -291,7 +297,7 @@ export function formatDay(iso: string, locale?: "en" | "zh"): string {
  */
 export function formatTime(
   event: Pick<Event, "start_time" | "end_time" | "source" | "is_recurring">,
-  { dateFilter, locale, now }: { dateFilter?: string; locale: "en" | "zh"; now: Date },
+  { dateFilter, locale, now }: { dateFilter?: DateView; locale: "en" | "zh"; now: Date },
 ): string | null {
   const { start_time: startStr, end_time: endStr, source } = event;
   const startDate = new Date(startStr);
@@ -333,7 +339,10 @@ export function formatTime(
   // including custom from/to ranges (review F5: a long-running event under
   // the range's first-day section otherwise rendered a bare "8:00 pm").
   const isMultiDayFilter =
-    dateFilter === "weekend" || dateFilter === "week" || dateFilter === "range";
+    dateFilter === "weekend" ||
+    dateFilter === "week" ||
+    dateFilter === "next-week" ||
+    dateFilter === "range";
 
   const eventDay = startDate.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });
   const todayDay = now.toLocaleDateString("en-SG", { timeZone: "Asia/Singapore" });

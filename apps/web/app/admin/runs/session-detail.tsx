@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-import { adminFetch } from "@/lib/admin-fetch";
 import type { SessionAuditRequest, SessionAuditResponse } from "@/lib/admin/contracts";
 import {
   dayLabel,
@@ -12,47 +10,24 @@ import {
   toAuditSummary,
   type Session,
 } from "@/lib/admin/run-sessions";
-import type { ApiError } from "@/lib/api-answers";
 import { AuditReport } from "./audit-report";
 import { ExtractionBar } from "./extraction-bar";
 import { RunCard } from "./run-card";
+import { postAdmin, useAction } from "./use-action";
 
 export function SessionDetail({ session, onBack }: { session: Session; onBack: () => void }) {
-  const [auditState, setAuditState] = useState<"idle" | "running" | "done" | "error">("idle");
-  const [auditResult, setAuditResult] = useState<SessionAuditResponse | null>(null);
-  const [auditError, setAuditError] = useState<string | null>(null);
+  const [audit, runAudit] = useAction(() =>
+    postAdmin<SessionAuditResponse>("/admin/api/session-audit", {
+      run_ids: session.runs.map((r) => r.id),
+    } satisfies SessionAuditRequest),
+  );
 
   const failCount = session.totalMidnight + session.totalNeeds;
   const hasReport = session.runs.some((r) => r.extraction_report);
   const storedAudit = storedAuditSummary(session);
   const dur = durationLabel(session.startTime, session.endTime);
 
-  async function runAudit() {
-    setAuditState("running");
-    setAuditError(null);
-    try {
-      const res = await adminFetch("/admin/api/session-audit", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          run_ids: session.runs.map((r) => r.id),
-        } satisfies SessionAuditRequest),
-      });
-      const data = (await res.json()) as SessionAuditResponse & Partial<ApiError>;
-      if (!res.ok) {
-        setAuditError(data.error ?? `HTTP ${res.status}`);
-        setAuditState("error");
-      } else {
-        setAuditResult(data);
-        setAuditState("done");
-      }
-    } catch (e) {
-      setAuditError(e instanceof Error ? e.message : "Network error");
-      setAuditState("error");
-    }
-  }
-
-  const summary = auditResult ? toAuditSummary(auditResult) : storedAudit;
+  const summary = audit.value ? toAuditSummary(audit.value) : storedAudit;
 
   return (
     <div>
@@ -79,25 +54,25 @@ export function SessionDetail({ session, onBack }: { session: Session; onBack: (
           <div className="flex flex-col items-end gap-1 shrink-0">
             <button
               onClick={runAudit}
-              disabled={auditState === "running"}
+              disabled={audit.status === "running"}
               className={`text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed ${
-                auditState === "done"
+                audit.status === "done"
                   ? "bg-green-100 text-green-700"
-                  : auditState === "error"
+                  : audit.status === "error"
                     ? "bg-red-100 text-red-700"
                     : "bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50"
               }`}
             >
-              {auditState === "running"
+              {audit.status === "running"
                 ? "Running AI Audit…"
-                : auditState === "done"
+                : audit.status === "done"
                   ? "✓ Audit complete"
                   : storedAudit
                     ? "Re-run AI Audit"
                     : "Run AI Audit"}
             </button>
-            {auditError && <span className="text-xs text-red-600">{auditError}</span>}
-            {storedAudit && auditState === "idle" && (
+            {audit.error && <span className="text-xs text-red-600">{audit.error}</span>}
+            {storedAudit && audit.status === "idle" && (
               <span className="text-xs text-[var(--color-text-muted)]">Previously audited</span>
             )}
           </div>
@@ -145,7 +120,7 @@ export function SessionDetail({ session, onBack }: { session: Session; onBack: (
         </div>
       )}
 
-      {summary && <AuditReport summary={summary} skipped={auditResult?.skipped ?? 0} />}
+      {summary && <AuditReport summary={summary} skipped={audit.value?.skipped ?? 0} />}
 
       {/* Per-source run cards — grouped by source, latest run shown */}
       <div className="flex flex-col gap-2">
