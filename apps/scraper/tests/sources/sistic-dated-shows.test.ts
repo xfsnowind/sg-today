@@ -959,7 +959,7 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     // Which of the two is right, neither says. One day in the listing: `sistic-page-runs.test.ts`.
     it("ends as the listing says when no day is in both runs, and the digest names it", async () => {
       const page = khufu({ event_date: "1 Dec 2026 - 2 Apr 2027" });
-      expect(await rowAt("2026-11-20T03:00", page)).toMatchObject({
+      expect(await rowAt("2026-09-20T03:00", page)).toMatchObject({
         start: untilApril.start,
         end: "2026-11-30T17:00:00+08:00",
       });
