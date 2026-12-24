@@ -1,4 +1,5 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
+import { asNumber } from "../lib/handlers/_price-base.js";
 import {
   floorWhenListingOmitsMin,
   publicPriceFloor,
@@ -1268,10 +1269,8 @@ async function collectSistic(): Promise<Collected | null> {
         endTime = null;
       }
 
-      const priceMin =
-        ev.min_price != null && ev.min_price !== "" ? parseFloat(ev.min_price) || null : null;
-      const priceMax =
-        ev.max_price != null && ev.max_price !== "" ? parseFloat(ev.max_price) || null : null;
+      const priceMin = asNumber(ev.min_price) || null;
+      const priceMax = asNumber(ev.max_price) || null;
 
       const isFree =
         ev.min_price === "0" || (ev.price != null && ev.price.toLowerCase().includes("free"));
