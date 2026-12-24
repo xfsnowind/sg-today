@@ -8,6 +8,11 @@ const db = await vi.hoisted(async () => {
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import { buildExtractionReport } from "../../src/lib/health/extraction-report.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = "2026-04-13T10:30:00.000Z";
 const RUN_STARTED = "2026-04-13T00:00:00Z";
@@ -17,6 +22,18 @@ function seed(source: string, rows: Record<string, unknown>[]): void {
   db.reset({
     events: rows.map((r) => ({ source, updated_at: "2026-04-13T00:05:00Z", ...r })),
   });
+}
+
+/** `n` well-read rows, with ids that sort in the order of their number. */
+function rowsNumbered(n: number): Record<string, unknown>[] {
+  return Array.from({ length: n }, (_, i) => ({
+    id: `row-${String(i).padStart(4, "0")}`,
+    title: `Event ${i}`,
+    source_url: null,
+    raw_date_text: "13 Apr 2026, 8pm",
+    start_time: "2026-04-13T12:00:00.000Z",
+    review_status: null,
+  }));
 }
 
 function emptyReport(source: string) {
@@ -48,6 +65,7 @@ describe("buildExtractionReport", () => {
   beforeEach(() => {
     vi.useFakeTimers({ now: new Date(NOW), toFake: ["Date"] });
     db.reset();
+    resetStructureWarnings();
   });
 
   afterEach(() => {
@@ -71,22 +89,49 @@ describe("buildExtractionReport", () => {
     expect(report).toEqual(emptyReport("sistic"));
   });
 
-  it("returns empty report on supabase error", async () => {
-    seed("sistic", [
-      {
-        id: "1",
-        title: "Jazz Night",
-        source_url: null,
-        raw_date_text: "Every Friday",
-        start_time: "2026-04-13T20:00:00.000Z",
-        review_status: "needs_review",
-      },
-    ]);
-    db.fault = () => ({ error: { message: "connection failed" } });
+  // #699: it answered with a report of zeros, which reads like a run that wrote
+  // nothing, and only the run log knew better.
+  it.each([
+    ["the first page", 1, { error: { message: "connection failed" } }, "connection failed"],
+    ["the second page", 2, { error: { message: "" }, status: 502 }, "HTTP 502"],
+  ])(
+    "has no report when %s of the read fails, and the digest says so",
+    async (_, n, fault, why) => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      seed("sistic", rowsNumbered(1005));
+      let reads = 0;
+      db.fault = () => (++reads === n ? fault : undefined);
 
-    const report = await buildExtractionReport("sistic", RUN_STARTED);
+      expect(await buildExtractionReport("sistic", RUN_STARTED)).toBeNull();
 
-    expect(report).toEqual(emptyReport("sistic"));
+      const warnings = drainStructureWarnings();
+      expect(warnings).toEqual([
+        {
+          source: "sistic",
+          selector: "extraction report events read",
+          detail:
+            "the events of this run could not be read back — it is stored without a quality report",
+          sample: why,
+          kind: "database",
+          count: 1,
+        },
+      ]);
+      const { text } = await renderHealthDigest({ structureWarnings: warnings });
+      expect(text).toContain("database step failed: sistic");
+    },
+  );
+
+  // PostgREST answers with 1,000 rows at most, whatever is asked for (#699).
+  it("counts every row of a run that wrote more than 1,000", async () => {
+    const rows = rowsNumbered(1005);
+    rows[1004].review_status = "needs_review";
+    seed("esplanade", rows);
+
+    const report = await buildExtractionReport("esplanade", RUN_STARTED);
+
+    expect(report).toMatchObject({ total: 1005, ok: 1004, needs_review: 1 });
+    expect(report?.failed_events.map((e) => e.id)).toEqual(["row-1004"]);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   it("classifies needs_review events correctly", async () => {
@@ -316,7 +361,7 @@ describe("buildExtractionReport", () => {
 
     const report = await buildExtractionReport("onepa", "2026-04-13T10:00:00Z");
 
-    expect(report.total).toBe(2);
-    expect(report.failed_events.map((e) => e.id)).toEqual(["at-start", "during"]);
+    expect(report?.total).toBe(2);
+    expect(report?.failed_events.map((e) => e.id)).toEqual(["at-start", "during"]);
   });
 });
