@@ -69,7 +69,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair, safe truncation, and a short one-line form for a message | `toWellFormedText`, `truncateWellFormed`, `oneLine` | 25 |
 | `src/lib/store/affiliate.ts` | UTM and affiliate params on outbound URLs | `tagAffiliateUrl` | 22 |
 | `src/lib/store/cleanup-eventbrite.ts` | ToS purge of past rows, with or without an end, 404 soft-cancel (500 rows a run, a rotating window past that), per-step failures for the digest | `purgePastEventbriteEvents`, `pruneCancelledEventbriteEvents`, `EventbriteCleanup` | 372 |
-| `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `RECHECK_DAYS` | 187 |
+| `src/lib/store/ended-rows.ts` | Ended rows a detail-page scraper may skip, and the stored rows an ended entry still shows as live | `loadEndedRowIds`, `loadUnendedRowIds`, `notOverFilter`, `RECHECK_DAYS` | 218 |
 | `src/lib/store/ended-grace.ts` | The grace period of an ended event, tested on an event in memory | `hasEndedPastGrace`, `ENDED_GRACE_DAYS` | 25 |
 
 ### Health reporting
