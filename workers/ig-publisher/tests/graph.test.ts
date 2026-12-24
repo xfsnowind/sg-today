@@ -15,7 +15,7 @@ import {
   GraphError,
   resolveIgUserId,
   refreshAccessToken,
-} from "../../../../workers/ig-publisher/src/graph.js";
+} from "../src/graph.js";
 
 const ok = (body: unknown) =>
   Object.assign(

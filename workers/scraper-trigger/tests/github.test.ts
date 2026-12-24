@@ -1,9 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import {
-  dispatchScrape,
-  listRunsSince,
-  GITHUB_USER_AGENT,
-} from "../../../../workers/scraper-trigger/src/github.js";
+import { dispatchScrape, listRunsSince, GITHUB_USER_AGENT } from "../src/github.js";
 
 const REPO = "owner/repo";
 const TOKEN = "github_pat_test";

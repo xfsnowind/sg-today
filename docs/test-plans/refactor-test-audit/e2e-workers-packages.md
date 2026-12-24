@@ -38,7 +38,7 @@ Static audit. Every file in the slice was opened and read in full except `packag
 
 ## Coverage gaps
 Each gap was checked with `rg` across `apps/*/tests`, `packages/*/tests`, `workers/*/tests` and `apps/web/e2e`.
-- **`workers/ig-publisher/src/index.ts` (446 lines).** `apps/scraper/tests/ig-publisher/stuck-publishing.test.ts` (#106) drives the real `IgScheduler` over a fake `DurableObjectState.storage` with fetch stubbed: an interrupted publish, `publishingSince`, the re-armed alarm, `/sweep-stuck` and `/run-due`. Still untested: a publish that succeeds (pending→published through the Graph API), `/schedule` auth and validation wiring, the attempts counter and token-refresh wiring. The 2026-08-31 miss was an orchestration fault (nextAlarmAt plus a retry re-arm). Extend that file's fake to the success path. IG is paused, so if the owner retires the worker, all 9 test files (136 tests) go with it.
+- **`workers/ig-publisher/src/index.ts` (446 lines).** `workers/ig-publisher/tests/stuck-publishing.test.ts` (#106) drives the real `IgScheduler` over a fake `DurableObjectState.storage` with fetch stubbed: an interrupted publish, `publishingSince`, the re-armed alarm, `/sweep-stuck` and `/run-due`. Still untested: a publish that succeeds (pending→published through the Graph API), `/schedule` auth and validation wiring, the attempts counter and token-refresh wiring. The 2026-08-31 miss was an orchestration fault (nextAlarmAt plus a retry re-arm). Extend that file's fake to the success path. IG is paused, so if the owner retires the worker, all 9 test files (136 tests) go with it.
 - **`workers/scraper-trigger/src/index.ts` (58 lines).** The `scheduled()` handler, its cron→tickKind mapping with env and the throw-on-failed-tick are untested. Add a small contract test: an unknown cron, a missing token, a failed tick that throws.
 - **`packages/analytics/src/tracker.ts` `sanitizeParams`.** PII redaction of emails and 8+ digit numbers in `search_term`, plus the 100-char cap, has no test. Every importer mocks `@sg-today/analytics` (`rg redacted` finds nothing). It is a privacy guarantee. Add a unit test with a fake provider. `ga4.ts` is also untested.
 - **`packages/types/src/time.ts` `isEventOver`.** This is the shared definition of "Ended" and has no direct unit test. It is covered only through getEvents (events.test.ts:358, :1204) and event-card.test.tsx. `isSGTMidnight` is tested via the re-export in apps/web/tests/lib/event-utils.test.ts. Add a table test in packages/types.
@@ -84,14 +84,14 @@ Each gap was checked with `rg` across `apps/*/tests`, `packages/*/tests`, `worke
 
 ## CI mapping
 - `pnpm test` = `turbo test`, which runs each package's `test` script:
-  - apps/scraper vitest (default include) picks up tests/ig-publisher and tests/scraper-trigger.
+  - apps/scraper vitest (default include) picks up the two parity tests, tests/ig-publisher/repost-slots and tests/scraper-trigger/config-parity.
   - apps/web vitest (excludes e2e/**).
-  - workers/image-proxy vitest.
+  - one vitest per worker: image-proxy, ig-publisher and scraper-trigger (the last two since SWL-16, #145).
   - packages/supabase-client vitest.
 - The E2E step runs Playwright with secrets.
 - "Test CI scripts" runs `node --test scripts/*.test.mjs`. apps/scraper/tests/ci-deploy-scope.test.ts:28-35 pins that this step exists.
 - No group in this slice runs in no job.
-- **Why two workers' tests live in apps/scraper:** workers/ig-publisher/README.md:124-131 says their logic is runtime-free and runs "under the scraper's vitest". Neither worker has vitest or a `test` script, and config-parity/repost-slots import apps/scraper/src as well.
+- **Why two workers' tests lived in apps/scraper until SWL-16:** workers/ig-publisher/README.md:124-131 said their logic is runtime-free and runs "under the scraper's vitest". Neither worker had vitest or a `test` script, and config-parity/repost-slots import apps/scraper/src as well.
 - **Side effect: worker code is never type-checked in CI.** CI runs tsc only for web and scraper. apps/scraper/tsconfig.json includes only `src`, so neither its tests nor the worker files they import are checked, and the workers' own `typecheck` scripts are never called.
 - **Workers do not deploy from CI.** A green run does not ship them.
 
@@ -99,7 +99,7 @@ Each gap was checked with `rg` across `apps/*/tests`, `packages/*/tests`, `worke
 These break on an internal reshape with behaviour unchanged. Rewrite first if the refactor touches the code under them.
 - **packages/supabase-client/tests/events.test.ts.** 58 builder-call assertions break on any equivalent rewrite of the query: bounds folded into `.or`, a switch to `.filter`/RPC, a different call order. The paged mock (:1391) hard-codes the builder method list, so adding `.lte`/`.in` throws.
 - **Relative cross-package imports.**
-  - `../../../../workers/...` in all 13 apps/scraper/tests/{ig-publisher,scraper-trigger} files.
+  - `../../../../workers/...` in the two parity tests, config-parity and repost-slots.
   - `../../../../scripts/scraper-run-guard.mjs` in config-parity.
   - `../lib/concert-filters` in test13/test13-mobile.
   - Moving the workers, the tests or scripts/ breaks these mechanically.

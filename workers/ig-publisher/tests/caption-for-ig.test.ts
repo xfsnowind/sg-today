@@ -14,7 +14,7 @@
  * it is a reviewable source file, and other platforms may render it.
  */
 import { describe, expect, it } from "vitest";
-import { captionForInstagram } from "../../../../workers/ig-publisher/src/caption.js";
+import { captionForInstagram } from "../src/caption.js";
 
 describe("captionForInstagram", () => {
   it("unwraps bold, keeping the words", () => {
