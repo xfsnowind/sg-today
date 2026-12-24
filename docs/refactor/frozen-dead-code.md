@@ -1,6 +1,6 @@
 # Frozen dead code
 
-Code that nothing runs stays where it is until the last phase of the refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)). Some of it may be kept on purpose, so no refactor PR decides that question. This file is the list. If a path is here, leave it alone.
+Code that nothing runs stays where it is until the last phase of the refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)). Some of it may be kept on purpose, so no refactor PR decides that question. This file is the list. If a path is here, leave it alone. The last phase is running (#171): an item that has been deleted is no longer listed.
 
 ## Rules
 
@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 29 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 27 test files and the 13 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -22,13 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-01 | Delete the five per-slice price audits that `audit-prices.ts` replaced | 3,299 lines removed / 5 files |  |
-| OPS-02 | Delete the five Phase 4 retry agents that `agent-retry-comprehensive.ts` subsumes | 4,709 lines removed, about 60 skill lines edited / 7 files | The event-audit skill says they are kept as reference implementations. |
-| OPS-03 | Delete the two April launch-carousel generators | 1,968 lines removed / 3 files |  |
-| OPS-05 | Delete four dead one-off audit and launch scripts | 1,439 lines removed / 4 files |  |
-| OPS-09 | Delete `migrate-residual-flags.ts` and its test once prod has no residual rows | 428 lines removed / 2 files | Needs one read-only production query first. |
-| OPS-10 | Retire `smoke-glm.ts` and `seed-tech-keywords.ts`, which keep dead `src` code alive | about 340 lines in scripts plus the `src/lib` file and test / 4 to 6 files | Both file headers record a deliberate choice to keep them. |
-| PIPE-13 | Five unreferenced one-off scripts and an uncalled partition helper | ~830 lines removed / 9 files | `audit-rules.ts` holds real logic. Ask before deleting that one. |
 | SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
 | SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
@@ -79,26 +72,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-01** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/audit-prices-api.ts`, `audit-prices-html-a.ts`, `audit-prices-html-b.ts`, `audit-prices-html-c.ts`, `audit-prices-html-d.ts` (whole files)
-- **OPS-02** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` (whole files)
-- **OPS-03** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/generate-ig-final.ts`, `generate-rednote-carousel.ts` (whole files)
-  - the `generate:carousel` and `generate:rednote` scripts in `apps/scraper/package.json`
-- **OPS-05** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/audit-sistic-verify.ts` (whole file)
-  - `apps/scraper/scripts/audit-natgallery.ts`, `probe-sistic-wrong.ts`, `generate-exhibitions-launch.ts` (whole files)
-- **OPS-09** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/migrate-residual-flags.ts` (whole file). Its test is under "Frozen test files".
-- **OPS-10** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/smoke-glm.ts`, `seed-tech-keywords.ts` (whole files)
-  - `apps/scraper/src/lib/seed-tech-keywords.ts` (whole file). Only the frozen script and its test import it.
-  - the `seed:tech-keywords` script in `apps/scraper/package.json`
-- **PIPE-13** (`docs/refactor/findings/scraper-pipeline.md`)
-  - `apps/scraper/src/scripts/audit-dates.ts`, `audit-rules.ts`, `backfill-eventbrite-images.ts`, `export-events.ts`, `latest-run-audit.ts` (whole files)
-  - `apps/scraper/src/lib/partition.ts` (whole file)
-  - the `partitionSources` import and re-export in `apps/scraper/src/audit.ts`
 - **SOC-01** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/generate.ts`, `text.ts`, `translate.ts`, `translation-loader.ts`, `templates/rednote.ts`, `templates/instagram.ts` (whole files)
   - every export of `apps/scraper/src/social/image.ts` except `downloadImage` (`hexToRgb`, `createGradientBuffer`, `ensureOutputDir`, `renderText`, `compositeOnBase`, `createCoverImage`, `createEventSlide`, `createCtaImage`), and the private helpers only they use
@@ -149,7 +122,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`
-  - `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts`. Only the frozen `smoke-glm.ts` imports them.
   - the database table `categories` and its seed rows. No code reads it.
 - **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
@@ -192,7 +164,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
-| OPS-02 | the five `.gitignore` negations, the event-audit `SKILL.md` lines, the five agents in the `files` list of `apps/scraper/tsconfig.scripts.json` (left there, `tsc -p` fails with TS6053) | Edited when the agents go |
 | SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
 | SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
@@ -203,7 +174,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
 | DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
-| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
@@ -217,7 +187,7 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 29 files, 470 tests.**
+**Whole files: 27 files, 451 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
@@ -228,8 +198,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
 | `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
-| `apps/scraper/tests/scripts/migrate-residual-flags.test.ts` | 10 | OPS-09 |
-| `apps/scraper/tests/lib/seed-tech-keywords.test.ts` | 9 | OPS-10 |
 | `apps/scraper/src/social/__tests__/text.test.ts`, `translate.test.ts` | 21 | SOC-01 |
 | `apps/scraper/src/social/__tests__/layouts.test.ts`, `fit-image.test.ts` | 7 | SOC-02 |
 | `apps/scraper/src/social/__tests__/reel-chassis.test.ts`, `reel-cover.test.ts` | 8 | SOC-03 |
@@ -239,7 +207,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
-**Groups inside live test files: 14 groups, 50 tests.** The rest of each file is live.
+**Groups inside live test files: 13 groups, 47 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
@@ -248,7 +216,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/audit.test.ts` | `describe("partitionSources")` | 3 | PIPE-13 |
 | `apps/scraper/tests/social/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
 | `apps/scraper/tests/social/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
 | `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
@@ -260,7 +227,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 43 test files, 520 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 40 test files, 498 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
@@ -273,4 +240,9 @@ These files have no production caller because a source is switched off on purpos
 
 ## Kept on purpose
 
-None yet. The owner fills this in during the last phase.
+Nothing runs these. The owner decided to keep them (#705), and the header of each file says why.
+
+| Path | Finding | Why it stays | Who would use it | Stays with it |
+| --- | --- | --- | --- | --- |
+| `apps/scraper/scripts/smoke-glm.ts` | OPS-10 | The cheapest check of whether GLM has become usable since the attempt of 2026-05-05 | Whoever next considers moving the scraper from DeepSeek to GLM | `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts` |
+| `apps/scraper/src/scripts/audit-rules.ts` | PIPE-13 | It compares every stored date with what the rule chain reads now. Do not run it with write access before it knows that a confirmed event keeps its time (PR #808) | Whoever changes the date rules or a date handler | its entry in `apps/scraper/tests/paged-reads-unique-order.guard.test.ts` |
