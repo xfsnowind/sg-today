@@ -471,126 +471,42 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
 /** "📍 Dance Studio (Tampines CC)": where the event is, not what it is (#405). */
 const VENUE_ONLY = /^📍[^—]*$/u;
 
-export function categorizeEvent(
-  title: string,
-  description?: string | null,
-  isFree?: boolean,
-  source?: string,
-  priceMin?: number | null,
-  priceMax?: number | null,
-  dbKeywords?: CategoryKeywordRule[],
+/** What the categorizer reads of one event. */
+export interface CategorizeInput {
+  title: string;
+  description?: string | null;
+  source: string;
+  isFree?: boolean;
+  priceMin?: number | null;
+  priceMax?: number | null;
+  /** The rows of `category_keywords`. */
+  learnedRules?: readonly CategoryKeywordRule[];
+}
+
+export interface Categorized {
+  categories: string[];
   /**
-   * Out-param: every learned keyword that fired, in its STORED casing. Reported
-   * rather than written here because this function is pure by design; the caller
-   * (`upsert.ts`) batches the `last_used_at` write-back.
+   * Every learned keyword that fired, in its STORED casing, for the caller to
+   * stamp `last_used_at`: this function is pure by design.
    */
-  firedKeywords?: Set<string>,
-): string[] {
-  if (description && VENUE_ONLY.test(description)) description = null;
-  let text = foldInWordPunctuation(`${title} ${description ?? ""}`);
-  const unstrippedText = text;
-  // Strip known false-positive phrases before matching
-  for (const re of FALSE_POSITIVE_PHRASES) {
-    text = text.replace(re, "");
-  }
+  fired: string[];
+}
 
-  // Also prepare title-only text with same preprocessing
-  let titleText = foldInWordPunctuation(title);
-  for (const re of FALSE_POSITIVE_PHRASES) {
-    titleText = titleText.replace(re, "");
-  }
-
-  const categories: string[] = [];
+export function categorizeEvent(event: CategorizeInput): Categorized {
+  const { title, source, isFree, priceMin, priceMax, learnedRules = [] } = event;
+  const scraped = event.description ?? "";
+  const description = VENUE_ONLY.test(scraped) ? "" : scraped;
 
   // Step 0 — DB-aware rules (sticky learning). When at least one DB rule fires,
   // trust the DeepSeek-learned classification and skip the hardcoded keyword
   // block entirely. This is what makes every upsertEvents recompute reproduce
   // DeepSeek's correction instead of clobbering it.
-  let dbMatched = false;
-  if (dbKeywords?.length) {
-    // The scraped text, not `titleText`: the phrase strip and the punctuation
-    // fold serve the hardcoded tables, and an anchor was cut before either.
-    const titleLower = anchorText(title);
-    const descLower = anchorText(description ?? "");
-    const bothLower = `${titleLower} ${descLower}`;
-    for (const rule of dbKeywords) {
-      if (rule.source != null && rule.source !== source) continue;
-      const haystack =
-        rule.match_scope === "title"
-          ? titleLower
-          : rule.match_scope === "description"
-            ? descLower
-            : bothLower;
-      if (matchesKeyword(haystack, rule.keyword.toLowerCase())) {
-        dbMatched = true;
-        firedKeywords?.add(rule.keyword);
-        if (!categories.includes(rule.category)) categories.push(rule.category);
-      }
-    }
-  }
-
-  if (!dbMatched) {
-    for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
-      if (
-        patterns.some((re) => re.test(text)) ||
-        STRIPPED_KEYWORD_PATTERNS[category]?.some((re) => re.test(unstrippedText))
-      ) {
-        categories.push(category);
-      }
-    }
-
-    // Check title-only keywords (generic words that cause false positives in descriptions)
-    for (const [category, patterns] of Object.entries(TITLE_ONLY_PATTERNS)) {
-      if (!categories.includes(category) && patterns.some((re) => re.test(titleText))) {
-        categories.push(category);
-      }
-    }
-
-    // Source-aware: gbtb/natgallery events default to arts
-    if (source && ARTS_SOURCES.has(source) && !categories.includes("arts")) {
-      categories.push("arts");
-    }
-
-    // Source-aware: sistic/sportshub events with tour/live in title likely need "music"
-    // Applies when not already tagged music, and title suggests a concert/tour
-    if (
-      source &&
-      MUSIC_SOURCES.has(source) &&
-      !categories.includes("music") &&
-      /\b(tour|live)\b/i.test(title)
-    ) {
-      categories.push("music");
-    }
-
-    // Source-aware: a sportshub show at one of its own arenas is a show (#63).
-    //
-    // The rule above reads the title's WORDING, which a stadium tour can dodge
-    // entirely: "Maroon 5 Asia 2027" carries no tour/live/concert/band keyword,
-    // so it fell through to `others` and dropped out of /events/[date]/music.
-    // Artist names are unbounded, so no keyword table can close this.
-    //
-    // The venue can't be hidden by naming. thekallang's `venue` field is
-    // CMS-authoritative and only ever names its own venues, so an ARENA venue
-    // plus the CMS's own `Entertainment` tag identifies a show without reading
-    // the title at all. Owner's call (2026-09-02): "Music & Nightlife" covers
-    // shows generally — comedy and theatre included — so no genre split here.
-    //
-    // Deliberately narrow, because the arenas also host sport and community
-    // events: BOTH the Entertainment tag AND an arena must be present. Mall /
-    // OCBC Arena / precinct rows are excluded by ARENA_VENUES, and the tag keeps
-    // tennis and pickleball at the National Stadium out.
-    if (
-      source === "sportshub" &&
-      !categories.includes("music") &&
-      /\bEntertainment\b/i.test(titleText) &&
-      ARENA_VENUES.some((v) => text.toLowerCase().includes(v))
-    ) {
-      categories.push("music");
-    }
-  }
+  const learned = matchLearnedRules(learnedRules, title, description, source);
+  const categories =
+    learned.fired.length > 0 ? learned.categories : matchHardcodedRules(title, description, source);
 
   // Detect prices in description to prevent false "free" tagging
-  const descHasPrice = description ? descriptionMentionsPrice(description) : false;
+  const descHasPrice = descriptionMentionsPrice(description);
 
   // Add "free" category: explicit isFree=true, or unknown pricing (isFree not set AND no prices)
   // But NOT if description mentions actual prices
@@ -605,7 +521,95 @@ export function categorizeEvent(
     categories.unshift("others");
   }
 
-  return categories;
+  return { categories, fired: learned.fired };
+}
+
+/** The categories of the learned rules that fire on the event, in rule order. */
+function matchLearnedRules(
+  rules: readonly CategoryKeywordRule[],
+  title: string,
+  description: string,
+  source: string,
+): Categorized {
+  // The scraped text, not what `matchHardcodedRules` reads: the phrase strip and
+  // the punctuation fold serve the hardcoded tables, and an anchor was cut
+  // before either.
+  const titleLower = anchorText(title);
+  const descLower = anchorText(description);
+  const haystacks = {
+    title: titleLower,
+    description: descLower,
+    both: `${titleLower} ${descLower}`,
+  };
+  const firing = rules.filter(
+    (rule) =>
+      (rule.source == null || rule.source === source) &&
+      matchesKeyword(haystacks[rule.match_scope], rule.keyword.toLowerCase()),
+  );
+  return {
+    categories: [...new Set(firing.map((rule) => rule.category))],
+    fired: [...new Set(firing.map((rule) => rule.keyword))],
+  };
+}
+
+/** The categories of the keyword tables and the source rules, in table order. */
+function matchHardcodedRules(title: string, description: string, source: string): string[] {
+  const unstrippedText = foldInWordPunctuation(`${title} ${description}`);
+  const text = stripFalsePositives(unstrippedText);
+  const titleText = stripFalsePositives(foldInWordPunctuation(title));
+  const categories = new Set<string>();
+
+  for (const [category, patterns] of Object.entries(CATEGORY_PATTERNS)) {
+    if (
+      patterns.some((re) => re.test(text)) ||
+      STRIPPED_KEYWORD_PATTERNS[category]?.some((re) => re.test(unstrippedText))
+    ) {
+      categories.add(category);
+    }
+  }
+
+  // Check title-only keywords (generic words that cause false positives in descriptions)
+  for (const [category, patterns] of Object.entries(TITLE_ONLY_PATTERNS)) {
+    if (patterns.some((re) => re.test(titleText))) categories.add(category);
+  }
+
+  // Source-aware: gbtb/natgallery events default to arts
+  if (ARTS_SOURCES.has(source)) categories.add("arts");
+
+  // Source-aware: sistic/sportshub events with tour/live in title likely need "music"
+  if (MUSIC_SOURCES.has(source) && /\b(tour|live)\b/i.test(title)) categories.add("music");
+
+  // Source-aware: a sportshub show at one of its own arenas is a show (#63).
+  //
+  // The rule above reads the title's WORDING, which a stadium tour can dodge
+  // entirely: "Maroon 5 Asia 2027" carries no tour/live/concert/band keyword,
+  // so it fell through to `others` and dropped out of /events/[date]/music.
+  // Artist names are unbounded, so no keyword table can close this.
+  //
+  // The venue can't be hidden by naming. thekallang's `venue` field is
+  // CMS-authoritative and only ever names its own venues, so an ARENA venue
+  // plus the CMS's own `Entertainment` tag identifies a show without reading
+  // the title at all. Owner's call (2026-09-02): "Music & Nightlife" covers
+  // shows generally — comedy and theatre included — so no genre split here.
+  //
+  // Deliberately narrow, because the arenas also host sport and community
+  // events: BOTH the Entertainment tag AND an arena must be present. Mall /
+  // OCBC Arena / precinct rows are excluded by ARENA_VENUES, and the tag keeps
+  // tennis and pickleball at the National Stadium out.
+  if (
+    source === "sportshub" &&
+    /\bEntertainment\b/i.test(titleText) &&
+    ARENA_VENUES.some((v) => text.toLowerCase().includes(v))
+  ) {
+    categories.add("music");
+  }
+
+  return [...categories];
+}
+
+/** Drop the known phrases that hold a keyword and mean something else. */
+function stripFalsePositives(text: string): string {
+  return FALSE_POSITIVE_PHRASES.reduce((rest, re) => rest.replace(re, ""), text);
 }
 
 /**
