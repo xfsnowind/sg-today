@@ -254,8 +254,8 @@ function lastDayOf(detail: SisticDetailResponse, bounds: RunBounds): string | un
  * null when the listing's hold. khufu2027 was extended until April, and SISTIC still listed it
  * until November: the site had it on no day in between.
  *
- * An end can be mistyped too. So the listing's own days have to be among those of the page, and
- * the page has to be up until its last one. Any other later end goes to the digest.
+ * An end can be mistyped too. So the two runs need a day in common, and the page has to be up
+ * until its last one. Else the digest names the event, and also when no day is in both runs.
  */
 export function extendedRun(
   event: ScraperEvent,
@@ -263,22 +263,24 @@ export function extendedRun(
   bounds: RunBounds,
 ): { bounds: RunBounds; dateText: string } | null {
   const { startDate, endDate } = listedRun(bounds);
-  const lastDay = lastDayOf(detail, bounds);
-  if (!detail.event_date || !endDate || !lastDay || lastDay === endDate) return null;
-  const firstDay = parseEventDateExplicit(detail.event_date, undefined, startDate)!.firstDate;
-  const dateText = notesText(detail.event_date).trim();
-  const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDay;
-  if (firstDay <= endDate && isUp) {
-    const written = sgtInstant(`${lastDay}T00:00:00+08:00`).toFormat("d MMM yyyy");
-    return { bounds: { ...bounds, endDate: written }, dateText };
+  const { firstDate, lastDate } =
+    parseEventDateExplicit(detail.event_date, undefined, startDate) ?? {};
+  if (!startDate || !endDate || !firstDate || !lastDate) return null;
+  const isSameRun = firstDate <= endDate && lastDate >= startDate;
+  if (isSameRun && lastDate <= endDate) return null;
+  const dateText = notesText(detail.event_date!).trim();
+  const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDate;
+  if (isSameRun && isUp) {
+    const lastDay = sgtInstant(`${lastDate}T00:00:00+08:00`).toFormat("d MMM yyyy");
+    return { bounds: { ...bounds, endDate: lastDay }, dateText };
   }
   recordStructureWarning({
     source: "sistic",
-    selector: "run after the listing's",
+    selector: "run of the page",
     detail:
-      `${event.source_id}: the page says "${dateText}", until ${lastDay}, and the listing ends on ` +
-      `${endDate}. The end of the listing stands, because ` +
-      (isUp ? "its days are not in the run of the page" : "the page is not up for that long"),
+      `${event.source_id}: the page says "${dateText}", and the listing ${startDate} to ${endDate}. ` +
+      "The listing stands, because " +
+      (isSameRun ? `the page is not up until ${lastDate}` : "the two have no day in common"),
     subject: event.source_id,
     url: event.source_url ?? undefined,
     kind: "unwritten",

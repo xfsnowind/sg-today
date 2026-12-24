@@ -1054,8 +1054,9 @@ export const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  * hold for these months, and else for `run`. A date has the times of its own line alone.
  *
  * A text with months begins with one. Below the shows of a month a line can take days out
- * ("Closed on Mondays") or be a note, which the digest has when it names a day or a time. Without months the text is dates and weekdays, and below
- * them only `REMARKS`. Any other text gives null, so that no show of it is lost here.
+ * ("Closed on Mondays") or be a note, which the digest has when it names a day or a time.
+ * Without months the text is dates and weekdays, and below them only `REMARKS`. Any other
+ * text gives null, so that no show of it is lost here.
  *
  * `ranged` are the sessions of lines that are not in `text`, each with a date.
  */
