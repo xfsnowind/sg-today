@@ -623,6 +623,9 @@ offers parser. The shared module lives at
   "FOC"). Does NOT match bare `\bfree\b` — "feel free", "free shipping",
   "free membership sign up", "Free Programmes" nav text all must NOT
   trip the detector.
+- `PRICE_NOISE_RE` — minimum spending / gift card / "over $50" / "USD $"
+  / four-digit `S$`. Used by the STB scraper and `observeGenericHtml`; each
+  adds the phrases that only it skips in its own file.
 - `extractJsonLdOffers(html)` — Event.offers / AggregateOffer parser
   returning `{min, max, currency, isFree}`.
 
@@ -1353,7 +1356,9 @@ tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise
 (One row per source, sorted by accuracy ascending — worst first. Last row is
 **TOTAL** with bolded values across all numeric columns. Accuracy denominator
 excludes `Unverifiable / Fetch Failed / Permanently Unverifiable` from the
-denominator.)
+denominator. `no_source_url` counts as unverifiable, and so does a date,
+occurrence or price verdict that is not in the Phase 2 list. A recurring event
+without an occurrence verdict is unverifiable too.)
 
 ### Date/Time Issues by Source
 
@@ -1365,9 +1370,11 @@ table:
 
 Title is a markdown link to `source_url` with affiliate / utm params preserved
 (reuse the value from `tmp/audit-merged.json`). Issue is one of `wrong_date`,
-`wrong_time`. List ALL events individually — never summarise with "N more"
-(except for the very long sistic batch where the report uses `_(32 more)_`
-as the LAST row of a long table). Every title MUST be a clickable link.
+`wrong_year_off_by_one` (both counted under `Wrong Date`), `wrong_time`,
+`wrong_end_time` (both under `Wrong Time`). List ALL events individually —
+never summarise with "N more" (except for the very long sistic batch where the
+report uses `_(32 more)_` as the LAST row of a long table). Every title MUST be
+a clickable link.
 
 ### Confirmed Unverifiable Events (N total)
 

@@ -6,7 +6,7 @@ import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
+import { handle, parseDateRangeDetailed } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
@@ -78,6 +78,8 @@ async function collectGBTB(): Promise<Collected | null> {
   // deferred until after pagination so it runs with bounded parallelism instead
   // of blocking the parse loop one event at a time.
   const autoFixTargets: ScraperEvent[] = [];
+  // Those among them whose own day is not on the calendar (#598).
+  const undated = new Set<ScraperEvent>();
   // How far the walk got against upstream's own page count: the abandoned-row
   // check runs only when it reached the end (PR #194 review).
   let pagesRead = 0;
@@ -135,13 +137,17 @@ async function collectGBTB(): Promise<Collected | null> {
       // info format: <span class="gbb-event">Fri, 13 Mar - Wed, 15 Apr 2026</span>
       //              <span class="gbb-hours">9.00am - 9.00pm</span>
       //              <span class="gbb-location">Flower Dome</span>
-      const infoText = (item.info ?? "").replace(/<[^>]+>/g, " ").trim();
+      const infoText = (item.info ?? "")
+        .replace(/<[^>]+>/g, " ")
+        // No date pattern reads a non-breaking space (#620).
+        .replace(/&nbsp;|\u00a0/g, " ")
+        .trim();
 
       // Detect single-edge "Until X" phrasing first — the pipeline's date
       // parsers can't tell that there's no real start, so they happily
       // return today + extracted time and we'd overwrite the historical
       // start on every re-scrape.
-      const detailed = parseDateRangeDetailed(infoText);
+      const detailed = parseDateRangeDetailed(infoText, title);
 
       let resolvedStartTime: string;
       let resolvedEndTime: string | null;
@@ -181,7 +187,9 @@ async function collectGBTB(): Promise<Collected | null> {
         resolvedEndTime = detailed.end;
       } else {
         // Try extractDateTime (DB rules → shared parsers → source handler).
-        const extracted = await extractDateTime(infoText, "gbtb");
+        const extracted = detailed.settled
+          ? handle(infoText)
+          : await extractDateTime(infoText, "gbtb");
         const fromPipeline = extracted ? scheduleToISO(extracted) : null;
 
         if (fromPipeline) {
@@ -240,6 +248,7 @@ async function collectGBTB(): Promise<Collected | null> {
       // remaining pages behind it).
       if (needsAutoFix) {
         autoFixTargets.push(event);
+        if (detailed.settled) undated.add(event);
       }
       inserts.push(event);
     }
@@ -307,6 +316,8 @@ async function collectGBTB(): Promise<Collected | null> {
 
   // Generate occurrences for recurring events
   for (const event of inserts) {
+    // Its first session would be today, where the row waits for the backstop.
+    if (undated.has(event) && event.review_status !== "auto_resolved") continue;
     if (
       shouldGenerateOccurrences({
         source: event.source,

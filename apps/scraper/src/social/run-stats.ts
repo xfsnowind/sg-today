@@ -73,7 +73,7 @@ export function statsFromTranscript(lines: Iterable<string>): RunStats {
 
 /** The weekly batch's phase, read from the task name the batch gave the agent. */
 export function phaseOf(description: string): string {
-  if (/^(Render|Re-render|Finish)/.test(description)) return "B render";
+  if (/^(Design|Render|Re-render|Finish)/.test(description)) return "B render";
   if (/^Fix/.test(description)) return "Fix";
   if (/^Re-audit/.test(description)) return "D re-audit";
   if (/^Audit/.test(description)) return "D audit";

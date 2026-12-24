@@ -848,7 +848,7 @@ const AI_FIX: Row[] = [
 ];
 
 const readsRuns = (ids: string) =>
-  `GET db/scraper_runs?select=id,source,extraction_report&id=in.(${ids})`;
+  `GET db/scraper_runs?select=id,source,events_found,extraction_report&id=in.(${ids})`;
 const auditRow = (id: string, raw: string) => ({
   source: "sistic",
   title: `Title of ${id}`,
@@ -856,6 +856,16 @@ const auditRow = (id: string, raw: string) => ({
   raw_date_text: raw,
   issue: "needs_review",
 });
+const NOTHING_AUDITED = {
+  total: 0,
+  by_rules: 0,
+  midnight_utc: 0,
+  needs_review: 0,
+  ai_resolved: 0,
+  ai_failed: 0,
+};
+/** The report of a run whose events were all read by the rules. */
+const ALL_READ = { total: 7, ok: 7, midnight_utc: 0, needs_review: 0, failed_events: [] };
 const EMPTY_AUDIT = {
   audited_at: NOW,
   total: 0,
@@ -959,25 +969,38 @@ const SESSION_AUDIT: Row[] = [
     ],
   },
   {
-    name: "a run without a report, whose audit cannot be stored",
+    name: "a run without a report, which counts what it found and gets none",
     body: { run_ids: ["run-2"], extra: 1 },
     replies: {
-      "GET db/scraper_runs": [200, [{ id: "run-2", source: "luma", extraction_report: null }]],
+      "GET db/scraper_runs": [
+        200,
+        [{ id: "run-2", source: "luma", events_found: 7, extraction_report: null }],
+      ],
+    },
+    answer: says(200, {
+      ...EMPTY_AUDIT,
+      total: 7,
+      by_source: [{ source: "luma", ...NOTHING_AUDITED, total: 7 }],
+      audit_rows: [],
+      report_write_errors: [],
+    }),
+    sent: [readsRuns("run-2")],
+  },
+  {
+    name: "a run whose audit cannot be stored",
+    body: { run_ids: ["run-2"] },
+    replies: {
+      "GET db/scraper_runs": [
+        200,
+        [{ id: "run-2", source: "luma", events_found: 7, extraction_report: ALL_READ }],
+      ],
       "PATCH db/scraper_runs": [403, { message: "permission denied" }],
     },
     answer: says(200, {
       ...EMPTY_AUDIT,
-      by_source: [
-        {
-          source: "luma",
-          total: 0,
-          by_rules: 0,
-          midnight_utc: 0,
-          needs_review: 0,
-          ai_resolved: 0,
-          ai_failed: 0,
-        },
-      ],
+      total: 7,
+      by_rules: 7,
+      by_source: [{ source: "luma", ...NOTHING_AUDITED, total: 7, by_rules: 7 }],
       audit_rows: [],
       report_write_errors: [{ source: "luma", error: "permission denied" }],
     }),
@@ -985,6 +1008,7 @@ const SESSION_AUDIT: Row[] = [
       readsRuns("run-2"),
       `PATCH db/scraper_runs?id=eq.run-2 ${JSON.stringify({
         extraction_report: {
+          ...ALL_READ,
           ai_resolved: 0,
           ai_failed: 0,
           ai_unavailable: 0,
