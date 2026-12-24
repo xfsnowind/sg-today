@@ -75,7 +75,7 @@ async function readRows(): Promise<DedupRow[]> {
     const { data, error, count } = await supabase
       .from("events")
       .select(
-        "id, title, source, start_time, end_time, status, source_url, updated_at, created_at",
+        "id, title, source, start_time, end_time, status, is_sold_out, source_url, updated_at, created_at",
         { count: "exact" },
       )
       .in("status", ["active", "duplicate"])

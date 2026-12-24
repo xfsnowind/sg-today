@@ -5,12 +5,14 @@
  */
 import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
-import { isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
+import { isForSome, isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
 
 /** A stored event that is `active`, or that an earlier run hid as a `duplicate`. */
 export interface DedupRow extends Showing {
   id: string;
   status: string;
+  /** Sold out, or cancelled: `onepa.ts` stores a cancelled event so. */
+  is_sold_out: boolean | null;
   source_url: string | null;
   /**
    * The last write to the row, set by the `events_updated_at` trigger. Every
@@ -226,14 +228,30 @@ function oneEventOfSource(
   return decisions;
 }
 
-/** What the source listed last comes first, then what the site shows, then the first. */
+/**
+ * How little a row is worth as the only card of several: 2 when it was cancelled or is
+ * sold out, 1 when only the residents of an estate or the members of a club may come.
+ */
+function unfitness(row: DedupRow): number {
+  if (row.is_sold_out) return 2;
+  return isForSome(row) ? 1 : 0;
+}
+
+/**
+ * What a reader can go to comes first, then what the source listed last, then what the
+ * site shows, then the first. A row that the source has dropped while it lists another
+ * one of that day counts as cancelled.
+ */
 function preferredFirst(rows: DedupRow[], runs: SourceRun[]): DedupRow[] {
-  const keyed = rows.map((row) => ({
+  const listings = rows.map((row) => lastListed(row, runs) || -Infinity);
+  const newest = Math.max(...listings);
+  const keyed = rows.map((row, i) => ({
     row,
-    listed: lastListed(row, runs) || -Infinity,
+    unfit: newest - listings[i] >= DROPPED_AFTER_MS ? 2 : unfitness(row),
+    listed: listings[i],
     active: Number(row.status === "active"),
   }));
-  keyed.sort((a, b) => b.listed - a.listed || b.active - a.active);
+  keyed.sort((a, b) => a.unfit - b.unfit || b.listed - a.listed || b.active - a.active);
   return keyed.map(({ row }) => row);
 }
 
@@ -296,7 +314,9 @@ function areBothListed(a: DedupRow, b: DedupRow, runs: SourceRun[]): boolean {
  * first there put an abandoned row back on the site every second or third day.
  *
  * Before all that, an event wins over a sign-up beside it (#742): the two are no old
- * and new slug of one page.
+ * and new slug of one page. So does a row that everybody can go to over one that was
+ * cancelled or is for the residents of an estate. But two rows with one title are one
+ * event, and the old slug knows nothing of its cancellation or of its limits.
  */
 function loserOfOneSource(
   a: DedupRow,
@@ -305,6 +325,10 @@ function loserOfOneSource(
 ): { loser: DedupRow; kept: string } {
   if (isSignUpFor(a, b)) return { loser: a, kept: "event" };
   if (isSignUpFor(b, a)) return { loser: b, kept: "event" };
+  const [au, bu] = [unfitness(a), unfitness(b)];
+  if (au !== bu && a.title !== b.title && areBothListed(a, b, runs)) {
+    return { loser: au > bu ? a : b, kept: "open" };
+  }
   const [at, bt] = [lastListed(a, runs), lastListed(b, runs)];
   const lastRun = Date.parse(runs[0]?.started_at);
   const [aListed, bListed] = [at >= lastRun, bt >= lastRun];
