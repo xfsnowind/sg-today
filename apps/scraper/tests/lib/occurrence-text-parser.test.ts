@@ -258,14 +258,22 @@ describe("parseOccurrenceText", () => {
     });
 
     // Source: title0426
-    it("reads only the first day of a range in brackets, and no show of a line without a date", () => {
+    it("reads every day of a range in brackets, and the line without a date (#751)", () => {
       const notes =
         "<p>Preview (15 Apr 2026): 8pm<br>Thu &amp; Fri (16 Apr - 17 Apr 2026): 8pm&nbsp;<br>Sat: 4pm &amp; 8pm&nbsp;<br>Sun (19 Apr 2026): 3pm<br>Tue - Fri (21 Apr - 24 Apr 2026): 8pm</p>";
       expect(sessionsOf(notes, "Wed, 15 Apr 2026 - Sat, 25 Apr 2026")).toEqual([
         "2026-04-15 20:00",
         "2026-04-16 20:00",
+        "2026-04-17 20:00",
+        "2026-04-18 16:00",
+        "2026-04-18 20:00",
         "2026-04-19 15:00",
         "2026-04-21 20:00",
+        "2026-04-22 20:00",
+        "2026-04-23 20:00",
+        "2026-04-24 20:00",
+        "2026-04-25 16:00",
+        "2026-04-25 20:00",
       ]);
     });
   });
