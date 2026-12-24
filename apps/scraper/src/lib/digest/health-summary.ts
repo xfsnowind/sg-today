@@ -541,12 +541,16 @@ const scatteredItem = (f: TrackedFetchFailure): HealthItem => ({
  * - a skipped check: what made the run skip it (a failed or empty page, a page
  *   cap) is on a line of its own;
  * - a listed row this run did not update: it watches until upstream gives dates;
- * - a ceiling of the source, see `ceilingItems`.
+ * - a ceiling of the source, see `ceilingItems`;
+ * - a limit we chose (`CHOSEN_LIMITS`), which says how far the run read.
  */
 function structureItems(w: TrackedStructureWarning): HealthItem[] {
   if (w.truncation === "upstream") return [];
   const clause = durationClause(w.history);
   const days = streakOf(w.history);
+  if (w.truncation === "chosen") {
+    return [{ tier: "fine", line: `${w.source}: ${w.detail}.${clause}`, days }];
+  }
   if (w.skippedCheck) {
     const line = `${w.source}: ${w.detail}, so rows the listing no longer names go unreported this run.${clause}`;
     return [{ tier: "watch", line, days }];
@@ -713,7 +717,8 @@ const isSweepCap = (w: StructureWarning) =>
  * one exception is the Eventbrite 404 sweep's budget line: it escalates, yet
  * ranks below zero events, because past 500 active rows it is on every run and
  * above them it hid each new failure behind the same headline (#393 review).
- * A ceiling we chose not to pass and a dead link never escalate and come last.
+ * A ceiling we chose not to pass, a limit we chose and a dead link never escalate and
+ * come last.
  */
 const HEADLINES: ReadonlyArray<(health: ScrapeHealth, signals: HealthSignals) => string | null> = [
   (h) => naming("FAILED", h.failedSources),
@@ -748,9 +753,13 @@ const HEADLINES: ReadonlyArray<(health: ScrapeHealth, signals: HealthSignals) =>
     return few && `${few} (too few to be a block)`;
   },
   (_, s) => {
-    const ceilings = s.truncations.filter((w) => w.truncation === "upstream");
-    const capped = naming("listing truncated", sourcesOf(ceilings));
-    return capped && `${capped} (upstream ceiling, no action)`;
+    const capped = (who: StructureWarning["truncation"], whose: string) => {
+      const warnings = s.truncations.filter((w) => w.truncation === who);
+      const named = naming("listing truncated", sourcesOf(warnings));
+      return named ? [`${named} (${whose}, no action)`] : [];
+    };
+    const both = [...capped("upstream", "upstream ceiling"), ...capped("chosen", "our own limit")];
+    return both.join("; ") || null;
   },
   (_, s) => {
     if (s.deadLinks.length === 0) return null;

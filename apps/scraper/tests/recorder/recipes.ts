@@ -211,15 +211,18 @@ export const RECIPES: Record<string, Recipe> = {
     return {
       hosts: ["www.nparks.gov.sg"],
       note:
-        "Each EventList page (the walk reads pages 1-5, as it does live) cut to at most 2 cards whose " +
-        "type/cost pill no earlier page kept; pagers as served. Detail pages less the site header and " +
-        "footer, style/svg/comments/link and every script.",
+        "The first 5 EventList pages, each naming page 5 as the last (it was 17), cut to at most 2 " +
+        "cards whose type/cost pill no earlier page kept; pagers otherwise as served. Detail pages " +
+        "less the site header and footer, style/svg/comments/link and every script.",
       trim: (req, text) => {
         if (req.method !== "POST") {
           const page = dropCodeScripts(shrinkHtml(text));
           return dropElements(page, "div", /<div class="sf_colsIn (?:top-header|footer)"/);
         }
-        const html = JSON.parse(text) as string;
+        const html = (JSON.parse(text) as string).replace(
+          /(\bnext-last\b[^>]*data-pagerindex=")\d+/,
+          (_, head: string) => `${head}5`,
+        );
         let n = 0;
         const cards = keepElements(html, "div", /<div class="card-wrapper\b/, (card) => {
           const kind = pill(card);
@@ -293,9 +296,9 @@ export const RECIPES: Record<string, Recipe> = {
     return {
       hosts: ["www.onepa.gov.sg"],
       note:
-        "The anonymous token's value replaced. Each listing page (the walk reads pages 1-6, as it does " +
-        "live) cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every " +
-        "Phone and Email field dropped (the source reads neither).",
+        "The anonymous token's value replaced. The first 6 listing pages, each naming 6 as their " +
+        "number (it was 39), cut to at most 2 items of a category/free/cancelled kind no earlier " +
+        "page kept; every Phone and Email field dropped (the source reads neither).",
       // The source sends the token only as a Bearer header, which the replay
       // does not match on.
       saveAs: (req, trimmed) =>
@@ -306,7 +309,8 @@ export const RECIPES: Record<string, Recipe> = {
           : trimmed,
       trim: (req, text) => {
         if (req.url.includes("/anonymous-token")) return text;
-        return json<{ Items?: Item[] }>(text, (d) => {
+        return json<{ Meta?: { TotalPages?: number }; Items?: Item[] }>(text, (d) => {
+          if (d.Meta) d.Meta.TotalPages = 6;
           let n = 0;
           d.Items = (d.Items ?? []).filter((it) => {
             const k = kind(it);

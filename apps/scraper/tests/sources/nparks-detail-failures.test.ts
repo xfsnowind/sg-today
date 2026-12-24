@@ -86,17 +86,19 @@ afterEach(() => {
 });
 
 describe("nparks detail pages that fail to load reach the digest (#346)", () => {
-  it.each<[string, () => Response, object]>([
-    ["a 403", refused, { status: 403 }],
-    ["a 503", () => new Response("", { status: 503 }), { status: 503 }],
+  // A refusal ends the reading, so only the five pages open at the time are asked for.
+  it.each<[string, () => Response, object, number]>([
+    ["a 403", refused, { status: 403 }, 5],
+    ["a 503", () => new Response("", { status: 503 }), { status: 503 }, 12],
     [
       "a timeout",
       () => {
         throw new Error(TIMEOUT);
       },
       { error: TIMEOUT },
+      12,
     ],
-  ])("reports %s on every page as a block, in the subject line", async (_what, answer, cause) => {
+  ])("reports %s on every page as a block", async (_what, answer, cause, asked) => {
     serve(
       slugs(12).map((s) => card(s)),
       answer,
@@ -106,7 +108,7 @@ describe("nparks detail pages that fail to load reach the digest (#346)", () => 
 
     const failures = drainFetchFailures();
     expect(failures).toEqual([
-      expect.objectContaining({ source: "nparks", ...cause, count: 12, urlCount: 12 }),
+      expect.objectContaining({ source: "nparks", ...cause, count: asked, urlCount: asked }),
     ]);
     const { subject, text } = await renderHealthDigest({ fetchFailures: failures });
     expect(subject).toContain("ACTION REQUIRED");
@@ -268,6 +270,37 @@ describe("nparks: a price whose detail page was not read (#346, #441)", () => {
 
     expect(stored()).toMatchObject(PAID);
     expect(stored().category).not.toContain("free");
+  });
+
+  it.each<[string, number, () => Response]>([
+    ["the site refused an earlier one", 5, refused],
+    ["the cap on event pages comes first", 300, () => detail("Free")],
+  ])("keeps the stored fee when the page is not asked for: %s", async (_why, before, answer) => {
+    await storeFee();
+
+    serve(
+      [...slugs(before), "camp"].map((s) => card(s)),
+      answer,
+    );
+    await scrapeNParks();
+
+    expect(mockFetch).not.toHaveBeenLastCalledWith(urlOf("camp"), expect.anything());
+    expect(db.rows("events")).toHaveLength(before + 1);
+    expect(stored()).toMatchObject({ source_id: "camp", ...PAID });
+  });
+
+  it("keeps the stored fee when the site refused a page of the listing", async () => {
+    await storeFee();
+
+    const pager = `<li class="page-item next-last " data-pagerindex="2"></li>`;
+    mockFetch.mockReset();
+    mockFetch
+      .mockResolvedValueOnce(new Response(card("camp") + pager))
+      .mockResolvedValue(refused());
+    await scrapeNParks();
+
+    expect(mockFetch).toHaveBeenCalledTimes(2);
+    expect(stored()).toMatchObject({ source_id: "camp", ...PAID });
   });
 
   it("keeps a stored fee that has only an upper bound", async () => {
