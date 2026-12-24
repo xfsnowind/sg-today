@@ -1568,7 +1568,8 @@ Resend HTTPS POST.
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
   #130), learned date and price rules and category keywords that could not be read
   (#134, #243, #253), a failed
-  read of the dry-day counts (#238), and the
+  read of the dry-day counts (#238), runs that `scraper_runs` did not
+  record (#156), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
