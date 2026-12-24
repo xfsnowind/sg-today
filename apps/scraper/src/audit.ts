@@ -110,7 +110,8 @@ export async function runValidationAndAutoFix(
       throw new Error(`[audit] could not read events to validate: ${error?.message ?? "no data"}`);
     }
     if (data.length === 0) break;
-    events.push(...data);
+    // The filter above leaves no null `raw_date_text`.
+    events.push(...(data as typeof events));
     if (events.length >= (count ?? 0)) break;
   }
 
@@ -197,7 +198,7 @@ export async function snapshotToSQLite(filter?: Set<string>): Promise<{
 
     if (!data || data.length === 0) break;
 
-    allEvents.push(...(data as AuditEvent[]));
+    allEvents.push(...data);
     if (data.length < PAGE_SIZE) break;
     offset += PAGE_SIZE;
   }
