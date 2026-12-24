@@ -146,12 +146,8 @@ function dailyHours({ text }: Page, event: ScraperEvent): Hours | null {
     /(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
   );
   if (!m) return null;
-  const read = (time: string, meridiem: string) => {
-    const [hour, minute] = time.split(/[.:]/);
-    return clock24(hour, minute, meridiem);
-  };
-  const opens = read(m[1], m[2]);
-  const closes = read(m[3], m[4]);
+  const opens = readClock(m[1], m[2]);
+  const closes = readClock(m[3], m[4]);
   if (!isOnClock(opens) || !isOnClock(closes)) return null;
   return {
     start_time: onDayOf(event.start_time, opens),
@@ -159,13 +155,13 @@ function dailyHours({ text }: Page, event: ScraperEvent): Hours | null {
   };
 }
 
-/** "happening at the National Stadium at 8pm". The minutes of "at 7.30pm" are not taken. */
+/** "happening at the National Stadium at 7.30pm". */
 function heldAt({ text }: Page, event: ScraperEvent): Hours | null {
   const m = text.match(
     /(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i,
   );
   if (!m) return null;
-  const clock = clock24(m[1], undefined, m[2]);
+  const clock = readClock(m[1], m[2]);
   return isOnClock(clock) ? { start_time: onDayOf(event.start_time, clock) } : null;
 }
 
@@ -181,6 +177,12 @@ function clock24(hour: string, minute: string | undefined, meridiem: string): Cl
   if (pm && h !== 12) h += 12;
   if (!pm && h === 12) h = 0;
   return { hour: h, minute: minute ? parseInt(minute, 10) : 0 };
+}
+
+/** "7.30", "7:30" or "8" with its "PM". */
+function readClock(time: string, meridiem: string): Clock {
+  const [hour, minute] = time.split(/[.:]/);
+  return clock24(hour, minute, meridiem);
 }
 
 function isOnClock({ hour, minute }: Clock): boolean {

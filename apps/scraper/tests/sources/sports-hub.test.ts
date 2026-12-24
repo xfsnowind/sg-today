@@ -276,6 +276,8 @@ describe.each<[string, string, () => void]>([
     ["DOORS OPEN TIME: 6:30 PM. Show starts at 7:30 PM", "19:30"],
     ["Open daily 11:00AM - 10:00PM. Come visit!", "11:00"],
     ["This event is happening at the National Stadium at 8pm. Don't miss it!", "20:00"],
+    ["It is happening at the Stadium at 7.30pm", "19:30"],
+    ["It is held at the Stadium at 7:30pm", "19:30"],
   ])("reads it from: %s", async (text, hour) => {
     const { row, run } = await only(concert, {
       event: `<html><body>${panel}<p>${text}</p></body></html>`,
