@@ -1123,6 +1123,7 @@ const SEVERAL = {
     {
       ...RUN,
       id: "run-b",
+      source: "luma",
       extraction_report: reportOf(...eventIds("b", 30).map((id) => failedEvent(id, "sure day"))),
     },
   ],
@@ -1299,7 +1300,7 @@ const SESSION_AUDIT: Row[] = [
       skipped: 10,
       by_source: [
         { source: "sistic", ...NOTHING_AUDITED, total: 100, needs_review: 100 },
-        { source: "sistic", ...NOTHING_AUDITED, total: 30, needs_review: 30, ai_resolved: 20 },
+        { source: "luma", ...NOTHING_AUDITED, total: 30, needs_review: 30, ai_resolved: 20 },
       ],
       audit_rows: [
         ...eventIds("a", 100).map((id) => ({
@@ -1311,6 +1312,7 @@ const SESSION_AUDIT: Row[] = [
         })),
         ...eventIds("b", 20).map((id) => ({
           ...auditRow(id, "sure day"),
+          source: "luma",
           ...READ_DAY,
           confidence: 95,
         })),
