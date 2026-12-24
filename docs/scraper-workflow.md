@@ -1324,10 +1324,12 @@ Key properties:
   it meant paying for the same rejection every run (`cskypark2018`,
   ~2,100 tokens × 3 runs). They write with `floor: 0` and apply the 80
   bar to the cached copy exactly as to a fresh one.
-- **Errors are non-fatal.** Cache read/write errors fall through to
-  a fresh DeepSeek call; the digest's "⚠️ Rule Save Failures"
-  section still surfaces issues separately when `saveRule` itself
-  fails.
+- **Errors are non-fatal, and in the digest.** Cache read/write errors
+  fall through to a fresh DeepSeek call, now or on the next run. Each is
+  a "Database step failed" line, one per source and step
+  (`recordAnswerCacheFailure`, #702). The digest's "⚠️ Rule Save
+  Failures" section still surfaces issues separately when `saveRule`
+  itself fails.
 
 #### Cross-cron answer cache (category)
 

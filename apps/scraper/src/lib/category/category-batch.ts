@@ -8,6 +8,7 @@ import { CATEGORY_IDS } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
 import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
 import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
+import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import { putCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
@@ -331,18 +332,11 @@ async function cacheAnswer(
       original.title,
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
     console.warn(
       `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
-      message,
+      err instanceof Error ? err.message : String(err),
     );
-    recordStructureWarning({
-      source: original.source,
-      selector: "category answer cache write",
-      detail: "paid DeepSeek category answer not cached — a later run may pay for it again",
-      sample: message,
-      kind: "database",
-    });
+    recordAnswerCacheFailure(original.source, "category", "write", err);
   }
 }
 

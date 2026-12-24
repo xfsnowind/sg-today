@@ -26,6 +26,7 @@ import {
   type RecordFailure,
 } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
 import { endDayFor, type ScheduleResult } from "../lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
@@ -279,6 +280,7 @@ async function askDetailDeepSeek(
       `[sistic] deepseek_date_cache read failed:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordAnswerCacheFailure("sistic", "date", "read", err);
   }
   // Asked before; the answer was that this prose carries no clock time.
   // SKIP THE CALL ONLY: the caller still runs `parseDetailTimeOnly`.
@@ -386,6 +388,7 @@ async function askDetailDeepSeek(
         `[sistic] deepseek_date_cache write failed:`,
         err instanceof Error ? err.message : String(err),
       );
+      recordAnswerCacheFailure("sistic", "date", "write", err);
     }
   };
   if (dsResult && dsResult.confidence >= DETAIL_APPLY_CONFIDENCE && dsResult.extracted.start_date) {

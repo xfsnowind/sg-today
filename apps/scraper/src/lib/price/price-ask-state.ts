@@ -18,8 +18,11 @@
  * One request per batch, mirroring `upsertEvents`' own read of the stored rows — a
  * per-event query would add hundreds of round-trips to every scrape for what is
  * only suppression state. Best-effort: a failure leaves the events unhydrated,
- * which merely re-asks DeepSeek, so it must never fail the scrape.
+ * which merely re-asks DeepSeek, so it must never fail the scrape. The digest
+ * reports it, as the same prose is then paid for again.
  */
+import { readErrorMessage } from "@sg-today/supabase-client";
+import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import { supabase } from "../store/supabase.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -50,16 +53,13 @@ export async function hydratePriceAskState(
   if (ids.length === 0) return;
 
   try {
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("events")
       .select("source_id, price_asked_at, raw_price_text")
       .eq("source", source)
       .in("source_id", ids);
 
-    if (error) {
-      console.warn(`[price-ask-state] read failed for ${source}: ${error.message}`);
-      return;
-    }
+    if (error) throw new Error(readErrorMessage(error, status));
 
     const stored = new Map(
       (data ?? []).map((row) => [
@@ -81,5 +81,6 @@ export async function hydratePriceAskState(
       `[price-ask-state] read failed for ${source}:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordAnswerCacheFailure(source, "price", "read", err);
   }
 }
