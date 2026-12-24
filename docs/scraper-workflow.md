@@ -2471,7 +2471,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     unreadable. A card with an unreadable label is not written and is
     named under Watch with its title; more than half of the cards
     escalate the subject. An active row stored for it gets its own
-    Watch line (#419)
+    Watch line (#419). A day of a list takes the month and the year it
+    does not write from the day after it, the year by `yearBesideDay` as
+    in a sistic list (#732): `31 Dec & 1 Jan 2027` starts on 31 Dec
+    2026, and `5 Dec 2026, 9 Jan & 13 Feb 2027` keeps its own 2026. Every
+    day used to take the last year, so that 5 Dec was stored for 2027
   - `mandai-price.ts` — extracts $ amounts and free-admission
     keywords from descriptions while skipping fee-context phrases
 - **`is_recurring`** for Mandai's daily/weekly attractions;
