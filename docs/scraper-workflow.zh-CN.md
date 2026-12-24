@@ -192,8 +192,9 @@ cron（见表格下方的说明）。
      dedup map（收尾 R7）。
   2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
      `runScraper(name, fn)`。
-  3. `purgePastEventbriteEvents()` +
-     `pruneCancelledEventbriteEvents()` —— Eventbrite ToS §3.1 +
+  3. `runPostScrape()`（`lib/run/post-scrape.ts`）—— 先
+     `purgePastEventbriteEvents()`，再
+     `pruneCancelledEventbriteEvents()`：Eventbrite ToS §3.1 +
      404 URL 软取消。每次 scrape 跑一次，且在 digest 之前，这样它的
      计数能进邮件（`No action needed`），删除、读取或取消写入失败时
      进 `Needs action`（#116）。
