@@ -508,7 +508,7 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     "the digest names a page that says Daily, and in its notes: %s",
     async (event_date_notes) => {
       expect(await rowAt("2026-12-25T03:00", { ...ES_DEVLIN, event_date_notes })).toBeDefined();
-      expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*closed or opens/)]);
+      expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*"closed" or "opens"/)]);
     },
   );
 
@@ -636,9 +636,10 @@ describe("SISTIC: a page that could not be read", () => {
     ["with a 404", gone],
     ["that it has no such event", noSuchEvent],
   ])("ends with the listing when the page answers %s", async (_, answer) => {
-    storeKhufu();
+    store(KHUFU, "2026-10-02T10:00:00+08:00", "2027-04-02T17:00:00+08:00", "2026-12-26");
     const row = await rowAt("2026-12-01T03:00", { ...KHUFU, answer });
     expect(row!.end).toContain("2026-11-30");
+    expect(row!.is_recurring).toBe(false); // its stored shows are #773
     expect(digest()).toEqual([]);
   });
 
@@ -649,6 +650,12 @@ describe("SISTIC: a page that could not be read", () => {
       MOULIN,
       "2027-02-20T03:00",
       () => store(MOULIN, "2027-02-20T14:00:00+08:00", "2027-03-28T00:00:00+08:00", "2027-02-20"),
+    ],
+    [
+      "that is over, and that the listing has on a later day",
+      MOULIN,
+      "2027-03-30T03:00",
+      () => store(MOULIN, "2027-03-28T14:00:00+08:00", "2027-03-28T00:00:00+08:00", "2027-03-28"),
     ],
     [
       "that is on every day, and has no end",

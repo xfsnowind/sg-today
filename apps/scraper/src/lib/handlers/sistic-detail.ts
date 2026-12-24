@@ -361,7 +361,7 @@ function dailyRun(
     return null;
   }
   if (/\b(?:closed|opens)\b/i.test(notesText(detail.event_date_notes ?? ""))) {
-    report("It is on every day, and its notes name a day on which it is closed or opens");
+    report('Its notes say "closed" or "opens", so check its days');
   }
   const [last] = [addDays(first, OPEN_RUN_DAYS - 1), longest, upUntil || longest].sort();
   return { kind: "ahead", bounds: boundsOf(first, last), dateText: "Daily" };

@@ -46,7 +46,7 @@ import { fromISO, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
-import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
+import { ID_CHUNK, loadStoredRowIds, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import {
   eventEndMs,
@@ -601,7 +601,7 @@ function sessionsOf(shows: readonly SisticRow[]): OccurrenceInsert[] {
 }
 
 /**
- * Mark the events whose detail page was not read as recurring where their
+ * Mark the events whose detail page was past the cap as recurring where their
  * stored row is. This run reads no session dates for them, and upsert.ts writes
  * a missing `is_recurring` as false, so the site would list a Saturday show on
  * every day of its run. Only a row with a session from today on (`!inner`): the
@@ -655,7 +655,7 @@ export const scrapeSistic = defineSource({
    */
   async collect() {
     const asked = new Set<string>();
-    // The occurrence pass asks a page that failed a second time.
+    // A page that failed can be asked for a second time.
     const answered = new Set<string>();
     const gone = new Set<string>();
     const failed: Array<Omit<FetchFailure, "count">> = [];
@@ -932,7 +932,7 @@ async function collectSistic(
   // Generate occurrences for recurring events
   await generateSisticOccurrences(rows, getDetail);
   const storedRecurring = await keepStoredRecurring(
-    rows.filter((row) => row.overBudget || row.unread).map((row) => row.event),
+    rows.filter((row) => row.overBudget).map((row) => row.event),
   );
 
   // Filter out expired events (end_time in the past). A run is written on its last
@@ -1021,10 +1021,10 @@ async function collectSistic(
   }
 
   // The listing alone has no time and no shows, and for some events another day or end than the
-  // page (#849). So it starts a new row, and moves none that the site still lists.
+  // page (#849). So it starts a new row, and moves none that is stored. One that is over is left
+  // too: it can be on the day of the listing again, and would stay there.
   const unreadIds = live.filter((row) => row.unread).map((row) => row.event.source_id);
-  const unended = await loadUnendedRowIds("sistic", unreadIds, unreadIds);
-  const left = unreadIds.filter((id) => unended.has(id) || storedRecurring.kept.has(id));
+  const left = [...(await loadStoredRowIds("sistic", unreadIds))];
   if (left.length > 0) {
     recordStructureWarning({
       source: "sistic",
