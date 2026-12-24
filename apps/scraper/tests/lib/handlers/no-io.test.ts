@@ -22,6 +22,7 @@ const HANDLERS = join(SRC, "lib/handlers");
 
 /** Modules outside `lib/handlers/` that a handler may reach, as paths under `src/`. */
 const PURE_MODULES = new Set([
+  "lib/audit/validator.ts",
   "lib/category/categorize.ts",
   "lib/dates/date-utils.ts",
   "lib/dedup/dedup-utils.ts",

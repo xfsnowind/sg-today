@@ -1,4 +1,4 @@
-import { inChunks } from "@sg-today/supabase-client";
+import { inChunks, readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
 import { withdrawDateOutcome } from "../autofix/autofix-buffer.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
@@ -244,9 +244,14 @@ async function readStoredRows(
  * in-flight work without bursting past the API's RPM ceiling.
  */
 async function runOccurrenceBackstop(source: string, targets: ScraperEvent[]): Promise<void> {
-  const confirmed = await readConfirmedIds(source, targets);
-  const open = targets.filter((ev) => !confirmed.has(ev.source_id));
-  await mapWithConcurrency(open, DEEPSEEK_CONCURRENCY, async (ev) => {
+  const open = await inChunks(
+    targets.map((ev) => ev.source_id),
+    ID_CHUNK,
+    (ids) => readUnconfirmed(source, ids),
+  );
+  const ask = new Set(open.flat());
+  const unconfirmed = targets.filter((ev) => ask.has(ev.source_id));
+  await mapWithConcurrency(unconfirmed, DEEPSEEK_CONCURRENCY, async (ev) => {
     // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
     // and issues Supabase reads that THROW on a transport-level failure
     // (DNS/connection), which would otherwise abort upsertEvents and drop the
@@ -274,26 +279,37 @@ async function runOccurrenceBackstop(source: string, targets: ScraperEvent[]): P
 }
 
 /**
- * The `source_id`s among `events` that are confirmed. A failed read names none: it can
- * cost a call about an event whose answer is then not used, and never the batch.
+ * The ids among `ids` (at most `ID_CHUNK`) whose event is not confirmed. A failed read
+ * names none, as the backstop's other reads do: not knowing, it could pay for an answer
+ * about an event whose time is settled. It never costs the batch.
  */
-async function readConfirmedIds(source: string, events: ScraperEvent[]): Promise<Set<string>> {
-  const ids = events.map((ev) => ev.source_id);
-  const read = inChunks(ids, ID_CHUNK, async (chunk) => {
-    const { data, error } = await supabase
+async function readUnconfirmed(source: string, ids: string[]): Promise<string[]> {
+  try {
+    const { data, error, status } = await supabase
       .from("events")
       .select("source_id")
       .eq("source", source)
       .eq("review_status", "confirmed")
-      .in("source_id", chunk);
-    if (error) throw error;
-    return data;
-  });
-  const chunks = await read.catch((err: { message: string }) => {
-    console.warn(`[${source}] which events are confirmed: ${err.message}`);
+      .in("source_id", ids);
+    if (error) throw new Error(readErrorMessage(error, status));
+    const confirmed = new Set(data.map((row) => row.source_id));
+    return ids.filter((id) => !confirmed.has(id));
+  } catch (err) {
+    const { message } = err as Error;
+    console.warn(
+      `[${source}] which events are confirmed: read failed, occurrence backstop skipped: ${message}`,
+    );
+    recordStructureWarning({
+      source,
+      selector: "occurrence backstop confirmed-events read",
+      detail:
+        "the read of which events are confirmed failed — occurrence backstop skipped, so a " +
+        "recurring event whose dates did not parse gets no fallback date this run",
+      sample: message,
+      kind: "database",
+    });
     return [];
-  });
-  return new Set(chunks.flat().map((row) => row.source_id));
+  }
 }
 
 /**
@@ -303,6 +319,9 @@ async function readConfirmedIds(source: string, events: ScraperEvent[]): Promise
  * largest source. An upsert takes no condition that could close it: PostgREST applies
  * filters to a PATCH, not to a POST. The write put our time over the operator's, which is
  * lost, so the row must not stay `confirmed`: from then on our time would be kept as theirs.
+ *
+ * One case is not seen: the group's upsert was committed and its answer was lost, so its
+ * rows are not among those written (`sendRequests` reports the group as failed).
  */
 async function putBackForReview(source: string, rows: WrittenEvent[]): Promise<void> {
   for (const row of rows) {
