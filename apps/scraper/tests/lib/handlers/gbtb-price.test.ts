@@ -107,8 +107,28 @@ describe("extractGbtbPrice", () => {
     });
   });
 
+  it.each([
+    ["Adult: $1,288", 1288, 1288],
+    ["Adult: S$1,288.50, Child: $980", 980, 1288.5],
+    // A comma before anything but three digits is not a thousands comma.
+    ["Adult: $12,50", 12, 12],
+    ["Adult: $20,1000 seats", 20, 20],
+    ["Adult: $20, 100 seats", 20, 20],
+  ])("reads the thousands comma in %s", (text, min, max) => {
+    expect(extractGbtbPrice(`<p>${text}</p>`)).toEqual({ min, max, currency: "SGD" });
+  });
+
+  it("reads a dollar sign written as an entity", () => {
+    expect(extractGbtbPrice("<p>Adult: &#36;20, Child: $10</p>")).toMatchObject({
+      min: 10,
+      max: 20,
+    });
+  });
+
   it("takes $5,000 as a price and nothing above it", () => {
     expect(extractGbtbPrice("<p>Adult: $5000</p>")).toMatchObject({ min: 5000, max: 5000 });
     expect(extractGbtbPrice("<p>Adult: $5001</p>")).toBeNull();
+    expect(extractGbtbPrice("<p>Adult: $5,000</p>")).toMatchObject({ min: 5000, max: 5000 });
+    expect(extractGbtbPrice("<p>Adult: $5,001</p>")).toBeNull();
   });
 });
