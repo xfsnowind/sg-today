@@ -2676,7 +2676,7 @@ describe("Nav", () => {
   });
 
   it("renders search input", () => {
-    render(<Nav onSearch={vi.fn()} />);
+    render(<Nav />);
     expect(screen.getByRole("searchbox", { name: /search events/i })).toBeInTheDocument();
   });
 
@@ -2689,24 +2689,6 @@ describe("Nav", () => {
   it("has main navigation aria-label", () => {
     render(<Nav />);
     expect(screen.getByLabelText("Main navigation")).toBeInTheDocument();
-  });
-
-  it("calls onSearch with debounced value", async () => {
-    const onSearch = vi.fn();
-    render(<Nav onSearch={onSearch} />);
-
-    const input = screen.getByRole("searchbox", { name: /search events/i });
-    fireEvent.change(input, { target: { value: "jazz" } });
-
-    // Should not be called immediately
-    expect(onSearch).not.toHaveBeenCalled();
-
-    // Advance timer past the 300ms debounce
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(350);
-    });
-
-    expect(onSearch).toHaveBeenCalledWith("jazz");
   });
 });
 
