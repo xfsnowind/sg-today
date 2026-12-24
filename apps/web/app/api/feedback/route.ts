@@ -5,7 +5,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { openAdminMailbox, sendAdminEmail } from "@/lib/admin-email";
 import { isValidEmail } from "@/lib/email-validation";
 import { escapeHtml, safeFilename } from "@/lib/escape-html";
 import type { ApiError, ApiOk } from "@/lib/api-answers";
@@ -13,9 +13,6 @@ import { MAX_FILE_MB, readFeedback } from "@/lib/forms/feedback";
 
 export const runtime = "edge";
 
-// Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
-// time below.
-const FROM_EMAIL = "SG Today Feedback <onboarding@resend.dev>";
 const MAX_FILE_BYTES = MAX_FILE_MB * 1024 * 1024;
 const MAX_TOTAL_BYTES = 30 * 1024 * 1024; // 30 MB total (Resend limit: 40 MB)
 
@@ -30,17 +27,8 @@ async function fileToBase64(file: File): Promise<string> {
 }
 
 export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (!apiKey || !adminEmail) {
-    // Fail-closed (I1): no hardcoded personal fallback recipient.
-    return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
-  }
-
-  // H3: the attachment endpoint is the most abusable (30 MB per call) — cap it.
-  if (!rateLimit(`feedback:${clientIp(request)}`, 3, 60_000)) {
-    return NextResponse.json({ error: "too many requests" }, { status: 429 });
-  }
+  const mailbox = openAdminMailbox(request, "feedback", 3);
+  if (mailbox instanceof NextResponse) return mailbox;
 
   let formData: FormData;
   try {
@@ -106,32 +94,11 @@ export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiEr
 ${attachments.length > 0 ? `<hr/><p><em>${attachments.length} attachment(s) included.</em></p>` : ""}
 `.trim();
 
-  const payload: Record<string, unknown> = {
-    from: process.env.RESEND_FROM ?? FROM_EMAIL,
-    to: adminEmail,
-    reply_to: email,
+  return sendAdminEmail(mailbox, {
+    from: "SG Today Feedback <onboarding@resend.dev>",
+    replyTo: email,
     subject: `[SG Today Feedback] ${subject}`,
     html: htmlBody,
-  };
-
-  if (attachments.length > 0) {
-    payload.attachments = attachments;
-  }
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(payload),
+    attachments: attachments.length > 0 ? attachments : undefined,
   });
-
-  if (!res.ok) {
-    const err = (await res.text()).slice(0, 200);
-    console.error(`[feedback] Resend error ${res.status}: ${err}`);
-    return NextResponse.json({ error: "Failed to send email" }, { status: 502 });
-  }
-
-  return NextResponse.json({ ok: true });
 }

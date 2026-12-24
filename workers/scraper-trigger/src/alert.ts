@@ -10,6 +10,7 @@
  * Rendering is split from sending so the message can be asserted without a
  * network call.
  */
+import { sendResendEmail } from "@sg-today/integrations";
 import { formatSgtDayShort, formatSgtShort } from "@sg-today/types";
 import type { WorkflowRun } from "./plan.js";
 
@@ -177,23 +178,18 @@ export async function sendAlert(alert: Alert, env: SendAlertEnv): Promise<boolea
     );
     return false;
   }
-  // Called bare: Workers' fetch throws "Illegal invocation" with a `this`.
-  const fetchImpl = env.fetch ?? fetch;
   try {
-    const res = await fetchImpl("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
+    const res = await sendResendEmail(
+      {
+        apiKey: env.RESEND_API_KEY,
         from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
         to: env.ADMIN_EMAIL,
         subject: alert.subject,
         text: alert.body,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+        timeoutMs: 10_000,
+      },
+      env.fetch,
+    );
     if (!res.ok) {
       console.error(`[scraper-trigger] alert send failed: HTTP ${res.status}`, alert.subject);
       return false;
