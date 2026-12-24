@@ -148,7 +148,7 @@ The digest helper exists: `renderHealthDigest` in `tests/lib/render-digest.ts` s
 
 This is the main test work. The 56 REWRITE files test behavior that matters, in a way that breaks when the internals change. Each is rewritten to assert what a user of the code can observe: a return value, a thrown error, the rows written, the request sent, the email produced. The TSV names the files and the reason for each.
 
-Of the 56, 45 were done by 2026-12-24 ([#139](https://github.com/xfsnowind/sg-today/issues/139)): their TSV rows now say KEEP with today's reason, and the rows of the three files that were merged into others are gone. Eleven rows stay REWRITE, because an open PR changes the file or its rewrite waits for one. The tables under Result keep the counts of 2026-12-22.
+All 56 were done by 2026-12-24 ([#139](https://github.com/xfsnowind/sg-today/issues/139)): their TSV rows now say KEEP with today's reason, and the rows of the three files that were merged into others are gone. The tables under Result keep the counts of 2026-12-22.
 
 | Pattern today | Where | Rewrite to |
 | --- | --- | --- |

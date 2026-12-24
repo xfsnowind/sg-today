@@ -120,3 +120,70 @@ describe("sportshub CMS tag survives upsertEvents (#86)", () => {
     expect(await storedCategory(events)).toContain("sports");
   });
 });
+
+/**
+ * #259 — the venue is stored at the end of the description and nowhere else in the
+ * row, and the arena rule reads it there. The cut at 500 characters took it off every
+ * long text: 9 of 107 stored rows on 2026-12-23, six of them concerts.
+ */
+describe("sportshub's venue survives a long description (#259)", () => {
+  // No tour, live, concert or band, as on the real Maroon 5 card.
+  const LONG = "Get ready for a night with all the hits that fans know by heart. "
+    .repeat(10)
+    .trim();
+  const VENUE = "Singapore Indoor Stadium";
+
+  const aemCard = (description: string, venue = VENUE) =>
+    parseCardListingJson(
+      aemListing([
+        {
+          title: "Maroon 5 Asia 2027",
+          description,
+          dates: ["2027-02-14"],
+          venue,
+          tag: { name: "Entertainment" },
+          webDetailPath: "/en/things-to-do/events/maroon-5-asia-2027.html",
+        },
+      ]),
+    );
+  const legacyCard = (description: string) =>
+    parseEventCards(`
+      <div class="event-card col-lg-4">
+        <div class="event-card__banner"><span class="tags__item events">Entertainment</span></div>
+        <div class="event-card__body">
+          <a class="event-card__title" href="/events/maroon-5-asia-2027">Maroon 5 Asia 2027</a>
+          <div class="event-card__location">${VENUE}</div>
+          <div class="event-card__time">14 Feb 2027</div>
+          <div class="event-card__desc">${description}</div>
+        </div>
+      </div>`);
+
+  it.each([
+    ["the AEM listing", aemCard],
+    ["the legacy listing", legacyCard],
+  ])("%s: the text makes room for it, and the show is stored as music", async (_from, read) => {
+    const events = read(LONG);
+    const { description } = events[0];
+    expect(description).toHaveLength(500);
+    expect(description).toMatch(/^Get ready .+ \(Singapore Indoor Stadium\)$/);
+    expect(await storedCategory(events)).toContain("music");
+  });
+
+  it("does not cut an emoji in half to make room", () => {
+    const [event] = aemCard("🎤".repeat(300));
+    expect(event.description).toBe(`${"🎤".repeat(236)} (${VENUE})`);
+  });
+
+  it.each([
+    ["with", LONG],
+    ["without", ""],
+  ])("keeps to 500 characters %s a text when the venue field holds a longer one", (_w, text) => {
+    const [event] = aemCard(text, "Gate 5, then left. ".repeat(40));
+    expect(event.description).toHaveLength(500);
+  });
+
+  it("leaves a text alone that fits with its venue, to the last character", () => {
+    const fits = LONG.slice(0, 500 - ` (${VENUE})`.length);
+    expect(aemCard(fits)[0].description).toBe(`${fits} (${VENUE})`);
+  });
+});

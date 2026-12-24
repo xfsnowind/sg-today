@@ -58,7 +58,9 @@ vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
+import { isSGTMidnight } from "@sg-today/types";
 import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
@@ -85,23 +87,24 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
   it("uses the machine-readable dates[] array, not the displayDate prose", () => {
     const events = parseCardListingJson(loadFixture("sportshub", LISTING));
 
+    // Days are SGT midnight, the date-only shape (#183; was UTC midnight).
     // Power Station is the documented disagreement: prose says 22 Aug,
     // dates[] says 2026-08-20. dates[] wins; the prose is retained verbatim
     // as raw_date_text for the drift-correction / autofix layers.
     const ps = events.find((e) => e.title.startsWith("Power Station"))!;
-    expect(ps.start_time).toBe("2026-08-20T00:00:00.000Z");
+    expect(ps.start_time).toBe("2026-08-20T00:00:00+08:00");
     expect(ps.end_time).toBeNull();
     expect(ps.raw_date_text).toBe("22 Aug 2026");
 
     // A contiguous two-day run spans first→last.
     const pet = events.find((e) => e.title === "Good Pet Fair")!;
-    expect(pet.start_time).toBe("2026-08-22T00:00:00.000Z");
-    expect(pet.end_time).toBe("2026-08-23T00:00:00.000Z");
+    expect(pet.start_time).toBe("2026-08-22T00:00:00+08:00");
+    expect(pet.end_time).toBe("2026-08-23T00:00:00+08:00");
 
     // "7 & 8 Nov 2026" prose vs dates[] 06/07 Nov — again dates[] wins.
     const pkmn = events.find((e) => e.title.startsWith("Pokémon RUN"))!;
-    expect(pkmn.start_time).toBe("2026-11-06T00:00:00.000Z");
-    expect(pkmn.end_time).toBe("2026-11-07T00:00:00.000Z");
+    expect(pkmn.start_time).toBe("2026-11-06T00:00:00+08:00");
+    expect(pkmn.end_time).toBe("2026-11-07T00:00:00+08:00");
   });
 
   it("keeps 'Multiple dates' rows as a recurring series with pending occurrences", () => {
@@ -113,7 +116,7 @@ describe("sportshub AEM listing (cardListing data-props JSON)", () => {
     // with one occurrence per listed day instead.
     expect(swap.raw_date_text).toBe("Multiple dates");
     expect(swap.is_recurring).toBe(true);
-    expect(swap.start_time).toBe("2026-08-14T00:00:00.000Z");
+    expect(swap.start_time).toBe("2026-08-14T00:00:00+08:00");
     const occ = swap._pendingOccurrences ?? [];
     expect(occ.map((o) => o.date)).toEqual([
       "2026-08-14",
@@ -987,5 +990,57 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
       end_time: "2027-01-10T22:00:00+08:00",
       is_recurring: false,
     });
+  });
+});
+
+/**
+ * #183. A row that no detail page can time keeps the days of its card. The repo
+ * stores a day without a clock as SGT midnight, and the site and the reports ask
+ * `isSGTMidnight` for it. The card wrote UTC midnight, which is 08:00 SGT: the
+ * site showed "8:00 am", and a day without an end was over at 11:00.
+ */
+describe("scrapeSportsHub — a row that no detail page can time (#183)", () => {
+  /** The rows of a scrape whose detail pages answer `detail(url)`; null is a 403. */
+  async function scraped(detail: (url: string) => string | null) {
+    const listing = loadFixture("sportshub", LISTING);
+    vi.mocked(upsertEvents).mockClear();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string) => {
+        const body = url === EVENTS_URL ? listing : detail(url);
+        return { ok: body !== null, status: body === null ? 403 : 200, text: async () => body };
+      }),
+    );
+    await scrapeSportsHub();
+    const rows = vi.mocked(upsertEvents).mock.calls.at(-1)![0];
+    for (const { title, start_time, end_time } of rows) {
+      expect(isSGTMidnight(start_time), `${title} starts ${start_time}`).toBe(true);
+      if (end_time) expect(isSGTMidnight(end_time), `${title} ends ${end_time}`).toBe(true);
+    }
+    return (title: string) => {
+      const { start_time, end_time } = rows.find((e) => e.title.startsWith(title))!;
+      return [sgtDate(start_time), end_time && sgtDate(end_time)];
+    };
+  }
+
+  it("is stored at SGT midnight on the days of its card", async () => {
+    const days = await scraped(() => null);
+
+    expect(days("Power Station")).toEqual(["2026-08-20", null]);
+    expect(days("Good Pet Fair")).toEqual(["2026-08-22", "2026-08-23"]);
+    expect(days("Fan Swap Zone")).toEqual(["2026-08-14", "2026-12-22"]);
+  });
+
+  it("stays at SGT midnight when its page corrects the days", async () => {
+    const days = await scraped((url) =>
+      url.includes("pet-fair")
+        ? "<p>Date: 29 Aug 2026 - 31 Aug 2026</p>"
+        : url.includes("power-station")
+          ? "<p>Date: 22 Aug 2026</p>"
+          : null,
+    );
+
+    expect(days("Power Station")).toEqual(["2026-08-22", null]);
+    expect(days("Good Pet Fair")).toEqual(["2026-08-29", "2026-08-31"]);
   });
 });

@@ -195,6 +195,45 @@ describe("scrapeEsplanade (sitemap + JSON-LD pipeline)", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
+  // #734: a maintenance page, or addresses of another form, read as a day without events.
+  it.each([
+    [
+      "an HTML page",
+      "<!DOCTYPE html><html><body>We will be back soon</body></html>",
+      "0 addresses",
+    ],
+    [
+      "event addresses of another form",
+      sitemapXml(["https://www.esplanade.com/events/2026/show-1"]),
+      "1 addresses",
+    ],
+  ])("fails when its sitemap answers 200 with %s", async (_name, body, addresses) => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      url: SITEMAP_URL,
+      text: async () => body,
+    });
+
+    const run = scrapeEsplanade();
+
+    await expect(run).rejects.toThrow("https://www.esplanade.com/whats-on/<year>/<name>");
+    await expect(run).rejects.toThrow(`${body.length}-byte sitemap, ${addresses}`);
+  });
+
+  it("returns zeros when the event of every address is over", async () => {
+    vi.mocked(loadEndedRowIds).mockResolvedValue(new Set(["2026-closed-show"]));
+    const body = sitemapXml(["https://www.esplanade.com/whats-on/2026/closed-show"]);
+    mockFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      url: SITEMAP_URL,
+      text: async () => body,
+    });
+
+    expect(await scrapeEsplanade()).toEqual({ found: 0, created: 0, updated: 0 });
+  });
+
   it("returns zeros when no URLs survive the year filter", async () => {
     mockFetch.mockImplementation(async (u: string) => ({
       ok: true,
