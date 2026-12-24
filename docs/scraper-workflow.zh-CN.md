@@ -2047,8 +2047,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   2026" 格式。
 - **detail 页同时 enrich 价格 AND 时间。** 卡片 `dates[]` 里的一天没有
   钟点，存为 SGT 午夜（#183；以前存 UTC 午夜，网站显示成 8:00 am）。
-  开始时间是午夜时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
-  "held/scheduled at Xpm" → "Show Time: 7.30PM"。
+  读完日期栏后开始时间仍是午夜时，按下面的顺序问页面的其余部分，第一个
+  钟点算数（`lib/handlers/sportshub-time.ts` 的 `STRATEGIES`）：JSON-LD →
+  “Event Time” 卡片写出连演各晚时取第一晚 → “Event Time” 卡片 →
+  **页面带 `tkg-text-card` 卡片时到此为止** → 正文里的 "Show Time: 7.30PM" →
+  "Doors open time" 之后的第二个钟点（钟上没有的钟点会让查找到此为止）→
+  每日营业时间 → "held/scheduled/happening at … at 8pm"。该文件开头列出了
+  写入 `start_time` 的每一步。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
   门票价格）。

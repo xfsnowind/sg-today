@@ -161,12 +161,10 @@ describe("sportshub on-sale wiring", () => {
   // behavioural test here can tell them apart.
   //
   // The gate is therefore placed after the loop on the ARGUMENT rather than on
-  // a red test: `start_time` is assigned EIGHT times inside that loop —
-  // sports-hub.ts:585 (card drift), :638 (Dates panel), :709 (JSON-LD), :730
-  // (text card) and :773/:800/:826/:849 (prose scans) — and once more by
-  // applyDateAutoFix after it. Reading it mid-loop means reading a value that
-  // has not settled, which is a correctness hazard whether or not today's
-  // fixtures expose it.
+  // a red test: steps of that loop and applyDateAutoFix after it can still move
+  // `start_time` (lib/handlers/sportshub-time.ts lists them). Reading it
+  // mid-loop means reading a value that has not settled, which is a
+  // correctness hazard whether or not today's fixtures expose it.
   it("extracts an event whose card date is past but corrected date is future", async () => {
     const listing = LISTING
       // My Chemical Romance is a music row; push its card date well past.
