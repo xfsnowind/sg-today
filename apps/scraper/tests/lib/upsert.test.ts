@@ -620,6 +620,13 @@ describe("upsertEvents", () => {
     expect(stored("hsbc-svns-singapore-2027")?.category).toContain("sports");
   });
 
+  // The two are read as one text, so a keyword of two words may start in the label and end in the title.
+  it("reads the label before the title, one space apart", async () => {
+    await upsertEvents([makeEvent({ title: "Boat Mystery Gathering", _categoryHint: " Dragon " })]);
+
+    expect(stored("ev-001")?.category).toEqual(["sports"]);
+  });
+
   // A label the rules do not know leaves the row as suspicious as its title.
   it.each(["Something Unnamed", "   ", null])(
     "still asks DeepSeek about a suspicious title when its _categoryHint is %j",
