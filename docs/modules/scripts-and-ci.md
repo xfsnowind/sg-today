@@ -40,6 +40,7 @@ flowchart LR
 3. It runs `pnpm typecheck` (both apps, the four packages, the three workers, and `apps/scraper/scripts/` and `apps/scraper/tests/`). Then it runs `pnpm lint`, `pnpm test`, `next build`, and the Playwright suite, and `node scripts/e2e-skip-report.mjs` prints the skip count from the suite's JSON report. The job's `PROD_DATA` is true only for a push to `main` or a PR into `main`. In any other run `next build` gets an address that refuses, and the Playwright suite is skipped (`scripts/ci-prod-data.test.mjs`).
 4. `deploy.yml` runs `scripts/deploy-scope.mjs <last deployed sha> HEAD`. `needsDeploy` returns false when every changed file matches `NOT_DEPLOYED` (`apps/scraper/`). A `workflow_dispatch` always deploys.
 5. When `deploy=true`, it runs `pnpm --filter @sg-today/web build:cf` and `wrangler pages deploy`.
+6. When a step fails or the job runs out of time, its last step mails the owner through Resend, with the step and the run (#591).
 
 `scripts/audit-gate.mjs` runs `pnpm audit --prod --json` up to three times. `evaluateAudit` blocks a high or critical advisory that reaches the runtime. It only warns when every path runs through `@cloudflare/next-on-pages` (`isToolchainPath`, `classifyAdvisory`). The policy is in `docs/deployment-and-ops.md` §1.
 
@@ -139,7 +140,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `scripts/scraper-run-guard.mjs` | Skip a backup scrape when the slot already ran | `slotStart`, `shouldSkip`, `runGuard` | 120 |
 | `scripts/e2e-skip-report.mjs` | E2E skip count, list and reasons into the job summary. Fails only on a missing report | `summarizeSkips` | 90 |
 | `.github/workflows/ci.yml` | Audit gate, `pnpm typecheck`, lint, unit, `next build`, E2E, E2E skip count | `paths-ignore: apps/scraper/output/social/**`, `PROD_DATA` | 148 |
-| `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy` | five steps gated on `steps.scope.outputs.deploy` | 81 |
+| `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy`, a mail when one of them fails | five steps gated on `steps.scope.outputs.deploy` | 141 |
 | `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
@@ -174,7 +175,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
 - `social-phase-a.ts` never overwrites a finished `post.json` with a placeholder.
 - The schedule lives in `scraper.yml`, `workers/scraper-trigger/wrangler.toml`, and `scripts/scraper-run-guard.mjs` (`SLOT_UTC_HOUR`). `config-parity.test.ts` pins them. See `docs/deployment-and-ops.md` §1.
-- `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test.
+- `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test. `deploy-failure-mail.test.ts` beside it runs the script of the last step as it stands in the file.
 - Secrets in `ci.yml` are scoped to the steps that need them. Moving them to job level exposes them to `pnpm install` scripts.
 - `migrate-residual-flags.ts` calls `processAutoFix`, which calls DeepSeek. Ask before running it (`CLAUDE.md`).
 - The R2 scripts never sync `_schedule.json` or `_published.json` (`isLocalOnly` in `social-r2-shared.ts`).
