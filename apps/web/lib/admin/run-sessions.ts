@@ -12,6 +12,8 @@ export interface Session {
   endTime: string;
   runs: ScraperRun[];
   totalEvents: number;
+  /** The events that a report covers: what `totalOk`, `totalMidnight` and `totalNeeds` are parts of. */
+  totalReported: number;
   totalOk: number;
   totalMidnight: number;
   totalNeeds: number;
@@ -59,6 +61,7 @@ export function groupSessions(runs: ScraperRun[], gapMs = 30 * 60_000): Session[
         .at(-1)!,
       runs: [...bucket].sort((a, b) => a.source.localeCompare(b.source)),
       totalEvents: sum(bucket, (run) => run.extraction_report?.total ?? run.events_found),
+      totalReported: sum(bucket, (run) => run.extraction_report?.total ?? 0),
       totalOk: sum(bucket, (run) => run.extraction_report?.ok ?? 0),
       totalMidnight: sum(bucket, (run) => run.extraction_report?.midnight_utc ?? 0),
       totalNeeds: sum(bucket, (run) => run.extraction_report?.needs_review ?? 0),
