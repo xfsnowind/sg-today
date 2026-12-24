@@ -32,9 +32,19 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/onsale/onsale-extract.js", async (original) => {
+  const actual = await original<typeof import("../../src/lib/onsale/onsale-extract.js")>();
+  return { ...actual, extractOnSale: vi.fn(actual.extractOnSale) };
+});
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
+import { extractOnSale } from "../../src/lib/onsale/onsale-extract.js";
 import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 const LISTING = loadFixture("sportshub", "listing-aem-cardlisting-2026-08-24.html");
 // The three of the listing's six events that categorise as music.
@@ -64,11 +74,13 @@ beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-08-24T12:00:00+08:00"));
   db.reset();
+  resetStructureWarnings();
   takeUpserted();
 });
 
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
 });
@@ -183,16 +195,54 @@ describe("sportshub on-sale wiring", () => {
     ]);
   });
 
-  it("does not let one event's extraction failure abort the scrape", async () => {
+  // The regex reads this page without the cache, so a cache that is down costs no
+  // release time. Until #708 it cost every one, and only the run log said so.
+  it.each([
+    {
+      op: "select",
+      selector: "on-sale answer cache read",
+      detail:
+        "stored release times not read — a page that only DeepSeek can read gets none this run",
+    },
+    {
+      op: "upsert",
+      selector: "on-sale answer cache write",
+      detail:
+        "release times not cached — a later run reads the page again, and may pay DeepSeek again",
+    },
+  ])(
+    "keeps every release time when the cache's $op fails, and the digest says so once",
+    async ({ op, selector, detail }) => {
+      vi.spyOn(console, "warn").mockImplementation(() => {});
+      db.fault = (r) =>
+        r.table === "deepseek_onsale_cache" && r.op === op
+          ? { error: { message: "" }, status: 502 }
+          : undefined;
+
+      const rows = await scrape(kallang("weeknd-detail.html"));
+
+      expect(rows.filter((e) => e.on_sale_tiers).map((e) => e.source_id)).toEqual(MUSIC);
+      const warnings = drainStructureWarnings().filter((w) => w.kind === "database");
+      expect(warnings).toEqual([
+        {
+          source: "sportshub",
+          selector,
+          detail,
+          sample: `deepseek_onsale_cache ${op} failed: HTTP 502`,
+          kind: "database",
+          count: MUSIC.length,
+        },
+      ]);
+      const { text } = await renderHealthDigest({ structureWarnings: warnings });
+      expect(text).toContain("database step failed: sportshub");
+    },
+  );
+
+  it("does not let one event's extraction failure abort the scrape, and reports it", async () => {
     // A release time we cannot read is a missing badge, named in the log; an
     // exception here would lose the whole batch.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
-    let broken = false;
-    db.fault = (r) => {
-      if (broken || r.table !== "deepseek_onsale_cache") return undefined;
-      broken = true;
-      return { reject: new Error("cache down") };
-    };
+    vi.mocked(extractOnSale).mockRejectedValueOnce(new Error("no such label"));
 
     const rows = await scrape(kallang("weeknd-detail.html"));
 
@@ -201,5 +251,16 @@ describe("sportshub on-sale wiring", () => {
     );
     expect(rows).toHaveLength(6);
     expect(rows.filter((e) => e.on_sale_tiers)).toHaveLength(MUSIC.length - 1);
+    expect(drainStructureWarnings().filter((w) => w.kind === "database")).toEqual([
+      {
+        source: "sportshub",
+        selector: "on-sale extraction",
+        detail:
+          "the on-sale extraction threw — a music event gets no release time from it this run",
+        sample: "no such label",
+        kind: "database",
+        count: 1,
+      },
+    ]);
   });
 });
