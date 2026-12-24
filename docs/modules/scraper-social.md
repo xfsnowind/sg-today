@@ -29,8 +29,6 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 | `social:check-combos` | `src/social/legacy/scripts/social-check-combos.ts` | `legacy/combo-check` | `-fixed` skills only |
 | `social:verify-docs` | `src/social/legacy/scripts/social-verify-doc-claims.ts` | `text-metrics`, `glyph-raster`, `render-kit` | `docs/deployment-and-ops.md` §3, by hand |
 
-`generate.ts` has no script. Its `generate:social` entry was removed from `package.json`, and the live skills forbid it.
-
 ## How it works
 
 ### RedNote and Instagram (direct design)
@@ -64,7 +62,7 @@ Lines are `wc -l` at `a912c4d5`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput`, `PLATFORM_DIMENSIONS` | 311 |
+| `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput` | 311 |
 | `theme-policy.ts` | The one table of what a theme does that the others do not | `policyOf`, `ThemePolicy` | 77 |
 | `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 135 |
 | `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 82 |
@@ -110,6 +108,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `fb-history.ts` | Reads and writes the publisher's files: week state, clicks, outcomes, arming and disarming | `pastWeeks`, `readWeekState`, `recordClick`, `recordOutcome`, `armSchedule`, `disarm` | 218 |
 | `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
 | `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 62 |
+| `image.ts` | Downloads one photo through `fetchPhoto`. Null for a failed request or a 200 whose bytes are not an image (#347) | `downloadImage` | 0 |
 | `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
 
 ### `-fixed` path only (P×S SVG library)
@@ -141,16 +140,6 @@ Lines are `wc -l` at `a912c4d5`.
 | `legacy/scripts/social-check-combos.ts` | CLI for `social:check-combos` | none | 68 |
 | `legacy/scripts/social-verify-doc-claims.ts` | CLI for `social:verify-docs` | none | 140 |
 
-### No production caller
-
-| File | Responsibility | Main exports | Lines |
-| --- | --- | --- | --- |
-| `generate.ts` | Deprecated canvas generator CLI | none | 168 |
-| `text.ts` | Claude API caption writer | `generateText`, `buildPrompt` | 223 |
-| `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
-| `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
-| `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`), requests the photo through `fetchPhoto`, and returns null for a failed request or a 200 whose bytes are not a JPEG, PNG, GIF, WebP or AVIF (#347) | `createEventSlide`, `createCoverImage`, `downloadImage` | 687 |
-
 ## Data shapes
 
 - Reads `events` with `venue:venues(*)` (`@sg-today/types` `Event`). `queryEvents`, `social:fb-pool` and `social:fb-photos` (`id, source, source_url, image_url`) are the only database reads. Nothing here writes the database.
@@ -171,7 +160,6 @@ Lines are `wc -l` at `a912c4d5`.
 - `JUST_ON_SALE_DAYS` in `live-music.ts` mirrors `apps/web/lib/concert-badge.ts`. Change both.
 - `availability.ts` keeps a page it cannot read and prints it. Do not turn an unreadable page into a drop or a silence.
 - What sets a theme apart belongs in the table in `theme-policy.ts`, not in a `theme === "…"` where it takes effect.
-- `query.ts` re-exports `toSelectedEvent` for the frozen `generate.ts` only. Import it from `event-facts.ts`.
 - The selection filters in `phase-a.ts`, `family.ts`, `live-music.ts`, `availability.ts` and `event-facts.ts` are rule tables. Changing or removing one is MODIFY/REMOVE under the four-step audit in the root `CLAUDE.md`.
 - SGT days and instants go through `apps/scraper/src/lib/dates/sgt-time.ts`: `addDays`, `weekdayOf`, `dayDiff` and `sgtMidnightMs` for a `YYYY-MM-DD`. `Date` arithmetic runs in the zone of the host. `fb-groups.ts` counts the days of a posting week in Luxon's `utc`, which is as safe for dates without a clock.
 - A Facebook post's repost gap is checked twice on purpose: by day in `postDate` and by instant in `repostGapError`.
@@ -179,10 +167,9 @@ Lines are `wc -l` at `a912c4d5`.
 
 ## Overlap and duplication
 
-- Three dead clusters: the `generate.ts` canvas path (SOC-01), the 17 `LAYOUTS` chassis (SOC-02) and the SVG reel harness (SOC-03).
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
 - The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
-- `CANVAS` in `image-lint.ts` is the canvas size of every live path. `PLATFORM_DIMENSIONS` in `types.ts` still holds the retired 4:5 size for Instagram, and only frozen code reads it (SOC-09).
+- `CANVAS` in `image-lint.ts` is the canvas size of every live path.
 - Post-folder walking repeats across loaders (SOC-11).
 - 7,556 lines serve only the `-fixed` path (SOC-12).
 - Smaller copies: type copies, the link regex, the HTML card gate, slot times (SOC-14 to SOC-17).

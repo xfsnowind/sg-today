@@ -45,7 +45,6 @@
     "social:run-stats": "tsx scripts/social-run-stats.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "^0.90.0",
     "@aws-sdk/client-s3": "^3.1049.0",
     "@napi-rs/canvas": "^0.1.99",
     "@sg-today/integrations": "workspace:*",
