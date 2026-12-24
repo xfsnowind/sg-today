@@ -103,7 +103,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `contact/route.ts` | Contact form to Resend | `POST` | 65 |
 | `feedback/route.ts` | Feedback with attachments to Resend | `POST` | 104 |
 | `report-event/route.ts` | Event issue report to Resend | `POST` | 108 |
-| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 277 |
+| `md/[[...path]]/route.ts` | Markdown twin dispatcher and data reads | `GET` | 290 |
 
 ### Admin (`app/admin/`)
 
@@ -262,8 +262,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
 | `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
-| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 203 |
-| `markdown/events.ts` | Home and `/events/*` markdown, with an "Ongoing" section after the days | `renderEventsMarkdown` | 114 |
+| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 212 |
+| `markdown/events.ts` | Home and `/events/*` markdown, with an "Ongoing" section after the days | `renderEventsMarkdown` | 118 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 47 |
 | `markdown/static.ts` | About, FAQ, contact, privacy markdown | `renderFaqMarkdown`, 3 more | 138 |
