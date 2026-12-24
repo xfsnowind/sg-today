@@ -1437,3 +1437,48 @@ describe("events that share a title and not a place (#728)", () => {
     );
   });
 });
+
+// A day without a clock is stored as SGT midnight, which is 16:00 UTC the day before.
+describe("dedup compares the rows of one SGT day (#183)", () => {
+  const pair = (dateOnly: string, show: string) => [
+    makeEvent({ id: "date-only", source: "sportshub", title: "SING Live 2026", ...at(dateOnly) }),
+    makeEvent({ id: "show", source: "sistic", title: "SING Live 2026", ...at(show) }),
+  ];
+  const at = (start_time: string) => ({ start_time });
+
+  it("joins a date-only row with the evening show of its day", async () => {
+    const table = eventsTable(pair("2026-08-19T16:00:00+00:00", "2026-08-20T12:00:00+00:00"));
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "date-only": "duplicate", show: "active" });
+  });
+
+  it("does not join a date-only row with the evening show of the day before", async () => {
+    const table = eventsTable(pair("2026-08-19T16:00:00+00:00", "2026-08-19T12:00:00+00:00"));
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "date-only": "active", show: "active" });
+  });
+
+  // One source's rows with one title are its sessions: the UTC day joins some of them,
+  // and an SGT day would hide more (a 5am and a 9am screening are two matches).
+  it("leaves the rows of one source in the days they had", async () => {
+    const screening = (id: string, title: string, start_time: string) =>
+      makeEvent({ id, title, start_time, source: "onepa" });
+    const table = eventsTable([
+      screening("5am", "World Cup Screening 2026 @ Leng Kee CC - 5AM", "2026-07-11T20:00:00+00:00"),
+      screening("9am", "World Cup Screening 2026 @ Leng Kee CC - 9AM", "2026-07-12T00:00:00+00:00"),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "5am": "active", "9am": "active" });
+  });
+
+  it("names the SGT day of an instant", () => {
+    expect(dateKey("2026-08-19T16:00:00+00:00")).toBe("2026-08-20");
+    expect(dateKey("2026-08-20T15:59:59+00:00")).toBe("2026-08-20");
+  });
+});
