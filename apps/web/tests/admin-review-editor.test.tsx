@@ -150,6 +150,20 @@ describe("the form of an opened event", () => {
   });
 });
 
+describe("the note on what a saved time does to the sessions (#401)", () => {
+  const note = () => screen.queryByText(/^The site lists this event by its sessions\./);
+
+  it("is there for a recurring event", async () => {
+    await open(ATTEMPT, { is_recurring: true });
+    expect(note()).not.toBeNull();
+  });
+
+  it("is not there for another one", async () => {
+    await open(ATTEMPT);
+    expect(note()).toBeNull();
+  });
+});
+
 describe("Save", () => {
   const body = () => JSON.parse(String(sent.at(-1)!.init.body));
 
