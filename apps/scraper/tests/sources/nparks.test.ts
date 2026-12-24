@@ -612,6 +612,19 @@ describe("slugFromPath", () => {
   });
 });
 
+it("reads the date block of a card without its markup and line breaks", () => {
+  const [event] = parseEventCards(`
+    <div class="card-wrapper event-card">
+      <a class="event-card-title" href="/visit/events/walk" title="Walk">x</a>
+      <div class="event-card-particular">
+        <p>Sat, 16 Jan 2027<br>09:00AM -
+           11:00AM</p>
+      </div>
+    </div>`);
+  expect(event.raw_date_text).toBe("Sat, 16 Jan 2027 09:00AM - 11:00AM");
+  expect(event.start_time).toBe("2027-01-16T09:00:00+08:00");
+});
+
 // #636: the site showed "Coco &amp; Friends Programme" on the card.
 describe("the attributes of a card, which are HTML (#636)", () => {
   const card = (href: string, title: string, src = "/images/a.jpg") => `
