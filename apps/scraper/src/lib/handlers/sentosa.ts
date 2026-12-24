@@ -33,7 +33,7 @@ import { fromDate, toUtcIso } from "../dates/sgt-time.js";
  * written: `event` is the title under which the digest says so (#598).
  *
  * Null too for a text that names no day ("TBC", the 0001 of an unset date), which
- * was today until #736. The source names that event, with its text.
+ * was today until #736. The source names an event with such a start or end, and the text.
  */
 const HAS_TZ = /[Zz]$|[+-]\d{2}:?\d{2}$/;
 
@@ -53,7 +53,7 @@ export function parseSentosaDate(raw: string, event?: string): string | null {
   return null;
 }
 
-/** Whether `parseSentosaDate` reads this start, or names it as a day that does not exist. */
+/** Whether `parseSentosaDate` reads this date, or names it as a day that does not exist. */
 export const isSentosaDay = (raw: string | null | undefined): boolean =>
   !!raw && (unrealIsoDay(raw) !== null || parseSentosaDate(raw) !== null);
 

@@ -410,6 +410,7 @@ const jssTitle = (item: JssEventItem) =>
   item.title?.trim();
 const jssStart = (item: JssEventItem) =>
   firstString(item.fields?.startDate?.value ?? item.startDate);
+const jssEnd = (item: JssEventItem) => firstString(item.fields?.endDate?.value ?? item.endDate);
 
 async function scrapeViaJss(): Promise<ScraperEvent[]> {
   try {
@@ -499,6 +500,8 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
       url: EVENTS_PAGE,
       events,
       fields: { id: jssId, eventName: jssTitle, startDate: (e) => isSentosaDay(jssStart(e)) },
+      optional: { endDate: (e) => isSentosaDay(jssEnd(e)) },
+      texts: { startDate: jssStart, endDate: jssEnd },
       nameOf: (e) => jssTitle(e) ?? jssId(e),
     });
 
@@ -517,7 +520,7 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
         : null;
       const isFree = detectSentosaFreeAdmission(rawDescriptionHtml, title);
 
-      const endRaw = firstString(f.endDate?.value ?? item.endDate);
+      const endRaw = jssEnd(item);
       const startTime = parseSentosaDate(startRaw, title);
       if (startTime === null) continue; // The digest names it.
       const endTime = endRaw ? parseSentosaEnd(endRaw, title) : null;
@@ -607,6 +610,7 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
       eventName: (e) => e.eventName,
       startDate: (e) => isSentosaDay(e.startDate),
     },
+    optional: { endDate: (e) => isSentosaDay(e.endDate) },
     nameOf: (e) => e.eventName ?? e.id,
   });
 
