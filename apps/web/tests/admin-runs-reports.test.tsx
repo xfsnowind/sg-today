@@ -148,3 +148,67 @@ describe("/admin/runs, an answer that comes after the page was turned", () => {
     expect(document.body.textContent).toBe(shown);
   });
 });
+
+describe("/admin/runs, which read ends Refreshing…", () => {
+  /** Holds back the answer to every request from now on. Answers them one by one, by number. */
+  function hold() {
+    const releases: (() => void)[] = [];
+    answerLate = () => new Promise((resolve) => releases.push(resolve));
+    return (n: number) => act(async () => releases[n]());
+  }
+  const refresh = () => screen.getByRole("button", { name: /^Refresh/ });
+  const next = () =>
+    act(async () => void fireEvent.click(screen.getAllByRole("button", { name: /next/i })[0]));
+  const openList = async () => {
+    session = null;
+    runs = [run("run-1", STARTED_AT, null)];
+    render(<AdminRunsPage />);
+    await screen.findByRole("button", { name: "Refresh" });
+  };
+
+  it("goes on for the page on screen when the answer to an earlier one comes", async () => {
+    await openList();
+    const answer = hold();
+    await next();
+    await next();
+
+    await answer(0);
+    expect(refresh()).toHaveTextContent("Refreshing…");
+    expect(refresh()).toBeDisabled();
+
+    await answer(1);
+    expect(refresh()).toHaveTextContent(/^Refresh$/);
+    expect(refresh()).toBeEnabled();
+  });
+
+  it("ends when the dates became unusable while the runs were read", async () => {
+    await openList();
+    const answer = hold();
+    const type = (label: RegExp, value: string) =>
+      act(async () => void fireEvent.change(screen.getByLabelText(label), { target: { value } }));
+    await type(/^from$/i, "2026-08-01");
+    await type(/^to$/i, "0002-08-12");
+    expect(refresh()).toHaveTextContent("Refreshing…");
+
+    await answer(0);
+    expect(refresh()).toHaveTextContent(/^Refresh$/);
+  });
+
+  it("keeps the runs of the refresh after Run Scraper when an earlier read is answered last", async () => {
+    await openList();
+    vi.useFakeTimers();
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: "Run Scraper" })),
+    );
+    const answer = hold();
+    await next();
+    await act(async () => void (await vi.advanceTimersByTimeAsync(5000)));
+
+    runs = [{ ...run("run-2", STARTED_AT, null), source: "after-the-trigger" }];
+    await answer(1);
+    const shown = document.body.textContent;
+    runs = [run("run-1", "2026-08-01T02:00:00+08:00", null)];
+    await answer(0);
+    expect(document.body.textContent).toBe(shown);
+  });
+});
