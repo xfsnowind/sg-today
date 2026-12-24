@@ -130,7 +130,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 85 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
-| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 232 |
+| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `FREE_WORD_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 235 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 178 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 52 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
