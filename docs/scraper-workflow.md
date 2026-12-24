@@ -1708,9 +1708,13 @@ not written: before, nlb, gbtb and sentosa put it on the day of the run. Each
 field is one structure warning, `44 of 44 listed events have no usable
 eventDate.startDateTime`. More than half means that the field was renamed: the
 subject escalates, and the line gives the names that stand there now. Up to
-half is a Watch line with the names of the events. visitsg (#264) and mandai
-(#594) draw the line at the same place. The stored data is far from it: 0 of
-3,739 nlb rows and 2 of 116 gbtb rows came without a date (2026-12-23).
+half is a Watch line with the names of the events. A field that is there but
+cannot be read is given with its text, and past half of the events the line
+says that its format has changed: sentosa's `startDate` (#736). A sentosa
+event without a usable `endDate` is written without an end, and the line says
+that. visitsg (#264) and mandai (#594) draw the line at the same place. The
+stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
+without a date (2026-12-23).
 
 > **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
 > but is commented out in `lib/run/orchestrator.ts:182`. See
@@ -2313,10 +2317,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   exhibition lists its days in the same shape, all day or for more than
   six hours, and stays one row without sessions. A session on a day the
   calendar does not have costs only itself; a page with no other start is
-  left out and named under Watch (#598).
+  left out and named under Watch (#598). A sitemap without any
+  `/whats-on/<year>/` address fails the run (#734): it was a maintenance page
+  or a site that moved, and read as a day with 0 events.
 - sentosa: no backstop reads its dates, so an event whose `startDate` is not
   on the calendar is not written, and is named under Watch with its title
-  (#598). Its id counts as seen, so the sweep leaves a stored row alone.
+  (#598). Nor is one whose `startDate` names no day, `TBC` or the
+  `0001-01-01` of an unset date: `reportMissingFields` names it with the text
+  (#736). It used to start on the day of the run, and moved on every day. Its
+  id counts as seen, so the sweep leaves a stored row alone. An `endDate` that
+  is missing or names no day costs only the end: the event is written without
+  it and named in the same way. Once it has begun it is off the site, which
+  shows an event without an end on its first day only, and that was silent
+  before: 29 of the 31 rows not over on 2026-12-24 had begun.
 
 #### nparks
 
