@@ -111,6 +111,19 @@ describe("runScraper", () => {
     );
   });
 
+  // The scrape itself went well, and the digest has the failed read (#699).
+  it("stores a good run without a report when its events could not be read back", async () => {
+    vi.mocked(buildExtractionReport).mockResolvedValueOnce(null);
+
+    const outcome = await runScraper("nlb", async () => ({ found: 3, created: 1, updated: 2 }));
+
+    expect(outcome).toMatchObject({ status: "success", found: 3 });
+    const update = vi.mocked(supabase.from).mock.results[1].value.update;
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({ status: "success", events_found: 3, extraction_report: null }),
+    );
+  });
+
   it("handles scraper function failure and records error", async () => {
     const fn = vi.fn().mockRejectedValue(new Error("Timeout fetching page"));
 
