@@ -179,7 +179,7 @@ function cleanDayName(name: string): string {
 }
 
 /** Day name regex fragment for use in larger patterns */
-const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
+const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:r(?:sday)?)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
 
 const NAMES_A_MONTH = new RegExp(String.raw`\b(${MONTH_RE})\b`, "i");
 
