@@ -62,6 +62,24 @@ describe("gbtb handler", () => {
       expect(end).toBeNull();
     });
 
+    it("parses 'DD Mon YYYY - DD Mon YYYY' full range", () => {
+      const [start, end] = parseDateRange("13 Mar 2026 - 15 Apr 2026");
+      expect(start).toContain("2026-03-13");
+      expect(end).toContain("2026-04-15");
+    });
+
+    it("parses single date '15 Apr 2026'", () => {
+      const [start, end] = parseDateRange("15 Apr 2026");
+      expect(start).toContain("2026-04-15");
+      expect(end).toBeNull();
+    });
+
+    it("handles em-dash separator in range", () => {
+      const [start, end] = parseDateRange("13 Mar – 15 Apr 2026");
+      expect(start).toContain("2026-03-13");
+      expect(end).toContain("2026-04-15");
+    });
+
     // #121: the nearest weekday is counted from the SGT date. Counted from the
     // UTC date, which at the 03:00 SGT scrape is still yesterday, "Every Sat"
     // on a Sunday gave the Saturday that had just ended.
@@ -77,6 +95,9 @@ describe("gbtb handler", () => {
         ["Every Sat & Sun only", "2026-12-20"],
         ["Every Sat and Sun", "2026-12-20"],
         ["Every Tue, Thu & Sat", "2026-12-22"],
+        ["Every Thurs 7.30pm", "2026-12-24"],
+        ["Every Saturdays", "2026-12-26"],
+        ["Every Wednesday", "2026-12-23"],
       ])("reads %s as the next such day, today included", (text, date) => {
         expect(parseDateRange(text)).toEqual([`${date}T00:00:00.000Z`, null]);
       });
