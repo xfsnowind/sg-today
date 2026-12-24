@@ -11,7 +11,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import { RULE_TABLES, type RuleMutationRequest, type RuleTable } from "@/lib/admin/contracts";
 import type { ApiOk } from "@/lib/api-answers";

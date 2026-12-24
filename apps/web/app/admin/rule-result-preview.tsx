@@ -2,7 +2,7 @@
 
 import { useState, useLayoutEffect, useRef } from "react";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 
 interface Props {
   table: "date_format_rules" | "price_patterns";

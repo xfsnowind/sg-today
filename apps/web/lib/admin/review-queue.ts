@@ -4,7 +4,7 @@ import {
   summarizeOccurrences,
   type OccurrenceRow,
   type OccurrenceSummary,
-} from "@/lib/occurrence-summary";
+} from "@/lib/admin/occurrence-summary";
 import { readErrorMessage } from "@/lib/read-error";
 
 /** The filters of /admin/review, in the order of its buttons. */

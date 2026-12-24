@@ -48,7 +48,7 @@ const run = {
 
 let fixReply: { ok: boolean; status: number; body: unknown };
 
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: (url: string) =>
     Promise.resolve(
       url.startsWith("/admin/api/ai-fix")

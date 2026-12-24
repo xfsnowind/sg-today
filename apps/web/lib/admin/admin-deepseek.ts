@@ -1,5 +1,5 @@
 import { type DateFields, LLM_API_URL, LLM_MODEL, parseDateFields } from "@sg-today/types";
-import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
+import { sanitizeUntrusted } from "@/lib/admin/sanitize-untrusted";
 
 /**
  * Output ceiling for the admin DeepSeek date calls (`/admin/api/ai-fix` and
