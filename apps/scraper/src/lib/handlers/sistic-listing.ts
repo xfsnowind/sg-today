@@ -8,20 +8,26 @@ import { sgtDate } from "../dates/sgt-time.js";
 import { asNumber } from "./_price-base.js";
 import { parseDateField, parseSisticDate, parseSisticRunEnd } from "./sistic.js";
 
+/** One row as the API sends it. Only `id` is taken for granted. */
 export interface SisticEvent {
   id: string;
-  title: string;
-  alias: string;
-  start_date: string;
-  end_date: string;
-  event_date: string;
-  venue_name: string;
-  primary_genre: string;
-  min_price: string | null;
-  max_price: string | null;
-  price: string | null;
-  thumb_image: string | null;
-  tag_name: string | null;
+  title?: string | null;
+  alias?: string | null;
+  start_date?: string | null;
+  end_date?: string | null;
+  event_date?: string | null;
+  venue_name?: string | null;
+  primary_genre?: string | null;
+  min_price?: string | null;
+  max_price?: string | null;
+  price?: string | null;
+  thumb_image?: string | null;
+}
+
+/** The first and last day of a run, as the listing writes them: "Sat, 1 Mar 2025". */
+export interface RunBounds {
+  startDate?: string | null;
+  endDate?: string | null;
 }
 
 /**
@@ -71,8 +77,8 @@ export function contradictsStructuredStartYear(
 }
 
 /** The listing's own first day of a run, as YYYY-MM-DD. */
-export function listedStart(bounds: { startDate?: string | null } | undefined): string | undefined {
-  return bounds?.startDate ? parseSisticDate(bounds.startDate)?.slice(0, 10) : undefined;
+export function listedStart(bounds: RunBounds): string | undefined {
+  return bounds.startDate ? parseSisticDate(bounds.startDate)?.slice(0, 10) : undefined;
 }
 
 /** When a run starts and ends. `missed`: no day could be read, and today stands in for it. */
