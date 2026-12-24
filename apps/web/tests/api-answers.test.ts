@@ -439,6 +439,8 @@ const SAVED_RULE = {
   auto_generated: false,
 };
 const EVENT_STAYS: Replies = { "PATCH db/events": [200, [{ id: "ev-1" }]] };
+const readsSessions = (id: string) =>
+  `GET db/event_occurrences?select=date,start_time&event_id=eq.${id}`;
 
 const CONFIRM: Row[] = [
   {
@@ -450,22 +452,63 @@ const CONFIRM: Row[] = [
       saveRule: false,
       rule: null,
     },
-    replies: EVENT_STAYS,
+    replies: { ...EVENT_STAYS, "GET db/event_occurrences": [200, []] },
     answer: says(200, { ok: true }),
     sent: [
+      readsSessions("ev-1"),
       updatesEvent("ev-1", {
         ...CONFIRMED,
         start_time: "2026-12-26T20:00:00+08:00",
         end_time: "2026-12-26T22:00:00+08:00",
+        is_recurring: false,
       }),
     ],
   },
   {
-    name: "no times: the start stays, a null end is written",
+    name: "an event whose stored sessions are of another time",
+    body: { eventId: "ev-1", startTime: "2026-12-26T20:00:00+08:00", endTime: null },
+    replies: {
+      ...EVENT_STAYS,
+      "GET db/event_occurrences": [200, [{ date: "2026-12-27", start_time: "20:00:00" }]],
+    },
+    answer: says(200, { ok: true }),
+    sent: [
+      readsSessions("ev-1"),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-26T20:00:00+08:00",
+        end_time: null,
+        is_recurring: false,
+      }),
+      "DELETE db/event_occurrences?event_id=eq.ev-1",
+    ],
+  },
+  {
+    name: "an event with one session past its end",
+    body: { eventId: "ev-1", startTime: null, endTime: "2026-12-26T22:00:00+08:00" },
+    replies: {
+      ...EVENT_STAYS,
+      "GET db/event_occurrences": [
+        200,
+        [
+          { date: "2026-12-26", start_time: "20:00:00" },
+          { date: "2026-12-27", start_time: "20:00:00" },
+        ],
+      ],
+    },
+    answer: says(200, { ok: true }),
+    sent: [
+      readsSessions("ev-1"),
+      updatesEvent("ev-1", { ...CONFIRMED, end_time: "2026-12-26T22:00:00+08:00" }),
+      "DELETE db/event_occurrences?event_id=eq.ev-1&or=(date.gt.2026-12-26)",
+    ],
+  },
+  {
+    name: "no times: both stored times stay",
     body: { eventId: "ev-1", startTime: null, endTime: null },
     replies: EVENT_STAYS,
     answer: says(200, { ok: true }),
-    sent: [updatesEvent("ev-1", { ...CONFIRMED, end_time: null })],
+    sent: [updatesEvent("ev-1", CONFIRMED)],
   },
   {
     name: "only the event id",
@@ -517,14 +560,16 @@ const CONFIRM: Row[] = [
     sent: [updatesEvent("ev-1", CONFIRMED)],
   },
   {
-    name: "fields of other types, written as they are",
-    body: { eventId: 5, startTime: 7, endTime: { a: 1 }, saveRule: "yes", rule: RULE },
+    name: "an id and a flag of other types, taken as they are",
+    body: { eventId: 5, saveRule: "yes", rule: RULE },
     replies: EVENT_STAYS,
     answer: says(200, { ok: true }),
-    sent: [
-      updatesEvent("5", { ...CONFIRMED, start_time: 7, end_time: { a: 1 } }),
-      insertsRule(SAVED_RULE),
-    ],
+    sent: [updatesEvent("5", CONFIRMED), insertsRule(SAVED_RULE)],
+  },
+  {
+    name: "an end that is no time",
+    body: { eventId: "ev-1", startTime: "2026-12-26T20:00:00+08:00", endTime: { a: 1 } },
+    answer: refuses(400, "startTime and endTime must be ISO times or null"),
   },
   {
     name: "extra fields, which are ignored",
