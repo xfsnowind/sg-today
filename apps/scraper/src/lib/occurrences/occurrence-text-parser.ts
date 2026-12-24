@@ -851,13 +851,15 @@ const HOURS = new RegExp(
   "i",
 );
 
-/** One range of four hours or more: an exhibition is open so long, and few shows are. */
+/**
+ * One range of four hours or more within a day: an exhibition is open so long, and few shows
+ * are. "8pm - 1am" is a night out.
+ */
 function areOpeningHours(list: string): boolean {
   const [range, ...others] = readTimes(list);
   if (!range?.end_time || others.length > 0) return false;
   const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
-  const length = minutes(range.end_time) - minutes(range.start_time);
-  return (length < 0 ? length + 24 * 60 : length) >= 4 * 60;
+  return minutes(range.end_time) - minutes(range.start_time) >= 4 * 60;
 }
 
 /**

@@ -865,10 +865,11 @@ exceptions: to read more, add what a real text needs to that grammar.
   that take shows away is never whole, and a wrong show is worse than a missing one.
 - *Hours without a weekday* on the first line, beside dates alone, are those of every day of
   the run (#797) when the line says so ("Opening hours: 10am - 6pm", "Daily: 8pm") or is one
-  range of four hours or more ("10am - 6pm"). A single clock, two clocks or a shorter range
-  ("7.30pm - 9.30pm") can be the time of the dates below it, so only the dates give shows, and
-  the digest names the line. Below a date, hours are often those of the venue: they are not
-  read, and the digest names those that say "daily" or "opening hours".
+  range of four hours or more ("10am - 6pm"). A single clock, two clocks, a shorter range
+  ("7.30pm - 9.30pm") or one past midnight ("8pm - 1am") can be the time of the dates below
+  it, so only the dates give shows, and the digest names the line. Below a date, hours are
+  often those of the venue: they are not read, and the digest names those that say "daily" or
+  "opening hours".
 - *The run of a sistic event* is that of `event_date`. An end that it does not say with a
   weekday name ("Daily", "1 Jan - 28 Mar 2027") is that of the listing, for every line of
   the notes (#787). A run of more than 14 days gets sessions until it ends, however few days
