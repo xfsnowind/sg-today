@@ -4,12 +4,13 @@
  * per-audit agents of `/sg-today-event-audit` import from both, and so does
  * `scripts/audit-prices.ts`, which reports with `price-report.ts`.
  *
- * The fee-context and free-admission phrases come from
+ * The fee-context, price-noise and free-admission phrases come from
  * `lib/handlers/_price-base.ts` (roadmap I3 + I5), never from a copy here, so
  * the verifier and the scraper read a page the same way.
  */
 import {
   FREE_ADMISSION_RE,
+  PRICE_NOISE_RE,
   extractJsonLdOffers,
   hasFeeContextBefore,
 } from "../handlers/_price-base.js";
@@ -36,10 +37,9 @@ export type PriceSource = (typeof PRICE_SOURCES)[number];
 export const PRICE_TOLERANCE = 1; // SGD
 
 const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
-// Phrases where a $ amount is NOT an event price — used by observeGenericHtml
-// to scrub footer/menu noise like "minimum spending of $50".
-const PRICE_NOISE_PHRASES_RE =
-  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|prize\s+pool|prize\s+purse|US\$|usd\s*\$|s\$\d{4,}/i;
+// What the verifier skips beyond PRICE_NOISE_RE. The STB scraper reads a price
+// beside prize money, and skips "US$" only where it starts a word.
+const VERIFIER_NOISE_RE = /prize\s+pool|prize\s+purse|US\$/i;
 
 export interface EventRow {
   id: string;
@@ -424,7 +424,7 @@ export function observeGenericHtml(html: string): Observed | null {
 
   const dollars = extractDollarsFromText(text);
   const isFree = FREE_ADMISSION_RE.test(text);
-  const noisy = PRICE_NOISE_PHRASES_RE.test(text);
+  const noisy = PRICE_NOISE_RE.test(text) || VERIFIER_NOISE_RE.test(text);
 
   if (dollars.length === 0 || noisy) {
     if (isFree) {
