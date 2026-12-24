@@ -14,7 +14,7 @@ let updates: { patch: Record<string, unknown>; ids: string[] }[] = [];
 
 vi.mock("../../src/lib/store/supabase.js", () => {
   const readBuilder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "or", "order", "limit", "range"]) {
+  for (const op of ["select", "eq", "gte", "or", "order", "limit", "range"]) {
     readBuilder[op] = () => {
       if (op === "range") {
         return Promise.resolve({ data: dbRows, count: dbRows.length, error: null });
