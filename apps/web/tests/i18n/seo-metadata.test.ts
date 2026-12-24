@@ -66,6 +66,15 @@ describe("pageMetadata", () => {
       url: "https://sgtoday.sg/zh/faq",
       title: "常见问题",
       description: "说明",
+      images: [
+        {
+          url: "https://sgtoday.sg/opengraph-image",
+          width: 1200,
+          height: 630,
+          type: "image/png",
+          alt: "SG Today — Things to Do in Singapore Today",
+        },
+      ],
     });
   });
 
