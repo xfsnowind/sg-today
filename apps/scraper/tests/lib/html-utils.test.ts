@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { stripHtmlTags, resolveUrl, slugFromUrl } from "../../src/lib/fetch/html-utils.js";
+import {
+  decodeEntities,
+  htmlToText,
+  resolveUrl,
+  slugFromUrl,
+  stripHtmlTags,
+} from "../../src/lib/fetch/html-utils.js";
 
 describe("stripHtmlTags", () => {
   it("removes HTML tags", () => {
@@ -16,6 +22,56 @@ describe("stripHtmlTags", () => {
 
   it("handles text without tags", () => {
     expect(stripHtmlTags("plain text")).toBe("plain text");
+  });
+});
+
+describe("decodeEntities (#636)", () => {
+  it.each([
+    ["the five of XML", "&lt;a&gt; &amp; &quot;b&quot; &apos;c&apos;", `<a> & "b" 'c'`],
+    [
+      "decimal and hexadecimal",
+      "Big Sister&#39;s &#x27;&#X27; Rockestra&#174;",
+      "Big Sister's '' Rockestra®",
+    ],
+    [
+      "quotes and dashes",
+      "&lsquo;a&rsquo; &ldquo;b&rdquo; 4&ndash;6 &mdash; &hellip;",
+      "‘a’ “b” 4–6 — …",
+    ],
+    ["spaces, as a plain one", "a&nbsp;b&ensp;c&thinsp;d&#160;e", "a b c d e"],
+    ["signs", "&bull; &middot; &trade; &reg; &times;", "• · ™ ® ×"],
+    [
+      "accented letters, in either case",
+      "caf&eacute; &Eacute;cole P&aacute;n &uuml; &ecirc; &ccedil;",
+      "café École Pán ü ê ç",
+    ],
+  ])("reads %s", (_what, text, decoded) => {
+    expect(decodeEntities(text)).toBe(decoded);
+  });
+
+  it("decodes once: a text about an entity keeps it", () => {
+    expect(decodeEntities("&amp;lt;b&amp;gt; &amp;#39; &#38;amp;")).toBe("&lt;b&gt; &#39; &amp;");
+  });
+
+  it.each([
+    ["an unknown name", "&bogus; &constructor;"],
+    ["no semicolon, as in a url", "?a=1&copy=2&lt"],
+    ["a bare ampersand", "R&B; Arts & Crafts"],
+    ["a code that is no character", "&#0; &#7; &#xD800; &#x110000; &#9999999;"],
+  ])("leaves %s as it is", (_what, text) => {
+    expect(decodeEntities(text)).toBe(text);
+  });
+});
+
+describe("htmlToText (#636)", () => {
+  it("drops the tags, then decodes, then joins the spaces", () => {
+    expect(htmlToText("<p>About&nbsp;the&nbsp; <b>Event</b></p>\n<p>we&#39;ll&nbsp;</p>")).toBe(
+      "About the Event we'll",
+    );
+  });
+
+  it("keeps an escaped tag as text", () => {
+    expect(htmlToText("Use &lt;b&gt; here")).toBe("Use <b> here");
   });
 });
 

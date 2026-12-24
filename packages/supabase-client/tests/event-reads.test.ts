@@ -134,7 +134,7 @@ describe("getEvents, recorded", () => {
       ],
       rows: 2005,
       ids: 1004,
-      count: 2005,
+      dbMatchCount: 2005,
       hasMore: false,
       nextOffset: 1003,
     });
@@ -142,7 +142,7 @@ describe("getEvents, recorded", () => {
       asked: ["GET events 200+200", "HEAD event_occurrences -+-"],
       rows: 200,
       ids: 200,
-      count: 2005,
+      dbMatchCount: 2005,
       hasMore: true,
       nextOffset: 400,
     });
