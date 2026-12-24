@@ -223,7 +223,7 @@ async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[
     start_time: string | null;
     review_status: string | null;
   };
-  const rows = (data ?? []) as RowShape[];
+  const rows: RowShape[] = data ?? [];
   return rows
     .filter(
       (r): r is RowShape & { raw_date_text: string; start_time: string } =>

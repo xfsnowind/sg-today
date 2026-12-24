@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { DeepSeekResponse } from "@sg-today/types";
+import type { Database, DeepSeekResponse } from "@sg-today/types";
 import {
   summarizeOccurrences,
   type OccurrenceRow,
@@ -28,7 +28,7 @@ type Read<T> = ({ ok: true } & T) | { ok: false; error: string };
 
 /** One page of the events with a review status, newest first, and how many there are in all. */
 export async function readReviewPage(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   { filter, page, pageSize }: { filter: ReviewFilter; page: number; pageSize: number },
 ): Promise<Read<{ events: ReviewEvent[]; total: number }>> {
   const from = page * pageSize;
@@ -69,7 +69,7 @@ export async function readReviewPage(
 
 /** The dates of recurring events, summarised for each, also for one that has none. A failed read gives no summary. */
 export async function readOccurrences(
-  supabase: SupabaseClient,
+  supabase: SupabaseClient<Database>,
   eventIds: string[],
 ): Promise<Read<{ byEvent: Record<string, OccurrenceSummary> }>> {
   if (eventIds.length === 0) return { ok: true, byEvent: {} };
@@ -91,7 +91,7 @@ export async function readOccurrences(
     // A failed chunk comes back with data null. Read as an empty batch, it
     // ended the loop and the dates read so far showed as the whole series.
     if (error) return { ok: false, error: readErrorMessage(error, status) };
-    const batch = (data ?? []) as Array<OccurrenceRow & { event_id: string }>;
+    const batch = data ?? [];
     for (const row of batch) rows.get(row.event_id)?.push(row);
     if (batch.length < CHUNK) break;
   }
