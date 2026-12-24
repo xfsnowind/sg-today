@@ -31,6 +31,7 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
+import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 
 interface HistoricalSample {
@@ -659,4 +660,49 @@ describe("which stored rows can refuse a rule", () => {
       expect(await validateRuleBeforePersist("nparks", correct)).toBe(true);
     },
   );
+
+  /** An event of March 2027, 7.30 pm by its text. `hour` is the UTC hour stored for its start. */
+  const march = (id: string, source: string, created_at: string, hour: number) => ({
+    id,
+    source,
+    created_at,
+    raw_date_text: "5 Mar 2027 7.30pm",
+    start_time: `2027-03-05T${hour}:30:00+00:00`,
+    review_status: null,
+  });
+  /** Stored at 19:30 SGT, which `forgetsPm` reads as 07:30, and at 07:30 of the next day, which it reads right. */
+  const refuses = (id: string, source: string, created_at: string) =>
+    march(id, source, created_at, 11);
+  const agrees = (id: string, source: string, created_at: string) =>
+    march(id, source, created_at, 23);
+  const NEWER = "2026-06-30T00:00:00+00:00";
+  const OLDER = "2026-06-29T00:00:00+00:00";
+  const ids = Array.from({ length: 25 }, (_, i) => `b${String(i).padStart(2, "0")}`);
+
+  it.each([
+    ["the newest row of the source", [refuses("a", "nparks", NEWER)], OLDER, false],
+    ["a row older than the newest 25", [refuses("a", "nparks", OLDER)], NEWER, true],
+    ["a row of another source", [refuses("a", "gbtb", NEWER)], OLDER, true],
+    // One upsert gives all its rows the same created_at.
+    ["the 26th by id of rows written together", [refuses("c", "nparks", NEWER)], NEWER, true],
+  ])("%s", async (_, first, created, kept) => {
+    db.reset({ events: [...first, ...ids.map((id) => agrees(id, "nparks", created))] });
+    expect(await validateRuleBeforePersist("nparks", forgetsPm)).toBe(kept);
+  });
+
+  it("names a check that could not read the stored rows in the digest, and keeps the rule", async () => {
+    stored("5 Mar 2027 7.30pm", "2027-03-05T11:30:00+00:00");
+    db.fault = () => ({
+      error: { message: "canceling statement due to statement timeout", code: "57014" },
+    });
+    expect(await validateRuleBeforePersist("sistic", forgetsPm)).toBe(true);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        source: "sistic",
+        kind: "database",
+        detail: expect.stringContaining("learned"),
+        sample: "canceling statement due to statement timeout",
+      }),
+    ]);
+  });
 });
