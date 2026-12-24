@@ -231,8 +231,9 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   const event: ScraperEvent = {
     title,
     description,
-    start_time: `${startDay}T00:00:00.000Z`,
-    end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
+    // `dates[]` has no clock: SGT midnight is how a bare day is stored (#183).
+    start_time: `${startDay}T00:00:00+08:00`,
+    end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00+08:00` : null,
     category: categorizeEvent({
       title: `${tagName} ${title}`,
       description,
@@ -253,7 +254,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   if (days.length > 1 && !contiguous) {
     event.is_recurring = true;
     event.recurrence_pattern = displayDate || null;
-    event.end_time = `${endDay}T00:00:00.000Z`;
+    event.end_time = `${endDay}T00:00:00+08:00`;
     event._pendingOccurrences = days.map((date) => ({ date }));
   }
 
@@ -526,7 +527,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   //   1. Price (always)  — Kallang detail pages render a "Price S$NN - S$MM"
   //      panel. extractKallangPrice ignores body $ amounts (which leak the
   //      Stadium's standard non-refundable S$10 fee, audit 2026-04-29).
-  //   2. Show time (only when start_time is midnight UTC, i.e. card had no
+  //   2. Show time (only when start_time is a midnight, i.e. card had no
   //      time and the date pipeline left it at 00:00). Same 4-strategy logic
   //      as before.
   // `needsTime`: an event lacks a real clock time when its start_time is a
@@ -542,7 +543,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   // `newDate` while preserving its clock time. There are three input
   // shapes to handle, mirroring the pre-Luxon implementation:
   //   1. null existingISO → `newDate` at UTC midnight (`Z` suffix).
-  //   2. SGT-midnight literal (`…T00:00:00+08:00`, set by applyDateAutoFix)
+  //   2. SGT-midnight literal (`…T00:00:00+08:00`, the day of an AEM card)
   //      → preserve the `+08:00` shape so the SGT-midnight sentinel
   //      identity propagates (used by needsTime/sgtDateComponents).
   //   3. Anything else → carry the existing native-zone clock time onto
@@ -552,13 +553,9 @@ async function collectSportsHub(): Promise<Collected | null> {
       return `${newDate}T00:00:00.000Z`;
     }
     const native = fromISO(existingISO);
-    // SGT-midnight literal preservation — matches the pre-Luxon regex.
-    if (
-      native.zone.name === SGT &&
-      native.hour === 0 &&
-      native.minute === 0 &&
-      native.second === 0
-    ) {
+    // SGT-midnight literal preservation — matches the pre-Luxon regex. The
+    // offset is asked, because Luxon names the zone of a `+08:00` text "UTC+8".
+    if (native.offset === 480 && native.hour === 0 && native.minute === 0 && native.second === 0) {
       return `${newDate}T00:00:00+08:00`;
     }
     // Carry the existing native-zone clock time onto the new date.
