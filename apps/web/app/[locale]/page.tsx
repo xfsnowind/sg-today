@@ -70,15 +70,13 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
     // Client will fetch on mount if server-side prefetch fails
   }
 
+  const forCrawlers = firstEventsFirst(prefetched.initialEvents, "today");
+
   return (
     <>
-      <EventListJsonLd
-        events={prefetched.initialEvents}
-        pageTitle={tSeo("home.ogTitle")}
-        locale={locale}
-      />
+      <EventListJsonLd events={forCrawlers} pageTitle={tSeo("home.ogTitle")} locale={locale} />
       <DatasetJsonLd />
-      <StaticEventsForCrawlers events={firstEventsFirst(prefetched.initialEvents, "today")} />
+      <StaticEventsForCrawlers events={forCrawlers} />
       <HomeClient
         {...prefetched}
         heroVariant="home"
