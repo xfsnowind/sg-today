@@ -43,12 +43,8 @@ import {
   recordOnSaleCacheHit,
   recordOnSaleCall,
 } from "../deepseek/deepseek-stats.js";
-import {
-  minimalOnSaleText,
-  onSaleInstantFromParts,
-  parseOnSaleTiers,
-  type OnSaleParts,
-} from "./onsale-parse.js";
+import { parseOnSaleAnswer, type OnSaleAnswer } from "./onsale-answer.js";
+import { minimalOnSaleText, parseOnSaleTiers } from "./onsale-parse.js";
 import { SGT } from "../dates/sgt-time.js";
 
 /**
@@ -80,16 +76,6 @@ const SYSTEM_PROMPT =
   "You extract concert ticket-release schedules from Singapore venue listings. " +
   "Return JSON only, no markdown fences." +
   UNTRUSTED_NOTE;
-
-/** Narrow unknown model output to `OnSaleParts` without trusting it. */
-function asParts(v: unknown): OnSaleParts | null {
-  if (!v || typeof v !== "object" || Array.isArray(v)) return null;
-  const o = v as Record<string, unknown>;
-  const nums = ["year", "month", "day", "hour", "minute"].map((k) => o[k]);
-  if (nums.some((n) => typeof n !== "number")) return null;
-  const [year, month, day, hour, minute] = nums as number[];
-  return { year, month, day, hour, minute };
-}
 
 /**
  * Build the extraction prompt.
@@ -143,7 +129,7 @@ interface OnSaleQuestion {
   text: string;
 }
 
-const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confidence: number }> = {
+const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, OnSaleAnswer> = {
   kind: "onsale",
   tag: "onsale",
   system: SYSTEM_PROMPT,
@@ -158,31 +144,7 @@ const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confi
         JSON.stringify({ parsed, usage, attempts, timedOut }).slice(0, 1200),
       );
     }
-    const obj = parsed && typeof parsed === "object" ? (parsed as Record<string, unknown>) : null;
-    if (!obj || !Array.isArray(obj.tiers)) return null;
-
-    const tiers: OnSaleTier[] = [];
-    for (const t of obj.tiers) {
-      if (!t || typeof t !== "object") continue;
-      const row = t as Record<string, unknown>;
-      const label = typeof row.label === "string" ? row.label.trim() : "";
-      if (!label) continue;
-      const startParts = asParts(row.start);
-      // 🚨 A non-component `start` (an ISO string, say) is DROPPED, never
-      // reinterpreted. A missing release time is visible and repairable; one
-      // that is 8 hours wrong is neither.
-      if (!startParts) continue;
-      const startsAt = onSaleInstantFromParts(startParts);
-      if (!startsAt) continue;
-      const endParts = asParts(row.end);
-      tiers.push({
-        label,
-        startsAt,
-        endsAt: endParts ? onSaleInstantFromParts(endParts) : null,
-        showDate: typeof row.showDate === "string" ? row.showDate : null,
-      });
-    }
-    return { tiers, confidence: typeof obj.confidence === "number" ? obj.confidence : 0 };
+    return parseOnSaleAnswer(parsed);
   },
   outcome: (answer, failure) => {
     if (failure === "truncated") return "truncated";
