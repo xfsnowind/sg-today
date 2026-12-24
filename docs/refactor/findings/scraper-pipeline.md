@@ -111,7 +111,7 @@ Slice: `apps/scraper/src/{index,runner,dedup,audit}.ts`, `src/sources/*.ts` (17 
 - evidence: `rg -n '!== 12\) \w+ \+= 12' apps/scraper/src` finds 16 sites in apps/scraper/src, 6 in sources. `lib/dates/date-utils.ts:92` already exports `parseTimeToHHMM`. nparks adds a 24-hour guard (`if (h <= 12)`) and clamps hours above 23. sports-hub does neither. The guards differ on purpose (nparks saw "18:00PM" and "30:00PM").
 - target shape: the time regexes and conversions move into `lib/handlers/nparks.ts` and `lib/handlers/sportshub.ts` (or `sportshub-dates-panel.ts`) as named functions, each keeping its own guard. A shared `to24h(h, meridiem)` helper is optional.
 - size: ~40 lines removed / 4 files
-- risk: medium. These are parsers, so the move is MODIFY under CLAUDE.md. Keep the guards per source. Pinned by `tests/sources/nparks.test.ts`, `sports-hub.test.ts`, `sports-hub-fixture.test.ts`.
+- risk: medium. These are parsers, so the move is MODIFY under CLAUDE.md. Keep the guards per source. Pinned by `tests/sources/nparks.test.ts`, `sports-hub.test.ts`.
 - verdict: covered by SSRC-03 (sports-hub) and SSRC-10 (nparks), not done on its own. DATE-07 lists the same six sites and defers to this finding for them.
 
 ### PIPE-13 Five unreferenced one-off scripts and an uncalled partition helper
