@@ -17,7 +17,7 @@ import {
   renderContactMarkdown,
   renderPrivacyMarkdown,
 } from "@/lib/markdown/static";
-import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data.en";
 import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 
 describe("renderAboutMarkdown", () => {

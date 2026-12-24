@@ -442,7 +442,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
   （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
   `applyDateAutoFix` 能用同样的模式，只因为它跑在 `upsertEvents`
-  **内部**，那时已经查过 `existingMap`。
+  **内部**，那时已经读过已存的行。
   `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
   （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
   和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
@@ -480,7 +480,7 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
-乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert.ts`。
+乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
 
 ### 2.5 分类标注
 
@@ -1501,6 +1501,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
   每周的。限制：日期**区间**保留原来的读法，即其中的一个周六或最后一天（#420，未修）；
   前面有标题行的列表也保留。
+- **一行的结束不早于它的最后一场（#612）。** 每周读法把行的结束写成下一场的结束，而每日的
+  purge 按结束时间删行。“Every Saturday (5 Dec, 12 Dec, 19 Dec)”的场次是全的，所以现在
+  行的结束是 API 范围内最后一场的结束。
 - **`eb.timezone` 不一定是 SGT。** `toISOTimestamp(date, time, tz)`
   用 `Intl.DateTimeFormat` 把非 SGT 正确转 UTC。这里出错会以
   60-150 分钟的 wrong_time 形式暴露。
