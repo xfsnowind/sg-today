@@ -2177,8 +2177,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **A run can be extended on its page alone (#844).** The listing ended `khufu2027` on 30 Nov
   2026, and its page says "2 Oct 2026 - 2 Apr 2027", so the expired filter dropped it on every
   run. `extendedRun` takes the later end of the page when the two runs have a day in common and
-  `publish_end_date_time` is not before that end. Any other later end can be mistyped: the
-  listing stands, and the digest names the event under Watch. So it does when the two have no
+  `publish_end_date_time` is not before that end. Any other later end can be mistyped, or be a
+  day beside others ("21 Nov & 10 Jul 2027"): the listing stands, and the digest names the
+  event under Watch, unless its notes say which days have a show. So it does when the two have no
   day in common: `moulin0427` is listed on 4 Apr 2027, and its page says 16 Feb to 28 Mar. This
   costs no request, because the listing has no clock time and every page is read already. When
   the page cannot be read, a listed end that has passed does not end the stored row.

@@ -24,6 +24,8 @@ import {
   dailyHours,
   parseDatedSchedule,
   parseOccurrenceText,
+  RUN,
+  shortMonths,
 } from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
@@ -256,6 +258,7 @@ function lastDayOf(detail: SisticDetailResponse, bounds: RunBounds): string | un
  *
  * An end can be mistyped too. So the two runs need a day in common, and the page has to be up
  * until its last one. Else the digest names the event, and also when no day is in both runs.
+ * Of a list, "21 Nov & 10 Jul 2027", the notes say which days have a show.
  */
 export function extendedRun(
   event: ScraperEvent,
@@ -270,17 +273,25 @@ export function extendedRun(
   if (isSameRun && lastDate <= endDate) return null;
   const dateText = notesText(detail.event_date!).trim();
   const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDate;
-  if (isSameRun && isUp) {
+  const isRun = shortMonths(dateText).replace(RUN, "").trim() === "";
+  const doubt = !isSameRun
+    ? "the two have no day in common"
+    : !isRun
+      ? "that is not one run"
+      : !isUp
+        ? `the page is not up until ${lastDate}`
+        : null;
+  if (!doubt) {
     const lastDay = sgtInstant(`${lastDate}T00:00:00+08:00`).toFormat("d MMM yyyy");
     return { bounds: { ...bounds, endDate: lastDay }, dateText };
   }
+  if (isSameRun && !isRun && detail.event_date_notes) return null;
   recordStructureWarning({
     source: "sistic",
     selector: "run of the page",
     detail:
       `${event.source_id}: the page says "${dateText}", and the listing ${startDate} to ${endDate}. ` +
-      "The listing stands, because " +
-      (isSameRun ? `the page is not up until ${lastDate}` : "the two have no day in common"),
+      `The listing stands, because ${doubt}`,
     subject: event.source_id,
     url: event.source_url ?? undefined,
     kind: "unwritten",
