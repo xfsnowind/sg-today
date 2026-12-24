@@ -206,6 +206,41 @@ describe("one activity that several communities hold at the same time", () => {
       ],
     ],
     [
+      "a class of the health board, 45 minutes later in the next estate",
+      [
+        {
+          title: "TPE Zone 1 RN Zumba Gold 26.12.26",
+          by: "Toa Payoh East Zone 1 RN",
+          ...at("2026-12-26 09:30", "2026-12-26 10:30"),
+        },
+        {
+          title: "Toa Payoh East Zone 5 RN - HPB Zumba Gold 26 Dec 26",
+          by: "Toa Payoh East Zone 5 RN",
+          ...at("2026-12-26 10:15", "2026-12-26 11:45"),
+        },
+      ],
+    ],
+    [
+      "a karaoke room that each club calls by another name",
+      [
+        {
+          title: "Toa Payoh View RN Karaoke IG (November 2026)",
+          by: "Toa Payoh View RN",
+          ...at("2026-11-01 13:00", "2026-11-30 22:00"),
+        },
+        {
+          title: "Nee Soon South Zone C RN Karaoke Session November 2026",
+          by: "Nee Soon South Zone C RN",
+          ...at("2026-11-01 13:00", "2026-11-30 22:00"),
+        },
+        {
+          title: "Nee Soon Central Zone 4 RN Karaoke Booking (November 2026)",
+          by: "Nee Soon Central Zone 4 RN",
+          ...at("2026-11-01 13:30", "2026-11-30 22:00"),
+        },
+      ],
+    ],
+    [
       "a storytime in several libraries",
       [
         { title: "Storytime at Bukit Batok Library", ...storytime },
@@ -545,7 +580,7 @@ it("says in the log why one card is enough", async () => {
   );
   const lines = vi.mocked(console.log).mock.calls.map(([line]) => String(line));
   expect(lines).toContainEqual(
-    expect.stringMatching(/several communities.*Cascadia RN.*≈.*Jewel RN.*keeping first/),
+    expect.stringMatching(/several communities.*Cascadia RN.*≈.*Jewel RN.*keeping onepa/),
   );
   expect(lines).toContainEqual(
     expect.stringMatching(/one time, alike titles.*Botanic.*≈.*Botanic.*marking meetup/),

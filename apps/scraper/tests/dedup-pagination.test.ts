@@ -33,6 +33,10 @@ vi.mock("../src/lib/store/supabase.js", () => ({
         order: () => ({ limit: async () => ({ data: [], error: null }) }),
         in: vi.fn(() => ({
           order: vi.fn(() => ({ order: vi.fn(() => ({ range: rangeMock })) })),
+          // The read of the descriptions filters twice: none is known.
+          in: () => ({
+            order: () => ({ range: async () => ({ data: [], error: null, count: 0 }) }),
+          }),
         })),
       })),
       // both status writes match the status read, then batch via .in()

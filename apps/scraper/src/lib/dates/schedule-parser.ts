@@ -107,8 +107,8 @@ function extractDaysFromText(text: string): number[] {
 }
 
 const WEEKDAY_STEM = "(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)";
-const WEEKDAY = `${WEEKDAY_STEM}(?:days?)?`;
-const MONTH =
+export const WEEKDAY = `${WEEKDAY_STEM}(?:days?)?`;
+export const MONTH =
   "(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 
 /**

@@ -3,7 +3,8 @@
  * `planDedup` decides from the rows; this file reads them, prints each decision
  * and writes the statuses that change.
  */
-import { inChunks } from "@sg-today/supabase-client";
+import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
+import { DESCRIBED } from "./lib/dedup/one-event.js";
 import { type DedupRow, planDedup, type SourceRun } from "./lib/dedup/plan.js";
 import { supabase } from "./lib/store/supabase.js";
 
@@ -16,6 +17,9 @@ export async function dedup(): Promise<void> {
     return;
   }
   console.log(`[dedup] Fetched ${rows.length} active and duplicate events`);
+
+  const descriptions = await readDescriptions();
+  for (const row of rows) row.description = descriptions.get(row.id);
 
   const { decisions, duplicates, toHide, toShow } = planDedup(rows, await readRuns());
   for (const { line } of decisions) console.log(`[dedup] ${line}`);
@@ -70,9 +74,10 @@ async function readRows(): Promise<DedupRow[]> {
   for (;;) {
     const { data, error, count } = await supabase
       .from("events")
-      .select("id, title, source, start_time, status, source_url, updated_at, created_at", {
-        count: "exact",
-      })
+      .select(
+        "id, title, source, start_time, end_time, status, source_url, updated_at, created_at",
+        { count: "exact" },
+      )
       .in("status", ["active", "duplicate"])
       .order("start_time", { ascending: true })
       // Breaks ties: many events start at the same moment, and without it a row
@@ -92,6 +97,30 @@ async function readRows(): Promise<DedupRow[]> {
   // onto the next one. Read twice, that row paired with itself and was hidden
   // (#769). The offset counts it twice, so it is dropped only here.
   return [...new Map(rows.map((row) => [row.id, row])).values()];
+}
+
+/**
+ * The descriptions that the plan reads, by the id of their event. A read of their
+ * own, because no rule needs those of the other sources, and each run would transfer
+ * them (#742).
+ */
+async function readDescriptions(): Promise<Map<string, string | null>> {
+  const { rows } = await fetchAllPages(
+    async (offset, pageSize) => {
+      const { data, error, count } = await supabase
+        .from("events")
+        .select("id, description", { count: "exact" })
+        .in("source", DESCRIBED)
+        .in("status", ["active", "duplicate"])
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+      if (error) throw new Error(`[dedup] Failed to fetch the descriptions: ${error.message}`);
+      return { rows: data ?? [], total: count };
+    },
+    undefined,
+    Infinity,
+  );
+  return new Map(rows.map(({ id, description }) => [id, description]));
 }
 
 /** The last runs, the newest first: 100 are about six daily runs of every source. */
