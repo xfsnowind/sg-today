@@ -10,7 +10,12 @@ import {
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
-import { anchorText, withOwnFree, type CategoryKeywordRule } from "./categorize.js";
+import {
+  anchorText,
+  isSuspiciousCategory,
+  withOwnFree,
+  type CategoryKeywordRule,
+} from "./categorize.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /**
@@ -84,33 +89,6 @@ export function isUsableCategoryKeyword(keyword: string): boolean {
   if (/[^\p{ASCII}]/u.test(alnum)) return [...alnum].length >= 2;
 
   return alnum.length >= 4;
-}
-
-/**
- * Detect events whose computed category is "suspicious" enough to send to
- * DeepSeek for reclassification. Two signals:
- *
- *   1. `["others"]` is the only non-free category — no keyword matched at all,
- *      so the event landed in the fallback bucket.
- *   2. `sistic` / `sportshub` with `["arts"]` only — those venues host plenty of
- *      music concerts that miss the music keyword block.
- *
- * Shared by `runCategoryFix` and `lib/store/upsert.ts` so the two stay in sync.
- */
-export function isSuspiciousCategory(category: string[], source: string): boolean {
-  const nonFree = category.filter((c) => c !== "free");
-
-  if (nonFree.length === 1 && nonFree[0] === "others") return true;
-
-  if (
-    (source === "sistic" || source === "sportshub") &&
-    nonFree.length === 1 &&
-    nonFree[0] === "arts"
-  ) {
-    return true;
-  }
-
-  return false;
 }
 
 /**
