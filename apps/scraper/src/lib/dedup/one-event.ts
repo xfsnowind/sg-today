@@ -8,7 +8,9 @@
  * sources it was checked on, and a pair that no rule knows shows twice.
  */
 import { spells } from "../category/category-anchor.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
+import { sgtDate } from "../dates/sgt-time.js";
 import {
   alikeInOtherLetters,
   jaccard,
@@ -62,6 +64,8 @@ interface Activity {
   host: string;
   /** The numbers and months in the title: "Session 2", "11 September". */
   numbers: Set<string>;
+  /** The days in the title as "12-19", or the day it starts on when the title has none. */
+  days: string[];
   /** Whether it lets a room or a stall, and is no activity to come to. */
   isForHire: boolean;
   /** "5-12", the ages it is for, or "" when the text gives no range. */
@@ -117,6 +121,24 @@ const WHEN = [
   String.raw`\b${WEEKDAY}\b`,
   String.raw`\b\d{1,2}(?:[.:]\d\d)?\s*[ap]m\b`,
 ].map((pattern) => new RegExp(pattern, "gi"));
+
+/** The days that a title names, each as "12-19". In `year`, "26" for 2026, "(May 26)" names none. */
+function daysIn(title: string, year: string): string[] {
+  const two = (n: string | number) => String(n).padStart(2, "0");
+  const inDigits = [...title.matchAll(WHEN[0])].map(([date]) => {
+    const [, month, day] =
+      /^20\d\d(\d\d)(\d\d)$/.exec(date) ?? /^20\d\d\D(\d+)\D(\d+)$/.exec(date) ?? [];
+    const [d, m] = day ? [day, month] : date.split(/\D/);
+    return `${two(m)}-${two(d)}`;
+  });
+  const inWords = [...title.matchAll(WHEN[1])].flatMap(([date]) => {
+    const month = new RegExp(MONTH, "i").exec(date)![0].slice(0, 3).toLowerCase();
+    const days = date.match(/(?<!\d)\d{1,2}(?!\d)/g) ?? [];
+    if (days[0] === year && /^\D+\d+$/.test(date)) return [];
+    return days.map((day) => `${two(MONTH_MAP[month] + 1)}-${two(day)}`);
+  });
+  return [...new Set([...inDigits, ...inWords])];
+}
 const withoutDates = (title: string) => WHEN.reduce((text, out) => text.replace(out, " "), title);
 const NUMBER = new RegExp(String.raw`\d+|(?<![a-z])${MONTH}(?![a-z])`, "gi");
 
@@ -152,6 +174,8 @@ function activityOf(row: Showing): Activity {
     const name = host.split(" ");
     const namesHost = (word: string) => name.some((_, i) => spells(word, name.slice(i)));
     const words = normalise(withoutDates(title.replace(COMMUNITY, " "))).split(" ");
+    const start = sgtDate(row.start_time);
+    const days = daysIn(title, start.slice(2, 4));
     activity = {
       words: new Set(words.filter((word) => !NO_ACTIVITY.has(word) && !namesHost(word))),
       host,
@@ -160,6 +184,7 @@ function activityOf(row: Showing): Activity {
           /\d/.test(n) ? String(Number(n)) : n.slice(0, 3).toLowerCase(),
         ),
       ),
+      days: days.length > 0 ? days : [start.slice(5)],
       isForHire: HIRE_TITLE.test(title) || HIRE_TEXT.test(row.description ?? ""),
       ages:
         AGES.exec(`${title}\n${row.description ?? ""}`)
@@ -199,6 +224,8 @@ function overlap(a: Showing, b: Showing): boolean {
  *   would hide the one that is open for the rest of the month.
  * - One community can store two sessions with one start while their titles name two
  *   days ("11 September", "19 August"), so there the numbers must agree too.
+ * - A title can name another day than the one the source starts it on: "19 Dec" for a run
+ *   from the 18th. A reader who wants the 18th would see only that card.
  * - A room or a stall for hire is no visit to the event, and never hides it.
  */
 function isOneActivity(a: Showing, b: Showing): boolean {
@@ -209,6 +236,7 @@ function isOneActivity(a: Showing, b: Showing): boolean {
   const [x, y] = [activityOf(a), activityOf(b)];
   const twoHosts = x.host !== "" && y.host !== "" && x.host !== y.host;
   if (!twoHosts && (gap > 0 || !oneHasAll(x.numbers, y.numbers))) return false;
+  if (x.days.length === 1 && y.days.length === 1 && x.days[0] !== y.days[0]) return false;
   if (x.isForHire !== y.isForHire || (x.ages && y.ages && x.ages !== y.ages)) return false;
   return isOneName(x.words, y.words) && isOneLanguage(a.title, b.title);
 }
