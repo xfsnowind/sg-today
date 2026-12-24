@@ -53,7 +53,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - evidence: read all. The three TypeScript id lists hold the same 8 ids. The two template gradient tables lack `tech`, so a tech event falls back to grey there. Adding a category today means editing all of these by hand, and CLAUDE.md already warns that a missed CHECK loses the event batch.
 - target shape: Export `CATEGORY_IDS` derived from `CATEGORIES` (minus `all`) in `packages/types`. Import it in `ssg-constants.ts` and `category-fix.ts`, and add one test that parses the latest CHECK and compares. The two template files are frozen under SOC-01, so their gradient tables stay as they are until P8. WEB-24 names the `ssg-constants.ts` part of this work and points here. PCD-12 is the `category-fix.ts` part and points here too; it adds only the line removed from the `docs/data-pipeline.md` §3 checklist.
 - size: about 15 lines removed / 3 files
-- risk: medium. `VALID_CATEGORIES` filters DeepSeek output, so replacing it is a MODIFY of a scraper allow-list and needs the four-step audit, even with identical values. Pinned by apps/scraper/tests/lib/category-fix.test.ts and category-fix-thinking-disabled.test.ts.
+- risk: medium. `VALID_CATEGORIES` filters DeepSeek output, so replacing it is a MODIFY of a scraper allow-list and needs the four-step audit, even with identical values. Pinned by apps/scraper/tests/lib/category-batch-cache.test.ts and category-batch-thinking-disabled.test.ts.
 - verdict: do for the id list.
 
 ### PWD-07 Dead shared exports and a dead table
