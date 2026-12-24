@@ -32,7 +32,7 @@ Family splits:
 | `deepseek-category-cache` + `category-cache-ttl` + `-title-fallback` | history | merged into `deepseek-category-cache.test.ts` |
 | `category-keyword-cache` + `-pagination` + `-usage-writeback` | history | merged into `category-keyword-cache.test.ts` |
 | `date-utils` + `date-utils-iso-milliseconds` | history | merged into `date-utils.test.ts`; `date-handler` stays separate (behaviour) |
-| `deepseek-cache` + `-clock-reset` + `-ttl-value` | history | merge |
+| `deepseek-cache` + `-clock-reset` + `-ttl-value` | history | merged into `deepseek-cache.test.ts` |
 | `deepseek-stats` + `-call-kind-buckets` + `-onsale-stats` + `-reasoning-aggregates` | history | merged into `deepseek-stats.test.ts` |
 | `deepseek.ts` transport (`deepseek`, `-throttle`, `-timeout-policy`, `-extraction-deadline`, `-retry-accounting`) | partly behaviour, partly history | `extraction-deadline` merged into `timeout-policy`; keep the rest |
 | `deepseek.ts` truncation (`-failure-kinds`, `-truncation-escalation`, `-date-ceiling-calibration`) | history, identical inputs repeated | merged into `deepseek-truncation-escalation.test.ts` |
@@ -45,7 +45,7 @@ Family splits:
 
 `deepseek.test.ts:445-637`, `category-batch-stats.test.ts` and `auto-fix.test.ts` show the working alternative: `resetStats()` then `getStats()`.
 
-**Pattern 2. Files split by date, with a copied harness and repeated cases.** Left in this slice: the three `deepseek-cache*` files.
+**Pattern 2. Files split by date, with a copied harness and repeated cases.** None is left in this slice.
 
 **Pattern 3. Source-text guards.** These tests regex the TEXT of production files.
 - `autofix-parallelism.test.ts:33-95`: file paths, helper names, and `throttleChain = slot.catch`.

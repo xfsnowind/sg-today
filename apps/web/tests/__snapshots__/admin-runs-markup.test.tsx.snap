@@ -1035,42 +1035,42 @@ exports[`a session > with a stored audit > stored 1`] = `
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
 <td class="px-4 py-2 text-right font-medium text-green-600">10</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">63%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
 <td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">13%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
 <td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">6%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
 <td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">6%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
 <td class="px-4 py-2 text-right font-medium text-red-600">2</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">13%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">AI unavailable (no answer, not counted)</td>
 <td class="px-4 py-2 text-right font-medium text-gray-600">3</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">19%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">23%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Write failed (event not updated)</td>
 <td class="px-4 py-2 text-right font-medium text-red-600">4</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">25%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">31%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Skipped (event no longer exists)</td>
 <td class="px-4 py-2 text-right font-medium text-gray-600">5</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">31%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">38%</td>
 </tr>
 </tbody>
 </table>
