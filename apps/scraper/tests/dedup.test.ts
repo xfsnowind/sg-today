@@ -816,6 +816,19 @@ describe("events that share a title and not a place (#728)", () => {
   });
 });
 
+describe("events with a title in Chinese (#781)", () => {
+  it("shows two events of one source that share only an English label", async () => {
+    // 2026-12-27, 15:00: one in Chinatown Library, the other in Geylang East Library.
+    const reading = (id: string, title: string) => makeEvent({ id, source: "nlb", title });
+    expect(
+      await statusesAfterDedup(
+        reading("a", "随笔南洋读书会导读《老子论：从无到有》| Read Chinese"),
+        reading("b", "亲子故事会 | Read Chinese"),
+      ),
+    ).toEqual({ a: "active", b: "active" });
+  });
+});
+
 describe("dedup compares two sources' rows by SGT day, one source's by UTC day (#183)", () => {
   it.each([
     ["joins a date-only row with the evening show of its day", "2026-08-20", "duplicate"],

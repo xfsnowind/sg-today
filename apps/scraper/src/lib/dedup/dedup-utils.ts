@@ -1,6 +1,8 @@
-/** Normalise a title for comparison: lowercase, remove punctuation, collapse spaces */
+/** The Latin letters and digits of a title: lowercase, no accents, no punctuation, single spaces. */
 export function normalise(title: string): string {
   return title
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/[^a-z0-9\s]/g, " ")
     .replace(/\s+/g, " ")
@@ -11,6 +13,19 @@ export function normalise(title: string): string {
 export function wordSet(s: string): Set<string> {
   const STOP = new Set(["a", "an", "the", "at", "in", "on", "of", "and", "or", "for", "to", "by"]);
   return new Set(s.split(" ").filter((w) => w.length > 1 && !STOP.has(w)));
+}
+
+const NOT_LATIN =
+  /\p{Script=Han}|(?:(?![\p{Script=Han}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}])+/gu;
+
+/** The words of a title that `normalise` drops. Chinese has no spaces, so each character is one. */
+function wordsNotInLatin(title: string): Set<string> {
+  return new Set(title.match(NOT_LATIN));
+}
+
+/** One of the two has every word of the other: "Novena Square" and "Velocity Novena Square". */
+function oneHasAll(a: Set<string>, b: Set<string>): boolean {
+  return [...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w));
 }
 
 /** Jaccard similarity of word sets */
@@ -138,11 +153,6 @@ function placeNames({ title, source }: Listing, other: string): Set<string>[] {
     .filter((words) => words.size > 0);
 }
 
-/** "Novena Square" and "Velocity Novena Square": one name has every word of the other. */
-function samePlace(a: Set<string>, b: Set<string>): boolean {
-  return [...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w));
-}
-
 /**
  * Why two rows of DIFFERENT sources are two events although `areDuplicates`
  * accepts their titles, or null when nothing says so.
@@ -158,7 +168,7 @@ function samePlace(a: Set<string>, b: Set<string>): boolean {
 export function whyApart(a: Listing, b: Listing): string | null {
   const [placesA, placesB] = [placeNames(a, b.source), placeNames(b, a.source)];
   const known = placesA.length > 0 && placesB.length > 0;
-  if (known && !placesA.some((x) => placesB.some((y) => samePlace(x, y)))) {
+  if (known && !placesA.some((x) => placesB.some((y) => oneHasAll(x, y)))) {
     return "different places";
   }
   const community = a.source === "onepa" || b.source === "onepa";
@@ -166,8 +176,21 @@ export function whyApart(a: Listing, b: Listing): string | null {
   return null;
 }
 
-/** Return true if the two titles are likely duplicates */
+/**
+ * Return true if the two titles are likely duplicates: their Latin letters say
+ * so, and so do the others when both have some. All that two Chinese titles share
+ * in Latin letters can be "Read Chinese" or a year (#781). A title in English
+ * alone is still one with a title in both languages.
+ */
 export function areDuplicates(titleA: string, titleB: string): boolean {
+  if (!alikeInLatin(titleA, titleB)) return false;
+  const [a, b] = [wordsNotInLatin(titleA), wordsNotInLatin(titleB)];
+  // With nothing in Latin letters to go by, a short name is not enough: "回响" is in "时光回响".
+  if (normalise(titleA) === "" && a.size !== b.size) return false;
+  return oneHasAll(a, b);
+}
+
+function alikeInLatin(titleA: string, titleB: string): boolean {
   const na = normalise(titleA);
   const nb = normalise(titleB);
 
