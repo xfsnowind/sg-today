@@ -19,8 +19,8 @@
  *      no matched sample.
  *
  * NOTE: the match-RATE quorum this file originally pinned (≥2 of 3) was removed
- * on 2026-08-10 — see the BEHAVIOUR CHANGE comments below and the rationale in
- * rule-validator-selfcheck.test.ts. Conservative-accept still bootstraps a new
+ * on 2026-08-10 — see the BEHAVIOUR CHANGE comments below and the rationale at
+ * "self-check is authoritative". Conservative-accept still bootstraps a new
  * source, but only for a rule that passes its own self-check.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
@@ -281,7 +281,7 @@ describe("validateRuleBeforePersist", () => {
   // one format legitimately fails to match most of them — that is N/A, not
   // evidence of a defect. Requiring a 2-of-3 quorum made every narrow rule
   // unpersistable (7/7 rejected at 0/3 in production). Only a sample the rule
-  // MATCHES and gets WRONG convicts it; see rule-validator-selfcheck.test.ts.
+  // MATCHES and gets WRONG convicts it; see "self-check is authoritative".
   it("NO LONGER rejects a healthy rule just because most samples don't match", async () => {
     // One sample carries a colon and round-trips; the other two don't match at
     // all. Previously 1/3 → rejected. The rule is healthy.
@@ -301,5 +301,305 @@ describe("validateRuleBeforePersist", () => {
 
     const ok = await validateRuleBeforePersist("nparks", goodRule);
     expect(ok).toBe(true);
+  });
+});
+
+/**
+ * I8 revision — the validator must judge a rule on the format it was LEARNED
+ * for, not on 3 arbitrary recent events of the same source.
+ *
+ * Why this changed (2026-08-10): `fetchHistoricalSamples` takes the newest 3
+ * rows for the source regardless of date format, but a learned rule targets ONE
+ * format — the text that just failed to parse. A narrow rule can't match
+ * unrelated samples, `tryRules` returns null, and that scored identically to the
+ * midnight-poisoning case I8 was built to catch. Production result: 7 of 7
+ * learned rules rejected with `0/3`, every phase-2 call wasted, and since
+ * nothing persists the same rules are re-learned and re-rejected every scrape.
+ *
+ * The 2026-06-21 roadmap (§I8) predicted "no behaviour change for healthy
+ * rules"; these tests pin the cases that falsified it.
+ *
+ * New semantics:
+ *   - SELF-CHECK is authoritative: the rule must parse its own `examples`.
+ *     A rule that cannot parse the text it was learned from is always rejected.
+ *   - Historical samples are a REGRESSION check only: a sample the rule does
+ *     not match is N/A (not a failure). Only a sample it DOES match, but
+ *     resolves to midnight or disagrees by >30min, convicts it — that is
+ *     exactly the P0c signature and it stays fatal.
+ */
+describe("validateRuleBeforePersist — self-check is authoritative", () => {
+  /**
+   * The real production shape: a narrow rule for one SISTIC format, whose
+   * `examples` is the text that triggered learning. Mirrors the rejected
+   * `sistic_dinner_cruise_recurring`.
+   */
+  const narrowRule = {
+    pattern_name: "sistic_dinner_cruise_recurring",
+    regex_pattern: "Dinner Cruise .* (\\d{1,2}):(\\d{2})(am|pm)",
+    extract_function: `
+      const m = text.match(/Dinner Cruise .* (\\d{1,2}):(\\d{2})(am|pm)/i);
+      if (!m) return null;
+      let h = parseInt(m[1], 10);
+      if (m[3].toLowerCase() === "pm" && h !== 12) h += 12;
+      return { date: "2026-09-05", start: String(h).padStart(2, "0") + ":" + m[2], end: null, endDate: null };
+    `,
+    examples: ["Dinner Cruise departs 7:30pm"],
+  };
+
+  /** The P0c signature: matches the sample text, but yields midnight. */
+  const midnightOnMatchRule = {
+    pattern_name: "poisoned_midnight",
+    regex_pattern: "(\\d{1,2}):(\\d{2})",
+    extract_function: `
+      if (!/(\\d{1,2}):(\\d{2})/.test(text)) return null;
+      return { date: "2026-06-21", start: "00:00", end: null, endDate: null };
+    `,
+    examples: ["21 June 2026 10:00 AM"],
+  };
+
+  /** Matches the sample text, but resolves hours off. */
+  const offByHoursRule = {
+    pattern_name: "off_by_hours",
+    regex_pattern: "(\\d{1,2}):(\\d{2})",
+    extract_function: `
+      if (!/(\\d{1,2}):(\\d{2})/.test(text)) return null;
+      return { date: "2026-06-21", start: "14:00", end: null, endDate: null };
+    `,
+    examples: ["21 June 2026 14:00"],
+  };
+
+  /** Cannot even parse its own learned example — always fatal. */
+  const brokenRule = {
+    pattern_name: "broken_no_match",
+    regex_pattern: "never_matches_anything_xyz",
+    extract_function: `return null;`,
+    examples: ["21 June 2026 10:00 AM"],
+  };
+
+  beforeEach(() => supabaseFromMock.mockReset());
+
+  it("ACCEPTS a narrow rule whose format is absent from historical samples", async () => {
+    // The exact production failure: 3 recent SISTIC rows in an unrelated
+    // format. Previously 0/3 → rejected. The rule is healthy.
+    mockHistoricalSamples([
+      {
+        raw_date_text: "Sat, 25 Apr - Sat, 25 Apr 2026",
+        start_time: "2026-04-25T20:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "Sat, 25 Apr - Sat, 25 Apr 2026",
+        start_time: "2026-04-25T20:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "Sat, 25 Apr - Sat, 25 Apr 2026",
+        start_time: "2026-04-25T20:00:00+08:00",
+        review_status: null,
+      },
+    ]);
+
+    expect(await validateRuleBeforePersist("sistic", narrowRule)).toBe(true);
+  });
+
+  it("REJECTS a rule that cannot parse its own learned example", async () => {
+    mockHistoricalSamples([]);
+    expect(await validateRuleBeforePersist("sistic", brokenRule)).toBe(false);
+  });
+
+  it("REJECTS a rule that cannot parse its own example even with healthy history", async () => {
+    // No amount of unrelated history rescues a rule that fails self-check.
+    mockHistoricalSamples([
+      {
+        raw_date_text: "10:00 AM session",
+        start_time: "2026-06-22T10:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "11:00 AM session",
+        start_time: "2026-06-23T11:00:00+08:00",
+        review_status: null,
+      },
+    ]);
+
+    expect(await validateRuleBeforePersist("nparks", brokenRule)).toBe(false);
+  });
+
+  it("still REJECTS the P0c midnight signature on a sample it DOES match", async () => {
+    // The regression check that must survive: rule matches, yields 00:00.
+    mockHistoricalSamples([
+      {
+        raw_date_text: "21 June 2026 10:00 AM",
+        start_time: "2026-06-21T10:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "22 June 2026 11:00 AM",
+        start_time: "2026-06-22T11:00:00+08:00",
+        review_status: "confirmed",
+      },
+    ]);
+
+    expect(await validateRuleBeforePersist("nparks", midnightOnMatchRule)).toBe(false);
+  });
+
+  it("still REJECTS a rule that matches history but disagrees by hours", async () => {
+    mockHistoricalSamples([
+      {
+        raw_date_text: "21 June 2026 10:00",
+        start_time: "2026-06-21T10:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "22 June 2026 11:00",
+        start_time: "2026-06-22T11:00:00+08:00",
+        review_status: null,
+      },
+    ]);
+
+    expect(await validateRuleBeforePersist("nparks", offByHoursRule)).toBe(false);
+  });
+
+  it("a single matched-but-wrong sample convicts even when others are N/A", async () => {
+    // Mixed history: 2 rows the narrow rule can't touch, 1 it matches and gets
+    // wrong. The N/A rows must not dilute the conviction.
+    mockHistoricalSamples([
+      {
+        raw_date_text: "all-day event",
+        start_time: "2026-06-21T09:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "no time here",
+        start_time: "2026-06-22T09:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "Dinner Cruise departs 7:30pm",
+        start_time: "2026-06-23T09:00:00+08:00",
+        review_status: null,
+      },
+    ]);
+
+    // narrowRule extracts 19:30; the stored row says 09:00 → >30min apart.
+    expect(await validateRuleBeforePersist("sistic", narrowRule)).toBe(false);
+  });
+
+  it("ACCEPTS when every historical sample is N/A and self-check passes", async () => {
+    mockHistoricalSamples([
+      {
+        raw_date_text: "all-day event",
+        start_time: "2026-06-21T09:00:00+08:00",
+        review_status: null,
+      },
+      {
+        raw_date_text: "no time here",
+        start_time: "2026-06-22T09:00:00+08:00",
+        review_status: null,
+      },
+    ]);
+
+    expect(await validateRuleBeforePersist("sistic", narrowRule)).toBe(true);
+  });
+
+  it("ACCEPTS a rule with no examples when history convicts nothing", async () => {
+    // Self-check can only run when an example exists; absent one, fall back to
+    // the regression check alone rather than blocking learning outright.
+    mockHistoricalSamples([]);
+
+    const noExamples = { ...narrowRule, examples: [] };
+    expect(await validateRuleBeforePersist("sistic", noExamples)).toBe(true);
+  });
+});
+
+/**
+ * The self-check must not require a TIME from an example that contains none.
+ *
+ * Bug in the 2026-08-10 self-check (my own): it accepted only when the rule
+ * returned a non-midnight `start`. But plenty of real formats are date-only —
+ * SISTIC's `raw_date_text` is "Sat, 29 Aug - Sun, 30 Aug 2026", with no clock
+ * time anywhere. A correct date-range rule returns `start: null` there, so the
+ * check rejected exactly the rules it was supposed to let through: the
+ * production run logged `day_name_date_range` and `weekday_date_range` both
+ * "failed self-check", and only 1 of 5 learn attempts persisted.
+ *
+ * The `00:00` guard exists to catch the P0c poisoning signature — a rule that
+ * invents midnight for text that HAS a real time. That test is only meaningful
+ * when the example actually carries a time, so it is now conditional on the
+ * input containing one.
+ *
+ * Distinctions the self-check must preserve:
+ *   - extracted nothing at all           -> broken, reject
+ *   - date but no time, input has NO time -> correct, accept
+ *   - date but 00:00, input HAS a time    -> P0c signature, reject
+ */
+describe("self-check tolerates date-only formats", () => {
+  const MONTHS = `{jan:"01",feb:"02",mar:"03",apr:"04",may:"05",jun:"06",jul:"07",aug:"08",sep:"09",oct:"10",nov:"11",dec:"12"}`;
+
+  /** The real SISTIC shape: a date range with no time component at all. */
+  const dateOnlyRangeRule = {
+    pattern_name: "day_name_date_range",
+    regex_pattern:
+      "\\w{3},\\s*(\\d{1,2})\\s+(\\w{3})\\s*-\\s*\\w{3},\\s*(\\d{1,2})\\s+(\\w{3})\\s+(\\d{4})",
+    extract_function: `
+      const M=${MONTHS};
+      const m=text.match(/\\w{3},\\s*(\\d{1,2})\\s+(\\w{3})\\s*-\\s*\\w{3},\\s*(\\d{1,2})\\s+(\\w{3})\\s+(\\d{4})/);
+      if(!m) return null;
+      const y=m[5], sM=M[m[2].toLowerCase()], eM=M[m[4].toLowerCase()];
+      if(!sM||!eM) return null;
+      return { date:y+"-"+sM+"-"+String(m[1]).padStart(2,"0"),
+               endDate:y+"-"+eM+"-"+String(m[3]).padStart(2,"0"), start:null, end:null };
+    `,
+    examples: ["Sat, 29 Aug - Sun, 30 Aug 2026"],
+  };
+
+  /** Input HAS a time, but the rule invents midnight — the P0c signature. */
+  const midnightDespiteTimeRule = {
+    pattern_name: "poisoned_midnight",
+    regex_pattern: "(\\d{1,2}):(\\d{2})",
+    extract_function: `
+      if(!/(\\d{1,2}):(\\d{2})/.test(text)) return null;
+      return { date:"2026-06-21", start:"00:00", end:null, endDate:null };
+    `,
+    examples: ["21 June 2026 10:00 AM"],
+  };
+
+  beforeEach(() => {
+    supabaseFromMock.mockReset();
+    mockHistoricalSamples([]);
+  });
+
+  it("ACCEPTS a date-range rule whose example carries no time", async () => {
+    // The exact production rejection this fixes.
+    expect(await validateRuleBeforePersist("sistic", dateOnlyRangeRule)).toBe(true);
+  });
+
+  it("still REJECTS midnight when the example DOES carry a time (P0c)", async () => {
+    expect(await validateRuleBeforePersist("nparks", midnightDespiteTimeRule)).toBe(false);
+  });
+
+  it("ACCEPTS a date-only rule that legitimately returns start=null for 24h formats", async () => {
+    // A 24-hour clock example: the guard must key on there being a time, not on
+    // the am/pm marker.
+    const rule = {
+      ...dateOnlyRangeRule,
+      pattern_name: "range_24h_context",
+      examples: ["Mon, 31 Aug - Tue, 01 Sep 2026"],
+    };
+    expect(await validateRuleBeforePersist("sistic", rule)).toBe(true);
+  });
+
+  it("REJECTS a rule that returns neither date nor time", async () => {
+    // Matches, but yields an empty result — no usable output at all.
+    const emptyRule = {
+      pattern_name: "empty_result",
+      regex_pattern: "Aug",
+      extract_function: `
+        if(!/Aug/.test(text)) return null;
+        return { date:null, start:null, end:null, endDate:null };
+      `,
+      examples: ["Sat, 29 Aug - Sun, 30 Aug 2026"],
+    };
+    expect(await validateRuleBeforePersist("sistic", emptyRule)).toBe(false);
   });
 });
