@@ -156,6 +156,46 @@ describe("formatWhenLine", () => {
     expect(formatWhenLine(ev)).toMatch(/25 Apr · 10:00\s*pm$/i);
   });
 
+  describe("a timed event that ends on another day (#752)", () => {
+    const timed = (start: string, end: string, more: Partial<Event> = {}) =>
+      formatWhenLine(
+        makeEvent({
+          source: "onepa",
+          start_time: `${start}:00+08:00`,
+          end_time: `${end}:00+08:00`,
+          ...more,
+        }),
+      );
+
+    it("names the last day of a run, with its hours behind the dates", () => {
+      expect(timed("2026-12-12T10:00", "2027-05-31T13:00")).toBe(
+        "12 Dec 2026 → 31 May 2027 · 10:00am–1:00pm",
+      );
+      expect(timed("2027-03-01T09:00", "2027-03-05T09:00")).toBe("1 Mar → 5 Mar · 9:00am");
+    });
+
+    it("leaves out the clock of an all-day row: visitsg's 8:00am is a placeholder", () => {
+      expect(timed("2026-12-02T08:00", "2027-02-28T08:00", { source: "visitsg" })).toBe(
+        "2 Dec 2026 → 28 Feb 2027",
+      );
+    });
+
+    it("leaves out the clock when the start has none", () => {
+      expect(timed("2027-01-15T00:00", "2027-01-17T22:00")).toBe("15 Jan → 17 Jan");
+    });
+
+    it("keeps the line of a night out, which is shorter than 18 hours", () => {
+      expect(timed("2026-12-31T17:00", "2027-01-01T10:59")).toBe("Thu 31 Dec · 5:00pm");
+      expect(timed("2026-12-31T17:00", "2027-01-01T11:00")).toBe(
+        "31 Dec 2026 → 1 Jan 2027 · 5:00pm–11:00am",
+      );
+    });
+
+    it("does not decide what an end at midnight means: that line waits for #182", () => {
+      expect(timed("2027-01-06T15:00", "2027-01-31T00:00")).toBe("Wed 6 Jan · 3:00pm");
+    });
+  });
+
   it("uses occurrence_date when provided (recurring event)", () => {
     const ev = makeEvent({
       start_time: "2026-04-25T11:00:00.000Z",
