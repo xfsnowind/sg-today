@@ -41,9 +41,10 @@ returns: {"found":1,"created":1,"updated":0}
 error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
 error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
 log: [sentosa] API returned 0 events — trying JSS page fallback
-warn: [sentosa] JSS fallback — __JSS_STATE__ script not found
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
 log: [sentosa] No events found via API or JSS fallback
 digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 403
