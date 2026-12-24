@@ -9,7 +9,14 @@
  */
 import { spells } from "../category/category-anchor.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
-import { alikeInOtherLetters, jaccard, normalise, oneHasAll, wordSet } from "./dedup-utils.js";
+import {
+  alikeInOtherLetters,
+  jaccard,
+  normalise,
+  oneHasAll,
+  wordSet,
+  wordsNotInLatin,
+} from "./dedup-utils.js";
 
 export interface Showing {
   title: string;
@@ -27,12 +34,22 @@ export interface Showing {
  */
 export const DESCRIBED = ["onepa", "eventbrite"];
 
+const FOR_SOME = [
+  String.raw`\b(?:residents?|members?)\b(?!\s+(?:can|may|are|will)\b)[^.\n]{0,80}\bonly\b`,
+  String.raw`\b(?:only|strictly|exclusive(?:ly)?)\b[^.\n]{0,30}\b(?:for|to)\b[^.\n]{0,60}\b(?:residents?|members?)\b`,
+].map((pattern) => new RegExp(pattern, "i"));
+
+/** "The Criterion Residents Only", "Exclusively for residents of Regent Grove": not everybody can go. */
+export function isForSome({ title, description }: Showing): boolean {
+  return FOR_SOME.some((re) => re.test(title) || re.test(description ?? ""));
+}
+
 /** Why the two rows are one event, or null when no rule says so. */
 export function whyOneEvent(a: Showing, b: Showing): string | null {
   if (a.source === b.source && ACTIVITY[a.source]) {
     return isOneActivity(a, b) ? "one activity of several communities" : null;
   }
-  if (isOnePosting(a, b)) return "one time, alike titles";
+  if (isTicketOfConference(a, b)) return "two tickets with one text";
   if (isTicketOfShow(a, b)) return "a ticket for a show of the Esplanade";
   return null;
 }
@@ -45,6 +62,10 @@ interface Activity {
   host: string;
   /** The numbers and months in the title: "Session 2", "11 September". */
   numbers: Set<string>;
+  /** Whether it lets a room or a stall, and is no activity to come to. */
+  isForHire: boolean;
+  /** "5-12", the ages it is for, or "" when the text gives no range. */
+  ages: string;
 }
 
 /** The sources where many hosts hold the same activity, and how each names the host. */
@@ -96,11 +117,13 @@ const WHEN = [
   String.raw`\b${WEEKDAY}\b`,
   String.raw`\b\d{1,2}(?:[.:]\d\d)?\s*[ap]m\b`,
 ].map((pattern) => new RegExp(pattern, "gi"));
+const withoutDates = (title: string) => WHEN.reduce((text, out) => text.replace(out, " "), title);
 const NUMBER = new RegExp(String.raw`\d+|(?<![a-z])${MONTH}(?![a-z])`, "gi");
 
 /**
  * Words that do not tell one activity from another: "Mid-Autumn Celebration" is the
- * festival, and "Karaoke IG" and "Karaoke Booking" are the room with the microphones.
+ * festival, and "Karaoke IG" is the karaoke session. "Booking" does tell one, but by
+ * `isForHire`, so that two rooms for hire are still one activity.
  */
 const NO_ACTIVITY = new Set(
   `a an the at in on of and or for to by with from our your s x celebration celebrations
@@ -111,6 +134,16 @@ const NO_ACTIVITY = new Set(
 /** Each row is compared with many others, and its title is read once. */
 const activities = new WeakMap<Showing, Activity>();
 
+/** "KARAOKE BOOKING FOR OCTOBER", and the texts that say it where the title does not. */
+const HIRE_TITLE = /\b(?:booking|rental|for hire)\b/i;
+const HIRE_TEXT = new RegExp(
+  String.raw`\b(?:(?:before|group|make a|successful|available for)\s+booking|booking\s+(?:of\s+karaoke|fee)|` +
+    String.raw`rental|vendor\s+fee|(?:per|each|your|own)\s+(?:stall|booth)|stall\s*(?:holder|owner|lot|allocation)s?|` +
+    String.raw`booth\s+(?:number|space|holder)s?)\b`,
+  "i",
+);
+const AGES = /\bage[ds]?\b(?:\s+group)?\s*:?\s*(\d{1,2})\s*(?:[-–]|to)\s*(\d{1,2})\b/i;
+
 function activityOf(row: Showing): Activity {
   let activity = activities.get(row);
   if (!activity) {
@@ -118,8 +151,7 @@ function activityOf(row: Showing): Activity {
     const host = ACTIVITY[row.source](row);
     const name = host.split(" ");
     const namesHost = (word: string) => name.some((_, i) => spells(word, name.slice(i)));
-    const rest = [COMMUNITY, ...WHEN].reduce((text, out) => text.replace(out, " "), title);
-    const words = normalise(rest).split(" ");
+    const words = normalise(withoutDates(title.replace(COMMUNITY, " "))).split(" ");
     activity = {
       words: new Set(words.filter((word) => !NO_ACTIVITY.has(word) && !namesHost(word))),
       host,
@@ -128,6 +160,11 @@ function activityOf(row: Showing): Activity {
           /\d/.test(n) ? String(Number(n)) : n.slice(0, 3).toLowerCase(),
         ),
       ),
+      isForHire: HIRE_TITLE.test(title) || HIRE_TEXT.test(row.description ?? ""),
+      ages:
+        AGES.exec(`${title}\n${row.description ?? ""}`)
+          ?.slice(1)
+          .join("-") ?? "",
     };
     activities.set(row, activity);
   }
@@ -139,41 +176,75 @@ const msBetween = (a: string, b: string) => Math.abs(Date.parse(a) - Date.parse(
 const endOf = (row: Showing) => row.end_time ?? row.start_time;
 
 /**
+ * Whether the later one begins before the earlier one is over. A weekly class ends on
+ * its last day, so what counts is the time of day of that end. Without an end only one
+ * start is an overlap.
+ */
+function overlap(a: Showing, b: Showing): boolean {
+  const gap = msBetween(a.start_time, b.start_time);
+  if (gap === 0) return true;
+  if (!a.end_time || !b.end_time) return false;
+  const first = Date.parse(a.start_time) < Date.parse(b.start_time) ? a : b;
+  return gap < msBetween(first.start_time, endOf(first)) % (24 * HOUR_MS);
+}
+
+/**
  * One activity, held at the same time in several communities or with several
  * sign-up pages.
  *
- * - Two communities may start an hour apart: a coach leaves one 15 minutes after
- *   the other. In one community another start is another session.
+ * - Two communities may start an hour apart, as long as the two overlap: a coach leaves
+ *   one 15 minutes after the other. Who misses the storytime of 14:00 to 14:30 can still
+ *   go to the one of 15:00. In one community another start is another session.
  * - The runs end within two days of each other. Else the flea market of one day
  *   would hide the one that is open for the rest of the month.
  * - One community can store two sessions with one start while their titles name two
  *   days ("11 September", "19 August"), so there the numbers must agree too.
+ * - A room or a stall for hire is no visit to the event, and never hides it.
  */
 function isOneActivity(a: Showing, b: Showing): boolean {
   const gap = msBetween(a.start_time, b.start_time);
-  if (gap > HOUR_MS) return false;
+  if (gap > HOUR_MS || !overlap(a, b)) return false;
   if (msBetween(endOf(a), endOf(b)) > 48 * HOUR_MS) return false;
 
   const [x, y] = [activityOf(a), activityOf(b)];
   const twoHosts = x.host !== "" && y.host !== "" && x.host !== y.host;
   if (!twoHosts && (gap > 0 || !oneHasAll(x.numbers, y.numbers))) return false;
-  return isOneName(x.words, y.words) && alikeInOtherLetters(a.title, b.title);
+  if (x.isForHire !== y.isForHire || (x.ages && y.ages && x.ages !== y.ages)) return false;
+  return isOneName(x.words, y.words) && isOneLanguage(a.title, b.title);
 }
 
-/** A word that numbers a thing: "3d", "2", "Group B", "Two-for-One". */
-const COUNT = /^(?:\d.*|[a-z]|one|two|three)$/;
+/** One talk in English and one with a Chinese name can be in two languages. */
+function isOneLanguage(a: string, b: string): boolean {
+  const [x, y] = [wordsNotInLatin(a), wordsNotInLatin(b)];
+  return (x.size === 0) === (y.size === 0) && oneHasAll(x, y);
+}
+
+/** A word that numbers a thing: "3d", "u12", "2", "Group B", "Two-for-One". */
+const COUNT = /^(?:.*\d.*|[a-z]|one|two|three|first|second|third)$/;
+/** The words that say for whom an activity is, at which level and in which language. */
+const FOR_WHOM = `senior seniors elderly adult adults family families parent parents kid kids child
+  children youth youths teen teens toddler toddlers baby babies women ladies men couple couples
+  single singles member members beginner beginners basic basics intermediate advanced novice
+  english mandarin chinese malay tamil hindi japanese korean cantonese hokkien teochew`;
+
+/** The words of a sign-up beside an event. */
+const SIDE_WORDS = new Set(
+  `photobooth photo booth booths flea market markets stall stalls vendor vendors volunteer
+  volunteers hbb sign up signup registration`.split(/\s+/),
+);
+/** One of these in one title only makes two events, however long the titles are. */
+const APART = new Set([...FOR_WHOM.split(/\s+/), ...SIDE_WORDS]);
+
+/** Whether only one of the names has a number or a word that keeps two events apart. */
+function isForOthers(a: Set<string>, b: Set<string>): boolean {
+  const differ = [...a, ...b].filter((word) => !a.has(word) || !b.has(word));
+  return differ.some((word) => COUNT.test(word) || APART.has(word));
+}
 
 function isOneName(a: Set<string>, b: Set<string>): boolean {
   if (![...a].some((word) => word.length > 2 && b.has(word))) return false;
-  const differ = [...a, ...b].filter((word) => !a.has(word) || !b.has(word));
-  return !differ.some((word) => COUNT.test(word)) && jaccard(a, b) >= 0.8;
+  return !isForOthers(a, b) && jaccard(a, b) >= 0.8;
 }
-
-const SIDE_WORDS = new Set(
-  "photobooth photo booth booths flea market markets stall stalls vendor vendors volunteer volunteers hbb only sign up signup registration".split(
-    " ",
-  ),
-);
 
 /**
  * Whether a onePA row is only a sign-up beside another one: for the stalls or the
@@ -193,34 +264,22 @@ export function isSignUpFor(row: Showing, event: Showing): boolean {
   );
 }
 
-/** Where anybody can post an event, so that one organiser posts it here and there. */
-const PLATFORMS = new Set(["meetup", "luma", "eventbrite"]);
-/** These sell or list an organiser's event too, but have each of their own once. */
-const PROGRAMMES = new Set(["sistic", "nlb"]);
-const EVERY_POSTING = new Set(["singapore", "sg", "event", "meetup"]);
-
 /**
- * One event that was posted twice. The start and the end are the same, and half of
- * the words: "Botanical Gardens Night Walk!" on Meetup, "Botanic Gardens Night Walk"
- * on Eventbrite. In the 5,000 rows of eight months, each pair like that was one event.
+ * Two Eventbrite pages of one conference, each with the ticket for another visitor:
+ * "ADC Asia Congress (#ADCAsia) | Solution Provider" and "… | BioPharma | Outside Asia".
+ * They have one start, one end, one text and one name in front of the ticket.
+ *
+ * Nothing less is enough. One organiser can hold two courses at one time and write one
+ * text for both, and Meetup and Eventbrite have two texts for one walk, so that walk
+ * shows twice.
  */
-function isOnePosting(a: Showing, b: Showing): boolean {
-  const platforms = [a, b].filter(({ source }) => PLATFORMS.has(source)).length;
-  const programmes = [a, b].filter(({ source }) => PROGRAMMES.has(source)).length;
-  if (platforms === 0 || platforms + programmes < 2) return false;
+function isTicketOfConference(a: Showing, b: Showing): boolean {
+  if (a.source !== "eventbrite" || b.source !== "eventbrite") return false;
   if (a.start_time !== b.start_time || !a.end_time || a.end_time !== b.end_time) return false;
-  if (a.description && a.description === b.description) return true;
-
-  const [x, y] = [postedWords(a.title), postedWords(b.title)];
-  const shared = [...x].filter((word) => y.has(word)).length;
-  return shared >= 2 && jaccard(x, y) >= 0.5 && alikeInOtherLetters(a.title, b.title);
-}
-
-function postedWords(title: string): Set<string> {
-  const singular = [...wordSet(normalise(title))].map((word) =>
-    word.replace(/(?<=\w{3}[^s])s$/, ""),
-  );
-  return new Set(singular.filter((word) => !EVERY_POSTING.has(word)));
+  if (!a.description || a.description !== b.description) return false;
+  const [x, y] = [a, b].map(({ title }) => normalise(withoutDates(title.split(/[|(]/)[0])));
+  const [allOfA, allOfB] = [a, b].map(({ title }) => wordSet(normalise(withoutDates(title))));
+  return x !== "" && x === y && !isForOthers(allOfA, allOfB);
 }
 
 /**

@@ -19,7 +19,7 @@ const NOT_LATIN =
   /\p{Script=Han}|(?:(?![\p{Script=Han}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}])+/gu;
 
 /** The words of a title that `normalise` drops. Chinese has no spaces, so each character is one. */
-function wordsNotInLatin(title: string): Set<string> {
+export function wordsNotInLatin(title: string): Set<string> {
   return new Set(title.normalize("NFC").match(NOT_LATIN));
 }
 
