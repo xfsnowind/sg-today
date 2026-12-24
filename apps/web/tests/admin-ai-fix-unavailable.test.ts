@@ -128,6 +128,14 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
           '{"extracted":{"start_date":"2026-05-03","start_time":"8pm","end_date":null,"end_time":null},"confidence":95}',
         ),
     },
+    // A time that Postgres refuses: the write failed, after the answer was paid for.
+    {
+      reason: "parse",
+      answer: async () =>
+        reply(
+          '{"extracted":{"start_date":"2026-05-03","start_time":"27:00","end_date":null,"end_time":null},"confidence":95}',
+        ),
+    },
   ])("reports $reason as unavailable and writes no event", async ({ reason, answer }) => {
     vi.stubGlobal("fetch", vi.fn(answer));
 
