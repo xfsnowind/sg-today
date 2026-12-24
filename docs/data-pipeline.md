@@ -98,6 +98,7 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 - **Why not all:** the later pages are mostly courses that run for months. They would add some 200 rows to today's list, which every visitor loads, and could take Supabase past the 5 GB of egress of the free plan. 20 pages add about 60 to 70.
 - **Why the rest is not lost:** the listing is in the order in which registration closes (`TicketEndDate`, ascending over the six recorded pages of 2026-12-22, and for most events their end). So an event moves up as the days pass. The stored rows show it: with 6 pages, half of them came in 4 days before their end and nine in ten within 7. 20 pages reach 13 to 17 days ahead.
 - **The price:** a course of several months comes to the site about two weeks before it ends.
+- **The order is checked.** An event that closes before the one in front of it, an event without a `TicketEndDate`, or a page that only repeats earlier ones: then the line is a **budget** truncation, escalates, and says what was seen. The six recorded pages of 2026-12-22 (288 events) have none of these; the pages after them were never recorded.
 - **Still an alarm:** a page that fails, and a `TotalPages` that is missing or too small.
 
 How the longer walks stay polite and honest:
