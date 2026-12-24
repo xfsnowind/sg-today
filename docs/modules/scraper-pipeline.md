@@ -72,7 +72,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 195 |
+| `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `drainFetchFailures` | 202 |
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
 | `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 130 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
@@ -117,7 +117,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 1000 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1554 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1602 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 316 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 510 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1050 |
@@ -187,4 +187,4 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - `audit.ts` runs a validation pass production removed. PIPE-16.
 - Smaller items: meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
-- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, and nparks' detail pages (#346) a sixth. PIPE-21.
+- The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, nparks' detail pages (#346) a sixth, and sistic's 404s (#601) a seventh. PIPE-21.
