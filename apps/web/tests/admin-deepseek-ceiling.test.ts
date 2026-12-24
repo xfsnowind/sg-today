@@ -42,21 +42,11 @@ const run = {
   },
 };
 
-// Minimal PostgREST chain. A filter (`.eq()`, `.in()`) ends the query: awaiting
-// it yields a list, `.maybeSingle()` on it yields one run, and `.select()` on
-// it (an event update returning the row it matched, #362) yields the list.
-function chain() {
-  const filtered = () =>
-    Object.assign(Promise.resolve({ data: [run], error: null }), {
-      maybeSingle: () => Promise.resolve({ data: run, error: null }),
-      select: () => Promise.resolve({ data: [run], error: null }),
-    });
-  const builder = { select: () => builder, update: () => builder, eq: filtered, in: filtered };
-  return builder;
-}
-vi.mock("@/lib/admin/supabase-admin", () => ({
-  getAdminSupabase: () => ({ from: () => chain() }),
-}));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("./helpers/supabase-fake");
+  return fakeSupabase();
+});
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
@@ -65,6 +55,7 @@ const bodies: Record<string, unknown>[] = [];
 
 beforeEach(() => {
   bodies.length = 0;
+  db.reset({ scraper_runs: [run], events: [{ id: "e1", review_status: null }] });
   vi.stubEnv("DEEPSEEK_API_KEY", "test-key-not-real");
   vi.stubGlobal(
     "fetch",
