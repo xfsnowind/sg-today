@@ -229,7 +229,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
-| `calendar-utils.ts` | Google Calendar URL and ICS | `buildGoogleCalendarUrl`, `downloadICS` | 136 |
+| `calendar-utils.ts` | Google Calendar URL and ICS. 3 hours when no end is known, all-day with the last day included when no clock time is known (#439) | `buildGoogleCalendarUrl`, `downloadICS` | 168 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
