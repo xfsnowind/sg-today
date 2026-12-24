@@ -48,8 +48,6 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { parseTimeToHHMM } from "../../src/lib/dates/date-utils.js";
 import {
-  groupedSessionYear,
-  parseGroupedDates,
   parseMultiSessionNotes,
   parseRecurringSchedule,
 } from "../../src/lib/dates/schedule-parser.js";
@@ -57,6 +55,7 @@ import { extractDateTime, scheduleToISO } from "../../src/lib/dates/date-handler
 import { normalizeOverflowTime } from "../../src/lib/handlers/sistic-detail.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
+import { sessionsOfNotes } from "../helpers/sessions-of-notes.js";
 
 // #332: parseRecurringSchedule split a line at its FIRST colon to separate
 // "days" from "time". With no "Day:" separator ahead of the time, that colon
@@ -264,12 +263,10 @@ describe("#332 review: minutes past 59", () => {
 });
 
 describe("#332: a grouped-date line whose first colon is inside its time", () => {
-  // parseGroupedDates splits each line at its first colon too. In a grouped
-  // block ("27 Dec & 28 Dec: 3pm") the line "3 Jan 7:00pm" was cut inside its
+  // A grouped line is split at its first colon too. In a grouped block
+  // ("27 Dec & 28 Dec: 3pm") the line "3 Jan 7:00pm" was cut inside its
   // time: "00pm" read as 12:00 and "15pm" as 27:00.
-  const yearOf = groupedSessionYear(undefined, "2026-12-22");
-  const sessions = (html: string) =>
-    parseGroupedDates(html, yearOf).map(({ dateStr, start }) => ({ dateStr, start }));
+  const sessions = (html: string) => sessionsOfNotes(html, "2026-12-22");
   const grouped = "<p>27 Dec & 28 Dec: 3pm</p>";
   afterEach(() => {
     vi.useRealTimers();
@@ -282,9 +279,9 @@ describe("#332: a grouped-date line whose first colon is inside its time", () =>
     ["3 Jan 7:00pm: Gala night", "19:00"],
   ])("'%s' starts at %s, not 12:00, 27:00 or dropped", (line, start) => {
     expect(sessions(`${grouped}<p>${line}</p>`)).toEqual([
-      { dateStr: "2026-12-27", start: "15:00" },
-      { dateStr: "2026-12-28", start: "15:00" },
-      { dateStr: "2027-01-03", start },
+      "2026-12-27 15:00",
+      "2026-12-28 15:00",
+      `2027-01-03 ${start}`,
     ]);
   });
 
@@ -292,15 +289,15 @@ describe("#332: a grouped-date line whose first colon is inside its time", () =>
   // time is not a session date.
   it("'30 Dec & 31 Dec: 7:30pm' is both days at 19:30", () => {
     expect(sessions("<p>30 Dec & 31 Dec: 7:30pm</p>")).toEqual([
-      { dateStr: "2026-12-30", start: "19:30" },
-      { dateStr: "2026-12-31", start: "19:30" },
+      "2026-12-30 19:30",
+      "2026-12-31 19:30",
     ]);
   });
 
   it("'10:30pm to 24 Dec' is no session on 24 Dec", () => {
     expect(sessions(`${grouped}<p>10:30pm to 24 Dec</p>`)).toEqual([
-      { dateStr: "2026-12-27", start: "15:00" },
-      { dateStr: "2026-12-28", start: "15:00" },
+      "2026-12-27 15:00",
+      "2026-12-28 15:00",
     ]);
   });
 
