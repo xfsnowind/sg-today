@@ -183,9 +183,9 @@ describe("the note on what a saved time does to the sessions (#401)", () => {
 const body = () => JSON.parse(String(sent.at(-1)!.init.body));
 
 describe("a time that costs sessions (#401)", () => {
-  const ask = (sessionsToRemove: number) =>
+  const ask = (sessionsToRemove: number, sessions = 5) =>
     Response.json(
-      { error: "event not updated: it removes some", sessionsToRemove, sessions: 5 },
+      { error: "event not updated: it removes some", sessionsToRemove, sessions },
       { status: 409 },
     );
   const dialog = () => screen.queryByRole("dialog");
@@ -205,6 +205,25 @@ describe("a time that costs sessions (#401)", () => {
     expect(screen.queryByRole("alert")).toBeNull();
     expect(body()).not.toHaveProperty("removeSessions");
   });
+
+  it("counts a single session as one", async () => {
+    await saveLaterStart();
+    answer = () => ask(1, 1);
+    fireEvent.click(save("Remove and save"));
+    await waitFor(() => expect(dialog()?.textContent).toContain("Remove 1 of 1 session?"));
+  });
+
+  // Save is disabled while it runs, so the dialog opens with the focus on no control.
+  it.each(["Save Event Only", "Save Event + Rule"])(
+    "gives the focus back to %s after Escape",
+    async (name) => {
+      await saveLaterStart(name);
+      await waitFor(() => expect(save("Keep editing")).toHaveFocus());
+      fireEvent.keyDown(save("Keep editing"), { key: "Escape" });
+      expect(dialog()).toBeNull();
+      expect(save(name)).toHaveFocus();
+    },
+  );
 
   it("keeps the edits when they are not to go", async () => {
     await saveLaterStart();
