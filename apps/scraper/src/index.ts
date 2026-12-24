@@ -1,6 +1,7 @@
 import cron from "node-cron";
-import { runScraper, type ScraperFn } from "./runner.js";
+import type { ScraperFn } from "./runner.js";
 import { runScrapers, ALL_SOURCES } from "./lib/run/orchestrator.js";
+import { runSources } from "./lib/run/run-sources.js";
 import { SCHEDULE_GROUPS } from "./lib/run/scraper-schedule.js";
 import { parseStepMode, VALID_MODES } from "./lib/run/parse-step-mode.js";
 import { runScrapeThenDedup, startDailyCron } from "./lib/run/run-daily.js";
@@ -55,11 +56,11 @@ const SCRAPERS: Record<string, ScraperFn> = Object.fromEntries(
 const sourceArgIdx = process.argv.indexOf("--source");
 const sourceArg = sourceArgIdx >= 0 ? process.argv[sourceArgIdx + 1] : null;
 
-// `--mode <scrape|dedup>` runs a single orchestrator step and exits — used by
-// the GitHub Actions workflow to honour the CLAUDE.md cron split (scrape at
-// 03:00 SGT, dedup at 04:00 SGT). Falls back to:
+// `--mode <all|scrape|dedup>` runs and exits. The GitHub Actions workflow runs
+// `all` (scrape → dedup) every day; `scrape` and `dedup` are for a manual run
+// of one step. Falls back to:
 //   --cron  → long-running scheduler (start:local --cron)
-//   default → "once": scrape → dedup (manual / legacy CI invocation)
+//   default → "once": scrape → dedup (manual, `start:local`)
 //
 // `fast` and `slow` are accepted as deprecated aliases for `scrape`: a stale
 // `workflow_dispatch` choice or a bookmarked command line would otherwise exit
@@ -85,13 +86,16 @@ if (sourceArg) {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
-  for (const name of names) {
-    const fn = SCRAPERS[name];
-    if (!fn) {
-      console.error(`Unknown source "${name}". Valid: ${Object.keys(SCRAPERS).join(", ")}`);
-      process.exit(1);
-    }
-    await runScraper(name, fn);
+  // The names before one that does not exist still run.
+  const unknown = names.find((name) => !SCRAPERS[name]);
+  const known = unknown === undefined ? names : names.slice(0, names.indexOf(unknown));
+  await runSources(
+    known.map((name) => ({ source: name, fn: SCRAPERS[name] })),
+    { report: null, inTurn: true },
+  );
+  if (unknown !== undefined) {
+    console.error(`Unknown source "${unknown}". Valid: ${Object.keys(SCRAPERS).join(", ")}`);
+    process.exit(1);
   }
   console.log(`\nDone at ${new Date().toISOString()}`);
 } else if (mode === "step") {

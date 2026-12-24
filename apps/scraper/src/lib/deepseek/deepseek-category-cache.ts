@@ -68,11 +68,11 @@ export async function getCachedDeepSeekCategory(
 
   // Exact key missed (or expired) — try the normalised-title fallback. This is
   // what rescues sources that mint a new id for the same listing every day.
-  if (!data || Date.now() - new Date(data.created_at as string).getTime() > ttlMs) {
+  if (!data || Date.now() - new Date(data.created_at).getTime() > ttlMs) {
     return getByTitleKey(source, title, ttlMs);
   }
 
-  const createdAt = new Date(data.created_at as string).getTime();
+  const createdAt = new Date(data.created_at).getTime();
   const ageMs = Date.now() - createdAt;
   if (ageMs > ttlMs) return null;
 
@@ -84,7 +84,7 @@ export async function getCachedDeepSeekCategory(
     .from("deepseek_category_cache")
     .update({
       last_hit_at: new Date().toISOString(),
-      hit_count: ((data as unknown as { hit_count?: number }).hit_count ?? 0) + 1,
+      hit_count: (data.hit_count ?? 0) + 1,
     })
     .eq("source", source)
     .eq("source_id", sourceId)
@@ -94,7 +94,7 @@ export async function getCachedDeepSeekCategory(
     );
 
   return {
-    categories: (data.categories as string[]) ?? [],
+    categories: data.categories ?? [],
     viaTitleKey: false,
   };
 }
@@ -169,9 +169,9 @@ async function getByTitleKey(
   }
   const row = data?.[0];
   if (!row) return null;
-  if (Date.now() - new Date(row.created_at as string).getTime() > ttlMs) return null;
+  if (Date.now() - new Date(row.created_at).getTime() > ttlMs) return null;
 
-  const categories = (row.categories as string[]) ?? [];
+  const categories = row.categories ?? [];
   if (categories.length === 0) return null;
   return { categories, viaTitleKey: true };
 }

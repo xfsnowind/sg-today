@@ -4,9 +4,8 @@
  * Kept out of `src/index.ts` so tests can import it: importing index.ts would
  * fire its top-level `cron.schedule(...)` block. Same pattern as `src/audit.ts`.
  *
- * It starts with `clearScrapeSessionDedup()` (closes R7 — failed DeepSeek
- * promises must not cache across cron ticks) and ends with `flushAll()` to
- * drain the residual category-fix buffer.
+ * What a run does from start to end, and when it empties its stores, is in
+ * `run-sources.ts`. This file has the list of sources and the digest.
  *
  * 2026-08-15 — merged `runFastScrapers` + `runSlowScrapers` into this one
  * function. The split's ONLY live justification had been a cadence difference:
@@ -43,7 +42,7 @@
  *    dedup here.
  */
 
-import { runScraper, type ScraperRunSummary } from "../../runner.js";
+import type { ScraperRunSummary } from "../../runner.js";
 import { scrapeEventbrite } from "../../sources/eventbrite.js";
 import { scrapeVisitSG } from "../../sources/stb.js";
 import { scrapeMeetup } from "../../sources/meetup.js";
@@ -59,29 +58,16 @@ import { scrapeNLB } from "../../sources/nlb.js";
 import { scrapeMandai } from "../../sources/mandai.js";
 import { scrapeActiveSG } from "../../sources/activesg.js";
 import { scrapeLuma } from "../../sources/luma.js";
-import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import type { Source } from "./source-run.js";
-import { flushAll as flushCategoryBuffer } from "../category/category-fix-buffer.js";
-import { runPostScrape } from "./post-scrape.js";
-import type { EventbriteCleanup } from "../store/cleanup-eventbrite.js";
+import { runSources, type RunSignals } from "./run-sources.js";
 import { sendScrapeDigest } from "../digest/send.js";
 import type { RuleSaveFailure, ScrapeDigest } from "../digest/report.js";
 import { fetchUpcomingReleases } from "../digest/upcoming-releases-query.js";
-import { getStats, resetStats } from "../deepseek/deepseek-stats.js";
-import { drainAutoFix, type AutoFixSnapshot } from "../autofix/autofix-buffer.js";
+import type { AutoFixSnapshot } from "../autofix/autofix-buffer.js";
 import { getActiveRuleCount } from "../rules/active-rules.js";
 import { getZeroStreaks, KNOWN_EMPTY_SOURCES } from "../health/zero-streaks.js";
-import { drainFetchFailures } from "../health/fetch-failure-stats.js";
-import { drainStructureWarnings } from "../health/structure-warnings.js";
-import { drainRuleFailures, drainRuleReadFailures } from "../rules/learned-rules.js";
-import { clearRuleCache } from "../rules/rule-engine.js";
-import { clearPricePatternCache } from "../price/price-runner.js";
-import { clearCategoryKeywordCache } from "../category/category-keyword-cache.js";
 import { trackHealthHistory } from "../health/health-history.js";
-import {
-  getOccurrenceFallbackHits,
-  resetOccurrenceFallbackHits,
-} from "../health/occurrence-fallback-stats.js";
+import type { StructureWarning } from "../health/structure-warnings.js";
 
 /**
  * Surface every per-item `ruleSaveError` into the digest's flat
@@ -131,6 +117,27 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
 }
 
 /**
+ * The sources whose run `scraper_runs` did not record, as one warning: a refused column
+ * hits all of them at once. It is under Watch and does not escalate. The sources and the
+ * error are the sample and not the detail, which the warning history knows it by.
+ */
+function unrecordedRuns(summaries: ScraperRunSummary[]): StructureWarning[] {
+  const lost = summaries.filter((s) => s.notRecorded !== undefined);
+  if (lost.length === 0) return [];
+  return [
+    {
+      source: "scraper_runs",
+      selector: "run row",
+      detail:
+        "the end of this run was not recorded for some sources, so the count of their days with " +
+        "0 events leaves it out, and /admin/runs does not show how it went",
+      sample: `${lost.map((s) => s.source).join(", ")} (${lost[0].notRecorded?.slice(0, 200)})`,
+      kind: "unwritten",
+    },
+  ];
+}
+
+/**
  * Build the health block.
  *
  * Zero-found sources are split into real candidates and `KNOWN_EMPTY_SOURCES`
@@ -145,8 +152,9 @@ function collectRuleSaveFailures(snap: AutoFixSnapshot): RuleSaveFailure[] {
  */
 async function buildHealth(
   summaries: ScraperRunSummary[],
-  cleanup: EventbriteCleanup,
+  signals: RunSignals,
 ): Promise<ScrapeDigest["health"]> {
+  const cleanup = signals.eventbriteCleanup;
   const zeroAll = summaries
     .filter((s) => s.status === "success" && s.found === 0)
     .map((s) => s.source);
@@ -169,10 +177,10 @@ async function buildHealth(
     zeroStreaksReadFailure,
     warningHistory,
   } = await trackHealthHistory({
-    fetchFailures: drainFetchFailures(),
-    structureWarnings: drainStructureWarnings(),
-    ruleFailures: drainRuleFailures(),
-    ruleReadFailures: drainRuleReadFailures(),
+    fetchFailures: signals.fetchFailures,
+    structureWarnings: [...signals.structureWarnings, ...unrecordedRuns(summaries)],
+    ruleFailures: signals.ruleFailures,
+    ruleReadFailures: signals.ruleReadFailures,
     cleanupFailures: cleanup.failures,
     // A sweep that saw no 404 wrote no cancel, so yesterday's cancel failure carries.
     skippedCleanupSteps:
@@ -189,7 +197,7 @@ async function buildHealth(
     fetchFailures,
     structureWarnings,
     warningHistory,
-    occurrenceFallbackHits: getOccurrenceFallbackHits(),
+    occurrenceFallbackHits: signals.occurrenceFallbackHits,
     ruleFailures,
     ruleReadFailures,
     eventbriteCleanup: { ...cleanup, failures: cleanupFailures },
@@ -197,10 +205,8 @@ async function buildHealth(
 }
 
 /**
- * Build the scrape digest by draining the in-process `autofix-buffer` and
- * snapshotting DeepSeek stats. `drainAutoFix` clears the buffer atomically so a
- * subsequent scrape in the same process starts from zero, mirroring
- * `resetStats()`; `sendScrapeDigest`'s `hasContent` gate still skips silent runs.
+ * Build the scrape digest from what the run found and from the database.
+ * `sendScrapeDigest` does not mail one that has nothing to say.
  *
  * `getActiveRuleCount()` (issue #8 P2.3+P2.4) surfaces "Active rules in DB: N
  * across M sources" — a monotonically non-decreasing baseline that reveals
@@ -208,46 +214,37 @@ async function buildHealth(
  */
 async function buildScrapeDigest(
   summaries: ScraperRunSummary[],
-  cleanup: EventbriteCleanup,
+  signals: RunSignals,
 ): Promise<ScrapeDigest> {
-  const drained = drainAutoFix();
+  const { autofix } = signals;
   const ruleCount = await getActiveRuleCount();
   return {
-    totalProcessed: drained.totalProcessed,
+    totalProcessed: autofix.totalProcessed,
     date: {
-      autoResolved: drained.date.autoResolved,
-      needsReview: drained.date.needsReview,
-      rulesSaved: drained.date.rulesSaved,
+      autoResolved: autofix.date.autoResolved,
+      needsReview: autofix.date.needsReview,
+      rulesSaved: autofix.date.rulesSaved,
       ...("readError" in ruleCount
         ? { activeRuleReadError: ruleCount.readError }
         : { activeRuleCount: ruleCount.total, activeSourceCount: ruleCount.sources }),
     },
     category: {
-      fixed: drained.category.fixed,
-      rulesSaved: drained.category.rulesSaved,
+      fixed: autofix.category.fixed,
+      rulesSaved: autofix.category.rulesSaved,
     },
     price: {
-      fixed: drained.price.fixed,
-      rulesSaved: drained.price.rulesSaved,
+      fixed: autofix.price.fixed,
+      rulesSaved: autofix.price.rulesSaved,
     },
-    ruleSaveFailures: collectRuleSaveFailures(drained),
-    deepseek: getStats(),
-    health: await buildHealth(summaries, cleanup),
+    ruleSaveFailures: collectRuleSaveFailures(autofix),
+    deepseek: signals.deepseek,
+    health: await buildHealth(summaries, signals),
     // #61 — read after the scrape, so it reflects release times this run just
     // wrote. Never throws: it returns [] on any failure, because a digest is
     // a report ABOUT failures and must not fail to send because one section
     // could not be built.
     upcomingReleases: await fetchUpcomingReleases(new Date()),
   };
-}
-
-/** Collect the fulfilled per-source summaries from a settled scraper batch. */
-function summarize(settled: PromiseSettledResult<ScraperRunSummary>[]): ScraperRunSummary[] {
-  return settled.flatMap((s) =>
-    s.status === "fulfilled" && s.value != null && typeof s.value.status === "string"
-      ? [s.value]
-      : [],
-  );
 }
 
 /**
@@ -298,30 +295,14 @@ export const ALL_SOURCES: readonly { source: string; fn: Source }[] = [
  *
  * See the module header for why this is one function rather than the former
  * fast/slow pair, and for the two constraints the merge preserves (meetup's
- * once-daily cadence, dedup's separate slot).
+ * once-daily cadence, dedup as a step of its own).
  */
 export async function runScrapers(): Promise<{ failedSources: string[] }> {
   console.log("\n[scheduler] Running scrapers...");
-  // R7 closure: reset the inline-autofix dedup map per scrape session so failed
-  // DeepSeek promises from prior cron ticks don't poison the cache.
-  clearScrapeSessionDedup();
-  resetOccurrenceFallbackHits();
-  // #239: read the learned rules afresh each run. In `--cron` mode one process
-  // runs every day, and a cache kept from yesterday missed every rule learned
-  // or switched on since, and stopped reporting a source whose read failed.
-  // category_keywords too (#253): a keyword switched off in the admin page
-  // went on firing.
-  clearRuleCache();
-  clearPricePatternCache();
-  clearCategoryKeywordCache();
-  const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
-  const cleanup = await runPostScrape();
-  await flushCategoryBuffer();
-  // One email digest per scrape, then reset the DeepSeek counter so a second
-  // invocation in the same process starts from zero. Cadence is 1 email/day.
-  const summaries = summarize(settled);
-  await sendScrapeDigest(await buildScrapeDigest(summaries, cleanup), "Scrape");
-  resetStats();
+  const summaries = await runSources(ALL_SOURCES, {
+    report: async (ran, signals) =>
+      sendScrapeDigest(await buildScrapeDigest(ran, signals), "Scrape"),
+  });
   console.log("[scheduler] Scrapers complete.");
   // Returned so run-daily can fail the job. `Promise.allSettled` + runScraper's
   // own catch mean a source that threw never rejects this function — on

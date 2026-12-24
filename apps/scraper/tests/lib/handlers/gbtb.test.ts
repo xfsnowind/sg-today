@@ -451,3 +451,50 @@ describe("gbtb: a range whose first day has no year", () => {
     expect(parseDateRange(text)).toEqual([`${start}T00:00:00.000Z`, `${end}T00:00:00.000Z`]);
   });
 });
+
+/** #681: the first days with more shows were read as the run of the whole event. */
+describe("gbtb: days with additional shows", () => {
+  freezeClockAt(SUN_0300_SGT);
+
+  const MORE = "24 Dec - 26 Dec 2026, 28 - 30 Dec &amp; 1 Jan 2027: Additional shows at 9.35pm";
+  const today = { date: "2026-12-20", endDate: null };
+  it.each([
+    [`Daily 7.45pm &amp; 8.45pm ${MORE} Supertree Grove`, { ...today, start: "19:45", end: null }],
+    [
+      `Every Sat 8.00pm ${MORE} Supertree Grove`,
+      { date: "2026-12-26", endDate: null, start: "20:00", end: null },
+    ],
+    [
+      `Fri, 27 Nov 2026 - Sun, 3 Jan 2027 7.45pm ${MORE}`,
+      { date: "2026-11-27", endDate: "2027-01-03", start: "19:45", end: null },
+    ],
+    [
+      `${MORE} - 10.00pm Fri, 27 Nov 2026 - Sun, 3 Jan 2027 7.45pm - 8.15pm`,
+      { date: "2026-11-27", endDate: "2027-01-03", start: "19:45", end: "20:15" },
+    ],
+  ])("are neither the run nor its hours: %s", (text, expected) => {
+    expect(handle(text)).toEqual(expected);
+  });
+
+  // The period of Borealis, whose shows have other hours in it, is its run (#662).
+  it.each([
+    "Every Sat, Sun &amp; Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+    "Daily 7.45pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+  ])("are not a period with other hours: %s", (text) => {
+    expect(parseDateRangeDetailed(text)).toMatchObject({
+      kind: "range",
+      start: "2026-11-27T00:00:00.000Z",
+      end: "2027-01-03T00:00:00.000Z",
+    });
+  });
+
+  it.each([
+    ["Daily 7.45pm", "daily"],
+    ["Daily 7.45pm from 5 Jan", "fallback"],
+    ["Daily 7.45pm, January 2027", "fallback"],
+    ["Daily Various timings", "fallback"],
+    ["Daily 9.00am - 9.00pm (closed on Mondays)", "fallback"],
+  ])("reads '%s' as kind '%s'", (text, kind) => {
+    expect(parseDateRangeDetailed(text).kind).toBe(kind);
+  });
+});

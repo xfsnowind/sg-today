@@ -56,6 +56,7 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 type Row = Record<string, unknown>;
 
@@ -1263,6 +1264,47 @@ describe("upsertEvents", () => {
       expect(asked.occurrence).toEqual([]);
       expect(result).toEqual({ created: 2, updated: 0 });
       expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
+    });
+
+    // #690: the throw only reached the run log, so nobody read why the event
+    // had no session.
+    it("says in the digest that the backstop threw, once for all its events", async () => {
+      let reads = 0;
+      db.fault = (r) =>
+        r.table === "events" && r.op === "select" && ++reads > 1
+          ? { reject: new Error("connection reset") }
+          : undefined;
+
+      await upsertEvents([
+        makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" }),
+        makeEvent({ ...EVERY_SATURDAY, source_id: "ev-2" }),
+      ]);
+
+      const warnings = drainStructureWarnings();
+      expect(warnings).toEqual([
+        {
+          source: "esplanade",
+          selector: "occurrence backstop",
+          detail:
+            "the occurrence backstop threw — a recurring event whose dates did not parse gets " +
+            "no session from it this run",
+          sample: "connection reset",
+          kind: "database",
+          count: 2,
+        },
+      ]);
+      const { subject, text } = await renderHealthDigest({ structureWarnings: warnings });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain("Health:   ⛔ database step failed: esplanade");
+      expect(text).toContain("error: connection reset");
+      expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-1", "ev-2"]);
+    });
+
+    it("says nothing in the digest when the backstop answers", async () => {
+      await upsertEvents([makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" })]);
+
+      expect(asked.occurrence).toEqual([EVERY_SATURDAY.raw_date_text]);
+      expect(drainStructureWarnings()).toEqual([]);
     });
   });
 

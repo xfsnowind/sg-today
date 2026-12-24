@@ -93,7 +93,7 @@ export async function getCachedDeepSeekDate(
   }
   if (!data) return null;
 
-  const createdAt = new Date(data.created_at as string).getTime();
+  const createdAt = new Date(data.created_at).getTime();
   const ageMs = Date.now() - createdAt;
   const ttlMs = CACHE_TTL_DAYS * 86_400_000;
   if (ageMs > ttlMs) return null;
@@ -107,7 +107,7 @@ export async function getCachedDeepSeekDate(
     .from("deepseek_date_cache")
     .update({
       last_hit_at: new Date().toISOString(),
-      hit_count: ((data as unknown as { hit_count?: number }).hit_count ?? 0) + 1,
+      hit_count: (data.hit_count ?? 0) + 1,
     })
     .eq("source", source)
     .eq("raw_text_hash", hash)
@@ -117,11 +117,11 @@ export async function getCachedDeepSeekDate(
     );
 
   return {
-    startTime: (data.start_time as string | null) ?? null,
-    endTime: (data.end_time as string | null) ?? null,
-    confidence: data.confidence as number,
-    isRecurring: (data.is_recurring as boolean) ?? false,
-    occurrenceDates: (data.occurrence_dates as string[] | null) ?? null,
+    startTime: data.start_time ?? null,
+    endTime: data.end_time ?? null,
+    confidence: data.confidence,
+    isRecurring: data.is_recurring ?? false,
+    occurrenceDates: data.occurrence_dates ?? null,
   };
 }
 
