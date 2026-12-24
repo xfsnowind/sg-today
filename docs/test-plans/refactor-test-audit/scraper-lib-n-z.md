@@ -1,6 +1,6 @@
 # Test audit: apps/scraper/tests/lib/[n-z]*.test.ts (top level)
 
-State of 2026-12-24 (#146): the 8 MERGE files are merged into their 5 targets, except `onsale-extract-skip-deepseek`. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
+State of 2026-12-24 (#146): the 8 MERGE files are merged into their 5 targets. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
 
 ## Summary
 44 files, 639 tests. All 44 were opened. Verdicts are per file. Per-test actions are in the TSV.
