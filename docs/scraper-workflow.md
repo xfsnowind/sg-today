@@ -650,7 +650,7 @@ merged with the hint's category rather than overwritten by it.
 **Sticky-learning loop** (LLM Backstop §2.7 → Rule Learning §2.8).
 Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
-per-process buffer during `upsertEvents`. At end of group,
+per-process buffer during `upsertEvents`. When every source has finished,
 `flushAll()` drains it into `processBatch()` from
 `lib/category/category-batch.ts`, which:
 
@@ -934,8 +934,8 @@ post-scrape cron.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ END-OF-GROUP — category fix.                                 │
-│ Runs after all scrapers in the group finish, BEFORE digest.  │
+│ END OF THE SCRAPE — category fix.                            │
+│ Runs once, after all sources finish, BEFORE the digest.      │
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
@@ -1020,10 +1020,11 @@ simultaneous 5-minute AbortController/fetch pairs and re-create the 429 cascade
 the throttle exists to stop (the 2026-05-02 `--with-deepseek` audit stalled that
 way: every batch hit 429 → 7s backoff → next batch repeats).
 
-**Why 30 in-flight is nevertheless safe.** Sources already run under
-`Promise.allSettled`, and 6 sources have DeepSeek loops, so worst
-case is 6 × 5 = 30 in flight. Those are 30 sockets *waiting*, not 30 RPM of
-pressure: because starts are serialized 1s apart, **effective RPM stays capped
+**Why the worst case is nevertheless safe.** Sources already run under
+`Promise.allSettled`. Each of the 15 can reach a DeepSeek loop, because the
+occurrence backstop is in `upsertEvents`, and a source runs its loops one after
+the other. So the worst case is 15 × 5 = 75 in flight. Those are 75 sockets
+*waiting*, not 75 RPM of pressure: because starts are serialized 1s apart, **effective RPM stays capped
 at 60 by `DEEPSEEK_MIN_INTERVAL_MS` regardless of fan-out**. Steady-state
 in-flight is `min(callers, ceil(fetch / interval))` — measured on a probe
 reproducing the chain, 25 queued callers at a 100ms interval with 500ms calls
@@ -1373,7 +1374,7 @@ upsertEvents recompute → suspicious row?
     │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
-    ▼ end-of-group flushAll → processBatch
+    ▼ end of the scrape: flushAll → processBatch
     │
     ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE

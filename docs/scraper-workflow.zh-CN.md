@@ -565,7 +565,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 **Sticky-learning 闭环**（§2.7 LLM 兜底 → §2.8 规则学习）。
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
-buffer。group 末尾，`flushAll()` 把它排到
+buffer。所有 source 跑完之后，`flushAll()` 把它排到
 `lib/category/category-batch.ts:processBatch()`：
 
 1. 按到达顺序 20 个一批(`chunkCategoryBatches()`,与
@@ -815,8 +815,8 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ END-OF-GROUP —— 分类修复。                                    │
-│ 在该组所有 scraper 跑完后、摘要邮件之前执行。                   │
+│ 抓取结束时 —— 分类修复。                                      │
+│ 所有 source 跑完后、摘要邮件之前执行一次。                      │
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
@@ -896,9 +896,10 @@ DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超�
 AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-05-02 的
 `--with-deepseek` audit 就是这样卡死的：每批命中 429 → 7s 退避 → 下一批重复）。
 
-**为什么 30 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
-下并行，有 6 个 source 带 DeepSeek 循环，所以最坏情况是 6 × 5 = 30 个在飞。
-那是 30 个**在等待**的 socket，而不是 30 RPM 的压力：因为发起时刻被串行化为间隔
+**为什么最坏情况仍然安全。** 各 source 本来就在 `Promise.allSettled` 下并行。
+15 个 source 都可能走到 DeepSeek 循环，因为场次兜底在 `upsertEvents` 里；同一个
+source 的几个循环是一个接一个跑的。所以最坏情况是 15 × 5 = 75 个在飞。
+那是 75 个**在等待**的 socket，而不是 75 RPM 的压力：因为发起时刻被串行化为间隔
 1s，**有效 RPM 始终被 `DEEPSEEK_MIN_INTERVAL_MS` 钳在 60，与扇出无关**。稳态在飞数
 为 `min(callers, ceil(fetch / interval))` —— 用复现该 promise 链的探针实测：25 个
 排队调用者、间隔 100ms、每次调用 500ms，在飞峰值自限为 5。**切勿同时调高
@@ -1205,7 +1206,7 @@ upsertEvents recompute → suspicious 行？
     │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
     │     └─ 未命中 / 过期 / 错误 → 像往常一样 enqueueSuspicious
     │
-    ▼ end-of-group flushAll → processBatch
+    ▼ 抓取结束时 flushAll → processBatch
     │
     ├─ 答案 CHANGED 了分类？
     │     ├─ events.category UPDATE
