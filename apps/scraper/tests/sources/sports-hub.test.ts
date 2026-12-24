@@ -364,6 +364,76 @@ describe("scrapeSportsHub, a page with an hour that no clock has", () => {
 
     expect(row.start_time).toBe("2026-05-15T00:00:00+08:00");
   });
+
+  it("goes on to the next place when the opening hours are one", async () => {
+    const { row } = await only(concert, {
+      event: "<p>Open 11.75AM - 10PM. It is held at the Stadium at 8pm.</p>",
+    });
+
+    expect(row.start_time).toBe("2026-05-15T20:00:00+08:00");
+  });
+});
+
+// Each of these made a start that is no time. It ended the run, or the database refused the
+// request with it and the other rows in it (#777).
+describe("scrapeSportsHub, a show whose day or hour does not exist", () => {
+  const RUGBY = "hsbc-rugby-sevens-2026 2026-05-09T00:00:00+08:00";
+  const CONCERT = "night-concert 2026-05-15T00:00:00+08:00";
+  const run = datesPanel("15 - 16 May 2026");
+
+  beforeEach(() => vi.stubEnv("DEEPSEEK_API_KEY", ""));
+
+  it.each<[string, Card, string, string[]]>([
+    ["a run held at 45pm", {}, `${run}<p>It is held at the Stadium at 45pm</p>`, [CONCERT]],
+    ["a run open from 11.75AM", {}, `${run}<p>Open 11.75AM - 10PM</p>`, [CONCERT]],
+    ["one evening at 45pm", {}, "<p>It is held at the Stadium at 45pm</p>", [CONCERT]],
+    [
+      "a card for 45 of month 13, every Saturday",
+      { dates: ["2026-13-45"], displayDate: "Every Saturday 2pm to 4pm" },
+      NOTHING,
+      [],
+    ],
+    ["a card for 45 of month 13", { dates: ["2026-13-45"] }, NOTHING, []],
+  ])("does not cost the other shows their rows: %s", async (_what, card, event, rows) => {
+    const visited = await scrapeCards([{ ...concert, ...card }, rugby], {
+      event: (url) => page(url.includes("night-concert") ? event : NOTHING, url),
+    });
+
+    expect(visited.outcome).toMatchObject({ found: rows.length + 1 });
+    expect(visited.rows.map((row) => `${row.source_id} ${row.start_time}`)).toEqual([
+      ...rows,
+      RUGBY,
+    ]);
+  });
+
+  const unreal = (visited: { warnings: { selector: string }[] }) =>
+    visited.warnings.filter((warning) => warning.selector === "a day on the calendar");
+
+  it("keeps the real days of its card, and the digest names the other", async () => {
+    const { row, run: visited } = await only({
+      ...concert,
+      dates: ["2026-05-15", "2026-02-30", "2026-13-45"],
+    });
+
+    expect(row).toMatchObject({ start_time: "2026-05-15T00:00:00+08:00", end_time: null });
+    expect(unreal(visited)).toMatchObject([
+      { detail: '"30 Feb 2026" is not on the calendar, so no date was read from it' },
+      {
+        detail: '"2026-13-45" is not on the calendar, so no date was read from it',
+        sample: "Night Concert: 2026-02-30, 2026-05-15, 2026-13-45",
+        kind: "unwritten",
+      },
+    ]);
+  });
+
+  it("counts as listed when it has no real day, and the digest says it was not written", async () => {
+    const visited = await scrapeCards([{ ...concert, dates: ["2026-02-30"] }, rugby]);
+
+    expect(unreal(visited)).toMatchObject([
+      { detail: '"30 Feb 2026" is not on the calendar, so "Night Concert" was not written' },
+    ]);
+    expect(visited.log.join("\n")).toContain("1 events, 1 listed cards skipped");
+  });
 });
 
 describe("scrapeSportsHub, the hours of a run", () => {

@@ -299,7 +299,7 @@ DeepSeek；调用方决定要不要升级。
 
 **日历上不存在的日子不是日期（#269、#594、#598）。** `parseEventDateExplicit`、
 `parseMultiSessionNotes`、`parseOccurrenceText`、visitsg 的卡片日期，以及 mandai、
-gbtb、nparks、sistic、esplanade、sentosa 的日期解析，对平年的 29 Feb、31 Apr、
+gbtb、nparks、sistic、esplanade、sentosa 和 sportshub 卡片的日期解析，对平年的 29 Feb、31 Apr、
 大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
@@ -2079,6 +2079,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   this run read no start date for them…`），标题不升级。`readSportsHubLiveListing` 把
   这种卡片算作 seen，但从不交给 `pairAbandonedRows` 配对，所以
   `retire:abandoned` 不会为了一张从未写入的卡片去取消旧行。
+- **不存在的日子或钟点不入库（#777）。** 卡片 `dates[]` 里日历上没有的日子
+  会去掉，并在 Watch 里列出。一个真实的日子都不剩的卡片不产出行，和还没有日期
+  的卡片一样，也不打开它的详情页。正文里钟上没有的钟点（`45PM`、`11.75AM`）
+  不采用：在 "Doors open time" 之后查找到此为止，在别处则接着问下一处。以前
+  这样的开始时间会让整轮中断，或者让数据库拒收同一个请求里的所有行。
 - **读不到 AEM blob 的那一轮什么都不写（#293）。** 该页面上的卡片，或者
   旧的 `/events` 页面上的卡片，仍然能说出有哪些演出（`showsOnCards()`），
   但旧列表页的 slug 是旧拼法，卡片的内容也比库里的行少。写进去就会给同一场

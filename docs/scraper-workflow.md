@@ -331,7 +331,7 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **A day the calendar does not have is no date (#269, #594, #598).**
 `parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`,
 visitsg's card dates and the date readers of mandai, gbtb, nparks, sistic,
-esplanade and sentosa answer `null` for 29 Feb of
+esplanade, sentosa and sportshub's cards answer `null` for 29 Feb of
 a common year, 31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
 building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
@@ -2439,6 +2439,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
+- **A day or an hour that does not exist is not stored (#777).** A day
+  of the card's `dates[]` that the calendar does not have is left out
+  and named under Watch. A card with no real day left gives no row, like
+  one with no dates yet, and its page is not opened. An hour in the text
+  of the page that no clock has (`45PM`, `11.75AM`) is not taken: after
+  "Doors open time" the search ends, elsewhere the next place is asked.
+  Such a start ended the run, or the database refused every row in its
+  request.
 - **A run without the AEM blob writes nothing (#293).** Cards on the
   page, or else on the old `/events` pages, can still name the shows
   (`showsOnCards()`), but the old listing spells a slug the old way
