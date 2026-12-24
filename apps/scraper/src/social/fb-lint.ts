@@ -10,6 +10,7 @@ import { globSync } from "node:fs";
 import { basename } from "node:path";
 import { droppedByUrl, groupByUrl, groupLink, type FbGroup } from "./fb-groups.js";
 import { validatePhotos, type FbPhoto } from "./fb-photos.js";
+import { URL_RE } from "./html-gates.js";
 
 export interface FbPost {
   group: FbGroup | undefined;
@@ -65,8 +66,6 @@ export const findingLine = (f: FbFinding): string =>
   f.file ? `${f.file}: ${f.message}` : f.message;
 
 const URL_ANY = /https?:\/\/\S+/g;
-// A bare domain is still a link to a group that bans links.
-const LINKISH = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
 // Not "#03-01" in an address.
 const HASHTAG = /(?:^|\s)#(?!\d)[\p{L}\p{N}_]+/u;
 const HAN = /\p{Script=Han}/u;
@@ -107,7 +106,7 @@ export function lintFbPost(p: FbPost, friday: string): FbFinding[] {
   const errs: FbFinding[] = [];
 
   if (!g.links) {
-    if (LINKISH.test(p.body)) errs.push(finding("link-banned", "the group's rules ban links"));
+    if (URL_RE.test(p.body)) errs.push(finding("link-banned", "the group's rules ban links"));
   } else {
     const urls = p.body.match(URL_ANY) ?? [];
     const want = groupLink(g, friday);
