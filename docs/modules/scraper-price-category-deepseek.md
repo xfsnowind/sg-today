@@ -63,7 +63,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/o
 
 ### Price
 
-Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports.
+Most sources use a hand-written extractor in `handlers/`. `_price-base.ts` holds the shared vocabulary (`FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`) and a JSON-LD reader (`extractJsonLdOffers`) that the audit's price verifier (`lib/audit/price-verify.ts`) also imports. An extractor returns its `PriceRange`, or its `PriceOrFree` when the page also says that an event is free. Four keep a shape of their own: mandai and visitsg (row fields), onepa (no currency) and the detail panel of nparks (`is_free`).
 
 The visitsg and mandai prose path:
 
@@ -130,16 +130,16 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 80 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
-| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 232 |
-| `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 178 |
-| `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 52 |
+| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 237 |
+| `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 177 |
+| `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 56 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
-| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 233 |
-| `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 114 |
+| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 231 |
+| `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 118 |
 | `handlers/onepa-price.ts` | Inline `minPrice`/`maxPrice` JSON. No production caller (PCD-07) | `extractOnepaInlinePrices` | 38 |
 | `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor, and their order | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 252 |
-| `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice` | 139 |
-| `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable` | 87 |
+| `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice` | 138 |
+| `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable` | 82 |
 
 ### Ticket release times
 
