@@ -1849,6 +1849,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   然后单 detail 页过 `lib/jsonld/jsonld-extractor.ts` 取 Event JSON-LD。
   艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
   Night 2027 的主页没有 Event JSON-LD，子活动页才有。
+- **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
+  相同；自己的页面已结束被跳过时，看 slug 是否相同。以前按子活动存下的
+  那行不再更新，digest 会把它列在 Watch（"repeat an event that this run
+  wrote under another id"），直到活动结束或那行被隐藏。
 - **已结束的活动不再重读。** sitemap 保留所有过去的活动（2026-12-23
   的 262 页里有 223 页），所以库里那行已结束的页面会跳过
   （`loadEndedRowIds`，每 30 天重读一次）。没有 `end_time` 的行是仍在
@@ -1857,7 +1861,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **被拒就停。** 2026-12-24 全部 262 页失败（253 次 HTTP 429），当时
   仍在继续请求。现在遇到第一个 429，或整批都没加载成功，就暂停 60 秒，
   再次被拒则 120 秒（站点给了 `Retry-After` 就按它，最多 180 秒），
-  然后重新请求没读到的页面。0 个活动一律算抓取失败，不算"平静的一天"。
+  然后重新请求没读到的页面。0 个活动一律算抓取失败，不算"平静的一天"；
+  sitemap 答 200 却没有一个活动页地址（验证页、网址改版）也一样。
   CI 日志那一行带有拒绝响应的响应头，用来区分是 Cloudflare 还是
   Adobe CDN 在限流。
 - **JSON-LD 无 `offers`/价格。** `lib/handlers/natgallery-ticket.ts`

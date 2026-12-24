@@ -2150,6 +2150,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
   A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
   Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **A programme with a page of its own is written once**, from that page:
+  same title and start day, or the same slug once that page is skipped as
+  ended. A row stored for the programme before is no longer updated, so
+  the digest watches it ("repeat an event that this run wrote under
+  another id") until it is over or hidden.
 - **Ended events are not re-read.** The sitemap keeps every past event
   (223 of 262 pages on 2026-12-23), so pages whose stored row ended are
   skipped (`loadEndedRowIds`, re-read once per 30 days). A row with no
@@ -2159,9 +2164,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (253 × HTTP 429) and the run kept asking. Now the first 429, or a
   batch in which nothing loads, pauses it for 60 s, then 120 s (or the
   site's `Retry-After`, up to 180 s), and the unread pages are asked for
-  again. Zero events is a failed source, never a quiet day. The CI log
-  line has the refusal's headers, which tell a Cloudflare limit from an
-  Adobe CDN one.
+  again. Zero events is a failed source, never a quiet day, and so is a
+  sitemap that answers 200 and names no event page (a challenge page, a
+  new URL shape). The CI log line has the refusal's headers, which tell a
+  Cloudflare limit from an Adobe CDN one.
 - **JSON-LD has no `offers`/price.**
   `lib/handlers/natgallery-ticket.ts` lifts prices from the
   "Ticket Information:" block (single amount or range, single OR

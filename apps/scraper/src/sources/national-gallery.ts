@@ -21,6 +21,7 @@ import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { hasEndedPastGrace } from "../lib/store/ended-grace.js";
 import { loadEndedRowIds } from "../lib/store/ended-rows.js";
 import {
   parseSitemapXml,
@@ -480,15 +481,27 @@ export const scrapeNatGallery = defineSource({
 });
 
 /**
- * Drop a festival programme that also has a page of its own: same title, same
+ * The festival programmes that also have a page of their own: same title, same
  * start day. The own page is the fuller one (POP! Quiz: the hour and the fee,
  * where the festival page has only dates), and dedup would keep both rows.
+ *
+ * An own page in `skipped` was not read, because its stored event is over, so only
+ * its slug can tell (`POP-Quiz` and `pop-quiz`). That counts for a programme that is
+ * over too: a later festival can use the slug again.
  */
-function dropRepeatedProgrammes(events: ScraperEvent[]): ScraperEvent[] {
+function repeatedProgrammes(events: ScraperEvent[], skipped: string[]): Set<ScraperEvent> {
   const isProgramme = (e: ScraperEvent) => isNatGalleryProgrammeUrl(e.source_url ?? "");
   const key = (e: ScraperEvent) => `${e.title.toLowerCase()}|${sgtDate(e.start_time)}`;
   const ownPages = new Set(events.filter((e) => !isProgramme(e)).map(key));
-  return events.filter((e) => !isProgramme(e) || !ownPages.has(key(e)));
+  const overPages = new Set(
+    skipped.filter((u) => !isNatGalleryProgrammeUrl(u)).map((u) => slugFromUrl(u).toLowerCase()),
+  );
+  // A recurring event's end is that of one session, so it cannot say it is over.
+  const repeatsOverPage = (e: ScraperEvent) =>
+    overPages.has(e.source_id.toLowerCase()) && !e.is_recurring && hasEndedPastGrace(e);
+  return new Set(
+    events.filter((e) => isProgramme(e) && (ownPages.has(key(e)) || repeatsOverPage(e))),
+  );
 }
 
 /** `sleep` is for a test, which must not really wait. */
@@ -507,13 +520,12 @@ async function collectNatGallery({
   // The sitemap keeps every past event: 223 of the 262 pages read on 2026-12-23
   // were for events long over.
   const ended = await loadEndedRowIds("natgallery", { knownEndOnly: true });
+  const skipped = listedUrls.filter((u) => ended.has(slugFromUrl(u)));
   const eventUrls = listedUrls.filter((u) => !ended.has(slugFromUrl(u)));
-  console.log(
-    `[natgallery] Sitemap: ${allUrls.length} total URLs, ${listedUrls.length} event URLs after ` +
-      `filter, ${listedUrls.length - eventUrls.length} skipped (row ended)`,
-  );
-
-  if (eventUrls.length === 0) return null;
+  const counts =
+    `${allUrls.length} total URLs, ${listedUrls.length} event URLs after filter, ` +
+    `${skipped.length} skipped (row ended)`;
+  console.log(`[natgallery] Sitemap: ${counts}`);
 
   const { pages, failed } = await readPages(eventUrls, sleep);
   const unread = failed.filter((f) => !f.status || !GONE.has(f.status)).length;
@@ -525,16 +537,19 @@ async function collectNatGallery({
 
   // Dedup by source_id (in case sitemap contains redirect duplicates)
   const seen = new Set<string>();
-  const unique = dropRepeatedProgrammes(events).filter((e) => {
-    if (seen.has(e.source_id)) return false;
+  const repeats = repeatedProgrammes(events, skipped);
+  const unique = events.filter((e) => {
+    if (repeats.has(e) || seen.has(e.source_id)) return false;
     seen.add(e.source_id);
     return true;
   });
+  const repeated = new Set([...repeats].map((e) => e.source_id).filter((id) => !seen.has(id)));
   // A page that loaded but yielded no event is watched, not abandoned (#419).
-  const unwritten = new Set([...listed].filter((id) => !seen.has(id)));
+  const unwritten = new Set([...listed].filter((id) => !seen.has(id) && !repeated.has(id)));
   const coverage = {
     read: answered,
-    total: eventUrls.length,
+    // A sitemap with no page to read says nothing about the stored rows.
+    total: eventUrls.length || null,
     unit: "event pages",
   };
 
@@ -543,12 +558,14 @@ async function collectNatGallery({
   // warning going. On 2026-12-24 it did not run, and the digest called that cleared.
   const failWithoutEvents = async () => {
     if (unique.length > 0) return;
-    throw new Error(
-      `[natgallery] none of the ${eventUrls.length} event pages gave an event: ` +
-        `${pages.length} loaded` +
-        (failed.length > 0 ? `; ${countFailures(failed)}` : ""),
-    );
+    const what =
+      eventUrls.length === 0
+        ? "no event page to read, expected <loc> addresses like /sg/en/talks/<name>.html"
+        : `none of the ${eventUrls.length} event pages gave an event: ${pages.length} loaded` +
+          (failed.length > 0 ? `; ${countFailures(failed)}` : "");
+    const bytes = sitemap.pages[0].body.length;
+    throw new Error(`[natgallery] ${what}; ${bytes}-byte sitemap: ${counts}`);
   };
 
-  return { events: unique, unwritten, coverage, afterwards: failWithoutEvents };
+  return { events: unique, unwritten, repeated, coverage, afterwards: failWithoutEvents };
 }

@@ -7,7 +7,7 @@ returns {"found":2,"created":2,"updated":0}
 === no event in the listing
 upsertEvents: none
 reportAbandonedRows of natgallery: listed show-3; read 1 of 1 event pages; not written show-3
-throws Error: [natgallery] none of the 1 event pages gave an event: 1 loaded
+throws Error: [natgallery] none of the 1 event pages gave an event: 1 loaded; 99-byte sitemap: 1 total URLs, 1 event URLs after filter, 0 skipped (row ended)
 
 === the listing read in part
 upsertEvents: show-1
