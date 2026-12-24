@@ -1,7 +1,7 @@
 import type { ScraperEvent } from "@sg-today/types";
 import { fetchTextRecorded } from "../fetch/fetch-recorded.js";
 import { pauseBetweenPages } from "../fetch/page-pause.js";
-import { reportCutShort, withinBudget } from "../health/budget-cap.js";
+import { reportCutShort } from "../health/budget-cap.js";
 import {
   type FetchFailure,
   isRefusal,
@@ -22,9 +22,10 @@ interface EventPages {
   source: string;
   /** The listing, which the digest links. */
   url: string;
-  /** The most pages that a run asks for, and what the digest says when more are listed. */
-  cap: number;
-  overCap: (listed: number) => Line;
+  /** The events whose pages a run asks for, of those that have one. It reports the rest. */
+  within: <T>(listed: readonly T[]) => T[];
+  /** Between two pages, for a site that refuses the usual pace. */
+  pauseMs?: number;
   /** So many pages in a row without an answer end the reading. */
   maxUnanswered?: number;
   /** What the digest says when it ended early: `read` is "3 of 19", `why` "the site refused one". */
@@ -39,18 +40,18 @@ interface EventPages {
  */
 export async function overrideFromDetailJsonLd(
   events: readonly ScraperEvent[],
-  { source, url, cap, overCap, maxUnanswered, cutShort }: EventPages,
+  { source, url, within, pauseMs, maxUnanswered, cutShort }: EventPages,
   fetchFn?: typeof fetch,
 ): Promise<{ asked: number; failed: number; corrected: number }> {
   const listed = events.flatMap((ev) => (ev.source_url ? [{ ev, page: ev.source_url }] : []));
-  const toRead = withinBudget(listed, cap, (count) => ({ source, ...overCap(count), url }));
+  const toRead = within(listed);
   const asked: string[] = [];
   const failed: Array<Omit<FetchFailure, "count">> = [];
   let corrected = 0;
   let unanswered = 0;
   let stopped: string | null = null;
   for (const { ev, page } of toRead) {
-    if (asked.length > 0) await pauseBetweenPages();
+    if (asked.length > 0) await pauseBetweenPages(pauseMs);
     asked.push(page);
     const answer = await fetchTextRecorded(
       source,

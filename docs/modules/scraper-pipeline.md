@@ -78,7 +78,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/health/fetch-failure-stats.ts` | Aggregate refused fetches per run, block-or-scattered rule for sweeps | `recordFetchFailure`, `recordSweepFailures`, `isRefusal`, `drainFetchFailures` | 208 |
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
-| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), a page that failed (Watch), or one that leads nowhere | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportDeadEnd`, `reportCutShort` | 118 |
+| `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), a page that failed (Watch), or one that leads nowhere | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `withinChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportDeadEnd`, `reportCutShort` | 137 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 83 |
 | `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 146 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
@@ -129,7 +129,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 812 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 958 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 406 |
-| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter | 470 |
+| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter | 477 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 278 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 584 |
@@ -139,7 +139,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
-| `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback | 336 |
+| `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback | 339 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 323 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 43 |
 

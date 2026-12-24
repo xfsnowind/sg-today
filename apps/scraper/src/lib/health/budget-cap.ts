@@ -46,7 +46,7 @@ function howFar(
 const REST_UNREAD = ", so the events on the rest are not read this run";
 
 /**
- * The sources that stop before the end of their listing every day because we decided so, on a
+ * The sources that leave a part unread every day because we decided so, on a
  * measured cost, and why that is right. The digest gives the line every run and it never
  * escalates. A new entry needs that decision first (a guard test pins them); a cap without one
  * is a budget cap.
@@ -58,7 +58,16 @@ export const CHOSEN_LIMITS = {
   meetup:
     "two in three events on the rest are in Singapore (counted on 2026-12-24), but more of " +
     "meetup would change what the home page shows first, which the owner decides",
+  luma:
+    "the site refused the 98th of a run on 2026-12-25. The pages of the events that start " +
+    "first are read, and the others keep the times of the listing",
 };
+
+function sayChosen(unread: Omit<Unread, "source"> & { source: keyof typeof CHOSEN_LIMITS }): void {
+  const detail = `${unread.detail}, by choice: ${CHOSEN_LIMITS[unread.source]}`;
+  console.log(`[${unread.source}] ${detail}`);
+  recordStructureWarning({ ...unread, detail, truncation: "chosen" });
+}
 
 /**
  * For a walk that ended at the `MAX_PAGES` we chose, on a listing that goes on. `total` is a text
@@ -71,10 +80,20 @@ export function reportChosenLimit(
   },
 ): void {
   const { source, url } = walk;
-  const detail = `${howFar(walk)}, by choice: ${CHOSEN_LIMITS[source]}`;
-  console.log(`[${source}] ${detail}`);
-  const selector = "listing pages (MAX_PAGES)";
-  recordStructureWarning({ source, selector, detail, url, truncation: "chosen" });
+  sayChosen({ source, selector: "listing pages (MAX_PAGES)", detail: howFar(walk), url });
+}
+
+/** The first `limit` of `items`, a limit that we chose. `pages` is what they are: "event pages". */
+export function withinChosenLimit<T>(
+  items: readonly T[],
+  limit: number,
+  what: { source: keyof typeof CHOSEN_LIMITS; selector: string; pages: string; url: string },
+): T[] {
+  const { pages, ...of } = what;
+  if (items.length > limit) {
+    sayChosen({ ...of, detail: `read ${limit} of ${items.length} ${pages}` });
+  }
+  return items.slice(0, limit);
 }
 
 /**

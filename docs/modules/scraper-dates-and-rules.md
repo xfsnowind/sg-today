@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,237 lines.
+The slice has 54 files and 12,238 lines.
 
 ### Chain and shared parsers
 
@@ -87,7 +87,7 @@ The slice has 54 files and 12,237 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/jsonld/jsonld-extractor.ts` | First `@type: "Event"` node of an HTML page, or its one node of an Event subtype | `extractEventJsonLd` | 83 |
-| `lib/jsonld/detail-override.ts` | Ask for each event's own page, up to a cap, and take its start and end when they are half an hour or more off the listing's (luma, meetup's online events) | `overrideFromDetailJsonLd` | 100 |
+| `lib/jsonld/detail-override.ts` | Ask for each event's own page, up to a cap, and take its start and end when they are half an hour or more off the listing's (luma, meetup's online events) | `overrideFromDetailJsonLd` | 101 |
 | `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate | `looksLikePlaceholderInstant` | 44 |
 | `lib/jsonld/json-ld-authoritative-sources.ts` | Sources that `src/audit.ts` keeps out of DeepSeek autofix | `JSON_LD_AUTHORITATIVE_SOURCES` | 20 |
 
