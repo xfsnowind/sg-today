@@ -60,7 +60,7 @@ export function parseDateRange(raw: string, event?: string): [string, string | n
   return null;
 }
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(rawText: string): ScheduleResult | null {
   const range = parseDateRange(rawText);
   if (!range) {
     // Only a day the calendar does not have is written like this and not read.

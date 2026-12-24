@@ -3,9 +3,7 @@ import type { DateFormatRule } from "@sg-today/types";
 
 /**
  * Which layer of `extractDateTime` wins when two of them can parse the same
- * text, and that every key of its source-handler table loads a handler. These
- * record today's order, so SEXT-06 in #69 (the chain as an array of layers)
- * must keep every case green.
+ * text, and that every key of its source-handler table loads a handler.
  *
  * The chain, in order: ISO (layer 0), the source's learned rules (1), the
  * shared parser on text with no calendar date (2), the source handler (3), the

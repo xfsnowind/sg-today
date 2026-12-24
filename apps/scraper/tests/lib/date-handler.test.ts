@@ -180,12 +180,9 @@ describe("extractDateTime", () => {
     expect(result).toEqual({ start: "19:00", end: "21:00", date: "2026-04-17", endDate: null });
   });
 
-  it("dates undated recurring text by the clock even when given an eventDate", async () => {
-    // eventDate only sets the year of grouped dates; a weekly schedule's next
-    // session is the next Saturday from today.
-    const result = await extractDateTime("Every Saturday : 10AM to 12PM", "unknown-source", {
-      eventDate: "2026-07-04",
-    });
+  it("dates undated recurring text by the clock", async () => {
+    // A weekly schedule's next session is the next Saturday from today.
+    const result = await extractDateTime("Every Saturday : 10AM to 12PM", "unknown-source");
     expect(result).toEqual({ start: "10:00", end: "12:00", date: "2026-04-18", endDate: null });
   });
 
@@ -269,14 +266,12 @@ describe("extractDateTime", () => {
     });
   });
 
-  it("passes context.eventDate to shared parsers for explicit-date text at Layer 3.5", async () => {
+  it("reads explicit-date text with the shared parsers when the handler returns null", async () => {
     registerHandler("ctx-source", async () => ({
       handle: () => null,
     }));
 
-    const result = await extractDateTime("Sat, 04 Jul 2026 3PM - 5PM", "ctx-source", {
-      eventDate: "2026-07-04",
-    });
+    const result = await extractDateTime("Sat, 04 Jul 2026 3PM - 5PM", "ctx-source");
     expect(result).toEqual({
       start: "15:00",
       end: "17:00",
