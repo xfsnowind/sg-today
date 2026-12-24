@@ -1,6 +1,6 @@
 # Frozen dead code
 
-Code that nothing runs stays where it is until the last phase of the refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)). Some of it may be kept on purpose, so no refactor PR decides that question. This file is the list. If a path is here, leave it alone.
+Code that nothing runs stays where it is until the last phase of the refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)). Some of it may be kept on purpose, so no refactor PR decides that question. This file is the list. If a path is here, leave it alone. The last phase is running (#171): an item that has been deleted is no longer listed.
 
 ## Rules
 
@@ -22,8 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-10 | Retire `smoke-glm.ts`, which keeps the two GLM constants alive | 183 lines / 1 file | Its header records a deliberate choice to keep it. |
-| PIPE-13 | `audit-rules.ts`, a script that nothing runs | 446 lines / 1 file | It holds real logic. Ask before deleting it. |
 | SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
 | SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
@@ -74,10 +72,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-10** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/smoke-glm.ts` (whole file)
-- **PIPE-13** (`docs/refactor/findings/scraper-pipeline.md`)
-  - `apps/scraper/src/scripts/audit-rules.ts` (whole file)
 - **SOC-01** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/generate.ts`, `text.ts`, `translate.ts`, `translation-loader.ts`, `templates/rednote.ts`, `templates/instagram.ts` (whole files)
   - every export of `apps/scraper/src/social/image.ts` except `downloadImage` (`hexToRgb`, `createGradientBuffer`, `ensureOutputDir`, `renderText`, `compositeOnBase`, `createCoverImage`, `createEventSlide`, `createCtaImage`), and the private helpers only they use
@@ -128,7 +122,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`
-  - `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts`. Only the frozen `smoke-glm.ts` imports them.
   - the database table `categories` and its seed rows. No code reads it.
 - **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
@@ -181,7 +174,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
 | DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
-| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
@@ -248,4 +240,9 @@ These files have no production caller because a source is switched off on purpos
 
 ## Kept on purpose
 
-None yet. The owner fills this in during the last phase.
+Nothing runs these. The owner decided to keep them (#705), and the header of each file says why.
+
+| Path | Finding | Why it stays | Who would use it | Stays with it |
+| --- | --- | --- | --- | --- |
+| `apps/scraper/scripts/smoke-glm.ts` | OPS-10 | The cheapest check of whether GLM has become usable since the attempt of 2026-05-05 | Whoever next considers moving the scraper from DeepSeek to GLM | `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts` |
+| `apps/scraper/src/scripts/audit-rules.ts` | PIPE-13 | It compares every stored date with what the rule chain reads now. Do not run it with write access before it knows that a confirmed event keeps its time (PR #808) | Whoever changes the date rules or a date handler | its entry in `apps/scraper/tests/paged-reads-unique-order.guard.test.ts` |

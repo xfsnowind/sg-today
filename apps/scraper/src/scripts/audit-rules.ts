@@ -6,6 +6,19 @@
  * 2. Compare extracted start/end with stored values
  * 3. For rule failures: use cached deepseek_response if available, else call DeepSeek API
  * 4. Output only mismatches to docs/audits/rules/mismatches.md
+ *
+ * Kept on purpose (owner decision, #705): nothing runs this file. It is for
+ * whoever changes the date rules or a date handler and wants to see, over every
+ * stored event, which dates the rule chain now reads differently.
+ *
+ * DO NOT RUN IT WITH WRITE ACCESS AS IT IS. It has no dry run: when the rule
+ * chain finds nothing and DeepSeek answers with a confidence of 80 or more, it
+ * writes start_time, end_time and review_status "auto_resolved" over the row.
+ * It does not know the rule that a confirmed event keeps its time (PR #808), so
+ * it would undo a confirmation. Add that rule first. Before a run, also:
+ * - sort `fetchAllEvents` by `id`, because pages without a unique order can
+ *   repeat one row and miss another (#466);
+ * - ask the owner, because step 3 pays for one DeepSeek call per event.
  */
 
 import path from "path";

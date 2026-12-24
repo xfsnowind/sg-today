@@ -226,7 +226,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
-- Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
+- Dead shared exports and a dead table: `Category`, `VenueInsert`, `categories` (PWD-07).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
 - Three detectors for the `extract_logic` function shape (PWD-09).
 - `apps/web/lib/admin/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).

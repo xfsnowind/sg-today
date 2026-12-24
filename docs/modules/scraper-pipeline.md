@@ -144,7 +144,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Responsibility | Lines |
 | --- | --- | --- |
 | `src/scripts/delete-all-events.ts` | Delete every event and occurrence (reset-db skill) | 58 |
-| `src/scripts/audit-rules.ts` | Re-run the rule chain, DeepSeek on misses, write mismatches (no caller) | 446 |
+| `src/scripts/audit-rules.ts` | Re-run the rule chain, DeepSeek on misses, write mismatches (nothing runs it, kept on purpose, #705) | 459 |
 
 ## Data shapes
 
