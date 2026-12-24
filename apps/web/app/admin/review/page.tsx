@@ -11,6 +11,7 @@ import {
   type ReviewEvent,
   type ReviewFilter,
 } from "@/lib/admin/review-queue";
+import { useLatest } from "@/lib/hooks/use-latest";
 import { isDateOnlyPlaceholder, type OccurrenceSummary } from "@/lib/occurrence-summary";
 import { getSupabase } from "@/lib/supabase";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
@@ -65,7 +66,8 @@ function OccurrenceDates({
   // Non-recurring, or occurrences not loaded / genuinely absent: the parent
   // row's own span is all there is. An is_recurring row with no occurrences is
   // itself worth flagging — the scraper demotes those, so seeing one here means
-  // the demotion has not run yet.
+  // the demotion has not run yet. Without a summary the occurrences are still
+  // being read, or that read failed.
   if (!summary || summary.kind === "none") {
     return (
       <>
@@ -75,7 +77,7 @@ function OccurrenceDates({
           (occurrencesFailed ? (
             <p className="text-red-700">occurrence dates not loaded</p>
           ) : (
-            <p className="text-amber-600">recurring, no occurrences yet</p>
+            summary && <p className="text-amber-600">recurring, no occurrences yet</p>
           ))}
       </>
     );
@@ -147,6 +149,8 @@ function AdminReviewPageInner() {
   const load = useCallback(async () => {
     setLoading(true);
     const queue = await readReviewPage(getSupabase(), { filter, page, pageSize });
+    if (latestLoad.current !== load) return;
+    setOccurrencesError(null);
     if (!queue.ok) {
       setEvents([]);
       setOccurrences({});
@@ -162,17 +166,21 @@ function AdminReviewPageInner() {
     // The list is on screen before the dates of its recurring events are read.
     const recurring = queue.events.filter((e) => e.is_recurring).map((e) => e.id);
     const dates = await readOccurrences(getSupabase(), recurring);
+    if (latestLoad.current !== load) return;
     setOccurrences(dates.ok ? dates.byEvent : {});
     setOccurrencesError(dates.ok ? null : dates.error);
   }, [filter, page, pageSize]);
 
+  /** The load for the filter and page on screen. An answer to any other comes too late to show. */
+  const latestLoad = useLatest(load);
   useEffect(() => {
     load();
   }, [load]);
 
   function handleDone() {
     setExpandedId(null);
-    load();
+    // A save can be answered after the filter has changed.
+    latestLoad.current();
   }
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
