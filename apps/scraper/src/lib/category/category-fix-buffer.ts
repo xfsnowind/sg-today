@@ -33,7 +33,7 @@ const BATCH_SIZE = 20;
  * the anchor task cost ~95% extra reasoning per call (2026-08-11). The category
  * call has disabled thinking since 2026-09-06 (31 vs 19 output tokens/event with
  * and without anchors), so the lanes only doubled the calls; see
- * tests/lib/category-buffer-lanes.test.ts for the numbers.
+ * tests/lib/category-fix-buffer.test.ts for the numbers.
  */
 let buffer: BufferedSuspiciousEvent[] = [];
 let inFlight: Promise<void> | null = null;
