@@ -169,16 +169,23 @@ async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
     // (DNS/connection), which would otherwise abort upsertEvents and drop the
     // source's ENTIRE batch (recurring + non-recurring) for that tick. A
     // failed single-occurrence backstop must never cost the whole batch.
-    // (mapWithConcurrency also returns rather than throws, but keep the
-    // explicit warn so the failure is visible in the scrape log.)
+    // The run log names the event, the digest says that it happened (#690).
     try {
       await applyOccurrenceAutoFix(ev, ev.source);
     } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
       console.warn(
-        `[${ev.source}] occurrence auto-fix failed for "${ev.title?.slice(0, 60)}" (continuing): ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `[${ev.source}] occurrence auto-fix failed for "${ev.title?.slice(0, 60)}" (continuing): ${message}`,
       );
+      recordStructureWarning({
+        source: ev.source,
+        selector: "occurrence backstop",
+        detail:
+          "the occurrence backstop threw — a recurring event whose dates did not parse gets " +
+          "no session from it this run",
+        sample: message,
+        kind: "database",
+      });
     }
   });
 }
