@@ -36,7 +36,7 @@ const SOURCE_PRIORITY: string[] = [
   "sistic",
 ];
 
-export function sourcePriority(source: string): number {
+function sourcePriority(source: string): number {
   return SOURCE_PRIORITY.indexOf(source);
 }
 
@@ -71,7 +71,7 @@ const KEEPER_STALENESS_GAP_MS = 24 * 60 * 60 * 1000;
  * The row the source appears to have abandoned, or null when the timestamps
  * cannot tell them apart (missing value, or less than a day apart).
  */
-export function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T): T | null {
+function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T): T | null {
   const at = a.updated_at ? Date.parse(a.updated_at) : NaN;
   const bt = b.updated_at ? Date.parse(b.updated_at) : NaN;
   if (Number.isNaN(at) || Number.isNaN(bt)) return null;
@@ -80,7 +80,7 @@ export function staleOfPair<T extends { updated_at: string | null }>(a: T, b: T)
 }
 
 /** Extract date string (YYYY-MM-DD) from ISO timestamp */
-export function dateKey(isoTime: string): string {
+function dateKey(isoTime: string): string {
   return isoTime.slice(0, 10);
 }
 
