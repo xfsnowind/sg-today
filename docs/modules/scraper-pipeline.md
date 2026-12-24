@@ -137,7 +137,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
-| `sources/meetup.ts` | meetup | GraphQL cursor, at most 15 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 410 |
+| `sources/meetup.ts` | meetup | GraphQL cursor, at most 15 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 409 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 323 |
 | `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 43 |
 
