@@ -93,6 +93,31 @@ describe("/admin/runs, the reports of a session", () => {
   });
 });
 
+describe("/admin/runs, a scrape in which the report of one source is missing (#699)", () => {
+  const reported = run("run-1", STARTED_AT, { ...report, total: 100, ok: 95, midnight_utc: 5 });
+  const unread = {
+    ...run("run-2", "2026-08-13T02:01:00+08:00", null),
+    source: "eventbrite",
+    events_found: 300,
+  };
+
+  it("counts its events, but not as events that the rules could not read, in the list", async () => {
+    session = null;
+    runs = [reported, unread];
+    render(<AdminRunsPage />);
+
+    expect(await screen.findByText("400 events")).toBeInTheDocument();
+    expect(screen.getByText("95%")).toBeInTheDocument();
+  });
+
+  it("shows the same rate on the page of that scrape", async () => {
+    runs = [reported, unread];
+    render(<AdminRunsPage />);
+
+    expect(await screen.findByText("95% extracted")).toBeInTheDocument();
+  });
+});
+
 describe("/admin/runs, the refresh after Run Scraper", () => {
   it("loads the page on screen, not the one that was on screen at the click", async () => {
     session = null;
