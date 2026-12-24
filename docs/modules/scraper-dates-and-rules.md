@@ -107,7 +107,7 @@ The slice has 57 files and 13,201 lines.
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
 | `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
-| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 341 |
+| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 350 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 256 |
 | `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 280 |
@@ -117,7 +117,7 @@ The slice has 57 files and 13,201 lines.
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 267 |
 | `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 70, 26 |
-| `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 274 |
+| `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 277 |
 | `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 482 |
 | `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |
 | `handlers/onepa.ts`, `handlers/onepa-sessions.ts` | Old OnePA date and session grammars. Orphaned since 8b4de9d9 | `parseOnePADate`, `parseRecurringWithMonthRange`, `extractOnepaSessions`, `parseWeekdayRange` | 148, 552 |

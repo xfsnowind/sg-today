@@ -500,7 +500,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 都是收费活动。`_price-base.ts` 的 `readDonation` 从标题和描述里读出金额，
 源说免费的活动由 `upsertEvents` 把这个金额存成价格，所以对每个源都有效，
 `categorizeEvent` 也不会把它放进 `free` 分类。"Donations are welcome" 没有
-金额，不改变任何东西；献血也不算。源没有说免费的活动，不会把捐款金额当成
+金额，不改变任何东西；献血也不算，别人捐的钱也不算："raised donations of
+$4,000"、"the sponsor makes a donation of $5"、"$2 from every book sold"。源没有说免费的活动，不会把捐款金额当成
 票价。
 
 ### 2.5 分类标注
@@ -554,6 +555,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
+   收费的活动（`is_free: false`，或价格大于 0）不会进 `free`，不管关键词或学到的
+   规则怎么说：一场 $12 的桌游夜曾因为 "complimentary welcome drink" 进了这个分类（#813）。
 3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。`@` 和 HTML 实体隔开的是两个词，所以换成空格，
    `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
@@ -1953,7 +1956,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      只有一部分免费，也不算（#478）
   3. **负向短路** 当标题或描述显式含 `S$X` / `SGD X` / `$X` →
      返回 `false`。#511 之前，前面是空格的 `$` 读不到（"Free gift with
-     every $50 ticket"）
+     every $50 ticket"）。"$2 off drinks" 和 "Win $1,000 in prizes" 不算价格
 - **Upsert 价格优先矫正。** DB 中非零价格永远战胜乐观的 free flag。
 
 #### gbtb
@@ -2002,7 +2005,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   所有者 2026-12-24 的决定。行从今天开始，整个活动没有结束日，
   `showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
   （`OPEN_RUN_DAYS`：首页日期选择器能选到的最远一天，#709），每次抓取
-  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  重新写。文字里写了星期几时，"Ongoing" 不等于每天："Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" 一周六天，和 "Ongoing Wed - Fri: 4.00pm" 一样。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
   网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
