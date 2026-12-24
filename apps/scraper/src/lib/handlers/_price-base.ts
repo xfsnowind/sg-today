@@ -55,6 +55,9 @@ export const FEE_CONTEXT_RE =
 export const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event|of\s+charge|to\s+attend)|complimentary(?:\s+(?:admission|entry))?|admission(?:\s+is\s+free|\s*:\s*free)|no\s+charge|no\s+ticket\s+required|FOC)\b/i;
 
+/** The bare word, for a title or a description. A whole page's text takes `FREE_ADMISSION_RE`. */
+export const FREE_WORD_RE = /\bfree\b|\bcomplimentary\b|\bno charge\b/i;
+
 /**
  * Returns true when one of the fee-context phrases appears within the
  * preceding `windowChars` characters of `matchIndex`, stopping at the

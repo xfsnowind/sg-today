@@ -147,6 +147,23 @@ describe("scrapeGBTB", () => {
     expect(ev2.is_free).toBe(true); // "Free" in note
   });
 
+  it.each([
+    ["A complimentary tour of the dome", true],
+    ["Join us at no charge", true],
+    ["Songs of freedom in a carefree garden, no surcharge", false],
+  ])("%s → is_free %s", async (note, isFree) => {
+    mockFetch.mockResolvedValue({
+      ok: true,
+      json: async () => makeGBTBResponse([{ ...sampleItems[0], note }]),
+      text: async () => "<html></html>",
+    });
+
+    await scrapeGBTB();
+
+    const [event] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(event.is_free).toBe(isFree);
+  });
+
   // ----------------------------------------------------------------
   // Price extraction. GBTB's listing API has no fee field; the
   // scraper fetches the detail page for non-free events and pulls
