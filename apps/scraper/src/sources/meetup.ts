@@ -192,7 +192,7 @@ export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
   };
 
   // Tag online events so enrichOnlineEventTimezones can find them later.
-  // We strip this marker manually before upsertEvents (see scrapeMeetup).
+  // Like every `_` field, the marker is not written to the database.
   if (isOnlineEvent(node)) {
     (insert as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline = true;
   }
@@ -327,13 +327,6 @@ async function collectMeetup(): Promise<PartlyCollected> {
         "for and their timezones are not checked this run",
       url: GQL_ENDPOINT,
     });
-  }
-
-  // Strip the transient _meetupOnline marker — it's only used to route the
-  // enrichment pass and is not a real DB column. (upsertEvents only
-  // strips _pendingOccurrences, so we clean up here.)
-  for (const ev of allEvents) {
-    delete (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline;
   }
 
   // Generate occurrences for recurring events
