@@ -12,11 +12,8 @@
  * network call or a token.
  */
 import { describe, expect, it } from "vitest";
-import {
-  renderQueue,
-  type StatusPayload,
-} from "../../../../workers/ig-publisher/src/queue-view.js";
-import type { ScheduledPost } from "../../../../workers/ig-publisher/src/schedule.js";
+import { renderQueue, type StatusPayload } from "../src/queue-view.js";
+import type { ScheduledPost } from "../src/schedule.js";
 
 // Mon 2026-08-31 08:00 SGT
 const SLOT = 1_788_134_400_000;

@@ -7,12 +7,7 @@
  * the cases that must NOT email (or the alerts get ignored).
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
-import {
-  renderFailureAlert,
-  renderStuckAlert,
-  sendAlert,
-  type AlertPost,
-} from "../../../../workers/ig-publisher/src/alert.js";
+import { renderFailureAlert, renderStuckAlert, sendAlert, type AlertPost } from "../src/alert.js";
 
 // Mon 2026-08-31 08:00 SGT — the slot that was missed.
 const SLOT = 1_788_134_400_000;

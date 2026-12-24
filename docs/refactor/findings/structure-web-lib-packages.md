@@ -227,7 +227,7 @@ The three structural problems that matter most:
   - `planAlarm` treats interrupted `publishing` posts as one step (`{ kind: "interrupted", posts: ScheduledPost[] }`) and keeps today's email-then-save order. The `abandon` and `dryRun` steps keep the email and save order of the code as #278 leaves it.
   - `alarm()` becomes load, `planAlarm`, execute, `settle`, save.
 - steps: 1 add `parsePost` with tests in the worker's own test folder (SWL-16). 2 extract `publishReel` with a fake graph and sleep, and test container reuse, the EXPIRED drop and the poll budget. 3 extract `planAlarm` and `settle` with table tests, keeping stuck-publishing.test.ts green.
-- pinned by: apps/scraper/tests/ig-publisher/schedule.test.ts, alert.test.ts, graph.test.ts, token-store.test.ts, stuck-publishing.test.ts
+- pinned by: workers/ig-publisher/tests/schedule.test.ts, alert.test.ts, graph.test.ts, token-store.test.ts, stuck-publishing.test.ts
 - depends on: PWD-10 (one post type), SWL-16. #278 (fix first). The stale and dry-run branches (index.ts:296-315) save `failed` before they send the alert; the fix makes them email first and save after, like the interrupted branch, which changes exactly the two paths `planAlarm` splits out. It goes on branch `fix/278` and merges into the integration branch before this finding. This finding does not change behavior.
 - size: ~80 lines moved, ~20 removed / 5 files
 - risk: medium. This code publishes without a human. Instagram has been paused since 2026-11-28 and worker deploys are manual, so nothing ships until it resumes.
@@ -239,7 +239,7 @@ The three structural problems that matter most:
 - now: two code paths dispatch the same workflow. The worker's `dispatchScrape` sends a `User-Agent` (its comment says GitHub rejects requests without one), sets a 15 s timeout, sends `inputs: { step: "all" }`, reads the repo from config and throws a readable error. The web route also sends a `User-Agent`, from its own copy of the headers (`sgtoday-admin-trigger`, the #107 fix, PR #195), but sets no timeout, sends no `inputs`, hard-codes the repo in a constant, logs whether the token exists, fires an unchecked `PUT /enable` first, and returns GitHub's raw body as the error. The route cannot import the worker's module, because workers are deploy units, not libraries.
 - target shape: none. Pointing the route at the worker's client (or at the same client moved into `packages/integrations`) would make the admin button's request carry `inputs` and a 15 s timeout, drop the `PUT /enable`, and change the error text it shows, which would change existing output and is not done (D10 in #69). Without the route, moving the worker's `github.ts` into a package gives that package a single user.
 - steps: none
-- pinned by: apps/scraper/tests/scraper-trigger/github.test.ts, tick.test.ts, apps/web/tests/api-admin-trigger.test.ts (mocked `fetch`, pins only that every GitHub request carries a `User-Agent`)
+- pinned by: workers/scraper-trigger/tests/github.test.ts, tick.test.ts, apps/web/tests/api-admin-trigger.test.ts (mocked `fetch`, pins only that every GitHub request carries a `User-Agent`)
 - depends on: none
 - size: none
 - risk: none

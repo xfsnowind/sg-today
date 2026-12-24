@@ -2,7 +2,7 @@
  * When to dispatch the daily scrape, and when a missing one is worth an email.
  *
  * Pure: everything here takes the clock and GitHub's run list as arguments, so
- * the decisions are tested without a network (apps/scraper/tests/scraper-trigger).
+ * the decisions are tested without a network (workers/scraper-trigger/tests).
  */
 
 /** 03:00 SGT. Must equal SCHEDULE_GROUPS.daily.cronUtc (config-parity test). */
