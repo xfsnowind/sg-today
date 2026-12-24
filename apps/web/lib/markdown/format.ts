@@ -155,7 +155,7 @@ export function formatWhenLine(
   }
 
   const startTime = formatTime(event.start_time);
-  if (event.end_time && startDay === sgtDateString(event.end_time)) {
+  if (event.end_time && !dateOnlyEnd && startDay === sgtDateString(event.end_time)) {
     return `${dayStr} · ${startTime}–${formatTime(event.end_time)}`;
   }
   return `${dayStr} · ${startTime}`;
