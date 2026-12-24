@@ -46,7 +46,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
-| `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 70 |
+| `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 71 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 229 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
@@ -212,7 +212,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}`, and what these pages name to crawlers | `prefetchHome`, `eventsForCrawlers`, `EMPTY_PREFETCH` | 65 |
 | `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
 | `fetch-home-concerts.ts` | The concert reads of the rail and of `/concerts`: main and headliners, ranked | `fetchHomeConcerts` | 37 |
-| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents`, `firstEventsFirst` | 107 |
+| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents`, `firstEventsFirst` | 117 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 58 |
 | `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |
@@ -229,7 +229,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `breakpoints.ts` | The 640 px breakpoint, for handlers and media queries | `SM_MIN_PX`, `isSmViewport` | 7 |
 | `url-utils.ts` | Share, outbound and UTM URLs | `buildShareUrl`, `buildOutboundUrl` | 75 |
 | `legacy-redirects.ts` | 308 redirects used by `next.config.ts` | `LEGACY_REDIRECTS` | 31 |
-| `calendar-utils.ts` | Google Calendar URL and ICS. 3 hours when no end is known, all-day with the last day included when no clock time is known (#439) | `buildGoogleCalendarUrl`, `downloadICS` | 168 |
+| `calendar-utils.ts` | Google Calendar URL and ICS. 3 hours when no end is known, all-day with the last day included when no clock time is known (#439) | `buildGoogleCalendarUrl`, `downloadICS` | 178 |
 | `saved-events.ts` | localStorage bookmarks | `toggleSaved`, `subscribeSaved` | 111 |
 | `attribution.ts` | Session UTM capture | `captureInboundAttribution` | 83 |
 | `consent-state.ts` | Consent cookie and notice keys | `deriveConsentState` | 54 |
@@ -284,7 +284,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 198 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
-| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 572, 572 |
+| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
 
 ## Data shapes
 

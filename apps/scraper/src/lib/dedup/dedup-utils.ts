@@ -19,12 +19,12 @@ const NOT_LATIN =
   /\p{Script=Han}|(?:(?![\p{Script=Han}\p{Script=Latin}\p{Script=Common}\p{Script=Inherited}])[\p{L}\p{M}])+/gu;
 
 /** The words of a title that `normalise` drops. Chinese has no spaces, so each character is one. */
-function wordsNotInLatin(title: string): Set<string> {
+export function wordsNotInLatin(title: string): Set<string> {
   return new Set(title.normalize("NFC").match(NOT_LATIN));
 }
 
 /** One of the two has every word of the other: "Novena Square" and "Velocity Novena Square". */
-function oneHasAll(a: Set<string>, b: Set<string>): boolean {
+export function oneHasAll(a: Set<string>, b: Set<string>): boolean {
   return [...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w));
 }
 
@@ -114,7 +114,7 @@ export interface Listing {
  * Where a venue's own site has its events, by the names a title elsewhere may
  * call it. A source that lists any place is not here. `venue_id` is NULL in
  * every row, so dedup knows a place from this table and from the end of a title.
- * It does not read `description`, where most sources write the place (#742). A
+ * It does not read `description`, where most sources write the place. A
  * name that is missing here shows a pair twice; it never hides an event.
  */
 const VENUE_PLACE: Record<string, string[]> = {
@@ -188,6 +188,14 @@ export function areDuplicates(titleA: string, titleB: string): boolean {
   // With nothing in Latin letters to go by, a short name is not enough: "回响" is in "时光回响".
   if (normalise(titleA) === "" && a.size !== b.size) return false;
   return oneHasAll(a, b);
+}
+
+/**
+ * Whether the Chinese, Tamil and other letters that `normalise` drops leave room for
+ * one event: one title has all that the other has, or has none.
+ */
+export function alikeInOtherLetters(titleA: string, titleB: string): boolean {
+  return oneHasAll(wordsNotInLatin(titleA), wordsNotInLatin(titleB));
 }
 
 function alikeInLatin(titleA: string, titleB: string): boolean {

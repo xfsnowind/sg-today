@@ -1623,7 +1623,7 @@ reasons (#728):
    is at a community centre. When both places are known and no name of one
    fits the other, both rows stay. A title without a place, from a source
    that lists any place, fits all of them. Most descriptions name the
-   place too, but dedup does not read them (#742).
+   place too, but this comparison does not read them.
 2. **A community event with its own start.** onePA lists neighbourhood
    parties and bus trips to other people's festivals. A onePA row is
    another source's event only when both start at the same moment.
@@ -1650,7 +1650,7 @@ A row that this pass has hidden is not compared again, so it hides no
 other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
-at the same minute under similar titles (#742).
+at the same minute under similar titles. That is intended (see below).
 
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
@@ -1661,6 +1661,44 @@ a half. A row that replaces an old one is stored only after the old one was
 last listed. For a hidden row, `updated_at` is the time of its last listing
 only if that lies within a run of the source, because the write that hides
 a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
+
+**One card for one event under different titles** (#742). An activity that
+several communities hold at the same time gets one card: the owner decided
+that on 2026-12-24. The rules in `lib/dedup/one-event.ts` find what
+`areDuplicates` misses. Each names the sources it was checked on, because a
+wrong answer hides an event and nobody is told.
+
+| Rule | Sources | Two rows are one event when |
+| --- | --- | --- |
+| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
+| Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
+| Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
+| Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
+
+- A onePA description ends with the community that runs the event, and an
+  NLB title names the library. In ONE community, another start is another
+  session, and so is another date or number in the title. Two communities
+  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
+  the one of 15:00. Two titles that each name one day, and not the same one,
+  stay two; a title without a day has the day it starts on.
+- Some differences keep two rows apart, however long the titles are: a word
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
+  no date, two age ranges, a Chinese name in one title only. A page that
+  lets a room or a stall folds with no event, only with another such page.
+- One walk with a page on Meetup and one on Eventbrite has two texts, so no
+  rule can tell it from two walks. It shows twice.
+- Two rows of one source are compared by a pass of its own
+  (`oneEventOfSource`), on one SGT day. It takes the rows in the order of
+  preference: what a reader can go to, listed last, shown now, first. So a
+  row hides only behind one that is shown, and a second run changes nothing.
+  A row that was cancelled, is sold out or that the source took off its site
+  comes last, and one for the residents of an estate or the members of a club
+  before it (`unfitness`).
+  `sameSource` has the same order while the source lists both rows.
+- Two sources are compared together with the titles, and `whyApart` can
+  still keep both.
+- The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
+  only. With all sources, each run would transfer 9 MB more.
 
 ### 2.10 Run Report — email digest
 
