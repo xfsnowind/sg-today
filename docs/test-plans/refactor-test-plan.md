@@ -139,7 +139,7 @@ Dead test code does not wait for the dead production code. A test is dead when n
 - [ ] An in-memory PostgREST fake for the scraper that stores rows and answers `select`, `eq`, `in`, `range`, `upsert`, `update`, and `delete`. Build it from the local fakes the defect fixes wrote: `eventsTable` in `tests/dedup.test.ts:42` (filters, paging, failed reads and writes, an `updated_at` trigger), the `price_patterns` table in `tests/lib/price-runner-save-dedup.test.ts` (unique-key errors 23505 and 42P10), and the clamping fakes in `tests/lib/zero-streaks-pagination.test.ts` (tie order that changes per request) and `tests/audit-validation-paging.test.ts`. `apps/web/tests/sitemap-lastmod-paging.test.ts` holds the same shape for web. The fake also needs a read that rejects instead of returning `{ error }`, which the read queues in `tests/lib/category-keyword-cache-read-failure.test.ts` and `tests/lib/price-runner-read-failure.test.ts` serve.
 - [ ] `Event` and `ScraperEvent` builders, one per app, replacing the pasted literals.
 - [ ] A translation helper for web tests that reads the real `messages/en.json`. `apps/web/tests/exhibition-card-zh.test.tsx` already serves the real `zh.json` through its `next-intl` mock, which is the shape to share.
-- [ ] A way to read DeepSeek accounting through `getStats()`. `deepseek-price-ceiling.test.ts`, `onsale-extract-skip-deepseek.test.ts` and `category-fix-output-ceiling.test.ts` read it directly after `resetStats()`.
+- [ ] A way to read DeepSeek accounting through `getStats()`. `deepseek-price-ceiling.test.ts`, `onsale-extract.test.ts` and `category-batch-thinking-disabled.test.ts` read it directly after `resetStats()`.
 - [ ] Done when one existing test file per helper runs on it and stays green.
 
 The digest helper exists: `renderHealthDigest` in `tests/lib/render-digest.ts` sends a health-only digest through the real Resend path and returns the email. `ended-rows.test.ts`, `fetch-failure-stats.test.ts` and `sources/sentosa.test.ts` use it. `email-health-summary.test.ts` and `email-warning-history.test.ts` still carry their own copy, which the TSV `action` column replaces.
@@ -198,7 +198,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 
 ### T8. Merge history-split files and settle test locations
 
-- [ ] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names. A merged file has no row in the TSV any more, and the row of its target has the new count. Left: 5 files in `apps/scraper/tests/lib`, whose subjects other open work changes: `deepseek-cache-clock-reset`, `deepseek-cache-ttl-value`, `onsale-extract-skip-deepseek`, `handlers/sistic` and `handlers/source-parsers`.
+- [x] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names. A merged file has no row in the TSV any more, and the row of its target has the new count.
 - [x] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
 
 ### T9. Add the gates
