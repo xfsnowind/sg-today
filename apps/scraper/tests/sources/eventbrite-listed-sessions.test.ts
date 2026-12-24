@@ -183,6 +183,41 @@ describe("eventbrite: a description that opens with the dates of its sessions", 
   });
 });
 
+// #612: the weekly reading ends the row with its next session, and the daily purge deletes a
+// row by its end. The sessions after that one went with it.
+describe("eventbrite: a weekly line that lists its dates", () => {
+  const WEEKLY = "Every Saturday (5 Dec, 12 Dec, 19 Dec, 26 Dec): 10AM - 12PM";
+  const dates = (row: Awaited<ReturnType<typeof stored>>) => row.sessions?.map((s) => s.date);
+
+  it("ends with the last session, not with the next", async () => {
+    const row = await stored("2026-12-07T12:00", "2026-12-05", "2027-01-30", WEEKLY);
+    expect(row).toMatchObject({ start: "2026-12-12T10:00", end: "2026-12-26T12:00" });
+    expect(dates(row)).toEqual(["2026-12-05", "2026-12-12", "2026-12-19", "2026-12-26"]);
+  });
+
+  it("ends the morning after the last night, though the next night ends that day too", async () => {
+    const nights = "Every Friday and Saturday (11 Dec, 12 Dec): 10PM - 2AM";
+    const row = await stored("2026-12-10T12:00", "2026-12-04", "2027-01-30", nights);
+    expect(row).toMatchObject({ start: "2026-12-11T22:00", end: "2026-12-13T02:00" });
+  });
+
+  it("has no end when the last session has none", async () => {
+    const row = await stored(
+      "2026-12-07T12:00",
+      "2026-12-05",
+      "2027-01-30",
+      "Every Saturday (5 Dec, 12 Dec, 19 Dec): 10AM - 12PM & 26 Dec: 10AM",
+    );
+    expect(row).toMatchObject({ start: "2026-12-12T10:00", end: null });
+    expect(dates(row)).toContain("2026-12-26");
+  });
+
+  it("does not end after the run for a date that the description lists behind it", async () => {
+    const row = await stored("2026-12-07T12:00", "2026-12-05", "2026-12-19", WEEKLY);
+    expect(row).toMatchObject({ start: "2026-12-12T10:00", end: "2026-12-19T12:00" });
+  });
+});
+
 // The eventbrite half of #420, still open: these start on a Saturday of the run, or on its
 // last day. A run may be a weekly course, and a series needs the sessions of each day.
 describe("eventbrite: any other description keeps the reading it had", () => {
