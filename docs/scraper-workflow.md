@@ -2496,7 +2496,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   listed the show on those and not on its real day. The sessions of the
   card go, and `raw_date_text` becomes the day of the panel: a show without
   an hour is asked of DeepSeek, which read an old day from "6, 13 & 20 Mar
-  2027". When the panel cannot be read, the days of the card stay.
+  2027" and from "6 - 8 Mar 2027". When the panel cannot be read, the days
+  of the card stay.
 - **A run of days without a clock ends on its last day (#499).** `8 - 10
   Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
   midnight, how a bare date is stored. Until 2026-12-23 the last day came

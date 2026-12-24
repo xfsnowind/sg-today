@@ -697,17 +697,22 @@ describe("scrapeSportsHub, the sessions of an event", () => {
       expect(row).not.toHaveProperty("_pendingOccurrences");
     });
 
+    const inARow = days("2026-05-18", "2026-05-20");
+
     // DeepSeek answered "24 & 26 Jul 2026" with the first day, and "Multiple dates" with none.
     it.each([
-      ["6, 13 & 20 May 2026", "2026-05-06"],
-      ["Multiple dates", null],
-      ["Every Saturday 2pm to 4pm", null],
-    ])("keeps the day of the panel when the card says: %s", async (displayDate, start_date) => {
+      ["6, 13 & 20 May 2026", evenings.dates, "2026-05-06"],
+      ["Multiple dates", evenings.dates, null],
+      ["Every Saturday 2pm to 4pm", evenings.dates, null],
+      ["18 - 20 May 2026", inARow, "2026-05-18"],
+      ["Multiple dates", inARow, null],
+    ])("keeps the day of the panel: %s, %j", async (displayDate, dates, start_date) => {
       vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
       const { row } = await only(
-        { ...evenings, displayDate },
+        { ...evenings, displayDate, dates },
         {
-          event: datesPanel("20 May 2026"),
+          // The date line moves the show first, and takes the end of days in a row away.
+          event: `${datesPanel("20 May 2026")}<p>Date: 20 May 2026</p>`,
           deepseek: (question) =>
             deepseekSays({
               start_date: question.includes(displayDate) ? start_date : "2026-05-20",
