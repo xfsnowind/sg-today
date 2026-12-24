@@ -346,6 +346,26 @@ describe("gbtb", () => {
     ]);
   });
 
+  it("leaves out one event without a title, and does not call its row abandoned", async () => {
+    const listed = [items[0], { ...items[1], title: "" }, items[2]];
+    const run = await scrape({ items: listed, totalPages: 1 });
+
+    expect(run.rows.map((r) => r.source_id)).toEqual(["flower-show-1", "flower-show-3"]);
+    expect(run.warnings.map((w) => [w.selector, w.kind])).toEqual([
+      ["items title", "unwritten"],
+      ["abandonedRows", "unwritten"],
+    ]);
+  });
+
+  it("does not call info renamed when it reads searchResults, which has none", async () => {
+    const run = await scrape({ searchResults: without("info"), totalPages: 1 });
+
+    expect(run.rows).toEqual([]);
+    expect(run.warnings.filter((w) => w.kind !== "unwritten").map((w) => w.selector)).toEqual([
+      "items",
+    ]);
+  });
+
   it("says so when it reads searchResults because items is gone", async () => {
     const run = await scrape({ searchResults: items, totalPages: 1 });
 
