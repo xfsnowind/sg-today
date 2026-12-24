@@ -234,7 +234,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
 | `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 9 more | 185 |
-| `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 53 |
+| `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 59 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
@@ -245,7 +245,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
 | `production-guard.ts` | Refuse production Supabase and a remote E2E base URL in a local run (#69) | `refuseProductionSupabase`, `refuseRemoteBaseUrl`, `productionAllowed` | 43 |
 | `forms/report-issues.ts` | The report form's issues and body, and the check its route runs | `REPORT_ISSUES`, `reportIssueLabel`, `parseReportPayload`, `ReportPayload` | 90 |
-| `forms/feedback.ts` | The feedback form's fields, written by the form and read by its route | `writeFeedback`, `readFeedback`, `MAX_FILE_MB`, `FeedbackRequest` | 34 |
+| `forms/feedback.ts` | The feedback form's fields, written by the form and read by its route | `writeFeedback`, `readFeedback`, `MAX_FILE_MB`, `FeedbackRequest` | 36 |
 | `rate-limit.ts` | In-memory sliding window | `rateLimit`, `clientIp` | 45 |
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
