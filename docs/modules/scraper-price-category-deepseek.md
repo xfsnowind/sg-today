@@ -11,8 +11,8 @@ Nothing here runs on its own. Callers start it.
 | Trigger | Path | What it reaches |
 | --- | --- | --- |
 | Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `routeSuspiciousCategories` |
-| End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
-| Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
+| End of scrape session | `lib/run/run-sources.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
+| Digest build | `lib/run/run-sources.ts`, then `lib/run/orchestrator.ts` | `getStats`, then `fetchUpcomingReleases` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
 | `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/price/price-backstop.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
@@ -95,7 +95,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `deepseek/deepseek.ts` | HTTP transport with throttle, retry, deadline and usage. The date, occurrence, learn and price specs with their prompts and ceilings | `fetchDeepSeekJsonWithUsage`, `callDeepSeekWithFailure`, `callDeepSeek`, `callDeepSeekPrice`, `sanitizeUntrusted`, `UNTRUSTED_NOTE`, `DeepSeekCallContext`, `DeepSeekPriceResponse` | 904 |
 | `deepseek/date-answer.ts` | One date answer, from the cache or from a call, and stored. What differs between the date and the occurrence backstop is a `DatePolicy` | `askDate`, `DateAnswer`, `DATE_POLICY`, `OCCURRENCE_POLICY`, `DateSpan` | 195 |
 | `deepseek/deepseek-answer-policy.ts` | Pure write gate and read meaning for the date cache | `answerToCache`, `classifyCachedDate`, `TRUNCATED_CONFIDENCE` | 114 |
-| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 469 |
+| `deepseek/deepseek-stats.ts` | Process-wide call counters, call log and token buckets | `recordCallDetail`, `record*Call`, `record*CacheHit`, `recordLearnOutcome`, `getStats`, `resetStats`, `dumpStats`, `CATEGORY_BATCH_SOURCE` | 428 |
 | `deepseek/reasoning-usage.ts` | Add up the token usage of two generations | `addUsage`, `sumReasoning` | 52 |
 
 ### Answer caches
