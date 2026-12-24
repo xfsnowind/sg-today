@@ -93,7 +93,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 107 |
-| `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
+| `src/lib/fetch/html-utils.ts` | Tag strip, entity decode, URL resolve, slug | `stripHtmlTags`, `decodeEntities`, `htmlToText`, `resolveUrl`, `slugFromUrl` | 110 |
 | `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
 
 ### Dedup and audit
@@ -129,7 +129,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1159 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 412 |
-| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 226 |
+| `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 224 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 441 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 382 |
 | `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 326 |

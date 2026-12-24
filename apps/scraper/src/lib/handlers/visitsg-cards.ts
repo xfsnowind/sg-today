@@ -4,7 +4,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { categorizeEvent } from "../category/categorize.js";
-import { stripHtmlTags } from "../fetch/html-utils.js";
+import { htmlToText, stripHtmlTags } from "../fetch/html-utils.js";
 import { parseDate } from "./stb.js";
 import { venueOf } from "./visitsg-venue.js";
 
@@ -17,8 +17,6 @@ export function decodeEntities(html: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
 }
-
-const stripTags = stripHtmlTags;
 
 // #478 — "free-roaming VR" and "free-flow drinks" say nothing about the ticket.
 const FREE_TEXT_RE =
@@ -184,9 +182,8 @@ export function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent |
 
   const endIso = cardEnd(card);
 
-  // Strip HTML from description
   const rawDescription = card.cardDescription_t ?? "";
-  const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
+  const description = rawDescription ? htmlToText(rawDescription).slice(0, 500) : null;
 
   // Extra context for categorization: pill category + title + description
   const pillCategories = (card.cardPillCategory ?? []).join(" ");

@@ -3,7 +3,7 @@ import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import { stripHtmlTags } from "../lib/fetch/html-utils.js";
+import { htmlToText } from "../lib/fetch/html-utils.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
@@ -48,8 +48,6 @@ interface NLBResponse {
   /** How the call went. */
   Message?: string | null;
 }
-
-const stripHtml = stripHtmlTags;
 
 /** Append +08:00 to a naive datetime string like "2026-04-04T11:10:00" */
 export function toSGT(dateTimeStr: string): string {
@@ -146,9 +144,9 @@ async function scrapeMonth(
       const title = item.title.trim();
 
       const rawDescription = item.description
-        ? stripHtml(item.description).slice(0, 500)
+        ? htmlToText(item.description).slice(0, 500)
         : item.summary
-          ? stripHtml(item.summary).slice(0, 500)
+          ? htmlToText(item.summary).slice(0, 500)
           : null;
 
       const startTime = item.eventDate?.startDateTime
