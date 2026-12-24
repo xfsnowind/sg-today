@@ -132,7 +132,7 @@ export interface SisticRow {
   needsAutoFix: boolean;
   /** The detail page, once it was asked for and answered. */
   detail?: SisticDetailResponse;
-  /** The detail page was asked for and did not answer. */
+  /** The detail page was asked for and not read, or for a festival that of one of its shows. */
   unread?: boolean;
   /** MAX_DETAIL_FETCHES left its detail page out, so no later step asks for it. */
   overBudget?: boolean;
@@ -218,10 +218,8 @@ export async function fetchDetailTime(
   try {
     const alias = row.event.source_id;
     const detail = await getDetail(alias);
-    if (!detail) {
-      row.unread = true;
-      return null;
-    }
+    row.unread = !detail;
+    if (!detail) return null;
     row.detail = detail;
     row.run = pageRun(row.event, detail, row.bounds);
     if (row.run) applyPageRun(row.event, row.run);
@@ -487,7 +485,7 @@ export async function enrichWithDetailTimes(
       `(${forTime} need a start time, ${forOnSale} need a release time)`,
   );
 
-  const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (row) => {
+  const readPage = async (row: SisticRow) => {
     const reading = await fetchDetailTime(row, getDetail);
     const { event } = row;
     if (!reading?.start) return;
@@ -499,7 +497,11 @@ export async function enrichWithDetailTimes(
     console.log(
       `[sistic] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}${endInfo}${dateInfo}`,
     );
-  });
+  };
+  const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, readPage);
+  // Once more for an event of several days: without its page it is not written.
+  const again = candidates.filter((row) => row.unread && shouldHaveSessions(row));
+  enriched.push(...(await mapWithConcurrency(again, DETAIL_CONCURRENCY, readPage)));
   // A failed request is a null. What is thrown is a bug in here, and fails the run.
   const thrown = enriched.find((result) => result instanceof Error);
   if (thrown) throw thrown;
@@ -526,9 +528,9 @@ function shouldHaveSessions({ event, bounds, run, detail }: SisticRow): boolean 
  * Sets `is_recurring`, `recurrence_pattern`, and `_pendingOccurrences` on
  * matching events.
  *
- * A row without its detail page asks for it here, also when an earlier request
- * failed: without the `event_date_notes` a recurring event goes to the DB as
- * non-recurring until the next scrape.
+ * A row whose detail page nobody asked for asks for it here: without the
+ * `event_date_notes` a recurring event goes to the DB as non-recurring until the
+ * next scrape.
  */
 export async function generateSisticOccurrences(
   rows: readonly SisticRow[],
@@ -540,12 +542,17 @@ export async function generateSisticOccurrences(
     if (!shouldHaveSessions(row)) continue;
 
     // `getDetail` records and returns null on any failure, so nothing throws.
-    const detail = row.detail ?? (row.overBudget ? null : await getDetail(ev.source_id));
+    const isAsked = row.unread || row.overBudget;
+    const detail = row.detail ?? (isAsked ? null : await getDetail(ev.source_id));
     const occurrences = detailOccurrences(ev, detail, row.bounds, row.run);
 
     setSessions(row, occurrences ?? []);
   }
-  for (const row of rows) setSessions(row, showsOfFestival(row, rows));
+  for (const row of rows) {
+    const shows = showsOfFestival(row, rows);
+    row.unread ||= shows.some((show) => show.unread);
+    setSessions(row, sessionsOf(shows));
+  }
 }
 
 /**
@@ -569,22 +576,23 @@ function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[])
 }
 
 /**
- * The sessions of the shows of a festival that has a row too, and none for any other row (#849).
+ * The shows of a festival that have a row too, and none for any other row (#849).
  *
  * The page of kidsfest0227 has each show as a heading above its weekdays, and does not say on
  * which weekends it is. kidsfest0227a to kidsfest0227e are these shows, and their pages do.
  */
-function showsOfFestival(
-  { event, detail }: SisticRow,
-  rows: readonly SisticRow[],
-): OccurrenceInsert[] {
+function showsOfFestival({ event, detail }: SisticRow, rows: readonly SisticRow[]): SisticRow[] {
   const headings = textLines(detail?.event_date_notes ?? "").map((line) => line.toLowerCase());
-  const shows = rows.filter(
+  return rows.filter(
     ({ event: { source_id, title } }) =>
       /^[a-z]$/.test(source_id.slice(event.source_id.length)) &&
       source_id.startsWith(event.source_id) &&
       headings.includes(title.toLowerCase()),
   );
+}
+
+/** The sessions of the shows together, or none when one of the shows has none. */
+function sessionsOf(shows: readonly SisticRow[]): OccurrenceInsert[] {
   const sessions = shows.map((show) => show.event._pendingOccurrences ?? []);
   if (sessions.some((its) => its.length === 0)) return [];
   const isFirst = (its: OccurrenceInsert, i: number, all: OccurrenceInsert[]) =>
@@ -923,9 +931,8 @@ async function collectSistic(
 
   // Generate occurrences for recurring events
   await generateSisticOccurrences(rows, getDetail);
-  const isUnread = (row: SisticRow) => row.unread === true && !gone.has(row.event.source_id);
   const storedRecurring = await keepStoredRecurring(
-    rows.filter((row) => row.overBudget || isUnread(row)).map((row) => row.event),
+    rows.filter((row) => row.overBudget || row.unread).map((row) => row.event),
   );
 
   // Filter out expired events (end_time in the past). A run is written on its last
@@ -940,7 +947,8 @@ async function collectSistic(
   // end_date agrees: a past end_time we parsed wrong would otherwise take a
   // show still on sale off the site for good. A disagreement keeps the row and
   // goes to the digest. So does a page that was not read: only it can say that the
-  // run was extended (#844). That the page is gone is an answer.
+  // run was extended (#844). That the page is gone is an answer, but only here: while the
+  // listing still has the event, it says nothing of its days.
   const stillListed = await loadUnendedRowIds(
     "sistic",
     expired.map((row) => row.event.source_id),
@@ -1014,7 +1022,7 @@ async function collectSistic(
 
   // The listing alone has no time and no shows, and for some events another day or end than the
   // page (#849). So it starts a new row, and moves none that the site still lists.
-  const unreadIds = live.filter(isUnread).map((row) => row.event.source_id);
+  const unreadIds = live.filter((row) => row.unread).map((row) => row.event.source_id);
   const unended = await loadUnendedRowIds("sistic", unreadIds, unreadIds);
   const left = unreadIds.filter((id) => unended.has(id) || storedRecurring.kept.has(id));
   if (left.length > 0) {

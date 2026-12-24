@@ -2186,7 +2186,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   | --- | --- | --- | --- |
   | one day | `Daily`, and its sale began more than two years before that day (`asmfw2021`, listed on 31 Dec 2030) | since the sale began | |
   | one day | `Daily`, up for more than two years after that day, and its newest picture is more than two years older (`digitallightc`) | from today on | |
-  | one day | any other `Daily` (`asmmth2026`, `asmed2027`) | from that day on, for half a year and while the page is up | named after that |
+  | one day | any other `Daily` (`asmmth2026`, `asmed2027`) | from that day on, for half a year and while the page is up | named after that, and while the notes say "closed" or "opens" |
   | one day | one run with that day in it, or at most 7 days from it (`moulin0427`, `kidsfest0227`) | that of the page | named when the day is outside |
   | several days | one run that has a day of it and ends later (`khufu2027`) | until the end of the page | |
   | any | a list of dates, and the notes have the shows until the last one | as one run, by its shows | |
@@ -2206,12 +2206,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - An event that is on from today on has sessions for the next 32 days (`OPEN_RUN_DAYS`), like the
     places of gbtb, and no `end_time`.
   - `kidsfest0227` has the weekdays of its shows and not their weekends. The shows have a row each
-    (`kidsfest0227a` to `e`), so the festival takes their sessions (`showsOfFestival`).
+    (`kidsfest0227a` to `e`), so the festival takes their sessions (`showsOfFestival`). When the
+    page of one of them was not read, the festival counts as not read either.
   - This costs no request, because the listing has no clock time and every page is read already.
 - **An event whose page was not read keeps its stored row (#844, #849).** The listing alone has no
   time and no shows, and for some events another day. So it writes a new row, and changes none that
   the site still lists; one line under Watch names them. A page that is gone (404, or `{"data":[]}`)
-  is an answer: when the listing has the event over, the stored row ends (#127).
+  counts as not read too while the listing still has the event. When the listing has it over, that
+  is an answer, and the stored row ends (#127). The page of a run of several days is asked for a
+  second time in the same scrape.
 - **A run starts with its next show (#849).** The time was that of the next weekday with a show, so
   a musical that opens on a Thursday at 8pm started at 2pm in the run of a Saturday.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`

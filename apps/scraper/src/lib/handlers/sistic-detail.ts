@@ -348,10 +348,9 @@ function dailyRun(
     return { kind: "since", bounds: boundsOf(saleDay, day), dateText: "Daily" };
   }
   const upUntil = (detail.publish_end_date_time ?? "").slice(0, 10);
-  const isAttraction = isYearsAfter(upUntil, day);
+  const isAttraction = isYearsAfter(upUntil, day) && isYearsAfter(day, newestPicture(detail));
   const today = sgtDate(new Date().toISOString());
-  const first =
-    day < today || (isAttraction && isYearsAfter(day, newestPicture(detail))) ? today : day;
+  const first = day < today || isAttraction ? today : day;
   const longest = isAttraction ? upUntil : addDays(day, LONGEST_EXHIBITION_DAYS);
   if (upUntil && upUntil < first) {
     report(`The listing stands, because its page was up until ${upUntil}`);
@@ -360,6 +359,9 @@ function dailyRun(
   if (longest < first) {
     report(`The listing stands, because that is ${dayDiff(today, day)} days ago`);
     return null;
+  }
+  if (/\b(?:closed|opens)\b/i.test(notesText(detail.event_date_notes ?? ""))) {
+    report("It is on every day, and its notes name a day on which it is closed or opens");
   }
   const [last] = [addDays(first, OPEN_RUN_DAYS - 1), longest, upUntil || longest].sort();
   return { kind: "ahead", bounds: boundsOf(first, last), dateText: "Daily" };
