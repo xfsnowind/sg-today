@@ -31,7 +31,7 @@ import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/n
 
 /** The categories that `upsertEvents` gives a parsed card. */
 const storedCategories = (card: ReturnType<typeof parseEventCards>[number]) =>
-  categorizeEvent(card.title, card.description, card.is_free, card.source);
+  categorizeEvent({ ...card, isFree: card.is_free }).categories;
 
 /**
  * Generates a realistic NParks event card HTML.

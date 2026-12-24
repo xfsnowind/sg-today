@@ -41,15 +41,15 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     };
 
     // ── Cron tick 1: no DB rules, hardcoded falls back to "others" ──
-    const tick1 = categorizeEvent(
-      event.title,
-      event.description,
-      false,
-      event.source,
-      0,
-      0,
-      [], // empty dbKeywords
-    );
+    const tick1 = categorizeEvent({
+      title: event.title,
+      description: event.description,
+      isFree: false,
+      source: event.source,
+      priceMin: 0,
+      priceMax: 0,
+      learnedRules: [],
+    }).categories;
     expect(tick1).toEqual(["others"]);
 
     // ── runCategoryFix: DeepSeek says ["workshops"] ──
@@ -73,15 +73,15 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     // ── Cron tick 2: loadCategoryKeywords returns the new rule ──
     // Simulate by passing learnedRules directly. categorize() should
     // now hit the DB rule and skip hardcoded.
-    const tick2 = categorizeEvent(
-      event.title,
-      event.description,
-      false,
-      event.source,
-      0,
-      0,
+    const tick2 = categorizeEvent({
+      title: event.title,
+      description: event.description,
+      isFree: false,
+      source: event.source,
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
+    }).categories;
     expect(tick2).toEqual(["workshops"]);
   });
 
@@ -93,15 +93,15 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     );
 
     // Same series, different venue — should match the same keyword:
-    const cats = categorizeEvent(
-      "Toastmasters Public Speaking Club @ Tampines CC",
-      "Weekly meeting at our Tampines branch",
-      false,
-      "meetup",
-      0,
-      0,
+    const cats = categorizeEvent({
+      title: "Toastmasters Public Speaking Club @ Tampines CC",
+      description: "Weekly meeting at our Tampines branch",
+      isFree: false,
+      source: "meetup",
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
+    }).categories;
     expect(cats).toEqual(["workshops"]);
   });
 
@@ -120,7 +120,14 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     ["R&B Day Party", "music"],
   ])("a rule learned from %j fires on that title", (title, category) => {
     const learnedRules = buildKeywordRules({ title, source: "onepa" }, [category]);
-    const cats = categorizeEvent(title, null, false, "onepa", 0, 0, learnedRules);
+    const cats = categorizeEvent({
+      title,
+      isFree: false,
+      source: "onepa",
+      priceMin: 0,
+      priceMax: 0,
+      learnedRules,
+    }).categories;
     expect(cats).toEqual([category]);
   });
 
@@ -132,15 +139,14 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     );
 
     // Different source — rule should NOT fire:
-    const eventbriteCats = categorizeEvent(
-      "Free Tasting Workshop @ Bishan CC",
-      null,
-      true,
-      "eventbrite", // ← different source
-      0,
-      0,
+    const eventbriteCats = categorizeEvent({
+      title: "Free Tasting Workshop @ Bishan CC",
+      isFree: true,
+      source: "eventbrite",
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
+    }).categories;
     // The hardcoded table drives: "tasting" → food, "workshop" → workshops. A
     // rule that bled across would skip it and leave ["food", "free"].
     expect(eventbriteCats).toEqual(["food", "workshops", "free"]);

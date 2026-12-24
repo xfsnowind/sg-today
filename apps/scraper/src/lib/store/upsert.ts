@@ -221,7 +221,7 @@ export async function upsertEvents(
   // output now matches DeepSeek's correction instead of clobbering it).
   // A failed read is recorded for the digest (#253) and costs no batch: the
   // events are categorised by the built-in keywords alone.
-  const dbKeywords = await loadCategoryKeywords().catch(() => []);
+  const learnedRules = await loadCategoryKeywords().catch(() => []);
 
   // Collected across the whole batch so the `last_used_at` stamp costs one
   // request per upsert, not one per event. categorizeEvent stays pure and only
@@ -265,23 +265,25 @@ export async function upsertEvents(
     // Recalculate category with correct is_free, price info, DB rules and the
     // source's own label (#86). `toEventInsert` stripped the label, so read it
     // from the scraper event.
-    const categorize = (title: string, fired?: Set<string>) =>
-      categorizeEvent(
+    const categorize = (title: string) =>
+      categorizeEvent({
         title,
-        insert.description,
-        isFree,
+        description: insert.description,
         source,
-        insert.price_min,
-        insert.price_max,
-        dbKeywords,
-        fired,
-      );
+        isFree,
+        priceMin: insert.price_min,
+        priceMax: insert.price_max,
+        learnedRules,
+      });
     const hint = ev._categoryHint?.trim();
-    const category = categorize(hint ? `${hint} ${insert.title}` : insert.title, firedKeywords);
+    const { categories: category, fired } = categorize(
+      hint ? `${hint} ${insert.title}` : insert.title,
+    );
+    for (const keyword of fired) firedKeywords.add(keyword);
     if (
       hint &&
       !isSuspiciousCategory(category, source) &&
-      isSuspiciousCategory(categorize(insert.title), source)
+      isSuspiciousCategory(categorize(insert.title).categories, source)
     ) {
       hintLifted.add(ev.source_id);
     }
