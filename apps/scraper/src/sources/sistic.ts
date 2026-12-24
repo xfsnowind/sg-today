@@ -43,7 +43,7 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { eventEndMs, type ScraperEvent } from "@sg-today/types";
 
 // Supabase PostgrestErrors are plain objects, not Error instances, so the
 // usual `err instanceof Error ? err.message : String(err)` pattern collapses
@@ -892,10 +892,10 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     rows.filter((row) => row.overBudget).map((row) => row.event),
   );
 
-  // Filter out expired events (end_time in the past)
+  // Filter out expired events (end_time in the past). A run is written on its last
+  // day too: its end is stored as that day's midnight (#182).
   const nowMs = Date.now();
-  const isLive = ({ event }: SisticRow) =>
-    !event.end_time || new Date(event.end_time).getTime() > nowMs;
+  const isLive = ({ event }: SisticRow) => !event.end_time || eventEndMs(event) > nowMs;
   const live = rows.filter(isLive);
   const expired = rows.filter((row) => !isLive(row));
   // An expired entry never becomes a new row (f91f0718), but one whose stored
