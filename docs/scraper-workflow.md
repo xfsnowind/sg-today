@@ -833,6 +833,11 @@ exceptions: to read more, add what a real text needs to that grammar.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
+- *Weekdays and dates in one text* give `occurrences` for both (#667). Under a heading
+  with months and a year ("January 2027 Schedule", "January to March 2027 Schedule") the
+  weekdays hold for those months, within the run. Without such a heading they hold for
+  the run, and then the whole text has to be schedule. A date has only the times of its
+  own line. A heading without a year ("June Schedule") is not read.
 - **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session.
 

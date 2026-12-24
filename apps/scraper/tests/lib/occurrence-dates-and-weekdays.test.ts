@@ -123,6 +123,12 @@ describe("another text is read as before", () => {
       ["2027-01-16 15:00-null"],
     ],
     [
+      "weekdays above a heading with months",
+      "Fri: 8pm\nJanuary 2027 Sessions\nSat, 16 Jan 2027: 3pm\nSun: 2pm",
+      "Fri, 04 Dec - Sun, 31 Jan 2027",
+      ["2027-01-16 15:00-null"],
+    ],
+    [
       "months that have dates only",
       "January 2027 Sessions\nSun, 03 Jan 2027 10AM - 1PM\nFebruary 2027 Sessions\nSun, 14 Feb 2027 10AM - 1PM",
       "Sun, 07 Sep - Sun, 14 Feb 2027",
