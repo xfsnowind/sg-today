@@ -1,6 +1,7 @@
-import { getConcerts, getEvents } from "@sg-today/supabase-client";
+import { getConcerts, getEvents, type ViewPart } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
+import { byStartAsc } from "@/lib/concert-rail-rank";
 import { isAllDayEvent } from "@/lib/events/classify";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import { SITE_URL } from "@/lib/page-metadata";
@@ -17,10 +18,13 @@ import { renderConcertsMarkdown } from "@/lib/markdown/concerts";
 import { MARKDOWN_PAGES, parseMarkdownRoute, type MarkdownPage } from "@/lib/markdown/paths";
 import { DATE_LABELS, CATEGORY_LABELS, isDateParam, isCategoryParam } from "@/lib/ssg-constants";
 import type { DateParam, CategoryParam } from "@/lib/ssg-constants";
-import { parseDayRange } from "@sg-today/types";
+import { isEventOver, parseDayRange } from "@sg-today/types";
 import type { DayRange, Event } from "@sg-today/types";
 
 export const runtime = "edge";
+
+/** Events on one page. An assistant cannot scroll on, so what comes first matters (#753). */
+const EVENTS_PER_PAGE = 50;
 
 const CACHE_HEADER = "public, max-age=3600, s-maxage=3600";
 
@@ -43,7 +47,10 @@ interface ReadPage<T> {
 }
 
 interface EventRows {
+  /** In the order they are listed. */
   events: Event[];
+  /** Those of `events` that started before the window. */
+  running?: ReadonlySet<Event>;
   truncated: boolean;
 }
 
@@ -91,15 +98,55 @@ async function fetchEventsForDate(
   search?: string,
   range?: DayRange,
 ): Promise<EventRows> {
-  const { data, hasMore } = await getEvents(getServerSupabase(), {
+  const supabase = getServerSupabase();
+  const view = {
     date,
     category,
-    search,
     from: range?.from ?? undefined,
     to: range?.to ?? undefined,
-    limit: 200,
-  });
-  return { events: data, truncated: hasMore };
+  };
+  if (search) {
+    const { data, hasMore } = await getEvents(supabase, { ...view, search, limit: 200 });
+    return { events: data, truncated: hasMore };
+  }
+
+  // First what starts in the window, then what runs already, last what is over.
+  // By start time alone, the events that run for months hid all of today's.
+  // A part is read only while the page has room, and one row further: that row
+  // tells that there are more.
+  const nowMs = Date.now();
+  const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
+  const listed = new Set<string>();
+  for (const part of ["starting", "running", "over"] as const) {
+    // `starting` can need a second read: a row without an end is over three
+    // hours after its start, and the database filter cannot tell.
+    let page = { hasMore: true, nextOffset: 0 };
+    while (page.hasMore) {
+      const ahead = rows.starting.length + rows.running.length;
+      const room = EVENTS_PER_PAGE + 1 - ahead - (part === "over" ? rows.over.length : 0);
+      if (room <= 0) break;
+      const read = await getEvents(supabase, {
+        ...view,
+        part,
+        offset: page.nextOffset,
+        limit: part === "starting" ? EVENTS_PER_PAGE + 1 : room,
+      });
+      for (const e of read.data) {
+        // Its session is on the page. An event can have some and not be marked recurring.
+        if (!e._occurrence_date && listed.has(e.id)) continue;
+        listed.add(e.id);
+        rows[isEventOver(e, nowMs) ? "over" : part].push(e);
+      }
+      page = read;
+    }
+  }
+
+  const events = [
+    ...rows.starting.sort(byStartAsc),
+    ...rows.running,
+    ...rows.over.sort(byStartAsc),
+  ];
+  return { events, running: new Set(rows.running), truncated: events.length > EVENTS_PER_PAGE };
 }
 
 async function fetchExhibitions(): Promise<Event[]> {
@@ -159,13 +206,12 @@ function homepage(searchParams: URLSearchParams): ReadPage<EventRows> {
 
   return {
     read: () => fetchEventsForDate(date, category, search, { from, to }),
-    render: ({ events, truncated }) =>
+    render: (rows) =>
       renderEventsMarkdown({
+        ...rows,
         heading,
         lead,
-        events,
-        truncated,
-        limit: 50,
+        limit: EVENTS_PER_PAGE,
         // A custom window spans days like the multi-day presets do.
         groupByDay: hasRange || date === "week" || date === "next-week" || date === "weekend",
         canonicalPath,
@@ -180,12 +226,11 @@ function eventsPage(date: DateParam, category?: CategoryParam): ReadPage<EventRo
   const canonicalPath = category ? `/events/${date}/${category}` : `/events/${date}`;
   return {
     read: () => fetchEventsForDate(date, category),
-    render: ({ events, truncated }) =>
+    render: (rows) =>
       renderEventsMarkdown({
+        ...rows,
         heading,
-        events,
-        truncated,
-        limit: 50,
+        limit: EVENTS_PER_PAGE,
         groupByDay: date === "week" || date === "next-week" || date === "weekend",
         canonicalPath,
       }),

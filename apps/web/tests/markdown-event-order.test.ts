@@ -40,6 +40,10 @@ function putRunning(count: number, firstEnd = "2026-07-01"): void {
   }
 }
 
+function putSession(event_id: string, date: string, start_time: string, end_time: string): void {
+  db.occurrences.push({ id: `${event_id} on ${date}`, event_id, date, start_time, end_time });
+}
+
 async function open(path: string) {
   const { pathname, search } = new URL(path, "https://sgtoday.sg");
   const response = await GET(new Request(`https://sgtoday.sg/api/md${pathname}${search}`), {
@@ -72,13 +76,7 @@ describe("the 50 events a markdown page lists (#753)", () => {
     for (let i = 0; i < 38; i++)
       put(`today ${pad(i)}`, `2026-06-03T10:${pad(i)}`, "2026-06-03T22:00");
     put("series", "2026-05-01T10:20", "2026-06-30T11:00", { is_recurring: true });
-    db.occurrences.push({
-      id: "series 3 June",
-      event_id: "series",
-      date: "2026-06-03",
-      start_time: "10:20:30",
-      end_time: "11:00:00",
-    });
+    putSession("series", "2026-06-03", "10:20:30", "11:00:00");
 
     const { titles, count } = await open(path);
 
@@ -127,7 +125,7 @@ describe("the 50 events a markdown page lists (#753)", () => {
   });
 
   it.each([
-    ["/events/week", ["Wednesday 3 Jun", "Friday 5 Jun", "Ongoing"]],
+    ["/events/week", ["Wednesday 3 Jun", "Friday 5 Jun", "Saturday 6 Jun", "Ongoing"]],
     ["/events/weekend", ["Saturday 6 Jun", "Ongoing"]],
     ["/events/next-week", ["Monday 8 Jun", "Ongoing"]],
     ["/?from=2026-06-05&to=2026-06-07", ["Friday 5 Jun", "Saturday 6 Jun", "Ongoing"]],
@@ -153,6 +151,21 @@ describe("the 50 events a markdown page lists (#753)", () => {
 
     expect(titles.slice(0, 4)).toEqual(["sunday 0", "sunday 1", "sunday 2", "running 0"]);
     expect(titles).toHaveLength(50);
+  });
+
+  // The local copy of 24 Dec 2026 has 58 coming sessions of events that are not marked recurring.
+  it("an event with a session in the window is listed once, also when it is not recurring", async () => {
+    putRunning(2);
+    put("workshop", "2026-05-01T13:00", "2026-06-30T14:30");
+    putSession("workshop", "2026-06-05", "13:00:00", "14:30:00");
+    put("morning class", "2026-06-05T09:00", "2026-06-05T10:00");
+    putSession("morning class", "2026-06-05", "09:00:00", "10:00:00");
+
+    const { titles, headings, count } = await open("/?from=2026-06-05&to=2026-06-05");
+
+    expect(titles).toEqual(["morning class", "workshop", "running 0", "running 1"]);
+    expect(headings).toEqual(["Friday 5 Jun", "Ongoing"]);
+    expect(count).toBe("_4 events._");
   });
 
   it("reads one row more than it lists, and not the running ones when today fills the page", async () => {
