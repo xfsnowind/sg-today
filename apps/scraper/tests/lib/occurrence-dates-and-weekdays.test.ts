@@ -422,10 +422,52 @@ describe("another line beside weekdays and a date (#797)", () => {
       });
     });
 
-    it("has two times a day", () => {
-      const sessions = sessionsOf("3pm & 8pm\nSun, 17 Jan 2027: 11am", RUN)!;
-      expect(sessions).toHaveLength(16 * 2 + 1);
-      expect(sessions.filter((s) => s.includes("-17 "))).toEqual(["2027-01-17 11:00-null"]);
+    // Nothing says if they are those of every day or of the dates below. An exhibition is open
+    // for hours, and a show is not.
+    describe("times alone on the first line", () => {
+      const MARCH = "Fri, 05 Mar - Sun, 28 Mar 2027";
+      const TWO = "Fri, 12 Mar 2027: 7.30pm\nSat, 13 Mar 2027: 3pm";
+      const starts = (notes: string) => sessionsOf(notes, MARCH)!.map((show) => show.slice(5, 16));
+
+      it.each([
+        ["8pm", "Sat, 13 Mar 2027: 3pm", ["03-13 15:00"]],
+        ["3pm & 8pm", "Sat, 13 Mar 2027: 11am", ["03-13 11:00"]],
+        ["\n8pm", "Wed (10 Mar, 17 Mar): 3pm", ["03-10 15:00", "03-17 15:00"]],
+        ["7.30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["7.30pm - 9.30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["2pm - 5.59pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["10am - 2pm & 3pm - 7pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["25pm - 30pm", TWO, ["03-12 19:30", "03-13 15:00"]],
+        ["7.30pm (doors open at 7pm)", TWO, ["03-12 19:30", "03-13 15:00"]],
+      ])("are not '%s', and the digest says so", (times, dates, shows) => {
+        const notes = `${times}\n${dates}`;
+        expect(starts(notes)).toEqual(shows);
+        parseOccurrenceText(notes, MARCH, "sistic");
+        expect(drainStructureWarnings()).toEqual([
+          expect.objectContaining({
+            detail: `no show was read for "${times.trim()}", which cannot be read`,
+          }),
+        ]);
+      });
+
+      it.each([
+        "10am - 6pm",
+        "2pm - 6pm",
+        "8pm - 1am",
+        "Opening hours: 10am - 6pm",
+        "Daily: 8pm",
+        "7.30pm - 9.30pm daily",
+        "Every day, 3pm & 8pm",
+      ])("are '%s'", (times) => {
+        const shows = starts(`${times}\nSat, 13 Mar 2027: 11am`);
+        expect(new Set(shows.map((show) => show.slice(0, 5))).size).toBe(24);
+        expect(shows.filter((show) => show.startsWith("03-13"))).toEqual(["03-13 11:00"]);
+      });
+
+      it("are not reported when a date stands beside them", () => {
+        parseOccurrenceText("8pm, 12 Mar 2027\nSat, 13 Mar 2027: 3pm", MARCH, "sistic");
+        expect(drainStructureWarnings()).toEqual([]);
+      });
     });
 
     it.each([

@@ -820,7 +820,7 @@ const PRICE = String.raw`S?\$\s?\d{1,4}(?:\.\d{2})?\b`;
 const LANGUAGES = listOf("English|Mandarin|Cantonese|Chinese|Malay|Tamil|Hindi|Japanese|Korean");
 /**
  * Remarks that never take a show away or move one (#797). Words outside of these make a line
- * unread: "Excluding CNY" was passed over by a list of the words that do, and no such list is whole.
+ * unread. A list of the words that do take one away is never whole: "Excluding CNY" was missing.
  */
 const REMARKS = new RegExp(
   [
@@ -844,18 +844,28 @@ const NO_WORD = /^[\s,;.:()*•–-]*$/;
 
 const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)\b`;
 const OPENING_HOURS = String.raw`(?:daily\s+)?(?:opening|operating)\s+hours\b`;
-/** "Opening hours: 10am - 6pm", "Daily: 10am - 6pm", "10am - 6pm daily", "10am - 6pm". */
+/** Times without a date: "Opening hours: 10am - 6pm", "Daily: 8pm", "10am - 6pm daily", "8pm". */
 const HOURS = new RegExp(
-  String.raw`^\s*(?:${EVERY_DAY}|${OPENING_HOURS})?\s*[,:]?\s*(${TIMES})(?:\s*,?\s*${EVERY_DAY})?`,
+  String.raw`^\s*(?!.*\d\s*${WHOLE_MONTH})(${EVERY_DAY}|${OPENING_HOURS})?\s*[,:]?\s*` +
+    String.raw`(${TIMES})(\s*,?\s*${EVERY_DAY})?`,
   "i",
 );
+
+/** One range of four hours or more: an exhibition is open so long, and few shows are. */
+function areOpeningHours(list: string): boolean {
+  const [range, ...others] = readTimes(list);
+  if (!range?.end_time || others.length > 0) return false;
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  const length = minutes(range.end_time) - minutes(range.start_time);
+  return (length < 0 ? length + 24 * 60 : length) >= 4 * 60;
+}
 
 /**
  * The lines of a schedule, without the remarks below it (#797). Above it or in it a remark stays,
  * because it can be the heading of the lines below: "Free admission".
  *
- * Hours on the first line, beside dates alone, are written as those of "Mon - Sun". Below a date
- * they are often the hours of the venue, or more times of that date.
+ * Hours of every day on the first line, beside dates alone, are written as those of "Mon - Sun".
+ * Below a date they are often those of the venue. "8pm" can be the time of the dates below it.
  */
 function scheduleLines(text: string): string[] {
   const schedule = text.split("\n");
@@ -863,7 +873,11 @@ function scheduleLines(text: string): string[] {
   if (schedule.some((line) => line.search(WEEKLY) >= 0)) return schedule;
   const first = schedule.findIndex((line) => SAYS_MORE.test(line));
   return schedule.map((line, i) =>
-    i === first ? line.replace(HOURS, (_, times: string) => `Mon - Sun: ${times}`) : line,
+    i !== first
+      ? line
+      : line.replace(HOURS, (written, before?: string, times = "", behind?: string) =>
+          before || behind || areOpeningHours(times) ? `Mon - Sun: ${times}` : written,
+        ),
   );
 }
 
@@ -1151,10 +1165,7 @@ export function readDatesInBrackets(
   return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions, run, isWhole };
 }
 
-/**
- * Weekdays or hours with a time and without a date: "Sundays (Beginner) : 1PM - 4PM". Times alone
- * are often those of the date above them.
- */
+/** Weekdays or hours with a time and without a date: "Sundays (Beginner) : 1PM - 4PM". */
 const NAMES_WEEKDAYS = new RegExp(
   String.raw`^\s*(?:(?:every\s+)?${DAYS}\b|${EVERY_DAY}|${OPENING_HOURS})` +
     String.raw`(?!.*\d\s*${WHOLE_MONTH}).*?${TIME_TOKEN}` +
@@ -1173,8 +1184,13 @@ function reportWeekdaysNotRead(text: string, source?: string): void {
   );
   const has = (line: string, grammar: RegExp, remark: RegExp) =>
     readPureLines(line, grammar, remark).found.length > 0;
+  const first = lines.findIndex((line) => SAYS_MORE.test(line));
+  // Times alone below a date are most often its own.
   const weekly = lines.findIndex(
-    (line) => has(line, WEEKLY, WEEKLY_REMARK) || NAMES_WEEKDAYS.test(line),
+    (line, i) =>
+      has(line, WEEKLY, WEEKLY_REMARK) ||
+      NAMES_WEEKDAYS.test(line) ||
+      (i === first && HOURS.test(line)),
   );
   if (!source || weekly < 0) return;
   const unread = lines.findIndex(
