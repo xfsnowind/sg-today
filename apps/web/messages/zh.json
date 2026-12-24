@@ -360,7 +360,6 @@
     "categoryEvents": "新加坡 {dateLabel} <span>{categoryLabel}</span> 活动",
     "eventCount": "{count} 场活动",
     "eventsWord": "场活动",
-    "updatedAgo": "{ago} 前更新",
     "noEvents": "{dateLabel} 暂无活动 — 请尝试其他日期。",
     "citationDefault": "新加坡 {dateLabel} 共 {count} 场活动，每天从 20+ 官方来源刷新。",
     "citationCategory": "新加坡 {dateLabel} 共 {count} 场 {categoryLabel} 活动，每天从 20+ 官方来源刷新。"
