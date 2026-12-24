@@ -106,7 +106,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 123 |
 | `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `DedupRow`, `SourceRun` | 322 |
 | `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 225 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 349 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix` | 346 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
@@ -114,7 +114,6 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 430 |
-| `src/lib/partition.ts` | Greedy bin-packing of sources (no production caller) | `partitionSources` | 28 |
 
 ### Sources
 
@@ -145,11 +144,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Responsibility | Lines |
 | --- | --- | --- |
 | `src/scripts/delete-all-events.ts` | Delete every event and occurrence (reset-db skill) | 58 |
-| `src/scripts/audit-dates.ts` | One-off date audit dump (no caller) | 56 |
 | `src/scripts/audit-rules.ts` | Re-run the rule chain, DeepSeek on misses, write mismatches (no caller) | 446 |
-| `src/scripts/backfill-eventbrite-images.ts` | One-shot image URL backfill (no caller) | 92 |
-| `src/scripts/export-events.ts` | Dump active events to JSON (no caller) | 45 |
-| `src/scripts/latest-run-audit.ts` | Compare the latest session's rows with API fields (no caller) | 165 |
 
 ## Data shapes
 
@@ -187,7 +182,6 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - HTML strip and entity decode variants, each with another output than `lib/fetch/html-utils.ts` for some text. PIPE-10 replaced the four that had none.
 - Hand-built `+08:00` strings in some sources and handlers beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
-- Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
 - eventbrite holds most of its parsing. PIPE-14.
 - Five ways to retire a row the listing stopped showing. PIPE-15.
 - `audit.ts` asks DeepSeek about the stored events in three passes after its scrape (dates that fail `validateExtraction`, categories, prices). The daily scrape has none of them: it asks inline. They stay (PIPE-16).
