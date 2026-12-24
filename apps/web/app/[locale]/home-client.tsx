@@ -126,7 +126,6 @@ function HomeClientInner({
     <div className="min-h-screen bg-white">
       {heroVariant && heroDateLabel && (
         <HeroSummary
-          events={events}
           totalCount={totalCount}
           variant={heroVariant}
           dateLabel={heroDateLabel}
