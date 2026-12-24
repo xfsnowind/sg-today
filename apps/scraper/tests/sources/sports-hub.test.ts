@@ -394,6 +394,7 @@ describe("scrapeSportsHub, a show whose day or hour does not exist", () => {
     ["a run held at 45pm", {}, `${run}<p>It is held at the Stadium at 45pm</p>`, [CONCERT]],
     ["a run open from 11.75AM", {}, `${run}<p>Open 11.75AM - 10PM</p>`, [CONCERT]],
     ["one evening at 45pm", {}, "<p>It is held at the Stadium at 45pm</p>", [CONCERT]],
+    ["a Dates panel with 7:75pm", {}, datesPanel("15 May 2026, 7:75pm"), [CONCERT]],
     [
       "a card for 45 of month 13, every Saturday",
       { dates: ["2026-13-45"], displayDate: "Every Saturday 2pm to 4pm" },
