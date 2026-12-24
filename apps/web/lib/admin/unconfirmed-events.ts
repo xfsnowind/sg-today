@@ -29,7 +29,8 @@ export async function readConfirmedIds(
 
 /** `gone`: the event was deleted since the run (#362). `skipped_confirmed`: it is as it was. */
 export type UnconfirmedWrite =
-  | { status: "written" | "gone" | "skipped_confirmed" }
+  | { status: "written" }
+  | { status: "gone" | "skipped_confirmed" }
   | { status: "write_failed"; error: string };
 
 /** Updates an event unless the operator has confirmed it. */
