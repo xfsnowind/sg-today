@@ -26,7 +26,9 @@ vi.mock("next-intl/server", async () => {
 vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
 vi.mock("@/app/[locale]/concerts/concerts-client", () => ({ ConcertsClient: () => null }));
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => ({}) }));
-vi.mock("@sg-today/supabase-client", () => ({ getEvents: async () => ({ data: [], dbMatchCount: 0 }) }));
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: async () => ({ data: [], dbMatchCount: 0 }),
+}));
 
 import { buildAlternates } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
