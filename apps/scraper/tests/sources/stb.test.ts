@@ -25,13 +25,13 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import {
-  scrapeVisitSG,
   decodeEntities,
   toSourceId,
   extractCards,
   isVisitSgFree,
-} from "../../src/sources/stb.js";
-import type { VisitSGCard } from "../../src/sources/stb.js";
+} from "../../src/lib/handlers/visitsg-cards.js";
+import type { VisitSGCard } from "../../src/lib/handlers/visitsg-cards.js";
+import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
 function makeVisitSGCard(overrides: Record<string, unknown> = {}) {
@@ -373,6 +373,34 @@ describe("scrapeVisitSG", () => {
     expect(drainStructureWarnings().map((w) => [w.source, w.kind, w.detail])).toEqual([
       ["visitsg", "unwritten", expect.stringMatching(/^"30 Feb 2027".*no date was read/)],
       ["visitsg", "unwritten", expect.stringMatching(/^"31 Feb 2027".*no date was read/)],
+    ]);
+  });
+
+  it("skips a venue page that will not parse, and reads the next one", async () => {
+    const pages: Record<string, unknown> = {
+      "https://www.esplanade.com/broken": 20270305,
+      "https://www.esplanade.com/good": "3/5/2027 8:00:00 PM +08:00",
+    };
+    const listing = makePageHtml(
+      Object.keys(pages).map((ctaUrl) =>
+        makeVisitSGCard({ ctaUrl, eventStartDate: "03-01-2027", eventEndDate: "03-31-2027" }),
+      ),
+    );
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      text: async () =>
+        url === PAGE_URL
+          ? listing
+          : `<script type="application/ld+json">
+              ${JSON.stringify({ "@type": "Event", startDate: pages[url] })}</script>`,
+    }));
+
+    await scrapeVisitSG();
+
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as ScraperEvent[];
+    expect(rows.map((row) => row.start_time)).toEqual([
+      "2027-03-01T00:00:00.000Z",
+      "2027-03-05T20:00:00.000+08:00",
     ]);
   });
 
