@@ -666,6 +666,22 @@ function clockTime(iso: string | null | undefined): string | null {
 }
 
 /**
+ * Whether the page names more than one show on the one day of the listing (#849):
+ * "Sat, 3 Apr 2027, 2.30pm & 7.30pm". The times alone can be in the notes.
+ */
+export function hasShowsOfOneDay(detail: SisticDetailResponse, bounds: RunBounds): boolean {
+  const { startDate, endDate } = listedRun(bounds);
+  const shows = showsByDate(detail, "")?.occurrences ?? [];
+  return startDate === endDate && shows.length > 1 && shows.every(({ date }) => date === startDate);
+}
+
+/** The shows of a page that says nothing but their dates and times. */
+function showsByDate(detail: SisticDetailResponse, eventDate: string) {
+  const text = `${detail.event_date ?? ""} ${detail.event_date_notes ?? ""}`;
+  return parseDatedSchedule(text, eventDate, "sistic");
+}
+
+/**
  * The sessions of a run by its detail page: from `event_date_notes`, or from the page's
  * `event_date` when it has no notes. Null when neither says.
  */
@@ -684,9 +700,9 @@ export function detailOccurrences(
   const run = listedRun(bounds);
   const start = listedStart(bounds);
   // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
-  const parsed = notes
-    ? parseOccurrenceText(notes, eventDate, "sistic", run)
-    : parseDatedSchedule(detail.event_date ?? "", eventDate, "sistic");
+  const parsed =
+    showsByDate(detail, eventDate) ??
+    (notes ? parseOccurrenceText(notes, eventDate, "sistic", run) : null);
   if (byPage?.kind === "ahead" && !parsed?.occurrences && !parsed?.weekdays) {
     return generateOccurrences({
       startDate: run.startDate!,

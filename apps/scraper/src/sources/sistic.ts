@@ -4,6 +4,7 @@ import {
   applyPageRun,
   detailDeepSeekText,
   detailOccurrences,
+  hasShowsOfOneDay,
   keepPageTimes,
   mapDetailToTicketFields,
   type PageRun,
@@ -504,8 +505,9 @@ export async function enrichWithDetailTimes(
  * last one. So the 14 days of the rule are counted on the run of the listing too: else a show on
  * Saturdays was on every day of the last two weeks (#788).
  */
-function shouldHaveSessions({ event, bounds, run }: SisticRow): boolean {
+function shouldHaveSessions({ event, bounds, run, detail }: SisticRow): boolean {
   if (run || shouldGenerateOccurrences(event)) return true;
+  if (detail && hasShowsOfOneDay(detail, bounds)) return true;
   const { startDate, endDate } = listedRun(bounds);
   if (!startDate || !endDate) return false;
   return shouldGenerateOccurrences({
