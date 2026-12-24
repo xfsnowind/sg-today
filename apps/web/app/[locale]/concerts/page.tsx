@@ -18,12 +18,11 @@ import { ConcertsClient } from "./concerts-client";
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
 // Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
 // → "Prerendered pages".
+//
+// The `now` this page renders with is the last BUILD time. That is why the
+// client re-filters against a live clock (see concerts-client.tsx); this fetch
+// exists for SEO and first paint.
 export const dynamic = "force-static";
-
-// There is no ISR, so the `now` this page renders with is the last BUILD time.
-// That is why the client re-filters against a live clock (see
-// concerts-client.tsx); this fetch exists for SEO and first paint.
-export const revalidate = 3600;
 
 /**
  * Server-side ceiling. `fetchAll` is deliberately NOT set: `ConcertQuery`

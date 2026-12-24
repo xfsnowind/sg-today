@@ -22,9 +22,6 @@ import { ExhibitionsClient } from "./exhibitions-client";
 // → "Prerendered pages".
 export const dynamic = "force-static";
 
-// Inert on Cloudflare (no ISR) — freshness comes from redeploys.
-export const revalidate = 3600;
-
 export async function generateMetadata({
   params,
 }: {
