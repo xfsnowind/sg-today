@@ -242,34 +242,6 @@ describe("scrapeNatGallery (sitemap + JSON-LD pipeline)", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros when sitemap is empty", async () => {
-    mockFetch.mockImplementation(async () => ({
-      ok: true,
-      status: 200,
-      url: SITEMAP_URL,
-      text: async () => sitemapXml([]),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("returns zeros when no URLs survive filtering", async () => {
-    const urls = [
-      "https://www.nationalgallery.sg/sg/en/about.html",
-      "https://www.nationalgallery.sg/sg/en/visit.html",
-    ];
-    mockFetch.mockImplementation(async (url: string) => ({
-      ok: true,
-      status: 200,
-      url,
-      text: async () => sitemapXml(urls),
-    }));
-    const result = await scrapeNatGallery();
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   it("uses the final URL after redirect for source_url and source_id", async () => {
     const urls = ["https://www.nationalgallery.sg/sg/en/festivals/light-to-night-2026.html"];
     const finalUrl =
@@ -1342,6 +1314,18 @@ describe("a site that refuses us (digest 2026-12-24)", () => {
     expect(asked).toHaveLength(5);
   });
 
+  // Each page is an event. One of 40 is under the share that reads as a block, so
+  // without `fewEscalate` it would be filed under Watch, out of the subject line.
+  it("escalates a single page it could not read, however many it read", async () => {
+    serve(pageUrls(40), (url) => ({ status: url === pageUrl(7) ? 503 : 200 }));
+    expect((await scrapeNatGallery(noWait)).found).toBe(39);
+    const failures = drainFetchFailures();
+    expect(failures).toEqual([
+      expect.objectContaining({ status: 503, count: 1, urls: [pageUrl(7)] }),
+    ]);
+    expect(failures[0].scattered).toBeUndefined();
+  });
+
   it("does not wait for a page that is gone", async () => {
     serve(pageUrls(2), (url) => ({ status: url === pageUrl(0) ? 404 : 200 }));
     expect((await scrapeNatGallery(noWait)).found).toBe(1);
@@ -1373,6 +1357,52 @@ describe("a site that refuses us (digest 2026-12-24)", () => {
       text: async () => (url === SITEMAP_URL ? sitemapXml(pageUrls(3)) : "<html></html>"),
     }));
     await expect(scrapeNatGallery(noWait)).rejects.toThrow(/none of the 3 event pages/);
+  });
+});
+
+// PR #640 review: each of these was a success with 0 events, "may be a quiet day".
+describe("a sitemap that names no event page to read", () => {
+  const about = "https://www.nationalgallery.sg/sg/en/about.html";
+  const over = "https://www.nationalgallery.sg/sg/en/talks/over.html";
+  const moved = Array.from(
+    { length: 300 },
+    (_, i) => `https://www.nationalgallery.sg/sg/en/whats-on/show-${i}.html`,
+  );
+
+  beforeEach(() => {
+    resetFetchFailures();
+    resetStructureWarnings();
+  });
+
+  it.each([
+    ["is a challenge page", "<html>Just a moment...</html>", "0 total URLs, 0 event URLs"],
+    ["is empty", "", "0 total URLs, 0 event URLs"],
+    ["lists nothing", sitemapXml([]), "0 total URLs, 0 event URLs"],
+    ["has only other pages", sitemapXml([about]), "1 total URLs, 0 event URLs"],
+    ["has only addresses of a new shape", sitemapXml(moved), "300 total URLs, 0 event URLs"],
+    [
+      "has only events that are over",
+      sitemapXml([over]),
+      "1 total URLs, 1 event URLs after filter, 1 skipped",
+    ],
+  ])("fails the run when it %s", async (_name, body, counts) => {
+    vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["over"]));
+    mockFetch.mockImplementation(async (url: string) => ({
+      ok: true,
+      status: 200,
+      url,
+      text: async () => body,
+    }));
+
+    const failure = await scrapeNatGallery(noWait).catch((e: Error) => e);
+
+    expect(failure).toBeInstanceOf(Error);
+    expect((failure as Error).message).toContain(counts);
+    expect((failure as Error).message).toContain(`${body.length}-byte sitemap`);
+    // The check learned nothing, so yesterday's abandoned-row warning keeps its day count.
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "natgallery", skippedCheck: "abandonedRows" }),
+    ]);
   });
 });
 
@@ -1432,13 +1462,17 @@ describe("a festival programme that also has a page of its own", () => {
   };
   const timed = { ...dated, startDate: "2027-01-15T20:30:00.000+08:00" };
 
-  async function idsOf(pages: Record<string, object>): Promise<string[]> {
+  async function idsOf(
+    pages: Record<string, Record<string, unknown> & { when?: string }>,
+  ): Promise<string[]> {
     mockFetch.mockImplementation(async (url: string) => ({
       ok: true,
       status: 200,
       url,
       text: async () =>
-        url === SITEMAP_URL ? sitemapXml(Object.keys(pages)) : detailHtml({ ...pages[url] }),
+        url === SITEMAP_URL
+          ? sitemapXml(Object.keys(pages))
+          : detailHtml(pages[url], pages[url].when),
     }));
     await scrapeNatGallery(noWait);
     const rows = vi.mocked(upsertEvents).mock.calls[0][0] as Array<{ source_id: string }>;
@@ -1460,5 +1494,57 @@ describe("a festival programme that also has a page of its own", () => {
         [workshop]: otherDay,
       }),
     ).toEqual(["pop-quiz", "social-house", "POP-Quiz"]);
+  });
+
+  // PR #640 review: a week after its end the own page is no longer read, and the
+  // festival page came back as a new row of an event long stored.
+  describe("once its own page is skipped as over", () => {
+    const today = { ...artAliveWorkshop, startDate: "2027-02-10T11:00:00.000+08:00" };
+    const live = "https://www.nationalgallery.sg/sg/en/talks/live.html";
+
+    beforeEach(() => {
+      vi.useFakeTimers({ now: new Date("2027-02-10T03:00:00+08:00"), toFake: ["Date"] });
+      vi.mocked(loadEndedRowIds).mockResolvedValueOnce(new Set(["POP-Quiz"]));
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("is not written as a new row", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: dated,
+          [workshop]: timed,
+          [live]: today,
+        }),
+      ).toEqual(["live"]);
+    });
+
+    it("is written when it is another event: not over, or of another name", async () => {
+      const nextYear = {
+        ...dated,
+        startDate: "2028-01-14T00:00:00.000+08:00",
+        endDate: "2028-01-21T23:59:00.000+08:00",
+      };
+      expect(
+        await idsOf({
+          [`${programmes.replace("2027", "2028")}/pop-quiz.html`]: nextYear,
+          [`${programmes}/social-house.html`]: { ...dated, name: "Social House" },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz", "social-house"]);
+    });
+
+    it("is written while it has a session to come, whatever the end of its first one", async () => {
+      expect(
+        await idsOf({
+          [`${programmes}/pop-quiz.html`]: {
+            ...dated,
+            when: "15 January &amp; 19 February 2027, 8pm",
+          },
+          [workshop]: timed,
+        }),
+      ).toEqual(["pop-quiz"]);
+    });
   });
 });

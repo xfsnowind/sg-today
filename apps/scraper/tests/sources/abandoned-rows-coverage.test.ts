@@ -745,6 +745,48 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
     ]);
   });
 
+  // PR #640 review: the digest said "read no start date" of a row whose date was
+  // read, and which is left alone because the event is written under another id.
+  describe("a stored festival programme that got a page of its own", () => {
+    const programme =
+      "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes/pop-quiz.html";
+
+    async function run(ownPage: string) {
+      const pages = [programme, ownPage];
+      stubFetch((url) => {
+        if (pages.includes(url)) return { ok: true, status: 200, text: detail("POP! Quiz") };
+        const locs = pages.map((u) => `<url><loc>${u}</loc></url>`).join("");
+        return { ok: true, status: 200, text: `<urlset>${locs}</urlset>` };
+      });
+      expect((await scrapeNatGallery()).found).toBe(1);
+      return drainStructureWarnings().filter((w) => w.selector === "abandonedRows");
+    }
+
+    it("is watched as a second row of the event, not as one without a date", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+        { ...STORED, source_id: "POP-Quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html")).toEqual([
+        expect.objectContaining({
+          selector: "abandonedRows",
+          kind: "unwritten",
+          detail:
+            "1 active rows repeat an event that this run wrote under another id, so nothing " +
+            "updates them and the site lists the event twice",
+          sample: "pop-quiz (stored 2027-01-16)",
+        }),
+      ]);
+    });
+
+    it("is not mentioned when both pages have one id, so its row was written", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/pop-quiz.html")).toEqual([]);
+    });
+  });
+
   // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new
   // slug, so the run sees the new id and the old row is abandoned.
   it("reports the row of a page that now redirects to a new slug", async () => {
