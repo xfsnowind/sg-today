@@ -145,6 +145,7 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
     "Festival pass USD $80",
     "A US$ card is accepted. Pass $20",
     "Win up to S$10000. Pass $20",
+    "A prize purse of $500",
     // The STB scraper reads a price in these two (`stb.test.ts`).
     "A prize pool of $500",
     "PLUS$ card accepted. Pass $20",
