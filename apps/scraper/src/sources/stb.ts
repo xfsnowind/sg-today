@@ -1,6 +1,7 @@
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { withinBudget } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { ID_CHUNK } from "../lib/store/ended-rows.js";
@@ -203,23 +204,17 @@ export async function enrichFromVenueJsonLd(
     const venue = ev.source_url ? venueOf(ev.source_url) : null;
     return ev.source_url && venue ? [{ ev, venue, fetchUrl: ev.source_url.split("?")[0] }] : [];
   });
-  if (candidates.length > ENRICH_FETCH_LIMIT) {
-    const detail =
-      `${candidates.length} venue pages to read but the fetch budget is ` +
-      `${ENRICH_FETCH_LIMIT} — ${candidates.length - ENRICH_FETCH_LIMIT} not read this run, ` +
-      "so those events are not enriched from their venue page";
-    console.error(`[visitsg] ${detail}`);
-    recordStructureWarning({
-      source: "visitsg",
-      selector: "venue ctaUrl pages (ENRICH_FETCH_LIMIT)",
-      detail,
-      url: PAGE_URL,
-      truncation: "budget",
-    });
-  }
+  const toRead = withinBudget(candidates, ENRICH_FETCH_LIMIT, (listed) => ({
+    source: "visitsg",
+    selector: "venue ctaUrl pages (ENRICH_FETCH_LIMIT)",
+    detail:
+      `${listed} venue pages to read but the fetch budget is ` +
+      `${ENRICH_FETCH_LIMIT} — ${listed - ENRICH_FETCH_LIMIT} not read this run, ` +
+      "so those events are not enriched from their venue page",
+    url: PAGE_URL,
+  }));
 
   let count = 0;
-  const toRead = candidates.slice(0, ENRICH_FETCH_LIMIT);
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, venue, fetchUrl } of toRead) {
     const page = await fetchTextRecorded(

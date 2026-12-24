@@ -840,6 +840,10 @@ exceptions: to read more, add what a real text needs to that grammar.
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
   unified parser).
 - `lib/occurrences/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
+- `lib/occurrences/pending-occurrences.ts` — `attachPendingOccurrences` (the
+  pipeline above up to `generateOccurrences`, for luma, meetup, esplanade and
+  sportshub) and `buildPendingOccurrences` (its last step: the row's own days
+  and times stand in for what the text leaves out).
 - `lib/occurrences/occurrence-generator.ts` — `generateOccurrences` (expands a
   schedule descriptor to dated rows). At most 366 days of them: a longer
   run gets the days from today on, not its first 366, or a run that began
@@ -1993,12 +1997,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   requests on this source today.** The listing API returns date
   RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so
   the in-memory `start_time` is always a placeholder and
-  `needsTimeEnrichment` is true for essentially every event — time
+  `sisticNeedsDetailTime` is true for essentially every event — time
   enrichment already selects the whole catalogue and the gate is a
   subset of it. Two consecutive runs both issued 330 detail requests
   with 319 release times already stored (2026-09-03). The gate is
   kept as the correct mechanism; making it bite requires narrowing
-  `needsTimeEnrichment`, a MODIFY of a rule that has guarded two
+  `sisticNeedsDetailTime`, a MODIFY of a rule that has guarded two
   real date bugs — tracked as follow-up on #60. When its read of the
   stored release times fails, the run fetches every detail page and
   records a `kind: "database"` warning (#447).
@@ -2042,6 +2046,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
   past the cap reach the digest as a `budget` truncation (#96).
+- **The description is HTML inside an attribute (#636).** The page's own
+  entities are decoded to read the card JSON; `htmlToText` then drops the
+  description's tags and decodes its entities, once.
 - **A page with no readable card throws (#120).** The all-happenings
   page always lists events, so a 200 that yields no `"cardTitle_t":`
   card (a redesign, an empty shell, or every card unreadable) fails
@@ -2210,7 +2217,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - Standard JSON-LD or API-driven sources. Rarely problematic.
 - nlb: form-encoded POST API; gives canonical `eventStartDate` +
-  `eventCharges`.
+  `eventCharges`. Its descriptions are HTML: `htmlToText` drops the tags
+  and decodes the entities before the cut at 500 characters (#636).
 - esplanade: `__NEXT_DATA__` event node on each detail page (JSON-LD
   Event as fallback), enriched on demand from STB's `ctaUrl` allow-list
   when STB cards point here. The run skips pages whose row ended and
@@ -2234,6 +2242,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Date + time are card-level only**: both come from the
   `event-card-particular` block. A card whose day is not on the calendar
   is held on today for `applyDateAutoFix`, as one that can't be read (#598).
+- **A card's attributes are HTML (#636).** The title and the image address
+  are read from attributes, so their entities are decoded, once
+  (`decodeEntities`). Before, the site showed "Coco &amp; Friends
+  Programme", and the `#` of a `&#39;` in an image address cut the url. The
+  `source_id` of a card without a path is made from the title as the page
+  writes it, so no stored id changes.
 - **The detail page corrects the price.** A card's "Free" is sometimes
   wrong ("June School Holiday Programmes", $60-$72), so the scraper
   reads the detail page of every card that says "Free" or shows no

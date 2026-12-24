@@ -67,7 +67,7 @@ export async function readReviewPage(
   return { ok: true, events: (data ?? []) as ReviewEvent[], total: count ?? 0 };
 }
 
-/** The dates of recurring events, summarised for each. A failed read gives none of them. */
+/** The dates of recurring events, summarised for each, also for one that has none. A failed read gives no summary. */
 export async function readOccurrences(
   supabase: SupabaseClient,
   eventIds: string[],
@@ -78,7 +78,7 @@ export async function readOccurrences(
   // events that DO have occurrences look like they have fewer — the same
   // clamp that produced a phantom orphan count in the scraper audit. Page
   // explicitly and stop on a short page.
-  const rows = new Map<string, OccurrenceRow[]>();
+  const rows = new Map<string, OccurrenceRow[]>(eventIds.map((id) => [id, []]));
   const CHUNK = 1000;
   for (let offset = 0; ; offset += CHUNK) {
     const { data, error, status } = await supabase
@@ -92,11 +92,7 @@ export async function readOccurrences(
     // ended the loop and the dates read so far showed as the whole series.
     if (error) return { ok: false, error: readErrorMessage(error, status) };
     const batch = (data ?? []) as Array<OccurrenceRow & { event_id: string }>;
-    for (const row of batch) {
-      const list = rows.get(row.event_id);
-      if (list) list.push(row);
-      else rows.set(row.event_id, [row]);
-    }
+    for (const row of batch) rows.get(row.event_id)?.push(row);
     if (batch.length < CHUNK) break;
   }
   const byEvent: Record<string, OccurrenceSummary> = {};

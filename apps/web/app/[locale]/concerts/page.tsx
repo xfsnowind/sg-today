@@ -69,11 +69,11 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
   let initialCount = 0;
 
   try {
-    const { concerts, count } = await fetchHomeConcerts(getServerSupabase(), {
+    const { concerts, dbMatchCount } = await fetchHomeConcerts(getServerSupabase(), {
       limits: { main: SSR_LIMIT, headliners: HEADLINER_SSR_LIMIT },
     });
     initialEvents = concerts;
-    initialCount = count;
+    initialCount = dbMatchCount;
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client renders the empty state if the prefetch fails.

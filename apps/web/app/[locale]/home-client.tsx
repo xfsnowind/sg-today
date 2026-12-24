@@ -98,7 +98,7 @@ function HomeClientInner({
     });
   // The number shown by the hero stat, the active date pill, the range trigger
   // and MobileFilters. DERIVED from `events`, never reported alongside them:
-  // until 2026-09-12 all four read getEvents' `count`, the pre-filter PostgREST
+  // until 2026-09-12 all four read getEvents' `dbMatchCount`, the pre-filter PostgREST
   // total, and on prod that evening `?date=week` announced 1,035 above 288
   // rendered cards while the reported `?date=weekend&category=tech&search=ai`
   // announced 5 above 2. A count computed from a different set than the one on

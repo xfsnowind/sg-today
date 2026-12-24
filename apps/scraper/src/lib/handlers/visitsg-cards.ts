@@ -3,7 +3,7 @@
  * each card describes, and the `source_id` that row is stored under.
  */
 import type { ScraperEvent } from "@sg-today/types";
-import { stripHtmlTags } from "../fetch/html-utils.js";
+import { htmlToText, stripHtmlTags } from "../fetch/html-utils.js";
 import { parseDate } from "./stb.js";
 import { venueOf } from "./visitsg-venue.js";
 
@@ -16,8 +16,6 @@ export function decodeEntities(html: string): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">");
 }
-
-const stripTags = stripHtmlTags;
 
 // #478 — "free-roaming VR" and "free-flow drinks" say nothing about the ticket.
 const FREE_TEXT_RE =
@@ -183,9 +181,8 @@ export function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent |
 
   const endIso = cardEnd(card);
 
-  // Strip HTML from description
   const rawDescription = card.cardDescription_t ?? "";
-  const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
+  const description = rawDescription ? htmlToText(rawDescription).slice(0, 500) : null;
 
   const isFree = isVisitSgFree(card);
 

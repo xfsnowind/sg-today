@@ -58,6 +58,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { enrichWithDetailTimes } from "../../src/sources/sistic.js";
+import { sisticRows } from "../helpers/sistic-rows.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -130,7 +131,7 @@ describe("#285 sistic: fetchDetailTime's DeepSeek step", () => {
       } as unknown as EventInsert,
     ];
 
-    await enrichWithDetailTimes(inserts, new Map([["sched-show", 0]]));
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     const cached = mockPutCachedDate.mock.calls[0]?.[2]?.startTime ?? null;
     expect(inserts[0].start_time, "event start_time").toSatisfy(readable);
@@ -172,7 +173,7 @@ describe("#399 sistic: an answer's end date is the day the event ends", () => {
   it("takes a fresh answer's end as it is", async () => {
     serve();
     const inserts = [row()];
-    await enrichWithDetailTimes(inserts, new Map([["countdown", 0]]));
+    await enrichWithDetailTimes(sisticRows(inserts));
     expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
   });
 
@@ -184,7 +185,7 @@ describe("#399 sistic: an answer's end date is the day the event ends", () => {
       confidence: 95,
     });
     const inserts = [row()];
-    await enrichWithDetailTimes(inserts, new Map([["countdown", 0]]));
+    await enrichWithDetailTimes(sisticRows(inserts));
     expect(inserts[0].end_time).toBe("2099-01-01T02:00:00+08:00");
   });
 });

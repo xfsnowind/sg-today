@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import { GET } from "@/app/api/md/[[...path]]/route";
 import { middleware } from "@/middleware";
 
-const none = { data: [], count: 0, hasMore: false };
+const none = { data: [], dbMatchCount: 0, hasMore: false };
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: vi.fn(async () => none),
   getConcerts: vi.fn(async () => none),
