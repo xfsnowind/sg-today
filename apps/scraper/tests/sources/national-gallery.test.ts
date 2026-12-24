@@ -683,6 +683,26 @@ describe('a placeholder-shaped end that the "When:" line states (#429)', () => {
     expect(dates).toEqual(["2026-02-21", "2026-02-22", "2026-02-27", "2026-02-28", "2026-03-01"]);
   });
 
+  // The JSON-LD run is longer than the period whose hours the text ends with (#662).
+  it("gives the hours of a period to the shows of that period only", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-23T03:00:00+08:00"));
+
+    const e = await scrapeOne(
+      "2026-10-01T00:00:00.000+08:00",
+      "2027-02-28T23:59:00.000+08:00",
+      "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm",
+    );
+
+    const sessions = (e._pendingOccurrences as { date: string; start_time: string }[]).map(
+      (o) => `${o.date} ${o.start_time}`,
+    );
+    expect(sessions).toEqual([
+      ...["2026-11-28 21:05", "2026-12-05 21:05", "2026-12-12 21:05"],
+      ...["2026-12-19 21:05", "2026-12-26 21:05", "2027-01-02 21:05"],
+    ]);
+  });
+
   // "Building Highlights" and its siblings write a line per language (#336).
   it("writes the tours of every line, two on a day that has two", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });

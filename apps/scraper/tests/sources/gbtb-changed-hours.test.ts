@@ -85,14 +85,40 @@ describe("a weekly show with other hours for a period", () => {
     });
   });
 
+  // A caller has bounds of its own, and they can be wider than the period.
+  it.each([
+    ["27 Nov 2026 - 3 Jan 2027", "2026-11-27"],
+    ["Fri, 27 Nov - Sun, 3 Jan 2027", "2026-11-27"],
+    ["1 Jan - 3 Jan 2027", "2027-01-01"],
+  ])("stays inside the period: %s", (period, startDate) => {
+    const text = `Every Sat 8pm - 9pm From ${period}: 9.05pm`;
+    expect(parseOccurrenceText(text, text)).toMatchObject({ startDate, endDate: "2027-01-03" });
+  });
+
+  const SHOW_ON_3_JAN = { date: "2027-01-03", start_time: "21:05", end_time: null };
   it.each([
     // A dated show beside the weekly ones is a show.
-    ["Every Sat 8pm - 9pm 3 Jan 2027: 9.05pm", undefined],
+    ["Every Sat 8pm - 9pm 3 Jan 2027: 9.05pm", undefined, []],
     // The run is longer than the period: its other weeks keep the first hours.
-    ["Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm", "Sat, 03 Oct - Sat, 27 Feb 2027"],
-  ])("leaves another text to the patterns: %s", (notes, eventDate) => {
+    [
+      "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm",
+      "Sat, 03 Oct - Sat, 27 Feb 2027",
+      [],
+    ],
+    // More dates behind the period have hours of their own.
+    [
+      "Every Sat 8pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm From 4 Jan 2027 - 31 Jan 2027: 7pm",
+      undefined,
+      [{ date: "2027-01-31", start_time: "19:00", end_time: null }],
+    ],
+    [
+      "Every Sat 8pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm 7 Jan 2027: 10pm",
+      undefined,
+      [{ date: "2027-01-07", start_time: "22:00", end_time: null }],
+    ],
+  ])("leaves another text to the patterns: %s", (notes, eventDate, more) => {
     expect(parseOccurrenceText(notes, eventDate ?? notes)).toEqual({
-      occurrences: [{ date: "2027-01-03", start_time: "21:05", end_time: null }],
+      occurrences: [SHOW_ON_3_JAN, ...more],
     });
   });
 });
