@@ -62,7 +62,7 @@ beforeAll(async () => {
     exitCode = code;
   }) as never);
   process.argv = ["node", "social-prep.ts", post, "--from", from];
-  await import("../../scripts/social-prep.ts");
+  await import("../../scripts/social-prep.js");
 });
 
 afterAll(() => {

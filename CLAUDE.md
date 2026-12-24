@@ -33,7 +33,7 @@ This file is a summary and is loaded into context on every session — keep it s
 pnpm dev              # Start all apps (web + scraper watch)
 pnpm build            # Build all apps
 pnpm lint             # oxlint across all apps
-pnpm typecheck        # tsc in every package and worker, plus apps/scraper/scripts
+pnpm typecheck        # tsc in every package and worker, plus apps/scraper/scripts and tests
 pnpm test             # vitest across all apps
 
 # Web app
