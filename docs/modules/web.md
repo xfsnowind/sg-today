@@ -112,7 +112,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
 | `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts, saves that failed | default | 356 |
-| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save, and the question before sessions are removed | `EventDetail` | 338 |
+| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save, and the question before sessions are removed | `EventDetail` | 346 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
 | `price-patterns/page.tsx` | The same for `price_patterns`, with hit counts and no pager | default | 37 |
@@ -128,7 +128,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `runs/audit-report.tsx`, `runs/extraction-bar.tsx` | The AI audit tables, and the green, yellow and red bar | `AuditReport`, `ExtractionBar` | 219, 31 |
 | `scrapers/page.tsx` | Schedule table from `getScraperSchedules` | default | 100 |
 | `pager.tsx` | `<Pager>`, `<PageSizeSelect>`, page-size constants | `Pager`, `PageSizeSelect`, `DEFAULT_PAGE_SIZE` | 153 |
-| `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 139 |
+| `confirm-dialog.tsx` | Destructive-action dialog with focus trap | `ConfirmDialog` | 142 |
 | `date-range-filter.tsx` | Native date inputs for `/admin/runs` | `AdminDateRangeFilter`, `isInvertedRange` | 114 |
 | `rule-result-preview.tsx` | Click-to-run sandboxed evaluation of a stored rule | `RuleResultPreview`, `evaluate` (async) | 138 |
 | `api/rule-mutation/route.ts` | setActive/delete on the three rule tables | `POST` | 87 |
@@ -242,7 +242,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `admin/admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 9 more | 149 |
-| `admin/confirmed-sessions.ts` | What a confirmed time does to the stored sessions and the weekly pattern, and the stored time as form values | `fitSeries`, `timeFields`, `dayAndClock`, 2 types | 182 |
+| `admin/confirmed-sessions.ts` | What a confirmed time does to the stored sessions and the weekly pattern, and the stored time as form values | `fitSeries`, `timeFields`, `dayAndClock`, 2 types | 188 |
 | `admin/extract-logic.ts` | Strip function wrappers from rule bodies | `normalizeExtractLogic` | 29 |
 | `admin/occurrence-summary.ts` | Summarise occurrences for admin review | `summarizeOccurrences`, `isDateOnlyPlaceholder` | 106 |
 | `admin/require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
