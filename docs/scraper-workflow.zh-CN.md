@@ -343,6 +343,7 @@ DeepSeek；调用方决定要不要升级。
 
 **关键文件。**
 - `lib/dates/date-handler.ts` —— 调用链分发器 + `scheduleToISO()`。
+- `lib/rules/learned-rules.ts` —— 几张学习规则表共用的执行器、读表和保存前的检查
 - `lib/rules/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
 - `lib/dates/schedule-parser.ts`、`lib/dates/date-utils.ts` —— 共享解析器。
@@ -392,13 +393,13 @@ DeepSeek；调用方决定要不要升级。
   不同的问题，所以**不要**靠放宽 `usable` 来「修」这个。
 
   **已知后果：学到的单边规则仍然无法生效。**
-  `price-runner.ts:runExtract` 里有**第二处**同样的「必须双边」假设 ——
+  `price-runner.ts:parsePriceResult` 里有**第二处**同样的「必须双边」假设 ——
   `const min = typeof raw.min === "number" ? raw.min : NaN; if
   (!Number.isFinite(min) || !Number.isFinite(max)) return null`。
   2026-08-11 在生产上逐步追踪：`isRegexPatternSafe` ✅ →
   `safeRegexTest` ✅（正则确实匹配）→ 沙箱返回
   `{min: null, max: 15000, currency: "SGD", isFree: false}` ✅ →
-  `runExtract` 因为 `min` 是 null 把它丢掉。所以规则存下来了、匹配上了、
+  `parsePriceResult` 因为 `min` 是 null 把它丢掉。所以规则存下来了、匹配上了、
   算出了正确数字，最后被丢弃。这是**故意**不修的：放宽它会给那张卡片写入
   `price_max = 15000`，而 15,000 是**展品**售价。因此抑制重问靠的是
   `price_asked_at`，不是规则。（`runExtractSandboxed` 本身没问题 ——

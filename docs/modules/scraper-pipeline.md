@@ -49,7 +49,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 149 |
 | `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 93 |
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
-| `src/lib/run/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 348 |
+| `src/lib/run/orchestrator.ts` | Source inventory, run loop, digest assembly | `ALL_SOURCES`, `runScrapers` | 349 |
 | `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 105 |
 | `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
 | `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
@@ -151,7 +151,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - `event_occurrences`. Written per event by `persistPendingOccurrences` (other module) and `upsertOccurrences`.
 - `scraper_runs`. One row per source per run: `started_at`, `finished_at`, `status`, `events_found`, `events_created`, `events_updated`, `error_message`, `extraction_report`. Read by `zero-streaks.ts` and `/admin/runs`.
 - `scrape_health_snapshots`. One row per run: `created_at` and a `signals` JSON array of `HealthSignal`. Read and written by `health-history.ts`.
-- In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rules/rule-engine.ts`. They feed `ScrapeDigest` (`lib/digest/report.ts`).
+- In-process buffers, drained once per run: `FetchFailure[]`, `StructureWarning[]`, and from other modules the autofix buffer, DeepSeek stats, and the learned-rule failures and rule-read failures of `lib/rules/learned-rules.ts`. They feed `ScrapeDigest` (`lib/digest/report.ts`).
 - `ExtractionReport` (`packages/types/src/event.ts`), built by `lib/health/extraction-report.ts`. Stored as JSON on the `scraper_runs` row.
 - `AuditEvent` (`lib/audit/audit-db.ts`). The SQLite row the local audit exports.
 

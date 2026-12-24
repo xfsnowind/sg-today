@@ -379,6 +379,7 @@ read this way (§ eventbrite).
 
 **Key files.**
 - `lib/dates/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
+- `lib/rules/learned-rules.ts` — the runner, the table read and the save gate the learned-rule tables share
 - `lib/rules/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/dates/schedule-parser.ts`, `lib/dates/date-utils.ts` — shared parsers.
@@ -435,13 +436,13 @@ read this way (§ eventbrite).
   extracting a number, so do NOT "fix" this by relaxing `usable`.
 
   **Known consequence: a learned one-sided rule still cannot fire.**
-  `price-runner.ts:runExtract` carries the same both-bounds assumption
+  `price-runner.ts:parsePriceResult` carries the same both-bounds assumption
   in a SECOND implementation — `const min = typeof raw.min ===
   "number" ? raw.min : NaN; if (!Number.isFinite(min) ||
   !Number.isFinite(max)) return null`. Traced on production
   2026-08-11: `isRegexPatternSafe` ✅ → `safeRegexTest` ✅ (the regex
   really does match) → sandbox returns `{min: null, max: 15000,
-  currency: "SGD", isFree: false}` ✅ → `runExtract` discards it
+  currency: "SGD", isFree: false}` ✅ → `parsePriceResult` discards it
   because `min` is null. So the rule persists, matches, computes the
   right number, and is thrown away. Left as-is deliberately: relaxing
   it would write `price_max = 15000` for a card whose 15,000 is the
