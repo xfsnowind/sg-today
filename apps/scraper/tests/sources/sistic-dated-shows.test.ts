@@ -735,10 +735,9 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       publish_end_date_time: "2027-04-30T23:59:00",
       ...more,
     });
-    /** An end at midnight is on for all of its day. */
     const untilApril = {
       start: "2026-10-02T10:00:00+08:00",
-      end: "2027-04-02T00:00:00+08:00",
+      end: "2027-04-02T17:00:00+08:00",
     };
     const stored = {
       id: "id-khufu2027",
@@ -750,7 +749,7 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     };
     beforeEach(() => resetStructureWarnings());
 
-    it.each(["2026-11-20T03:00", "2026-12-25T03:00", "2027-04-02T18:00"])(
+    it.each(["2026-11-20T03:00", "2026-12-25T03:00", "2027-04-02T16:00"])(
       "is on until the last day of its page, at %s",
       async (now) => {
         expect(await rowAt(now, khufu())).toEqual({
@@ -766,6 +765,16 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       expect(await rowAt("2027-04-03T03:00", khufu())).toBeUndefined();
       db.reset({ events: [{ ...stored, end_time: "2027-12-31T17:00:00+08:00" }] });
       expect(await rowAt("2027-04-03T03:00", khufu())).toMatchObject(untilApril);
+    });
+
+    // An end at midnight is on for all of its day.
+    it.each([
+      "Doors open 30 minutes before the first show at 10am",
+      "Daily: 10am - 1pm & 2pm - 5pm",
+      "10am - 5pm: box office",
+    ])("is on all of its last day when '%s' does not say when it closes", async (notes) => {
+      const row = await rowAt("2026-12-25T03:00", khufu({ event_date_notes: `<p>${notes}</p>` }));
+      expect(row).toMatchObject({ start: untilApril.start, end: "2027-04-02T00:00:00+08:00" });
     });
 
     it("has its weekly shows until then", async () => {
