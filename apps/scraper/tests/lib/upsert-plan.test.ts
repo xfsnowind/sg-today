@@ -29,6 +29,12 @@ function event(over: Partial<ScraperEvent> = {}): ScraperEvent {
 
 function stored(over: Partial<StoredRow> = {}): StoredRow {
   return {
+    start_time: "2026-04-13T12:00:00+00:00",
+    end_time: null,
+    raw_date_text: null,
+    is_recurring: false,
+    recurrence_pattern: null,
+    schedule_pattern: null,
     image_url: null,
     review_status: null,
     is_free: false,
@@ -139,11 +145,18 @@ describe("planUpsert: what a row keeps from the stored one", () => {
       { review_status: "needs_review" },
       { review_status: null },
     ],
+    // Until #401 a verdict replaced the operator's confirmation, and the time with it.
     [
-      "review: a verdict over confirmed",
+      "review: a date from DeepSeek over confirmed",
       { review_status: "auto_resolved" },
       { review_status: "confirmed" },
-      { review_status: "auto_resolved" },
+      { review_status: "confirmed" },
+    ],
+    [
+      "review: a flag over confirmed",
+      { review_status: "needs_review" },
+      { review_status: "confirmed" },
+      { review_status: "confirmed" },
     ],
     ["release: none this run", { on_sale_at: null }, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
     ["release: not mentioned", {}, { on_sale_at: JUNE }, { on_sale_at: JUNE }],
@@ -162,8 +175,11 @@ describe("planUpsert: what a row keeps from the stored one", () => {
   });
 
   // Naming the column would put the row in a request of its own.
-  it("does not name review_status on a confirmed row the source is silent about", () => {
-    expect(rowFor({}, { review_status: "confirmed" })).not.toHaveProperty("review_status");
+  it("does not name review_status or an end on a confirmed row the source is silent about", () => {
+    const row = rowFor({}, { review_status: "confirmed", end_time: "2026-04-13T14:00:00+00:00" });
+
+    expect(row).not.toHaveProperty("review_status");
+    expect(row).not.toHaveProperty("end_time");
   });
 
   it("keeps nothing for an event stored under another id", () => {
@@ -351,6 +367,14 @@ describe("planUpsert: the occurrence backstop", () => {
     // The event itself, not a copy: the backstop writes its answer onto it.
     expect(backstopTargets[0]).toBe(outcome === "asked" ? ev : undefined);
     expect(skippedEnded).toBe(outcome === "skipped" ? 1 : 0);
+  });
+
+  it("does not ask about an event whose time the operator confirmed", () => {
+    const rows = { a: stored({ review_status: "confirmed" }), b: stored() };
+
+    const { backstopTargets } = plan([event(WEEKLY), event({ ...WEEKLY, source_id: "b" })], rows);
+
+    expect(backstopTargets.map((ev) => ev.source_id)).toEqual(["b"]);
   });
 });
 
