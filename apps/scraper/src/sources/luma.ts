@@ -54,7 +54,7 @@ import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { reportCutShort } from "../lib/health/budget-cap.js";
+import { reportCutShort, withinChosenLimit } from "../lib/health/budget-cap.js";
 import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -90,10 +90,12 @@ const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
 // start"). Best-effort — the listing start_at is already absolute, so this is
-// a safety net, not the primary path. A guard, not a sample: a run lists 87 to
-// 113 events since the category pages (December 2026), and at 30 it checked the
-// popular ones only (#280).
-const DETAIL_FETCH_LIMIT = 200;
+// a safety net, not the primary path. A run lists 87 to 113 events since the
+// category pages (December 2026), and at 30 it checked the popular ones only
+// (#280). At all of them, half a second apart, luma answered the 98th page with
+// a 429 (2026-12-25, #835), so both numbers stay well below that.
+const DETAIL_FETCH_LIMIT = 80;
+const DETAIL_PAUSE_MS = 1_500;
 /**
  * After so many event pages in a row without an answer the site is taken to block us by
  * silence. Each costs the whole time limit: 200 of them are half an hour.
@@ -410,18 +412,23 @@ export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
   fetchFn?: typeof fetch,
 ): Promise<number> {
+  // What a run leaves out starts last, so it has its turn on a later day.
+  const soonestFirst = [...events].sort(
+    (a, b) => Date.parse(a.start_time) - Date.parse(b.start_time),
+  );
   const { corrected } = await overrideFromDetailJsonLd(
-    events,
+    soonestFirst,
     {
       source: "luma",
       url: LISTING_URL,
-      cap: DETAIL_FETCH_LIMIT,
-      overCap: (listed) => ({
-        selector: "event pages (DETAIL_FETCH_LIMIT)",
-        detail:
-          `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
-          `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
-      }),
+      within: (listed) =>
+        withinChosenLimit(listed, DETAIL_FETCH_LIMIT, {
+          source: "luma",
+          selector: "event pages (DETAIL_FETCH_LIMIT)",
+          pages: "event pages",
+          url: LISTING_URL,
+        }),
+      pauseMs: DETAIL_PAUSE_MS,
       maxUnanswered: MAX_UNANSWERED,
       cutShort: (read, why) => ({
         selector: "event pages",
