@@ -30,7 +30,7 @@ flowchart TD
 
 1. `index.ts` parses `--mode` and calls `runScrapeThenDedup({ scrape: runScrapers, dedup })` from `lib/run/run-daily.ts`. It exits 1 when either step threw or any source failed.
 2. `runScrapers` (`lib/run/orchestrator.ts`) hands `ALL_SOURCES` to `runSources` (`lib/run/run-sources.ts`), which holds the run from start to end and decides when each store is emptied. It starts by clearing the session DeepSeek dedup map (`lib/run/scrape-session-dedup.ts`), the occurrence-fallback counter, and the caches of the three learned-rule tables (`clearRuleCache`, `clearPricePatternCache`, `clearCategoryKeywordCache`), so each run of a `--cron` process reads `date_format_rules`, `price_patterns` and `category_keywords` afresh. It then runs `runScraper(source, fn)` for each source.
-3. `runScraper` (`runner.ts`) inserts a `scraper_runs` row with `status: "running"`, calls the source, builds an `ExtractionReport` (`lib/health/extraction-report.ts`), and updates the row to `success` or `failed`. An `UpsertEventsError` keeps the fetched count, and the created and updated counts of the batches that landed, on a failed row. It never throws.
+3. `runScraper` (`runner.ts`) inserts a `scraper_runs` row with `status: "running"`, calls the source, builds an `ExtractionReport` (`lib/health/extraction-report.ts`), and updates the row to `success` or `failed`. An `UpsertEventsError` keeps the fetched count, and the created and updated counts of the batches that landed, on a failed row. It never throws. When a write to that row fails, the summary says so (`notRecorded`), and the digest has one Watch line for all such sources.
 4. A source (`sources/<name>.ts`) fetches with `fetchTextRecorded` or `fetchJsonRecorded` (`lib/fetch/fetch-recorded.ts`), which record a failed request and call `politeFetch` (`lib/fetch/fetch.ts`: identifying User-Agent, 15 s default timeout), maps items to `ScraperEvent`, calls date, price and category helpers from other modules, then returns its events. `defineSource` (`lib/run/source-run.ts`) ends the run of every source: it calls `upsertEvents` with `persistPendingOccurrences` as the `afterWrite` callback, then `reportAbandonedRows` for the seven sources that declare `listing: "complete"` (gbtb, mandai, natgallery, nparks, sistic, sportshub, visitsg), then the source's own last step (sentosa's stale-row sweep). All seven but mandai return a `ListingCoverage`. When the run read only part of the listing, or (sportshub) a fallback parser whose ids never match the stored rows fed the run, the check is skipped with a structure warning that names what was read.
 5. `upsertEvents` (`lib/store/upsert.ts`) reads and writes; what it writes is decided in `lib/store/upsert-plan.ts`, without I/O. `keepFirstPerSourceId` dedups the batch by `source_id`. The shell reads the stored rows for the no-clobber fallbacks (`image_url`, `on_sale_at`, sold-out state, a `confirmed` review status the row would clear with null, and the stored fee, or the stored "free", of a row marked `_feeUnread`) in chunks of 50 ids and throws on a read error. `planUpsert` then strips `_`-prefixed fields, makes strings well-formed UTF-16 (`lib/store/well-formed-text.ts`), recomputes `is_free` and `category` (categorizing `${_categoryHint} ${title}` when the source passes a label, and writing explicit null prices on free rows), tags URLs (`lib/store/affiliate.ts`), groups the rows into one request per key set, and names the recurring rows without sessions. The shell runs the occurrence backstop for those, upserts on `(source, source_id)`, stamps the learned keywords that fired, and hands the written rows to `routeSuspiciousCategories` (`lib/category/route-suspicious.ts`). An optional `afterWrite` callback gets the rows that landed. When a batch fails, the others are still written and it throws an `UpsertEventsError` that carries the written counts.
 6. Sources report trouble into process-wide buffers. `recordFetchFailure` (`lib/health/fetch-failure-stats.ts`) is for a refused fetch, and `fetch-recorded.ts` calls it for the source. A listing request passes `record: recordListingFailure` (`lib/health/listing-failure.ts`), which files a 404 as a missing listing: as a fetch failure it would read as a withdrawn event page. A detail-page or URL sweep reports through `recordSweepFailures`, which escalates the run when any request got a 403 or more than 10% were refused, and otherwise files the failures as `scattered` (a Watch line, listed in the digest details under its own heading, apart from the block heading). `recordStructureWarning` (`lib/health/structure-warnings.ts`) is for missing markup, a truncated listing (meetup's online-timezone pages past `ONLINE_TZ_FETCH_LIMIT` are a `budget` truncation; esplanade, meetup, sentosa and visitsg file theirs through `lib/health/budget-cap.ts`, and so does sistic for its detail pages), a check the run skipped (`skippedCheck`), or a Supabase step that failed after the page parsed (`kind: "database"`: sentosa's stale-row sweep, the `ended-rows.ts` and `on-sale-state.ts` reads), which the digest files under its own heading with a check-Supabase fix.
@@ -47,9 +47,9 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 153 |
-| `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 93 |
+| `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 104 |
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
-| `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 289 |
+| `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 311 |
 | `src/lib/run/run-sources.ts` | A run from start to end, and when each store that it writes to is emptied | `runSources`, `RunSignals`, `RunOptions` | 113 |
 | `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 116 |
 | `src/lib/run/post-scrape.ts` | Eventbrite purge and 404 sweep after every source, as one result for the digest | `runPostScrape` | 26 |
@@ -61,8 +61,8 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
-| `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 269 |
+| `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 13 |
+| `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 276 |
 | `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `countWritten`, `StoredRow` | 399 |
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair and safe truncation | `toWellFormedText`, `truncateWellFormed` | 21 |
@@ -104,7 +104,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 317 |
 | `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 347 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 349 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
@@ -121,12 +121,12 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 720 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 974 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 722 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 976 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 313 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 470 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
-| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 380 |
+| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 382 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 567 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 622 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
@@ -188,7 +188,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
 - sports-hub and eventbrite hold most of the parsing. PIPE-14.
 - Five ways to retire a row the listing stopped showing. PIPE-15.
-- `audit.ts` runs a validation pass production removed. PIPE-16.
+- `audit.ts` asks DeepSeek about the stored events in three passes after its scrape (dates that fail `validateExtraction`, categories, prices). The daily scrape has none of them: it asks inline. They stay (PIPE-16).
 - Smaller items: meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
 - The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, nparks' detail pages (#346) a sixth, and sistic's 404s (#601) a seventh. PIPE-21.
