@@ -12,15 +12,8 @@ import { REPORT_ISSUES, type ReportIssueId, type ReportPayload } from "@/lib/for
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
 
-export function ReportModal({
-  event,
-  open,
-  onClose,
-}: {
-  event: Event;
-  open: boolean;
-  onClose: () => void;
-}) {
+/** Mounted while it is open: a new opening starts with an empty form. */
+export function ReportModal({ event, onClose }: { event: Event; onClose: () => void }) {
   const t = useTranslations("report");
   const locale = useLocale() as Locale;
   const now = useNow();
@@ -28,15 +21,6 @@ export function ReportModal({
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const panelRef = useRef<HTMLDivElement>(null);
-
-  // Reset state when modal opens
-  useEffect(() => {
-    if (open) {
-      setSelected(new Set());
-      setDetails("");
-      setStatus("idle");
-    }
-  }, [open]);
 
   // Wrapped close so abandonment vs successful submission shows up in GA4
   // as a `report_event_close` event with `submitted` true/false.
@@ -49,29 +33,27 @@ export function ReportModal({
     onClose();
   };
 
-  useFocusTrap(panelRef, open, closeWithTracking);
+  useFocusTrap(panelRef, true, closeWithTracking);
 
-  useScrollLock(open);
+  useScrollLock(true);
 
   // Focus management (M9): move focus into the dialog on open so the screen
   // reader enters it, and restore focus to the trigger (the flag button) on
   // close so keyboard users aren't dumped at the top of the page.
   useEffect(() => {
-    if (!open) return;
     const previouslyFocused = document.activeElement as HTMLElement | null;
     panelRef.current?.focus();
     return () => previouslyFocused?.focus?.();
-  }, [open]);
+  }, []);
 
   // M6 (round-4): when `status` changes the panel content swaps (idle form →
   // sending → success/error view), which can unmount the focused control and
   // drop focus to <body>. Re-assert focus into the panel whenever the content
   // changes if focus has fallen outside it, so the trap keeps working.
   useEffect(() => {
-    if (!open) return;
     const panel = panelRef.current;
     if (panel && !panel.contains(document.activeElement)) panel.focus();
-  }, [open, status]);
+  }, [status]);
 
   const toggle = useCallback((id: ReportIssueId) => {
     setSelected((prev) => {
@@ -117,8 +99,6 @@ export function ReportModal({
       setStatus("error");
     }
   };
-
-  if (!open) return null;
 
   const timeStr = formatTime(event, { locale, now });
 

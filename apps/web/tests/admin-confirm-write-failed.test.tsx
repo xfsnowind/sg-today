@@ -2,9 +2,8 @@
  * Issue #286: a failed confirm looked like a successful one.
  *   - POST /admin/api/confirm dropped the `error` of its `events` UPDATE and of
  *     its `date_format_rules` INSERT, and always answered 200 `{ ok: true }`.
- *   - /admin/review's Save, and the frozen /admin/review/[id] page's, never
- *     read the response, so even the route's own 400 ("unsafe rule body")
- *     closed the editor with no message.
+ *   - /admin/review's Save never read the response, so even the route's own
+ *     400 ("unsafe rule body") closed the editor with no message.
  * The operator read a confirmed event and a saved rule where neither changed.
  *
  * The page and the route share one row-storing Supabase fake, and the page's
@@ -30,7 +29,7 @@ const db = await vi.hoisted(async () => {
 });
 // When set, adminFetch answers with this instead of calling the route.
 const network = vi.hoisted(() => ({ answer: null as null | (() => Response) }));
-const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
+const router = vi.hoisted(() => ({ replace: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => db.client }));
 vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/admin/require-admin", () => ({
@@ -46,12 +45,10 @@ vi.mock("@/lib/admin/admin-fetch", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({ id: "e1" }),
 }));
 
 import { POST } from "@/app/admin/api/confirm/route";
 import AdminReviewPage from "@/app/admin/review/page";
-import EventReviewDetail from "@/app/admin/review/[id]/page";
 
 const denied = { message: "permission denied for table events", code: "42501" };
 const rule = {
@@ -103,7 +100,6 @@ const confirm = (body: unknown) =>
 
 beforeEach(() => {
   network.answer = null;
-  router.push.mockClear();
   db.reset({ events: [pendingEvent()], event_occurrences: [], date_format_rules: [] });
 });
 
@@ -166,30 +162,16 @@ describe("POST /admin/api/confirm when a write fails", () => {
   });
 });
 
-const editors = [
-  {
-    page: "/admin/review",
-    async open() {
-      render(<AdminReviewPage />);
-      fireEvent.click(await screen.findByText("Confirm test event"));
-      await screen.findByRole("button", { name: "Save Event Only" });
-    },
-    closed: () => screen.queryByRole("button", { name: "Save Event Only" }) === null,
-  },
-  {
-    // Frozen (WEB-01) but still served, so it gets the defect fix too.
-    page: "/admin/review/[id]",
-    async open() {
-      render(<EventReviewDetail />);
-      await screen.findByRole("button", { name: "Save Event Only" });
-    },
-    closed: () => router.push.mock.calls.some(([to]) => to === "/admin/review"),
-  },
-];
+async function open() {
+  render(<AdminReviewPage />);
+  fireEvent.click(await screen.findByText("Confirm test event"));
+  await screen.findByRole("button", { name: "Save Event Only" });
+}
+const closed = () => screen.queryByRole("button", { name: "Save Event Only" }) === null;
 
 // gbtb's "borealis": DeepSeek had read a later start than the stored one, months ago. The
 // form offered that start, and saving it unchanged cost the event its sessions (#401).
-describe.each(editors)("$page Save of an event with sessions", ({ open, closed }) => {
+describe("/admin/review Save of an event with sessions", () => {
   const sessions = ["2026-01-01", "2026-01-03"].map((date) => ({
     event_id: "e1",
     date,
@@ -230,7 +212,7 @@ describe.each(editors)("$page Save of an event with sessions", ({ open, closed }
   });
 });
 
-describe.each(editors)("$page Save when the confirm fails", ({ open, closed }) => {
+describe("/admin/review Save when the confirm fails", () => {
   it("shows the route's 400 and keeps the editor open", async () => {
     // Reaches a host global, which the route's isRuleBodySafe gate refuses.
     db.reset({ events: [pendingEvent("globalThis.x = 1; return null;")], event_occurrences: [] });

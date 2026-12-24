@@ -3,7 +3,7 @@
  *
  * URL + model live in one file so a future provider swap, or step 3's
  * runtime selection, only changes this module. Internal helper-function
- * names elsewhere (`fetchDeepSeekJson`, `callDeepSeek`, etc.) deliberately
+ * names elsewhere (`fetchDeepSeekJsonWithUsage`, `callDeepSeek`) deliberately
  * still say "deepseek" — step 2 will rename them to a provider-neutral
  * identifier.
  *

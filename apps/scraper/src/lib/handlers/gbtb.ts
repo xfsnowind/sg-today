@@ -1,6 +1,6 @@
 /**
  * Gardens by the Bay specific date handling.
- * Handles: parseDateRange from info HTML, gbb-hours span extraction.
+ * Handles: the days of the info HTML (parseDateRangeDetailed), gbb-hours span extraction.
  */
 
 import { DateTime } from "luxon";
@@ -290,12 +290,6 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
     kind: "fallback",
     ...(isWeek && isWholeWeek && { weekdays: [] }),
   };
-}
-
-/** Backward-compatible tuple wrapper. Prefer parseDateRangeDetailed for new callers. */
-export function parseDateRange(raw: string): [string, string | null] {
-  const r = parseDateRangeDetailed(raw);
-  return [r.start, r.end];
 }
 
 // A day of the month beside a month name ("13 Mar", "31 March"). The months are

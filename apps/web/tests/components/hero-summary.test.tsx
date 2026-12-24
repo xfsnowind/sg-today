@@ -14,12 +14,12 @@ function heading(): string | null {
 
 describe("<HeroSummary> stat tail", () => {
   it("ends the H1 with the number of events and nothing else (#595)", () => {
-    render(<HeroSummary events={[]} totalCount={42} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={42} variant="home" dateLabel="today" />);
     expect(heading()).toBe("Things to do in Singapore today42 events");
   });
 
   it("goes when there are no events, and a line says so", () => {
-    render(<HeroSummary events={[]} totalCount={0} variant="home" dateLabel="today" />);
+    render(<HeroSummary totalCount={0} variant="home" dateLabel="today" />);
     expect(heading()).toBe("Things to do in Singapore today");
     expect(screen.getByText("No events today — try a different date.")).toBeInTheDocument();
   });
@@ -29,9 +29,7 @@ describe("<HeroSummary> data-speakable citation (#102)", () => {
   // `p[data-speakable]` is the selector the page's SpeakableSpecification
   // names (components/json-ld.tsx), so it must hold the citation sentence.
   it("flags the citation paragraph with data-speakable for SpeakableSpecification", () => {
-    const { container } = render(
-      <HeroSummary events={[]} totalCount={5} variant="home" dateLabel="today" />,
-    );
+    const { container } = render(<HeroSummary totalCount={5} variant="home" dateLabel="today" />);
     expect(container.querySelector("p[data-speakable]")?.textContent).toBe(
       "5 things to do in Singapore today, refreshed daily from 20+ official sources.",
     );

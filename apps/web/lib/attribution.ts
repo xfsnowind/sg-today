@@ -67,10 +67,6 @@ export function captureInboundAttribution(): AttributionParams {
   return incoming;
 }
 
-export function getInboundAttribution(): AttributionParams {
-  return readStored();
-}
-
 function readStored(): AttributionParams {
   if (typeof window === "undefined") return {};
   try {

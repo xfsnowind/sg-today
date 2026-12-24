@@ -1,147 +1,35 @@
-# Frozen dead code
+# Code that is kept on purpose
 
-Code that nothing runs stays where it is until the last phase of the refactor ([issue #69](https://github.com/xfsnowind/sg-today/issues/69)). Some of it may be kept on purpose, so no refactor PR decides that question. This file is the list. If a path is here, leave it alone. The last phase is running (#171): an item that has been deleted is no longer listed.
-
-## Rules
+The last phase of the refactor deleted the code that nothing runs (#171, part of [issue #69](https://github.com/xfsnowind/sg-today/issues/69)). The owner decided item by item (#705). This file lists only what looks dead, or like a copy, and stays on purpose. Until that phase it was the list of frozen dead code, which is where the file name comes from.
 
 | Rule | Detail |
 | --- | --- |
-| Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
-| Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
-| One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 3 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
-| Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
-| Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
-| Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
+| Do not delete these as dead code | Ask the owner first. The reason is in the table, and for the first two tables in the header of the file too. |
+| A new item needs a reason | If the owner keeps something that nothing runs, it gets a header comment that says why and who uses it, and a row here. |
+| Other code that nothing runs | Not kept by this list. If it goes, it goes one item per commit, with the tests that only test it. |
 
-Dead test code is different. A test that cannot fail, repeats another test, or asserts on data it built itself is removed in the test work (step T1 in [the test plan](../test-plans/refactor-test-plan.md)). It does not wait.
+## Kept by the owner's decision
 
-## Whole files and call chains
-
-Each row names a finding. A finding's `where:` also cites live code (the clone a dead file copies, callers, lines that change when the dead code goes), so the frozen paths are the ones under "Paths", not `where:`. Regenerate the file list for the scraper with `node scripts/refactor/unreachable.mjs apps/scraper`.
-
-| Finding | What | Size | Question for the owner |
-| --- | --- | --- | --- |
-| WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~320 lines removed / 1 file |  |
-| WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
-
-## Dead pieces inside live files
-
-These sit in files that the refactor will touch. Carry them through unchanged.
-
-| Finding | What | Size | Question for the owner |
-| --- | --- | --- | --- |
-| WEB-21 | `revalidate` exports are inert and disagree | ~12 lines removed / 5 files |  |
-| WEB-22 | Unused exports and one unused dependency | ~20 lines removed / 4 files plus the lockfile |  |
-| PWD-07 | Dead shared exports and a dead table | about 25 lines removed / 2 files, plus an optional migration | The `categories` table part deletes data. |
-| DATE-14 | The gbtb tuple wrapper `parseDateRange` has no production caller | 5 lines removed, about 21 test calls changed / 3 files | The tests that call it test live parsing. They are re-pointed, not deleted. |
-| PIPE-18 | meetup strips a field `upsertEvents` already strips | ~6 lines removed / 1 file |  |
-| SWC-16 | ReportModal: the `open` prop is always true | ~35 lines removed / 4 files |  |
-| SWC-17 | SearchBar: a production-dead callback path and a URL rule buried in a hook | ~45 lines removed / 4 files |  |
-| SWC-20 | `HeroSummary` requires an `events` prop it ignores | ~3 lines removed / 3 files |  |
-| SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
-| SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
-| SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
-| SWL-13 | The SGT-midnight `sistic` branch in `formatTime` is unreachable | 1 line removed / 1 file |  |
-
-## Paths
-
-Verified on commit `8318bc97` (2026-12-22). The code under `apps`, `packages`, `workers` and `supabase` matches that commit and `main` at `d5e0f666`. How:
-
-- Whole scraper files: `node scripts/refactor/unreachable.mjs apps/scraper`, then a rerun that drops the frozen scripts and the three `-fixed` package scripts from its entry points.
-- Symbols, package entries and web paths: `rg` over `apps`, `packages`, `workers` and `scripts`, with tests left out.
-- A path is listed only when nothing but tests and other frozen code reaches it. Anything a finding cites that fails this test is under "Cited in findings but not frozen".
-- Three findings are frozen by decision, not by reachability. Next.js still serves or reads the WEB-01 route, `twitter-image.tsx` (WEB-09) and the WEB-21 exports.
-
-A symbol entry freezes that symbol only. The rest of its file is live.
-
-### Whole files and call chains
-
-- **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), and its form starts from the stored time (#401), like the live editor in `admin/review/event-detail.tsx`.
-- **WEB-09** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/twitter-image.tsx` (whole file)
-
-### Dead pieces inside live files
-
-- **WEB-21** (`docs/refactor/findings/web.md`)
-  - `export const revalidate` in `apps/web/app/[locale]/page.tsx`, `[locale]/events/[date]/page.tsx`, `[locale]/events/[date]/[category]/page.tsx`, `[locale]/concerts/page.tsx` and `[locale]/exhibitions/page.tsx`, with their comments
-- **WEB-22** (`docs/refactor/findings/web.md`)
-  - `getInboundAttribution` in `apps/web/lib/attribution.ts`
-  - the `@supabase/ssr` dependency in `apps/web/package.json`
-  - the `export` keyword on `hasRange` in `apps/web/app/admin/date-range-filter.tsx`. The function is live inside its file.
-  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. PWD-01 removed the rest of the file, so the file goes with this constant.
-  - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
-- **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
-  - `Category` and `VenueInsert` in `packages/types/src/event.ts`
-  - the database table `categories` and its seed rows. No code reads it.
-- **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
-- **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
-  - the loop in `scrapeMeetup` (`apps/scraper/src/sources/meetup.ts`) that deletes `_meetupOnline`, with its comment
-- **SWC-16** (`docs/refactor/findings/structure-web-components.md`)
-  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the `if (!open) return;` guards and `open` in those effects' dependency arrays, the `open` argument of `useFocusTrap` (it was the fourth guard), and `if (!open) return null`
-- **SWC-17** (`docs/refactor/findings/structure-web-components.md`)
-  - in `Nav` (`apps/web/components/nav.tsx`): the `onSearch` and `initialSearch` props, their comment, and their pass-through to `SearchBar`
-  - in `SearchBar` (`apps/web/components/search-bar.tsx`): the `onSearch` and `initialValue` props, the two `initialValue ??` fallbacks, the `if (onSearch) return;` guard and `onSearch` dependency of the URL-sync effect, and the `onSearch ??` choice in `emit`
-- **SWC-20** (`docs/refactor/findings/structure-web-components.md`)
-  - the `events` prop of `HeroSummary` (`apps/web/components/hero-summary.tsx`): its type and its `_events` destructure
-- **SWL-12** (`docs/refactor/findings/structure-web-lib-packages.md`)
-  - in `apps/web/lib/markdown/format.ts`: the `occurrence_date` branch of `formatWhenLine`, and the `& { occurrence_date?: string }` parameter type of `formatWhenLine` and `formatEventCard`
-  - in `apps/web/lib/markdown/events.ts`: the `occurrence_date` line of `eventDateKey`, and the same intersection type in the props type, `eventDateKey` and the bucket map
-- **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
-  - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
-- **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
-  - the `__sgTodayAnalyticsInitTimer` window stash and its comment in `AnalyticsInit` (`apps/web/components/analytics-init.tsx`). Nothing reads it.
-- **SWL-13** (`docs/refactor/findings/structure-web-lib-packages.md`)
-  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/events/display.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
-
-### Cited in findings but not frozen
-
-These sites are live, or they change only when the dead code goes. Refactor them freely.
-
-| Finding | Site | Why it is not frozen |
-| --- | --- | --- |
-| SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
-| PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
-| PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
-| WEB-01 | `EventDetail` in `apps/web/app/admin/review/event-detail.tsx` | Live: the editor that replaced the dead route |
-| WEB-09 | `apps/web/app/opengraph-image.tsx` | Live: the original that `twitter-image.tsx` copies |
-| SWC-16 | the `ReportModal` mount in `event-card.tsx`, the rest of the modal's effects, the `<style>` keyframes | Live. The mount's `open` argument goes with the prop. |
-| SWC-17 | route search, debounce, collapse and shortcut code in `search-bar.tsx` | Live |
-| SWC-20 | the `events={events}` argument in `home-client.tsx` | Goes with the prop. tsc keeps it while the prop is required. |
-
-## Frozen test files
-
-Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
-
-**Groups inside live test files: 3 groups, 3 tests.** The rest of each file is live.
-
-| Test file | Group | Tests | Subject |
-| --- | --- | --- | --- |
-| `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
-| `apps/web/tests/lib/markdown/format.test.ts` | `it("uses occurrence_date when provided (recurring event)")` | 1 | SWL-12 |
-| `apps/web/tests/admin-review-load-error.test.tsx` | `it("shows the error on /admin/review/[id] instead of Loading... forever")` and the `EventReviewDetail` import | 1 | WEB-01 |
-
-`apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
-
-Total: 3 test files, 3 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
-
-## Unreachable by decision, not frozen as dead
-
-These files have no production caller because a source is switched off on purpose. They are not dead code. Each is a "Kept on purpose" candidate for the owner, and its tests stay live.
-
-| Path | Reason | Tests |
-| --- | --- | --- |
-| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/run/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts`, `tests/handlers/heritage-fest-date.test.ts` (45 tests) |
-| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/run/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/run/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |
-
-## Kept on purpose
-
-The owner decided to keep these (#705), and the header of each file says why. Nothing runs the first two. The `-fixed` skills run SOC-12, and there only the three entry scripts carry the header.
+Nothing runs the first two. The `-fixed` skills run SOC-12, and there only the three entry scripts carry the header.
 
 | Path | Finding | Why it stays | Who would use it | Stays with it |
 | --- | --- | --- | --- | --- |
 | `apps/scraper/scripts/smoke-glm.ts` | OPS-10 | The cheapest check of whether GLM has become usable since the attempt of 2026-05-05 | Whoever next considers moving the scraper from DeepSeek to GLM | `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts` |
 | `apps/scraper/src/scripts/audit-rules.ts` | PIPE-13 | It compares every stored date with what the rule chain reads now. Do not run it with write access before it knows that a confirmed event keeps its time (PR #808) | Whoever changes the date rules or a date handler | its entry in `apps/scraper/tests/paged-reads-unique-order.guard.test.ts` |
 | `apps/scraper/src/social/legacy/scripts/`: `social-render-ps.ts`, `social-check-combos.ts`, `social-verify-doc-claims.ts` | SOC-12 | The P×S SVG renderer is the fallback for direct design (owner, 2026-09-30). Last local use 2026-09-30 | `/sg-today-rednote-fixed`, `/sg-today-instagram-fixed` and `/sg-today-weekly-batch-fixed`, through `social:render-ps`, `social:check-combos` and `social:verify-docs`, and through the imports in their snippets (`legacy/ps/index.ts`, `text-metrics.ts`, `render-harness.ts`) | in `apps/scraper/src/social/`: the rest of `legacy/`, `ps/`, `render-harness.ts`, `render-kit.ts`, `slide-lint.ts`, `placement.ts`, `text-metrics.ts`, `glyph-raster.ts`, `contrast.ts`, `layouts/` (four files), and their tests in `__tests__/` and `legacy/__tests__/` |
+| the database table `categories` and its seed rows (no file, so no header) | PWD-07 | The owner keeps it. Dropping it deletes data and needs a migration | Nobody today: no code reads it | `supabase/migrations/20260403000000_initial_schema.sql`, which creates it |
+
+## Kept because it is in use
+
+| Path | Finding | Why it stays | Before it can go |
+| --- | --- | --- | --- |
+| `apps/web/app/twitter-image.tsx` | WEB-09 | A copy of `opengraph-image.tsx`, but the only share image the pages have. Each page under `[locale]` sets `openGraph` without an image, and Next then drops the inherited one, so the built pages have a `twitter:image` and no `og:image` (read in the output of `build:cf`, 2026-12-25) | Give the pages an `og:image`. Next then fills `twitter:image` from it |
+
+## Unreachable because a source is switched off
+
+These files have no production caller because a source is switched off on purpose. Their tests stay live. `node scripts/refactor/unreachable.mjs apps/scraper` lists exactly these three.
+
+| Path | Reason | Tests |
+| --- | --- | --- |
+| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/run/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts` (42 tests) |
+| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/run/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/run/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |

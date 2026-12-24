@@ -123,14 +123,6 @@ export interface Venue {
   website: string | null;
 }
 
-export interface Category {
-  id: string;
-  label: string;
-  icon: string;
-  sort_order: number;
-  is_active: boolean;
-}
-
 export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week" | "past";
 
 /** The days a list is showing: a preset, or a range that the reader chose. */
@@ -289,11 +281,4 @@ export interface DeepSeekResponse {
     extract_function: string;
     examples: string[];
   } | null;
-}
-
-export interface VenueInsert {
-  name: string;
-  address?: string | null;
-  area?: string | null;
-  website?: string | null;
 }

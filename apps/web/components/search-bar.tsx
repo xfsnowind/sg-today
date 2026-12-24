@@ -8,12 +8,6 @@ import { isSmViewport } from "@/lib/breakpoints";
 import { useRenderSearchParams } from "@/lib/url-state";
 
 interface SearchBarProps {
-  // When provided, the parent owns search state (e.g. `home-client` reads
-  // it from props and bypasses URL routing). When omitted, the SearchBar
-  // self-routes to `/?search=…` via Next.js, which lets it live in the
-  // root layout above any specific page.
-  onSearch?: (query: string) => void;
-  initialValue?: string;
   // The page renders this box itself instead of the [locale] layout, so a
   // search that leaves the page unmounts it.
   leavesWithPage?: boolean;
@@ -43,18 +37,18 @@ interface TypingInProgress {
  */
 let typingInProgress: TypingInProgress | null = null;
 
-export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: SearchBarProps) {
+export function SearchBar({ leavesWithPage = false }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
   const urlSearch = useRenderSearchParams().get("search") ?? "";
-  const [value, setValue] = useState(initialValue ?? urlSearch);
+  const [value, setValue] = useState(urlSearch);
   // Tracks whether the next URL change was caused by SearchBar itself
   // (vs back/forward / external link). Without this, the URL → value
-  // sync below clobbers each keystroke mid-debounce, since `emit`
-  // bumps the router which re-renders SearchBar with the lagging
-  // `urlSearch` while the user is still typing.
-  const lastEmittedRef = useRef<string | null>(initialValue ?? urlSearch);
+  // sync below clobbers each keystroke mid-debounce, since
+  // `applyRouteSearch` bumps the router which re-renders SearchBar with
+  // the lagging `urlSearch` while the user is still typing.
+  const lastEmittedRef = useRef<string | null>(urlSearch);
   // The search that is about to unmount this box (`leavesWithPage`), once there is one.
   const leavingForRef = useRef<string | null>(null);
   // IME composition guard — Chinese / Japanese / Korean input methods
@@ -64,19 +58,17 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
   // we don't ship "搜" when the user is on the way to "搜索".
   const composingRef = useRef(false);
 
-  // Keep local input value in sync with URL when no parent owns search —
-  // covers back/forward navigation from /?search=foo to / and similar.
+  // Keep local input value in sync with URL — covers back/forward
+  // navigation from /?search=foo to / and similar.
   // Skip the sync when the URL change matches our own last emit (i.e.
   // the user is the source of truth right now).
   useEffect(() => {
-    if (onSearch) return;
     if (lastEmittedRef.current === urlSearch) return;
     lastEmittedRef.current = urlSearch;
     setValue(urlSearch);
-  }, [onSearch, urlSearch]);
+  }, [urlSearch]);
 
-  // Default router-based search applier — used when no `onSearch` callback
-  // is supplied. Pages that own client-side search filter IN PLACE (?search=
+  // Pages that own client-side search filter IN PLACE (?search=
   // on the same path) instead of bouncing to the home page. Every other page
   // routes to the locale-aware home page (the only other results surface) —
   // keeping the /zh prefix, which the old hardcoded `/` target silently
@@ -124,7 +116,6 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
     [router, pathname, leavesWithPage],
   );
 
-  const emit = onSearch ?? applyRouteSearch;
   const [isFocused, setIsFocused] = useState(false);
   const [isExpanded, setIsExpanded] = useState(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -137,10 +128,10 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
       timerRef.current = setTimeout(() => {
         const trimmed = next.trim();
         if (trimmed) trackEvent("search", { search_term: trimmed });
-        emit(trimmed);
+        applyRouteSearch(trimmed);
       }, 300);
     },
-    [emit],
+    [applyRouteSearch],
   );
 
   // Take over from the box this visitor was typing in, if there was one.
@@ -210,10 +201,10 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
   const clearSearch = useCallback(() => {
     trackEvent("search_clear", { had_value: value.length > 0 });
     setValue("");
-    emit("");
+    applyRouteSearch("");
     inputRef.current?.focus();
     mobileInputRef.current?.focus();
-  }, [emit, value]);
+  }, [applyRouteSearch, value]);
 
   // "/" keyboard shortcut to focus search
   useEffect(() => {
@@ -237,13 +228,13 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
       if (e.key === "Escape" && isExpanded) {
         setIsExpanded(false);
         if (!value) {
-          emit("");
+          applyRouteSearch("");
         }
       }
     }
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isExpanded, value, emit]);
+  }, [isExpanded, value, applyRouteSearch]);
 
   // Focus mobile input when expanded
   useEffect(() => {
@@ -360,7 +351,7 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
             className="absolute inset-0 bg-black/20 backdrop-blur-sm"
             onClick={() => {
               setIsExpanded(false);
-              if (!value) emit("");
+              if (!value) applyRouteSearch("");
             }}
           />
 
@@ -417,7 +408,7 @@ export function SearchBar({ onSearch, initialValue, leavesWithPage = false }: Se
               type="button"
               onClick={() => {
                 setIsExpanded(false);
-                if (!value) emit("");
+                if (!value) applyRouteSearch("");
               }}
               className="mt-2.5 w-full text-center text-xs text-[var(--color-text-muted)] font-[family-name:var(--font-body)] py-1"
             >

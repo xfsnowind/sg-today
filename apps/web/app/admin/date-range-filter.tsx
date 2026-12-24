@@ -11,7 +11,7 @@ export interface AdminDateRange {
 /** No range at all — the default, meaning ALL data. */
 export const ALL_DATES: AdminDateRange = { from: null, to: null };
 
-export function hasRange(r: AdminDateRange): boolean {
+function hasRange(r: AdminDateRange): boolean {
   return r.from !== null || r.to !== null;
 }
 
