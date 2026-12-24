@@ -959,6 +959,11 @@ describe("a tour in another language is another event (#837)", () => {
       { title, ...orchids },
       { title: `${title} 2026`, ...orchids },
     ]),
+    ...["Chinese New Year", "Chinese Lunar New Year"].map((name): [string, Listing, Listing] => [
+      `one title says ${name} and the other leaves out Chinese (made up pair)`,
+      { title: `${name} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
+      { title: `${name.replace("Chinese ", "")} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
+    ]),
     [
       "one series at two gardens, one of them the Chinese Garden (made up pair)",
       { title: "Edible Garden Tour @ Chinese Garden", ...orchids },

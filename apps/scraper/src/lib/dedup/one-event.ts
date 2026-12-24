@@ -255,6 +255,8 @@ const FOR_WHOM = `senior seniors elderly adult adults family families parent par
   single singles member members beginner beginners basic basics intermediate advanced novice`;
 const LANGUAGES =
   "english mandarin chinese malay tamil hindi japanese korean cantonese hokkien teochew".split(" ");
+/** Where it is no language, and a title of the same event often leaves it out. */
+const CHINESE_OF_NEW_YEAR = /\bchinese (?=(?:lunar )?new year\b)/g;
 
 /** The words of a sign-up beside an event. */
 const SIDE_WORDS = new Set(
@@ -275,6 +277,7 @@ const APART = new Set([...FOR_WHOM.split(/\s+/), ...LANGUAGES, ...SIDE_WORDS]);
 export function isOtherLanguage(a: string, b: string): boolean {
   const [x, y] = [a, b].map((title) =>
     normalise(title)
+      .replace(CHINESE_OF_NEW_YEAR, "")
       .split(" ")
       .filter((word) => LANGUAGES.includes(word))
       .sort()
