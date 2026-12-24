@@ -27,6 +27,13 @@ describe("parseEsplanadeIsoInstant (new ISO-Z format)", () => {
   it("rejects the 0001-01-01 style placeholder rather than storing a year-1 event", () => {
     expect(parseEsplanadeIsoInstant("0001-01-01T00:00:00Z")).toBeNull();
   });
+
+  // #598: `Date` reads it as 2 March.
+  it("reads no date from a day that is not on the calendar", () => {
+    expect(parseEsplanadeIsoInstant("2027-02-30T11:00:00Z")).toBeNull();
+    expect(parseEsplanadeIsoInstant("2027-04-31T11:00:00+08:00")).toBeNull();
+    expect(parseEsplanadeIsoInstant("2028-02-29T11:00:00Z")).toBe("2028-02-29T11:00:00.000Z");
+  });
 });
 
 describe("extractEsplanadeNextData", () => {

@@ -26,14 +26,13 @@
  */
 
 import {
+  AMOUNT as NUM,
   asNumber,
   FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE,
   MAX_REASONABLE_PRICE,
   stripPriceHtml,
   toNumber,
 } from "./_price-base.js";
-
-const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 
 type Price = { min: number; max: number; currency: string; isFree: boolean };
 

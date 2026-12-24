@@ -9,9 +9,12 @@
  * the verifier and the scraper read a page the same way.
  */
 import {
+  AMOUNT,
   FREE_ADMISSION_RE,
+  asNumber,
   extractJsonLdOffers,
   hasFeeContextBefore,
+  toNumber,
 } from "../handlers/_price-base.js";
 import { extractTicketBlock, parseTicketPrice } from "../handlers/natgallery-ticket.js";
 
@@ -35,7 +38,7 @@ export type PriceSource = (typeof PRICE_SOURCES)[number];
 
 export const PRICE_TOLERANCE = 1; // SGD
 
-const DOLLAR_RE = /\$\s*(\d+(?:\.\d+)?)/g;
+const DOLLAR_RE = new RegExp(String.raw`\$\s*(${AMOUNT})`, "g");
 // Phrases where a $ amount is NOT an event price — used by observeGenericHtml
 // to scrub footer/menu noise like "minimum spending of $50".
 const PRICE_NOISE_PHRASES_RE =
@@ -78,6 +81,7 @@ function stripHtml(html: string): string {
     .replace(/<[^>]+>/g, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
+    .replace(/&(?:#36|#x24|dollar);/gi, "$$")
     .replace(/&#x27;/g, "'")
     .replace(/&quot;/g, '"')
     .replace(/\s+/g, " ")
@@ -103,7 +107,7 @@ function extractDollarsFromText(text: string): number[] {
     // context so the body-fallback path mirrors the context-priced
     // loop's filter. See 2026-06-21 P1a sportshub re-run.
     if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
-    const n = Number.parseFloat(m[1]);
+    const n = toNumber(m[1]);
     if (Number.isFinite(n) && n >= 0 && n <= 5000) out.push(n);
   }
   return out;
@@ -165,16 +169,24 @@ export function observeEventbriteApi(data: EventbriteEventJson): Observed | null
     };
   }
 
-  // No paid tickets — could be free, donation-only, or all-hidden.
-  // Trust the top-level is_free flag; classifyPrice() will agree
-  // when DB matches.
-  if (apiIsFree || classes.length > 0) {
+  if (apiIsFree) {
     return {
       priceMin: 0,
       priceMax: 0,
       currency: "SGD",
       isFree: true,
       notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
+    };
+  }
+  // Only hidden or donation tickets on an event that is not free: the page
+  // names no price, and the scraper stores none for it.
+  if (classes.length > 0) {
+    return {
+      priceMin: null,
+      priceMax: null,
+      currency: "SGD",
+      isFree: null,
+      notes: `EB ticket_classes: ${classes.length} class(es), no public price, not marked free`,
     };
   }
 
@@ -230,12 +242,12 @@ export function observeMeetupHtml(html: string): Observed | null {
     };
   }
   // feeSettings block: "feeSettings":{"amount":"5","currency":"SGD","accepts":"PAYPAL"...}
-  const feeMatch =
-    /"feeSettings"\s*:\s*\{[^}]*"amount"\s*:\s*"?(\d+(?:\.\d+)?)"?[^}]*"currency"\s*:\s*"([A-Z]{3})"/i.exec(
-      html,
-    );
+  const feeMatch = new RegExp(
+    String.raw`"feeSettings"\s*:\s*\{[^}]*"amount"\s*:\s*"?(${AMOUNT})"?[^}]*"currency"\s*:\s*"([A-Z]{3})"`,
+    "i",
+  ).exec(html);
   if (feeMatch) {
-    const amount = Number.parseFloat(feeMatch[1]);
+    const amount = toNumber(feeMatch[1]);
     return {
       priceMin: amount,
       priceMax: amount,
@@ -253,8 +265,8 @@ export function observeSisticHtml(html: string): Observed | null {
   const currencyMeta =
     /<meta\s+property=["']product:price:currency["']\s+content=["']([^"']+)["']/i.exec(html);
   if (priceMeta) {
-    const n = Number.parseFloat(priceMeta[1]);
-    if (Number.isFinite(n)) {
+    const n = asNumber(priceMeta[1]);
+    if (n !== null) {
       return {
         priceMin: n,
         priceMax: n,
@@ -264,9 +276,9 @@ export function observeSisticHtml(html: string): Observed | null {
       };
     }
   }
-  const fromMatch = /From\s+SGD\s+(\d+(?:\.\d+)?)/i.exec(html);
+  const fromMatch = new RegExp(String.raw`From\s+SGD\s+(${AMOUNT})`, "i").exec(html);
   if (fromMatch) {
-    const n = Number.parseFloat(fromMatch[1]);
+    const n = toNumber(fromMatch[1]);
     return {
       priceMin: n,
       priceMax: null,
@@ -276,12 +288,12 @@ export function observeSisticHtml(html: string): Observed | null {
     };
   }
   // Inline JSON in __NEXT_DATA__ / window.__INITIAL_STATE__: look for "minPrice", "lowPrice", "fromPrice"
-  const inlineMatch =
-    /"(?:minPrice|lowPrice|fromPrice|priceFrom|minimumPrice|price)"\s*:\s*"?(\d+(?:\.\d+)?)"?/i.exec(
-      html,
-    );
+  const inlineMatch = new RegExp(
+    String.raw`"(?:minPrice|lowPrice|fromPrice|priceFrom|minimumPrice|price)"\s*:\s*"?(${AMOUNT})"?`,
+    "i",
+  ).exec(html);
   if (inlineMatch) {
-    const n = Number.parseFloat(inlineMatch[1]);
+    const n = toNumber(inlineMatch[1]);
     if (Number.isFinite(n) && n > 0) {
       return {
         priceMin: n,
@@ -306,7 +318,7 @@ export function observeNatGalleryHtml(html: string): Observed | null {
         priceMin: parsed.min,
         priceMax: parsed.max,
         currency: parsed.currency,
-        isFree: parsed.min === 0,
+        isFree: parsed.max === 0,
         notes: `Ticket block: ${block.slice(0, 90)}`,
       };
     }
@@ -342,9 +354,7 @@ export function observeNparksHtml(html: string): Observed | null {
         notes: `event-card-type-cost: ${text.slice(0, 80)}`,
       };
     }
-    const dollar = Array.from(text.matchAll(/\$\s*(\d+(?:\.\d+)?)/g)).map((m) =>
-      Number.parseFloat(m[1]),
-    );
+    const dollar = Array.from(text.matchAll(DOLLAR_RE)).map((m) => toNumber(m[1]));
     if (dollar.length > 0) {
       return {
         priceMin: Math.min(...dollar),
@@ -377,8 +387,8 @@ export function observeGenericHtml(html: string): Observed | null {
       html,
     );
   if (priceMetaMatch) {
-    const n = Number.parseFloat(priceMetaMatch[1]);
-    if (Number.isFinite(n)) {
+    const n = asNumber(priceMetaMatch[1]);
+    if (n !== null) {
       return {
         priceMin: n,
         priceMax: n,
@@ -401,11 +411,14 @@ export function observeGenericHtml(html: string): Observed | null {
   // pollutes the min for thekallang.com.sg pages.
   const contextHits: number[] = [];
   for (const m of text.matchAll(
-    /(?:S\$|SGD\s*\$?|\bPrice\b\s*[:-]?\s*S?\$?|\bFee\b\s*[:-]?\s*S?\$?|\bTickets?\b\s*[:-]?\s*\$?\s*from\s*S?\$?|\bFrom\b\s*S?\$\s*|\bAdmission\s*[:-]?\s*S?\$?|\bCost\s*[:-]?\s*S?\$?)\s*(\d+(?:\.\d+)?)\s*(?:[-–—]\s*S?\$?\s*(\d+(?:\.\d+)?))?/gi,
+    new RegExp(
+      String.raw`(?:S\$|SGD\s*\$?|\bPrice\b\s*[:-]?\s*S?\$?|\bFee\b\s*[:-]?\s*S?\$?|\bTickets?\b\s*[:-]?\s*\$?\s*from\s*S?\$?|\bFrom\b\s*S?\$\s*|\bAdmission\s*[:-]?\s*S?\$?|\bCost\s*[:-]?\s*S?\$?)\s*(${AMOUNT})\s*(?:[-–—]\s*S?\$?\s*(${AMOUNT}))?`,
+      "gi",
+    ),
   )) {
     if (m.index !== undefined && hasFeeContextBefore(text, m.index)) continue;
-    const a = Number.parseFloat(m[1]);
-    const b = m[2] != null ? Number.parseFloat(m[2]) : null;
+    const a = toNumber(m[1]);
+    const b = m[2] != null ? toNumber(m[2]) : null;
     if (Number.isFinite(a) && a >= 1 && a <= 5000) contextHits.push(a);
     if (b != null && Number.isFinite(b) && b >= 1 && b <= 5000) contextHits.push(b);
   }
@@ -492,18 +505,14 @@ export function classifyPrice(event: DbPrice, observed: Observed | null): PriceV
   // is_free comparison takes priority for the obvious free/paid divide.
   const dbIsFree = event.is_free === true;
   const obsIsFree = observed.isFree === true;
-  if (dbIsFree !== obsIsFree && observed.isFree != null) {
-    // Only flag mismatch if there's a clear signal — observed.isFree == null is "unknown".
-    if (dbIsFree && obsHasPrice && (observed.priceMin ?? 0) > 0) return "IS_FREE_MISMATCH";
-    if (obsIsFree && dbHasPrice && ((event.price_min ?? 0) > 0 || (event.price_max ?? 0) > 0))
-      return "IS_FREE_MISMATCH";
-  }
+  if (obsIsFree && !dbIsFree) return "IS_FREE_MISMATCH";
+  // Only flag mismatch if there's a clear signal — observed.isFree == null is "unknown".
+  if (dbIsFree && observed.isFree === false && (observed.priceMin ?? 0) > 0)
+    return "IS_FREE_MISMATCH";
 
   // Both sides agree the event is free (e.g. NParks pill says "Free", DB has
   // is_free=true with null prices). Count as MATCH.
-  if (obsIsFree && dbIsFree && observed.priceMin === 0 && observed.priceMax === 0 && !dbHasPrice) {
-    return "MATCH";
-  }
+  if (obsIsFree && !dbHasPrice) return "MATCH";
 
   if (!dbHasPrice && obsHasPrice && !(observed.priceMin === 0 && observed.priceMax === 0)) {
     return "DB_MISSING";
@@ -518,13 +527,6 @@ export function classifyPrice(event: DbPrice, observed: Observed | null): PriceV
     const maxDiff = Math.abs(dbMax - obsMax);
     if (minDiff <= PRICE_TOLERANCE && maxDiff <= PRICE_TOLERANCE) return "MATCH";
     return "DB_WRONG";
-  }
-
-  if (!dbHasPrice && !obsHasPrice) {
-    // Both have no numeric price; rely on is_free agreement.
-    if (observed.isFree === true && event.is_free === true) return "MATCH";
-    if (observed.isFree === true && event.is_free !== true) return "IS_FREE_MISMATCH";
-    return "UNKNOWN";
   }
 
   return "UNKNOWN";

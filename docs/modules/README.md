@@ -102,7 +102,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`, but its sources and `lib/health/zero-streaks.ts` still have hand-written copies | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
-| Render a learned-rule admin list | Three pages | WEB-03 |
 
 **Defects.** Both passes turned up bugs that are not refactoring work. Each one was verified by reproducing it with a failing test where the code can run offline, filed as its own GitHub issue, and gets its own fix branch. Issue #69 lists them. Twenty-four are open. Three wait for the owner: #124 (the unavailable path is fixed, and whether an AI answer may overwrite a `confirmed` row is undecided), #182 (`isEventOver` for an event that ends at midnight) and #183 (sportshub's UTC-midnight placeholder, PR #233 not merged). Twenty-one were found when the code was read again after the fixes, #259 to #279, and are not fixed yet: seven in date parsing (#265 to #271: sistic, eventbrite, nparks and the shared parsers), four in the visitsg and sportshub rows (#259, #261, #263, #264), four failures the digest does not report (#262 page caps, #273 to #275 dropped read errors), sistic and onepa writing `review_status` back to NULL (#272), the learned-rule sandbox (#276), the category keyword `class` (#260), the local audit (#277), and the `ig-publisher` worker and its queue view (#278, #279). Issue #69 lists what each one blocks. The module docs describe the code with every merged fix in place.
 
@@ -110,7 +109,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 - "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts`, `sistic.ts`, and `eventbrite.ts` hold most of their own parsing (PIPE-14), and `stb.ts` is 905 lines.
 - "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see. Every other enabled source records it.
-- `docs/web-architecture.md` says the three rule pages share `<Pager>`. `admin/price-patterns/page.tsx` does not use it (WEB-03).
 - `docs/data-pipeline.md` §1 ("Generic date / price / occurrence backstops") says `applyDateAutoFix` and `applyPriceAutoFix` run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. §2 item 6 says correctly that four sources call `applyDateAutoFix`, and `applyPriceAutoFix` is called from `sources/stb.ts` and `sources/mandai.ts`.
 
 ## Keeping this guide true
