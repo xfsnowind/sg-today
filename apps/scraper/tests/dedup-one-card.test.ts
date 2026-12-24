@@ -266,6 +266,21 @@ describe("one activity that several communities hold at the same time", () => {
         { title: "Storytime at Central Library", ...storytime },
       ],
     ],
+    [
+      "a visit of two groups, where one title has the month and the year",
+      [
+        {
+          title: "Ang Mo Kio-Hougang Acacia RN - Singapore Food Expo (May 26)",
+          by: "Ang Mo Kio-Hougang Acacia RN",
+          ...at("2026-05-29 09:00", "2026-05-29 13:00"),
+        },
+        {
+          title: "[SS.Z1] Singapore Food Expo 2026",
+          by: "Sembawang Springs Zone 1 RN",
+          ...at("2026-05-29 10:00", "2026-05-29 14:00"),
+        },
+      ],
+    ],
   ])("%s", async (_, listings) => {
     expect(await shown(...listings)).toHaveLength(1);
   });
@@ -335,6 +350,38 @@ describe("the card that stays is the event, not a sign-up beside it", () => {
     expect(await shown(event, signUp)).toEqual([event.title]);
     expect(await shown(signUp, event)).toEqual([event.title]);
   });
+
+  const dance: Listing = {
+    title: "West Coast KpopX Fitness & Recreational Dance Party 2026",
+    by: "West Coast CC",
+    ...at("2026-12-26 15:00", "2026-12-26 21:30"),
+  };
+  const night: Listing = {
+    title: "Woodlands Fright Night 2026",
+    by: "Woodlands CC",
+    ...at("2026-12-26 19:00", "2026-12-27 21:30"),
+  };
+  const signUps = [
+    { event: dance, signUp: { ...dance, title: `[Registration] ${dance.title}` } },
+    {
+      event: night,
+      signUp: { ...night, title: `[For Vendors Only] HBB Booths - ${night.title}` },
+    },
+  ];
+  const gone = [
+    ["was cancelled", { soldOut: true }],
+    ["the source took off its site", { listed: "2026-12-20" }],
+  ] as const;
+
+  it.each(gone.flatMap(([how, state]) => signUps.map((pair) => ({ how, state, ...pair }))))(
+    "but an event that $how never hides a sign-up that is open: $signUp.title",
+    async ({ state, event, signUp }) => {
+      expect(await shown({ ...event, ...state }, signUp)).toContain(signUp.title);
+      expect(await shown(signUp, { ...event, ...state })).toContain(signUp.title);
+      expect(await shown({ ...signUp, ...state }, event)).toEqual([event.title]);
+      expect(await shown({ ...signUp, ...state }, { ...event, ...state })).toEqual([event.title]);
+    },
+  );
 });
 
 describe("one event with several pages", () => {
@@ -512,6 +559,36 @@ describe("two events that stay two", () => {
         {
           title: "Storytime at Ang Mo Kio Library",
           ...at("2027-01-23 15:00", "2027-01-23 15:30", "nlb"),
+        },
+      ],
+    ],
+    [
+      "two parties that start on one day in the source, and one title names the next day",
+      [
+        {
+          title: "Marymount Christmas Party 2026",
+          by: "Marymount CC",
+          ...at("2026-12-18 18:00", "2026-12-18 21:30"),
+        },
+        {
+          title: "Nee Soon East - Christmas Celebration 19 Dec 2026",
+          by: "Nee Soon East CC",
+          ...at("2026-12-18 18:00", "2026-12-19 21:00"),
+        },
+      ],
+    ],
+    [
+      "two parties whose titles name two days (made up)",
+      [
+        {
+          title: "Marymount Christmas Party (18.12.26)",
+          by: "Marymount CC",
+          ...at("2026-12-18 18:00", "2026-12-18 21:30"),
+        },
+        {
+          title: "20261219 Nee Soon East Christmas Party",
+          by: "Nee Soon East CC",
+          ...at("2026-12-18 18:00", "2026-12-19 21:00"),
         },
       ],
     ],
