@@ -78,4 +78,28 @@ describe("categoryTitleKey", () => {
     // a bare month word alone must not empty out a real title.
     expect(categoryTitleKey("Mayfair Gardens Open House")).toBe("mayfair gardens open house");
   });
+
+  it("keeps the words of a title that are not in Latin letters (#785)", () => {
+    // Without them every "… | Read Chinese" of the National Library had one key,
+    // and the answer about a talk on food names went to a children's story.
+    expect(categoryTitleKey("亲子故事会 | Read Chinese")).toBe("亲子故事会 read chinese");
+    expect(categoryTitleKey("原来我也很厉害！| Read Chinese")).toBe("原来我也很厉害 read chinese");
+    // Tamil writes its vowels as marks on the letters. They stay in the word.
+    expect(categoryTitleKey("Tamil Storytelling: கதை சொல்லவா")).toBe("tamil storytelling கதை சொல்லவா");
+    expect(categoryTitleKey("한국어-영어 언어 교환 모임 Language Exchange (9 Jul 2026)")).toBe(
+      "한국어 영어 언어 교환 모임 language exchange",
+    );
+  });
+
+  it("gives a title without Latin letters a key, above the same floor (#785)", () => {
+    expect(categoryTitleKey("华语策展人导览 | 我画故我在 —— 林子平特展")).toBe(
+      "华语策展人导览 我画故我在 林子平特展",
+    );
+    expect(categoryTitleKey("陪你看报纸")).toBeNull();
+  });
+
+  it("still drops an accented Latin letter, or the stored keys stop matching", () => {
+    expect(categoryTitleKey("Café Jazz Night")).toBe("caf jazz night");
+    expect(categoryTitleKey("Cafe\u0301 Jazz Night")).toBe("cafe jazz night");
+  });
 });

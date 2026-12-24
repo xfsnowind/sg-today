@@ -222,6 +222,8 @@ function mockTwoStage(exactRow: unknown, fallbackRows: unknown[]) {
         eq: () => ({
           eq: () => ({
             order: () => ({ limit: async () => ({ data: fallbackRows, error: null }) }),
+            // The title of the row's own event: gone, as eventbrite's old events are.
+            maybeSingle: async () => ({ data: null, error: null }),
           }),
         }),
       };
