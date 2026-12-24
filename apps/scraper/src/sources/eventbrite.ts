@@ -25,6 +25,7 @@ import {
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
 import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
+import { reportChosenLimit } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -224,25 +225,37 @@ const SEARCHES: { name: string; fields: Record<string, unknown> }[] = [
   { name: "keyword", fields: { q: "Singapore" } },
 ];
 
-// 5, not 3: every run hit 3 × 50 = 150 exactly, and a third of those were
-// overseas rows that isSingaporeEvent now drops. The cap is per search.
+/**
+ * Pages per search, a limit we chose and reach every day (`CHOSEN_LIMITS`). On 2026-12-22 the
+ * place search had 1,728 events, 35 pages, and the keyword search the 10,000 that the API counts
+ * at most. An event costs up to two more requests, for its image and its price, so the place
+ * search alone would take over 3,000 a run, more than the API answers in an hour.
+ */
 const MAX_PAGES = 5;
+const PAGE_SIZE = 50;
 
 interface SearchAnswer {
   events?: {
     results?: EventbriteResult[];
-    pagination?: { continuation?: string | null };
+    pagination?: {
+      continuation?: string | null;
+      /** How many events the search has, on all of its pages. */
+      object_count?: number;
+    };
   };
 }
 
-async function searchEventbrite(fields: Record<string, unknown>): Promise<EventbriteResult[]> {
+async function searchEventbrite({
+  name,
+  fields,
+}: (typeof SEARCHES)[number]): Promise<EventbriteResult[]> {
   const out: EventbriteResult[] = [];
   let continuation: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const body: Record<string, unknown> = {
       event_search: {
         dates: "current_future",
-        page_size: 50,
+        page_size: PAGE_SIZE,
         ...fields,
         ...(continuation ? { continuation } : {}),
       },
@@ -263,6 +276,18 @@ async function searchEventbrite(fields: Record<string, unknown>): Promise<Eventb
     out.push(...results);
     continuation = data.events?.pagination?.continuation ?? null;
     if (!continuation || results.length === 0) break;
+    if (page === MAX_PAGES) {
+      const total = Math.ceil((data.events?.pagination?.object_count ?? 0) / PAGE_SIZE);
+      reportChosenLimit({
+        source: "eventbrite",
+        url: SEARCH_URL,
+        read: page,
+        // A count that this page denies says nothing.
+        total: total > page ? total : null,
+        of: `the ${name} search`,
+      });
+      break;
+    }
   }
   return out;
 }
@@ -279,7 +304,7 @@ async function listEventbrite(): Promise<EventbriteResult[]> {
   const seenIds = new Set<string>();
   const perSearch: string[] = [];
   for (const search of SEARCHES) {
-    const found = await searchEventbrite(search.fields);
+    const found = await searchEventbrite(search);
     let added = 0;
     for (const eb of found) {
       if (seenIds.has(String(eb.id))) continue;

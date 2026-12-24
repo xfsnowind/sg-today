@@ -35,29 +35,34 @@ interface ListingWalk {
 
 function howFar({ read, total, of }: ListingWalk, ending = ""): string {
   const pages = `listing pages${of ? ` of ${of}` : ""}${ending}`;
-  const far =
-    total === null
-      ? `read ${read} ${pages}, and the site does not say how many there are`
-      : `read ${read} of ${total} ${pages}`;
-  return `${far}, so the events on the rest are not read this run`;
+  return total === null
+    ? `read ${read} ${pages}, and the site does not say how many there are`
+    : `read ${read} of ${total} ${pages}`;
 }
+
+const REST_UNREAD = ", so the events on the rest are not read this run";
 
 /**
  * The sources that stop before the end of their listing every day because we decided so, on a
- * measured cost, and what becomes of the rest. The digest gives the line every run and it never
+ * measured cost, and why that is right. The digest gives the line every run and it never
  * escalates. A new entry needs that decision first (a guard test pins them); a cap without one
  * is a budget cap.
  */
 export const CHOSEN_LIMITS = {
   onepa: "the rest closes for registration later and comes into reach by itself",
+  eventbrite:
+    "each event costs up to two more requests, and the API limits how many it answers an hour",
+  meetup:
+    "the site puts what it recommends most first, and the rest is more and more online events " +
+    "held abroad",
 };
 
-/** For a walk that ended at the `MAX_PAGES` we chose, on a listing that says it is longer. */
+/** For a walk that ended at the `MAX_PAGES` we chose, on a listing that goes on. */
 export function reportChosenLimit(
-  walk: ListingWalk & { source: keyof typeof CHOSEN_LIMITS; total: number },
+  walk: ListingWalk & { source: keyof typeof CHOSEN_LIMITS },
 ): void {
-  const { source, url, read, total } = walk;
-  const detail = `read ${read} of ${total} listing pages, by choice: ${CHOSEN_LIMITS[source]}`;
+  const { source, url } = walk;
+  const detail = `${howFar(walk)}, by choice: ${CHOSEN_LIMITS[source]}`;
   console.log(`[${source}] ${detail}`);
   const selector = "listing pages (MAX_PAGES)";
   recordStructureWarning({ source, selector, detail, url, truncation: "chosen" });
@@ -67,14 +72,15 @@ export function reportChosenLimit(
 export function reportPageCap(walk: ListingWalk): void {
   if (walk.total !== null && walk.total <= walk.read) return;
   const { source, url } = walk;
-  reportBudgetCap({ source, selector: "listing pages (MAX_PAGES)", detail: howFar(walk), url });
+  const detail = howFar(walk) + REST_UNREAD;
+  reportBudgetCap({ source, selector: "listing pages (MAX_PAGES)", detail, url });
 }
 
 /** For a walk that ended at a page that failed. Without a page read, the failure says it all. */
 export function reportPageFailed(walk: ListingWalk): void {
   if (walk.read === 0) return;
   const { source, url } = walk;
-  const detail = howFar(walk, " before one failed");
+  const detail = howFar(walk, " before one failed") + REST_UNREAD;
   reportCutShort({ source, selector: "listing pages", detail, url });
 }
 
