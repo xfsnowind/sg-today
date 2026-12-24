@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,238 lines.
+The slice has 54 files and 12,312 lines.
 
 ### Chain and shared parsers
 
@@ -101,12 +101,12 @@ The slice has 54 files and 12,238 lines.
 | `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate` | 499 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
-| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 197 |
-| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 230 |
+| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 225 |
+| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 231 |
 | `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 398 |
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
-| `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
-| `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
+| `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable`, `namesTicketPrices` | 91 |
+| `lib/handlers/kallang-detail.ts` | An event's own part of its page, that part as text, and the on-sale signature | `kallangOwnPart`, `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 329 |
 | `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `handle`, `showsAhead`, `attachRunSessions` | 381 |
 | `handlers/gbtb-listing.ts` | An event of the gbtb calendar API to a row: the text of its spans, the `source_id`, the shows that are free by their title | `gbtbItemToEvent`, `gbtbInfoText`, `gbtbSourceId`, `GBTBItem`, `GBTBResponse`, `GBTB_SITE` | 100 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
