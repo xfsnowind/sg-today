@@ -1671,7 +1671,7 @@ wrong answer hides an event and nobody is told.
 | Rule | Sources | Two rows are one event when |
 | --- | --- | --- |
 | One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
-| Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays |
+| Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 
@@ -1679,7 +1679,8 @@ wrong answer hides an event and nobody is told.
   NLB title names the library. In ONE community, another start is another
   session, and so is another date or number in the title. Two communities
   must overlap: who misses the storytime of 14:00 to 14:30 can still go to
-  the one of 15:00.
+  the one of 15:00. Two titles that each name one day, and not the same one,
+  stay two; a title without a day has the day it starts on.
 - Some differences keep two rows apart, however long the titles are: a word
   for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
   no date, two age ranges, a Chinese name in one title only. A page that
