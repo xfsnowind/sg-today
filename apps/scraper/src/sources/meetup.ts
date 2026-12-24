@@ -5,7 +5,7 @@ import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { withinBudget } from "../lib/health/budget-cap.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -227,22 +227,15 @@ export async function enrichOnlineEventTimezones(
       ? [{ ev, url: ev.source_url }]
       : [],
   );
-  if (candidates.length > ONLINE_TZ_FETCH_LIMIT) {
-    const detail =
-      `${candidates.length} online event pages to read but the fetch budget is ` +
-      `${ONLINE_TZ_FETCH_LIMIT} — ${candidates.length - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-      "so their timezones are not checked";
-    console.error(`[meetup] ${detail}`);
-    recordStructureWarning({
-      source: "meetup",
-      selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
-      detail,
-      url: GQL_ENDPOINT,
-      truncation: "budget",
-    });
-  }
-
-  const toRead = candidates.slice(0, ONLINE_TZ_FETCH_LIMIT);
+  const toRead = withinBudget(candidates, ONLINE_TZ_FETCH_LIMIT, (listed) => ({
+    source: "meetup",
+    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+    detail:
+      `${listed} online event pages to read but the fetch budget is ` +
+      `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+      "so their timezones are not checked",
+    url: GQL_ENDPOINT,
+  }));
   let count = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, url } of toRead) {
