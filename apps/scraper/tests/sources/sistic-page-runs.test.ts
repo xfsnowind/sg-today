@@ -442,6 +442,15 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     expect(daysOf(await rowAt("2026-12-25T03:00", page))).toEqual(daysFrom("2026-12-25", 10));
   });
 
+  // Es Devlin's page is up until 31 July. No ticket is sold after that day.
+  it("is not on after the last day of its page, also when that is still answered", async () => {
+    expect(daysOf(await rowAt("2027-07-31T03:00", ES_DEVLIN))).toEqual(["2027-07-31"]);
+    expect(await rowAt("2027-08-01T03:00", ES_DEVLIN)).toBeUndefined();
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmed2027: .*its page was up until 2027-07-31/),
+    ]);
+  });
+
   // Nobody changes the page of a ticket when its exhibition closes.
   describe("half a year after that day", () => {
     it("is on until then", async () => {
