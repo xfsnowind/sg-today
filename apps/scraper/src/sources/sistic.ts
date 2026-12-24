@@ -554,9 +554,10 @@ function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[])
   // begin on another weekday: MJ opens on a Sunday, at 1.30pm and not at 8pm.
   const today = sgtDate(new Date().toISOString());
   const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
-  if (run?.kind === "page" && next) {
+  if (run && run.kind !== "since" && next) {
     event.start_time = formatSgtIso(next.date, next.start_time ?? null);
   }
+  if (run?.kind === "ahead") event.end_time = null; // no field has the last day
 }
 
 /**
