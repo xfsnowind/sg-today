@@ -318,6 +318,32 @@ describe("formatEventCard", () => {
     expect(describe("See you <!-- draft > 1 --> there<BR/>")).toContain("See you there");
   });
 
+  // Meetup descriptions are markdown, and its titles can have line breaks (#762).
+  it("has one heading, with the whole title in it", () => {
+    const headings = (over: Partial<Event>) =>
+      formatEventCard(makeEvent(over))
+        .split("\n")
+        .filter((line) => /^#{1,6}( |$)/.test(line));
+
+    expect(
+      headings({
+        title: "NY Eve Game\n31st Dec, Thu 4hrs \r\n Punggol Court",
+        description: "## Overview\n\nBring water.",
+      }),
+    ).toEqual(["### NY Eve Game 31st Dec, Thu 4hrs Punggol Court"]);
+    expect(headings({ description: "# ## <b>Overview</b>" })).toEqual(["### Test Concert"]);
+    expect(headings({ description: "##" })).toEqual(["### Test Concert"]);
+  });
+
+  it("keeps the words behind the # of a description, and a # that makes no heading", () => {
+    const text = (description: string) =>
+      formatEventCard(makeEvent({ description })).split("\n").at(-1);
+
+    expect(text("## Overview\n\nBring water.")).toBe("Overview Bring water.");
+    expect(text("#ArtSG is back")).toBe("#ArtSG is back");
+    expect(text("Learn C# and # signs")).toBe("Learn C# and # signs");
+  });
+
   it("trims very long descriptions", () => {
     const long = "Sentence. ".repeat(80); // ~720 chars
     const md = formatEventCard(makeEvent({ description: long }));
