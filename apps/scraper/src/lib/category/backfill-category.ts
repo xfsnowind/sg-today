@@ -39,7 +39,7 @@ export interface CategoryDelta {
  */
 export function computeCategoryDelta(
   row: BackfillRow,
-  dbKeywords: CategoryKeywordRule[] = [],
+  learnedRules: CategoryKeywordRule[] = [],
 ): CategoryDelta | null {
   if (row.review_status === "confirmed") return null;
 
@@ -51,15 +51,15 @@ export function computeCategoryDelta(
     (row.price_min != null && row.price_min > 0) || (row.price_max != null && row.price_max > 0);
   const isFree = hasPrices ? false : (row.is_free ?? false);
 
-  const recomputed = categorizeEvent(
-    row.title,
-    row.description,
+  const { categories: recomputed } = categorizeEvent({
+    title: row.title,
+    description: row.description,
+    source: row.source,
     isFree,
-    row.source,
-    row.price_min,
-    row.price_max,
-    dbKeywords,
-  );
+    priceMin: row.price_min,
+    priceMax: row.price_max,
+    learnedRules,
+  });
 
   const added = recomputed.filter((c) => !before.includes(c));
   if (added.length === 0) return null;

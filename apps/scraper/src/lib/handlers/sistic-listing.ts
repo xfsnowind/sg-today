@@ -3,7 +3,6 @@
  * of it. The walk over its pages is in `sources/sistic.ts`.
  */
 import type { ScraperEvent } from "@sg-today/types";
-import { categorizeEvent } from "../category/categorize.js";
 import { sgtDate } from "../dates/sgt-time.js";
 import { asNumber } from "./_price-base.js";
 import { parseDateField, parseSisticDate, parseSisticRunEnd } from "./sistic.js";
@@ -133,7 +132,6 @@ export function sisticListingToEvent(
     description,
     start_time: times.start,
     end_time: times.end,
-    category: categorizeEvent(title, genre),
     _categoryHint: genre,
     price_min: priceMin,
     price_max: priceMax,

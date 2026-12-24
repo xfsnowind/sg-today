@@ -5,10 +5,8 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../src/lib/deepseek/deepseek-cache.js", () => ({
   getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),

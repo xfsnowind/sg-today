@@ -127,7 +127,7 @@ describe("scrapeVisitSG", () => {
     expect(evt2.title).toBe("Night Festival");
   });
 
-  // #86 — upsertEvents recomputes the category, so the pill has to reach it.
+  // #86 — upsertEvents computes the category, so the pill has to reach it.
   it("hands the card's pill categories to upsert as the category hint", async () => {
     const html = makePageHtml([
       makeVisitSGCard({ cardPillCategory: ["Arts & Culture", "Family"] }),

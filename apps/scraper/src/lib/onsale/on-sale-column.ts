@@ -2,7 +2,7 @@
  * Whether `events.on_sale_at` / `is_sold_out_known` exist in the deployed
  * schema (#60).
  *
- * Mirrors `priceAskedColumnEnabled()` in inline-autofix.ts, and for the same
+ * Mirrors `priceAskedColumnEnabled()` in price-ask-state.ts, and for the same
  * production-verified reason (2026-08-11): an upsert carrying an unknown
  * column does NOT degrade gracefully — PostgREST rejects the whole request
  * and `upsertEvents` throws on that error, losing the ENTIRE batch. So this

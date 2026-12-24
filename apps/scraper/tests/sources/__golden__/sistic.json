@@ -2,10 +2,6 @@
   "events": [
     {
       "_categoryHint": "Lifestyle/Leisure",
-      "category": [
-        "others",
-        "free"
-      ],
       "description": "SkyPark Observation Deck, Level 56, Hotel Tower 3",
       "end_time": "2027-12-31T16:30:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2025-01/Skypark (Peak)_horizontal-banner-436-326.jpg",
@@ -557,10 +553,6 @@
           "end_time": "23:30",
           "start_time": "21:00"
         }
-      ],
-      "category": [
-        "music",
-        "free"
       ],
       "description": "Cool Cats at NCO Club",
       "end_time": "2027-01-30T23:30:00+08:00",
@@ -2435,11 +2427,6 @@
           "end_time": "16:00",
           "start_time": "13:00"
         }
-      ],
-      "category": [
-        "arts",
-        "workshops",
-        "free"
       ],
       "description": "Arudio Ceramic MacPherson",
       "end_time": "2026-12-27T22:00:00+08:00",
@@ -5615,10 +5602,6 @@
           "start_time": "14:00"
         }
       ],
-      "category": [
-        "others",
-        "free"
-      ],
       "description": "Gin Thye 锦泰饼家",
       "end_time": "2027-01-30T12:15:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2026-08/Event Listing Page-rv1.jpg",
@@ -6158,10 +6141,6 @@
           "start_time": "21:00"
         }
       ],
-      "category": [
-        "music",
-        "free"
-      ],
       "description": "The Capitol Jazz Club - Level 2 (The Salon)",
       "end_time": "2027-01-29T23:30:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2026-07/436x326.png",
@@ -6206,11 +6185,6 @@
           "start_time": "10:00"
         }
       ],
-      "category": [
-        "arts",
-        "workshops",
-        "free"
-      ],
       "description": "My Art Space",
       "end_time": "2027-02-14T13:00:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2025-07/436x326.jpeg",
@@ -6233,10 +6207,6 @@
     },
     {
       "_categoryHint": "Lifestyle/Leisure",
-      "category": [
-        "others",
-        "free"
-      ],
       "description": "The Shoppes at Marina Bay Sands, Basement 2, The Canal",
       "end_time": "2030-06-23T21:00:00+08:00",
       "image_url": "https://www.sistic.com.sg/sites/default/files/2025-01/MBSAttSampanHoriz.jpg",

@@ -20,7 +20,7 @@ import {
   clearCategoryKeywordCache,
   loadCategoryKeywords,
 } from "../../src/lib/category/category-keyword-cache.js";
-import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
 
 const KEYWORD = {
   keyword: "morning exercise",

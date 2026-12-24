@@ -10,7 +10,7 @@ import {
   type StructureWarning,
 } from "../health/structure-warnings.js";
 import type { SignalHistory, WarningHistory } from "../health/health-history.js";
-import type { RuleFailure, RuleReadFailure } from "../rules/rule-engine.js";
+import type { RuleFailure, RuleReadFailure } from "../rules/learned-rules.js";
 
 /** A signal with its days running and what is new since the last run (`health-history.ts`). */
 type Tracked<T> = T & { history?: SignalHistory };

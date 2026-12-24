@@ -65,10 +65,11 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
 vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
@@ -83,7 +84,8 @@ import { resetFetchFailures } from "../../src/lib/health/fetch-failure-stats.js"
 import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
+import { parseLastPage } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
@@ -491,6 +493,27 @@ describe("sistic", () => {
     ]);
   });
 
+  // 2026-12-24: 290 rows read, but one event came twice and hid another. Counting
+  // rows called that a full read, so the hidden show was reported as withdrawn
+  // while still on sale. Here e29 comes twice and hides e30, on the second read too.
+  it("reports nothing, and says so, when a repeated row hides another", async () => {
+    seed("e0");
+    const inner = sisticListing(60);
+    stubFetch((url) => {
+      const r = inner(url);
+      const json = r.json as { data?: Array<{ alias: string }> };
+      json.data?.forEach((e, i) => {
+        if (e.alias === "e30") json.data![i] = row(29);
+      });
+      return r;
+    });
+
+    expect((await scrapeSistic()).found).toBe(59);
+
+    const { skipped } = expectCheckSkipped("sistic");
+    expect(skipped[0].detail).toContain("read 59 of 60 records");
+  });
+
   // The walk ends at an empty page (#446), which does not prove that it read the
   // whole listing: only upstream's count does.
   it.each([
@@ -668,7 +691,7 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
       return serverError;
     });
 
-    expect((await scrapeNatGallery()).found).toBe(1);
+    expect((await scrapeNatGallery({ sleep: async () => {} })).found).toBe(1);
 
     expectCheckSkipped("natgallery");
   });
@@ -722,6 +745,48 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
     expect(heldLinesOf("natgallery")).toEqual([
       { rows: 1, sample: "pop-quiz (stored 2027-01-23)" },
     ]);
+  });
+
+  // PR #640 review: the digest said "read no start date" of a row whose date was
+  // read, and which is left alone because the event is written under another id.
+  describe("a stored festival programme that got a page of its own", () => {
+    const programme =
+      "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes/pop-quiz.html";
+
+    async function run(ownPage: string) {
+      const pages = [programme, ownPage];
+      stubFetch((url) => {
+        if (pages.includes(url)) return { ok: true, status: 200, text: detail("POP! Quiz") };
+        const locs = pages.map((u) => `<url><loc>${u}</loc></url>`).join("");
+        return { ok: true, status: 200, text: `<urlset>${locs}</urlset>` };
+      });
+      expect((await scrapeNatGallery()).found).toBe(1);
+      return drainStructureWarnings().filter((w) => w.selector === "abandonedRows");
+    }
+
+    it("is watched as a second row of the event, not as one without a date", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+        { ...STORED, source_id: "POP-Quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html")).toEqual([
+        expect.objectContaining({
+          selector: "abandonedRows",
+          kind: "unwritten",
+          detail:
+            "1 active rows repeat an event that this run wrote under another id, so nothing " +
+            "updates them and the site lists the event twice",
+          sample: "pop-quiz (stored 2027-01-16)",
+        }),
+      ]);
+    });
+
+    it("is not mentioned when both pages have one id, so its row was written", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/pop-quiz.html")).toEqual([]);
+    });
   });
 
   // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new

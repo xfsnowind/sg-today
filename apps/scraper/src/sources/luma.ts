@@ -49,7 +49,6 @@
  *
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import {
@@ -66,7 +65,7 @@ import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-fail
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
 const DETAIL_BASE = "https://luma.com";
@@ -329,7 +328,7 @@ export function buildImageUrl(entry: LumaEventEntry): string | null {
   return entry.event.cover_url ?? null;
 }
 
-export function normalizeEvent(entry: LumaEventEntry): EventInsert {
+export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
   const ev = entry.event;
   const ti =
     entry.ticket_info ??
@@ -365,7 +364,6 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     description: null,
     start_time: ev.start_at ?? entry.start_at,
     end_time: ev.end_at ?? null,
-    category: categorizeEvent(ev.name ?? "", null, isFree, "luma"),
     price_min: priceMin,
     price_max: priceMax,
     currency,
@@ -394,7 +392,7 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
  * `recordSweepFailures` so a block reaches the digest (#126).
  */
 export async function enrichFromDetailJsonLd(
-  events: EventInsert[],
+  events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
   let fetched = 0;

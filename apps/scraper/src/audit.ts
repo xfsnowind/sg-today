@@ -14,6 +14,7 @@ import {
   getAllSources,
   type AuditEvent,
 } from "./lib/audit/audit-db.js";
+import { runCategoryFix, runPriceFix } from "./lib/audit/audit-sweeps.js";
 import { partitionSources } from "./lib/partition.js";
 import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/jsonld/json-ld-authoritative-sources.js";
 import { dumpStats, getStats } from "./lib/deepseek/deepseek-stats.js";
@@ -287,10 +288,8 @@ async function main(): Promise<void> {
   // exercises the FULL learning loop (date, category, price, occurrence).
   // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
   // the stored answers, as the daily scrape does under that switch.
-  const { runCategoryFix } = await import("./lib/category/category-fix.js");
   await runCategoryFix(filter);
 
-  const { runPriceFix } = await import("./lib/price/price-auto-fix.js");
   const priceFix = await runPriceFix(filter);
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens

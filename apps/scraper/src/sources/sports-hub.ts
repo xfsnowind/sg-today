@@ -23,7 +23,7 @@ import {
   lastSessionDate,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { DateTime } from "luxon";
 import { fromISO, SGT, sgtDate, sgtDateParts } from "../lib/dates/sgt-time.js";
@@ -238,7 +238,12 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
     description,
     start_time: `${startDay}T00:00:00.000Z`,
     end_time: days.length > 1 && contiguous ? `${endDay}T00:00:00.000Z` : null,
-    category: categorizeEvent(`${tagName} ${title}`, description, isFree, "sportshub"),
+    category: categorizeEvent({
+      title: `${tagName} ${title}`,
+      description,
+      source: "sportshub",
+      isFree,
+    }).categories,
     _categoryHint: tagName,
     is_free: isFree,
     is_sold_out: false,
@@ -362,7 +367,12 @@ export function parseEventCards(html: string): ScraperEvent[] {
       description,
       start_time: startTime,
       end_time: endTime,
-      category: categorizeEvent(`${categoryHint} ${rawTitle}`, description, false, "sportshub"),
+      category: categorizeEvent({
+        title: `${categoryHint} ${rawTitle}`,
+        description,
+        source: "sportshub",
+        isFree: false,
+      }).categories,
       _categoryHint: categoryHint,
       is_free: false,
       is_sold_out: false,
@@ -492,7 +502,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
   // the event over to applyDateAutoFix directly. applyDateAutoFix runs
-  // inline before upsertEvents (in lib/autofix/inline-autofix.ts) — DeepSeek runs
+  // inline before upsertEvents (in lib/autofix/date-backstop.ts) — DeepSeek runs
   // during the scrape, subject to throttle + scrape-session dedup, so the
   // row lands in DB with its corrected start_time/end_time on the same
   // scrape tick.

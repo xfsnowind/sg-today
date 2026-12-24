@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -523,16 +522,12 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
           ? categoryFirst
           : (categoryFirst?.name ?? categoryFirst?.fields?.name?.value ?? "")) ??
         "";
-      const categoryText = [title, rawDescription, venueHint, categoryHint]
-        .filter(Boolean)
-        .join(" ");
 
       inserts.push({
         title,
         description: rawDescription,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(title, categoryText),
         _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
         is_free: isFree,
         is_sold_out: false,
@@ -591,16 +586,12 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
 
       const venueHint = ev.locations?.[0]?.name ?? "";
       const categoryHint = ev.categories?.[0]?.name ?? "";
-      const categoryText = [ev.eventName, rawDescription, venueHint, categoryHint]
-        .filter(Boolean)
-        .join(" ");
 
       return {
         title: ev.eventName,
         description: rawDescription,
         start_time: startTime,
         end_time: ev.endDate ? parseSentosaEnd(ev.endDate, ev.eventName) : null,
-        category: categorizeEvent(ev.eventName, categoryText),
         _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
         is_free: isFree,
         is_sold_out: false,

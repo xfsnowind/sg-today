@@ -35,7 +35,7 @@ import {
   _resetDeepSeekThrottle,
 } from "../../src/lib/deepseek/deepseek.js";
 import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import {

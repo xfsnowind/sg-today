@@ -250,7 +250,7 @@ scrapers in this order, then send the digest."
 ### 2.2 Per-source Pipeline — fetch / enrich / upsert
 
 **Responsibility.** For one source, fetch the listing, normalize each
-item to `EventInsert`, enrich with detail-page calls if needed, and
+item to `ScraperEvent`, enrich with detail-page calls if needed, and
 write the rows.
 
 **Common shape.** Every source under `apps/scraper/src/sources/<source>.ts`
@@ -261,7 +261,7 @@ and its `collect` function. `collect` does A to C and returns the events.
 `{ found, created, updated }`:
 
 ```
-A. fetch listing                 → normalize cards → EventInsert[]
+A. fetch listing                 → normalize cards → ScraperEvent[]
 B. detail-page enrichment        → mutate inserts in-place
 C. per-source inline autofix     → applyDateAutoFix / applyPriceAutoFix
                                    for rows the primary path missed
@@ -274,14 +274,16 @@ F. reportAbandonedRows           → only for a complete listing: active
 ```
 
 **EventInsert** (`packages/types/src/event.ts`) — DB write contract;
-required fields: `title`, `start_time`, `is_free`, `category` (from
-`categorizeEvent()`), `is_sold_out`, `source`, `source_id` (unique
-within the source). Set `raw_date_text` whenever you have one — it's
-the input DeepSeek sees when the date pipeline misses.
+required fields: `title`, `start_time`, `is_free`, `category`,
+`source`, `source_id` (unique within the source). Set `raw_date_text`
+whenever you have one — it's the input DeepSeek sees when the date
+pipeline misses.
 
-**ScraperEvent extends EventInsert** — adds transient `_`-prefixed
-fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
-`upsertEvents` strips these before DB write.
+**ScraperEvent** — what a source builds: the same fields without
+`category`, which `upsertEvents` fills from `categorizeEvent()`, plus
+transient `_`-prefixed fields (e.g. `_pendingOccurrences`,
+`_meetupOnline`, `_categoryHint`). `upsertEvents` strips these before
+DB write.
 
 **One `source_id` twice in a batch.** `upsertEvents` writes the first
 event and drops the later one, since one request cannot write a row
@@ -401,6 +403,7 @@ read this way (§ eventbrite).
 
 **Key files.**
 - `lib/dates/date-handler.ts` — chain dispatcher + `scheduleToISO()`.
+- `lib/rules/learned-rules.ts` — the runner, the table read and the save gate the learned-rule tables share
 - `lib/rules/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/dates/schedule-parser.ts`, `lib/dates/date-utils.ts` — shared parsers.
@@ -430,6 +433,9 @@ read this way (§ eventbrite).
   identical to "no rule matched".
 - `lib/price/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
+- `lib/price/price-enrichment.ts` — `enrichPriceFromProse`, the whole
+  path for visitsg and mandai: snippet, stored ask-state, learned
+  pattern, then DeepSeek.
 - `lib/price/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
   via `callDeepSeekPrice`; tiered confidence thresholds (RESOLVE=70 /
   ACTIVATE=80) decide whether to persist a learned `price_patterns`
@@ -457,13 +463,13 @@ read this way (§ eventbrite).
   extracting a number, so do NOT "fix" this by relaxing `usable`.
 
   **Known consequence: a learned one-sided rule still cannot fire.**
-  `price-runner.ts:runExtract` carries the same both-bounds assumption
+  `price-runner.ts:parsePriceResult` carries the same both-bounds assumption
   in a SECOND implementation — `const min = typeof raw.min ===
   "number" ? raw.min : NaN; if (!Number.isFinite(min) ||
   !Number.isFinite(max)) return null`. Traced on production
   2026-08-11: `isRegexPatternSafe` ✅ → `safeRegexTest` ✅ (the regex
   really does match) → sandbox returns `{min: null, max: 15000,
-  currency: "SGD", isFree: false}` ✅ → `runExtract` discards it
+  currency: "SGD", isFree: false}` ✅ → `parsePriceResult` discards it
   because `min` is null. So the rule persists, matches, computes the
   right number, and is thrown away. Left as-is deliberately: relaxing
   it would write `price_max = 15000` for a card whose 15,000 is the
@@ -492,9 +498,9 @@ read this way (§ eventbrite).
 
   **The scraper path must HYDRATE the stamp first**
   (`lib/price/price-ask-state.ts`) — without it the whole fix is inert, as
-  production proved. `enrichPriceFromPatterns` / 
-  `enrichMandaiPriceFromPatterns` run in the SCRAPER, before
-  `upsertEvents`, on `EventInsert` objects just built from the source
+  production proved. `enrichPriceFromProse`
+  (`lib/price/price-enrichment.ts`) runs in the SCRAPER, before
+  `upsertEvents`, on `ScraperEvent` objects just built from the source
   page, so `event.price_asked_at` is ALWAYS undefined there and the
   skip can never fire. The stamp was landing in the DB and
   `price_patterns` had grown 0 → 2 rows, yet two consecutive slow runs
@@ -556,7 +562,7 @@ always wins over an optimistic `is_free=true` flag — see
 
 **`categorizeEvent()` in `lib/category/categorize.ts`.** Multi-layer matching:
 
-1. **Step 0 (DB rules)** — if `dbKeywords` is passed (loaded from
+1. **Step 0 (DB rules)** — if `learnedRules` is passed (loaded from
    `category_keywords` via `lib/category/category-keyword-cache.ts`) and at
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
@@ -589,10 +595,9 @@ always wins over an optimistic `is_free=true` flag — see
    sticky loop had silently stopped closing for a third of its rules.
 
    **Firing telemetry** (2026-08-11): `categorizeEvent` reports every
-   anchor that fired through an optional collector (it stays a pure
-   function — its rule shape is re-declared inline precisely to avoid a
-   supabase dependency), and `upsertEvents` — the only call site that
-   passes `dbKeywords` — stamps `last_used_at` once per batch via
+   anchor that fired as `fired` (it stays a pure function — its rule
+   shape is re-declared inline precisely to avoid a supabase
+   dependency), and `upsertEvents` stamps `last_used_at` once per batch via
    `touchCategoryKeywords()`. The column had existed since the table was
    created and `/admin/category-keywords` rendered a "last used …" line
    from it, but **nothing ever wrote it**: all 1,506 production rows were
@@ -617,11 +622,12 @@ always wins over an optimistic `is_free=true` flag — see
    (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
 4. No-keyword events get `["others"]`.
 
-Recategorization runs on every upsert with full price context **and**
-`dbKeywords`, so the source's own `category` never reaches the row. A
+`upsertEvents` categorizes every event with full price context **and**
+the learned rules, and a source sets no `category` of its own. Only
+sportshub does, to choose the events whose ticket releases it reads. A
 source that classifies by its own label (a CMS tag, genre, pill
 category or event type) hands it over as `_categoryHint`; upsert
-categorizes `${hint} ${title}`. Before #86 the recompute read the bare
+categorizes `${hint} ${title}`. Before #86 it read the bare
 title and every such label was lost: the Kallang `Sport` tag never
 reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
 a row. A venue name alone is not a label: `Esplanade Theatre` matches
@@ -635,12 +641,13 @@ Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
 per-process buffer during `upsertEvents`. At end of group,
 `flushAll()` drains it into `processBatch()` from
-`lib/category/category-fix.ts`, which:
+`lib/category/category-batch.ts`, which:
 
-1. Batches in groups of 20, **partitioned into two lanes** — see the
-   anchor-cost note below. `partitionAnchorBatches()` is shared with
-   `category-fix-buffer.ts` so neither batching path can drift into
-   sending a mixed batch.
+1. Batches in groups of 20, in arrival order (`chunkCategoryBatches()`,
+   shared with `category-fix-buffer.ts`). A batch asks for anchors when
+   any of its events needs one, and a batch where none does omits the
+   anchor task. Until 2026-11-14 the two kinds went out as separate
+   lanes — see the anchor-cost note below.
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
 4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
@@ -653,7 +660,7 @@ per-process buffer during `upsertEvents`. At end of group,
    justifying the category, excluding dates/venues/names, or `null` for
    a one-off. The mechanical `extractCategoryKeyword()` (strip
    `@ Venue` / ` - Venue` / `(May 2026)`, lowercase) remains the fallback
-   and the short-lane anchor, but it had no way to judge WHICH words
+   and the anchor of a short title, but it had no way to judge WHICH words
    carry the signal, so measured over 1,506 production rows 671 (44.6%)
    were 6+ words — effectively a whole title — and 945 anchors (73.2%)
    matched exactly one event, i.e. saved nothing on the next scrape.
@@ -668,21 +675,21 @@ per-process buffer during `upsertEvents`. At end of group,
    likewise why a bare baseline swings 2,555–4,939 run to run, so single-run
    comparisons here are noise.
 
-   **Why two lanes rather than a per-event flag.** The cost is per-CALL, so
-   a mixed batch pays the full reasoning bill for all 20 events even if one
-   needs an anchor — and 0 of 30 production batches are homogeneous by
-   luck. Asking inside one prompt for a subset (`"only these ids need an
-   anchor"`) measured **worse** than asking for all of them (+120%/+75% vs
-   +53%/+88%) and returned FEWER anchors (12-13 vs 16-17): the exemption
-   list is one more thing to reason about. Only a batch that never mentions
-   anchors avoids the cost. So `needsAnchorSuggestion()` routes events whose
-   mechanical anchor is already ≤ `ANCHOR_WORD_LIMIT` (3) words into a short
-   lane whose prompt omits the anchor task **and** the schema field
-   entirely, `learnAnchor` defaulting to false. 27.7% of the 581 suspicious
-   production events qualify. Verified: a short-lane batch costs **26.6% /
-   46.7% less** than the previous always-ask code paid for the same 20
-   events (reasoning 6,234 → 3,930 and 6,895 → 2,711). Softening the
-   wording is not an alternative — merely mentioning anchors triggers the
+   **Why there were two lanes until 2026-11-14.** With thinking on, the
+   cost was per-CALL, so a mixed batch paid the full reasoning bill for all
+   20 events even if one needed an anchor — and 0 of 30 production batches
+   were homogeneous by luck. Asking inside one prompt for a subset (`"only
+   these ids need an anchor"`) measured **worse** than asking for all of
+   them (+120%/+75% vs +53%/+88%) and returned FEWER anchors (12-13 vs
+   16-17): the exemption list was one more thing to reason about. Only a
+   batch that never mentioned anchors avoided the cost. So events whose
+   mechanical anchor was already ≤ `ANCHOR_WORD_LIMIT` (3) words
+   (`needsAnchorSuggestion()`) went into a short lane whose prompt omitted
+   the anchor task **and** the schema field entirely. 27.7% of the 581
+   suspicious production events qualified. Verified: a short-lane batch cost
+   **26.6% / 46.7% less** than the always-ask code before it paid for the
+   same 20 events (reasoning 6,234 → 3,930 and 6,895 → 2,711). Softening the
+   wording was not an alternative — merely mentioning anchors triggered the
    reasoning.
 
    🚨 **The date path routes thinking per TEXT SHAPE (2026-09-06).** Category
@@ -717,9 +724,11 @@ per-process buffer during `upsertEvents`. At end of group,
 
    What this changes above: the "+40% / ~95% reasoning" figures and the
    ±40% run-to-run variance are now HISTORY, and the lane gap is ~1.6×
-   rather than ~4.5×. **The two lanes still stand** — the anchor task does
-   still cost more, and short-anchor events genuinely need nothing from the
-   model. `reasoning_effort: "low"` is not a substitute (DeepSeek maps
+   rather than ~4.5×, about 12 tokens per event. **So the split went on
+   2026-11-14** (owner's call): it only added calls, such as a 1-event batch
+   next to a 14-event one. An event with a short anchor keeps its mechanical
+   one inside a mixed batch, so what is learned did not change.
+   `reasoning_effort: "low"` is not a substitute (DeepSeek maps
    `low → low`; measured 699 out/event against a 700 baseline, and it
    cannot combine with disabled thinking). `temperature: 0.1` was inert
    while thinking was on and starts taking effect now.
@@ -759,9 +768,10 @@ per-process buffer during `upsertEvents`. At end of group,
    `isUsableCategoryKeyword` as under 4 alphanumerics, so the event learns
    **nothing at all** despite a paid-for correction. `@` keeps optional
    whitespace (never part of a word); the 2,688 titles with a genuine
-   spaced `" - Venue"` suffix are unaffected. This also changes lane
-   routing for the better — `"Off-the-Beaten-Track Hike"` is now a 2-word
-   anchor because it is genuinely specific, not because it was cut.
+   spaced `" - Venue"` suffix are unaffected. This also changes which
+   events need an anchor for the better — `"Off-the-Beaten-Track Hike"`
+   is now a 2-word anchor because it is genuinely specific, not because it
+   was cut.
 5. `clearCategoryKeywordCache()` so the new rules are picked up
    immediately by any in-flight scrapers in the same process.
 
@@ -864,10 +874,11 @@ post-scrape cron.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE — generic wrappers (lib/autofix/inline-autofix.ts).           │
+│ INLINE — generic backstops, one module each.                 │
 │ Triggered on a per-row "primary path missed" signal.         │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
+│   in:         lib/autofix/date-backstop.ts                   │
 │   called by:  gbtb, nparks, sportshub, sistic                │
 │   trigger:    extractDateTime returned null (gbtb/nparks/    │
 │               sportshub) OR per-run needsAutoFix Set         │
@@ -878,6 +889,7 @@ post-scrape cron.
 │   → persists confident rules to date_format_rules            │
 │                                                              │
 │  applyPriceAutoFix(event, source, snippet)                   │
+│   in:         lib/price/price-backstop.ts                    │
 │   called by:  stb (visitsg), mandai                          │
 │   trigger:    hardcoded extractor + tryPricePatterns both    │
 │               miss; snippet from extractPriceProse           │
@@ -886,6 +898,7 @@ post-scrape cron.
 │   → persists confident rules to price_patterns               │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
+│   in:          lib/occurrences/occurrence-backstop.ts        │
 │   called from: upsertEvents (lib/store/upsert.ts)                  │
 │   trigger:     is_recurring=true AND _pendingOccurrences     │
 │                array is empty                                │
@@ -898,7 +911,7 @@ post-scrape cron.
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category/category-fix.ts:processBatch()                       │
+│   → lib/category/category-batch.ts:processBatch()                     │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -955,7 +968,7 @@ makes the bounded-parallel autofix loops below both possible and safe.
 
 #### Bounded-parallel autofix loops
 
-Every inline-autofix call site used to be a `for await` loop, so event N+1's
+Every backstop call site used to be a `for await` loop, so event N+1's
 DeepSeek call did not start until event N's returned. With a 300s deadline and
 timeouts never retried, a group with 9 fully-timed-out calls burned **45
 minutes** of wall clock and emitted **no log output** meanwhile (2026-08-09
@@ -1431,7 +1444,7 @@ source page text
     │     ├─ pipeline succeeds → review_status = null, skip ②
     │     └─ pipeline misses   → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/date-backstop.ts)
     │     short-circuits when raw_date_text is empty; otherwise:
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
@@ -1478,7 +1491,7 @@ Step 0 hits on next scrape).
 
 #### Per-process autofix buffer
 
-`lib/autofix/autofix-buffer.ts` — process-wide buffer of inline-autofix
+`lib/autofix/autofix-buffer.ts` — process-wide buffer of autofix
 outputs, drained per scraper-group by `buildPerGroupDigest()` so the
 email reflects what actually happened during the group. Each helper
 records on success (`recordDateAutoResolved`,
@@ -1830,6 +1843,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **CSR shell HTML.** WebFetch returns no useful body. Always go to
   `cms.sistic.com.sg/.../api/event-detail?code={alias}` for
   date/time AND price.
+- **The listing can repeat one event and hide another.** Ties on the
+  start date are sorted differently per request, so a tie across a page
+  boundary can push an event out of every page (`life0227`,
+  2026-12-24). A page that repeats an event gets a second read centred
+  on its boundary. If ids are still missing, the abandoned-row check is
+  skipped, since the missing show may still be on sale.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show
@@ -2142,6 +2161,26 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Sitemap + JSON-LD pipeline** (no listing API). Filter
   sitemap.xml to `/sg/en/(exhibitions|talks|workshops|festivals|guided-tours)/[slug].html`,
   then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
+  A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
+  Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **A programme with a page of its own is written once**, from that page:
+  same title and start day, or the same slug once that page is skipped as
+  ended. A row stored for the programme before is no longer updated, so
+  the digest watches it ("repeat an event that this run wrote under
+  another id") until it is over or hidden.
+- **Ended events are not re-read.** The sitemap keeps every past event
+  (223 of 262 pages on 2026-12-23), so pages whose stored row ended are
+  skipped (`loadEndedRowIds`, re-read once per 30 days). A row with no
+  `end_time` is an exhibition still on, and a recurring row's is only its
+  first session's: both are always read.
+- **A refusal stops the crawl.** On 2026-12-24 all 262 pages failed
+  (253 × HTTP 429) and the run kept asking. Now the first 429, or a
+  batch in which nothing loads, pauses it for 60 s, then 120 s (or the
+  site's `Retry-After`, up to 180 s), and the unread pages are asked for
+  again. Zero events is a failed source, never a quiet day, and so is a
+  sitemap that answers 200 and names no event page (a challenge page, a
+  new URL shape). The CI log line has the refusal's headers, which tell a
+  Cloudflare limit from an Adobe CDN one.
 - **JSON-LD has no `offers`/price.**
   `lib/handlers/natgallery-ticket.ts` lifts prices from the
   "Ticket Information:" block (single amount or range, single OR
@@ -2410,7 +2449,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    reported as abandoned. `"partial"` for a search, a feed or a window of
    months. Add the source to the table in `docs/data-pipeline.md` §5.
 2. In `collect`, fetch the listing endpoint, normalize each item to
-   `EventInsert` and return `{ events }`, or `null` when there is nothing
+   `ScraperEvent` and return `{ events }`, or `null` when there is nothing
    to write. A complete listing also returns `coverage` when it has more
    than one page, and `unwritten`, the ids it names and you do not write.
    Do not call `upsertEvents` yourself, a test fails on it. Ask for every
@@ -2422,13 +2461,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    next to you. A test fails when a source calls `recordFetchFailure`
    itself. The recorded url is mailed, so a request with a secret in its
    url (eventbrite's `?token=`) must not go through them.
-3. **Required fields per `EventInsert`:** `title`, `start_time`,
-   `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
-   `source`, `source_id` (unique within the source). If the source
-   has its own label to classify by (tag, genre, event type, not a
-   bare venue name), set `_categoryHint` too: `upsertEvents`
-   recomputes the category and sees only the title, the description
-   and that hint.
+3. **Required fields per `ScraperEvent`:** `title`, `start_time`,
+   `is_free`, `source`, `source_id` (unique within the source). Do
+   not set `category`: `upsertEvents` computes it from the title, the
+   description and the price. If the source has its own label to
+   classify by (tag, genre, event type, not a bare venue name), hand
+   it over as `_categoryHint`.
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in
@@ -2449,9 +2487,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      and a cut body, and records what the source sends, logs and reports
    - How the run ends: a row in `SOURCES`
      (`tests/sources/source-wrap-up.test.ts`)
-   - **Inline-autofix coverage:** if your scraper imports
+   - **Backstop coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
-     `lib/autofix/inline-autofix.js` and assert the helper IS called when
+     `lib/autofix/date-backstop.js` / `lib/price/price-backstop.js` and assert the helper IS called when
      the date / price pipeline misses, and is NOT called on the
      happy path (see `tests/sources/onepa.test.ts` and
      `tests/sources/sistic.test.ts` for reference patterns).

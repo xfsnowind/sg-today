@@ -10,11 +10,15 @@ exports[`Run Scraper > shows a refusal for 8 seconds 1`] = `"<div class="flex fl
 
 exports[`Run Scraper > shows a refusal without a reason for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">HTTP 500</span></div>"`;
 
+exports[`Run Scraper > shows an error page for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">Unexpected token '&lt;', "&lt;html&gt;Bad "... is not valid JSON</span></div>"`;
+
 exports[`Run Scraper > shows no connection for 8 seconds 1`] = `"<div class="flex flex-col items-end gap-1"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700" disabled="">Failed</button><span class="text-xs text-red-600 max-w-xs text-right">Failed to fetch</span></div>"`;
 
 exports[`a run card > Run AI Fix with a refusal 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Run not found</div>"`;
 
 exports[`a run card > Run AI Fix with a refusal without a reason 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: HTTP 500</div>"`;
+
+exports[`a run card > Run AI Fix with an error page 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Request failed</div>"`;
 
 exports[`a run card > Run AI Fix with mixed outcomes 1`] = `"<div class="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">AI fix: Processed 7 — 1 resolved, 2 unavailable (http_503, truncated), 2 write failed (permission denied), 1 skipped (event no longer exists)</div>"`;
 
@@ -321,6 +325,8 @@ exports[`a session > opens from the list and goes back to it 1`] = `
 exports[`a session > shows a refusal of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">DEEPSEEK_API_KEY is not set</span></div>"`;
 
 exports[`a session > shows a refusal without a reason of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">HTTP 500</span></div>"`;
+
+exports[`a session > shows an error page of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">Unexpected token '&lt;', "&lt;html&gt;Bad "... is not valid JSON</span></div>"`;
 
 exports[`a session > shows no connection of the audit, and keeps the stored one 1`] = `"<div class="flex flex-col items-end gap-1 shrink-0"><button class="text-sm px-4 py-1.5 rounded font-medium cursor-pointer transition-all disabled:cursor-not-allowed bg-red-100 text-red-700">Re-run AI Audit</button><span class="text-xs text-red-600">Failed to fetch</span></div>"`;
 
