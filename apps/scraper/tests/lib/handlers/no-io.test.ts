@@ -35,6 +35,7 @@ const PURE_MODULES = new Set([
   // An in-memory list that the digest reads after the run.
   "lib/health/structure-warnings.ts",
   "lib/store/affiliate.ts",
+  "lib/store/confirmed-row.ts",
   "lib/store/ended-grace.ts",
   "lib/store/well-formed-text.ts",
 ]);
