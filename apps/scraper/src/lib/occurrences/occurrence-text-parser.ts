@@ -1032,10 +1032,12 @@ export function readDatesInBrackets(
   };
   const { startDate = "", endDate = "9999" } = run;
   // Each day comes more than once in a run of years, and `yearOf` gives the first.
-  const needsYear =
+  const isOfYears =
     !!written.startDate && !!written.endDate && dayDiff(written.endDate, written.startDate) > 365;
+  const isOfAnyYear = (line: string) => isOfYears && !/\b20\d{2}\b/.test(line);
   const ranged: OccurrenceInsert[] = [];
-  const slips: string[] = []; // ranges without a session, which `tryParseGrouped` reads
+  // For `tryParseGrouped`: ranges without a session, and dates that can be of any year.
+  const slips: string[] = [];
   const others: string[] = [];
   let isSchedule = true;
   let hasWeekdays = false;
@@ -1046,18 +1048,19 @@ export function readDatesInBrackets(
     hasWeekdays ||= week.whole && week.found.length > 0;
     let unread = found.length > 0 ? line : asWritten;
     for (const match of isSchedule ? found : []) {
-      const isOfAnyYear = needsYear && !/\b20\d{2}\b/.test(match[0]);
-      const sessions = isOfAnyYear ? [] : sessionsInRange(match, run, yearOf, source);
+      const sessions = isOfAnyYear(match[0]) ? [] : sessionsInRange(match, run, yearOf, source);
       ranged.push(...sessions);
       if (sessions.length === 0) slips.push(match[0]);
       unread = unread.replace(match[0], " ");
     }
+    const bare = line.replace(DATES_IN_BRACKETS, "$1");
+    const isDated = readPureLines(bare, DATED, DATED_REMARK).whole;
+    if (isDated && bare !== line && isOfAnyYear(line)) {
+      slips.push(line);
+      unread = " ";
+    }
     others.push(unread);
-    isSchedule &&=
-      whole ||
-      MONTHS_HEADING.test(line) ||
-      week.whole ||
-      readPureLines(line.replace(DATES_IN_BRACKETS, "$1"), DATED, DATED_REMARK).whole;
+    isSchedule &&= whole || MONTHS_HEADING.test(line) || week.whole || isDated;
   }
   // Another spelling counts only when the whole text is schedule, as in `readPureDates`.
   const rest = isSchedule ? shortMonths(others.join("\n")) : others.join("\n");

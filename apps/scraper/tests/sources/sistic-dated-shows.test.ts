@@ -289,6 +289,32 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       });
     });
 
+    // One date in brackets, and no range (#764).
+    it.each([
+      ["before it", "2026-12-24"],
+      ["after it", "2026-12-26"],
+    ])("has the daily hours beside a day in brackets, %s", async (_, today) => {
+      const event_date_notes = "Mon - Sun: 9am - 9pm<br>Fri (25 Dec 2026): 12pm - 6pm";
+      const row = await rowAt(`${today}T03:00`, { ...DECK, event_date_notes });
+      expect(row).toMatchObject({
+        start: `${today}T09:00:00+08:00`,
+        end: "2027-12-31T21:00:00+08:00",
+        shows: expect.arrayContaining(["2026-12-25 12:00 18:00", "2026-12-26 09:00 21:00"]),
+      });
+      expect(row.shows).not.toContain("2026-12-25 09:00 21:00");
+    });
+
+    it.each([
+      ["before it", "2027-04-13", "2027-04-14T15:00:00+08:00"],
+      ["after it", "2027-04-15", "2027-04-17T20:00:00+08:00"],
+    ])("goes on to the Saturdays after a day in brackets, %s", async (_, today, start) => {
+      const event_date_notes = "Wed (14 Apr 2027): 3pm - 5pm<br>Sat: 8pm - 10pm";
+      expect(await rowAt(`${today}T03:00`, { ...PLAY, event_date_notes })).toMatchObject({
+        start,
+        end: "2027-04-24T22:00:00+08:00",
+      });
+    });
+
     it.each([
       ["a line that is no schedule", `${PLAY.event_date_notes}<br>Doors open early`],
       ["days of the run that no line names", "Thu & Fri (15 Apr - 16 Apr 2027): 3pm - 5pm"],
@@ -313,17 +339,20 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       });
     });
 
-    it("keeps the row when neither the days nor the run say which year it is", async () => {
+    it.each([
+      // Each year of the run has a Thursday and a Friday in it.
+      ["a range", "Thu & Fri (13 Apr - 20 Apr): 3pm - 5pm", "2026-12-24"],
+      ["two dates", "Thursday (12 Mar, 19 Mar) : 3PM - 5PM", "2022-11-30"],
+    ])("keeps the row when neither %s nor the run says the year", async (_, notes, start) => {
       const event_date = "Wed, 30 Nov 2022 - Fri, 31 Dec 2027";
       const row = await rowAt("2026-12-24T03:00", {
         ...DECK,
         listed: event_date,
         event_date,
-        // Each year of the run has a Thursday and a Friday in it.
-        event_date_notes: "Thu & Fri (13 Apr - 20 Apr): 3pm - 5pm",
+        event_date_notes: notes,
       });
       expect(row).toMatchObject({
-        start: "2026-12-24T15:00:00+08:00",
+        start: `${start}T15:00:00+08:00`,
         end: "2027-12-31T17:00:00+08:00",
       });
     });
