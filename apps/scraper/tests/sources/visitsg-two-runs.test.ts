@@ -18,7 +18,8 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { scrapeVisitSG, type VisitSGCard } from "../../src/sources/stb.js";
+import type { VisitSGCard } from "../../src/lib/handlers/visitsg-cards.js";
+import { scrapeVisitSG } from "../../src/sources/stb.js";
 
 const KAMPONG: VisitSGCard = {
   cardTitle_t: "Kampong Art Parade",
