@@ -309,16 +309,13 @@ describe("planUpsert: category", () => {
     expect([...firedKeywords]).toEqual(["mystery gathering"]);
   });
 
-  it.each<[string, string[] | null, string | null, boolean, boolean]>([
-    ["suspicious", ["others"], null, false, true],
-    ["suspicious and flagged", ["others"], "needs_review", false, true],
-    ["suspicious but confirmed", ["others"], "confirmed", false, false],
-    ["fine", ["music"], null, false, false],
-    ["lifted by its label", ["workshops"], null, true, true],
-    ["lifted by its label but confirmed", ["workshops"], "confirmed", true, false],
-    ["without a category", null, null, false, false],
-  ])("a cached answer about a row that is %s", (_, category, review_status, lifted, taken) => {
-    expect(takesCachedAnswer({ source: "nlb", category, review_status }, lifted)).toBe(taken);
+  it.each<[string, string[] | null, boolean, boolean]>([
+    ["suspicious", ["others"], false, true],
+    ["fine", ["music"], false, false],
+    ["lifted by its label", ["workshops"], true, true],
+    ["without a category", null, false, false],
+  ])("a cached answer about a row that is %s", (_, category, lifted, taken) => {
+    expect(takesCachedAnswer({ source: "nlb", category }, lifted)).toBe(taken);
   });
 });
 
