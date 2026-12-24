@@ -249,9 +249,9 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
 | `apps/scraper/tests/audit.test.ts` | `describe("partitionSources")` | 3 | PIPE-13 |
-| `apps/scraper/src/social/__tests__/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
-| `apps/scraper/src/social/__tests__/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
-| `apps/scraper/src/social/__tests__/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
+| `apps/scraper/tests/social/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
+| `apps/scraper/tests/social/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
+| `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
 | `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |

@@ -198,8 +198,8 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 
 ### T8. Merge history-split files and settle test locations
 
-- [ ] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names.
-- [ ] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
+- [ ] Merge the 54 MERGE files into their targets, one subject per commit. The test count before and after each merge is equal, minus the duplicates the TSV names. A merged file has no row in the TSV any more, and the row of its target has the new count. Left: 36 files, all in `apps/scraper/tests`.
+- [x] Move `apps/scraper/src/social/__tests__/` to `apps/scraper/tests/social/` in one move-only commit. The 13 frozen whole files in that folder (see "Frozen test files" in [frozen-dead-code.md](../refactor/frozen-dead-code.md)) stay where they are until T10.
 
 ### T9. Add the gates
 
