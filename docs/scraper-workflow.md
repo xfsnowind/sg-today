@@ -1546,11 +1546,32 @@ sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 `runDedup()` after the scrape, in the same process (separate from
 per-source dedup inside `upsertEvents`).
 
-**Strategy.** Match on `(title, venue, day)` with suffix-aware
-string matching for "Workshop @ Tampines" vs "Workshop @ Novena"
-style cases. Same-source venue-suffix dedup runs inside
-`upsertEvents` already; cross-source collapse is the dedup step's
-job.
+**Strategy.** Two rows of different sources are one event when they
+share a canonical URL (on any day), or when `areDuplicates` accepts
+their titles on one day and `whyApart` finds no reason against it
+(both in `lib/dedup/dedup-utils.ts`). There are two reasons (#728):
+
+1. **Different places.** `venue_id` is NULL in every row, so dedup knows a
+   place from the end of the title (`@ X`, `at X`) or from the source: a
+   venue's own site (`VENUE_PLACE`). Against such a venue, a onePA event
+   is at a community centre. When both places are known and no name of one
+   fits the other, both rows stay. A title without a place, from a source
+   that lists any place, fits all of them. Most descriptions name the
+   place too, but dedup does not read them (#742).
+2. **A community event with its own start.** onePA lists neighbourhood
+   parties and bus trips to other people's festivals. A onePA row is
+   another source's event only when both start at the same moment.
+
+The log has one line for every pair it decides: `Duplicate` with the row
+that is hidden, or `Kept both` with the reason. A pair with a row that
+another pair has hidden already is skipped without a line. The digest
+names none of them, because it is sent before dedup runs.
+
+Two rows of ONE source are a different question, answered by its own
+rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
+are one series there, and one of them is hidden. The same rule hides
+onePA events of different community centres that start at the same minute
+under similar titles (#742).
 
 ### 2.10 Run Report — email digest
 
