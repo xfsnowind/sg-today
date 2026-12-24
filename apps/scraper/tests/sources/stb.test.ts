@@ -350,6 +350,32 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].end_time).toBe("2026-05-09T22:00:00.000+08:00");
   });
 
+  // #598: it was written as "2027-02-30T…", which Postgres refuses with the batch.
+  it("keeps the card's dates when the Esplanade page names a day that does not exist", async () => {
+    resetStructureWarnings();
+    const card = makeVisitSGCard({
+      cardTitle_t: "SOLO",
+      ctaUrl: "https://www.esplanade.com/SomeShow",
+      eventStartDate: "02-27-2027",
+      eventEndDate: "02-28-2027",
+    });
+    const esplanadeHtml = `<html><body><script type="application/ld+json">
+      {"@context":"https://schema.org","@type":"Event",
+       "startDate":"2/30/2027 7:30:00 PM +08:00","endDate":"2/31/2027 10:00:00 PM +08:00"}
+    </script></body></html>`;
+    serve(makePageHtml([card]), esplanadeHtml);
+
+    await scrapeVisitSG();
+
+    const [[row]] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0];
+    expect(row.start_time).toBe("2027-02-27T00:00:00.000Z");
+    expect(row.end_time).toBe("2027-02-28T00:00:00.000Z");
+    expect(drainStructureWarnings().map((w) => [w.source, w.kind, w.detail])).toEqual([
+      ["visitsg", "unwritten", expect.stringMatching(/^"30 Feb 2027".*no date was read/)],
+      ["visitsg", "unwritten", expect.stringMatching(/^"31 Feb 2027".*no date was read/)],
+    ]);
+  });
+
   it("lifts AggregateOffer price range from venue JSON-LD", async () => {
     const card = makeVisitSGCard({
       ctaUrl: "https://www.kempinski.com/en/capitol-singapore/events/classics-at-capitol",

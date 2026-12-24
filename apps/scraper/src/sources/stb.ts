@@ -815,7 +815,9 @@ export async function enrichFromVenueJsonLd(
       // its dates in US format, so it is asked about ISO dates only.
       const real = (value: string | undefined) =>
         value && /^\d{4}-/.test(value) && looksLikePlaceholderInstant(value) ? undefined : value;
-      const parse = venue === "esplanade" ? parseEsplanadeDate : parseIsoDate;
+      const parseEsplanade = (raw?: string) =>
+        parseEsplanadeDate(raw, { source: "visitsg", event: ev.title });
+      const parse = venue === "esplanade" ? parseEsplanade : parseIsoDate;
       const newStart = parse(real(ld.startDate));
       const newEnd = parse(real(ld.endDate));
 
