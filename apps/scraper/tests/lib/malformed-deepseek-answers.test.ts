@@ -54,6 +54,7 @@ import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { processBatch } from "../../src/lib/category/category-batch.js";
 import { callDeepSeekWithFailure } from "../../src/lib/deepseek/deepseek.js";
 import { applyOccurrenceAutoFix } from "../../src/lib/occurrences/occurrence-backstop.js";
+import { hydratePriceAskState } from "../../src/lib/price/price-ask-state.js";
 import { applyPriceAutoFix } from "../../src/lib/price/price-backstop.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
@@ -139,7 +140,6 @@ const MALFORMED_DATES = [
   ["an end past 24:00", dateAnswer({ end_time: "26:00" })],
   ["a day in the year 0000", dateAnswer({ start_date: "0000-01-01" })],
   ["a confidence in words", dateAnswer({}, { confidence: "high" })],
-  ["a confidence as text", dateAnswer({}, { confidence: "95" })],
   ["no confidence", dateAnswer({}, { confidence: null })],
 ] as const;
 
@@ -166,15 +166,69 @@ describe("a malformed date answer", () => {
     expect(db.rows("deepseek_date_cache")).toHaveLength(1);
   });
 
-  it.each(MALFORMED_DATES)("%s: gives a recurring event no session", async (_, malformed) => {
-    answers = { bad: malformed };
-    const ev = event("bad", { is_recurring: true });
+  it.each(MALFORMED_DATES)(
+    "%s: gives a recurring event no session, and is asked for once",
+    async (_, malformed) => {
+      answers = { bad: malformed };
+      const session = async () => {
+        const ev = event("bad", { is_recurring: true });
+        await applyOccurrenceAutoFix(ev, "nparks");
+        return ev._pendingOccurrences;
+      };
+
+      expect(await session()).toBeUndefined();
+      expect(outcomes()).toEqual([["occurrence", "failed"]]);
+
+      await newRun();
+      expect(await session()).toBeUndefined();
+      expect(requests).toBe(0);
+    },
+  );
+
+  it("reads a confidence as text as the number it is", async () => {
+    answers = { day: dateAnswer({}, { confidence: "95" }) };
+    const listed = event("day");
+    const recurring = event("day", { is_recurring: true });
+
+    await applyDateAutoFix(listed, "nparks");
+    await applyOccurrenceAutoFix(recurring, "nparks");
+
+    expect(listed.start_time).toBe("2026-04-05T19:00:00+08:00");
+    expect(recurring._pendingOccurrences).toEqual([
+      { date: "2026-04-05", start_time: "19:00", end_time: "22:00" },
+    ]);
+    expect(db.rows("deepseek_date_cache").map((r) => r.confidence)).toEqual([95, 95]);
+  });
+
+  // No reader takes an end without its day, or anything without a start day, so
+  // these were answers like any other: applied or not, and stored.
+  it.each([
+    ["an end past 24:00 without a day", { end_date: null, end_time: "26:00" }, "19:00"],
+    ["a start past 24:00 without a day", { start_date: null, start_time: "27:00" }, "00:00"],
+    ["an end past 24:00 without a start day", { start_date: null, end_time: "26:00" }, "00:00"],
+  ])("does not refuse %s", async (_, extracted, start) => {
+    answers = { day: dateAnswer(extracted) };
+    const ev = event("day");
+
+    await applyDateAutoFix(ev, "nparks");
+    await upsertEvents([ev]);
+
+    expect(db.rows("events").map((r) => [r.start_time, r.end_time ?? null])).toEqual([
+      [`2026-04-05T${start}:00+08:00`, null],
+    ]);
+    expect(outcomes()).toEqual([["date", "resolved"]]);
+    expect(db.rows("deepseek_date_cache")).toHaveLength(1);
+  });
+
+  it("does not refuse a session for its end day, which it does not read", async () => {
+    answers = { day: dateAnswer({ end_date: "0000-01-01" }) };
+    const ev = event("day", { is_recurring: true });
 
     await applyOccurrenceAutoFix(ev, "nparks");
 
-    expect(ev._pendingOccurrences).toBeUndefined();
-    expect(outcomes()).toEqual([["occurrence", "failed"]]);
-    expect(db.rows("deepseek_date_cache")).toEqual([]);
+    expect(ev._pendingOccurrences).toEqual([
+      { date: "2026-04-05", start_time: "19:00", end_time: "22:00" },
+    ]);
   });
 
   it("reads 24:00 as the midnight that ends the day, as Postgres does", async () => {
@@ -209,7 +263,7 @@ describe("a malformed date answer", () => {
     const refused = await callDeepSeekWithFailure("sistic", "late");
 
     expect(kept.response?.extracted.start_time).toBe("27:00");
-    expect(refused).toEqual({ response: null, failure: "unparseable" });
+    expect(refused).toEqual({ response: null, failure: "malformed" });
   });
 });
 
@@ -285,6 +339,38 @@ describe("a malformed price answer", () => {
       ["price", "failed"],
       ["price", "resolved"],
     ]);
+  });
+
+  it.each([
+    ["a lowest price in words", priceAnswer({ min: "from 20" })],
+    ["a free flag as text", priceAnswer({ isFree: "false" })],
+    ["a confidence in words", priceAnswer({}, { confidence: "high" })],
+    ["no prices at all", { confidence: 90 }],
+  ])("%s: the next run does not pay again", async (_, malformed) => {
+    answers = { "from $20": malformed };
+    const run = async () => {
+      const ev = event("bad");
+      await hydratePriceAskState("nparks", [ev]);
+      await applyPriceAutoFix(ev, "nparks", "from $20");
+      await upsertEvents([ev]);
+    };
+
+    await run();
+    expect(requests).toBe(1);
+
+    await newRun();
+    await run();
+    expect(requests).toBe(0);
+  });
+
+  it("reads numbers as text as the numbers they are", async () => {
+    answers = { bad: priceAnswer({ min: "20", max: "50.5" }, { confidence: "95" }) };
+    const ev = event("bad");
+
+    await applyPriceAutoFix(ev, "nparks", "bad");
+
+    expect([ev.price_min, ev.price_max]).toEqual([20, 50.5]);
+    expect(outcomes()).toEqual([["price", "resolved"]]);
   });
 
   it("reads an answer without a free flag as not free", async () => {
