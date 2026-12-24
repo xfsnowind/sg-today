@@ -491,6 +491,7 @@ describe("gbtb: days with additional shows", () => {
   it.each([
     ["Daily 7.45pm", "daily"],
     ["Daily 7.45pm from 5 Jan", "fallback"],
+    ["Daily 7.45pm, January 2027", "fallback"],
     ["Daily Various timings", "fallback"],
     ["Daily 9.00am - 9.00pm (closed on Mondays)", "fallback"],
   ])("reads '%s' as kind '%s'", (text, kind) => {
