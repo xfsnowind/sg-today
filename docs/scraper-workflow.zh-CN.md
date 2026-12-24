@@ -728,13 +728,15 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrences/pending-occurrences.ts` —— `attachPendingOccurrences`（上面
-  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade 和
-  sportshub 使用）和 `buildPendingOccurrences`（它的最后一步：文本没写的日期和
-  时间用这一行自己的）。
+  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade、
+  sportshub 和 eventbrite 使用）和 `buildPendingOccurrences`（它的最后一步：文本
+  没写的日期和时间用这一行自己的）。描述里已经列出场次的 eventbrite 活动直接用
+  那些场次，不走这条流水线。
 - `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
-  网站上完全看不到它（#267）。
+  网站上完全看不到它（#267）。第一天和最后一天由 `scheduleDays` 给出，sistic
+  也用它；sistic 的行把没有时间的日子写成 00:00 UTC，所以时间由它自己读。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
