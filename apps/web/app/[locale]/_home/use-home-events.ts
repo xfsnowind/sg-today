@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
-import { countRenderedEvents } from "@/lib/event-utils";
+import { countRenderedEvents } from "@/lib/events/classify";
 import { useHydrated } from "@/lib/url-state";
 import { dateViewOf, rangeOf, type HomeFilters } from "./home-filters";
 import { buildHomeQueries, mergeConcertReads, PAGE_SIZE, type HomeView } from "./home-queries";

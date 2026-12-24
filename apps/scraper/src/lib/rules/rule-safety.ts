@@ -3,7 +3,7 @@
  *
  * `date_format_rules.extract_logic` and `price_patterns.extract_logic` hold
  * JavaScript function *bodies* that are executed on every scrape. These bodies
- * are authored by DeepSeek (see auto-fix.ts / price-auto-fix.ts), NOT by a
+ * are authored by DeepSeek (see date-rule-learning.ts / price-auto-fix.ts), NOT by a
  * human — so they must be treated as semi-trusted, not "admin-authored".
  *
  * Two defenses live here:
