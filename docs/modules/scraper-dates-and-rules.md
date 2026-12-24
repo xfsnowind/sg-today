@@ -59,7 +59,7 @@ The slice has 45 files and 10,675 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
-| `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 924 |
+| `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 927 |
 | `lib/occurrences/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 228 |
 | `lib/occurrences/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 130 |
 | `lib/health/occurrence-fallback-stats.ts` | Counter for the non-atomic occurrence write path | `recordOccurrenceFallback`, `getOccurrenceFallbackHits`, `resetOccurrenceFallbackHits` | 22 |
@@ -106,7 +106,7 @@ The slice has 45 files and 10,675 lines.
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 65, 26 |
 | `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 282 |
-| `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 483 |
+| `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 482 |
 | `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |
 | `handlers/onepa.ts`, `handlers/onepa-sessions.ts` | Old OnePA date and session grammars. Orphaned since 8b4de9d9 | `parseOnePADate`, `parseRecurringWithMonthRange`, `extractOnepaSessions`, `parseWeekdayRange` | 148, 552 |
 | `lib/run/parse-step-mode.ts` | `--mode` argv parsing for `src/index.ts` | `parseStepMode`, `VALID_MODES` | 47 |

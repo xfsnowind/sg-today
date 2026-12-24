@@ -137,7 +137,11 @@ async function collectGBTB(): Promise<Collected | null> {
       // info format: <span class="gbb-event">Fri, 13 Mar - Wed, 15 Apr 2026</span>
       //              <span class="gbb-hours">9.00am - 9.00pm</span>
       //              <span class="gbb-location">Flower Dome</span>
-      const infoText = (item.info ?? "").replace(/<[^>]+>/g, " ").trim();
+      const infoText = (item.info ?? "")
+        .replace(/<[^>]+>/g, " ")
+        // No date pattern reads a non-breaking space (#620).
+        .replace(/&nbsp;|\u00a0/g, " ")
+        .trim();
 
       // Detect single-edge "Until X" phrasing first — the pipeline's date
       // parsers can't tell that there's no real start, so they happily

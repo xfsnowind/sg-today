@@ -5,7 +5,7 @@
 import type { EventInsert } from "@sg-today/types";
 import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
 import { extractEventJsonLd } from "../jsonld/jsonld-extractor.js";
-import { AMOUNT, asNumber, MAX_REASONABLE_PRICE, toNumber } from "./_price-base.js";
+import { AMOUNT, asNumber, MAX_REASONABLE_PRICE, PRICE_NOISE_RE, toNumber } from "./_price-base.js";
 import { parseEsplanadeDate } from "./esplanade-event.js";
 
 type VenueId =
@@ -245,9 +245,9 @@ function extractSingaporeSubEvent(
  *      `$X per participant` / `Tickets from $X`
  *   3. Single anchor: `S$12.00` / `From SGD 50` / "Free admission"
  *
- * Skips fee-noise phrases (`minimum spending of $50`) the same way
- * `PRICE_NOISE_PHRASES_RE` does there. "$5 off" as a discount is the
- * scraper's own reading, so the audit can differ on a page (#449). ADD-only —
+ * Skips the phrases both share in `PRICE_NOISE_RE` (`minimum spending of $50`).
+ * "$5 off" as a discount is the scraper's own reading, and prize money is only
+ * the audit's, so the two can differ on a page (#449). ADD-only —
  * appended after the existing JSON-LD `offers` extraction; never overrides a
  * JSON-LD price.
  */
@@ -257,8 +257,7 @@ interface ExtractedPrice {
   currency: string;
 }
 
-const NOISE_PHRASES_RE =
-  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|\bUS\$|usd\s*\$|s\$\d{4,}/i;
+const US_DOLLAR_RE = /\bUS\$/i;
 
 /**
  * What follows the amount in "$5 off", "$5 off your ticket". A closed list:
@@ -399,7 +398,7 @@ function extractBodyPrice(html: string): ExtractedPrice | null {
     const start = Math.max(0, (m.index ?? 0) - 60);
     const end = Math.min(text.length, (m.index ?? 0) + 60);
     const window = text.slice(start, end);
-    if (NOISE_PHRASES_RE.test(window) || isDiscount(m)) continue;
+    if (PRICE_NOISE_RE.test(window) || US_DOLLAR_RE.test(window) || isDiscount(m)) continue;
     const n = toNumber(m[1]);
     if (Number.isFinite(n) && n > 0 && n < 10000) soloAmounts.push(n);
   }

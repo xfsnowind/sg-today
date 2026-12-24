@@ -89,7 +89,11 @@ export function imageScale(
   return fit === "contain" || fit === "scale-down" ? Math.min(rx, ry) : Math.max(rx, ry);
 }
 
-const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
+/**
+ * A scheme, `www.`, or a bare domain like `sgtoday.sg`. This alone is a link to
+ * a Facebook group that bans them (`fb-lint.ts`); `hasUrl` is stricter.
+ */
+export const URL_RE = /https?:\/\/|www\.|\b[a-z0-9-]+\.(?:sg|com|org|net|io)\b/i;
 // Any other bare host: lu.ma/xxx, bit.ly/xxx, linktr.ee/xxx. Lowercase only
 // (no `i` flag), and the TLD must end the token, so names like J.Sheon,
 // KSUG.AI or S.U.R.E.vivor and prices like S$12.50 do not read as links.
