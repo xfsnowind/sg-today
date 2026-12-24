@@ -4,6 +4,7 @@ import type { WeeklySlot } from "./occurrence-generator.js";
 import {
   DAY_MAP,
   groupedSessionYear,
+  readRange,
   weekdayBefore,
   yearBesideDay,
 } from "../dates/schedule-parser.js";
@@ -622,10 +623,15 @@ export const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+ses
 
 const LONG_MONTH =
   /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
-/** "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm", up to its last hours. */
+const DAY_OF_MONTH = String.raw`(?:(?:${DAYS}),?\s+)?(\d{1,2})\s+(${MONTH})`;
+/**
+ * "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm", up to its last hours.
+ * A date behind them has hours of its own, and the text is not this form.
+ */
 const HOURS_OF_A_PERIOD = new RegExp(
   String.raw`^\s*(every\s+(?:${DAYS}))\s*[,:]?\s*(?:${TIMES})` +
-    String.raw`\s*from\s+${DATE}${DASH}${DATE}\s*:\s*(?=${TIME_TOKEN})`,
+    String.raw`\s*from\s+${DAY_OF_MONTH}(?:\s+(\d{4}))?${DASH}${DAY_OF_MONTH}\s+(\d{4})` +
+    String.raw`\s*:\s*(?=${TIME_TOKEN})(?![\s\S]*${DATE})`,
   "i",
 );
 /** "8 Jan - 9 Jan 2027, 8pm" as the whole text: beside other lines it can be their run. */
@@ -824,6 +830,22 @@ function plainLines(notes: string): string {
     .replace(/[^\S\n]+/g, " ");
 }
 
+/** A text of that form as a weekly rule with the hours of the period, and the period. */
+function readHoursOfAPeriod(text: string, source?: string) {
+  const m = HOURS_OF_A_PERIOD.exec(text);
+  if (!m) return null;
+  const [whole, every, day, month, year, lastDay, lastMonth, lastYear] = m;
+  const monthOf = (name: string) => MONTH_MAP[name.toLowerCase()];
+  const run = readRange(
+    { year: year ? Number(year) : null, month: monthOf(month), day: Number(day) },
+    { year: Number(lastYear), month: monthOf(lastMonth), day: Number(lastDay) },
+    whole,
+    source,
+  );
+  const lines = `${every} ${text.slice(whole.length)}`;
+  return run && { lines, startDate: run.start, endDate: run.end };
+}
+
 /**
  * The sessions of a text that is dated sessions and nothing else, for a field that can
  * also hold a run. `parseOccurrenceText` reads other texts too, and takes the two ends
@@ -851,10 +873,11 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  let lines = plainLines(notes);
-  // The last day of the period is no show, though it stands beside a time (#662). With no
-  // other date text the row is that period, so its hours are those of every show.
-  if (notes === eventDate) lines = lines.replace(HOURS_OF_A_PERIOD, "$1 ");
+  const text = plainLines(notes);
+  // The last day of the period is no show, though it stands beside a time (#662). A longer
+  // run in `eventDate` has weeks with the first hours too, which one weekly rule cannot say.
+  const period = notes === eventDate ? readHoursOfAPeriod(text, source) : null;
+  const lines = period?.lines ?? text;
   const plain = lines.replace(/\s+/g, " ").trim();
 
   if (plain.length === 0) return null;
@@ -882,7 +905,7 @@ export function parseOccurrenceText(
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
   const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate, source, listed);
+    const { startDate, endDate } = period ?? parseDateRangeFromEventDate(eventDate, source, listed);
     const { slots, ...week } = readPureWeek(lines, recurring);
     let { weekdays } = week;
 
