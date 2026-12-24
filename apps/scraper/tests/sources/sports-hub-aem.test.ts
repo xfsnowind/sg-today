@@ -182,10 +182,37 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
     expect(
       extractKallangTextCardTime(
         `<div class="tkg-text-card__title"><h4>Doors Open Time</h4></div>
-         <div class="tkg-text-card__icon-title"><p>6PM</p></div>`,
+         <div class="tkg-text-card__icon-title"><p>6PM</p></div></section>`,
       ),
     ).toBeNull();
   });
+
+  const timePanel = (label: string, value: string) =>
+    `<section><div class="tkg-text-card__title"><h4>${label}</h4></div>
+     <div class="tkg-text-card__icon-title"><p>${value}</p></div></section>`;
+
+  it.each([
+    ["8PM", 20, 0],
+    ["7.30pm", 19, 30],
+    ["<b>6:15</b>&nbsp;PM", 18, 15],
+    ["19:30", 19, 30],
+    ["12PM", 12, 0],
+    ["12.30am", 0, 30],
+  ])("reads %s as a show time", (value, hour, minute) => {
+    expect(extractKallangTextCardTime(timePanel("Event Time", value))).toEqual({ hour, minute });
+  });
+
+  it.each(["8", "12AM", "00:00", "13PM", "24:00", "8:75PM", "730PM", "8PM - 10PM", "TBA"])(
+    "takes no show time from %s, and goes on to the next panel",
+    (value) => {
+      const html = timePanel("Event Time", value);
+      expect(extractKallangTextCardTime(html)).toBeNull();
+      expect(extractKallangTextCardTime(html + timePanel("Show Time", "9PM"))).toEqual({
+        hour: 21,
+        minute: 0,
+      });
+    },
+  );
 
   it("ignores a non-clock Event Time value instead of guessing", () => {
     // Live example (Singapore Tennis Open): "19 Sep from 11AM, 20 Sep from 12PM".
@@ -195,7 +222,7 @@ describe("sportshub AEM detail page (tkg-text-card labelled facts)", () => {
       extractKallangTextCardTime(
         `<div class="tkg-text-card__title"><h4>Event Time</h4></div>
          <div class="tkg-text-card__items"><div class="tkg-text-card__icon-title">
-         <p>19 Sep from 11AM, 20 Sep from 12PM</p></div></div>`,
+         <p>19 Sep from 11AM, 20 Sep from 12PM</p></div></div></section>`,
       ),
     ).toBeNull();
   });
