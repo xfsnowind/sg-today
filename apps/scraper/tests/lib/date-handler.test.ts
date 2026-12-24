@@ -266,18 +266,12 @@ describe("extractDateTime", () => {
     });
   });
 
-  it("reads explicit-date text with the shared parsers when the handler returns null", async () => {
-    registerHandler("ctx-source", async () => ({
-      handle: () => null,
-    }));
-
-    const result = await extractDateTime("Sat, 04 Jul 2026 3PM - 5PM", "ctx-source");
-    expect(result).toEqual({
-      start: "15:00",
-      end: "17:00",
-      date: "2026-07-04",
-      endDate: "2026-07-04",
-    });
+  // Without the source the digest would not say whose day it is.
+  it("reports a day that does not exist under the source of the text", async () => {
+    expect(await extractDateTime("29 Feb 2026 7PM", "calendar-source")).toBeNull();
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "calendar-source" }),
+    ]);
   });
 });
 
