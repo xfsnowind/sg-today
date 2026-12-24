@@ -634,7 +634,7 @@ function namesDay(text: string, day: number, month: string): boolean {
 export function nameEachDay(text: string): string {
   if (WEEKLY_RULE.test(text)) return text;
   let isRun = false;
-  const named = text
+  const named = shortMonths(text)
     .replace(BULLET, "")
     .replace(DAYS_IN_A_ROW, (row, first: string, last: string, month: string, at, all: string) => {
       const days = Array.from({ length: +last - +first + 1 }, (_, i) => +first + i);
@@ -693,7 +693,8 @@ export function readPureDates(
     dates.forEach(({ year, month, day }, i) => {
       // The patterns above report a last date that does not exist, unless it was spelled
       // in a way that they do not read.
-      const reported = !isAlone && !dates[i + 1] && spelling === text;
+      const isSpelled = spelling !== text || shortMonths(asWritten) !== asWritten;
+      const reported = !isAlone && !dates[i + 1] && !isSpelled;
       const date = ymdOrReport(year, month, day, text, reported ? undefined : source);
       if (date) sessions.push(...times.map((time) => ({ date, ...time })));
     });
