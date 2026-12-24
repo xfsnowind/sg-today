@@ -440,6 +440,11 @@ describe("runScrapers", () => {
     } as never);
     await runScrapers();
     expect(trackHistoryMock.mock.calls[0][0].skippedCleanupSteps).toEqual(["cancel"]);
+    // Not 0: the digest would say that the sweep checked 0 rows.
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      { health: { eventbriteCleanup?: { checked: number | null } } },
+    ];
+    expect(digest.health.eventbriteCleanup?.checked).toBeNull();
 
     pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] } as never);
     await runScrapers();
@@ -452,6 +457,39 @@ describe("runScrapers", () => {
     } as never);
     await runScrapers();
     expect(trackHistoryMock.mock.calls[2][0].skippedCleanupSteps).toEqual([]);
+  });
+
+  // Swallowed, the job would end green on a day without the ToS purge.
+  it.each([
+    ["purge", purgePastMock],
+    ["sweep", pruneCancelMock],
+  ])("fails the run when the %s throws", async (_step, cleanup) => {
+    cleanup.mockRejectedValueOnce(new Error("no database client"));
+
+    await expect(runScrapers()).rejects.toThrow("no database client");
+  });
+
+  it("purges, then sweeps, then drains the category buffer", async () => {
+    await runScrapers();
+
+    const steps = ["purgePastEventbriteEvents", "pruneCancelledEventbriteEvents", "flushAll"];
+    expect(callOrder.filter((step) => steps.includes(step))).toEqual(steps);
+  });
+
+  it("logs how many rows the sweep cancelled, and nothing when it cancelled none", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const cleanupLines = () =>
+      log.mock.calls.map(([line]) => line).filter((line) => /eventbrite-cleanup/.test(line));
+    try {
+      await runScrapers();
+      expect(cleanupLines()).toEqual([]);
+
+      pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] });
+      await runScrapers();
+      expect(cleanupLines()).toEqual(["[eventbrite-cleanup] Cancelled 3/40 stale URLs"]);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {

@@ -888,6 +888,74 @@ describe("scrapeSentosa", () => {
   });
 });
 
+/** #598: `Date` reads "2027-02-30" as 2 March, and the event was written on it. */
+describe("scrapeSentosa, an event on a day that is not on the calendar", () => {
+  const badStart = { startDate: "2027-02-30T00:00:00", endDate: "2027-03-05T00:00:00" };
+  const badEnd = { startDate: "2027-04-01T00:00:00", endDate: "2027-04-31T00:00:00" };
+  const events = [
+    makeSentosaEvent({ id: "bad-start", eventName: "Beach Festival", ...badStart }),
+    makeSentosaEvent({ id: "bad-end", eventName: "Night Run", ...badEnd }),
+    makeSentosaEvent({ id: "good", eventName: "Kite Day" }),
+  ];
+  const expected = {
+    rows: [
+      ["Night Run", "2027-03-31T16:00:00.000Z", "2027-04-29T16:00:00.000Z"],
+      ["Kite Day", "2026-04-14T16:00:00.000Z", "2026-04-19T16:00:00.000Z"],
+    ],
+    named: [
+      '"30 Feb 2027" is not on the calendar, so "Beach Festival" was not written',
+      '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30',
+    ],
+  };
+  const outcome = () => {
+    const [rows] = vi.mocked(upsertEvents).mock.calls[0];
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named.every((w) => w.source === "sentosa" && w.kind === "unwritten")).toBe(true);
+    return {
+      rows: rows.map((r) => [r.title, r.start_time, r.end_time]),
+      named: named.map((w) => w.detail),
+    };
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    resetStructureWarnings();
+  });
+
+  it("is left out and named, and its stored row stays", async () => {
+    db.reset({
+      events: [
+        {
+          id: "stored",
+          source: "sentosa",
+          source_id: "bad-start",
+          status: "active",
+          end_time: "2026-04-01T00:00:00Z",
+        },
+      ],
+    });
+    serve({ ok: true, json: () => Promise.resolve(makeSentosaApiResponse(events)) });
+
+    await scrapeSentosa();
+
+    expect(outcome()).toEqual(expected);
+    expect(db.rows("events")[0].status).toBe("active");
+  });
+
+  it("is left out and named when the fallback page lists it", async () => {
+    const listing = {
+      componentName: "EventListing",
+      fields: { eventsResults: { events, resultCount: events.length } },
+    };
+    const state = { sitecore: { route: { placeholders: { "jss-main": [listing] } } } };
+    const page = `<script type="application/json" id="__JSS_STATE__">${JSON.stringify(state)}</script>`;
+    serve(undefined, undefined, { ok: true, text: () => Promise.resolve(page) });
+
+    await scrapeSentosa();
+
+    expect(outcome()).toEqual(expected);
+  });
+});
+
 describe("stripHtml", () => {
   it("removes HTML tags", () => {
     expect(stripHtml("<p>Hello <b>World</b></p>")).toBe("Hello World");
