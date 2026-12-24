@@ -175,7 +175,6 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 - The schedule lives in `scraper.yml`, `workers/scraper-trigger/wrangler.toml`, and `scripts/scraper-run-guard.mjs` (`SLOT_UTC_HOUR`). `config-parity.test.ts` pins them. See `docs/deployment-and-ops.md` §1.
 - `apps/scraper/tests/ci-deploy-scope.test.ts` matches workflow text with regexes, including the exact `if:` line under each deploy step. A reformat of `deploy.yml` fails that test.
 - Secrets in `ci.yml` are scoped to the steps that need them. Moving them to job level exposes them to `pnpm install` scripts.
-- The `audit` script in `apps/scraper/package.json` shares a name with pnpm's built-in `pnpm audit`. Only `pnpm run audit` reaches it, and it loads the production `.env`.
 - `migrate-residual-flags.ts` calls `processAutoFix`, which calls DeepSeek. Ask before running it (`CLAUDE.md`).
 - The R2 scripts never sync `_schedule.json` or `_published.json` (`isLocalOnly` in `social-r2-shared.ts`).
 
