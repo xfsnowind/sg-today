@@ -362,12 +362,13 @@ const SOURCES: Source[] = [
       ),
     }),
     noEvent: () => ({ [KALLANG]: "<html></html>" }),
-    // The blob is gone and the old page stands in.
+    // The blob is gone and the old page stands in, for the rows that are stored (#293).
     readInPart: () => ({
       [KALLANG]: "<html></html>",
       [`${KALLANG}/events`]: kallangCard,
       [`${KALLANG}/events/old-show`]: kallangPage,
     }),
+    stored: [{ source: "sportshub", source_id: "old-show" }],
   },
   {
     name: "esplanade",

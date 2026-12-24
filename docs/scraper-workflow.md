@@ -2395,8 +2395,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   found by accident, not by an alert. `reportAbandonedRows` now
   reports these into the digest at the end of every sportshub scrape
   whose rows came from the AEM blob. A run fed by a fallback parser
-  skips it with a Watch line, because the fallbacks' href ids never
-  match the stored blob ids (#242);
+  skips it with a Watch line, because the old listing's ids are not
+  the stored blob ids (#242);
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
@@ -2416,6 +2416,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   when `parseCardListingJson` (AEM, primary) yields zero. Keep it
   that way — running both would double-insert every event under two
   slug spellings, which is exactly the fault above but permanent.
+- **A run that a fallback parser fed adds no row (#293).** For the
+  same reason it writes only shows whose id is stored
+  (`onlyStored()`). Each other show gets a Watch line of its own,
+  because it can be a new one; the next run that can read the blob
+  writes it.
 - **A multi-match series is one row PER MATCH (2026-11-06).** When a
   detail page's price table has one column per dated match (Mizuho
   Blue Challenge: `Singapore VS Paraguay | Japan VS Brazil | …`),

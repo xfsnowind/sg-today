@@ -34,7 +34,10 @@ import {
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { ID_CHUNK } from "../lib/store/ended-rows.js";
+import { supabase } from "../lib/store/supabase.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
+import { inChunks } from "@sg-today/supabase-client";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -62,8 +65,9 @@ export function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
 }
 
+/** The id of a show: `/en/things-to-do/events/good-pet-fair.html` is `good-pet-fair`. */
 export function slugFromHref(href: string, title: string): string {
-  return slugFromUrl(resolveUrl(href), title);
+  return slugFromUrl(resolveUrl(href).replace(/\.html$/i, ""), title);
 }
 
 const stripTags = stripHtmlTags;
@@ -135,11 +139,6 @@ interface AemCard {
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-/** `/en/things-to-do/events/good-pet-fair.html` → `good-pet-fair`. */
-function aemSlug(webDetailPath: string, fallbackTitle: string): string {
-  return slugFromUrl(webDetailPath.replace(/\.html$/i, ""), fallbackTitle);
-}
-
 /**
  * `unwritten` collects the ids of the cards the blob lists but yields no event
  * for (no dates yet, or no title). They are still listed, so the abandoned-row
@@ -174,7 +173,10 @@ export function parseCardListingJson(html: string, unwritten: string[] = []): Sc
         if (!event) {
           if (typeof card.webDetailPath === "string" && card.webDetailPath) {
             const title = typeof card.title === "string" ? card.title.trim() : "";
-            unwrittenByPath.set(resolveUrl(card.webDetailPath), aemSlug(card.webDetailPath, title));
+            unwrittenByPath.set(
+              resolveUrl(card.webDetailPath),
+              slugFromHref(card.webDetailPath, title),
+            );
           }
           continue;
         }
@@ -259,7 +261,7 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
     image_url: imageRaw ? resolveUrl(imageRaw) : null,
     source: "sportshub",
     raw_date_text: displayDate || null,
-    source_id: aemSlug(webDetailPath, title),
+    source_id: slugFromHref(webDetailPath, title),
     source_url: sourceUrl,
   };
 
@@ -392,6 +394,46 @@ export function parseEventCards(html: string): ScraperEvent[] {
   }
 
   return cards;
+}
+
+/**
+ * Of the rows a fallback parser read, those that have a stored row. The listing from before
+ * the rebuild names a stored show by another id, and a row under a new id would show it on
+ * the site twice (#293). The digest names each show that is left out: a new one waits until
+ * the blob can be read again. Throws when the ids cannot be read, because written blind it
+ * could be a second row.
+ */
+async function onlyStored(rows: ScraperEvent[]): Promise<ScraperEvent[]> {
+  const ids = rows.map((row) => row.source_id);
+  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error, status } = await supabase
+      .from("events")
+      .select("source_id")
+      .eq("source", "sportshub")
+      .in("source_id", chunk);
+    if (error) {
+      const reason = error.message || `HTTP ${status}`;
+      throw new Error(`[sportshub] reading the stored ids failed: ${reason}`);
+    }
+    return data;
+  });
+  const stored = new Set(chunks.flat().map((row) => row.source_id));
+
+  for (const { source_id, title, source_url } of rows) {
+    if (stored.has(source_id)) continue;
+    console.warn(`[sportshub] Not written, no stored row has its id: "${title}" (${source_id})`);
+    recordStructureWarning({
+      source: "sportshub",
+      selector: `${source_id} from a fallback parser`,
+      detail:
+        "a show was not written, because only a fallback parser read it and no stored row has " +
+        "its id: it is new, or it is stored under another id",
+      sample: `${title} (${source_id})`,
+      url: source_url ?? undefined,
+      kind: "unwritten",
+    });
+  }
+  return rows.filter((row) => stored.has(row.source_id));
 }
 
 export const scrapeSportsHub = defineSource({
@@ -973,6 +1015,10 @@ async function collectSportsHub(): Promise<Collected | null> {
     }
   }
 
+  // After the split, so that a match is looked up by its own id.
+  const found = inserts.length;
+  if (fromBlob === 0) inserts.splice(0, found, ...(await onlyStored(inserts)));
+
   // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
   // the authoritative time source for sportshub; only events it could NOT
   // resolve — still at a date-only midnight placeholder — fall through to
@@ -1078,9 +1124,10 @@ async function collectSportsHub(): Promise<Collected | null> {
   for (const event of inserts) attachPendingOccurrences(event);
 
   // A run fed by a fallback parser read nothing of the blob, so the abandoned-row
-  // check is skipped: its href ids would name every stored row as a slug change (#242).
+  // check is skipped: the old listing's ids would name every stored row as a slug change (#242).
   return {
     events: inserts,
+    found,
     unwritten: new Set(unwritten),
     coverage: { read: fromBlob > 0 ? 1 : 0, total: 1, unit: "AEM cardListing blob" },
   };
