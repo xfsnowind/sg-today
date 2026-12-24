@@ -247,7 +247,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
 | `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, the type of a `.single()` read, and the headers of a 503 for a failed public read | `readErrorMessage`, `SingleRowRead`, `READ_FAILED_HEADERS` | 11 |
-| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 92 |
+| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 88 |
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |

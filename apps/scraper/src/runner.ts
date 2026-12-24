@@ -58,8 +58,7 @@ export async function runScraper(source: string, fn: ScraperFn): Promise<Scraper
     run = inserted.data ?? null;
 
     const result = await fn();
-    // Per-group digest counter — accumulates across every successful
-    // scraper invocation in the group, drained by `buildPerGroupDigest`.
+    // The digest's event count, over every source of the scrape.
     recordTotalProcessed(result.found);
     console.log(
       `[${source}] Done: ${result.found} found, ${result.created} created, ${result.updated} updated`,

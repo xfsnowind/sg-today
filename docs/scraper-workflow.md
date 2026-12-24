@@ -34,7 +34,7 @@
        │                                  learned rules  │
        │                                                 │
        ▼                        ▼                        │
-       └─── Run Report (§2.10) — per-group digest email ─┘
+       └─── Run Report (§2.10) — one digest email ───────┘
                                   + reset stats
                                                          │
                                                          ▼
@@ -65,7 +65,7 @@ redeploy.
 | **LLM Backstop** | Inline DeepSeek call when any resolver misses; throttled, deduped, counted; cross-cron answer caches for date + category memoize prior answers so subsequent scrapes skip the HTTP call | §2.7 |
 | **Rule Learning** | Persist confident LLM answers to DB rule tables (`date_format_rules` / `price_patterns` / `category_keywords`) so next scrape's primary path matches without DeepSeek | §2.8 |
 | **Cross-source Dedup** | Collapse `(title, venue, day)` duplicates across sources | §2.9 |
-| **Run Report** | Per-group digest email — corrections + DeepSeek calls + rule-save failures | §2.10 |
+| **Run Report** | One digest email per scrape — corrections + DeepSeek calls + rule-save failures | §2.10 |
 | **Operator Console** | Admin pages — review queue + rule browsers + per-source manual triggers | §2.11 |
 | **Shadow Audit** | Run the full pipeline against an isolated local Supabase for accuracy measurement | §2.12 |
 
@@ -174,9 +174,9 @@ read as a broken scraper.
 
 ### 1.5 Run cadence summary
 
-- **2 emails/day in production** — fast 00:00 + slow 03:00 SGT. The
-  `dedup` cron is silent. Manual `all` run = 2 emails (slow + fast).
-  Details in §2.10 Run Report.
+- **One digest email a day in production**, sent by the 03:00 SGT
+  scrape. The dedup step after it sends none. Each manual `all` or
+  `scrape` run sends one more. Details in §2.10 Run Report.
 - **No post-scrape cron.** Date / price / category / occurrence
   backstops all run inline during the scrape (§2.7 LLM Backstop).
 - **DeepSeek calls decay over time.** Cross-cron answer caches
@@ -198,15 +198,14 @@ scrapers in this order, then send the digest."
 **Files.**
 - `apps/scraper/src/index.ts` — argv parser; dispatches to one of:
   `--source <name>` (single source, no post-steps), `--mode
-  scrape|dedup` (single orchestrator step, used by GitHub
-  Actions; `fast`/`slow` still accepted as deprecated aliases for
+  all|scrape|dedup` (GitHub Actions runs `all`, which is scrape →
+  dedup; the other two are one step; `fast`/`slow` still accepted as deprecated aliases for
   `scrape`). The `--mode` parsing lives in
   `lib/run/parse-step-mode.ts` as a pure function — index.ts itself can't
   be imported by a test (its top level initialises Supabase and
   registers `cron.schedule`), so the alias behaviour would otherwise
   have had no coverage. Also `--cron` (long-running with internal `node-cron`),
-  default = `once` (scrape → dedup, used by `start:local` and
-  the `all` workflow choice).
+  default = `once` (scrape → dedup, used by `start:local`).
 - `apps/scraper/src/lib/run/orchestrator.ts` — `runScrapers()`, plus the
   `ALL_SOURCES` inventory it hands to `runSources()`
   (`lib/run/run-sources.ts`). That one function holds the run and decides
@@ -246,12 +245,13 @@ scrapers in this order, then send the digest."
   the schedule list against `ALL_SOURCES`.
 - `apps/scraper/src/runner.ts` — `runScraper(name, fn)` wrapper:
   logs, records to `scraper_runs` table, swallows per-source errors so
-  the group still completes.
+  the other sources still run.
 
 **Invariants.**
-- Every scraper-group resets the in-process state (dedup map +
-  DeepSeek stats + autofix buffer) so each digest reflects exactly
-  one group.
+- Every scrape empties the in-process stores (steps 1 and 5 above),
+  so a digest reports its own scrape. The exception is a scrape that
+  threw before its digest: the next digest of that process has what
+  it found.
 - `Promise.allSettled` (not `Promise.all`) — one source's failure
   must not abort the others.
 - Digest goes out even when a scraper errored; `runScraper` records
@@ -1020,9 +1020,9 @@ simultaneous 5-minute AbortController/fetch pairs and re-create the 429 cascade
 the throttle exists to stop (the 2026-05-02 `--with-deepseek` audit stalled that
 way: every batch hit 429 → 7s backoff → next batch repeats).
 
-**Why 25 in-flight is nevertheless safe.** Sources already run under
-`Promise.allSettled`, and 5 slow-group sources have DeepSeek loops, so worst
-case is 5 × 5 = 25 in flight. Those are 25 sockets *waiting*, not 25 RPM of
+**Why 30 in-flight is nevertheless safe.** Sources already run under
+`Promise.allSettled`, and 6 sources have DeepSeek loops, so worst
+case is 6 × 5 = 30 in flight. Those are 30 sockets *waiting*, not 30 RPM of
 pressure: because starts are serialized 1s apart, **effective RPM stays capped
 at 60 by `DEEPSEEK_MIN_INTERVAL_MS` regardless of fan-out**. Steady-state
 in-flight is `min(callers, ceil(fetch / interval))` — measured on a probe
@@ -1041,7 +1041,7 @@ the same-tick ordering the in-loop call guaranteed is preserved.
 #### Scrape-session DeepSeek dedup
 
 `lib/run/scrape-session-dedup.ts` dedups in-flight DeepSeek calls within
-one scraper-group. Sistic's `Promise.all(batch=5)` and back-to-back
+one scrape. Sistic's `Promise.all(batch=5)` and back-to-back
 sources both burn duplicate DeepSeek HTTP requests for events that
 share `raw_date_text`. The dedup map is keyed `(source ‖ rawText)`;
 the first caller's promise is shared with all subsequent callers in
@@ -1515,16 +1515,16 @@ Step 0 hits on next scrape).
 #### Per-process autofix buffer
 
 `lib/autofix/autofix-buffer.ts` — process-wide buffer of autofix
-outputs, drained per scraper-group by `buildPerGroupDigest()` so the
-email reflects what actually happened during the group. Each helper
+outputs, drained once per scrape so the email reflects what actually
+happened during it. Each helper
 records on success (`recordDateAutoResolved`,
 `recordDateNeedsReview`, `recordCategoryFix`, `recordPriceFix`,
-`recordTotalProcessed`); the orchestrator calls `drainAutoFix()`
+`recordTotalProcessed`); `runSources()` calls `drainAutoFix()`
 which atomically snapshots and resets state.
 
 Why a buffer instead of return values: `applyDateAutoFix` /
 `applyPriceAutoFix` / `runCategoryFix` are called from many sites
-(per-source scrapers, `upsertEvents`, end-of-group flush). Threading
+(per-source scrapers, `upsertEvents`, end-of-scrape flush). Threading
 return values through every call site would touch > 10 files; a
 per-process buffer keeps each helper's signature stable.
 
@@ -1540,18 +1540,18 @@ next scrape pays a fresh DeepSeek call to learn the same rule again.
 sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
-`runDedup()` (the 04:00 SGT cron, separate from per-source dedup
-inside `upsertEvents`).
+`runDedup()` after the scrape, in the same process (separate from
+per-source dedup inside `upsertEvents`).
 
 **Strategy.** Match on `(title, venue, day)` with suffix-aware
 string matching for "Workshop @ Tampines" vs "Workshop @ Novena"
 style cases. Same-source venue-suffix dedup runs inside
-`upsertEvents` already; cross-source collapse is the dedup cron's
+`upsertEvents` already; cross-source collapse is the dedup step's
 job.
 
 ### 2.10 Run Report — email digest
 
-**Responsibility.** One email per scraper-group with: events
+**Responsibility.** One email per scrape with: events
 processed, date/category/price corrections, DeepSeek call breakdown,
 active-rule baseline, rule-save failures.
 

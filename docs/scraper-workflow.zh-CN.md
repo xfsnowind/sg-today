@@ -33,7 +33,7 @@
        │   规则学习        (§2.8) ← 持久化学到的规则       │
        │                                                 │
        ▼                        ▼                        │
-       └─── 运行报告 (§2.10) — 每组摘要邮件 ───────────────┘
+       └─── 运行报告 (§2.10) — 一封摘要邮件 ───────────────┘
                                   + 重置 stats
                                                          │
                                                          ▼
@@ -62,7 +62,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | **LLM 兜底** | 任何解析器漏掉时内联调 DeepSeek；带限流、dedup、计数；日期 + 分类的跨 cron 答案缓存把历史回答 memoize 起来，下次 scrape 跳过 HTTP 调用 | §2.7 |
 | **规则学习** | 把 LLM 的高置信回答持久化到 DB 规则表（`date_format_rules` / `price_patterns` / `category_keywords`），下次 scrape 主路径直接命中，无需 DeepSeek | §2.8 |
 | **跨源去重** | 跨源折叠 `(title, venue, day)` 重复 | §2.9 |
-| **运行报告** | 每组摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
+| **运行报告** | 每次 scrape 一封摘要邮件 —— 修正 + DeepSeek 调用 + 规则保存失败 | §2.10 |
 | **运营后台** | Admin 页面 —— 待审队列 + 规则浏览器 + 单源手动触发 | §2.11 |
 | **影子环境审计** | 在隔离的本地 Supabase 上跑完整流水线做准确度测量 | §2.12 |
 
@@ -158,8 +158,8 @@ cron（见表格下方的说明）。
 
 ### 1.5 运行节奏总结
 
-- **生产 2 封邮件/天** —— fast 00:00 + slow 03:00 SGT。
-  `dedup` cron 不发邮件。手动 `all` 跑 = 2 封（slow + fast）。
+- **生产每天一封摘要邮件**，由 03:00 SGT 的 scrape 发出。它之后的
+  dedup 步骤不发邮件。手动跑一次 `all` 或 `scrape` 就多一封。
   细节见 §2.10 运行报告。
 - **没有 post-scrape cron。** 日期 / 价格 / 分类 / occurrence 兜底
   全部在抓取期间内联运行（§2.7 LLM 兜底）。
@@ -178,14 +178,13 @@ cron（见表格下方的说明）。
 
 **文件。**
 - `apps/scraper/src/index.ts` —— argv 解析；分发到下列之一：
-  `--source <name>`（单源，跳过后置步骤）、`--mode scrape|dedup`
-  （单 orchestrator 步骤，GitHub Actions 用；`fast`/`slow` 仍作为
+  `--source <name>`（单源，跳过后置步骤）、`--mode all|scrape|dedup`
+  （GitHub Actions 跑 `all`，也就是 scrape → dedup；另外两个只跑一步；`fast`/`slow` 仍作为
   `scrape` 的废弃别名被接受）。`--mode` 的解析放在
   `lib/run/parse-step-mode.ts` 里，是个纯函数 —— index.ts 本身没法被测试
   导入（它顶层会初始化 Supabase 并注册 `cron.schedule`），否则别名
   行为将完全没有覆盖。此外还有 `--cron`（自带 `node-cron` 的长驻
-  模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
-  `all` 选项用）。
+  模式）、默认 `once`（scrape → dedup，`start:local` 用）。
 - `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
   交给 `runSources()`（`lib/run/run-sources.ts`）的 `ALL_SOURCES` 清单。
   一次运行从头到尾都在 `runSources()` 这一个函数里，每个进程内存储何时
@@ -222,11 +221,12 @@ cron（见表格下方的说明）。
   `fast` 组里，生产却在 `slow` 组抓。有测试把 schedule 清单钉在
   `ALL_SOURCES` 上。
 - `apps/scraper/src/runner.ts` —— `runScraper(name, fn)` 包装器：
-  打日志、记录到 `scraper_runs` 表、吞掉单源错误以免拖垮整组。
+  打日志、记录到 `scraper_runs` 表、吞掉单源错误，其他源照样跑。
 
 **不变量。**
-- 每个 scraper-group 都重置进程内状态（dedup map + DeepSeek stats +
-  autofix buffer），所以每封摘要邮件正好对应一个 group。
+- 每次 scrape 都会清空进程内的存储（见上面第 1 步和第 5 步），所以一封
+  摘要邮件报告的就是它自己那次 scrape。例外是在发邮件之前抛错的
+  scrape：它发现的东西会出现在同一进程的下一封里。
 - 用 `Promise.allSettled` 而不是 `Promise.all` —— 单个源失败不能
   中止其他源。
 - 即使有 scraper 报错也照样发摘要；`runScraper` 把失败记录到
@@ -896,9 +896,9 @@ DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超�
 AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-05-02 的
 `--with-deepseek` audit 就是这样卡死的：每批命中 429 → 7s 退避 → 下一批重复）。
 
-**为什么 25 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
-下并行，慢组里有 5 个 source 带 DeepSeek 循环，所以最坏情况是 5 × 5 = 25 个在飞。
-那是 25 个**在等待**的 socket，而不是 25 RPM 的压力：因为发起时刻被串行化为间隔
+**为什么 30 个并发在飞仍然安全。** 各 source 本来就在 `Promise.allSettled`
+下并行，有 6 个 source 带 DeepSeek 循环，所以最坏情况是 6 × 5 = 30 个在飞。
+那是 30 个**在等待**的 socket，而不是 30 RPM 的压力：因为发起时刻被串行化为间隔
 1s，**有效 RPM 始终被 `DEEPSEEK_MIN_INTERVAL_MS` 钳在 60，与扇出无关**。稳态在飞数
 为 `min(callers, ceil(fetch / interval))` —— 用复现该 promise 链的探针实测：25 个
 排队调用者、间隔 100ms、每次调用 500ms，在飞峰值自限为 5。**切勿同时调高
@@ -913,7 +913,7 @@ AbortController/fetch 对，并重现限流本来要阻止的 429 级联（2026-
 
 #### Scrape-session DeepSeek dedup
 
-`lib/run/scrape-session-dedup.ts` 在一个 scraper-group 内对正在飞的
+`lib/run/scrape-session-dedup.ts` 在一次 scrape 内对正在飞的
 DeepSeek 调用做 dedup。Sistic 的 `Promise.all(batch=5)` 和连续跑的
 源都会让共享 `raw_date_text` 的事件烧掉重复 DeepSeek HTTP 请求。
 dedup map 的键是 `(source ‖ rawText)`；第一个调用方的 promise 会
@@ -1329,16 +1329,16 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每个
-scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
+`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每次
+scrape 排干一次，让摘要邮件反映这次 scrape
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
-`recordTotalProcessed`）；orchestrator 调 `drainAutoFix()` 原子地
+`recordTotalProcessed`）；`runSources()` 调 `drainAutoFix()` 原子地
 快照并重置状态。
 
 为什么用 buffer 而不是返回值：`applyDateAutoFix` /
 `applyPriceAutoFix` / `runCategoryFix` 的调用点很多（单源 scraper、
-`upsertEvents`、end-of-group flush）。把返回值穿过每个调用点会动
+`upsertEvents`、scrape 结束时的 flush）。把返回值穿过每个调用点会动
 > 10 个文件；进程级 buffer 让每个 helper 的签名保持稳定。
 
 Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
@@ -1352,18 +1352,18 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 **职责。** 折叠多个源中重复的事件（例如一个 Sistic 列出的演唱会
 也在 Eventbrite 上）。
 
-**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()`（04:00
-SGT cron，独立于 `upsertEvents` 内部的单源 dedup）调用的 `dedup()`
-函数。
+**文件。** `apps/scraper/src/dedup.ts` —— 由 `runDedup()` 在 scrape
+之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
+内部的单源 dedup）。
 
 **策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
 vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
 venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup cron 的工作。
+dedup 步骤的工作。
 
 ### 2.10 运行报告 —— 邮件摘要
 
-**职责。** 每个 scraper-group 一封邮件，包含：处理事件数、
+**职责。** 每次 scrape 一封邮件，包含：处理事件数、
 date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 规则保存失败。
 
