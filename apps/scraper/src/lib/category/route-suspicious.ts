@@ -1,4 +1,5 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
+import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import {
   type CachedCategoryAnswer,
   getCachedDeepSeekCategory,
@@ -77,6 +78,7 @@ async function readCachedAnswer(row: WrittenRow): Promise<CachedCategoryAnswer |
       `[upsert] deepseek_category_cache read failed:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordAnswerCacheFailure(row.source, "category", "read", err);
     return null;
   }
 }
