@@ -411,9 +411,9 @@ apps/web/tests/lib/concert-filters.test.ts	27	KEEP	high	Predicates and scoped co
 apps/web/tests/lib/concert-rail-rank.test.ts	33	KEEP	high	Quota, ordering, dedup, exclusion with exact id order	none
 apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP-TIDY	medium	Four-surface rule is sound, but sitemap() runs with lib/supabase-server unmocked (sitemap.test.ts:12 mocks it), so the test is not hermetic	Add the supabase-server mock; or fold the sitemap case into tests/sitemap.test.ts
 apps/web/tests/lib/consent-state.test.ts	6	KEEP	high	Cookie + storage states to derived state	none
-apps/web/tests/lib/dedup-exhibition-events.test.ts	6	KEEP	high	Collapse and parent-window restore with exact values	none
-apps/web/tests/lib/event-sort.test.ts	14	KEEP	high	Comparator tiers, real sort order, comparator validity	none
-apps/web/tests/lib/event-utils.test.ts	70	KEEP	high	isAllDayEvent/isSGTMidnight regression table named after real events; the exact line a card prints, per source, filter and locale	Receive the time-section getSingaporeHour merge
+apps/web/tests/lib/events/dedup-exhibition-events.test.ts	6	KEEP	high	Collapse and parent-window restore with exact values	none
+apps/web/tests/lib/events/event-sort.test.ts	14	KEEP	high	Comparator tiers, real sort order, comparator validity	none
+apps/web/tests/lib/events/classify.test.ts	70	KEEP	high	isAllDayEvent/isSGTMidnight regression table named after real events; the exact line a card prints, per source, filter and locale	Receive the time-section getSingaporeHour merge
 apps/web/tests/lib/image-loader.test.ts	10	KEEP	high	Exact proxy URLs and the cf-image opt-in	none
 apps/web/tests/lib/image-variants.test.ts	5	KEEP	medium	Billing-driven srcset contract via Next's getImgProps; imports next/dist internals (breaks on Next upgrade, not on refactor)	none
 apps/web/tests/lib/legacy-redirects.test.ts	4	KEEP	high	Resolves rules with Next's own matcher; real published links	none
@@ -426,7 +426,7 @@ apps/web/tests/lib/markdown/static.test.ts	12	KEEP	high	Generators checked again
 apps/web/tests/lib/markdown/tokens.test.ts	5	KEEP	high	Exact token estimates	none
 apps/web/tests/lib/museum-hours.test.ts	46	KEEP	high	Times picked so that the matched venue and the default hours give different answers	none
 apps/web/tests/lib/render-clock.test.tsx	5	KEEP	high	Real hydrateRoot with no recoverable error; tick and unmount	none
-apps/web/tests/lib/rendered-count.test.ts	7	KEEP	high	Headline-count rule with exact totals	none
+apps/web/tests/lib/events/rendered-count.test.ts	7	KEEP	high	Headline-count rule with exact totals	none
 apps/web/tests/lib/rule-sandbox.test.ts	7	KEEP	high	runRuleInSandbox contract: the result, a thrown error, the gate refusal, fail-closed with no Worker, the timeout with terminate, a worker error and a malformed reply. Runs on the in-process Worker stand-in in tests/setup.ts.	none
 apps/web/tests/lib/saved-events.test.ts	12	KEEP	high	Store semantics through localStorage and subscribe	none
 apps/web/tests/lib/schedule-pattern.test.ts	9	KEEP-TIDY	medium	Shapes covered, but /7\s*[ap]m/ accepts 7am for a 19:00 start and zh checks only /三/ and '19'	Assert exact output strings

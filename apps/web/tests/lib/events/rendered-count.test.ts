@@ -14,7 +14,7 @@
  * rail's 8 slots with itself).
  */
 import { describe, it, expect } from "vitest";
-import { countRenderedEvents } from "@/lib/event-utils";
+import { countRenderedEvents } from "@/lib/events/classify";
 import type { Event } from "@sg-today/types";
 
 function ev(overrides: Partial<Event> = {}): Event {

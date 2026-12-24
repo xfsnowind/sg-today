@@ -1,6 +1,6 @@
 import { CATEGORIES, isEventOver, type Event } from "@sg-today/types";
 import { concertBadge, type ConcertBadgeKey } from "./concert-badge";
-import { isNew } from "./event-utils";
+import { isNew } from "./events/display";
 import { prettySourceName } from "./source-utils";
 
 // What an event card shows, without its state and markup.

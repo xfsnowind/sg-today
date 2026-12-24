@@ -7,7 +7,7 @@ import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent } from "@/lib/events/classify";
 import {
   EXHIBITION_FILTER_KEYS,
   exhibitionFilterCounts,

@@ -121,7 +121,7 @@ export const JUST_ON_SALE_DAYS = 30;
  *
  * `new Date(str)` here measures the difference between two absolute instants,
  * not a zone conversion, so CLAUDE.md's sgt-time rule does not apply — same
- * shape as `exhibition-time.ts`, `event-utils.ts` and the query layer. Note
+ * shape as `exhibition-time.ts`, `events/classify.ts` and the query layer. Note
  * the unit is a ROLLING 24h day, whereas `exhibition-time.ts`'s (unexported)
  * `daysBetween` snaps to SGT midnight, so the "this week" edge drifts by hours
  * within a day. Acceptable for a badge, and deliberate rather than an

@@ -430,7 +430,7 @@ const PRICE_SYSTEM_PROMPT =
  * allows 30s, so those time out, retry 3x, and the event ends up with no date
  * even though the extraction alone answers in about a second).
  *
- * Only `auto-fix.ts` persists rules. sistic / eventbrite / the occurrence
+ * Only `learnDateRule` persists rules. sistic / eventbrite / the occurrence
  * backstop read `extracted` + `confidence` and discard `rule`, so they default
  * to the cheap prompt.
  */
@@ -593,7 +593,7 @@ export interface DeepSeekCallContext {
   /**
    * Ask `LEARN_SPEC`, whatever `kind` says: the model also generates a reusable
    * `rule` (regex + JS extract function). Defaults to FALSE — the expensive
-   * code-generation half of the prompt is opt-in, and only `auto-fix.ts` (which
+   * code-generation half of the prompt is opt-in, and only `learnDateRule` (which
    * persists to `date_format_rules`) needs it. Turning this on costs roughly an
    * order of magnitude more output tokens and is what pushes calls past the 30s
    * deadline; see `buildUserPrompt`.
