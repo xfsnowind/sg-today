@@ -470,7 +470,7 @@ export async function enrichWithDetailTimes(
       `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
       `${skippedForBudget} events skipped this run`;
     console.error(`[sistic] ${detail}`);
-    // Same reason as the listing cap above: a ceiling that reports success has
+    // Same reason as the listing cap: a ceiling that reports success has
     // to reach the digest, not just stdout.
     recordStructureWarning({
       source: "sistic",
