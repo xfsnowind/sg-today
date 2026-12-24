@@ -43,7 +43,13 @@ export async function sendAdminEmail(
   failure = "Failed to send email",
 ): Promise<NextResponse<ApiOk | ApiError>> {
   const from = process.env.RESEND_FROM ?? mail.from;
-  const res = await sendResendEmail({ ...mail, apiKey, to, from });
+  let res: Response;
+  try {
+    res = await sendResendEmail({ ...mail, apiKey, to, from });
+  } catch (err) {
+    console.error(`[${route}] Resend not reached:`, err);
+    return NextResponse.json({ error: failure }, { status: 502 });
+  }
   if (!res.ok) {
     const err = (await res.text()).slice(0, 200);
     console.error(`[${route}] Resend error ${res.status}: ${err}`);
