@@ -36,6 +36,7 @@ import {
   runOf,
   scheduleLines,
   shortMonths,
+  withoutStars,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -441,12 +442,14 @@ export function parseMultiSessionNotes(
   // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
-  const text = isDescription(source) ? "" : toLines(html).join("\n");
+  const text = isDescription(source) ? "" : withoutStars(toLines(html).join("\n"));
   const run = runOf(eventDate ?? "", listed);
   const shows =
     parseDateList(text, todayYmd, eventDate) ??
     readWeekdaysAndDates(text, run, groupedSessionYear(eventDate, todayYmd));
-  const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
+  // A preview is before the run of the listing, and its hour is not that of the first day.
+  const ofRun = shows?.filter(({ date }) => date >= (listed?.startDate ?? ""));
+  const dates = shows ? nextListed(ofRun?.length ? ofRun : shows, todayYmd) : parseDailyRun(text);
   // None of the readings below knows "Daily: 11AM" (#833).
   if (dates && isUnderMonths(scheduleLines(text, run))) return dates;
 
