@@ -16,6 +16,8 @@
  * floor, never lower it or pass the API ceiling. Anything else returns null
  * and the API figure stands.
  */
+import type { ScraperEvent } from "@sg-today/types";
+import type { SisticDetailResponse } from "./sistic-detail.js";
 
 /** Tiers sold only to a specific group, not to the public. */
 const RESTRICTED_TIER_RE = /wheelchair/i;
@@ -223,4 +225,28 @@ export function regularFloorOverDealTier(
   if (floor <= apiMin) return null;
   if (apiMax != null && floor > apiMax) return null;
   return floor;
+}
+
+/**
+ * The price floor that the detail page gives an event, or null to keep the figure of
+ * the listing. The passes above, in the order they were added: each is asked only
+ * when the ones before it kept that figure.
+ */
+export function sisticDetailPriceFloor(
+  event: Pick<ScraperEvent, "price_min" | "price_max" | "is_free">,
+  detail: SisticDetailResponse | undefined,
+): number | null {
+  const pricing = detail?.ticket_pricing;
+  const min = event.price_min ?? null;
+  const max = event.price_max ?? null;
+  if (min == null) {
+    // A listing min_price "0" also parses to null but sets is_free (aaf1126,
+    // Under 16s: Free). That free claim is not this pass's to overrule.
+    return event.is_free ? null : floorWhenListingOmitsMin(pricing, max);
+  }
+  return (
+    publicPriceFloor(pricing, min, max) ??
+    regularFloorOverPromotion(pricing, detail?.promotions?.length ?? 0, min, max) ??
+    regularFloorOverDealTier(pricing, min, max)
+  );
 }

@@ -32,11 +32,14 @@ import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   enrichWithDetailTimes,
   generateSisticOccurrences,
-  isWithinStructuredRun,
   scrapeSistic,
-  structuredRunHasEnded,
 } from "../../src/sources/sistic.js";
+import {
+  isWithinStructuredRun,
+  structuredRunHasEnded,
+} from "../../src/lib/handlers/sistic-listing.js";
 import { sgtDate } from "../../src/lib/dates/sgt-time.js";
+import { sisticRows } from "../helpers/sistic-rows.js";
 
 // SISTIC writes the year only at the end of a range, so a run that crosses New
 // Year leaves its first day year-less: "Wed, 30 Dec - Sun, 14 Feb 2027" (#267,
@@ -65,7 +68,6 @@ const running = (eventDate: string, start: string, end: string): ScraperEvent[] 
     raw_date_text: eventDate,
   },
 ];
-const ALIAS = new Map([["cross-year-run", 0]]);
 
 describe("SISTIC: a run that crosses New Year", () => {
   beforeEach(() => {
@@ -80,7 +82,7 @@ describe("SISTIC: a run that crosses New Year", () => {
     serveDetail(eventDate, null);
     const inserts = running(eventDate, "2026-12-30T00:00:00.000Z", "2027-02-14T00:00:00.000Z");
 
-    await enrichWithDetailTimes(inserts, ALIAS);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // The start used to be moved to 14 Feb 2027, the LAST day of the run, so
     // the show was listed on that one day and nowhere in between.
@@ -92,7 +94,7 @@ describe("SISTIC: a run that crosses New Year", () => {
     serveDetail(eventDate, "<p>Every Saturday : 2PM - 3PM</p>");
     const inserts = running(eventDate, "2026-12-05T00:00:00.000Z", "2027-02-27T00:00:00.000Z");
 
-    await generateSisticOccurrences(inserts, ALIAS);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     // 5 Dec used to be read as 5 Dec 2027, after the end of the run, and a
     // backwards window holds no Saturday: the event was stored with no session
@@ -117,7 +119,7 @@ describe("SISTIC: a run longer than a year", () => {
     vi.setSystemTime(new Date(`${today}T04:00:00.000Z`));
     serveDetail(COOL_CATS, NOTES);
     const inserts = running(COOL_CATS, "2025-12-04T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
-    await generateSisticOccurrences(inserts, ALIAS);
+    await generateSisticOccurrences(sisticRows(inserts));
     expect(inserts[0].is_recurring).toBe(true);
     return inserts[0]._pendingOccurrences!.map((o) => o.date).filter((d) => d >= today);
   };
@@ -142,7 +144,7 @@ describe("SISTIC: a run longer than a year", () => {
     serveDetail(eventDate, null);
     const inserts = running(eventDate, "2026-11-05T00:00:00.000Z", "2028-01-25T00:00:00.000Z");
 
-    await enrichWithDetailTimes(inserts, ALIAS);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(inserts[0].start_time).toBe("2026-11-05T00:00:00+08:00");
     expect(inserts[0].end_time).toBe("2028-01-25T00:00:00.000Z");
@@ -156,8 +158,6 @@ describe("SISTIC: a start whose weekday and listing disagree on the year", () =>
   afterEach(() => vi.useRealTimers());
 
   const NOTES = "<p>Every Saturday : 2PM - 3PM</p>";
-  const bounds = (startDate: string, endDate: string) =>
-    new Map([["cross-year-run", { startDate, endDate }]]);
 
   it("keeps the listing's start of a run that is on", async () => {
     vi.setSystemTime(new Date("2026-06-07T04:00:00.000Z"));
@@ -166,7 +166,9 @@ describe("SISTIC: a start whose weekday and listing disagree on the year", () =>
     serveDetail(eventDate, null);
     const inserts = running(eventDate, "2026-06-05T00:00:00.000Z", "2026-06-14T00:00:00.000Z");
 
-    await enrichWithDetailTimes(inserts, ALIAS, bounds("Fri, 05 Jun 2026", "Sun, 14 Jun 2026"));
+    await enrichWithDetailTimes(
+      sisticRows(inserts, { startDate: "Fri, 05 Jun 2026", endDate: "Sun, 14 Jun 2026" }),
+    );
 
     expect(inserts[0].start_time).toBe("2026-06-05T00:00:00+08:00");
   });
@@ -204,13 +206,13 @@ describe("SISTIC: a start whose weekday and listing disagree on the year", () =>
     const eventDate = "Thu, 30 Dec - Sun, 14 Feb 2027";
     serveDetail(eventDate, NOTES);
     const inserts = running(eventDate, "2026-12-30T00:00:00.000Z", "2027-02-14T00:00:00.000Z");
-    const listing = bounds("Wed, 30 Dec 2026", "Sun, 14 Feb 2027");
+    const listing = { startDate: "Wed, 30 Dec 2026", endDate: "Sun, 14 Feb 2027" };
 
-    await generateSisticOccurrences(inserts, ALIAS, undefined, listing);
+    await generateSisticOccurrences(sisticRows(inserts, listing));
 
     expect(inserts[0]._pendingOccurrences).toHaveLength(7);
     serveDetail(eventDate, null);
-    await enrichWithDetailTimes(inserts, ALIAS, listing);
+    await enrichWithDetailTimes(sisticRows(inserts, listing));
     expect(inserts[0].start_time).toBe("2026-12-30T00:00:00+08:00");
   });
 
@@ -221,7 +223,9 @@ describe("SISTIC: a start whose weekday and listing disagree on the year", () =>
     serveDetail(eventDate, null);
     const inserts = running(eventDate, "2025-12-04T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
 
-    await enrichWithDetailTimes(inserts, ALIAS, bounds("Thu, 04 Dec 2025", "Sat, 30 Jan 2027"));
+    await enrichWithDetailTimes(
+      sisticRows(inserts, { startDate: "Thu, 04 Dec 2025", endDate: "Sat, 30 Jan 2027" }),
+    );
 
     expect(inserts[0].start_time).toBe("2025-12-04T00:00:00+08:00");
   });
@@ -235,7 +239,8 @@ describe("SISTIC: a start whose weekday and listing disagree on the year", () =>
     serveDetail(eventDate, null);
     const inserts = running(eventDate, "2025-01-01T00:00:00.000Z", "2027-01-30T00:00:00.000Z");
 
-    await enrichWithDetailTimes(inserts, ALIAS, bounds(listed, eventDate.split(" - ")[1]));
+    const endDate = eventDate.split(" - ")[1];
+    await enrichWithDetailTimes(sisticRows(inserts, { startDate: listed, endDate }));
 
     expect(inserts[0].start_time).toBe(`${start}T00:00:00+08:00`);
   });
@@ -247,7 +252,7 @@ it("SISTIC: a session on a day the calendar does not have is named in the digest
   serveDetail(eventDate, "<p>Sun, 28 Feb 2027 8PM</p><p>Mon, 29 Feb 2027 8PM</p>");
   const inserts = running(eventDate, "2027-02-28T00:00:00.000Z", "2027-03-01T00:00:00.000Z");
 
-  await generateSisticOccurrences(inserts, ALIAS);
+  await generateSisticOccurrences(sisticRows(inserts));
 
   expect(inserts[0]._pendingOccurrences!.map((o) => o.date)).toEqual(["2027-02-28"]);
   expect(drainStructureWarnings()).toEqual([

@@ -25,7 +25,7 @@ export async function fetchHomeConcerts(
     limits = RAIL_LIMITS,
     ...view
   }: { category?: string; mockDate?: string; limits?: typeof RAIL_LIMITS } = {},
-): Promise<{ concerts: Event[]; count: number }> {
+): Promise<{ concerts: Event[]; dbMatchCount: number }> {
   const [main, headliners] = await Promise.all([
     getConcerts(supabase, { ...view, orderBy: "on_sale_at", limit: limits.main }),
     getConcerts(supabase, { ...view, source: HEADLINER_SOURCE, limit: limits.headliners }),
@@ -33,5 +33,5 @@ export async function fetchHomeConcerts(
   const seen = new Set(main.data.map((e) => e.id));
   const merged = [...main.data, ...headliners.data.filter((e) => !seen.has(e.id))];
   // Same ranking the client applies, so hydration does not reorder the list.
-  return { concerts: rankConcertList(merged), count: main.count };
+  return { concerts: rankConcertList(merged), dbMatchCount: main.dbMatchCount };
 }
