@@ -266,8 +266,8 @@ Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start 
 | sportshub | yes | one SSR blob holds the whole list. A run fed by a fallback parser (legacy `/events`, or DOM cards on the AEM page) skips it: their href ids never match the stored blob ids, so every row would read as a slug change (#242) |
 | gbtb | yes | the walk reached `totalPages` (2 on 2026-12-20, `MAX_PAGES` 5) |
 | nparks | yes, skipped today | the walk reached the pager's last page (`next-last` `data-pagerindex`). The listing had 16 pages on 2026-12-20 and `MAX_PAGES` is 5, so every run skips the check until the cap is raised |
-| sistic | yes | the walk read `total_records` rows (288 on 2026-12-20) |
-| natgallery | yes | every sitemap event page was read; a 404 or 410 page is gone, not unread |
+| sistic | yes | the walk named `total_records` different ids (290 on 2026-12-24). Rows are not enough: a repeated row hides another event, which then read as abandoned while on sale |
+| natgallery | yes | every sitemap event page was read, those of ended rows aside; a 404 or 410 page is gone, not unread. A run with no event still makes the call before it throws, so the last warning is carried and not called cleared |
 | visitsg | yes | every `cardTitle_t` card on the one page parsed |
 | mandai | yes | one page holds the whole listing |
 | eventbrite, meetup, luma | no | capped by design (`MAX_PAGES`, luma's SSR window); 68 / 15 / 5 future rows unseen by the 2026-12-20 run |

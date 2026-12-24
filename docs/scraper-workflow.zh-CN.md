@@ -1411,6 +1411,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **CSR 外壳 HTML。** WebFetch 拿不到有用 body。永远走
   `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿
   date/time AND price。
+- **列表可能重复一个活动、漏掉另一个。** 开始日期相同的活动，每次请求的
+  排序不一样；并列刚好跨页时，会有活动不出现在任何一页（2026-12-24 的
+  `life0227`）。某页出现重复活动时，会以该页边界为中心再读一次。仍有 id
+  缺失时跳过废弃行检查，因为漏掉的演出可能还在售。
 - **`event_date_notes` 多会话。** 三种格式：EXPLICIT
   （`Sun, 5 Apr, 2pm`）、RECURRING（工作日模式 + 范围）、GROUPED
   （多个日期组）。EXPLICIT 有一种每个演出日一行的写法

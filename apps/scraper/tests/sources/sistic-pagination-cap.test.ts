@@ -170,3 +170,45 @@ describe("scrapeSistic — listing pagination cap", () => {
     );
   });
 });
+
+/**
+ * 2026-12-24: SISTIC sorts by start date and breaks ties differently from one
+ * request to the next. At `first=210` the last row of the page before came
+ * again and pushed `life0227` (This Life of Mine, on sale) out of the walk.
+ * 290 rows, 289 events: its stored row stopped updating and the digest said the
+ * listing had dropped it. `first=195` returned it.
+ */
+describe("scrapeSistic — an event hidden by a repeated row", () => {
+  function listing(total: number, hiddenAt: number, offsets: number[]) {
+    return vi.fn().mockImplementation((url: string) => {
+      if (url.includes("event-detail")) {
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+      }
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      offsets.push(first);
+      const data = Array.from({ length: Math.min(30, Math.max(0, total - first)) }, (_, k) =>
+        // A page that STARTS at the tie repeats the row before it.
+        row(k === 0 && first === hiddenAt ? first - 1 : first + k),
+      );
+      return Promise.resolve({
+        ok: true,
+        status: 200,
+        json: async () => ({ total_records: total, data }),
+      });
+    });
+  }
+
+  it("is read again across the page boundary", async () => {
+    const offsets: number[] = [];
+    vi.stubGlobal("fetch", listing(80, 30, offsets));
+    expect((await scrapeSistic()).found).toBe(80);
+    expect(offsets).toEqual([0, 30, 60, 15]);
+  });
+
+  it("costs no request when nothing is missing", async () => {
+    const offsets: number[] = [];
+    vi.stubGlobal("fetch", listing(80, -1, offsets));
+    expect((await scrapeSistic()).found).toBe(80);
+    expect(offsets).toEqual([0, 30, 60]);
+  });
+});

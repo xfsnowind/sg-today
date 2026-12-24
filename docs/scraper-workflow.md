@@ -1588,6 +1588,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **CSR shell HTML.** WebFetch returns no useful body. Always go to
   `cms.sistic.com.sg/.../api/event-detail?code={alias}` for
   date/time AND price.
+- **The listing can repeat one event and hide another.** Ties on the
+  start date are sorted differently per request, so a tie across a page
+  boundary can push an event out of every page (`life0227`,
+  2026-12-24). A page that repeats an event gets a second read centred
+  on its boundary. If ids are still missing, the abandoned-row check is
+  skipped, since the missing show may still be on sale.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show

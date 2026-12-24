@@ -985,12 +985,23 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   let page = 0;
   let totalRecords = Infinity;
-  // Records walked, against upstream's total_records: the abandoned-row check
-  // runs only when the walk reached it (PR #194 review).
-  let recordsRead = 0;
+  // Every id the listing named, against upstream's total_records: the
+  // abandoned-row check runs only when the walk reached it (PR #194 review).
+  // Ids, not rows: a row can come twice and hide another (see `rereads`).
+  const listedIds = new Set<string>();
+  // SISTIC sorts by start date and breaks ties differently per request, so a
+  // tie across a page boundary can repeat one event and skip its neighbour. On
+  // 2026-12-24 `first=210` began with the row that ended the page before, and
+  // `life0227`, on sale, was in no page. A page that repeats an event queues one
+  // read centred on that boundary, made only if events are still missing.
+  const rereads: number[] = [];
 
-  while (page < MAX_PAGES && page * PAGE_SIZE < totalRecords) {
-    const offset = page * PAGE_SIZE;
+  while (true) {
+    const walking = page < MAX_PAGES && page * PAGE_SIZE < totalRecords;
+    if (!walking && listedIds.size >= totalRecords) break;
+    const offset = walking ? page * PAGE_SIZE : rereads.shift();
+    if (offset === undefined) break;
+    const where = walking ? `page ${page + 1}` : `the second read at record ${offset}`;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
     let data: SisticResponse;
@@ -1006,13 +1017,13 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
         // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
         // events per round, Moulin Rouge! never ingested). A console line
         // reaches nobody; the digest has to carry it.
-        console.warn(`[sistic] HTTP ${res.status} on page ${page + 1}`);
+        console.warn(`[sistic] HTTP ${res.status} on ${where}`);
         recordFetchFailure({ source: "sistic", url, status: res.status });
         break;
       }
       data = (await res.json()) as SisticResponse;
     } catch (err) {
-      console.error(`[sistic] Fetch error on page ${page + 1}: ${err}`);
+      console.error(`[sistic] Fetch error on ${where}: ${err}`);
       recordFetchFailure({
         source: "sistic",
         url,
@@ -1035,14 +1046,16 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
           source: "sistic",
           selector: "events API data",
           detail:
-            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `${where} came back empty at record ${offset} of ${totalRecords}, ` +
             `before the listing's last page`,
           url,
         });
       }
       break;
     }
-    recordsRead += events.length;
+    const ids = events.map((ev) => ev.alias || ev.id);
+    if (walking && ids.some((id) => listedIds.has(id))) rereads.push(offset - PAGE_SIZE / 2);
+    for (const id of ids) listedIds.add(id);
 
     for (const ev of events) {
       const title = (ev.title ?? "").trim().replace(/\n/g, " ").replace(/\s+/g, " ");
@@ -1149,9 +1162,9 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
     }
 
     console.log(
-      `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${inserts.length})`,
+      `[sistic] ${where}: fetched ${events.length} events (total so far: ${inserts.length})`,
     );
-    page++;
+    if (walking) page++;
   }
 
   // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
@@ -1334,7 +1347,7 @@ export async function scrapeSistic(): Promise<{ found: number; created: number; 
 
   // `seen`, not `validInserts`: an event dropped as expired is still listed.
   await reportAbandonedRows("sistic", seen, {
-    read: recordsRead,
+    read: listedIds.size,
     total: Number.isFinite(totalRecords) && totalRecords > 0 ? totalRecords : null,
     unit: "records",
   });
