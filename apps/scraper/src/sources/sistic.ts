@@ -132,6 +132,8 @@ export interface SisticRow {
   needsAutoFix: boolean;
   /** The detail page, once it was asked for and answered. */
   detail?: SisticDetailResponse;
+  /** The detail page was asked for and did not answer. */
+  unread?: boolean;
   /** MAX_DETAIL_FETCHES left its detail page out, so no later step asks for it. */
   overBudget?: boolean;
   /**
@@ -216,7 +218,10 @@ export async function fetchDetailTime(
   try {
     const alias = row.event.source_id;
     const detail = await getDetail(alias);
-    if (!detail) return null;
+    if (!detail) {
+      row.unread = true;
+      return null;
+    }
     row.detail = detail;
     row.run = pageRun(row.event, detail, row.bounds);
     if (row.run) applyPageRun(row.event, row.run);
@@ -588,7 +593,7 @@ function showsOfFestival(
 }
 
 /**
- * Mark the events that MAX_DETAIL_FETCHES skipped as recurring where their
+ * Mark the events whose detail page was not read as recurring where their
  * stored row is. This run reads no session dates for them, and upsert.ts writes
  * a missing `is_recurring` as false, so the site would list a Saturday show on
  * every day of its run. Only a row with a session from today on (`!inner`): the
@@ -618,8 +623,8 @@ async function keepStoredRecurring(
         source: "sistic",
         selector: "stored recurring flags read",
         detail:
-          "stored recurring flags not read, so some events past the detail cap were " +
-          "not written this run; a stored one keeps its row",
+          "stored recurring flags not read, so some events whose detail page was not read " +
+          "were not written this run; a stored one keeps its row",
         sample: readErrorMessage(error, status),
         kind: "database",
       });
@@ -644,17 +649,19 @@ export const scrapeSistic = defineSource({
     const asked = new Set<string>();
     // The occurrence pass asks a page that failed a second time.
     const answered = new Set<string>();
+    const gone = new Set<string>();
     const failed: Array<Omit<FetchFailure, "count">> = [];
-    try {
-      return await collectSistic(async (alias) => {
-        asked.add(alias);
-        const detail = await fetchDetail(alias, (failure) => {
-          failed.push(failure);
-          if (failure.status === 404) answered.add(alias);
-        });
-        if (detail) answered.add(alias);
-        return detail;
+    const getDetail: GetDetail = async (alias) => {
+      asked.add(alias);
+      const detail = await fetchDetail(alias, (failure) => {
+        failed.push(failure);
+        if (failure.status === 404) gone.add(alias);
       });
+      if (detail || gone.has(alias)) answered.add(alias);
+      return detail;
+    };
+    try {
+      return await collectSistic(getDetail, gone);
     } finally {
       recordSweepFailures(failed, asked.size, { fewEscalate: true, answered: answered.size });
     }
@@ -853,7 +860,11 @@ async function listSistic(): Promise<{
   };
 }
 
-async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
+/** @param gone the events that have no detail page any more, once it was asked for. */
+async function collectSistic(
+  getDetail: GetDetail,
+  gone: ReadonlySet<string>,
+): Promise<Collected | null> {
   const { rows, listedIds, coverage } = await listSistic();
   if (rows.length === 0) {
     return null;
@@ -912,8 +923,9 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
 
   // Generate occurrences for recurring events
   await generateSisticOccurrences(rows, getDetail);
+  const isUnread = (row: SisticRow) => row.unread === true && !gone.has(row.event.source_id);
   const storedRecurring = await keepStoredRecurring(
-    rows.filter((row) => row.overBudget).map((row) => row.event),
+    rows.filter((row) => row.overBudget || isUnread(row)).map((row) => row.event),
   );
 
   // Filter out expired events (end_time in the past). A run is written on its last
@@ -928,7 +940,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   // end_date agrees: a past end_time we parsed wrong would otherwise take a
   // show still on sale off the site for good. A disagreement keeps the row and
   // goes to the digest. So does a page that was not read: only it can say that the
-  // run was extended (#844).
+  // run was extended (#844). That the page is gone is an answer.
   const stillListed = await loadUnendedRowIds(
     "sistic",
     expired.map((row) => row.event.source_id),
@@ -939,7 +951,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     if (!stillListed.has(e.source_id)) continue;
     const { endDate } = row.bounds;
     const hasEnded = structuredRunHasEnded(endDate, nowMs);
-    if (hasEnded && row.detail) {
+    if (hasEnded && (row.detail || gone.has(e.source_id))) {
       corrections.push(row);
       continue;
     }
@@ -1000,9 +1012,27 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     });
   }
 
+  // The listing alone has no time and no shows, and for some events another day or end than the
+  // page (#849). So it starts a new row, and moves none that the site still lists.
+  const unreadIds = live.filter(isUnread).map((row) => row.event.source_id);
+  const unended = await loadUnendedRowIds("sistic", unreadIds, unreadIds);
+  const left = unreadIds.filter((id) => unended.has(id) || storedRecurring.kept.has(id));
+  if (left.length > 0) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "detail page not read",
+      detail:
+        `${left.length} ${left.length === 1 ? "event was" : "events were"} not written, because ` +
+        "the detail page was not read — the stored row stays as it was",
+      sample: left.slice(0, 10).join(", "),
+      kind: "unwritten",
+    });
+  }
+
+  const unwritten = new Set([...storedRecurring.unread, ...heldBack, ...left]);
   const writable = [...live, ...corrections]
     .map((row) => row.event)
-    .filter((ev) => !storedRecurring.unread.has(ev.source_id) && !heldBack.has(ev.source_id));
+    .filter((ev) => !unwritten.has(ev.source_id));
   return {
     events: writable,
     // Not the ids of `live`: an event dropped as expired is still listed.
