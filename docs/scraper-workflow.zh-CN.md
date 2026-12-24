@@ -224,7 +224,7 @@ cron（见表格下方的说明）。
 
 ### 2.2 抓取流水线 —— fetch / enrich / upsert
 
-**职责。** 对一个源，抓取列表、把每条 item 标准化成 `EventInsert`、
+**职责。** 对一个源，抓取列表、把每条 item 标准化成 `ScraperEvent`、
 有需要就用 detail 页 enrich，最后写库。
 
 **通用结构。** `apps/scraper/src/sources/<source>.ts` 下每个源都
@@ -234,7 +234,7 @@ key、`listing`（`"complete"` 或 `"partial"`）和它的 `collect` 函数生�
 执行，并返回 `{ found, created, updated }`：
 
 ```
-A. 抓取列表                       → 标准化卡片 → EventInsert[]
+A. 抓取列表                       → 标准化卡片 → ScraperEvent[]
 B. detail 页 enrichment          → 就地修改 inserts
 C. 单源 inline autofix            → 主路径漏掉的行调用
                                    applyDateAutoFix / applyPriceAutoFix
@@ -247,14 +247,14 @@ F. reportAbandonedRows           → 只对 complete 的列表：列表不再提
 ```
 
 **EventInsert**（`packages/types/src/event.ts`）—— DB 写入契约；
-必填字段：`title`, `start_time`, `is_free`, `category`（来自
-`categorizeEvent()`）, `is_sold_out`, `source`, `source_id`（在源内
-唯一）。只要有 `raw_date_text` 就一定要赋值 —— 它就是日期管线漏掉时
-DeepSeek 看到的输入。
+必填字段：`title`, `start_time`, `is_free`, `category`, `source`,
+`source_id`（在源内唯一）。只要有 `raw_date_text` 就一定要赋值 ——
+它就是日期管线漏掉时 DeepSeek 看到的输入。
 
-**ScraperEvent extends EventInsert** —— 加了 `_` 前缀的瞬态字段
-（如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
-`upsertEvents` 在写 DB 之前会剥掉这些字段。
+**ScraperEvent** —— 源构造的就是它：同样的字段，但不带 `category`
+（由 `upsertEvents` 用 `categorizeEvent()` 填），另加 `_` 前缀的瞬态
+字段（如 `_pendingOccurrences`、`_meetupOnline`、`_categoryHint`）。
+`upsertEvents` 在写 DB 之前会剥掉这些瞬态字段。
 
 **同一批里 `source_id` 重复。** `upsertEvents` 只写第一条，后面那条
 丢掉，因为一个请求不能把同一行写两次。2026-12-23 之前丢掉时没有任何
@@ -421,7 +421,7 @@ DeepSeek；调用方决定要不要升级。
   —— 没有这一步整个修复是**空转**的，生产已经证明了。
   `enrichPriceFromPatterns` / `enrichMandaiPriceFromPatterns` 跑在
   **scraper 里、`upsertEvents` 之前**，处理的是刚从源网页构造出来的
-  `EventInsert` 对象，所以那里的 `event.price_asked_at` **永远是
+  `ScraperEvent` 对象，所以那里的 `event.price_asked_at` **永远是
   undefined**，跳过逻辑根本不可能触发。戳确实写进了库、`price_patterns`
   也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
   （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
@@ -472,7 +472,7 @@ DeepSeek；调用方决定要不要升级。
 
 **`categorizeEvent()`，位于 `lib/category/categorize.ts`。** 多层匹配：
 
-1. **Step 0（DB 规则）** —— 如果传入了 `dbKeywords`（来自
+1. **Step 0（DB 规则）** —— 如果传入了 `learnedRules`（来自
    `lib/category/category-keyword-cache.ts` 加载的 `category_keywords`）且至少
    匹中一条规则,那这些分类就赢。后面的匹配块**整个跳过** —— 这就是
    让 DeepSeek 修正能在重算后存活下来的机制。读这张表失败不等于「没有
@@ -499,9 +499,9 @@ DeepSeek；调用方决定要不要升级。
    且集中在流量最大的源上 —— 所以 sticky 闭环对三分之一的规则早已静默
    失效。
 
-   **命中遥测**(2026-08-11):`categorizeEvent` 通过一个可选收集器上报
-   每一个命中的 anchor(它仍是纯函数 —— 规则形状内联重声明正是为了不
-   依赖 supabase),而 `upsertEvents`(唯一传 `dbKeywords` 的调用点)
+   **命中遥测**(2026-08-11):`categorizeEvent` 在返回值的 `fired` 里
+   给出每一个命中的 anchor(它仍是纯函数 —— 规则形状内联重声明正是
+   为了不依赖 supabase),而 `upsertEvents`
    通过 `touchCategoryKeywords()` 每批一次写入 `last_used_at`。这一列
    从建表起就存在,`/admin/category-keywords` 也一直渲染 "last used …"
    一行,但**从来没有任何写入方**:生产 1,506 行全是 null,那一行一次
@@ -521,10 +521,11 @@ DeepSeek；调用方决定要不要升级。
    `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
 
-每次 upsert 都用完整的价格上下文 **和** `dbKeywords` 重新分类，所以
-源自己算的 `category` 永远到不了库。源如果按自己的标签分类（CMS
+`upsertEvents` 用完整的价格上下文 **和** 学习到的规则给每个事件分类，
+源自己不设 `category`。只有 sportshub 会设，用来挑出要读开售时间的事件。
+源如果按自己的标签分类（CMS
 标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
-upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题，
+upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
 `Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
 `Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
@@ -2031,7 +2032,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    `listing: "complete"`：列表不再提到的已存行会被报成废弃行。搜索、feed、
    只覆盖几个月的列表用 `"partial"`。在 `docs/data-pipeline.md` §5 的表里
    加上这个源。
-2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `EventInsert`，返回
+2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `ScraperEvent`，返回
    `{ events }`；没有可写的就返回 `null`。complete 的列表如果不止一页，
    还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`。不要自己
    调 `upsertEvents`，否则一个测试会变红。每个页面都用 `fetchTextRecorded` 或
@@ -2041,11 +2042,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    接下来怎么办。源自己调用 `recordFetchFailure` 会让一个测试变红。记录的
    url 会随邮件发出，所以 url 里带密钥的请求（eventbrite 的 `?token=`）
    不能走这两个函数。
-3. **`EventInsert` 必填字段：** `title`、`start_time`、`is_free`、
-   `category`（来自 `categorizeEvent()`）、`is_sold_out`、`source`、
-   `source_id`（在源内唯一）。源如果有自己的分类标签（标签、genre、
-   活动类型，不要只用场馆名），同时设 `_categoryHint`：`upsertEvents`
-   会重算分类，只看标题、描述和这个提示。
+3. **`ScraperEvent` 必填字段：** `title`、`start_time`、`is_free`、
+   `source`、`source_id`（在源内唯一）。不要设 `category`：
+   `upsertEvents` 会根据标题、描述和价格算出来。源如果有自己的分类
+   标签（标签、genre、活动类型，不要只用场馆名），用 `_categoryHint`
+   交给它。
 4. 日期解析非平凡时，在 `lib/handlers/<source>.ts` 写 handler，
    通过 `registerHandler`（或 `lib/dates/date-handler.ts:sourceHandlers`
    静态 map）让 date-handler 链选到。
