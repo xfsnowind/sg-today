@@ -5,10 +5,9 @@
 
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
-import { MONTH_MAP, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
-import type { ScheduleResult } from "../dates/schedule-parser.js";
-import { SGT, toUtcIso } from "../dates/sgt-time.js";
-import { recordStructureWarning } from "../health/structure-warnings.js";
+import { MONTH_MAP, rangeEndOrReport, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
+import { readRange, type ScheduleResult } from "../dates/schedule-parser.js";
+import { fromSGTWallClock, SGT, toUtcIso } from "../dates/sgt-time.js";
 
 /** Looked up by the whole word, so that "Marina" is not a month. */
 const MONTHS: Record<string, number> = {
@@ -45,20 +44,23 @@ function normaliseDashes(s: string): string {
   return s.replace(/[–—]/g, "-");
 }
 
+type DateAtom = { y: number; m: number; d: number };
+
+/** A range as `readRange` takes it: `first.year` is null when it is not written. */
 function parseRange(label: string): {
-  start: { y: number; m: number; d: number };
-  end: { y: number; m: number; d: number };
+  first: { year: number | null; month: number; day: number };
+  last: { year: number; month: number; day: number };
 } | null {
   const norm = normaliseDashes(label.trim());
   // Same-month: "<day> - <day> <Mon> <Year>"
   const sameMonth = norm.match(/^(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
   if (sameMonth) {
-    const m = MONTHS[sameMonth[3].toLowerCase()];
-    const y = Number(sameMonth[4]);
-    if (m !== undefined) {
+    const month = MONTHS[sameMonth[3].toLowerCase()];
+    const year = Number(sameMonth[4]);
+    if (month !== undefined) {
       return {
-        start: { y, m, d: Number(sameMonth[1]) },
-        end: { y, m, d: Number(sameMonth[2]) },
+        first: { year, month, day: Number(sameMonth[1]) },
+        last: { year, month, day: Number(sameMonth[2]) },
       };
     }
   }
@@ -71,36 +73,14 @@ function parseRange(label: string): {
   const ed = Number(match[4]);
   const em = MONTHS[match[5].toLowerCase()];
   const ey = Number(match[6]);
-  const sy = match[3] ? Number(match[3]) : ey;
+  const sy = match[3] ? Number(match[3]) : null;
   if (sm === undefined || em === undefined) return null;
-  return { start: { y: sy, m: sm, d: sd }, end: { y: ey, m: em, d: ed } };
+  return { first: { year: sy, month: sm, day: sd }, last: { year: ey, month: em, day: ed } };
 }
-
-type DateAtom = { y: number; m: number; d: number };
 
 /** Whether the calendar has this day of the label (#594). */
 function isReal({ y, m, d }: DateAtom): boolean {
   return ymdIfReal(y, m, d) !== null;
-}
-
-/**
- * The last day of a range. One its month does not have, "31 Apr", is that
- * month's last day, as on a visitsg card (#269): with no end, a range of months
- * is listed on its first day only. Null for one that no month has, "45 Apr".
- */
-function rangeEnd(end: DateAtom, label: string): DateAtom | null {
-  if (isReal(end)) return end;
-  if (end.d < 1 || end.d > 31) return null;
-  const month = DateTime.utc(end.y, end.m + 1);
-  const last = { ...end, d: month.daysInMonth! };
-  recordStructureWarning({
-    source: "mandai",
-    selector: "a day on the calendar",
-    detail: `"${end.d} ${month.toFormat("LLL yyyy")}" is not on the calendar, so the event ends on ${ymd(last.y, last.m, last.d)}`,
-    sample: label,
-    kind: "unwritten",
-  });
-  return last;
 }
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
@@ -249,17 +229,19 @@ export function parseMandaiDateLabels(
     };
   }
 
-  const range = parseRange(trimmed);
-  if (range) {
-    const end = isReal(range.start) && rangeEnd(range.end, label);
-    if (!end) return null;
+  const parts = parseRange(trimmed);
+  if (parts) {
+    const { first, last } = parts;
+    const range = readRange(first, last, label);
+    if (!range) return null; // The scraper names a card without a date.
+    rangeEndOrReport(last.year, last.month, last.day, label, "mandai"); // names an end that moved
     // Date ranges represent continuous campaigns (a single event spanning many
     // days), not periodic events. is_recurring=false lets the web's Q1 overlap
     // logic surface them via [start_time, end_time]; is_recurring=true would
     // require occurrence rows we don't generate for ranges.
     return {
-      start_time: sgtIso(range.start.y, range.start.m, range.start.d),
-      end_time: sgtIso(end.y, end.m, end.d),
+      start_time: toUtcIso(fromSGTWallClock(range.start)),
+      end_time: toUtcIso(fromSGTWallClock(range.end)),
       is_recurring: false,
       raw_date_text: label,
     };
