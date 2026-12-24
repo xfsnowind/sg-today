@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-03 | Delete the two April launch-carousel generators | 1,968 lines removed / 3 files |  |
 | OPS-05 | Delete four dead one-off audit and launch scripts | 1,439 lines removed / 4 files |  |
 | OPS-09 | Delete `migrate-residual-flags.ts` and its test once prod has no residual rows | 428 lines removed / 2 files | Needs one read-only production query first. |
 | OPS-10 | Retire `smoke-glm.ts` and `seed-tech-keywords.ts`, which keep dead `src` code alive | about 340 lines in scripts plus the `src/lib` file and test / 4 to 6 files | Both file headers record a deliberate choice to keep them. |
@@ -77,9 +76,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-03** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/generate-ig-final.ts`, `generate-rednote-carousel.ts` (whole files)
-  - the `generate:carousel` and `generate:rednote` scripts in `apps/scraper/package.json`
 - **OPS-05** (`docs/refactor/findings/scripts-and-ci.md`)
   - `apps/scraper/audit-sistic-verify.ts` (whole file)
   - `apps/scraper/scripts/audit-natgallery.ts`, `probe-sistic-wrong.ts`, `generate-exhibitions-launch.ts` (whole files)

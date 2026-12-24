@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 46 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 44 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (46, of which 43 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (9,481 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (44, of which 41 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (7,513 lines).
 
 ## Entry points
 
@@ -124,8 +124,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | File | Responsibility | Status and runner | Exports | Lines | Last touched |
 | --- | --- | --- | --- | ---: | --- |
 | `generate-brand-images.ts` | Logo icons, profile pictures, banners into `apps/web/public/brand/` | on demand, `generate:brand` | none | 595 | 2026-04-28 |
-| `generate-ig-final.ts` | 7-slide English launch carousel into `public/brand/instagram/` | dead, `generate:carousel`, no other caller | none | 978 | 2026-04-28 |
-| `generate-rednote-carousel.ts` | Chinese copy of the same carousel into `public/brand/rednote/` | dead, `generate:rednote`, no other caller | none | 990 | 2026-04-28 |
 | `generate-exhibitions-launch.ts` | `/exhibitions` launch carousels from `/tmp/exh-raw-*.png` | dead, header says one-off | none | 442 | 2026-05-01 |
 
 ### Root scripts, workflows, and config
@@ -143,7 +141,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 19 |
 | `apps/scraper/turbo.json` | files outside the package that the scraper's tests depend on | n/a | 19 |
-| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agent in `files`, gitignored scratch and two frozen files that do not compile in `exclude` | n/a | 23 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agent in `files`, gitignored scratch in `exclude` | n/a | 14 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with one negation and `apps/scraper/scripts/_*` scratch files | n/a | 97 |
@@ -166,7 +164,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. Its `exclude` holds two frozen files that do not compile (`generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
 - `apps/scraper/scripts/agent-*.ts` is gitignored except `agent-retry-comprehensive.ts`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
@@ -179,6 +177,5 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Overlap and duplication
 
-- `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.
