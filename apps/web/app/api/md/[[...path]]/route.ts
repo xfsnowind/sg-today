@@ -1,7 +1,7 @@
 import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { fetchExhibitionWeek } from "@/lib/fetch-exhibition-week";
-import { isAllDayEvent } from "@/lib/event-utils";
+import { isAllDayEvent } from "@/lib/events/classify";
 import { estimateTokens } from "@/lib/markdown/tokens";
 import { SITE_URL } from "@/lib/page-metadata";
 import { READ_FAILED_HEADERS } from "@/lib/read-error";
