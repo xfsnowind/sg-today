@@ -63,6 +63,12 @@ export async function readReviewPage(
   // Replaces a hard `.limit(100)`: rows past the ceiling were not merely
   // un-rendered, they were never fetched, and nothing on the page said so.
   const { data, count, error, status } = await query.range(from, from + pageSize - 1);
+  // The list ends before this page starts. PostgREST refuses that range (416) and
+  // gives no count with it.
+  if (error?.code === "PGRST103") {
+    const first = await readReviewPage(supabase, { filter, page: 0, pageSize });
+    return first.ok ? { ...first, events: [] } : first;
+  }
   if (error) return { ok: false, error: readErrorMessage(error, status) };
   return { ok: true, events: (data ?? []) as ReviewEvent[], total: count ?? 0 };
 }
