@@ -859,8 +859,9 @@ exceptions: to read more, add what a real text needs to that grammar.
   schedule or in it, it can be the heading of the lines below ("Box office"), so the
   weekdays are left out, and only the dates give shows. The same holds for a line with a
   weekday, a date, a clock or any other number, and for one that takes shows away ("Closed
-  on Mondays", "Except public holidays", "No show in the rain"). The digest then names the
-  weekdays and that line under Watch.
+  on Mondays", "Except public holidays", "No show in the rain"), and for more words on the
+  line of the weekdays itself ("Sundays (Beginner) : 1PM - 4PM"). The digest then names the
+  weekdays and the line that was not read under Watch.
 - *Hours without a weekday* beside dates are those of every day of the run (#797): "Opening
   hours: 10am - 6pm" or "Daily: 10am - 6pm" with "Sat, 13 Mar 2027: 10am - 8pm". Times
   without such a word count on the first line only, because below a date they can be more

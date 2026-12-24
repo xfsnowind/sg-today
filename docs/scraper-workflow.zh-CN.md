@@ -743,7 +743,8 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   `Duration: 90 minutes`、`Ages 7 and above`。在日程上面或者中间时，它可能是下面各行的标题
   （`Box office`），所以每周的场次不要，只有写明日期的那几场。有星期、日期、钟点或别的数字的
   行也是这样，还有拿掉场次的行（`Closed on Mondays`、`Except public holidays`、
-  `No show in the rain`）。这时摘要邮件在 Watch 里写出每周的那一行和读不懂的那一行。
+  `No show in the rain`），以及每周的那一行自己带着别的话（`Sundays (Beginner) : 1PM - 4PM`）。
+  这时摘要邮件在 Watch 里写出每周的那一行和读不懂的那一行。
 - *没有写星期的钟点*旁边有写明日期的行时，是演期里每一天的钟点（#797）：`Opening hours:
   10am - 6pm` 或 `Daily: 10am - 6pm`，加 `Sat, 13 Mar 2027: 10am - 8pm`。没有这种字眼、只有
   钟点的行，只有在第一行才算，因为在日期下面时，它可能是那一天的另外几场。文字里有每周的
