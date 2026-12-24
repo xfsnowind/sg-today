@@ -871,18 +871,22 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
-- *Another line below that schedule* is passed over when it says nothing of when (#797):
-  "Doors open an hour before", "Duration: 90 minutes", "Ages 7 and above". Above the
-  schedule or in it, it can be the heading of the lines below ("Box office"), so the
-  weekdays are left out, and only the dates give shows. The same holds for a line with a
-  weekday, a date, a clock or any other number, and for one that takes shows away ("Closed
-  on Mondays", "Except public holidays", "No show in the rain"), and for more words on the
-  line of the weekdays itself ("Sundays (Beginner) : 1PM - 4PM"). The digest then names the
-  weekdays and the line that was not read under Watch.
-- *Hours without a weekday* beside dates are those of every day of the run (#797): "Opening
-  hours: 10am - 6pm" or "Daily: 10am - 6pm" with "Sat, 13 Mar 2027: 10am - 8pm". Times
-  without such a word count on the first line only, because below a date they can be more
-  times of that date. With weekdays or months in the text they are not read.
+- *A remark below that schedule* is passed over (#797) when each word of it is in a short
+  list of remarks that never move a show (`REMARKS`): when the doors open, the length, an
+  interval, ages, a rating, latecomers, ticket prices, the language, photography. "Doors open
+  an hour before" is one. Any other line leaves the weekdays out, so that only the dates give
+  shows: "Excluding CNY", "Closed on Mondays", "Term time only", "Doors open at 2pm", "Box
+  office". So does a remark above the schedule or in it, where it can be a heading, and more
+  words on the line of the weekdays itself. The digest then names the weekdays and the line
+  that was not read under Watch. The list is of harmless words on purpose: a list of words
+  that take shows away is never whole, and a wrong show is worse than a missing one.
+- *Hours without a weekday* on the first line, beside dates alone, are those of every day of
+  the run (#797) when the line says so ("Opening hours: 10am - 6pm", "Daily: 8pm") or is one
+  range of four hours or more ("10am - 6pm"). A single clock, two clocks, a shorter range
+  ("7.30pm - 9.30pm") or one past midnight ("8pm - 1am") can be the time of the dates below
+  it, so only the dates give shows, and the digest names the line. Below a date, hours are
+  often those of the venue: they are not read, and the digest names those that say "daily" or
+  "opening hours".
 - *The run of a sistic event* is that of `event_date`. An end that it does not say with a
   weekday name ("Daily", "1 Jan - 28 Mar 2027") is that of the listing, for every line of
   the notes (#787). A run of more than 14 days gets sessions until it ends, however few days
@@ -909,7 +913,11 @@ exceptions: to read more, add what a real text needs to that grammar.
   of more than a year that pattern also reads the dates without a year.
 - **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session. A line that takes a day out of a range or of weekdays
-  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session.
+  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session. Four more,
+  with examples in #797: "Opening hours: 10am - 6pm" with "Sat: 9am - 8pm" gives the Saturdays
+  alone; "7.30pm" above dates without a clock is on every day of a run that is longer than those
+  dates; a daily show without a closing hour ("8pm") gets no row on its last day; and beside a
+  date with another hour, a daily show can start at that hour.
 
 **Key files.**
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
