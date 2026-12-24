@@ -24,7 +24,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | --- | --- | --- | --- |
 | SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
-| SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
 | SOC-12 | 7,601 lines at the top level serve only the `-fixed` path | delete ~7,550 lines + ~3,500 test lines / ~40 files, or move 15 files | The `-fixed` skills are a documented fallback. Last local use 2026-09-30. |
 | DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, `source-parsers.test.ts` (only its OnePA block is left), the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
@@ -80,8 +79,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SOC-02** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` (whole files)
   - `apps/scraper/src/social/layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` (17 whole files)
-- **SOC-03** (`docs/refactor/findings/scraper-social.md`)
-  - `apps/scraper/src/social/reel-render.ts`, `reel-chassis.ts`, `reel-cover.ts` (whole files)
 - **SOC-12** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/legacy/**` (all files)
   - `apps/scraper/src/social/ps/contract.ts`, `ps/slide-data.ts`, `ps/type-helpers.ts` (whole files)
@@ -200,7 +197,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
 | `apps/scraper/src/social/__tests__/text.test.ts`, `translate.test.ts` | 21 | SOC-01 |
 | `apps/scraper/src/social/__tests__/layouts.test.ts`, `fit-image.test.ts` | 7 | SOC-02 |
-| `apps/scraper/src/social/__tests__/reel-chassis.test.ts`, `reel-cover.test.ts` | 8 | SOC-03 |
 | `apps/scraper/src/social/__tests__/contrast.test.ts`, `placement.test.ts`, `render-harness.test.ts`, `render-kit.test.ts`, `slide-lint.test.ts`, `text-metrics.test.ts` | 169 | SOC-12 |
 | `apps/scraper/src/social/legacy/__tests__/` (6 files: `combo-check`, `ps`, `ps-fixes`, `ps-styles`, `render-plan`, `render-ps-args`) | 78 | SOC-12 |
 | `apps/scraper/src/social/__tests__/covers.test.ts` | 10 | SOC-12 (9 template tests), SOC-08 (1 `pickCoverTemplate` test) |
