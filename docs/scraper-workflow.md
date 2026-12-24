@@ -1684,7 +1684,9 @@ not written: before, nlb, gbtb and sentosa put it on the day of the run. Each
 field is one structure warning, `44 of 44 listed events have no usable
 eventDate.startDateTime`. More than half means that the field was renamed: the
 subject escalates, and the line gives the names that stand there now. Up to
-half is a Watch line with the names of the events. visitsg (#264) and mandai
+half is a Watch line with the names of the events. A field that is there but
+cannot be read is given with its text, and past half of the events the line
+says that its format has changed: sentosa's `startDate` (#736). visitsg (#264) and mandai
 (#594) draw the line at the same place. The stored data is far from it: 0 of
 3,739 nlb rows and 2 of 116 gbtb rows came without a date (2026-12-23).
 
@@ -2289,10 +2291,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   exhibition lists its days in the same shape, all day or for more than
   six hours, and stays one row without sessions. A session on a day the
   calendar does not have costs only itself; a page with no other start is
-  left out and named under Watch (#598).
+  left out and named under Watch (#598). A sitemap without any
+  `/whats-on/<year>/` address fails the run (#734): it was a maintenance page
+  or a site that moved, and read as a day with 0 events.
 - sentosa: no backstop reads its dates, so an event whose `startDate` is not
   on the calendar is not written, and is named under Watch with its title
-  (#598). Its id counts as seen, so the sweep leaves a stored row alone.
+  (#598). Nor is one whose `startDate` names no day, `TBC` or the
+  `0001-01-01` of an unset date: `reportMissingFields` names it with the text
+  (#736). It used to start on the day of the run, and moved on every day. Its
+  id counts as seen, so the sweep leaves a stored row alone.
 
 #### nparks
 

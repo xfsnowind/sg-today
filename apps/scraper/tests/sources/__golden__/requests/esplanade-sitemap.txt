@@ -24,8 +24,7 @@ returns: {"found":1,"created":1,"updated":0}
 
 === 200, an empty body
 GET https://www.esplanade.com/sitemap.xml
-log: [esplanade] Sitemap: 0 total URLs, 0 event URLs year>=2026, 0 skipped (row ended), 0 to read
-returns: {"found":0,"created":0,"updated":0}
+throws: Error: [esplanade] no event page in the sitemap, expected <loc> addresses like https://www.esplanade.com/whats-on/<year>/<name>; 0-byte sitemap, 0 addresses
 
 === HTTP 403
 GET https://www.esplanade.com/sitemap.xml
