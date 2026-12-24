@@ -62,11 +62,8 @@ import { scrapeLuma } from "../../sources/luma.js";
 import { clearScrapeSessionDedup } from "./scrape-session-dedup.js";
 import type { Source } from "./source-run.js";
 import { flushAll as flushCategoryBuffer } from "../category/category-fix-buffer.js";
-import {
-  type EventbriteCleanup,
-  pruneCancelledEventbriteEvents,
-  purgePastEventbriteEvents,
-} from "../store/cleanup-eventbrite.js";
+import { runPostScrape } from "./post-scrape.js";
+import type { EventbriteCleanup } from "../store/cleanup-eventbrite.js";
 import { sendScrapeDigest } from "../digest/send.js";
 import type { RuleSaveFailure, ScrapeDigest } from "../digest/report.js";
 import { fetchUpcomingReleases } from "../digest/upcoming-releases-query.js";
@@ -317,23 +314,7 @@ export async function runScrapers(): Promise<{ failedSources: string[] }> {
   clearPricePatternCache();
   clearCategoryKeywordCache();
   const settled = await Promise.allSettled(ALL_SOURCES.map((s) => runScraper(s.source, s.fn)));
-  // Eventbrite ToS §3.1: must purge past-event data on each refresh. This ran
-  // in the fast group before the merge; it must still run exactly once per
-  // scrape, and before the digest so its counts and database errors reach the
-  // email (#116).
-  const purge = await purgePastEventbriteEvents();
-  // Soft-cancel rows whose public Eventbrite URL now 404s (organizer deleted
-  // or unlisted the event between scrapes — search API silently drops them).
-  const sweep = await pruneCancelledEventbriteEvents();
-  if (sweep.cancelled > 0) {
-    console.log(`[eventbrite-cleanup] Cancelled ${sweep.cancelled}/${sweep.checked} stale URLs`);
-  }
-  const cleanup: EventbriteCleanup = {
-    deleted: purge.deleted,
-    checked: sweep.checked,
-    cancelled: sweep.cancelled,
-    failures: [...purge.failures, ...sweep.failures],
-  };
+  const cleanup = await runPostScrape();
   await flushCategoryBuffer();
   // One email digest per scrape, then reset the DeepSeek counter so a second
   // invocation in the same process starts from zero. Cadence is 1 email/day.
