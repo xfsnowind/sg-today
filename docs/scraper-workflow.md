@@ -487,7 +487,8 @@ read this way (§ eventbrite).
   re-paid. Measured: the same visitsg card was answered at confidence
   90 on **two consecutive slow runs** (2,903 then 2,851 tokens) with
   nothing persisted. Now the stamp AND the snippet are written on any
-  answer received (mutated in place, so the pending `upsertEvents`
+  answer received, also one that was cut off or is in the wrong form
+  (`"from 20"`, #674) (mutated in place, so the pending `upsertEvents`
   carries them). Suppression is finite — `PRICE_ASK_TTL_DAYS` = 30,
   exported from this module so the scrape and audit paths share one
   value — because a venue can reprice; a changed snippet re-asks
