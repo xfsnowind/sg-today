@@ -103,40 +103,56 @@ describe("the form of an opened event", () => {
   const rule = [RULE.pattern_name, RULE.regex_pattern, RULE.extract_function];
 
   it.each([
-    ["an attempt with a reusable rule", ATTEMPT, ["2026-01-03", "20:00", "", ""], true, rule],
-    [
-      "an attempt with an end, and a rule for this event only",
-      {
-        ...ATTEMPT,
-        is_reusable: false,
-        extracted: { ...TIMES, end_date: "2026-01-04", end_time: "22:30" },
-      },
-      ["2026-01-03", "20:00", "2026-01-04", "22:30"],
-      false,
-      rule,
-    ],
-    [
-      "a reusable attempt without a rule",
-      { ...ATTEMPT, rule: null },
-      ["2026-01-03", "20:00", "", ""],
-      false,
-      ["", "", ""],
-    ],
+    ["an attempt with a reusable rule", ATTEMPT, true, rule],
+    ["a rule for this event only", { ...ATTEMPT, is_reusable: false }, false, rule],
+    ["a reusable attempt without a rule", { ...ATTEMPT, rule: null }, false, ["", "", ""]],
     [
       "a rule with no name, and no date read",
       { is_reusable: true, rule: { ...RULE, pattern_name: null } },
-      ["", "", "", ""],
       true,
       ["", RULE.regex_pattern, RULE.extract_function],
     ],
-    ["no attempt", null, ["", "", "", ""], false, ["", "", ""]],
-  ])("starts from %s", async (_, attempt, times, ticked, ruleFields) => {
+    ["no attempt", null, false, ["", "", ""]],
+  ])("takes its rule from %s", async (_, attempt, ticked, ruleFields) => {
     await open(attempt);
-    expect(values(TIME_FIELDS)).toEqual(times);
     expect(saveRule().checked).toBe(ticked);
     expect(field("Rule Name") !== undefined).toBe(ticked);
     if (!ticked) fireEvent.click(saveRule());
     expect(values(RULE_FIELDS)).toEqual(ruleFields);
+  });
+
+  // The answer can be weeks old and wrong. Saved unchanged, it replaced a time that was
+  // right, and its sessions went with it (#401).
+  it.each([
+    ["a day", {}, ["2026-01-03", "", "", ""]],
+    [
+      "a day and a clock, with an end",
+      { start_time: "2026-01-05T11:30:00+00:00", end_time: "2026-01-09T14:30:00+00:00" },
+      ["2026-01-05", "19:30", "2026-01-09", "22:30"],
+    ],
+  ])("starts from the stored time, not from the attempt: %s", async (_, stored, times) => {
+    await open(ATTEMPT, stored);
+    expect(values(TIME_FIELDS)).toEqual(times);
+  });
+
+  it.each([
+    ["a start", TIMES, ["2026-01-03", "20:00", "", ""]],
+    [
+      "an end too",
+      { ...TIMES, end_date: "2026-01-04", end_time: "22:30" },
+      ["2026-01-03", "20:00", "2026-01-04", "22:30"],
+    ],
+  ])("takes the times of the attempt on a click: %s", async (_, extracted, times) => {
+    await open({ ...ATTEMPT, extracted }, { end_time: "2026-01-09T14:30:00+00:00" });
+    fireEvent.click(save("Use these times"));
+    expect(values(TIME_FIELDS)).toEqual(times);
+    expect(saveRule().checked).toBe(true);
+    expect(sent).toEqual([]);
+  });
+
+  it("has no times to take from an attempt that read no date", async () => {
+    await open({ ...ATTEMPT, extracted: { ...TIMES, start_date: null } });
+    expect(screen.queryByRole("button", { name: "Use these times" })).toBeNull();
   });
 
   it("shows the source page, the raw text and the attempt above the fields", async () => {
@@ -164,27 +180,90 @@ describe("the note on what a saved time does to the sessions (#401)", () => {
   });
 });
 
-describe("Save", () => {
-  const body = () => JSON.parse(String(sent.at(-1)!.init.body));
+const body = () => JSON.parse(String(sent.at(-1)!.init.body));
 
+describe("a time that costs sessions (#401)", () => {
+  const ask = (sessionsToRemove: number) =>
+    Response.json(
+      { error: "event not updated: it removes some", sessionsToRemove, sessions: 5 },
+      { status: 409 },
+    );
+  const dialog = () => screen.queryByRole("dialog");
+  /** Saves the event with another start day, which the route answers with `ask(2)`. */
+  async function saveLaterStart(name = "Save Event Only") {
+    await open(ATTEMPT, { is_recurring: true });
+    type("Start Date", "2026-01-10");
+    answer = () => ask(2);
+    fireEvent.click(save(name));
+    await waitFor(() => expect(dialog()).not.toBeNull());
+  }
+
+  it("says how many go, and that they do not come back, before anything is saved", async () => {
+    await saveLaterStart();
+    expect(dialog()!.textContent).toContain("Remove 2 of 5 sessions?");
+    expect(dialog()!.textContent).toContain("This cannot be undone.");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(body()).not.toHaveProperty("removeSessions");
+  });
+
+  it("keeps the edits when they are not to go", async () => {
+    await saveLaterStart();
+    fireEvent.click(save("Keep editing"));
+    expect(dialog()).toBeNull();
+    expect(field("Start Date")!.value).toBe("2026-01-10");
+    expect(save("Save Event Only")).toBeEnabled();
+    expect(sent).toHaveLength(1);
+  });
+
+  it.each(["Save Event Only", "Save Event + Rule"])(
+    "saves the same again, with the number agreed to, after %s",
+    async (name) => {
+      await saveLaterStart(name);
+      const first = body();
+      answer = () => Response.json({ ok: true });
+      db.rows("events")[0].review_status = "confirmed";
+
+      fireEvent.click(save("Remove and save"));
+
+      expect(await screen.findByText("No events to review")).toBeInTheDocument();
+      expect(dialog()).toBeNull();
+      expect(sent).toHaveLength(2);
+      expect(body()).toEqual({ ...first, removeSessions: 2 });
+    },
+  );
+
+  it("asks again when the sessions have changed meanwhile", async () => {
+    await saveLaterStart();
+    answer = () => ask(3);
+    fireEvent.click(save("Remove and save"));
+    await waitFor(() => expect(dialog()?.textContent).toContain("Remove 3 of 5 sessions?"));
+  });
+
+  it("says why the agreed save failed", async () => {
+    await saveLaterStart();
+    answer = () => Response.json({ error: "event not updated: timeout" }, { status: 500 });
+    fireEvent.click(save("Remove and save"));
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      "Save failed: event not updated: timeout",
+    );
+    expect(dialog()).toBeNull();
+  });
+});
+
+describe("Save", () => {
   it.each([
-    ["the times as they are", {}, "2026-01-03T20:00:00+08:00", null],
-    [
-      "a day without a time as midnight",
-      { "Start Time (SGT)": "" },
-      "2026-01-03T00:00:00+08:00",
-      null,
-    ],
+    ["the stored time as it is", {}, "2026-01-03T00:00:00+08:00", null],
+    ["a clock", { "Start Time (SGT)": "20:00" }, "2026-01-03T20:00:00+08:00", null],
     [
       "an end with its time",
       { "End Date": "2026-01-04", "End Time (SGT)": "22:30" },
-      "2026-01-03T20:00:00+08:00",
+      "2026-01-03T00:00:00+08:00",
       "2026-01-04T22:30:00+08:00",
     ],
     [
       "an end day alone as the start of that day",
       { "End Date": "2026-01-04" },
-      "2026-01-03T20:00:00+08:00",
+      "2026-01-03T00:00:00+08:00",
       "2026-01-04T00:00:00+08:00",
     ],
     [
@@ -218,7 +297,7 @@ describe("Save", () => {
     await waitFor(() => expect(sent).toHaveLength(1));
     expect(body()).toEqual({
       eventId: "e1",
-      startTime: "2026-01-03T20:00:00+08:00",
+      startTime: "2026-01-03T00:00:00+08:00",
       endTime: null,
       saveRule: true,
       rule: {

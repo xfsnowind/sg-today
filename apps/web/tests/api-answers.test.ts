@@ -439,69 +439,144 @@ const SAVED_RULE = {
   auto_generated: false,
 };
 const EVENT_STAYS: Replies = { "PATCH db/events": [200, [{ id: "ev-1" }]] };
+const readsEvent = (id: string) =>
+  `GET db/events?select=start_time,end_time,schedule_pattern&id=eq.${id}`;
 const readsSessions = (id: string) =>
-  `GET db/event_occurrences?select=date,start_time&event_id=eq.${id}`;
+  `GET db/event_occurrences?select=date,start_time,end_time&event_id=eq.${id}` +
+  "&order=date.asc,id.asc&offset=0&limit=1000";
+const writesSessions = (id: string, rows: unknown) =>
+  `POST db/rpc/replace_event_occurrences ${JSON.stringify({ p_event_id: id, p_rows: rows })}`;
+/** Two evenings, 8pm to 10pm. */
+const EVENINGS = ["2026-12-26", "2026-12-27"].map((date) => ({
+  date,
+  start_time: "20:00:00",
+  end_time: "22:00:00",
+}));
+const TWO_EVENINGS: Replies = {
+  ...EVENT_STAYS,
+  "GET db/events": [
+    200,
+    [
+      {
+        start_time: "2026-12-26T12:00:00+00:00",
+        end_time: "2026-12-27T14:00:00+00:00",
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "20:00", endTime: "22:00" },
+      },
+    ],
+  ],
+  "GET db/event_occurrences": [200, EVENINGS],
+  "POST db/rpc/replace_event_occurrences": [204, null],
+};
+const SECOND_EVENING = {
+  eventId: "ev-1",
+  startTime: "2026-12-27T20:00:00+08:00",
+  endTime: "2026-12-27T22:00:00+08:00",
+};
 
 const CONFIRM: Row[] = [
   {
-    name: "both times",
+    name: "both times, as they are stored",
     body: {
       eventId: "ev-1",
       startTime: "2026-12-26T20:00:00+08:00",
-      endTime: "2026-12-26T22:00:00+08:00",
+      endTime: "2026-12-27T22:00:00+08:00",
       saveRule: false,
       rule: null,
     },
-    replies: { ...EVENT_STAYS, "GET db/event_occurrences": [200, []] },
+    replies: TWO_EVENINGS,
     answer: says(200, { ok: true }),
     sent: [
+      readsEvent("ev-1"),
       readsSessions("ev-1"),
       updatesEvent("ev-1", {
         ...CONFIRMED,
         start_time: "2026-12-26T20:00:00+08:00",
-        end_time: "2026-12-26T22:00:00+08:00",
-        is_recurring: false,
+        end_time: "2026-12-27T22:00:00+08:00",
       }),
     ],
   },
   {
-    name: "an event whose stored sessions are of another time",
-    body: { eventId: "ev-1", startTime: "2026-12-26T20:00:00+08:00", endTime: null },
-    replies: {
-      ...EVENT_STAYS,
-      "GET db/event_occurrences": [200, [{ date: "2026-12-27", start_time: "20:00:00" }]],
-    },
+    name: "a time for an event without sessions",
+    body: { eventId: "ev-1", startTime: "2026-12-26T19:00:00+08:00", endTime: null },
+    replies: { ...TWO_EVENINGS, "GET db/event_occurrences": [200, []] },
     answer: says(200, { ok: true }),
     sent: [
+      readsEvent("ev-1"),
       readsSessions("ev-1"),
       updatesEvent("ev-1", {
         ...CONFIRMED,
-        start_time: "2026-12-26T20:00:00+08:00",
+        start_time: "2026-12-26T19:00:00+08:00",
         end_time: null,
         is_recurring: false,
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "19:00", endTime: "22:00" },
       }),
-      "DELETE db/event_occurrences?event_id=eq.ev-1",
     ],
   },
   {
-    name: "an event with one session past its end",
-    body: { eventId: "ev-1", startTime: null, endTime: "2026-12-26T22:00:00+08:00" },
-    replies: {
-      ...EVENT_STAYS,
-      "GET db/event_occurrences": [
-        200,
-        [
-          { date: "2026-12-26", start_time: "20:00:00" },
-          { date: "2026-12-27", start_time: "20:00:00" },
-        ],
-      ],
-    },
+    name: "another clock for an event with sessions",
+    body: { eventId: "ev-1", startTime: "2026-12-26T19:30:00+08:00" },
+    replies: TWO_EVENINGS,
     answer: says(200, { ok: true }),
     sent: [
+      readsEvent("ev-1"),
       readsSessions("ev-1"),
-      updatesEvent("ev-1", { ...CONFIRMED, end_time: "2026-12-26T22:00:00+08:00" }),
-      "DELETE db/event_occurrences?event_id=eq.ev-1&or=(date.gt.2026-12-26)",
+      writesSessions(
+        "ev-1",
+        EVENINGS.map((session) => ({ ...session, start_time: "19:30" })),
+      ),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-26T19:30:00+08:00",
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "19:30", endTime: "22:00" },
+      }),
     ],
+  },
+  {
+    name: "a time that costs a session",
+    body: SECOND_EVENING,
+    replies: TWO_EVENINGS,
+    answer: says(409, {
+      error: "event not updated: this time removes 1 of its 2 sessions, which cannot be undone",
+      sessionsToRemove: 1,
+      sessions: 2,
+    }),
+    sent: [readsEvent("ev-1"), readsSessions("ev-1")],
+  },
+  {
+    name: "a time that costs a session, which was agreed to",
+    body: { ...SECOND_EVENING, removeSessions: 1 },
+    replies: TWO_EVENINGS,
+    answer: says(200, { ok: true }),
+    sent: [
+      readsEvent("ev-1"),
+      readsSessions("ev-1"),
+      writesSessions("ev-1", EVENINGS.slice(1)),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-27T20:00:00+08:00",
+        end_time: "2026-12-27T22:00:00+08:00",
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "20:00", endTime: "22:00" },
+      }),
+    ],
+  },
+  {
+    name: "a time for an event that is gone",
+    body: SECOND_EVENING,
+    answer: refuses(404, "event not updated: it is no longer in the database"),
+    sent: [readsEvent("ev-1")],
+  },
+  {
+    name: "an end before the stored start",
+    body: { eventId: "ev-1", startTime: null, endTime: "2025-12-27T22:00:00+08:00" },
+    replies: TWO_EVENINGS,
+    answer: refuses(
+      400,
+      "event not updated: its end (2025-12-27 22:00) is before its start (2026-12-26 20:00)",
+    ),
+    sent: [readsEvent("ev-1")],
   },
   {
     name: "no times: both stored times stay",
