@@ -4,14 +4,19 @@
  * the learned keyword rules, the digest).
  */
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { CATEGORY_IDS, type CategoryId } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
 import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
 import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
+import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import { putCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
+import {
+  parseCategoryAnswer,
+  type CategoryAnswer,
+  type CategoryFixResult,
+} from "./category-answer.js";
 import { buildKeywordRules, needsAnchorSuggestion } from "./category-anchor.js";
 import { withOwnFree } from "./categorize.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
@@ -170,17 +175,6 @@ function categoryMaxTokens(eventCount: number, learnAnchor: boolean): number {
   return CATEGORY_BASE_MAX_TOKENS + eventCount * perEvent;
 }
 
-interface CategoryFixResult {
-  id: string;
-  category: CategoryId[];
-  /**
-   * Shortest title phrase justifying the category, for reuse as a
-   * `category_keywords` anchor. Optional and untrusted — verified as a real
-   * substring of the title by `chooseAnchor` before it is persisted.
-   */
-  anchor?: string | null;
-}
-
 /** Shape accepted by `processBatch` — one suspicious event. */
 export interface SuspiciousCategoryEvent {
   id: string;
@@ -201,7 +195,7 @@ interface CategoryQuestion {
   learnAnchor: boolean;
 }
 
-const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
+const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryAnswer> = {
   kind: "category",
   tag: "category-fix",
   system: SYSTEM_PROMPT,
@@ -245,18 +239,14 @@ const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
           record: { retried_without_anchor: true },
         }
       : null,
-  // DeepSeek may return { results: [...] } or just [...]
   parse: ({ parsed }) => {
-    const results = Array.isArray(parsed)
-      ? parsed
-      : (parsed as { results?: unknown } | null)?.results;
-    if (Array.isArray(results)) return results as CategoryFixResult[];
-    if (parsed) {
+    const answer = parseCategoryAnswer(parsed);
+    if (!answer && parsed) {
       console.warn(
         `[category-fix] answer without a list of results, treated as no answer: ${JSON.stringify(parsed).slice(0, 500)}`,
       );
     }
-    return null;
+    return answer;
   },
   // `truncated` is not `failed`: one says the ceiling cut us off (look at the
   // ceiling, or at BATCH_SIZE), the other says the provider or the schema let
@@ -282,21 +272,12 @@ const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
 
 async function callDeepSeekCategory(question: CategoryQuestion): Promise<CategoryFixResult[]> {
   try {
-    const { response: results } = await askDeepSeek(CATEGORY_SPEC, question);
-    if (results === null) return [];
+    const { response: answer } = await askDeepSeek(CATEGORY_SPEC, question);
+    if (answer === null) return [];
 
-    const valid = results.filter(
-      (r) =>
-        // `?.`: a null entry must not cost the other events of the batch theirs.
-        r?.id &&
-        Array.isArray(r.category) &&
-        r.category.length > 0 &&
-        r.category.every((c: string) => (CATEGORY_IDS as readonly string[]).includes(c)),
-    );
-    console.log(
-      `[category-fix] DeepSeek returned ${results.length} results, ${valid.length} valid`,
-    );
-    return valid;
+    const { results, returned } = answer;
+    console.log(`[category-fix] DeepSeek returned ${returned} results, ${results.length} valid`);
+    return results;
   } catch (err) {
     console.error(`[category-fix] Error: ${err}`);
     return [];
@@ -331,18 +312,11 @@ async function cacheAnswer(
       original.title,
     );
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
     console.warn(
       `[category-fix] deepseek_category_cache write failed for ${original.source}/${original.source_id}:`,
-      message,
+      err instanceof Error ? err.message : String(err),
     );
-    recordStructureWarning({
-      source: original.source,
-      selector: "category answer cache write",
-      detail: "paid DeepSeek category answer not cached — a later run may pay for it again",
-      sample: message,
-      kind: "database",
-    });
+    recordAnswerCacheFailure(original.source, "category", "write", err);
   }
 }
 
@@ -461,9 +435,7 @@ export async function processBatch(
       newNonFree,
       // A short mechanical anchor is kept as is, even in a batch that asked for
       // anchors because another event needed one (single batch since 2026-11-14).
-      needsAnchorSuggestion(original.title) && typeof result.anchor === "string"
-        ? result.anchor
-        : null,
+      needsAnchorSuggestion(original.title) ? result.anchor : null,
     );
     let ruleSaved = false;
     let ruleSaveError: string | undefined;

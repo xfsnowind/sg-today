@@ -10,6 +10,7 @@
 import { formatSgtIso, type DeepSeekResponse, type OccurrenceInsert } from "@sg-today/types";
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import { dedupedDeepSeekCall } from "../run/scrape-session-dedup.js";
+import { recordAnswerCacheFailure } from "./answer-cache-failure.js";
 import { answerToCache, TRUNCATED_CONFIDENCE } from "./deepseek-answer-policy.js";
 import {
   getCachedDeepSeekDate,
@@ -130,7 +131,7 @@ function sgtClockTime(iso: string | null): string | null {
  * the answer is not stored and the next run asks again.
  *
  * A cache that cannot be read costs a call, and one that cannot be written costs
- * the next run a call. Neither costs the date.
+ * the next run a call. Neither costs the date, and the digest reports both.
  */
 export async function askDate<D>(
   policy: DatePolicy<D>,
@@ -142,11 +143,13 @@ export async function askDate<D>(
   }: { title?: string; beforeStore?: (response: DeepSeekResponse) => Promise<void> } = {},
 ): Promise<DateAnswer<D>> {
   const cacheKey = policy.cacheKey(source);
-  const warn = (step: string, err: unknown) =>
+  const warn = (step: "read" | "write", err: unknown) => {
     console.warn(
       `[${policy.tag}] deepseek_date_cache ${step} failed for ${source}, continuing:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordAnswerCacheFailure(source, "date", step, err);
+  };
 
   let row: CachedDeepSeekDate | null = null;
   try {

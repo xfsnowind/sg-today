@@ -1,6 +1,7 @@
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportBudgetCap } from "../lib/health/budget-cap.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSentosaDate, parseSentosaEnd } from "../lib/handlers/sentosa.js";
@@ -389,6 +390,27 @@ async function fetchJssPage(): Promise<string | null> {
   return null;
 }
 
+const JSS_EVENTS = "__JSS_STATE__ EventListing eventsResults.events";
+
+/** The fallback page answered 200 and is not the page we know (#710). */
+function reportWrongPage(selector: string, detail: string, sample?: string): void {
+  console.error(`[sentosa] ${detail}`);
+  recordStructureWarning({ source: "sentosa", selector, detail, url: EVENTS_PAGE, sample });
+}
+
+// Sentosa's JSS payload comes in two shapes:
+//   - legacy: `item.fields.eventName.value` (Sitecore JSS field wrapper)
+//   - 2026: `item.eventName` (flat). Audit 2026-04-29 found the live
+//     site only emits the flat shape; we read both for safety.
+const jssId = (item: JssEventItem) => item.id ?? item.fields?.eventId?.value;
+const jssTitle = (item: JssEventItem) =>
+  item.fields?.eventName?.value?.trim() ??
+  item.fields?.title?.value?.trim() ??
+  item.eventName?.trim() ??
+  item.title?.trim();
+const jssStart = (item: JssEventItem) =>
+  firstString(item.fields?.startDate?.value ?? item.startDate);
+
 async function scrapeViaJss(): Promise<ScraperEvent[]> {
   try {
     const html = await fetchJssPage();
@@ -396,15 +418,19 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
     const scriptMatch = html.match(/<script[^>]*id="__JSS_STATE__"[^>]*>([\s\S]*?)<\/script>/);
     if (!scriptMatch) {
-      console.warn("[sentosa] JSS fallback — __JSS_STATE__ script not found");
+      reportWrongPage(
+        "__JSS_STATE__",
+        "the fallback page answered 200 without its __JSS_STATE__ script",
+      );
       return [];
     }
 
     let jss: JssState;
     try {
       jss = JSON.parse(scriptMatch[1]) as JssState;
-    } catch {
-      console.warn("[sentosa] JSS fallback — failed to parse __JSS_STATE__ JSON");
+    } catch (err) {
+      const detail = "the fallback page's __JSS_STATE__ is not JSON";
+      reportWrongPage("__JSS_STATE__", detail, String(err));
       return [];
     }
 
@@ -419,13 +445,22 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
     const eventListing = findEventListingComponent([...topLevel, ...allComponents]);
     if (!eventListing) {
-      console.warn("[sentosa] JSS fallback — EventListing component not found");
+      const names = [...new Set(allComponents.map((c) => c.componentName))].join(", ");
+      const detail = "the fallback page has no EventListing component";
+      reportWrongPage("__JSS_STATE__ EventListing", detail, `components: ${names}`);
       return [];
     }
 
-    const events: JssEventItem[] = eventListing.fields?.eventsResults?.events ?? [];
-    const rawCount = eventListing.fields?.eventsResults?.resultCount;
+    const results = eventListing.fields?.eventsResults;
+    const rawCount = results?.resultCount;
     const resultCount = parseResultCount(rawCount);
+    if (!Array.isArray(results?.events) && resultCount !== 0) {
+      const names = Object.keys(results ?? eventListing.fields ?? {}).join(", ");
+      const detail = "the fallback page's EventListing has no eventsResults.events list";
+      reportWrongPage(JSS_EVENTS, detail, `fields: ${names}`);
+      return [];
+    }
+    const events = results?.events ?? [];
     console.log(`[sentosa] JSS fallback — found ${events.length} events (total: ${resultCount})`);
     if (resultCount === null) {
       const detail =
@@ -458,32 +493,32 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
       });
     }
 
+    reportMissingFields({
+      source: "sentosa",
+      list: JSS_EVENTS,
+      url: EVENTS_PAGE,
+      events,
+      fields: { id: jssId, eventName: jssTitle, startDate: jssStart },
+      nameOf: (e) => jssTitle(e) ?? jssId(e),
+    });
+
     const inserts: ScraperEvent[] = [];
 
     for (const item of events) {
       const f = item.fields ?? {};
-      // Sentosa's JSS payload comes in two shapes:
-      //   - legacy: `item.fields.eventName.value` (Sitecore JSS field wrapper)
-      //   - 2026: `item.eventName` (flat). Audit 2026-04-29 found the live
-      //     site only emits the flat shape; we read both for safety.
-      const title =
-        f.eventName?.value?.trim() ??
-        f.title?.value?.trim() ??
-        item.eventName?.trim() ??
-        item.title?.trim() ??
-        null;
-      if (!title) continue;
+      const sourceId = jssId(item);
+      const title = jssTitle(item);
+      const startRaw = jssStart(item);
+      if (!sourceId || !title || !startRaw) continue; // `reportMissingFields` names it.
 
-      const sourceId = item.id ?? f.eventId?.value ?? title.toLowerCase().replace(/\s+/g, "-");
       const rawDescriptionHtml = f.description?.value ?? item.description ?? null;
       const rawDescription = rawDescriptionHtml
         ? stripHtml(rawDescriptionHtml).slice(0, 500)
         : null;
       const isFree = detectSentosaFreeAdmission(rawDescriptionHtml, title);
 
-      const startRaw = firstString(f.startDate?.value ?? item.startDate);
       const endRaw = firstString(f.endDate?.value ?? item.endDate);
-      const startTime = startRaw ? parseSentosaDate(startRaw, title) : new Date().toISOString();
+      const startTime = parseSentosaDate(startRaw, title);
       if (startTime === null) continue; // The digest names it.
       const endTime = endRaw ? parseSentosaEnd(endRaw, title) : null;
 
@@ -539,7 +574,8 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
     return inserts;
   } catch (err) {
-    console.error(`[sentosa] JSS fallback error: ${err}`);
+    const detail = "the fallback page threw while it was parsed";
+    reportWrongPage("__JSS_STATE__ EventListing", detail, String(err));
     return [];
   }
 }
@@ -560,11 +596,21 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
     fetchMonthEvents(nextMonth),
   ]);
 
+  const listed = [...currentEvents, ...nextEvents];
+  reportMissingFields({
+    source: "sentosa",
+    list: "eventlisting API data.events",
+    url: APIM_URL,
+    events: listed,
+    fields: { id: (e) => e.id, eventName: (e) => e.eventName, startDate: (e) => e.startDate },
+    nameOf: (e) => e.eventName ?? e.id,
+  });
+
   // Deduplicate by id across both months
   const seen = new Set<string>();
   const allEvents: SentosaEvent[] = [];
 
-  for (const ev of [...currentEvents, ...nextEvents]) {
+  for (const ev of listed) {
     if (!ev.id || seen.has(ev.id)) continue;
     seen.add(ev.id);
     allEvents.push(ev);
@@ -573,6 +619,7 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
   // If API returned events, use them
   if (allEvents.length > 0) {
     const inserts: ScraperEvent[] = allEvents.flatMap((ev) => {
+      if (!ev.eventName || !ev.startDate) return []; // `reportMissingFields` names it.
       const startTime = parseSentosaDate(ev.startDate, ev.eventName);
       if (startTime === null) return []; // The digest names it.
       const rawDescription = stripHtml(ev.description ?? "").slice(0, 500) || null;

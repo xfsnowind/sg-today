@@ -46,6 +46,10 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
   },
 }));
 
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { hydratePriceAskState } from "../../src/lib/price/price-ask-state.js";
 
 function ev(over: Partial<ScraperEvent> = {}): ScraperEvent {
@@ -62,6 +66,7 @@ function ev(over: Partial<ScraperEvent> = {}): ScraperEvent {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetStructureWarnings();
   captured.length = 0;
   mockIn.mockResolvedValue({ data: [], error: null });
 });
@@ -138,17 +143,36 @@ describe("hydratePriceAskState", () => {
     expect(captured).toHaveLength(0);
   });
 
-  it("swallows a read error — suppression state is not worth failing a scrape", async () => {
-    mockIn.mockResolvedValue({ data: null, error: { message: "boom" } });
+  // Suppression state is not worth failing a scrape, but the same prose is paid
+  // for again while it cannot be read, so the digest has to say so (#702).
+  it.each([
+    {
+      name: "a read error",
+      fail: () => mockIn.mockResolvedValue({ data: null, error: { message: "" }, status: 502 }),
+      sample: "HTTP 502",
+    },
+    {
+      name: "a thrown error",
+      fail: () => mockIn.mockRejectedValue(new Error("network down")),
+      sample: "network down",
+    },
+  ])("goes on after $name, and the digest says so", async ({ fail, sample }) => {
+    fail();
+    const events = [ev(), ev({ source_id: "sid-2" })];
 
-    const events = [ev()];
     await expect(hydratePriceAskState("visitsg", events)).resolves.toBeUndefined();
-    expect(events[0].price_asked_at).toBeUndefined();
-  });
 
-  it("swallows a thrown error too", async () => {
-    mockIn.mockRejectedValue(new Error("network down"));
-    await expect(hydratePriceAskState("visitsg", [ev()])).resolves.toBeUndefined();
+    expect(events[0].price_asked_at).toBeUndefined();
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "visitsg",
+        selector: "price answer cache read",
+        detail: "stored DeepSeek price answer not read — this run may pay for it again",
+        sample,
+        kind: "database",
+        count: 1,
+      },
+    ]);
   });
 
   it("skips events with no source_id rather than querying for undefined", async () => {

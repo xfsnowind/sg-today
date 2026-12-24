@@ -1051,11 +1051,18 @@ async function collectSportsHub(): Promise<Collected | null> {
     } catch (err) {
       // A release time we could not read is a missing badge; letting this
       // throw would abort the scrape and lose the whole batch.
+      const message = err instanceof Error ? err.message : String(err);
       console.error(
-        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${
-          err instanceof Error ? err.message : String(err)
-        }`,
+        `[sportshub] on-sale extraction failed for "${event.title?.slice(0, 40)}": ${message}`,
       );
+      recordStructureWarning({
+        source: "sportshub",
+        selector: "on-sale extraction",
+        detail:
+          "the on-sale extraction threw — a music event gets no release time from it this run",
+        sample: message,
+        kind: "database",
+      });
     }
   });
 

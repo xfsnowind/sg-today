@@ -2,6 +2,7 @@ import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -287,6 +288,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
     return null;
   }
 
+  const listed: OnepaItem[] = [];
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
 
@@ -298,6 +300,7 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
     if (items === null) break;
     if (items.length === 0) break;
 
+    listed.push(...items);
     for (const item of items) {
       if (!item.ID || seen.has(item.ID)) continue;
       const ev = mapItemToEvent(item);
@@ -306,6 +309,20 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
       inserts.push(ev);
     }
   }
+
+  // What `mapItemToEvent` returns null for.
+  reportMissingFields({
+    source: "onepa",
+    list: "Items",
+    url: EVENTS_URL.replace("{PAGE}", "1"),
+    events: listed,
+    fields: {
+      ID: (e) => e.ID,
+      Name: (e) => e.Name,
+      "xp.StartDate": (e) => sgtFromUtcSlot(e.xp?.StartDate),
+    },
+    nameOf: (e) => e.Name ?? e.ID,
+  });
 
   if (inserts.length === 0) return null;
 
