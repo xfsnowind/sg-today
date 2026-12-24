@@ -767,6 +767,23 @@ per-process buffer during `upsertEvents`. When every source has finished,
    (`"coldplay world tour 2026"`), and short CJK anchors are measured by
    codepoint so `"陪你看报纸"` survives.
 
+   `buildKeywordRules()` also withholds an anchor that is only the
+   organiser of a onePA event (#796). Most onePA titles open with it
+   ("Punggol Gems RN - Egg Boiling Activity"), and a rule for it puts one
+   event's category on everything that club does: `"nee soon" → workshops`
+   decided 400 stored events and took `music` away from the karaoke
+   sessions. The organiser is the name in brackets that ends the event's
+   own description, so there is no list to keep. Every word of the anchor
+   must be in that name, in full or by its initials: `"bgrn"` is
+   "Blangah Garden RN", `"bbz11"` is "Bukit Batok Zone 11 RN". On a 📍 line
+   the last brackets can be a room ("Zhenghua CC MPH (Level 2)"), so the
+   whole line is read unless they end in CC, RN, RC or NC. An anchor that is
+   a label cut at its dash is refused too: `"[limbang"` from "[Limbang -
+   SMP] …", held by Stagmont Park RN. Not seen: a committee of the club
+   (`"fernvale cc wec"`), or an organiser whose name the event writes in
+   another way (`"hgrc"`). The run's log counts and names what was refused:
+   `keyword(s) not saved, only the name of the organiser`.
+
    **The suffix strip requires whitespace around a dash** (fixed
    2026-08-11). It used to be `/\s*[@—–\-—]\s*[^()]*$/u`, and the optional
    `\s*` made it strip from the FIRST hyphen to end of string whether or
@@ -854,15 +871,35 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
+- *A remark below that schedule* is passed over (#797) when each word of it is in a short
+  list of remarks that never move a show (`REMARKS`): when the doors open, the length, an
+  interval, ages, a rating, latecomers, ticket prices, the language, photography. "Doors open
+  an hour before" is one. Any other line leaves the weekdays out, so that only the dates give
+  shows: "Excluding CNY", "Closed on Mondays", "Term time only", "Doors open at 2pm", "Box
+  office". So does a remark above the schedule or in it, where it can be a heading, and more
+  words on the line of the weekdays itself. The digest then names the weekdays and the line
+  that was not read under Watch. The list is of harmless words on purpose: a list of words
+  that take shows away is never whole, and a wrong show is worse than a missing one.
+- *Hours without a weekday* on the first line, beside dates alone, are those of every day of
+  the run (#797) when the line says so ("Opening hours: 10am - 6pm", "Daily: 8pm") or is one
+  range of four hours or more ("10am - 6pm"). A single clock, two clocks, a shorter range
+  ("7.30pm - 9.30pm") or one past midnight ("8pm - 1am") can be the time of the dates below
+  it, so only the dates give shows, and the digest names the line. Below a date, hours are
+  often those of the venue: they are not read, and the digest names those that say "daily" or
+  "opening hours".
+- *The run of a sistic event* is that of `event_date`. An end that it does not say with a
+  weekday name ("Daily", "1 Jan - 28 Mar 2027") is that of the listing, for every line of
+  the notes (#787). A run of more than 14 days gets sessions until it ends, however few days
+  are left (#788). **Known limit:** a shorter run without weekday names gets none, so the
+  site has it on every day.
 - *A range of dates in brackets* says when its weekdays hold (#751): "Tue - Fri (21 Apr -
   24 Apr 2026): 8pm" is a show on each of the four days, within the run. The line can
   stand below other schedule lines, and not below any other text, which can be its
   heading. When the whole text is schedule, "Sat: 4pm & 8pm" beside it holds for the run.
-  That is the run of `event_date`, or of the listing when `event_date` is "Daily".
   The hours of the row are those of the next of these sessions that is in the run. Its day
   is the next one too once the run has begun, and the first day of the listing before that.
   The row goes on to the last day of the run: a range that is over does not end the event.
-  When a line was not read ("Sat: 4pm" beside "Doors open early"), the sessions are those
+  When a line was not read ("Sat: 4pm" beside "Doors open at 2pm"), the sessions are those
   that were read, and the older patterns say when the row starts and ends. In a run of more
   than a year, a range without a year is left to the older patterns.
   A range that names none of its weekdays, or ends before it starts, still gives its first
@@ -871,12 +908,16 @@ exceptions: to read more, add what a real text needs to that grammar.
 - *Dates in brackets without a range* are read like the dates of any other line when the
   whole text is schedule (#764). "Sun (18 Apr 2027): 3pm & 8pm" has both shows, in the year
   that is written, and "Sat: 4pm" beside it holds for the run. The row goes on to the last
-  day of the run here too. With any other text beside it ("Doors open an hour before"), only
+  day of the run here too. Beside a line that is not passed over ("Doors open at 2pm"), only
   the older pattern reads it: the first time alone, and the year that the run gives. In a run
   of more than a year that pattern also reads the dates without a year.
 - **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session. A line that takes a day out of a range or of weekdays
-  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session.
+  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session. Four more,
+  with examples in #797: "Opening hours: 10am - 6pm" with "Sat: 9am - 8pm" gives the Saturdays
+  alone; "7.30pm" above dates without a clock is on every day of a run that is longer than those
+  dates; a daily show without a closing hour ("8pm") gets no row on its last day; and beside a
+  date with another hour, a daily show can start at that hour.
 
 **Key files.**
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
@@ -1567,7 +1608,8 @@ sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
 `runDedup()` after the scrape, in the same process (separate from
 per-source dedup inside `upsertEvents`). It reads the rows and writes the
-statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows alone.
+statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows and
+the last runs in `scraper_runs`, without I/O.
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
@@ -1609,6 +1651,16 @@ other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles (#742).
+
+Two rows with one full title and two starts are two sessions, and both stay
+(#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
+one day. But a source that changes its ids also leaves two such rows, and
+the old one must stay hidden (#60). They are two sessions when the source
+has listed both in one run, and has dropped neither for more than a day and
+a half. A row that replaces an old one is stored only after the old one was
+last listed. For a hidden row, `updated_at` is the time of its last listing
+only if that lies within a run of the source, because the write that hides
+a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
 
 ### 2.10 Run Report — email digest
 

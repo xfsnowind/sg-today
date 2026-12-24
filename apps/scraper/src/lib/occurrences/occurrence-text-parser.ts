@@ -748,7 +748,7 @@ const END_OF_RUN = /-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/;
  *   "Apr & May 2026"                               (month-only)
  *   "Daily"                                        (no date range)
  */
-export function parseDateRangeFromEventDate(
+function parseDateRangeFromEventDate(
   eventDate: string,
   source?: string,
   listed?: string,
@@ -810,6 +810,79 @@ const MONTH_LINE = new RegExp(
 /** "Preview (Wed, 14 Apr 2027): 8pm". */
 const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
 
+const LENGTH =
+  String.raw`(?:(?:half\s+)?an?|\d{1,3}(?:\.\d)?(?:${DASH}\d{1,3})?)[\s-]*(?:hours?|hrs?|minutes?|mins?)\b` +
+  String.raw`(?:\s+(?:and\s+)?\d{1,2}\s*min(?:ute)?s?\b)?`;
+const AGE =
+  String.raw`\d{1,2}\b(?:${DASH}\d{1,2}\b)?(?:\s*y(?:ea)?rs?\b(?:\s+old\b)?)?` +
+  String.raw`(?:\s*\+|\s+(?:and|&)\s+(?:above|below|over|under)\b)?`;
+const PRICE = String.raw`S?\$\s?\d{1,4}(?:\.\d{2})?\b`;
+const LANGUAGES = listOf("English|Mandarin|Cantonese|Chinese|Malay|Tamil|Hindi|Japanese|Korean");
+/**
+ * Remarks that never take a show away or move one (#797). Words outside of these make a line
+ * unread. A list of the words that do take one away is never whole: "Excluding CNY" was missing.
+ */
+const REMARKS = new RegExp(
+  [
+    String.raw`(?:doors?\s+(?:will\s+)?open|please\s+(?:arrive|be\s+seated))\s+(?:early|(?:at\s+least\s+)?${LENGTH}\s+(?:early|before))\b` +
+      String.raw`(?:\s+the\s+(?:show|performance|concert)\b(?:\s+(?:starts|begins)\b)?)?`,
+    String.raw`(?:duration|running\s+time)\b\s*:?\s*(?:(?:about|approx\b\.?|approximately)\s*)?${LENGTH}`,
+    String.raw`(?:(?:no|with|without|including)\s+)?(?:an?\s+)?(?:${LENGTH}\s+)?(?:intermission|interval)\b`,
+    String.raw`(?:(?:(?:recommended|suitable)\s+)?for\s+)?(?:ages?|(?:no\s+admission\s+for\s+)?children\s+(?:aged|under|below))\s*:?\s+${AGE}`,
+    String.raw`(?:(?:rated|rating|advisory)\b\s*:?\s*)?(?:PG-?13|NC-?16|M-?18|R-?21)\b`,
+    String.raw`(?:rated|rating|advisory)\b\s*:?\s*(?:G|PG|16|18)\b|some\s+mature\s+content\b`,
+    String.raw`latecomers\s+(?:may|will)\s+not\s+be\s+admitted\b|no\s+re-?entry\b`,
+    String.raw`free\s+(?:seating|admission)\b|admission\s+is\s+free\b`,
+    String.raw`tickets?\s*:?\s*(?:from\s+)?${listOf(PRICE)}|(?:strictly\s+)?no\s+refunds?(?:\s+or\s+exchanges?)?\b`,
+    String.raw`(?:(?:performed|presented|conducted)\s+in|language\s*:)\s+${LANGUAGES}\b(?:\s+with\s+${LANGUAGES}\s+(?:sur|sub)titles\b)?`,
+    String.raw`no\s+${listOf(String.raw`photography|videography|(?:video\s+|audio\s+)?recording`)}\b`,
+  ].join("|"),
+  "gi",
+);
+/** What can stand around and between remarks: "* Duration: 2 hours (no intermission)." */
+const NO_WORD = /^[\s,;.:()*•–-]*$/;
+
+const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)\b`;
+const OPENING_HOURS = String.raw`(?:daily\s+)?(?:opening|operating)\s+hours\b`;
+/** Times without a date: "Opening hours: 10am - 6pm", "Daily: 8pm", "10am - 6pm daily", "8pm". */
+const HOURS = new RegExp(
+  String.raw`^\s*(?!.*\d\s*${WHOLE_MONTH})(${EVERY_DAY}|${OPENING_HOURS})?\s*[,:]?\s*` +
+    String.raw`(${TIMES})(\s*,?\s*${EVERY_DAY})?`,
+  "i",
+);
+
+/**
+ * One range of four hours or more within a day: an exhibition is open so long, and few shows
+ * are. "8pm - 1am" is a night out.
+ */
+function areOpeningHours(list: string): boolean {
+  const [range, ...others] = readTimes(list);
+  if (!range?.end_time || others.length > 0) return false;
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  return minutes(range.end_time) - minutes(range.start_time) >= 4 * 60;
+}
+
+/**
+ * The lines of a schedule, without the remarks below it (#797). Above it or in it a remark stays,
+ * because it can be the heading of the lines below: "Free admission".
+ *
+ * Hours of every day on the first line, beside dates alone, are written as those of "Mon - Sun".
+ * Below a date they are often those of the venue. "8pm" can be the time of the dates below it.
+ */
+function scheduleLines(text: string): string[] {
+  const schedule = text.split("\n");
+  while (schedule.length > 0 && NO_WORD.test(schedule.at(-1)!.replace(REMARKS, ""))) schedule.pop();
+  if (schedule.some((line) => line.search(WEEKLY) >= 0)) return schedule;
+  const first = schedule.findIndex((line) => SAYS_MORE.test(line));
+  return schedule.map((line, i) =>
+    i !== first
+      ? line
+      : line.replace(HOURS, (written, before?: string, times = "", behind?: string) =>
+          before || behind || areOpeningHours(times) ? `Mon - Sun: ${times}` : written,
+        ),
+  );
+}
+
 /** Whether another reading would find shows in `text`. */
 const hasSchedule = (text: string) =>
   text.search(DATED) >= 0 ||
@@ -833,6 +906,15 @@ function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): D
   return within({ startDate, endDate }, run);
 }
 
+/** The run of `eventDate`. An end that it does not say is that of the listing: "Daily" (#787). */
+export function runOf(eventDate: string, listed?: DateSpan, source?: string): DateSpan {
+  const written = parseDateRangeFromEventDate(eventDate, source, listed?.startDate);
+  return {
+    startDate: written.startDate ?? listed?.startDate,
+    endDate: written.endDate ?? listed?.endDate,
+  };
+}
+
 const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
   `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`);
 
@@ -842,8 +924,8 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  * hold for these months, and else for `run`. A date has the times of its own line alone.
  *
  * The text begins with its months, and is read up to the first line that is no schedule,
- * when nothing below that line is. Without months it is dates and weekdays and nothing
- * else. Any other text gives null, so that no show of it is lost here.
+ * when nothing below that line is. Without months it is dates and weekdays, and below them
+ * only `REMARKS`. Any other text gives null, so that no show of it is lost here.
  *
  * `ranged` are the sessions of lines that are not in `text`, each with a date.
  */
@@ -853,8 +935,7 @@ export function readWeekdaysAndDates(
   yearOf: (month: number, day: number) => number,
   ranged: OccurrenceInsert[] = [],
 ): OccurrenceInsert[] | null {
-  const lines = text
-    .split("\n")
+  const lines = scheduleLines(text)
     .filter((line) => SAYS_MORE.test(line))
     .map((line) => line.replace(PREVIEW, "$1"));
   const inMonths = MONTHS_HEADING.test(lines[0] ?? "");
@@ -998,15 +1079,16 @@ function sessionsInRange(
  * range says when its weekdays hold (#751): "Tue - Fri (21 Apr - 24 Apr 2026): 8pm". It is read
  * when only schedule stands above it: "Box office" can be its heading.
  *
- * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Then,
- * and beside a range, a line of weekdays alone holds for the run, as in `readWeekdaysAndDates`.
+ * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Below
+ * them can be `REMARKS`. Then, and beside a range, a line of weekdays alone holds for the run, as
+ * in `readWeekdaysAndDates`.
  * In a text with other lines too, the older patterns read what is no range.
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
  * office. `ofRun` is the sessions without those, or all when the run has none of them.
  *
- * `isWhole` says that every line was read. When it is false the event can have other shows, so
- * the last of these sessions must not end it.
+ * `isWhole` says that every line of the schedule was read. When it is false the event can have
+ * other shows, so the last of these sessions must not end it.
  */
 export function readDatesInBrackets(
   notes: string,
@@ -1019,17 +1101,13 @@ export function readDatesInBrackets(
   run: DateSpan;
   isWhole: boolean;
 } | null {
-  const text = plainLines(notes);
+  const text = scheduleLines(plainLines(notes)).join("\n");
   // A source can write its run and its hours in one text. A range of the hours is not the run.
   const dates = eventDate || text;
   const yearOf = groupedSessionYear(dates, sgtDate(new Date().toISOString()));
   const runText = shortMonths(dates).replace(DAYS_IN_RANGE, " ");
   const written = parseDateRangeFromEventDate(runText, undefined, listed?.startDate);
-  // `eventDate` can be "Daily".
-  const run = {
-    startDate: written.startDate ?? listed?.startDate,
-    endDate: written.endDate ?? listed?.endDate,
-  };
+  const run = runOf(runText, listed);
   const { startDate = "", endDate = "9999" } = run;
   // Each day comes more than once in a run of years, and `yearOf` gives the first.
   const isOfYears =
@@ -1089,6 +1167,55 @@ export function readDatesInBrackets(
   return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions, run, isWhole };
 }
 
+/** Weekdays or hours with a time and without a date: "Sundays (Beginner) : 1PM - 4PM". */
+const NAMES_WEEKDAYS = new RegExp(
+  String.raw`^\s*(?:(?:every\s+)?${DAYS}\b|${EVERY_DAY}|${OPENING_HOURS})` +
+    String.raw`(?!.*\d\s*${WHOLE_MONTH}).*?${TIME_TOKEN}` +
+    String.raw`|^\s*(?:${TIMES})\s*,?\s*${EVERY_DAY}`,
+  "i",
+);
+
+/**
+ * The digest line for weekdays beside dates that were left out (#797): the site lists the event
+ * on its dates alone. Most often a line is there that can be neither read nor passed over.
+ */
+function reportWeekdaysNotRead(text: string, source?: string): void {
+  const written = text.split("\n");
+  const lines = scheduleLines(text).map((line) =>
+    shortMonths(line).replace(DATES_IN_BRACKETS, "$1"),
+  );
+  const has = (line: string, grammar: RegExp, remark: RegExp) =>
+    readPureLines(line, grammar, remark).found.length > 0;
+  const first = lines.findIndex((line) => SAYS_MORE.test(line));
+  // Times alone below a date are most often its own.
+  const weekly = lines.findIndex(
+    (line, i) =>
+      has(line, WEEKLY, WEEKLY_REMARK) ||
+      NAMES_WEEKDAYS.test(line) ||
+      (i === first && HOURS.test(line)),
+  );
+  if (!source || weekly < 0) return;
+  const unread = lines.findIndex(
+    (line) =>
+      SAYS_MORE.test(line) &&
+      !MONTHS_HEADING.test(line) &&
+      !has(line, WEEKLY, WEEKLY_REMARK) &&
+      !has(line, DATED, DATED_REMARK) &&
+      !has(line, DAYS_IN_RANGE, WEEKLY_REMARK),
+  );
+  const [week, other] = [weekly, unread].map((i) => `"${written[i]?.trim()}"`);
+  const cause =
+    unread < 0
+      ? " beside a date"
+      : `${unread === weekly ? "" : ` beside ${other}`}, which cannot be read`;
+  recordStructureWarning({
+    source,
+    selector: "weekdays beside dates",
+    detail: `no show was read for ${week}${cause}`,
+    kind: "unwritten",
+  });
+}
+
 /**
  * The sessions of a text that is dated sessions and nothing else, for a field that can
  * also hold a run. `parseOccurrenceText` reads other texts too, and takes the two ends
@@ -1126,15 +1253,18 @@ export function parseOccurrenceText(
   if (plain.length === 0) return null;
 
   const inBrackets = readDatesInBrackets(notes, eventDate, source, listed);
-  if (inBrackets) return { occurrences: inBrackets.sessions };
+  if (inBrackets) {
+    if (!inBrackets.isWhole) reportWeekdaysNotRead(text, source);
+    return { occurrences: inBrackets.sessions };
+  }
 
   const dropped: string[] = [];
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
   const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);
-  const run = parseDateRangeFromEventDate(eventDate, undefined, listed?.startDate);
-  const both = readWeekdaysAndDates(lines, run, yearOf);
+  const both = readWeekdaysAndDates(lines, runOf(eventDate, listed), yearOf);
   if (dated || pure.isSchedule || both) {
+    if (!both) reportWeekdaysNotRead(text, source);
     const read = both ?? pure.sessions;
     const rest = (dated ?? []).filter(
       (o) => !read.some((p) => p.date === o.date && p.start_time === o.start_time),
@@ -1147,8 +1277,7 @@ export function parseOccurrenceText(
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
   const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } =
-      period ?? parseDateRangeFromEventDate(eventDate, source, listed?.startDate);
+    const { startDate, endDate } = period ?? runOf(eventDate, listed, source);
     const { slots, ...week } = readPureWeek(lines, recurring);
     let { weekdays } = week;
 

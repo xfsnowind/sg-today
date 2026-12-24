@@ -21,6 +21,15 @@ export interface DedupRow {
    * listed again. Nullable because the column has a default, not a NOT NULL.
    */
   updated_at: string | null;
+  /** When the source first listed the row. */
+  created_at: string | null;
+}
+
+/** One run of one source, from `scraper_runs`. */
+export interface SourceRun {
+  source: string;
+  started_at: string;
+  finished_at: string | null;
 }
 
 interface Decision {
@@ -42,7 +51,8 @@ interface DedupPlan {
 }
 
 /**
- * Decides over all rows afresh, whatever an earlier run hid, in three passes:
+ * Decides over all rows afresh, whatever an earlier run hid, in three passes. `runs`
+ * are the sources' runs, the newest first: they say which rows a source still lists.
  *
  * 1. rows of several sources that link to one page, on any day;
  * 2. rows of one source on one UTC day;
@@ -53,8 +63,8 @@ interface DedupPlan {
  * that pass 2 hides behind its own series would hide another source's listing of
  * that session too, and the site would show neither.
  */
-export function planDedup(rows: DedupRow[]): DedupPlan {
-  const early = [...samePage(rows), ...sameSource(rows)];
+export function planDedup(rows: DedupRow[], runs: SourceRun[]): DedupPlan {
+  const early = [...samePage(rows), ...sameSource(rows, runs)];
   const decisions = [...early, ...sameTitle(rows, hiddenBy(early))];
   const duplicates = hiddenBy(decisions);
   const toHide = rows.filter((r) => r.status === "active" && duplicates.has(r.id));
@@ -137,7 +147,8 @@ function samePage(rows: DedupRow[]): Decision[] {
  * their titles differs ("Workshop @ Tampines", "Workshop @ Novena"), or when an
  * organiser published it twice: the same start and nearly the same title
  * ("Painting with Watercolour", "Painting w. Watercolour"). Another start makes
- * the latter two sessions of a series.
+ * the latter two sessions of a series. So it does two rows with one full title, when
+ * the source lists both (#789).
  *
  * The UTC day is the one these rows were always grouped by. The SGT day would
  * hide some that show today: a 5am and a 9am screening are two matches (#183).
@@ -146,7 +157,8 @@ function samePage(rows: DedupRow[]): Decision[] {
  * hidden behind the event of one place, would hide the event of another; and
  * three rows written just under a day apart would hide one another, all three.
  */
-function sameSource(rows: DedupRow[]): Decision[] {
+function sameSource(rows: DedupRow[], runs: SourceRun[]): Decision[] {
+  const runsOf = groupBy(runs, (run) => run.source);
   const hidden = new Set<string>();
   const decisions: Decision[] = [];
   for (const [date, a, b] of pairsByDay(rows, (iso) => iso.slice(0, 10))) {
@@ -155,8 +167,16 @@ function sameSource(rows: DedupRow[]): Decision[] {
     const venueVariant = series.length >= 15 && series === stripVenueSuffix(b.title).toLowerCase();
     const republished = a.start_time === b.start_time && areDuplicates(a.title, b.title);
     if (!venueVariant && !republished) continue;
+    const own = runsOf.get(a.source) ?? [];
+    if (a.title === b.title && a.start_time !== b.start_time && areBothListed(a, b, own)) {
+      decisions.push({
+        hides: null,
+        line: `Kept both on ${date} (two sessions): "${a.title}" (${a.source}/${a.id} and ${b.source}/${b.id})`,
+      });
+      continue;
+    }
 
-    const { loser, kept } = loserOfOneSource(a, b);
+    const { loser, kept } = loserOfOneSource(a, b, own);
     const winner = loser === a ? b : a;
     hidden.add(loser.id);
     decisions.push({
@@ -174,6 +194,40 @@ function sameSource(rows: DedupRow[]): Decision[] {
 const STALE_GAP_MS = 24 * 60 * 60 * 1000;
 
 /**
+ * When the source last listed the row, or NaN when the last write to it does not tell.
+ *
+ * A write during a run of the source is a listing. It counts as of the end of the run,
+ * which stores its events in several requests. Any other write to a hidden row can be the
+ * one that hid it. That comes minutes after one run, or before the next one, so the time
+ * between two writes cannot tell it from a listing (#789).
+ */
+function lastListed(row: DedupRow, runs: SourceRun[]): number {
+  const written = Date.parse(row.updated_at ?? "");
+  for (const { started_at, finished_at } of runs) {
+    const end = Date.parse(finished_at ?? "");
+    if (written >= Date.parse(started_at) && written <= end) return end;
+  }
+  return row.status === "active" ? written : NaN;
+}
+
+/** A listing can leave an event out of one daily run and have it back in the next. */
+const DROPPED_AFTER_MS = 36 * 60 * 60 * 1000;
+
+/**
+ * Whether the source has listed both rows in one run and has dropped neither since.
+ * A row that replaces one of an old id (#60) is stored only after the old one was last
+ * listed.
+ */
+function areBothListed(a: DedupRow, b: DedupRow, runs: SourceRun[]): boolean {
+  const [at, bt] = [lastListed(a, runs), lastListed(b, runs)];
+  return (
+    at >= Date.parse(b.created_at ?? "") &&
+    bt >= Date.parse(a.created_at ?? "") &&
+    Math.abs(at - bt) < DROPPED_AFTER_MS
+  );
+}
+
+/**
  * Which of one source's two rows to hide, and what the other one is.
  *
  * Keep the row the SOURCE still lists. `UNIQUE(source, source_id)` treats an
@@ -184,14 +238,23 @@ const STALE_GAP_MS = 24 * 60 * 60 * 1000;
  * of the 18 such pairs among 13,246 active rows on 2026-09-05, keeping the first
  * kept the abandoned row 18 times. `abandoned-rows.ts` reads the same signal.
  *
- * When the write times do not tell, keep the row the last run kept. The write
- * that hid the other one makes it look as fresh as the live one the next day, and
- * keeping the first there put an abandoned row back on the site every second or
- * third day.
+ * A row that the last run listed wins. The gap decides only when that run listed both or
+ * neither: the daily runs start some seconds more or less than a day apart, so on the
+ * first day of a new slug it kept the old one every other time.
+ *
+ * When the times do not tell, leave the pair as the last dedup left it. Keeping the
+ * first there put an abandoned row back on the site every second or third day.
  */
-function loserOfOneSource(a: DedupRow, b: DedupRow): { loser: DedupRow; kept: string } {
-  // NaN for a missing time, and no gap to NaN is wide enough.
-  const [at, bt] = [Date.parse(a.updated_at ?? ""), Date.parse(b.updated_at ?? "")];
+function loserOfOneSource(
+  a: DedupRow,
+  b: DedupRow,
+  runs: SourceRun[],
+): { loser: DedupRow; kept: string } {
+  const [at, bt] = [lastListed(a, runs), lastListed(b, runs)];
+  const lastRun = Date.parse(runs[0]?.started_at);
+  const [aListed, bListed] = [at >= lastRun, bt >= lastRun];
+  if (aListed !== bListed) return { loser: aListed ? b : a, kept: "listed" };
+  // No gap to NaN is wide enough.
   if (Math.abs(at - bt) >= STALE_GAP_MS) return { loser: at < bt ? a : b, kept: "freshest" };
   if (a.status !== b.status) {
     return { loser: a.status === "duplicate" ? a : b, kept: "current" };
@@ -246,11 +309,8 @@ function* pairsByDay(
 }
 
 /** The rows by key, without those that have none. */
-function groupBy(
-  rows: DedupRow[],
-  keyOf: (row: DedupRow) => string | null,
-): Map<string, DedupRow[]> {
-  const groups = new Map<string, DedupRow[]>();
+function groupBy<Row>(rows: Row[], keyOf: (row: Row) => string | null): Map<string, Row[]> {
+  const groups = new Map<string, Row[]>();
   for (const row of rows) {
     const key = keyOf(row);
     if (key === null) continue;
