@@ -434,7 +434,7 @@ export function parseMultiSessionNotes(
   const text = isDescription(source) ? "" : toLines(html).join("\n");
   const shows =
     parseDateList(text, todayYmd, eventDate) ??
-    readWeekdaysAndDates(text, eventDate ?? "", groupedSessionYear(eventDate, todayYmd));
+    readWeekdaysAndDates(text, eventDate ?? "", groupedSessionYear(eventDate, todayYmd), listed);
   const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
 
   const hasDayNames =
