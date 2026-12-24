@@ -7,7 +7,11 @@ import {
   regularFloorOverDealTier,
   regularFloorOverPromotion,
 } from "../lib/handlers/sistic-price.js";
-import { fetchJsonRecorded, fetchRecorded } from "../lib/fetch/fetch-recorded.js";
+import {
+  fetchJsonRecorded,
+  fetchRecorded,
+  type RecordFailure,
+} from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { parseTimeToHHMM, parseTimeRange } from "../lib/dates/date-utils.js";
 import {
@@ -29,6 +33,7 @@ import {
   runEndDay,
 } from "../lib/occurrences/occurrence-generator.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
@@ -391,11 +396,18 @@ export function hasCalendarDate(text: string): boolean {
  * previous `on_sale_at`. So an outage on the one endpoint #60 depends on cannot move
  * any number the digest reports. An answer that is not an event is recorded as well,
  * and returned for whatever it still holds.
+ *
+ * @param record who is told of a failure, the digest when left out. A scrape judges
+ *   its failures together.
  */
-export async function fetchDetail(alias: string): Promise<SisticDetailResponse | null> {
+export async function fetchDetail(
+  alias: string,
+  record?: RecordFailure,
+): Promise<SisticDetailResponse | null> {
   const url = `${DETAIL_API_URL}?client=1&code=${encodeURIComponent(alias)}`;
   const detail = await fetchJsonRecorded<SisticDetailResponse | null>("sistic", url, {
     headers: { Accept: "application/json" },
+    record,
     notJson: {
       selector: "detail API JSON",
       detail: "detail answered 200 with a body that is not JSON",
@@ -416,6 +428,8 @@ export async function fetchDetail(alias: string): Promise<SisticDetailResponse |
   }
   return body;
 }
+
+type GetDetail = (alias: string) => Promise<SisticDetailResponse | null>;
 
 /**
  * SISTIC answers `{"data":[],"header":[]}` for an event it no longer has
@@ -451,9 +465,10 @@ export async function fetchDetailTime(
   // raw payload (for `on_sale_date` / `soldout_status`) pass a sink; callers
   // that do not are byte-identical to before.
   rawSink?: { detail: SisticDetailResponse | null },
+  getDetail: GetDetail = fetchDetail,
 ): Promise<ScheduleResult | null> {
   try {
-    const detail = await fetchDetail(alias);
+    const detail = await getDetail(alias);
     if (rawSink) rawSink.detail = detail;
     if (!detail) return null;
 
@@ -841,6 +856,7 @@ export async function enrichWithDetailTimes(
   // #443 — what each detail page gave, keyed by source_id. Only this says
   // whether a row's date was read: a time on a placeholder day looks real.
   readingSink?: Map<string, ScheduleResult>,
+  getDetail: GetDetail = fetchDetail,
 ): Promise<void> {
   // Collect events that need time enrichment (midnight or suspicious
   // early-morning SGT) or whose release time we have never captured (#60).
@@ -904,7 +920,7 @@ export async function enrichWithDetailTimes(
     async ({ idx, alias }) => {
       const bounds = boundsMap?.get(alias);
       const rawSink = detailSink ? { detail: null as SisticDetailResponse | null } : undefined;
-      const result = await fetchDetailTime(alias, bounds, rawSink);
+      const result = await fetchDetailTime(alias, bounds, rawSink, getDetail);
       if (detailSink && rawSink?.detail) detailSink.set(alias, rawSink.detail);
       if (!result || !result.start) return;
       readingSink?.set(alias, result);
@@ -990,6 +1006,7 @@ export async function generateSisticOccurrences(
   aliasMap: Map<string, number>,
   details?: ReadonlyMap<string, SisticDetailResponse>,
   boundsMap?: ReadonlyMap<string, { startDate?: string | null; endDate?: string | null }>,
+  getDetail: GetDetail = fetchDetail,
 ): Promise<void> {
   for (const [alias, idx] of aliasMap) {
     const ev = inserts[idx];
@@ -1006,8 +1023,8 @@ export async function generateSisticOccurrences(
       continue;
     }
 
-    // fetchDetail records and returns null on any failure, so nothing throws.
-    const detail = details?.get(alias) ?? (await fetchDetail(alias));
+    // `getDetail` records and returns null on any failure, so nothing throws.
+    const detail = details?.get(alias) ?? (await getDetail(alias));
     const notes = detail?.event_date_notes;
     const eventDate = ev.raw_date_text ?? "";
     const start = listedStart(boundsMap?.get(alias));
@@ -1101,10 +1118,33 @@ async function keepStoredRecurring(
 export const scrapeSistic = defineSource({
   source: "sistic",
   listing: "complete",
-  collect: collectSistic,
+  /**
+   * All detail pages of a run are one sweep: a few that answer 404 are withdrawn
+   * events, most of them mean that the API moved (#601). A single page that is refused
+   * or times out escalates too, since its show loses its time and its sessions.
+   */
+  async collect() {
+    const asked = new Set<string>();
+    // The occurrence pass asks a page that failed a second time.
+    const answered = new Set<string>();
+    const failed: Array<Omit<FetchFailure, "count">> = [];
+    try {
+      return await collectSistic(async (alias) => {
+        asked.add(alias);
+        const detail = await fetchDetail(alias, (failure) => {
+          failed.push(failure);
+          if (failure.status === 404) answered.add(alias);
+        });
+        if (detail) answered.add(alias);
+        return detail;
+      });
+    } finally {
+      recordSweepFailures(failed, asked.size, { fewEscalate: true, answered: answered.size });
+    }
+  },
 });
 
-async function collectSistic(): Promise<Collected | null> {
+async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   const inserts: ScraperEvent[] = [];
   // PR 6c follow-up — events whose extractDateTime pipeline AND
   // parseDateField BOTH bottomed out (all three of event_date / start_date
@@ -1370,7 +1410,15 @@ async function collectSistic(): Promise<Collected | null> {
 
   const detailMap = new Map<string, SisticDetailResponse>();
   const readings = new Map<string, ScheduleResult>();
-  await enrichWithDetailTimes(inserts, aliasMap, boundsMap, detailMap, knownOnSaleIds, readings);
+  await enrichWithDetailTimes(
+    inserts,
+    aliasMap,
+    boundsMap,
+    detailMap,
+    knownOnSaleIds,
+    readings,
+    getDetail,
+  );
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1452,7 +1500,7 @@ async function collectSistic(): Promise<Collected | null> {
   }
 
   // Generate occurrences for recurring events
-  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap);
+  await generateSisticOccurrences(inserts, aliasMap, detailMap, boundsMap, getDetail);
   const storedRecurring = await keepStoredRecurring(
     inserts.filter((ev) => detailMap.get(ev.source_id) === SKIPPED_DETAIL),
   );
