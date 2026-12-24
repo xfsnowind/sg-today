@@ -1,5 +1,6 @@
 import type { ScraperEvent } from "@sg-today/types";
 import { recordStructureWarning } from "../health/structure-warnings.js";
+import { agreesWithConfirmed } from "../store/confirmed-row.js";
 import { supabase } from "../store/supabase.js";
 import { upsertOccurrences } from "../store/upsert.js";
 
@@ -44,12 +45,15 @@ export async function persistPendingOccurrences(
       // (PGRST116), and every error left here is a failed read (#273).
       const { data, error } = await supabase
         .from("events")
-        .select("id")
+        .select("id, review_status, start_time, end_time")
         .eq("source", source)
         .eq("source_id", ev.source_id)
         .maybeSingle();
       if (error) throw error;
-      if (data?.id) await upsertOccurrences(data.id, pending);
+      if (!data?.id) continue;
+      // The operator can confirm another time after the event was written (#401).
+      if (data.review_status === "confirmed" && !agreesWithConfirmed(ev, pending, data)) continue;
+      await upsertOccurrences(data.id, pending);
     } catch (err) {
       const message = messageOf(err);
       console.warn(
@@ -113,7 +117,9 @@ async function demoteOrphanRecurring(source: string, ev: ScraperEvent): Promise<
       .from("events")
       .update({ is_recurring: false })
       .eq("source", source)
-      .eq("source_id", ev.source_id!);
+      .eq("source_id", ev.source_id!)
+      // An event the operator confirmed since the write is listed as confirmed (#401).
+      .or("review_status.is.null,review_status.neq.confirmed");
     if (error) throw error;
     console.warn(
       `[${source}] "${ev.title?.slice(0, 60)}" is_recurring with 0 occurrences — demoted to a ranged event (raw_date_text: ${JSON.stringify(ev.raw_date_text ?? null)})`,

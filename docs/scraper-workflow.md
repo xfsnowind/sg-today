@@ -306,6 +306,41 @@ start, end or sessions is also a Watch line in the digest
 (`kind: "unwritten"`), which does not escalate. An identical repeat is
 only logged: meetup's paging returns some almost daily.
 
+**An event the operator confirmed.** Its time is the operator's (owner
+decision 2026-12-24, #401). `upsertEvents` keeps the stored `start_time`,
+`end_time` and `review_status` of a `confirmed` row, whatever this run
+read and whatever its verdict is, `needs_review` included. The title,
+price, image, category, sold-out and cancelled still follow the source.
+The stored sessions stay too, unless this run read the confirmed time.
+A real change of date upstream therefore reaches the site only when the
+operator confirms the event again, and the digest says so under Watch,
+with its count of days: one line for each event whose listing has
+another date text than before, and one line per source for the events
+that we read otherwise from the same text, or from a source that gives
+no date text. None of them escalates. A line ends once this run reads the
+confirmed time, and an event that is over gets none. The rules are in
+`lib/store/confirmed-row.ts`.
+
+The stored rows are read after every wait for DeepSeek, so an event
+confirmed during one counts as confirmed. A few seconds are left between
+that read and the write, because PostgREST puts no condition on an
+upsert. An event confirmed in them goes back to `needs_review`, with a
+Watch line that asks to confirm it again: its time is ours by then, and
+must not pass for the operator's.
+
+**What a confirm does to the sessions.** The site lists a recurring event
+by its sessions, and its card and JSON-LD go by `schedule_pattern`, so
+both have to agree with the confirmed time
+(`apps/web/lib/admin/confirmed-sessions.ts`). A corrected clock moves the
+sessions that had the old one. Another start day leaves out the sessions
+before it, or all of them when none is on it. Another end day leaves out
+those after it. The form names how many go, and nothing is saved until the
+operator agrees to that number. The weekly pattern takes the new clock,
+and goes when its weekdays no longer fit or when only some sessions took
+the new clock. A time saved unchanged leaves
+the sessions and their pattern as they are; a pattern without sessions has
+to agree with it all the same. An end before the start is refused.
+
 ### 2.3 Date Resolution
 
 **Responsibility.** Convert `raw_date_text` (or structured API
@@ -1447,9 +1482,6 @@ value : categories[] + telemetry
 
 upsertEvents recompute → suspicious row?
     │
-    ├─ review_status='confirmed' → skip cache, skip enqueue
-    │  (admin manually validated; never overwrite)
-    │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ row + age ≤ TTL → UPDATE events.category, recordCategoryCacheHit, skip enqueue
     │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
@@ -1487,9 +1519,9 @@ Key properties:
   every scrape so a batch-prompt hash would never hit. The natural
   cache key is the event identity `(source, source_id)`, which is
   stable.
-- **`review_status='confirmed'` is the runtime guard.** Cache entries
-  for admin-curated events still exist (we don't auto-delete on
-  confirm) but the application layer skips them so manual edits win.
+- **A `confirmed` event takes part like any other (#402).** The operator
+  confirms the time of an event, never its category. Until 2026-12-24
+  such an event was skipped here and kept `others` for good.
 - **TTL = 365 days, enforced at read.** Stale rows are treated as
   miss so the next scrape refreshes; physical purge is a separate
   cleanup concern. `putCachedDeepSeekCategory` writes `created_at`
@@ -1592,7 +1624,7 @@ Step 0 hits on next scrape).
 | `null` | Default — happy path or successfully resolved without admin attention | scraper happy path / inline autofix | passes inline autofix on next scrape if anything regresses |
 | `auto_resolved` | DeepSeek successfully fixed the event | `auto-fix.ts` (called by `applyDateAutoFix`) / `eventbrite.ts` direct | Skipped — no further fix needed |
 | `needs_review` | DeepSeek couldn't fix; admin attention needed | `auto-fix.ts` | Surface in `/admin/review` |
-| `confirmed` | Admin manually validated | admin UI | Skipped on next scrape |
+| `confirmed` | Admin validated the time | admin UI | The time stays, everything else follows the source (§2.2). The AI fix and the AI audit skip it (#124) |
 
 #### Per-process autofix buffer
 
@@ -1773,7 +1805,7 @@ Read-only browsers + manual triggers in `apps/web/app/admin/`:
 | `/admin/rules` | `date_format_rules` browser — split counts, status filter, "needs review" badge for `is_active=false` |
 | `/admin/category-keywords` | `category_keywords` browser — same shape; shows `source_event_count` + `created_at` + `last_used_at` (or an explicit "never used") per row |
 | `/admin/price-patterns` | `price_patterns` browser — same shape; shows `match_count` + `last_matched_at` per row |
-| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually |
+| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually. The form starts from the stored time; "Use these times" takes the ones DeepSeek read. A time that costs stored sessions asks first (§2.2) |
 
 ### 2.12 Shadow Audit — isolated local Supabase
 
@@ -2141,7 +2173,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2027") does not count as its date: only a list or "From …" does. When
   DeepSeek reads no date either, a new row is written on the placeholder day,
   for review. A stored row the site still lists is left as it was, with a
-  structure warning.
+  structure warning. A `confirmed` one is written: its time stays anyway
+  (#401), and its price and tickets update.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch. That failure,
   or a failed read of the event's row id, is a structure warning of
@@ -2847,7 +2880,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      for eventbrite) resolved the date.
    - `needs_review` — DeepSeek answered but with confidence below
      threshold — admin needs to look.
-   - `confirmed` — admin-validated.
+   - `confirmed` — the time is the operator's, not the scraper's. To
+     change it, confirm the event again on `/admin/review`.
 4. Run autofix manually:
    ```bash
    cd apps/scraper

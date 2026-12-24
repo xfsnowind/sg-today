@@ -22,6 +22,7 @@ const HANDLERS = join(SRC, "lib/handlers");
 
 /** Modules outside `lib/handlers/` that a handler may reach, as paths under `src/`. */
 const PURE_MODULES = new Set([
+  "lib/audit/validator.ts",
   "lib/category/categorize.ts",
   "lib/category/category-anchor.ts",
   "lib/dates/date-utils.ts",
@@ -39,6 +40,7 @@ const PURE_MODULES = new Set([
   // An in-memory list that the digest reads after the run.
   "lib/health/structure-warnings.ts",
   "lib/store/affiliate.ts",
+  "lib/store/confirmed-row.ts",
   "lib/store/ended-grace.ts",
   "lib/store/well-formed-text.ts",
 ]);

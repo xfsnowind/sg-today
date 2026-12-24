@@ -92,6 +92,15 @@ export function AuditReport({
                   },
                 ]
               : []),
+            ...(summary.aiSkippedConfirmed
+              ? [
+                  {
+                    label: "Skipped (already confirmed)",
+                    value: summary.aiSkippedConfirmed,
+                    color: "text-gray-600",
+                  },
+                ]
+              : []),
           ].map(({ label, value, color, of = reported }) => (
             <tr key={label} className="border-b border-[var(--color-border)] last:border-0">
               <td className="px-4 py-2 text-[var(--color-text-secondary)]">{label}</td>
@@ -191,7 +200,9 @@ export function AuditReport({
                             ? `write failed (${row.write_error})`
                             : row.ai_result === "gone"
                               ? "skipped: event no longer exists"
-                              : `unavailable (${row.unavailable_reason})`}
+                              : row.ai_result === "skipped_confirmed"
+                                ? "skipped: already confirmed"
+                                : `unavailable (${row.unavailable_reason})`}
                     </span>
                   </td>
                   <td className="px-4 py-1.5 text-right text-[var(--color-text-muted)]">

@@ -275,6 +275,32 @@ F. reportAbandonedRows           → 只对 complete 的列表：列表不再提
 还会在 digest 的 Watch 下记一行（`kind: "unwritten"`），不升级标题。
 内容相同的重复只打日志：meetup 翻页时几乎每天都会重复返回几条。
 
+**后台确认过的活动。** 它的时间以运营者确认的为准（owner 2026-12-24 决定，
+#401）。不管这次抓取读到什么、判定是什么（`needs_review` 也一样），
+`upsertEvents` 都保留 `confirmed` 行里存的 `start_time`、`end_time` 和
+`review_status`。标题、价格、图片、分类、售罄和取消照常跟着来源更新。
+库里的场次也保留，除非这次读到的就是确认过的时间。所以来源真的改期时，
+要运营者再确认一次，网站才会变。digest 会在 Watch 下说明，并写明已经持续
+几天：列表上的日期文字和以前不同的，每个活动一行；文字没变但我们读出来的时间
+不同，或者来源不给日期文字的，每个来源一行。这些都不升级标题。抓取读到的
+时间和确认的一致后，那一行就消失；已经结束的活动没有这一行。规则在
+`lib/store/confirmed-row.ts`。
+
+库里的行在所有等 DeepSeek 的步骤之后才读，所以等待期间确认的活动也算已
+确认。从读到写还剩几秒的间隙，因为 PostgREST 不能给 upsert 加条件。
+在这几秒里确认的活动会退回 `needs_review`，并在 Watch 下记一行，请运营者
+再确认一次：这时库里的时间已经是抓取写的，不能当成运营者确认过的。
+
+**确认时场次怎么变。** 网站按场次列出重复活动，卡片和 JSON-LD 以
+`schedule_pattern` 为准，所以两者都要和确认的时间一致
+（`apps/web/lib/admin/confirmed-sessions.ts`）。只改几点开始或结束时，原来
+在那个钟点的场次跟着改。换了开始日期时，去掉它之前的场次；那天没有场次时，
+全部去掉。换了结束日期时，去掉它之后的场次。表单会先写明要去掉几场，
+运营者同意这个数目之后才保存。每周规律换成新的钟点；星期几对不上，或者只有一部分场次
+换了钟点时，规律去掉。
+原样保存时间时，场次和它们的规律都不变；没有场次的活动，规律仍要和这个
+时间一致。结束早于开始时，拒绝保存。
+
 ### 2.3 日期解析
 
 **职责。** 把 `raw_date_text`（或结构化 API 字段）转换成 `start_time`
@@ -1261,9 +1287,6 @@ caller (2 个 bypass 点 + askDate,两种兜底都经过它)
 
 upsertEvents recompute → suspicious 行？
     │
-    ├─ review_status='confirmed' → 跳过 cache，跳过 enqueue
-    │  （admin 已人工验证；永不覆盖）
-    │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ 行存在 + age ≤ TTL → UPDATE events.category，recordCategoryCacheHit，跳过 enqueue
     │     │    └─ UPDATE 失败？→ digest 里一行 "Database step failed"，同样跳过 enqueue
@@ -1298,9 +1321,8 @@ upsertEvents recompute → suspicious 行？
   个事件混在一起；batch 组成每次 scrape 都不同，所以"batch prompt
   hash"几乎永不命中。自然的缓存键是事件身份 `(source, source_id)`，
   它稳定。
-- **`review_status='confirmed'` 是运行期闸门。** Admin 已修过的
-  事件缓存仍存在（不自动删除），但应用层跳过它，让人工修改始终
-  胜出。
+- **`confirmed` 的活动和其他活动一样参与（#402）。** 运营者确认的是活动的
+  时间，不是分类。2026-12-24 之前这里会跳过它，它就一直留在 `others`。
 - **TTL = 365 天，读时强制。** 过期行视为 miss 让下次 scrape 刷新；
   物理清理交给独立任务。`putCachedDeepSeekCategory` 显式写入
   `created_at`，所以重新纠正会重置计时（该列只在 insert 时取默认值）。
@@ -1389,7 +1411,7 @@ upsertEvents recompute → suspicious 行？
 | `null` | 默认 —— 走通 happy path 或自动解析无须人工介入 | scraper happy path / inline autofix | 下次 scrape 如果回归就重新走 inline autofix |
 | `auto_resolved` | DeepSeek 修复成功 | `auto-fix.ts`（被 `applyDateAutoFix` 调用） / `eventbrite.ts` 直接写 | 跳过 —— 无须再修 |
 | `needs_review` | DeepSeek 修不掉，需要人工 | `auto-fix.ts` | 在 `/admin/review` 暴露 |
-| `confirmed` | admin 手动验证过 | admin UI | 下次 scrape 跳过 |
+| `confirmed` | admin 验证过时间 | admin UI | 时间不变，其他内容跟着来源更新（§2.2）。AI fix 和 AI audit 跳过它（#124） |
 
 #### 进程级 autofix buffer
 
@@ -1545,7 +1567,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | `/admin/rules` | `date_format_rules` 浏览器 —— 拆分计数、状态过滤、`is_active=false` 的"needs review"徽章 |
 | `/admin/category-keywords` | `category_keywords` 浏览器 —— 同样形状；按行展示 `source_event_count` + `created_at` + `last_used_at`（未命中则显示 "never used"） |
 | `/admin/price-patterns` | `price_patterns` 浏览器 —— 同样形状；按行展示 `match_count` + `last_matched_at` |
-| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复 |
+| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复。表单一开始填的是库里的时间，点 "Use these times" 才换成 DeepSeek 读到的。会去掉场次的时间，保存前先问（§2.2） |
 
 ### 2.12 影子环境审计 —— 隔离的本地 Supabase
 
@@ -1840,7 +1862,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   没有 `end_time`，因为占位日期上的结束时间会被当成已过期。详情页只写一个单独的日期
   （"Sun, 10 Jan 2027"）不算给了日期，日期列表或 "From …" 才算。DeepSeek 也读不出
   日期时，新的行写在占位日期上等人审核；库里已有、网站还列着的行保持原样，并记一条
-  结构警告。
+  结构警告。`confirmed` 的行会照常写入：它的时间本来就不会变（#401），价格和票务信息可以更新。
 - **per-event `upsertOccurrences` 包了 try/catch**，单事件
   occurrence 写失败不会拖死整批。这个写失败，或读该事件行 id 失败，
   记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#273）。
@@ -2402,7 +2424,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      走 `applyDateAutoFix`，eventbrite 走单源路径）解决了。
    - `needs_review` —— DeepSeek 答了，但置信度低于阈值 ——
      需要人工看。
-   - `confirmed` —— admin 已验证。
+   - `confirmed` —— 时间是运营者定的，不是 scraper 写的。要改，就在
+     `/admin/review` 再确认一次。
 4. 手动跑 autofix：
    ```bash
    cd apps/scraper

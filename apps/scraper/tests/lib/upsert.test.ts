@@ -999,20 +999,29 @@ describe("upsertEvents", () => {
       expect(cacheHits()).toEqual({});
     });
 
-    // Admin edits win. sistic and onepa send `review_status: null` on every
-    // row, and the write keeps the stored confirmation (#272).
-    it.each([
-      ["no review_status", {}],
-      ["a null review_status", { review_status: null }],
-    ])("leaves a confirmed row sent with %s alone: no cached answer, no ask", async (_, sent) => {
+    // Until #402 a confirmed row got neither. But the operator confirms a time and
+    // never sees a category, so the row stayed in `others` for good.
+    it("gives a confirmed row its cached categories, and leaves it confirmed", async () => {
       store({ ...MYSTERY, review_status: "confirmed" });
       cacheAnswer(MYSTERY, ["music"]);
 
-      await upsertEvents([makeEvent({ ...MYSTERY, ...sent })]);
+      await upsertEvents([makeEvent(MYSTERY)]);
 
-      expect(stored("ev-others")?.category).toEqual(["others"]);
-      expect(await askedToClassify()).toEqual([]);
-      expect(cacheHits()).toEqual({});
+      expect(stored("ev-others")).toMatchObject({
+        category: ["music"],
+        review_status: "confirmed",
+      });
+      expect(cacheHits()).toEqual({ meetup: 1 });
+    });
+
+    it("asks DeepSeek about a confirmed row without a cached answer", async () => {
+      store({ ...MYSTERY, review_status: "confirmed" });
+      genres[MYSTERY.title] = ["music"];
+
+      await upsertEvents([makeEvent(MYSTERY)]);
+
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(stored("ev-others")?.category).toEqual(["music"]);
     });
 
     // `free` says what the event is now. The stored row has what it was when the
@@ -1242,22 +1251,27 @@ describe("upsertEvents", () => {
       ]);
     });
 
-    // STAB-2: a transport-level failure in the backstop must NOT abort the
-    // whole batch — the main upsert (non-recurring + recurring events alike)
-    // still has to land. The backstop's guard read is the second events read.
-    it("still writes the batch when the backstop throws (STAB-2)", async () => {
+    // The reads of `events`, in order: which events are confirmed, one per event the
+    // backstop looks at, and the stored rows (#401).
+    const failReads = (...failing: number[]) => {
       let reads = 0;
       db.fault = (r) =>
-        r.table === "events" && r.op === "select" && ++reads === 2
+        r.table === "events" && r.op === "select" && failing.includes(++reads)
           ? { reject: new Error("connection reset") }
           : undefined;
+    };
+
+    // STAB-2: a transport-level failure in the backstop must NOT abort the
+    // whole batch — the main upsert (non-recurring + recurring events alike)
+    // still has to land.
+    it("still writes the batch when the backstop throws (STAB-2)", async () => {
+      failReads(2);
 
       const result = await upsertEvents([
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-recurring" }),
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-once", is_recurring: false }),
       ]);
 
-      expect(reads).toBe(2);
       expect(vi.mocked(console.warn).mock.calls).toEqual([
         ['[esplanade] occurrence auto-fix failed for "Test Event" (continuing): connection reset'],
       ]);
@@ -1266,14 +1280,48 @@ describe("upsertEvents", () => {
       expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
     });
 
+    // Not knowing which events are confirmed, it could pay for an answer about one that
+    // has its time (#401).
+    it.each([
+      ["is refused", { error: { message: "statement timeout" } }, "statement timeout"],
+      ["throws", { reject: new Error("connection reset") }, "connection reset"],
+    ])(
+      "asks nothing, writes and says so when the read of the confirmed events %s",
+      async (...c) => {
+        const [, fault, sample] = c;
+        let reads = 0;
+        db.fault = (r) =>
+          r.table === "events" && r.op === "select" && ++reads === 1 ? fault : undefined;
+
+        const result = await upsertEvents([
+          makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" }),
+          makeEvent({ ...EVERY_SATURDAY, source_id: "ev-2" }),
+        ]);
+
+        expect(asked.occurrence).toEqual([]);
+        expect(result).toEqual({ created: 2, updated: 0 });
+        const warnings = drainStructureWarnings();
+        expect(warnings).toEqual([
+          {
+            source: "esplanade",
+            selector: "occurrence backstop confirmed-events read",
+            detail:
+              "the read of which events are confirmed failed — occurrence backstop skipped, so a " +
+              "recurring event whose dates did not parse gets no fallback date this run",
+            sample,
+            kind: "database",
+            count: 1,
+          },
+        ]);
+        const { text } = await renderHealthDigest({ structureWarnings: warnings });
+        expect(text).toContain("Health:   ⛔ database step failed: esplanade");
+      },
+    );
+
     // #690: the throw only reached the run log, so nobody read why the event
     // had no session.
     it("says in the digest that the backstop threw, once for all its events", async () => {
-      let reads = 0;
-      db.fault = (r) =>
-        r.table === "events" && r.op === "select" && ++reads > 1
-          ? { reject: new Error("connection reset") }
-          : undefined;
+      failReads(2, 3);
 
       await upsertEvents([
         makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" }),
@@ -1464,21 +1512,18 @@ describe("upsertEvents", () => {
 
     // #272 — that null is on every sistic and onepa row, and it wrote NULL over
     // the operator's `confirmed` each day. It clears a flag an earlier run's
-    // autofix left, never a confirmation; a verdict this run still replaces one.
-    it("keeps a stored confirmed on a row that carries a null review_status", async () => {
-      store(
-        { source_id: "confirmed", review_status: "confirmed" },
-        { source_id: "re-dated", review_status: "confirmed" },
-      );
+    // autofix left, never a confirmation. A verdict this run replaced one until
+    // #401 (owner, 2026-12-24: the time of a confirmed event does not change).
+    it.each([null, "auto_resolved", "needs_review"])(
+      "keeps a stored confirmed on a row that carries the review_status %s",
+      async (review_status) => {
+        store({ source_id: "confirmed", review_status: "confirmed" });
 
-      await upsertEvents([
-        makeEvent({ source_id: "confirmed", review_status: null }),
-        makeEvent({ source_id: "re-dated", review_status: "auto_resolved" }),
-      ]);
+        await upsertEvents([makeEvent({ source_id: "confirmed", review_status })]);
 
-      expect(stored("confirmed")?.review_status).toBe("confirmed");
-      expect(stored("re-dated")?.review_status).toBe("auto_resolved");
-    });
+        expect(stored("confirmed")?.review_status).toBe("confirmed");
+      },
+    );
 
     // A row judged free this run carries no price keys (nparks: the card says
     // Free, or the detail page confirms it). Grouped by key set, nothing wrote
@@ -1726,13 +1771,16 @@ it("reads, asks, writes and follows up in this order", async () => {
     { afterWrite: async () => void (before = steps()) },
   );
 
+  // The stored rows are read last, after every wait for DeepSeek: an event confirmed
+  // before that read keeps its time (#401).
   expect(before).toEqual([
     "select events",
     "select events",
-    "select category_keywords",
-    "select events",
     "select deepseek_date_cache",
     "upsert deepseek_date_cache",
+    "select category_keywords",
+    "select events",
+    "select events",
     "upsert events",
     "upsert events",
     "upsert events",

@@ -81,7 +81,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
   - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/event-detail.tsx`.
+  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), and its form starts from the stored time (#401), like the live editor in `admin/review/event-detail.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
   - `apps/web/app/twitter-image.tsx` (whole file)
 
