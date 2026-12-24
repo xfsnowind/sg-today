@@ -2665,8 +2665,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   the one schema difference is `Event.going` → `rsvps`, and an unknown
   field fails validation for the WHOLE query, i.e. zero events.
 - **15 pages, by choice (#807).** On 2026-12-24 the listing had about
-  29 pages, 563 events. The first 15 hold 262 of the 387 events in
-  Singapore and 38 of the 175 online ones, nearly all of which are held
+  29 pages, 563 events. The first 15 hold 248 of the 386 events in
+  Singapore and 34 of the 177 online ones, nearly all of which are held
   abroad (`docs/data-pipeline.md` §2). The digest says how far the run
   read, every day, and does not escalate the subject. A page that fails
   after the first one ends the walk and escalates, and what was read is

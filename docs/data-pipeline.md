@@ -107,12 +107,12 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 | Pages | In Singapore | Online |
 | --- | --- | --- |
 | 5, as before | 83 | 15 |
-| 15 | 262 | 38 |
-| 20 | 340 | 60 |
-| all, about 29 | 387 | 175 |
+| 15 | 248 | 34 |
+| 20 | 324 | 56 |
+| all, about 29 | 386 | 177 |
 
 - **Why not all:** nearly every online event is held abroad (Manila, Kuala Lumpur, Bangkok). All of them would be on the site, and over `ONLINE_TZ_FETCH_LIMIT` (50) every day.
-- **What it leaves out:** about 125 events in Singapore. To read them, the online events held abroad have to be dropped first, which is a decision about the content of the site.
+- **What it leaves out:** about 140 events in Singapore. To read them, the online events held abroad have to be dropped first, which is a decision about the content of the site.
 - **Still an alarm:** a page that fails. What was read before it is written; when the first page fails, the run fails.
 
 **eventbrite stops at 5 pages a search by choice (#807).** The digest has a line for each search: `read 5 of 35 listing pages of the place search, by choice: …`.

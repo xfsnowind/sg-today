@@ -30,10 +30,9 @@ import type { ScraperEvent } from "@sg-today/types";
 const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
 /**
  * A limit we chose and reach every day (`CHOSEN_LIMITS`). On 2026-12-24 the listing had 563
- * events, some 29 pages, of which 387 were in Singapore and 175 online, nearly all of them held
- * abroad. The first 5 pages held 83 of those in Singapore, 15 pages hold 262, with 38 online
- * events. All of them would put 175 online events on the site and be over `ONLINE_TZ_FETCH_LIMIT`
- * every day.
+ * events on some 29 pages: 386 in Singapore and 177 online, nearly all of them held abroad. The
+ * first 5 pages held 83 and 15 of these, the first 15 hold 248 and 34. The whole listing would
+ * put 177 online events on the site, and be over `ONLINE_TZ_FETCH_LIMIT` every day.
  */
 const MAX_PAGES = 15;
 const PAGE_SIZE = 20;
