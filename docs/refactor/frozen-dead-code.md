@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 28 test files and the 15 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 29 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -33,7 +33,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
 | SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
 | SOC-12 | 7,601 lines at the top level serve only the `-fixed` path | delete ~7,550 lines + ~3,500 test lines / ~40 files, or move 15 files | The `-fixed` skills are a documented fallback. Last local use 2026-09-30. |
-| DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, the OnePA block at `source-parsers.test.ts:138-205`, the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
+| DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, `source-parsers.test.ts` (only its OnePA block is left), the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
 | DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
 | PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
@@ -217,12 +217,13 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 28 files, 459 tests.**
+**Whole files: 29 files, 470 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
 | `apps/scraper/tests/lib/handlers/onepa.test.ts` | 70 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-sessions.test.ts` | 29 | DATE-01 |
+| `apps/scraper/tests/lib/handlers/source-parsers.test.ts` | 11 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/natgallery.test.ts` | 13 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
@@ -238,11 +239,10 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
-**Groups inside live test files: 15 groups, 61 tests.** The rest of each file is live.
+**Groups inside live test files: 14 groups, 50 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
-| `apps/scraper/tests/lib/handlers/source-parsers.test.ts` | `describe("OnePA parsers")` and its import | 11 | DATE-01 |
 | `apps/scraper/tests/lib/date-utils.test.ts` | `describe("parseDayMonthYear")`, `describe("parseDateRangeString")` | 14 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/stb.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
