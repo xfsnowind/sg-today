@@ -27,7 +27,7 @@ const MONTHS: Record<string, number> = {
   december: 11,
 };
 
-export interface MandaiDateResult {
+interface MandaiDateResult {
   start_time: string;
   end_time: string | null;
   is_recurring: boolean;
