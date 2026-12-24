@@ -909,6 +909,22 @@ const hasSchedule = (text: string) =>
   MONTH_LINE.test(text) ||
   !!tryParseRecurring(text.replace(/\n/g, " "))?.weekdays.length;
 
+/** "Sundays (Beginner)", "Weekends", "PH", "3 & 10 Jan", "8pm" at the start of a line. */
+const BEGINS_WITH_WHEN = new RegExp(
+  String.raw`^[\s*•●–-]*(?:every\s+)?(?:(?:${listOf("[1-4](?:st|nd|rd|th)")}\s+)?(?:${DAYS})\b` +
+    String.raw`|${EVERY_DAY}|week(?:day|end)s?\b|public\s+holidays?\b|PH\b` +
+    String.raw`|(?:${EARLIER_DATE}${JOIN})*${DATE}|${TIME_TOKEN}|\d{1,2}:\d{2}\b)`,
+  "i",
+);
+/**
+ * Whether a line below the shows of a month is about more of them, and not a note such as
+ * "Bookings close at 5pm the day before": a month, a period, or a time that is not in a sentence.
+ */
+const isAboutShows = (line: string) =>
+  MONTH_LINE.test(line) ||
+  (RUN.test(line) && !SAYS_MORE.test(line.replace(RUN, ""))) ||
+  (BEGINS_WITH_WHEN.test(line) && CLOCK.test(line));
+
 /** The days of a span that are in `run`. The start is after the end when none is. */
 function within({ startDate, endDate }: Required<DateSpan>, run: DateSpan): Required<DateSpan> {
   return {
@@ -943,9 +959,9 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  * months ("January 2027 Schedule", then "Saturdays & Sundays : 9AM - 12PM") the weekdays
  * hold for these months, and else for `run`. A date has the times of its own line alone.
  *
- * The text begins with its months, and is read up to the first line that is no schedule,
- * when nothing below that line is. Without months it is dates and weekdays, and below them
- * only `REMARKS`. Any other text gives null, so that no show of it is lost here.
+ * A text with months begins with one. Below the shows of a month a line can be a note, and the
+ * digest has it when it names a clock. Without months the text is dates and weekdays, and below
+ * them only `REMARKS`. Any other text gives null, so that no show of it is lost here.
  *
  * `ranged` are the sessions of lines that are not in `text`, each with a date.
  */
@@ -954,14 +970,17 @@ export function readWeekdaysAndDates(
   run: DateSpan,
   yearOf: (month: number, day: number) => number,
   ranged: OccurrenceInsert[] = [],
+  source?: string,
 ): OccurrenceInsert[] | null {
   const lines = scheduleLines(text)
     .filter((line) => SAYS_MORE.test(line))
     .map((line) => line.replace(PREVIEW, "$1"));
   const inMonths = isUnderMonths(lines);
   let span = run;
+  let isMonthRead = false;
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
+  const notes: string[] = [];
   for (const [i, line] of lines.entries()) {
     const heading = MONTHS_HEADING.exec(line);
     const dates = readPureLines(line, DATED, DATED_REMARK);
@@ -970,20 +989,44 @@ export function readWeekdaysAndDates(
     if (heading) {
       if (!inMonths) return null; // the weekdays above it hold for the other months only
       span = daysUnder(heading, run);
+      isMonthRead = false;
     } else if (dates.whole && dates.found.length > 0) {
       dated.push(...readPureDates(line, yearOf).sessions);
+      isMonthRead = true;
     } else if (week.whole && !RUN.test(line) && startDate && endDate) {
       const slots = week.found.flatMap(slotsOf);
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
-    } else if (inMonths && !hasSchedule(lines.slice(i).join("\n"))) {
-      break;
+      isMonthRead = true;
+    } else if (inMonths && !(isMonthRead ? isAboutShows(line) : hasSchedule(ofMonth(lines, i)))) {
+      notes.push(line);
     } else {
       return null;
     }
   }
   if (weekly.length === 0 || !(inMonths || dated.length > 0)) return null;
+  reportNotes(notes, source);
   const days = new Set(dated.map((o) => o.date));
   return [...dated, ...weekly.filter((o) => !days.has(o.date))].sort(byTime);
+}
+
+/** The lines from `i` on, up to the next month. */
+function ofMonth(lines: string[], i: number): string {
+  const next = lines.findIndex((line, at) => at > i && MONTHS_HEADING.test(line));
+  return lines.slice(i, next < 0 ? undefined : next).join("\n");
+}
+
+/** The digest line for the notes that name a clock: one of them can be about the shows. */
+function reportNotes(notes: string[], source?: string): void {
+  const unsure = notes.filter((note) => CLOCK.test(note));
+  if (!source || unsure.length === 0) return;
+  recordStructureWarning({
+    source,
+    selector: "note below the shows of a month",
+    detail:
+      `${unsure.map((note) => `"${note.trim()}"`).join(" and ")} is not read, ` +
+      "and the shows of the month above it are",
+    kind: "unwritten",
+  });
 }
 
 /** The text without its HTML, a line for each of its own. */
@@ -1173,7 +1216,7 @@ export function readDatesInBrackets(
   if (ranged.length === 0 && !hasDates) return null;
 
   const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
-  const both = readWeekdaysAndDates(opened, run, yearOf, ranged);
+  const both = readWeekdaysAndDates(opened, run, yearOf, ranged, source);
   const read = [
     ...(both ?? ranged),
     ...readDated(source),
@@ -1307,7 +1350,7 @@ export function parseOccurrenceText(
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
   const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);
-  const both = readWeekdaysAndDates(lines, runOf(eventDate, listed), yearOf);
+  const both = readWeekdaysAndDates(lines, runOf(eventDate, listed), yearOf, [], source);
   if (dated || pure.isSchedule || both) {
     if (!both) reportWeekdaysNotRead(text, source);
     const read = both ?? pure.sessions;
