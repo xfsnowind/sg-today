@@ -472,7 +472,7 @@ const PRICE_SYSTEM_PROMPT =
  * sits far below the runaway it exists to stop. This is the same defect
  * `CATEGORY_MAX_TOKENS_PER_EVENT` had in the plain lane, one module over: a
  * ceiling calibrated against a single early sample, invalidated by the next
- * day's data. Pinned by `deepseek-date-ceiling-calibration.test.ts`.
+ * day's data. Pinned by `deepseek-truncation-escalation.test.ts`.
  */
 const DATE_MAX_TOKENS = 2400;
 const LEARN_MAX_TOKENS = 3000;

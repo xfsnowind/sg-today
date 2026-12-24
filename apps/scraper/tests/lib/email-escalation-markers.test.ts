@@ -229,3 +229,38 @@ describe("category rows name their lane", () => {
     expect(text).toMatch(/re-asked without anchors|without anchors/i);
   });
 });
+
+/**
+ * Reasoning tokens reach the aggregates (deepseek-stats.test.ts), and they have to
+ * be VISIBLE, because a reader is the only consumer.
+ *
+ * `category-batch.ts` tells the next person to "check `reasoning` in the digest's
+ * usage row" before touching a ceiling, and CLAUDE.md calls it "the first thing
+ * to read when a bill moves". Both are lies unless the digest prints it, so this
+ * goes through the real `sendScrapeDigest` render rather than a helper.
+ */
+describe("the digest prints reasoning alongside the token total", () => {
+  it("names reasoning in the Total tokens line when it was measured", async () => {
+    const { text } = await render({
+      total_api_calls: 2,
+      calls: [],
+      total_tokens: { prompt: 800, completion: 9_003, total: 9_803, reasoning: 8_587 },
+    });
+
+    expect(text).toMatch(/Total tokens: 9,803/);
+    // 95% of the completion half was deliberation — the fact that decides
+    // whether to disable thinking or to raise a ceiling.
+    expect(text).toMatch(/8,587 reasoning/);
+  });
+
+  it("says nothing about reasoning when the provider reported none", async () => {
+    const { text } = await render({
+      total_api_calls: 2,
+      calls: [],
+      total_tokens: { prompt: 100, completion: 50, total: 150 },
+    });
+
+    expect(text).toMatch(/Total tokens: 150/);
+    expect(text).not.toMatch(/reasoning/i);
+  });
+});
