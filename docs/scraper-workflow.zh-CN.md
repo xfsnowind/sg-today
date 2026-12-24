@@ -187,11 +187,13 @@ cron（见表格下方的说明）。
   模式）、默认 `once`（scrape → dedup，`start:local` 和 workflow 的
   `all` 选项用）。
 - `apps/scraper/src/lib/run/orchestrator.ts` —— `runScrapers()`，以及它
-  遍历的 `ALL_SOURCES` 清单。顺序：
-  1. `clearScrapeSessionDedup()` —— 重置本 session 的 DeepSeek 调用
-     dedup map（收尾 R7）。
-  2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
-     `runScraper(name, fn)`。
+  交给 `runSources()`（`lib/run/run-sources.ts`）的 `ALL_SOURCES` 清单。
+  一次运行从头到尾都在 `runSources()` 这一个函数里，每个进程内存储何时
+  清空也由它决定。顺序：
+  1. 清空只服务上一次运行的东西：DeepSeek 调用 dedup map
+     （`clearScrapeSessionDedup()`，收尾 R7）、occurrence 回退计数器、
+     三张学习规则表的缓存。
+  2. `Promise.allSettled(...)` 跑每个 `runScraper(name, fn)`。
   3. `runPostScrape()`（`lib/run/post-scrape.ts`）—— 先
      `purgePastEventbriteEvents()`，再
      `pruneCancelledEventbriteEvents()`：Eventbrite ToS §3.1 +
@@ -201,10 +203,17 @@ cron（见表格下方的说明）。
   4. `category-fix-buffer.ts` 的 `flushAll()` —— 把残余的可疑分类
      事件（< 20 一批的尾巴）排到 DeepSeek；buffer 协议见
      §2.5 分类标注。
-  5. `sendScrapeDigest(buildScrapeDigest(), ...)` —— 发邮件
+  5. 把各失败存储和 autofix 存储清空，收成一个 `RunSignals` 值，再
+     `sendScrapeDigest(buildScrapeDigest(...), ...)` —— 发邮件
      （§2.10 运行报告）+ `resetStats()` 清 DeepSeek 计数。每次 scrape
      一封邮件，且其 DeepSeek 统计现在覆盖整轮，而不是被
      `resetStats()` 切成两个半视图。
+
+  `--source` 和 `src/audit.ts` 调 `runSources()` 时传 `report: null`，
+  只剩第 2 步：不清空任何存储，不清理，也不发送。`--source` 还会让各源
+  逐个跑（`inTurn`）。新增存储要在 `run-sources.ts` 里写上它那一行：
+  某个文件有模块级状态而 `run-sources.ts` 没有导入它时，
+  `tests/lib/run-lifecycle.test.ts` 会失败。
 
   `ALL_SOURCES` 被导出，好让 `lib/run/scraper-schedule.ts`（/admin/scrapers
   背后的清单）和 `src/audit.ts` 都从它读，而不是各自重列一遍源。三者
@@ -736,13 +745,15 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   解析器）。
 - `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
 - `lib/occurrences/pending-occurrences.ts` —— `attachPendingOccurrences`（上面
-  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade 和
-  sportshub 使用）和 `buildPendingOccurrences`（它的最后一步：文本没写的日期和
-  时间用这一行自己的）。
+  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade、
+  sportshub 和 eventbrite 使用）和 `buildPendingOccurrences`（它的最后一步：文本
+  没写的日期和时间用这一行自己的）。描述里已经列出场次的 eventbrite 活动直接用
+  那些场次，不走这条流水线。
 - `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
-  网站上完全看不到它（#267）。
+  网站上完全看不到它（#267）。第一天和最后一天由 `scheduleDays` 给出，sistic
+  也用它；sistic 的行把没有时间的日子写成 00:00 UTC，所以时间由它自己读。
 
 ### 2.7 LLM 兜底 —— DeepSeek 子系统
 
