@@ -13,6 +13,24 @@ describe("parseOccurrenceText", () => {
   // EXPLICIT FORMAT — individual date+time per session (14 events)
   // =========================================================================
   describe("EXPLICIT format", () => {
+    // The `time` columns refuse "12:75" and "25:00", and every session of the event with it (#635).
+    it("gives a session no end when its end is no time of day, and drops one without a start", () => {
+      const read = (notes: string) =>
+        parseOccurrenceText(notes, "Sat, 5 Dec - Sat, 26 Dec 2026")?.occurrences;
+      const first = { date: "2026-12-05", start_time: "10:00", end_time: "12:00" };
+      for (const end of ["12.75PM", "25PM"]) {
+        expect(read(`5 Dec 2026 10AM - 12PM\n26 Dec 2026 10AM - ${end}`)).toEqual([
+          first,
+          { date: "2026-12-26", start_time: "10:00", end_time: null },
+        ]);
+      }
+      const second = { date: "2026-12-12", start_time: "10:00", end_time: null };
+      expect(read("5 Dec 2026 10AM - 12PM\n12 Dec 2026 10AM\n26 Dec 2026 25PM")).toEqual([
+        first,
+        second,
+      ]);
+    });
+
     // Variant: standard <p> per session, with/without comma after year
     // Source: lite_djworkshop28jan
     it("parses standard explicit list with mixed comma styles", () => {

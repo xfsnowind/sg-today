@@ -182,6 +182,36 @@ describe("events that share a source_id in one batch (#451)", () => {
     expect(logged.filter((l) => l.includes("[meetup]") && l.includes("310000002"))).toHaveLength(2);
   });
 
+  // The log line and the warning's selector are what the operator searches for,
+  // and the digest counts days in a row by selector and detail.
+  it("says which event it kept and which it dropped, each text cut at 40 characters", async () => {
+    await write([
+      event({
+        title: "Saturday Jazz Jam at the Old Bandstand by the Lake",
+        raw_date_text: "18 Sep",
+      }),
+      event({ title: "Saturday Blues Jam", start_time: "2027-09-18T12:30:00.000Z" }),
+    ]);
+
+    const kept = '"Saturday Jazz Jam at the Old Bandstand b" 2027-09-18 19:00 (18 Sep)';
+    const dropped = '"Saturday Blues Jam" 2027-09-18 20:30';
+    expect(logged).toEqual([
+      `[meetup] source_id repeated in one batch: 310000001 kept ${kept}, dropped ${dropped}`,
+    ]);
+    expect(drainStructureWarnings()).toEqual([
+      {
+        source: "meetup",
+        selector: `310000001 dropped ${dropped}`,
+        detail:
+          "a listed event was not written: an earlier event of this run with another title or " +
+          "time has the same source_id",
+        sample: `310000001 kept ${kept}, dropped ${dropped}`,
+        kind: "unwritten",
+        count: 1,
+      },
+    ]);
+  });
+
   // A repeat gets no occurrence backstop, so it can lack the sessions the kept
   // copy has. Handed on, it had the kept row demoted to a plain date range.
   it("keeps the kept row recurring when the dropped copy has no sessions", async () => {
