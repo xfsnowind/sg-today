@@ -173,6 +173,27 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     },
   );
 
+  // A session outside the run gave the first day of the run its hours: 3pm, then 10am.
+  it.each([
+    ["a preview before it", "Preview (13 Apr 2027): 3pm<br>Thu & Fri (15 Apr - 16 Apr 2027): 8pm"],
+    [
+      "the hours of the box office",
+      "Thu & Fri (15 Apr - 16 Apr 2027): 8pm<br>Box office: Mon - Fri (1 Apr - 16 Apr 2027): 10am - 6pm",
+    ],
+  ])("starts with the first show of the run beside %s (#751)", async (_, event_date_notes) => {
+    const event_date = "Thu, 15 Apr - Fri, 16 Apr 2027";
+    const row = await rowAt("2026-12-24T03:00", {
+      alias: "title0427",
+      start_date: "Thu, 15 Apr 2027",
+      end_date: "Fri, 16 Apr 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes,
+    });
+    expect(row).toMatchObject({ start: "2027-04-15T20:00:00+08:00" });
+    expect(row.shows).toEqual(expect.arrayContaining(["2027-04-15 20:00", "2027-04-16 20:00"]));
+  });
+
   it("takes no show from event_date when the notes say more than it", async () => {
     const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({
