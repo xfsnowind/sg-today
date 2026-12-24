@@ -970,7 +970,7 @@ describe("upsertEvents", () => {
       });
     });
 
-    it("asks DeepSeek when the cache read fails", async () => {
+    it("asks DeepSeek when the cache read fails, and the digest says so", async () => {
       cacheAnswer(MYSTERY, ["music"]);
       db.fault = (r) =>
         r.table === "deepseek_category_cache" && r.op === "select"
@@ -984,6 +984,16 @@ describe("upsertEvents", () => {
           "[upsert] deepseek_category_cache read failed:",
           "deepseek_category_cache select failed: supabase down",
         ],
+      ]);
+      expect(drainStructureWarnings()).toEqual([
+        {
+          source: "meetup",
+          selector: "category answer cache read",
+          detail: "stored DeepSeek category answer not read — this run may pay for it again",
+          sample: "deepseek_category_cache select failed: supabase down",
+          kind: "database",
+          count: 1,
+        },
       ]);
       expect(await askedToClassify()).toEqual([MYSTERY.title]);
       expect(cacheHits()).toEqual({});

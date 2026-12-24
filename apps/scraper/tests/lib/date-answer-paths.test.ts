@@ -19,7 +19,14 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase({
     schema: {
-      deepseek_date_cache: { unique: [["source", "raw_text_hash"]] },
+      deepseek_date_cache: {
+        unique: [["source", "raw_text_hash"]],
+        // The column is an integer. Postgres rounds no text into it: it refuses "85.5".
+        refuses: ({ confidence }) =>
+          Number.isInteger(confidence)
+            ? undefined
+            : `invalid input syntax for type integer: "${String(confidence)}"`,
+      },
       date_format_rules: { unique: [["source", "regex_pattern"]] },
     },
   });
@@ -29,9 +36,14 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 import { getAutoFixSnapshot, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { hashRawText } from "../../src/lib/deepseek/deepseek-cache.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { applyOccurrenceAutoFix } from "../../src/lib/occurrences/occurrence-backstop.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 const TEXT = "Sun 5 April, afternoon";
 const STORED_START = "2026-04-01T00:00:00+08:00";
@@ -80,6 +92,7 @@ async function newRun(): Promise<void> {
   clearScrapeSessionDedup();
   clearRuleCache();
   resetAutoFixBuffer();
+  resetStructureWarnings();
   deepseek = await deepseekLedger();
   requests = 0;
 }
@@ -149,6 +162,20 @@ describe("the date backstop", () => {
       gets: applied,
       stored: [applied.start_time, applied.end_time, 80, null],
       requestsPerRun: [1, 0],
+    },
+    {
+      name: "a date at 85.5",
+      says: answer(85.5, AFTERNOON),
+      gets: applied,
+      stored: [applied.start_time, applied.end_time, 85, null],
+      requestsPerRun: [1, 0],
+    },
+    {
+      name: "a date at 79.5",
+      says: answer(79.5, AFTERNOON),
+      gets: applied,
+      stored: null,
+      requestsPerRun: [1, 1],
     },
     {
       name: "a date at 70",
@@ -326,6 +353,22 @@ describe("the occurrence backstop", () => {
       requestsPerRun: [1, 0],
     },
     {
+      name: "a session at 85.5",
+      says: answer(85.5, morning),
+      gets: [session],
+      stored: [...morningRow, 85, ["2026-04-05"]],
+      requestsPerRun: [1, 0],
+    },
+    {
+      // Stored as 80, it would be on the site from the second run on.
+      name: "a session at 79.5",
+      says: answer(79.5, morning),
+      gets: undefined,
+      reported: 79.5,
+      stored: [...morningRow, 79, ["2026-04-05"]],
+      requestsPerRun: [1, 0],
+    },
+    {
       name: "a session without a clock time",
       says: answer(80, { start_date: "2026-04-05" }),
       gets: [{ date: "2026-04-05", start_time: null, end_time: null }],
@@ -422,17 +465,60 @@ describe.each([
     read: (ev: ScraperEvent) => ev._pendingOccurrences?.[0].date,
   },
 ])("$backstop.name when the cache fails", ({ backstop, read }) => {
-  it.each(["select", "upsert"])("still uses the answer when its %s fails", async (op) => {
+  // The answer is paid for again, on this run or on every later one, and until this
+  // warning only the run log said why.
+  it.each([
+    {
+      op: "select",
+      selector: "date answer cache read",
+      detail: "stored DeepSeek date answer not read — this run may pay for it again",
+    },
+    {
+      op: "upsert",
+      selector: "date answer cache write",
+      detail: "paid DeepSeek date answer not cached — a later run may pay for it again",
+    },
+  ])(
+    "still uses the answer when its $op fails, and the digest says so once",
+    async ({ op, selector, detail }) => {
+      replies = { date: answer(90, AFTERNOON) };
+      db.fault = (req) =>
+        req.table === "deepseek_date_cache" && req.op === op
+          ? { error: { message: "" }, status: 502 }
+          : undefined;
+
+      for (const raw_date_text of [TEXT, `${TEXT} and evening`]) {
+        const ev = event({ raw_date_text });
+        await backstop(ev, "nparks");
+        expect(read(ev)).toContain("2026-04-05");
+      }
+
+      expect(requests).toBe(2);
+      const warnings = drainStructureWarnings();
+      expect(warnings).toEqual([
+        {
+          source: "nparks",
+          selector,
+          detail,
+          sample: `deepseek_date_cache ${op} failed: HTTP 502`,
+          kind: "database",
+          count: 2,
+        },
+      ]);
+      const { subject, text } = await renderHealthDigest({ structureWarnings: warnings });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain("database step failed: nparks");
+    },
+  );
+
+  it("says nothing in the digest when the cache answers", async () => {
     replies = { date: answer(90, AFTERNOON) };
-    db.fault = (req) =>
-      req.table === "deepseek_date_cache" && req.op === op
-        ? { error: { message: "timeout" } }
-        : undefined;
 
-    const ev = event();
-    await backstop(ev, "nparks");
+    await backstop(event(), "nparks");
+    await newRun();
+    await backstop(event(), "nparks");
 
-    expect(requests).toBe(1);
-    expect(read(ev)).toContain("2026-04-05");
+    expect(requests).toBe(0);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });

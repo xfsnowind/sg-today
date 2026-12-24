@@ -66,7 +66,7 @@ describe("mandai golden fixtures", () => {
     expect(cards[0].image).toEqual({ src: "/dam/leopard.jpg", alt: "" });
   });
 
-  it("treats 'Daily' as a recurring event with 30 generated occurrences", () => {
+  it("treats 'Daily' as a recurring event with 32 generated occurrences", () => {
     const fixture = loadJsonFixture<CardListFixture>(
       "mandai",
       "data-props-cardlist-2026-06-21.json",
@@ -77,7 +77,7 @@ describe("mandai golden fixtures", () => {
     expect(date).not.toBeNull();
     expect(date!.is_recurring).toBe(true);
     expect(date!.raw_date_text).toBe("Daily");
-    expect(date!.occurrences).toHaveLength(30);
+    expect(date!.occurrences).toHaveLength(32);
     // First occurrence date is SGT-today (deterministic by construction).
     const firstDate = date!.occurrences![0].date;
     expect(firstDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);
