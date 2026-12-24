@@ -344,15 +344,16 @@ describe("onepa's limit of 20 pages", () => {
 });
 
 describe("a limit we chose is in the digest every day, and does not escalate the subject", () => {
-  const eventbriteSite = (pagination: object) =>
-    siteWith({
-      [`${EVENTBRITE}/destination/search/`]: {
-        events: {
-          results: [{ ...eventbriteEvent(1), is_free: true, image_id: undefined }],
-          pagination: { continuation: "more", ...pagination },
-        },
+  const eventbriteSite = (pagination: object) => {
+    let n = 0;
+    return siteWith({
+      [`${EVENTBRITE}/destination/search/`]: (url) => {
+        const event = { ...eventbriteEvent(1), id: `${++n}`, is_free: true, image_id: undefined };
+        const events = { results: [event], pagination: { continuation: "more", ...pagination } };
+        return page({ events }, url);
       },
     });
+  };
 
   it.each<[string, () => Promise<unknown>, Answer, string[]]>([
     [
@@ -433,25 +434,29 @@ describe("a listing read by cursor that leads nowhere, although it says that it 
       ];
     },
   };
-  const BREAKS: [string, Leaf[], string, string[]][] = [
+  /** What the site gives, how many pages are read, what is wrong with the last one, the events. */
+  const BREAKS: [string, Leaf[], number, string, string[]][] = [
     [
       "every page is the first one",
       [{ ids: [1, 2], cursor: "a" }],
+      2,
       "page 2 has only events of the pages before it",
       ["1", "2"],
     ],
     [
-      "a page gives the cursor of the page before it",
+      "a page gives the cursor to itself",
       [
         { ids: [1], cursor: "a" },
         { ids: [2], cursor: "a" },
       ],
-      "page 2 gives the cursor of a page before it",
+      3,
+      "page 3 has only events of the pages before it",
       ["1", "2"],
     ],
     [
       "a page gives no cursor",
       [{ ids: [1], cursor: "a" }, { ids: [1, 2] }],
+      2,
       "page 2 gives no cursor to the next page",
       ["1", "2"],
     ],
@@ -461,36 +466,32 @@ describe("a listing read by cursor that leads nowhere, although it says that it 
         { ids: [1], cursor: "a" },
         { ids: [], cursor: "b" },
       ],
+      2,
       "page 2 is empty",
       ["1"],
     ],
   ];
 
   describe.each(Object.entries(SITES))("%s", (name, siteOf) => {
-    it.each(BREAKS)("%s", async (_name, leaves, seen, ids) => {
+    it.each(BREAKS)("%s", async (_name, leaves, read, seen, ids) => {
       const [scrape, site, far] = siteOf(leaves);
       const run = await visit(scrape, site);
 
       // eventbrite asks for its other search as well.
-      expect(run.asked).toHaveLength(name === "eventbrite" ? 3 : 2);
+      expect(run.asked).toHaveLength(name === "eventbrite" ? read + 1 : read);
       expect([...new Set(run.rows.map((r) => r.source_id))]).toEqual(ids);
       const { subject, text } = await digestOf(run);
       expect(subject).toContain("ACTION REQUIRED");
       expect(text).toContain(
-        `${seen}, and the listing goes on: read 2 ${far} the events on the rest`,
+        `${seen}, and the listing goes on: read ${read} ${far} the events on the rest`,
       );
       expect(text).not.toContain("by choice");
     });
   });
 
-  it("some events that a page repeats are no break", async () => {
-    const [scrape, site] = SITES.meetup([
-      { ids: [1, 2], cursor: "a" },
-      { ids: [2, 3], cursor: "b" },
-      { ids: [3, 4], cursor: "c" },
-      { ids: [4, 5], cursor: "d" },
-      { ids: [5, 6], cursor: "e" },
-    ]);
+  it("some events that a page repeats are no break, nor is one cursor for the whole walk", async () => {
+    const leaves = numbers(5).map((n) => ({ ids: [n, n + 1], cursor: "scroll" }));
+    const [scrape, site] = SITES.meetup(leaves);
     const { subject, text } = await digestOf(await visit(scrape, site));
     expect(subject).not.toContain("ACTION REQUIRED");
     expect(text).toContain("meetup: read 5 of about 29 listing pages, by choice");

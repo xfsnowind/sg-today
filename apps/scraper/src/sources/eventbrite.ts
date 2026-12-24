@@ -25,9 +25,14 @@ import {
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
 import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
-import { reportChosenLimit } from "../lib/health/budget-cap.js";
+import { cursorCheck } from "../lib/fetch/cursor-check.js";
+import { reportChosenLimit, reportCutShort, reportDeadEnd } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import {
+  type FetchFailure,
+  isRefusal,
+  recordSweepFailures,
+} from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -246,6 +251,7 @@ async function searchEventbrite({
   fields,
 }: (typeof SEARCHES)[number]): Promise<EventbriteResult[]> {
   const out: EventbriteResult[] = [];
+  const faultOf = cursorCheck();
   let continuation: string | null = null;
   for (let page = 1; ; page++) {
     const body: Record<string, unknown> = {
@@ -270,18 +276,24 @@ async function searchEventbrite({
     const data = (await res.json()) as SearchAnswer;
     const results = data.events?.results ?? [];
     out.push(...results);
-    continuation = data.events?.pagination?.continuation ?? null;
-    if (!continuation || results.length === 0) break;
+    const pagination = data.events?.pagination;
+    continuation = pagination?.continuation || null;
+    const pages = Math.ceil((pagination?.object_count ?? 0) / PAGE_SIZE);
+    const hasMore = continuation !== null || pages > page;
+    const walk = {
+      source: "eventbrite" as const,
+      url: SEARCH_URL,
+      read: page,
+      // A count that this page denies says nothing.
+      total: pages > page ? pages : null,
+      of: `the ${name} search`,
+    };
+    const ids = results.map((r) => String(r.id));
+    const fault = faultOf({ ids, hasMore, cursor: continuation });
+    if (fault) reportDeadEnd(walk, "events.pagination", fault);
+    if (fault || !hasMore) break;
     if (page === MAX_PAGES) {
-      const total = Math.ceil((data.events?.pagination?.object_count ?? 0) / PAGE_SIZE);
-      reportChosenLimit({
-        source: "eventbrite",
-        url: SEARCH_URL,
-        read: page,
-        // A count that this page denies says nothing.
-        total: total > page ? total : null,
-        of: `the ${name} search`,
-      });
+      reportChosenLimit(walk);
       break;
     }
   }
@@ -361,11 +373,13 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   // however many the other two answered (#364 review). The detail fetchers
   // reject only with an EventbriteFetchError, collected for its kind's sweep,
   // or an EventbriteBodyError, a structure warning.
-  const sweeps = {
-    image: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-    price: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-    description: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-  };
+  const newSweep = () => ({
+    failed: [] as Array<Omit<FetchFailure, "count">>,
+    requested: 0,
+    /** The API refused one, and the rest was not asked for. */
+    refused: false,
+  });
+  const sweeps = { image: newSweep(), price: newSweep(), description: newSweep() };
   const recordDetailError = (sweep: (typeof sweeps)["image"], reason: unknown) => {
     if (reason instanceof EventbriteBodyError) {
       recordStructureWarning({
@@ -406,14 +420,22 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   const needsPrice = rawEvents.filter(({ insert }) => !insert.is_free && insert.price_min == null);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
-    sweeps.price.requested = needsPrice.length;
-    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, ({ eb }) =>
-      fetchEventbritePrice(String(eb.id)),
-    );
+    const sweep = sweeps.price;
+    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, async ({ eb }) => {
+      // The API counts what we ask in an hour, and refuses the next one too.
+      if (sweep.refused) return "not asked";
+      sweep.requested++;
+      return fetchEventbritePrice(String(eb.id)).catch((err: unknown) => {
+        if (err instanceof EventbriteFetchError && isRefusal(err.failure.status)) {
+          sweep.refused = true;
+        }
+        throw err;
+      });
+    });
     prices.forEach((price, idx) => {
       const { insert } = needsPrice[idx];
-      if (price instanceof Error) {
-        recordDetailError(sweeps.price, price);
+      if (price instanceof Error || price === "not asked") {
+        if (price instanceof Error) recordDetailError(sweep, price);
         // No price was observed, so the row carries no price keys and
         // upsertEvents leaves the stored price alone (it writes only the
         // columns a row carries, #186). A null would clear it.
@@ -430,6 +452,16 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         insert.currency = price.currency;
       }
     });
+    if (sweep.refused) {
+      reportCutShort({
+        source: "eventbrite",
+        selector: "event prices",
+        detail:
+          `read the prices of ${sweep.requested - sweep.failed.length} of ${needsPrice.length} ` +
+          "events before the API refused one, so the others keep the price that is stored",
+        url: EVENT_URL,
+      });
+    }
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
@@ -729,8 +761,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   } finally {
     // Here, not after the loop: code in it outside the DeepSeek try can throw,
     // and the image and price failures collected above must still be recorded.
-    for (const { failed, requested } of Object.values(sweeps))
-      recordSweepFailures(failed, requested);
+    for (const { failed, requested, refused } of Object.values(sweeps))
+      recordSweepFailures(failed, requested, { fewEscalate: refused });
   }
 
   // Generate occurrences for recurring events

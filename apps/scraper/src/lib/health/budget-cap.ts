@@ -33,7 +33,10 @@ interface ListingWalk {
   of?: string;
 }
 
-function howFar({ read, total, of }: ListingWalk, ending = ""): string {
+function howFar(
+  { read, total, of }: Omit<ListingWalk, "total"> & { total: number | string | null },
+  ending = "",
+): string {
   const pages = `listing pages${of ? ` of ${of}` : ""}${ending}`;
   return total === null
     ? `read ${read} ${pages}, and the site does not say how many there are`
@@ -53,13 +56,19 @@ export const CHOSEN_LIMITS = {
   eventbrite:
     "each event costs up to two more requests, and the API limits how many it answers an hour",
   meetup:
-    "the site puts what it recommends most first, and the rest is more and more online events " +
-    "held abroad",
+    "two in three events on the rest are in Singapore (counted on 2026-12-24), but more of " +
+    "meetup would change what the home page shows first, which the owner decides",
 };
 
-/** For a walk that ended at the `MAX_PAGES` we chose, on a listing that goes on. */
+/**
+ * For a walk that ended at the `MAX_PAGES` we chose, on a listing that goes on. `total` is a text
+ * for a site that does not say it, when we counted once: "about 29".
+ */
 export function reportChosenLimit(
-  walk: ListingWalk & { source: keyof typeof CHOSEN_LIMITS },
+  walk: Omit<ListingWalk, "source" | "total"> & {
+    source: keyof typeof CHOSEN_LIMITS;
+    total: number | string | null;
+  },
 ): void {
   const { source, url } = walk;
   const detail = `${howFar(walk)}, by choice: ${CHOSEN_LIMITS[source]}`;
@@ -85,6 +94,17 @@ export function reportPageFailed(walk: ListingWalk): void {
   const { source, url } = walk;
   const detail = howFar(walk, " before one failed") + REST_UNREAD;
   reportCutShort({ source, selector: "listing pages", detail, url });
+}
+
+/**
+ * For a walk that ended at a page that leads nowhere, although the listing goes on. `fault` is what
+ * `cursorCheck` says of the page. The answers of the site changed, so it escalates.
+ */
+export function reportDeadEnd(walk: ListingWalk, selector: string, fault: string): void {
+  const { source, url } = walk;
+  const detail = `${fault}, and the listing goes on: ${howFar(walk)}${REST_UNREAD}`;
+  console.error(`[${source}] ${detail}`);
+  recordStructureWarning({ source, selector, detail, url });
 }
 
 /** The first `cap` of `items`. With more than that, reports what `unread` says of their number. */
