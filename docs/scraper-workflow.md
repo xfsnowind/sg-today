@@ -2185,7 +2185,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   | Listing | Page | Run | Digest |
   | --- | --- | --- | --- |
   | one day | `Daily`, and its sale began more than two years before that day (`asmfw2021`, listed on 31 Dec 2030) | since the sale began | |
-  | one day | `Daily`, up for more than two years after that day, and its newest picture is more than two years older (`digitallightc`) | from today on | |
+  | one day | `Daily`, up for more than two years after that day, and its newest picture is more than two years older (`digitallightc`) | from today on | named while the notes say "closed" or "opens" |
   | one day | any other `Daily` (`asmmth2026`, `asmed2027`) | from that day on, for half a year and while the page is up | named after that, and while the notes say "closed" or "opens" |
   | one day | one run with that day in it, or at most 7 days from it (`moulin0427`, `kidsfest0227`) | that of the page | named when the day is outside |
   | several days | one run that has a day of it and ends later (`khufu2027`) | until the end of the page | |
@@ -2211,7 +2211,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - This costs no request, because the listing has no clock time and every page is read already.
 - **An event whose page was not read keeps its stored row (#844, #849).** The listing alone has no
   time and no shows, and for some events another day. So it writes a new row, and changes none that
-  the site still lists; one line under Watch names them. A page that is gone (404, or `{"data":[]}`)
+  is stored; one line under Watch names them. A page that is gone (404, or `{"data":[]}`)
   counts as not read too while the listing still has the event. When the listing has it over, that
   is an answer, and the stored row ends (#127). The page of a run of several days is asked for a
   second time in the same scrape.
