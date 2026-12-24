@@ -481,3 +481,56 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     },
   );
 });
+
+// The page of the second show said that the event had begun hours before.
+describe("SISTIC: two shows on one day (#849)", () => {
+  it.each([
+    ["frozen0427", "Sat, 03 Apr 2027", "Sat, 3 Apr 2027, 2.30pm & 7.30pm", null, "14:30", "19:30"],
+    ["cmat0127", "Mon, 04 Jan 2027", "Mon, 4 Jan 2027, 10.30am & 3pm", null, "10:30", "15:00"],
+    ["mob200127", "Sat, 30 Jan 2027", "Sat, 30 Jan 2027 2.30pm & 8pm", null, "14:30", "20:00"],
+    [
+      "httyd20127",
+      "Sat, 23 Jan 2027",
+      "Sat, 23 Jan 2027",
+      "<p>3pm &amp; 8pm</p>",
+      "15:00",
+      "20:00",
+    ],
+  ])("%s has both", async (alias, listed, event_date, event_date_notes, first, second) => {
+    const page = { alias, listed, event_date, event_date_notes };
+    const row = await rowAt("2026-12-25T03:00", page);
+    const day = row!.start.slice(0, 10);
+    expect(row).toMatchObject({
+      start: `${day}T${first}:00+08:00`,
+      is_recurring: true,
+      shows: [`${day} ${first}`, `${day} ${second}`],
+    });
+  });
+
+  it.each([
+    ["one show", "Fri, 29 Jan 2027 8pm", null],
+    ["one show with its end", "Fri, 29 Jan 2027, 5pm - 7.30pm", null],
+    ["one show, and when the doors open", "Fri, 29 Jan 2027, 8pm", "<p>Door open at 7pm</p>"],
+    ["two shows on another day than the listing", "Sat, 30 Jan 2027, 2pm & 8pm", null],
+  ])("has no sessions with %s", async (_, event_date, event_date_notes) => {
+    const page = { alias: "1642564", listed: "Fri, 29 Jan 2027", event_date, event_date_notes };
+    const row = await rowAt("2026-12-25T03:00", page);
+    expect(row).toMatchObject({ is_recurring: false, shows: [] });
+    expect(row!.start).toContain("2027-01-29");
+  });
+
+  // Both days and one time: the event was on its first day alone, and without its time.
+  it("has the show of each day that the page writes as a run (message0127)", async () => {
+    const row = await rowAt("2026-12-25T03:00", {
+      alias: "message0127",
+      listed: "Sun, 17 Jan 2027",
+      event_date: "16 - 17 Jan 2027, 7.30pm",
+      event_date_notes: null,
+      publish_end_date_time: "2027-01-17T23:59:00",
+    });
+    expect(row).toMatchObject({
+      start: "2027-01-16T19:30:00+08:00",
+      shows: ["2027-01-16 19:30", "2027-01-17 19:30"],
+    });
+  });
+});
