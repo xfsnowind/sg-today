@@ -461,13 +461,14 @@ const NOT_EVERY_WEEK = new RegExp(
  * Every sentence that can say when, and a heading above one, has to be written in one of
  * these three ways and say nothing else:
  *  1. weekdays with their times, each week: "Fri 7pm - 9pm, Sat & Sun 10am - 12pm"
- *  2. dates with their times: "20 Jun 2026, 10am - 12pm & 27 Jun 2026, 10am - 12pm"
- *  3. a weekday with its dates: "Every Saturday (5 Dec, 12 Dec): 10am - 12pm"
+ *  2. a weekday with its dates: "Every Saturday (5 Dec, 12 Dec): 10am - 12pm"
+ *  3. dates with their times, one of them after the run, which ends the series there:
+ *     "20 Jun 2026, 10am - 12pm & 11 Jul 2026, 10am - 12pm". Other lists can be the ends of
+ *     a course, or a part of it, so they are left to `parseListedSessions` (#266).
  *
  * So "closed on Mondays", "every 1st Saturday", "fortnightly" and "doors open at 9.30am"
  * give null, and so does a title or summary (`about`) that says "monthly". `run`, the first
- * and last day, gives the dates their year. Two dates that are just these can be the ends
- * of a course, so they are left to `parseListedSessions` (#266).
+ * and last day, gives the dates their year.
  */
 function readWholeSchedule(
   description: string,
@@ -486,16 +487,16 @@ function readWholeSchedule(
   const isAll = (grammar: RegExp, remark: RegExp) =>
     !!matchWholeText(schedule, grammar, remark)?.length;
   const isWeekly = isAll(WEEKLY, WEEKLY_REMARK) && !NOT_EVERY_WEEK.test(`${about}\n${schedule}`);
-  const isDated = isAll(DATED, DATED_REMARK) || isAll(DAY_WITH_DATES, DATED_REMARK);
-  if (!isWeekly && !isDated) return null;
+  const isDayWithDates = isAll(DAY_WITH_DATES, DATED_REMARK);
+  if (!isWeekly && !isDayWithDates && !isAll(DATED, DATED_REMARK)) return null;
 
   const written = run.map((day) => fromSGTWallClock(day).toFormat("d MMM yyyy", { locale: "en" }));
   const read = parseOccurrenceText(schedule, written.join(" - "), "eventbrite");
   if (isWeekly) return read;
   const dates = read?.occurrences?.map(({ date }) => date) ?? [];
-  const areEnds = isAll(DATED, DATED_REMARK) && `${dates}` === `${run}`;
   // One date is no series: the event is that session.
-  return dates.length > 1 && !areEnds ? read : null;
+  if (dates.length < 2) return null;
+  return isDayWithDates || dates.some((date) => date > run[1]) ? read : null;
 }
 
 /**
@@ -893,7 +894,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             baseDate = apiDate; // Don't go before the series start
           }
           const start = `${baseDate}T${parsedSchedule.start}:00+08:00`;
-          const run = listedSessions.has(event) ? null : describedRun(event, fullDesc);
+          const run = describedRun(event, fullDesc);
           if (run) listedSessions.set(event, { occurrences: run.sessions });
           // No session is left, so the event stays as the API gave it, without the
           // excerpt: sessions would be made from that. Dates that the description

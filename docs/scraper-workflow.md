@@ -1758,9 +1758,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   sessions.
   It does so only when `readWholeSchedule` reads the whole schedule, because a
   part left out is wrong again every week. Every sentence that can say when has
-  to be weekdays with their times ("Fri 7pm - 9pm, Sun 10am - 12pm"), dates with
-  their times, or a weekday with its dates ("Every Saturday (5 Dec, 12 Dec):
-  10am"), and nothing else. "Closed on Mondays", "every 1st Saturday",
+  to be weekdays with their times ("Fri 7pm - 9pm, Sun 10am - 12pm"), a weekday
+  with its dates ("Every Saturday (5 Dec, 12 Dec): 10am"), or dates that go on
+  after the run, which are cut there, and nothing else. A list within the run
+  stays with `parseListedSessions`. "Closed on Mondays", "every 1st Saturday",
   "fortnightly", or a title such as "Monthly Pottery" leave the event what it
   had: the next session. Limit: so does a harmless "Free entry before 11pm".
 - **A start read after the listing's run is not used (#581).** A schedule names
