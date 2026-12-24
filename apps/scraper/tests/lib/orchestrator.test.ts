@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { RuleCount } from "../../src/lib/rules/active-rules.js";
+import type { ScraperRunSummary } from "../../src/runner.js";
 
 // Track call ordering across the lifecycle so we can assert
 // "clear before scrape" and "flush after scrape" without depending on
@@ -27,7 +28,7 @@ const {
     flushAllMock: vi.fn(async () => {
       callOrder.push("flushAll");
     }),
-    runScraperMock: vi.fn(async (name: string) => {
+    runScraperMock: vi.fn(async (name: string): Promise<ScraperRunSummary | void> => {
       callOrder.push(`runScraper:${name}`);
     }),
     purgePastMock: vi.fn(async () => {
@@ -375,12 +376,12 @@ describe("runScrapers", () => {
   // SRUN-12 (#156): `scraper_runs` is what the dry-day counts are read from.
   it("names the sources whose run was not recorded on one Watch line, which does not escalate", async () => {
     const healthAfter = async (sources: string[]) => {
-      runScraperMock.mockImplementation((async (name: string) => ({
+      runScraperMock.mockImplementation(async (name: string) => ({
         source: name,
         status: "success",
         found: name === "activesg" ? 0 : 5,
         ...(sources.includes(name) && { notRecorded: "update failed: permission denied" }),
-      })) as never);
+      }));
       await runScrapers();
       const [digest] = sendDigestMock.mock.lastCall as unknown as [{ health: ScrapeHealth }];
       // The database of this file answers no read, which has a line of its own.
@@ -410,12 +411,12 @@ describe("runScrapers", () => {
   });
 
   it("clips the error of a run that was not recorded: a gateway answers with a whole page", async () => {
-    runScraperMock.mockImplementationOnce((async (name: string) => ({
+    runScraperMock.mockImplementationOnce(async (name: string) => ({
       source: name,
       status: "success",
       found: 5,
       notRecorded: `insert failed: ${"<p>".repeat(1000)}`,
-    })) as never);
+    }));
 
     await runScrapers();
 

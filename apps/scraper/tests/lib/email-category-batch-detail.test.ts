@@ -23,6 +23,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import type { DeepSeekStats } from "../../src/lib/deepseek/deepseek-stats.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("digest category-batch event detail", () => {
   const originalFetch = globalThis.fetch;
@@ -41,7 +42,7 @@ describe("digest category-batch event detail", () => {
   });
 
   function statsWith(calls: DeepSeekStats["calls"]): DeepSeekStats {
-    return {
+    return deepseekStats({
       date_calls_by_source: {},
       date_cache_hits_by_source: {},
       category_batches: 1,
@@ -50,7 +51,7 @@ describe("digest category-batch event detail", () => {
       price_calls_by_source: {},
       total_api_calls: calls?.length ?? 0,
       calls,
-    };
+    });
   }
 
   /** Sends the digest through a stubbed Resend fetch and returns the body text. */
@@ -63,7 +64,12 @@ describe("digest category-batch event detail", () => {
       // Non-empty so the digest actually sends (it skips when nothing happened).
       date: {
         autoResolved: [
-          { title: "Jazz Night", source: "sistic", time: "2026-05-01T20:00:00+08:00" },
+          {
+            title: "Jazz Night",
+            source: "sistic",
+            time: "2026-05-01T20:00:00+08:00",
+            ruleSaved: false,
+          },
         ],
         needsReview: [],
         rulesSaved: 0,
