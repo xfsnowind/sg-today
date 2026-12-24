@@ -4,9 +4,6 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
-vi.mock("../../src/lib/category/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("community"),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

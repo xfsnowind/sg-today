@@ -36,9 +36,6 @@ vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOrigin
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
   };
 });
-vi.mock("../../src/lib/category/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("others"),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

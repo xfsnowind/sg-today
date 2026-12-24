@@ -29,8 +29,13 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
+
+/** The categories that `upsertEvents` gives a parsed card. */
+const storedCategories = (card: ReturnType<typeof parseEventCards>[number]) =>
+  categorizeEvent({ ...card, isFree: card.is_free }).categories;
 
 /**
  * Generates a realistic NParks event card HTML.
@@ -153,7 +158,6 @@ describe("scrapeNParks", () => {
       "https://www.nparks.gov.sg/visit/events/nature-walk-botanic-gardens",
     );
     expect(ev1.ticket_url).toBe(ev1.source_url);
-    expect(Array.isArray(ev1.category)).toBe(true);
     expect(ev1.raw_date_text).toBe("Sat, 18 Apr 2026 09:00AM - 11:00AM");
 
     // Verify second event — date range
@@ -749,8 +753,8 @@ describe("parseEventCards", () => {
     expect(result).toHaveLength(1);
     // Plural NParks taxonomy → singular Title Case so word-boundary keyword regex matches
     expect(result[0].description).toBe("Guided Tour | Recurring");
-    expect(result[0].category).toContain("arts");
-    expect(result[0].category).not.toContain("others");
+    expect(storedCategories(result[0])).toContain("arts");
+    expect(storedCategories(result[0])).not.toContain("others");
   });
 
   it("falls back to null description when type label is missing", () => {
@@ -777,7 +781,7 @@ describe("parseEventCards", () => {
     `;
     const result = parseEventCards(html);
     expect(result[0].description).toBe("Exhibition | Limited Period");
-    expect(result[0].category).toContain("arts");
+    expect(storedCategories(result[0])).toContain("arts");
   });
 
   it("normalizes WORKSHOP type to Workshop so categorizer assigns workshops", () => {
@@ -791,7 +795,7 @@ describe("parseEventCards", () => {
     `;
     const result = parseEventCards(html);
     expect(result[0].description).toBe("Workshop | One-Off");
-    expect(result[0].category).toContain("workshops");
+    expect(storedCategories(result[0])).toContain("workshops");
   });
 
   it("extracts price from cost pill wrapped in <p> (audit: Nature Keeper $55.05)", () => {

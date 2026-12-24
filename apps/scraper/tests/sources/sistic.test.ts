@@ -392,8 +392,7 @@ describe("scrapeSistic", () => {
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toBe("Sands Theatre");
     expect(ev1.raw_date_text).toBe("Wed, 15 Apr - Sun, 30 Jun 2026");
-    expect(Array.isArray(ev1.category)).toBe(true);
-    // #86 — upsertEvents recomputes the category, so the genre has to reach it.
+    // #86 — upsertEvents computes the category, so the genre has to reach it.
     expect(ev1._categoryHint).toBe("Musical");
 
     // Verify free event

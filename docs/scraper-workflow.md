@@ -250,7 +250,7 @@ scrapers in this order, then send the digest."
 ### 2.2 Per-source Pipeline — fetch / enrich / upsert
 
 **Responsibility.** For one source, fetch the listing, normalize each
-item to `EventInsert`, enrich with detail-page calls if needed, and
+item to `ScraperEvent`, enrich with detail-page calls if needed, and
 write the rows.
 
 **Common shape.** Every source under `apps/scraper/src/sources/<source>.ts`
@@ -261,7 +261,7 @@ and its `collect` function. `collect` does A to C and returns the events.
 `{ found, created, updated }`:
 
 ```
-A. fetch listing                 → normalize cards → EventInsert[]
+A. fetch listing                 → normalize cards → ScraperEvent[]
 B. detail-page enrichment        → mutate inserts in-place
 C. per-source inline autofix     → applyDateAutoFix / applyPriceAutoFix
                                    for rows the primary path missed
@@ -274,14 +274,16 @@ F. reportAbandonedRows           → only for a complete listing: active
 ```
 
 **EventInsert** (`packages/types/src/event.ts`) — DB write contract;
-required fields: `title`, `start_time`, `is_free`, `category` (from
-`categorizeEvent()`), `is_sold_out`, `source`, `source_id` (unique
-within the source). Set `raw_date_text` whenever you have one — it's
-the input DeepSeek sees when the date pipeline misses.
+required fields: `title`, `start_time`, `is_free`, `category`,
+`source`, `source_id` (unique within the source). Set `raw_date_text`
+whenever you have one — it's the input DeepSeek sees when the date
+pipeline misses.
 
-**ScraperEvent extends EventInsert** — adds transient `_`-prefixed
-fields (e.g. `_pendingOccurrences`, `_meetupOnline`, `_categoryHint`).
-`upsertEvents` strips these before DB write.
+**ScraperEvent** — what a source builds: the same fields without
+`category`, which `upsertEvents` fills from `categorizeEvent()`, plus
+transient `_`-prefixed fields (e.g. `_pendingOccurrences`,
+`_meetupOnline`, `_categoryHint`). `upsertEvents` strips these before
+DB write.
 
 **One `source_id` twice in a batch.** `upsertEvents` writes the first
 event and drops the later one, since one request cannot write a row
@@ -494,7 +496,7 @@ read this way (§ eventbrite).
   (`lib/price/price-ask-state.ts`) — without it the whole fix is inert, as
   production proved. `enrichPriceFromPatterns` / 
   `enrichMandaiPriceFromPatterns` run in the SCRAPER, before
-  `upsertEvents`, on `EventInsert` objects just built from the source
+  `upsertEvents`, on `ScraperEvent` objects just built from the source
   page, so `event.price_asked_at` is ALWAYS undefined there and the
   skip can never fire. The stamp was landing in the DB and
   `price_patterns` had grown 0 → 2 rows, yet two consecutive slow runs
@@ -556,7 +558,7 @@ always wins over an optimistic `is_free=true` flag — see
 
 **`categorizeEvent()` in `lib/category/categorize.ts`.** Multi-layer matching:
 
-1. **Step 0 (DB rules)** — if `dbKeywords` is passed (loaded from
+1. **Step 0 (DB rules)** — if `learnedRules` is passed (loaded from
    `category_keywords` via `lib/category/category-keyword-cache.ts`) and at
    least one rule matches, those categories win. The rest of the
    matching block is **skipped entirely** — this is what makes
@@ -589,10 +591,9 @@ always wins over an optimistic `is_free=true` flag — see
    sticky loop had silently stopped closing for a third of its rules.
 
    **Firing telemetry** (2026-08-11): `categorizeEvent` reports every
-   anchor that fired through an optional collector (it stays a pure
-   function — its rule shape is re-declared inline precisely to avoid a
-   supabase dependency), and `upsertEvents` — the only call site that
-   passes `dbKeywords` — stamps `last_used_at` once per batch via
+   anchor that fired as `fired` (it stays a pure function — its rule
+   shape is re-declared inline precisely to avoid a supabase
+   dependency), and `upsertEvents` stamps `last_used_at` once per batch via
    `touchCategoryKeywords()`. The column had existed since the table was
    created and `/admin/category-keywords` rendered a "last used …" line
    from it, but **nothing ever wrote it**: all 1,506 production rows were
@@ -617,11 +618,12 @@ always wins over an optimistic `is_free=true` flag — see
    (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
 4. No-keyword events get `["others"]`.
 
-Recategorization runs on every upsert with full price context **and**
-`dbKeywords`, so the source's own `category` never reaches the row. A
+`upsertEvents` categorizes every event with full price context **and**
+the learned rules, and a source sets no `category` of its own. Only
+sportshub does, to choose the events whose ticket releases it reads. A
 source that classifies by its own label (a CMS tag, genre, pill
 category or event type) hands it over as `_categoryHint`; upsert
-categorizes `${hint} ${title}`. Before #86 the recompute read the bare
+categorizes `${hint} ${title}`. Before #86 it read the bare
 title and every such label was lost: the Kallang `Sport` tag never
 reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
 a row. A venue name alone is not a label: `Esplanade Theatre` matches
@@ -2410,7 +2412,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    reported as abandoned. `"partial"` for a search, a feed or a window of
    months. Add the source to the table in `docs/data-pipeline.md` §5.
 2. In `collect`, fetch the listing endpoint, normalize each item to
-   `EventInsert` and return `{ events }`, or `null` when there is nothing
+   `ScraperEvent` and return `{ events }`, or `null` when there is nothing
    to write. A complete listing also returns `coverage` when it has more
    than one page, and `unwritten`, the ids it names and you do not write.
    Do not call `upsertEvents` yourself, a test fails on it. Ask for every
@@ -2422,13 +2424,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    next to you. A test fails when a source calls `recordFetchFailure`
    itself. The recorded url is mailed, so a request with a secret in its
    url (eventbrite's `?token=`) must not go through them.
-3. **Required fields per `EventInsert`:** `title`, `start_time`,
-   `is_free`, `category` (from `categorizeEvent()`), `is_sold_out`,
-   `source`, `source_id` (unique within the source). If the source
-   has its own label to classify by (tag, genre, event type, not a
-   bare venue name), set `_categoryHint` too: `upsertEvents`
-   recomputes the category and sees only the title, the description
-   and that hint.
+3. **Required fields per `ScraperEvent`:** `title`, `start_time`,
+   `is_free`, `source`, `source_id` (unique within the source). Do
+   not set `category`: `upsertEvents` computes it from the title, the
+   description and the price. If the source has its own label to
+   classify by (tag, genre, event type, not a bare venue name), hand
+   it over as `_categoryHint`.
 4. If date parsing isn't trivial, write a handler in
    `lib/handlers/<source>.ts` and have the date-handler chain pick
    it up via `registerHandler` (or the static map in

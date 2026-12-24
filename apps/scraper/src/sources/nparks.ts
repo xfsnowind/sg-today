@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
@@ -10,7 +9,7 @@ import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.nparks.gov.sg";
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
@@ -133,8 +132,8 @@ export function parseLastPage(html: string): number | null {
   return m ? Number(m[1]) : null;
 }
 
-export function parseEventCards(html: string): EventInsert[] {
-  const inserts: EventInsert[] = [];
+export function parseEventCards(html: string): ScraperEvent[] {
+  const inserts: ScraperEvent[] = [];
   const wrapperCount = (html.match(/card-wrapper/gi) || []).length;
   const titleCount = (html.match(/event-card-title/gi) || []).length;
   console.log(
@@ -319,7 +318,6 @@ export function parseEventCards(html: string): EventInsert[] {
       description: eventType,
       start_time: resolvedStartTime,
       end_time: resolvedEndTime,
-      category: categorizeEvent(title, eventType, isFree, "nparks"),
       is_free: isFree,
       is_sold_out: false,
       ticket_url: sourceUrl,
@@ -329,7 +327,7 @@ export function parseEventCards(html: string): EventInsert[] {
       source_id: sourceId,
       source_url: sourceUrl,
       ...(price ? { price_min: price.min, price_max: price.max, currency: price.currency } : {}),
-    } satisfies EventInsert);
+    } satisfies ScraperEvent);
   }
 
   return inserts;

@@ -150,7 +150,6 @@ describe("readVenuePage", () => {
 describe("applyVenuePatch", () => {
   const event = (over: Partial<EventInsert> = {}): EventInsert => ({
     title: "A Show",
-    category: ["arts"],
     source: "visitsg",
     source_id: "a-show",
     start_time: "2027-03-01T00:00:00.000Z",

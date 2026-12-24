@@ -1,7 +1,6 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const SUBREDDITS = ["singapore", "askSingapore"];
 const KEYWORDS = "event+OR+festival+OR+concert+OR+exhibition+OR+workshop+OR+happening";
@@ -13,7 +12,7 @@ export const scrapeReddit = defineSource({
 });
 
 async function collectReddit(): Promise<PartlyCollected> {
-  const allEvents: EventInsert[] = [];
+  const allEvents: ScraperEvent[] = [];
 
   for (const sub of SUBREDDITS) {
     const url = `https://www.reddit.com/r/${sub}/search.json?q=${KEYWORDS}&restrict_sr=1&sort=new&limit=50`;
@@ -30,7 +29,6 @@ async function collectReddit(): Promise<PartlyCollected> {
         title: p.title,
         description: p.selftext?.slice(0, 500) ?? null,
         start_time: created.toISOString(),
-        category: categorizeEvent(p.title, p.selftext),
         is_free: true,
         ticket_url: p.url?.startsWith("https://www.reddit.com") ? null : p.url,
         image_url: p.thumbnail?.startsWith("http") ? p.thumbnail : null,

@@ -1,5 +1,4 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { asNumber } from "../lib/handlers/_price-base.js";
 import {
   floorWhenListingOmitsMin,
@@ -1328,7 +1327,6 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
         description,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(title, genre),
         _categoryHint: genre,
         price_min: priceMin,
         price_max: priceMax,
