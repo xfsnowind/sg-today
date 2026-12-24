@@ -2135,6 +2135,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `parseDatedSchedule` reads the detail's `event_date` then, and only when it is
   dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026, 7.30pm -
   Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
+- **An open attraction can be listed on one day years ahead (#826).** teamLab
+  Future World has 31 Dec 2030 as its `start_date` and its `end_date`, so it
+  was on the site for that day alone. The date text does not show the
+  difference: 666 of the 1,119 rows stored on 2026-12-23 name one day twice,
+  and most of them are one-night shows. The detail page does. Its
+  `event_date` is `Daily`, and its `on_sale_date` is of 2021. `openSince` lets
+  such a row begin on the day its sale began, and its sessions, if the notes
+  give hours by weekday, cover that run. The sale must have begun more than
+  two years before the listed day: the longest that a stored one-night show
+  was on sale is 436 days (`comedy0727`). A listing of several weeks
+  (`clkc2015`, `Fri, 01 Nov - Sun, 01 Dec 2030`) stays as it is, because
+  `Daily` does not contradict it.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`
