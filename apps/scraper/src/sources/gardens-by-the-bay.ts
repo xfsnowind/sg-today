@@ -2,6 +2,7 @@ import { DateTime } from "luxon";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
@@ -48,6 +49,20 @@ interface GBTBResponse {
 
 // parseDateRange imported from lib/handlers/gbtb.ts
 
+/** The date, the hours and the place of an event, without the HTML around them. */
+function infoTextOf(item: GBTBItem): string {
+  // info format: <span class="gbb-event">Fri, 13 Mar - Wed, 15 Apr 2026</span>
+  //              <span class="gbb-hours">9.00am - 9.00pm</span>
+  //              <span class="gbb-location">Flower Dome</span>
+  return (
+    (item.info ?? "")
+      .replace(/<[^>]+>/g, " ")
+      // No date pattern reads a non-breaking space (#620).
+      .replace(/&nbsp;|\u00a0/g, " ")
+      .trim()
+  );
+}
+
 /**
  * Extract a URL slug from a GBTB page path like
  * "/en/things-to-do/calendar-of-events/sakura.html".
@@ -76,6 +91,8 @@ async function collectGBTB(): Promise<Collected | null> {
   const autoFixTargets: ScraperEvent[] = [];
   // Those among them whose own day is not on the calendar (#598).
   const undated = new Set<ScraperEvent>();
+  const listed: GBTBItem[] = [];
+  const unwritten = new Set<string>();
   // How far the walk got against upstream's own page count: the abandoned-row
   // check runs only when it reached the end (PR #194 review).
   let pagesRead = 0;
@@ -107,11 +124,14 @@ async function collectGBTB(): Promise<Collected | null> {
     // No empty answer of the site has been recorded, so a first page that states
     // a total of zero may leave both lists out.
     const statesNoEvents = page === 1 && (data?.totalPages === 0 || data?.resultTotal === 0);
-    if (!Array.isArray(data?.items) && !Array.isArray(data?.searchResults) && !statesNoEvents) {
-      const detail = "listing answered 200 with neither items nor searchResults";
+    if (!Array.isArray(data?.items) && !statesNoEvents) {
+      const hasFallback = Array.isArray(data?.searchResults);
+      const detail = hasFallback
+        ? "listing answered 200 without items, so searchResults was read"
+        : "listing answered 200 with neither items nor searchResults";
       console.error(`[gbtb] Page ${page}: ${detail}`);
       recordStructureWarning({ source: "gbtb", selector: "items", detail, url });
-      break;
+      if (!hasFallback) break;
     }
 
     pagesRead = page;
@@ -123,21 +143,19 @@ async function collectGBTB(): Promise<Collected | null> {
       `[gbtb] Page ${page}: ${results.length} items (source: ${data.items?.length ? "items" : "searchResults"})`,
     );
 
+    listed.push(...results);
     for (const item of results) {
       if (!item.title) continue;
 
       const title = item.title;
       const description = item.note?.slice(0, 500) ?? null;
 
-      // Parse date and time from `info` HTML field
-      // info format: <span class="gbb-event">Fri, 13 Mar - Wed, 15 Apr 2026</span>
-      //              <span class="gbb-hours">9.00am - 9.00pm</span>
-      //              <span class="gbb-location">Flower Dome</span>
-      const infoText = (item.info ?? "")
-        .replace(/<[^>]+>/g, " ")
-        // No date pattern reads a non-breaking space (#620).
-        .replace(/&nbsp;|\u00a0/g, " ")
-        .trim();
+      const infoText = infoTextOf(item);
+      if (!infoText) {
+        // Written on today's date, it moved to the next day with every run (#710).
+        if (item.url) unwritten.add(slugFromUrl(item.url));
+        continue;
+      }
 
       // Detect single-edge "Until X" phrasing first — the pipeline's date
       // parsers can't tell that there's no real start, so they happily
@@ -271,7 +289,16 @@ async function collectGBTB(): Promise<Collected | null> {
     }
   }
 
-  if (inserts.length === 0) {
+  reportMissingFields({
+    source: "gbtb",
+    list: "items",
+    url: API_URL.replace("{PAGE}", "1"),
+    events: listed,
+    fields: { title: (e) => e.title, info: infoTextOf },
+    nameOf: (e) => e.title ?? e.url,
+  });
+
+  if (inserts.length === 0 && unwritten.size === 0) {
     return null;
   }
 
@@ -378,5 +405,9 @@ async function collectGBTB(): Promise<Collected | null> {
     }
   }
 
-  return { events: inserts, coverage: { read: pagesRead, total: totalPages, unit: "pages" } };
+  return {
+    events: inserts,
+    unwritten,
+    coverage: { read: pagesRead, total: totalPages, unit: "pages" },
+  };
 }
