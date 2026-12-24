@@ -317,6 +317,25 @@ describe("extractOnSale", () => {
     expect(getStats().total_api_calls).toBe(0);
   });
 
+  // The cache also holds what the regex read and "no date in it": serving those
+  // again saved no call, so the digest must not count them as avoided (#596).
+  it.each([
+    ["the regex can read", LABELLED_SIG],
+    ["without a date", "Tickets on sale soon"],
+  ])("does not count a cached text %s as a call avoided", async (_, signature) => {
+    mockCacheHit({
+      on_sale_at: null,
+      on_sale_tiers: [],
+      confidence: 100,
+      created_at: new Date().toISOString(),
+      hit_count: 2,
+    });
+
+    const r = await extractOnSale("sportshub", signature, { title: "x" });
+    expect(r.cached).toBe(true);
+    expect(getStats().onsale_cache_hits_by_source).toEqual({});
+  });
+
   it("re-extracts when the release wording changes", async () => {
     mockCacheMiss();
     modelReturns([

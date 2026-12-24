@@ -167,6 +167,13 @@ export interface DigestCall extends DeepSeekCallRecord {
    * too low".
    */
   rerun: "escalated" | "retried" | null;
+  /**
+   * What else explains the row's cost, in both parts of the email: which lane a
+   * category batch used and whether it gave up its anchors (two category rows
+   * can differ 5x in cost for that reason), and that every attempt timed out,
+   * since "? tok" alone reads like a cheap call that skipped usage.
+   */
+  notes: string[];
 }
 
 export interface SourceCount {
@@ -175,7 +182,7 @@ export interface SourceCount {
 }
 
 export interface CacheHitRow extends SourceCount {
-  cache: "date" | "category";
+  cache: "date" | "category" | "onsale";
   /** How many came through the normalised title, or null: only the category cache has that fallback. */
   viaTitle: number | null;
 }
@@ -270,6 +277,11 @@ function buildDeepSeekReport(digest: ScrapeDigest): DeepSeekReport | null {
       cache: "category" as const,
       viaTitle: titleHits[r.source] ?? 0,
     })),
+    ...countsOf(stats.onsale_cache_hits_by_source).map((r) => ({
+      ...r,
+      cache: "onsale" as const,
+      viaTitle: null,
+    })),
   ].sort(largestFirst);
   const cacheHitsSaved = totalOf(cacheHits);
   if (stats.total_api_calls === 0 && cacheHitsSaved === 0) return null;
@@ -316,6 +328,11 @@ function digestCall(call: DeepSeekCallRecord): DigestCall {
     ...call,
     wasted: /fail|reject|error|unresolved|truncated/i.test(call.outcome),
     rerun: (call.attempts ?? 1) > 1 ? (call.escalated ? "escalated" : "retried") : null,
+    notes: [
+      ...(call.anchor_lane ? ["[anchor]"] : []),
+      ...(call.retried_without_anchor ? ["(re-asked without anchors)"] : []),
+      ...(call.timed_out ? ["(timeout, no response)"] : []),
+    ],
   };
 }
 
