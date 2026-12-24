@@ -429,7 +429,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
   post-scrape cron 被删掉时就不再写 `raw_price_text` —— 于是低置信或单边
   的答案让事件逐字节不变，下次 scrape 再付一次钱。实测：同一张 visitsg
   卡片在**连续两次 slow run** 中都以 confidence 90 被回答（2,903 然后
-  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用），
+  2,851 token），两次都什么都没留下。现在只要收到答案（无论是否采用，被截断或
+  格式不对的也算，如 `"from 20"`，#674），
   戳和 snippet 都会写入（就地 mutate，由待执行的 `upsertEvents` 带上）。
   抑制是有期限的 —— `PRICE_ASK_TTL_DAYS` = 30，从本模块导出以便 scrape
   与 audit 两条路径共用同一个值 —— 因为场馆可能改价；snippet 变了会立即
