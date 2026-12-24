@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 40 tracked files, 7,283 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 40 tracked files, 7,309 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -73,7 +73,7 @@ The visitsg and mandai prose path:
 4. On a miss, `applyPriceAutoFix` in `price-backstop.ts` skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
 5. `runPriceFix` (`audit/audit-sweeps.ts`) is the audit-time sweep over the same events. It reads every page of its candidates before it writes, stops and returns the read error when a page fails, and counts a failed price write as failed, not fixed; the audit prints either failure in its closing summary (#284).
 
-SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets four passes in `handlers/sistic-price.ts` raise the floor (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
+SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets `sisticDetailPriceFloor` in `handlers/sistic-price.ts` raise the floor in four passes (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
 
 ### Ticket release times
 
@@ -136,7 +136,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 233 |
 | `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 114 |
 | `handlers/onepa-price.ts` | Inline `minPrice`/`maxPrice` JSON. No production caller (PCD-07) | `extractOnepaInlinePrices` | 38 |
-| `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor | `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 226 |
+| `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor, and their order | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 252 |
 | `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice` | 139 |
 | `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable` | 87 |
 

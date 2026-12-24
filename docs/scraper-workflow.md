@@ -1997,12 +1997,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   requests on this source today.** The listing API returns date
   RANGES with no clock time (`"Mon, 01 Sep - Mon, 28 Sep 2026"`), so
   the in-memory `start_time` is always a placeholder and
-  `needsTimeEnrichment` is true for essentially every event — time
+  `sisticNeedsDetailTime` is true for essentially every event — time
   enrichment already selects the whole catalogue and the gate is a
   subset of it. Two consecutive runs both issued 330 detail requests
   with 319 release times already stored (2026-09-03). The gate is
   kept as the correct mechanism; making it bite requires narrowing
-  `needsTimeEnrichment`, a MODIFY of a rule that has guarded two
+  `sisticNeedsDetailTime`, a MODIFY of a rule that has guarded two
   real date bugs — tracked as follow-up on #60. When its read of the
   stored release times fails, the run fetches every detail page and
   records a `kind: "database"` warning (#447).
