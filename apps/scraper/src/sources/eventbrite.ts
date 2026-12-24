@@ -45,10 +45,6 @@ const MAX_DESC_FETCHES = 20;
  * — the same three-way agreement sistic's DETAIL_APPLY_CONFIDENCE enforces.
  */
 const EVENTBRITE_APPLY_CONFIDENCE = 80;
-// Max paid events to enrich via per-event API for price recovery. The
-// destination/search response often omits ticket_availability even when
-// expand is requested, so we fall back to /v3/events/{id}/?expand=...
-const MAX_PRICE_FETCHES = 250;
 const PRICE_CONCURRENCY = 5;
 const IMAGE_CONCURRENCY = 10;
 
@@ -404,16 +400,10 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
   // Per-event price enrichment: search API silently drops ticket_availability
   // even with expand requested, leaving price_min/max null on most paid
-  // events. Refetch each paid event with null price via /v3/events/{id}.
-  const allNeedsPrice = rawEvents.filter(
-    ({ insert }) => !insert.is_free && insert.price_min == null,
-  );
-  if (allNeedsPrice.length > MAX_PRICE_FETCHES) {
-    console.warn(
-      `[eventbrite] ${allNeedsPrice.length} paid events need price enrichment but cap is ${MAX_PRICE_FETCHES}; ${allNeedsPrice.length - MAX_PRICE_FETCHES} will be left null`,
-    );
-  }
-  const needsPrice = allNeedsPrice.slice(0, MAX_PRICE_FETCHES);
+  // events. Refetch each paid event with null price via /v3/events/{id}. The two
+  // searches return at most 500 events, so this needs no cap of its own: one of
+  // 250 left 60 of 310 events without a price on 2026-12-22.
+  const needsPrice = rawEvents.filter(({ insert }) => !insert.is_free && insert.price_min == null);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     sweeps.price.requested = needsPrice.length;
