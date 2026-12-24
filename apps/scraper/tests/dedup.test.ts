@@ -801,3 +801,48 @@ describe("dedup compares two sources' rows by SGT day, one source's by UTC day (
     ).toEqual({ tampines: "active", novena: "duplicate", meetup: "active" });
   });
 });
+
+// The digest is sent before dedup runs, so only the log says why a row is hidden.
+describe("the log", () => {
+  it("has a line with the reason for each decision, and a second run writes nothing", async () => {
+    const gbtb = "gardensbythebay.com.sg/tulipmania.html";
+    const listings: Partial<EventRow>[] = [
+      { id: "a1", source: "eventbrite", title: "Jazz Night in Town" },
+      { id: "a2", source: "sistic", title: "Jazz Night in Town" },
+      { id: "b1", source: "mandai", title: "BTS THE CITY ARIRANG at the Mandai Reserve" },
+      { id: "b2", source: "sentosa", title: "BTS THE CITY ARIRANG @ AltitudeX" },
+      { id: "c1", title: "Pottery Workshop @ Bedok", updated_at: "2026-06-15T00:00:00.000Z" },
+      { id: "c2", title: "Pottery Workshop @ Yishun" },
+      { id: "d1", title: "Voice and Keyboard @ Tampines", status: "duplicate" },
+      { id: "d2", title: "Voice and Keyboard @ Novena" },
+      { id: "e1", title: "Botanical Postcard Painting with Watercolour" },
+      { id: "e2", title: "Botanical Postcard Painting w. Watercolour" },
+      { id: "f1", source: "gbtb", title: "Tulipmania 2026", source_url: `https://www.${gbtb}` },
+      { id: "f2", source: "visitsg", title: "Tulips", source_url: `https://${gbtb}?utm_id=1` },
+    ];
+    // 04:00 SGT, when the UTC day is still the day before.
+    const start_time = "2026-04-19T20:00:00.000Z";
+    db.reset({
+      events: listings.map((row) => makeEvent({ source: "onepa", start_time, ...row })),
+    });
+    trigger.now = "2026-09-04T00:10:00.000Z"; // ten minutes after the scrape wrote the rows
+
+    await dedup();
+
+    expect(vi.mocked(console.log).mock.calls.map(([line]) => line)).toEqual([
+      "[dedup] Starting cross-source deduplication...",
+      "[dedup] Fetched 12 active and duplicate events",
+      `[dedup] Duplicate (same canonical url https://${gbtb}): "Tulipmania 2026" (gbtb) ≈ "Tulips" (visitsg) — marking visitsg/f2`,
+      '[dedup] Same-source series on 2026-04-19: "Pottery Workshop @ Bedok" ≈ "Pottery Workshop @ Yishun" — keeping freshest (onepa/c2)',
+      '[dedup] Same-source series on 2026-04-19: "Voice and Keyboard @ Tampines" ≈ "Voice and Keyboard @ Novena" — keeping current (onepa/d2)',
+      '[dedup] Same-source republish on 2026-04-19: "Botanical Postcard Painting with Watercolour" ≈ "Botanical Postcard Painting w. Watercolour" — keeping first (onepa/e1)',
+      '[dedup] Duplicate on 2026-04-20 (title match): "Jazz Night in Town" (eventbrite) ≈ "Jazz Night in Town" (sistic) — marking eventbrite/a1',
+      '[dedup] Kept both on 2026-04-20 (different places): "BTS THE CITY ARIRANG at the Mandai Reserve" (mandai) and "BTS THE CITY ARIRANG @ AltitudeX" (sentosa)',
+      "[dedup] Done — 5 duplicates (4 newly marked, 0 revived)",
+    ]);
+    expect(batchSizes()).toEqual([4]);
+
+    await dedup();
+    expect(batchSizes()).toEqual([4]);
+  });
+});
