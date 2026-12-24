@@ -8,6 +8,7 @@
  * the digest.
  */
 import { formatSgtIso, isEventOver, isSGTMidnight } from "@sg-today/types";
+import { namedClockTimes } from "../audit/validator.js";
 import { fromISO, SGT, sgtDate } from "../dates/sgt-time.js";
 import { oneLine } from "./well-formed-text.js";
 import type { EventInsert, OccurrenceInsert, SchedulePattern } from "@sg-today/types";
@@ -45,6 +46,9 @@ interface Times {
   end_time?: string | null;
 }
 
+type Scraped = Times & Pick<EventInsert, "raw_date_text">;
+
+/** What a scraped event says of its time. A day without a clock is SGT midnight. */
 interface Reading extends Times {
   /** The source names no end: this one is the day of the last session. */
   endsWithSessions?: boolean;
@@ -94,7 +98,7 @@ export function keepConfirmed(
 
 /** Whether a scraped event and its sessions say the confirmed time. */
 export function agreesWithConfirmed(
-  event: Times,
+  event: Scraped,
   sessions: OccurrenceInsert[],
   confirmed: Times,
 ): boolean {
@@ -107,17 +111,18 @@ export function agreesWithConfirmed(
  * at the confirmed time, or else the first), and the day of the last session past the
  * start when there is no end.
  */
-function readTimes(event: Times, sessions: OccurrenceInsert[], confirmed: Times): Reading {
-  const day = sgtDate(event.start_time);
-  const clocks = isDayOnly(event.start_time)
+function readTimes(event: Scraped, sessions: OccurrenceInsert[], confirmed: Times): Reading {
+  const start = startsAtEight(event.raw_date_text) ? event.start_time : asDay(event.start_time);
+  const day = sgtDate(start);
+  const clocks = isSGTMidnight(start)
     ? sessions
         .flatMap((s) => (s.date === day && s.start_time ? [s.start_time.slice(0, 5)] : []))
         .sort()
     : [];
   const shows = clocks.map((clock) => formatSgtIso(day, clock));
   const start_time =
-    shows.find((show) => sameTime(show, confirmed.start_time)) ?? shows[0] ?? event.start_time;
-  if (event.end_time) return { start_time, end_time: event.end_time };
+    shows.find((show) => sameTime(show, confirmed.start_time)) ?? shows[0] ?? start;
+  if (event.end_time) return { start_time, end_time: asDay(event.end_time) };
   const lastDay = sessions.reduce((last, { date }) => (date > last ? date : last), day);
   if (lastDay === day) return { start_time };
   return { start_time, end_time: formatSgtIso(lastDay, null), endsWithSessions: true };
@@ -139,21 +144,26 @@ function saysTheSame(read: Reading, confirmed: Times): boolean {
 
 /** To the minute, as the operator's form has no seconds. */
 function sameTime(read: string, confirmed: string): boolean {
-  if (isDayOnly(read)) return sgtDate(read) === sgtDate(confirmed);
+  if (isSGTMidnight(read)) return sgtDate(read) === sgtDate(confirmed);
   const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
   return minute(read) === minute(confirmed);
 }
 
+/** Several parsers (sistic, gbtb, visitsg, nparks) write a day without a clock as UTC midnight. */
+const asDay = (iso: string): string =>
+  iso.endsWith("T00:00:00.000Z") ? formatSgtIso(sgtDate(iso), null) : iso;
+
 /**
- * A day without a clock is SGT midnight, or the literal UTC midnight that several
- * parsers write (sistic, gbtb, visitsg, nparks), which an SGT clock reads as 08:00.
+ * UTC midnight is 08:00 in Singapore, so a start there can also be a clock: the date text
+ * says 8am, or is the instant that the source's own data gives.
  */
-const isDayOnly = (iso: string): boolean => iso.endsWith("T00:00:00.000Z") || isSGTMidnight(iso);
+const startsAtEight = (text: string | null | undefined): boolean =>
+  namedClockTimes(text ?? null).has("08:00") || /T00:00/.test(text ?? "");
 
 /** A day without a clock is over when the day is. */
 function isOver({ start_time, end_time }: Times, nowMs: number): boolean {
   const last = end_time ?? start_time;
-  const end = isDayOnly(last) ? formatSgtIso(sgtDate(last), "24:00") : end_time;
+  const end = isSGTMidnight(last) ? formatSgtIso(sgtDate(last), "24:00") : end_time;
   return isEventOver({ start_time, end_time: end }, nowMs);
 }
 
@@ -162,4 +172,4 @@ const describe = ({ start_time, end_time }: Times): string =>
   end_time ? `${inSgt(start_time)} to ${inSgt(end_time)}` : inSgt(start_time);
 
 const inSgt = (iso: string): string =>
-  isDayOnly(iso) ? sgtDate(iso) : fromISO(iso).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
+  isSGTMidnight(iso) ? sgtDate(iso) : fromISO(iso).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
