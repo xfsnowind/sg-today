@@ -338,6 +338,24 @@ describe("extractOnSale", () => {
       "a start without its label",
       [{ start: { year: 2026, month: 9, day: 11, hour: 12, minute: 0 } }],
     ],
+    // The page names the time ("Thursday, October 22 at 12pm"), so it is not "to be announced".
+    [
+      "0 for a year the page leaves out",
+      [{ label: "General Sale", start: { year: 0, month: 10, day: 22, hour: 12, minute: 0 } }],
+    ],
+    [
+      "null for a year the page leaves out",
+      [{ label: "General Sale", start: { year: null, month: 10, day: 22, hour: 12, minute: 0 } }],
+    ],
+    [
+      "null for the minutes of an hour",
+      [
+        {
+          label: "General Sale",
+          start: { year: 2026, month: 10, day: 22, hour: 12, minute: null },
+        },
+      ],
+    ],
   ])("is a failed call when no tier can be read: %s", async (_, tiers) => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const upsert = mockCacheMiss();
