@@ -1,6 +1,7 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportBudgetCap } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSentosaDate, parseSentosaEnd } from "../lib/handlers/sentosa.js";
@@ -228,16 +229,13 @@ async function fetchMonthEvents(month: number): Promise<SentosaEvent[]> {
   }
 
   if (pages > MAX_PAGES_PER_MONTH) {
-    const detail =
-      `month ${month} lists ${resultCount} events but the fetch budget is ` +
-      `${MAX_PAGES_PER_MONTH} pages of ${PAGE_SIZE} — ${resultCount - events.length} not read this run`;
-    console.error(`[sentosa] ${detail}`);
-    recordStructureWarning({
+    reportBudgetCap({
       source: "sentosa",
       selector: "eventlisting API pages (MAX_PAGES_PER_MONTH)",
-      detail,
+      detail:
+        `month ${month} lists ${resultCount} events but the fetch budget is ` +
+        `${MAX_PAGES_PER_MONTH} pages of ${PAGE_SIZE} — ${resultCount - events.length} not read this run`,
       url: APIM_URL,
-      truncation: "budget",
     });
   }
   return events;
