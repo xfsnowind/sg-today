@@ -74,17 +74,22 @@ async function readRows(): Promise<DedupRow[]> {
       .in("status", ["active", "duplicate"])
       .order("start_time", { ascending: true })
       // Breaks ties: many events start at the same moment, and without it a row
-      // could come back on two pages, pair with itself and be hidden (#444).
+      // could come back on two pages while another came on none, so that the
+      // second listing of the other one showed (#444).
       .order("id")
       .range(rows.length, rows.length + PAGE_SIZE - 1);
 
     if (error) throw new Error(`[dedup] Failed to fetch events: ${error.message}`);
     // An empty page ends the walk even when `count` disagrees (concurrent
     // deletes would otherwise spin here).
-    if (!data || data.length === 0) return rows;
+    if (!data || data.length === 0) break;
     rows.push(...data);
-    if (rows.length >= (count ?? 0)) return rows;
+    if (rows.length >= (count ?? 0)) break;
   }
+  // An event stored meanwhile, with an earlier start, moves the last row of a page
+  // onto the next one. Read twice, that row paired with itself and was hidden
+  // (#769). The offset counts it twice, so it is dropped only here.
+  return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
 
 /** Writes every batch and returns the errors of the ones that failed. */
