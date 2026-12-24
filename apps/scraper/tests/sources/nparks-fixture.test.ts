@@ -1,7 +1,7 @@
 /**
  * NParks golden-fixture tests (Improvement Roadmap I7).
  *
- * `parseEventCards` (sources/nparks.ts) is the pure listing-page parser:
+ * `parseEventCards` (lib/handlers/nparks-listing.ts) is the pure listing-page parser:
  *   HTML → EventInsert[]. It anchors on `event-card-title`, walks back into
  *   a ~1200-char context window for image / cost-pill / date particulars,
  *   and surfaces price + free-flag from the `event-card-type-cost` pill.
@@ -16,18 +16,9 @@
  *   - listing-card-paid: regular paid workshop with "$55.05" pill →
  *     is_free=false, price_min=price_max=55.05.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 import { loadFixture } from "../fixtures/_helpers/load.js";
-
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/store/upsert.js", () => ({
-  upsertEvents: vi.fn(),
-}));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
-  applyDateAutoFix: vi.fn(),
-}));
-
-import { parseEventCards } from "../../src/sources/nparks.js";
+import { parseEventCards } from "../../src/lib/handlers/nparks-listing.js";
 
 describe("nparks golden fixtures", () => {
   it("parses a 'Free' guided walk: title + 09:00 start + is_free=true", () => {
