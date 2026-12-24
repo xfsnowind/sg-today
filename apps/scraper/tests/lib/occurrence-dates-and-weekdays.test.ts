@@ -153,12 +153,20 @@ describe("another text is read as before", () => {
       ["a remark on the line itself", "Sundays : 1PM - 4PM (except 10 Jan)", [0, 6]],
       ["a month without a year", "February Schedule\nSundays : 1PM - 4PM", [0, 6]],
       ["a month of classes", "February 2027 Classes\nSundays : 1PM - 4PM", [0, 6]],
+      ["a remark beside the day", "Sundays (Beginner) : 1PM - 4PM", [0, 6]],
+      ["the time on the next line", "Sundays\n1PM - 4PM", [0, 6]],
       ["a date", "*No class on public holidays\nSat, 06 Feb 2027 1PM - 4PM", [6]],
     ])("%s", (_, below, weekdays) => {
       const parsed = parseOccurrenceText(`${JANUARY}\n${below}`, run)!;
       expect(parsed.occurrences).toBeUndefined();
       expect(parsed.weekdays).toEqual(weekdays);
     });
+  });
+
+  it.each(["Apron provided", "Marina Square"])("%s is no month", (line) => {
+    const notes = `January 2027 Schedule\nSaturdays : 9AM - 12PM\n${line}`;
+    const saturdays = ["02", "09", "16", "23", "30"].map((day) => `2027-01-${day} 09:00-12:00`);
+    expect(sessionsOf(notes, "Sat, 12 Dec - Sun, 28 Feb 2027")).toEqual(saturdays);
   });
 
   // Each period holds for the weekdays under it. They were taken for the whole run.
