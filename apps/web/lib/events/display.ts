@@ -1,4 +1,10 @@
-import { isEventOver, isSGTMidnight, type DateView, type Event } from "@sg-today/types";
+import {
+  isEventOver,
+  isSGTMidnight,
+  type DateView,
+  type Event,
+  type EventTimes,
+} from "@sg-today/types";
 import { localeToBCP47 } from "@/lib/format-date";
 import { isAllDayEvent } from "./classify";
 
@@ -11,7 +17,7 @@ export function hasUsableImage(e: Pick<Event, "image_url">): boolean {
   return !!e.image_url && e.image_url.trim().startsWith("http");
 }
 
-type RankableEvent = Pick<Event, "image_url" | "is_sold_out" | "start_time" | "end_time">;
+type RankableEvent = Pick<Event, "image_url" | "is_sold_out"> & EventTimes;
 
 /**
  * Lower sorts earlier. Sold out outranks image: a sold-out event is
