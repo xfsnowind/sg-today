@@ -848,6 +848,12 @@ describe("a run stamped 23:59 on both ends (#774)", () => {
     expect(e.is_recurring).toBeUndefined();
   });
 
+  it("starts at midnight when its end is a filler too, which is cleared", async () => {
+    const [start, end] = ["2026-06-27T23:59:00.000+08:00", "3000-06-27T23:59:00.000+08:00"];
+    const e = await scrapeOne(start, end, "Ongoing");
+    expect([e.start_time, e.end_time]).toEqual(["2026-06-27T00:00:00+08:00", null]);
+  });
+
   it("takes the sessions its When line names", async () => {
     const e = await scrapeOne(
       "2026-06-27T23:59:00.000+08:00",

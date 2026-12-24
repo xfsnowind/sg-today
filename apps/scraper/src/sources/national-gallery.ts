@@ -473,6 +473,8 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
   const when = extractWhenBlock(html);
   applyWhenProse(event, when);
 
+  // Read off the two stamps while both are there: a filler end is cleared below.
+  const hasNoHour = !event.is_recurring && isDayEndRun(event.start_time, event.end_time);
   // P1 fallback: if P2 didn't parse a real schedule and the JSON-LD end is a
   // placeholder, null end_time so the UI shows only a date range / no end.
   if (!event.is_recurring && looksLikePlaceholderEnd(event.start_time, event.end_time, when)) {
@@ -480,9 +482,7 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
   }
   // Midnight says that no hour is known. After the check above, to which a run of
   // more than a year from midnight has a filler end.
-  if (!event.is_recurring && isDayEndRun(event.start_time, event.end_time)) {
-    event.start_time = `${sgtDate(event.start_time)}T00:00:00+08:00`;
-  }
+  if (hasNoHour) event.start_time = `${sgtDate(event.start_time)}T00:00:00+08:00`;
 
   return event;
 }
