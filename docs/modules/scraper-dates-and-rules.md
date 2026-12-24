@@ -10,7 +10,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
 - `applyDateAutoFix(event, source)` in `lib/autofix/inline-autofix.ts`. Called by `sources/nparks.ts:420`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts:964`, and `sources/sistic.ts:1326`.
 - `applyOccurrenceAutoFix(event, source)`. Called from inside `upsertEvents` by `runOccurrenceBackstop` in `lib/store/upsert.ts`.
 - `shouldGenerateOccurrences` (seven sources), `parseOccurrenceText` and `generateOccurrences` (eight sources, see DATE-02), and `persistPendingOccurrences` (`defineSource`, for every source). `lib/store/upsert-plan.ts` also calls `parseOccurrenceText` to derive `schedule_pattern`.
-- Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `parseDate` (stb), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
+- Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `cardToEvent` and `readVenuePage` (visitsg), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
 - Digest counters read by `lib/run/orchestrator.ts`: `drainAutoFix`, `getActiveRuleCount`, `getOccurrenceFallbackHits`, `drainRuleFailures`, `drainRuleReadFailures`.
 - `parseStepMode` in `lib/run/parse-step-mode.ts` parses `--mode` for `src/index.ts`. It has nothing to do with dates and is in this slice for its name only.
 
@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 43 files and 9,654 lines.
+The slice has 45 files and 10,675 lines.
 
 ### Chain and shared parsers
 
@@ -107,6 +107,8 @@ The slice has 43 files and 9,654 lines.
 | `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 150 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 65, 26 |
+| `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 282 |
+| `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 482 |
 | `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |
 | `handlers/onepa.ts`, `handlers/onepa-sessions.ts` | Old OnePA date and session grammars. Orphaned since 8b4de9d9 | `parseOnePADate`, `parseRecurringWithMonthRange`, `extractOnepaSessions`, `parseWeekdayRange` | 148, 552 |
 | `lib/run/parse-step-mode.ts` | `--mode` argv parsing for `src/index.ts` | `parseStepMode`, `VALID_MODES` | 47 |
@@ -143,7 +145,7 @@ Tables:
 - `applyDateAutoFix` returns early when an event has more than one pending occurrence. Sports Hub `dates[]` rows depend on it.
 - `tryRules` records a throwing rule as a failure and keeps going. Do not turn it back into a silent skip. A failed `date_format_rules` read is reported too, never cached as "no rules".
 - Changing any parser, regex, table, or handler here is MODIFY in the CLAUDE.md sense and needs the four-step audit.
-- `lib/handlers/` does no I/O. `tests/lib/handlers/no-io.test.ts` walks the runtime imports of every handler and fails on any module outside its pure list (`date-utils`, `jsonld-event-safe`, `occurrence-generator`, `occurrence-text-parser`, `schedule-parser`, `sgt-time`, `structure-warnings`, `luxon`, and `@sg-today/types`). A fetch or a database call belongs in `sources/`.
+- `lib/handlers/` does no I/O. `tests/lib/handlers/no-io.test.ts` walks the runtime imports of every handler and fails on any module outside its pure list (`categorize`, `date-utils`, `html-utils`, `jsonld-event-safe`, `jsonld-extractor`, `occurrence-generator`, `occurrence-text-parser`, `schedule-parser`, `sgt-time`, `structure-warnings`, `luxon`, and `@sg-today/types`). A fetch or a database call belongs in `sources/`.
 - Doc drift: data-pipeline.md section 1, "Generic date / price / occurrence backstops", says all three backstops run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. The four sources listed under entry points call `applyDateAutoFix` themselves, as section 2 item 6 says, and visitsg and mandai call `applyPriceAutoFix`.
 
 ## Overlap and duplication

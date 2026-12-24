@@ -5,16 +5,12 @@
  */
 
 import { NextResponse } from "next/server";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import { openAdminMailbox, sendAdminEmail } from "@/lib/admin-email";
 import { escapeHtml, httpUrlOrNull } from "@/lib/escape-html";
 import type { ApiError, ApiOk } from "@/lib/api-answers";
 import { parseReportPayload, reportIssueLabel } from "@/lib/forms/report-issues";
 
 export const runtime = "edge";
-
-// Default sender; overridable via RESEND_FROM (round-5 DOC-1), read at request
-// time below.
-const FROM_EMAIL = "SG Today Reports <onboarding@resend.dev>";
 
 function formatDate(iso: string): string {
   return new Date(iso).toLocaleString("en-SG", {
@@ -30,17 +26,8 @@ function formatDate(iso: string): string {
 }
 
 export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
-  const apiKey = process.env.RESEND_API_KEY;
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (!apiKey || !adminEmail) {
-    // Fail-closed (I1): no hardcoded personal fallback recipient.
-    return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
-  }
-
-  // H3: cap public report submissions per IP.
-  if (!rateLimit(`report-event:${clientIp(request)}`, 5, 60_000)) {
-    return NextResponse.json({ error: "too many requests" }, { status: 429 });
-  }
+  const mailbox = openAdminMailbox(request, "report-event", 5);
+  if (mailbox instanceof NextResponse) return mailbox;
 
   let raw: unknown;
   try {
@@ -109,25 +96,13 @@ export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiEr
 </div>
 `.trim();
 
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify({
-      from: process.env.RESEND_FROM ?? FROM_EMAIL,
-      to: adminEmail,
+  return sendAdminEmail(
+    mailbox,
+    {
+      from: "SG Today Reports <onboarding@resend.dev>",
       subject: `[Event Report] ${issueLabels} — ${body.event_title}`,
       html: htmlBody,
-    }),
-  });
-
-  if (!res.ok) {
-    const err = (await res.text()).slice(0, 200);
-    console.error(`[report-event] Resend error ${res.status}: ${err}`);
-    return NextResponse.json({ error: "Failed to send report" }, { status: 502 });
-  }
-
-  return NextResponse.json({ ok: true });
+    },
+    "Failed to send report",
+  );
 }
