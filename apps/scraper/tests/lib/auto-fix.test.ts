@@ -866,8 +866,8 @@ describe("processAutoFix reports its rule-learning verdict", () => {
   });
 
   it("records nothing when the pre-gate skipped phase 2 entirely", async () => {
-    // No call spent, so no cost to report. Same rule as the sistic path: logging
-    // free skips buries the rows that cost money.
+    // No call spent, so no cost to report. Logging free
+    // skips buries the rows that cost money.
     answer({ ...PHASE1, is_reusable: false });
 
     await run();
@@ -879,8 +879,8 @@ describe("processAutoFix reports its rule-learning verdict", () => {
   it("records nothing when the phase-2 call itself was short-circuited", async () => {
     // Phase 1 answered from a cached/keyed run, then SKIP_DEEPSEEK=1 or a missing
     // API key made phase 2 return null before issuing a request. No call spent, so
-    // a `no-rule` row would be a phantom rejection — the same trap as the inline
-    // path. A spent-but-empty phase 2 returns a response OBJECT with `rule: null`,
+    // a `no-rule` row would be a phantom rejection.
+    // A spent-but-empty phase 2 returns a response OBJECT with `rule: null`,
     // which the test above covers.
     answer(PHASE1, null);
 

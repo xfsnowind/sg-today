@@ -6,9 +6,10 @@
  * also handles single-object payloads, `@graph` wrappers, and array-typed
  * `@type` defensively in case the CMS shape shifts.
  *
- * The node is returned as the page wrote it. Each source checks the dates with
- * `looksLikePlaceholderInstant` (`lib/jsonld/jsonld-event-safe.ts`) and has its
- * own fallback for a placeholder.
+ * The node is returned as the page wrote it, a placeholder date included.
+ * national-gallery and visitsg test the dates with `looksLikePlaceholderInstant`
+ * (`lib/jsonld/jsonld-event-safe.ts`); esplanade, luma and meetup take them as
+ * they are.
  */
 
 export interface JsonLdEvent {
