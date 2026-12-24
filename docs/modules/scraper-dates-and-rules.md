@@ -32,7 +32,7 @@ Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`
 9. After the upsert, `persistPendingOccurrences` looks up each event id and calls `upsertOccurrences`. `defineSource` passes it as `upsertEvents`' `afterWrite` callback, so it gets only the rows that were written. It isolates failures per event. A recurring event with no rows is demoted to `is_recurring: false` so the site still shows it.
 10. `autofix-buffer.ts`, `occurrence-fallback-stats.ts`, and the rule-failure and rule-read-failure records in `learned-rules.ts` collect what the orchestrator puts in the digest. A rule failure is one record per rule (`kind` date or price, source, `pattern_name`, first error, count), and it reaches Needs action through `health-history.ts`. A rule-read failure is one record per table and source (`kind` date, price or category, the last as source `all sources`), and reaches Needs action the same way. A candidate rule that throws while `validateRuleBeforePersist` judges it is only logged.
 
-The handler registry in `date-handler.ts` has ten keys. Only `sistic`, `sportshub`, `gbtb`, and `nparks` are reached in production. `esplanade`, `mandai`, `sentosa`, `national-gallery`, and `stb` return null from a stub `handle`. `national-gallery` and `stb` also do not match any source id (the ids are `natgallery` and `visitsg`). `onepa` has a real `handle`, but no production code calls `extractDateTime` with `onepa`.
+The handler registry in `date-handler.ts` has four keys: `sistic`, `sportshub`, `gbtb`, and `nparks`. The other sources call their own date parsers instead.
 
 ## File map
 
@@ -42,14 +42,14 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 57 files and 13,204 lines.
+The slice has 53 files and 12,325 lines.
 
 ### Chain and shared parsers
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `lib/dates/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 213 |
-| `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 298 |
+| `lib/dates/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 207 |
+| `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange` | 209 |
 | `lib/dates/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `fromDate`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate`; on a day string: `sgtMidnightMs`, `addDays`, `weekdayOf`, `dayDiff` | 128 |
 | `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear` | 1079 |
 | `lib/deepseek/date-thinking-policy.ts` | Decides whether a raw date text needs thinking mode | `dateTextNeedsThinking` | 146 |
@@ -110,24 +110,22 @@ The slice has 57 files and 13,204 lines.
 | `handlers/gbtb.ts` | Range, until, from, single, "Daily" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 341 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 271 |
-| `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 280 |
+| `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels` | 273 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 439 |
 | `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 144 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 267 |
-| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate`, stub `handle` | 70, 30 |
+| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate` | 62, 22 |
 | `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 273 |
 | `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 481 |
-| `handlers/esplanade.ts`, `handlers/natgallery.ts` | Stub `handle` plus a range parser nothing in production calls | `parseDateString`, `handle` | 15, 46 |
-| `handlers/onepa.ts`, `handlers/onepa-sessions.ts` | Old OnePA date and session grammars. Orphaned since 8b4de9d9 | `parseOnePADate`, `parseRecurringWithMonthRange`, `extractOnepaSessions`, `parseWeekdayRange` | 148, 552 |
 | `lib/run/parse-step-mode.ts` | `--mode` argv parsing for `src/index.ts` | `parseStepMode`, `VALID_MODES` | 47 |
 
 ## Data shapes
 
 - `ScheduleResult` (`lib/dates/schedule-parser.ts:30`) is `{ date, start, endDate, end, endDay? }`. `date` and `endDate` are SGT `YYYY-MM-DD`. `start` and `end` are SGT `HH:MM`. `endDay` is the day an `end` in the small hours falls on, set only by a parser that knows it (#399). `RuleResult` in `lib/rules/rule-engine.ts:7` has the first four fields.
 - `scheduleToISO` emits `YYYY-MM-DDTHH:MM:SS+08:00`. `DATE_POLICY` (`lib/deepseek/date-answer.ts`) emits the same form through `formatSgtIso`.
-- The older range parsers (`parseDateRangeString`, `handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel. `parseDate` in `handlers/stb.ts` returns SGT midnight (`...T00:00:00+08:00`), like `scheduleToISO` (#261).
+- The older range parsers (`handlers/nparks.ts`, `handlers/gbtb.ts`, `handlers/sistic.ts`) return UTC midnight ISO (`...T00:00:00.000Z`) for a date with no time. That instant is 08:00 SGT. `needsTimeEnrichment` in `handlers/sportshub.ts` treats it as a "no time" sentinel. `parseDate` in `handlers/stb.ts` returns SGT midnight (`...T00:00:00+08:00`), like `scheduleToISO` (#261).
 - `OccurrenceInsert` (`packages/types/src/event.ts`) is `{ date, start_time, end_time }`. `start_time` is SGT `HH:MM`, not an instant.
 - `OccurrenceTextResult` holds either `occurrences` or `weekdays` with `startTime`, `endTime`, `startDate`, `endDate`, and an optional `SchedulePattern`.
 - `ScraperEvent` fields written here: `start_time`, `end_time`, `raw_date_text`, `is_recurring`, `recurrence_pattern`, `_pendingOccurrences`, `review_status`.
@@ -145,7 +143,7 @@ Tables:
 
 ## Invariants and traps
 
-- SGT arithmetic goes through `lib/dates/sgt-time.ts`. CLAUDE.md forbids raw `new Date(string)`, manual `+8h`, and `Intl` zone conversion. A day and an `HH:MM` become a `+08:00` string through `formatSgtIso` of `packages/types/src/time.ts`, which joins without checking: the caller makes sure both exist, as `scheduleToISO` does. Where a parser needs `new Date`'s reading of a text (a day past the end of its month rolls over), it passes the `Date` to `fromDate`. The frozen `handlers/onepa*.ts` still do their own math.
+- SGT arithmetic goes through `lib/dates/sgt-time.ts`. CLAUDE.md forbids raw `new Date(string)`, manual `+8h`, and `Intl` zone conversion. A day and an `HH:MM` become a `+08:00` string through `formatSgtIso` of `packages/types/src/time.ts`, which joins without checking: the caller makes sure both exist, as `scheduleToISO` does. Where a parser needs `new Date`'s reading of a text (a day past the end of its month rolls over), it passes the `Date` to `fromDate`.
 - Handler order and the reason Layer 0 runs before rules: [data-pipeline.md section 2](../data-pipeline.md#2-datetime-extraction-self-healing-system) and [scraper-workflow.md section 2.3](../scraper-workflow.md#23-date-resolution).
 - Learned rules are untrusted code. The three gates run before every save, and the sandbox runs on every execution: [data-pipeline.md section 1](../data-pipeline.md#1-key-patterns--learned-rule-safety--deepseek-accounting).
 - Phase 2 runs only where the training text is the text rules later execute on: [scraper-workflow.md, "Where phase 2 may run"](../scraper-workflow.md#where-phase-2-may-run-and-what-gates-it).
@@ -161,13 +159,12 @@ Tables:
 
 Full entries are in the findings file for this round.
 
-- Unreachable handlers and helpers: `handlers/onepa.ts`, `handlers/onepa-sessions.ts`, five stub `handle` functions, `parseDateRangeString`, `parseDayMonthYear`. DATE-01.
 - What DATE-02 left of the pasted occurrence block. gbtb: a run is open all seven days unless its text says "every", and an end without a clock time counts as midnight of the last day. sistic: it shares the days (`scheduleDays`), but an event is marked recurring only once it has a session, 00:00 UTC counts as no time, and a run without a first day gets no weeks. natgallery: the first session becomes the row's start, and a placeholder end is capped at a year.
 - `safeParseEvent` and its types have never had a production caller. DATE-03.
 - `learnRuleFromInlineCall` has no caller and its gates have drifted from `processAutoFix`. DATE-04.
 - What DATE-06 left, because each differs from the shared one: the full month names in `handlers/mandai.ts`, the weekday table of `handlers/gbtb.ts`, and the month regexes with full names or `sept` (`schedule-parser.ts`, `handlers/gbtb.ts`, `handlers/sportshub.ts`, `onsale/onsale-parse.ts`).
-- Sixteen 12-hour clock parsers in thirteen files of `lib/`. DATE-07 joined two that were equal.
-- About ten `D Mon YYYY - D Mon YYYY` range parsers. DATE-08.
+- Eleven 12-hour clock parsers in eleven files of `lib/`. DATE-07 joined two that were equal.
+- Nine `D Mon YYYY - D Mon YYYY` range parsers. DATE-08.
 - `parseMultiSessionNotes` and `parseOccurrenceText` parse the same SISTIC notes with two grammars. DATE-09.
 - Two JSON-LD walks. `extractEventJsonLd` picks one event of the page. `handlers/sportshub.ts` goes on to the next event when the first has no date it accepts. DATE-10.
 - `NO_TIME_SOURCES` in `occurrence-classifier.ts` has no effect. DATE-11.

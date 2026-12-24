@@ -2,11 +2,9 @@ import { describe, it, expect } from "vitest";
 import {
   MONTH_MAP,
   MONTH_RE,
-  parseDayMonthYear,
   parseTimeToHHMM,
   parseTimeRange,
   parseISODateTime,
-  parseDateRangeString,
   ymd,
   ymdIfReal,
 } from "../../src/lib/dates/date-utils.js";
@@ -36,39 +34,6 @@ describe("ymd", () => {
     expect(ymd(2027, 1, 29)).toBe("2027-02-29");
     expect(ymdIfReal(2027, 1, 29)).toBeNull();
     expect(ymdIfReal(2028, 1, 29)).toBe("2028-02-29");
-  });
-});
-
-describe("parseDayMonthYear", () => {
-  it("parses '5 Apr 2026'", () => {
-    expect(parseDayMonthYear("5 Apr 2026")).toBe("2026-04-05T00:00:00.000Z");
-  });
-
-  it("parses 'Wed, 30 Nov 2022'", () => {
-    expect(parseDayMonthYear("Wed, 30 Nov 2022")).toBe("2022-11-30T00:00:00.000Z");
-  });
-
-  it("strips day-of-week prefix", () => {
-    expect(parseDayMonthYear("Sat, 1 Mar 2026")).toBe("2026-03-01T00:00:00.000Z");
-  });
-
-  it("returns null for empty string", () => {
-    expect(parseDayMonthYear("")).toBeNull();
-  });
-
-  it("returns null for invalid month", () => {
-    expect(parseDayMonthYear("5 Xyz 2026")).toBeNull();
-  });
-
-  it("returns null when Date.UTC produces NaN", () => {
-    const origUTC = Date.UTC;
-    Date.UTC = (() => NaN) as typeof Date.UTC;
-    try {
-      const result = parseDayMonthYear("5 Apr 2026");
-      expect(result).toBeNull();
-    } finally {
-      Date.UTC = origUTC;
-    }
   });
 });
 
@@ -207,58 +172,6 @@ describe("parseISODateTime", () => {
     expect(result).not.toBeNull();
     expect(result!.date).toBe("9999-99-99");
     expect(result!.start).toBe("99:99");
-  });
-});
-
-describe("parseDateRangeString", () => {
-  it("parses full date range DD Mon YYYY - DD Mon YYYY", () => {
-    const [start, end] = parseDateRangeString("1 Apr 2026 - 30 Jun 2026");
-    expect(start).toBe("2026-04-01T00:00:00.000Z");
-    expect(end).toBe("2026-06-30T00:00:00.000Z");
-  });
-
-  it("parses range without year on start: DD Mon - DD Mon YYYY", () => {
-    const [start, end] = parseDateRangeString("15 Mar - 30 Apr 2026");
-    expect(start).toBe("2026-03-15T00:00:00.000Z");
-    expect(end).toBe("2026-04-30T00:00:00.000Z");
-  });
-
-  it("parses same-month range: DD - DD Mon YYYY", () => {
-    const [start, end] = parseDateRangeString("1 - 15 Apr 2026");
-    expect(start).toBe("2026-04-01T00:00:00.000Z");
-    expect(end).toBe("2026-04-15T00:00:00.000Z");
-  });
-
-  it("parses single date: DD Mon YYYY", () => {
-    const [start, end] = parseDateRangeString("15 Apr 2026");
-    expect(start).toBe("2026-04-15T00:00:00.000Z");
-    expect(end).toBeNull();
-  });
-
-  it("parses US-format date: Month DD, YYYY", () => {
-    const [start, end] = parseDateRangeString("April 15, 2026");
-    expect(start).toBe("2026-04-15T00:00:00.000Z");
-    expect(end).toBeNull();
-  });
-
-  it("falls back to today for unparseable text", () => {
-    const [start, end] = parseDateRangeString("TBA");
-    const today = new Date();
-    today.setUTCHours(0, 0, 0, 0);
-    expect(start).toBe(today.toISOString());
-    expect(end).toBeNull();
-  });
-
-  it("handles en-dash and em-dash", () => {
-    const [start, end] = parseDateRangeString("1 Apr 2026 \u2013 30 Jun 2026");
-    expect(start).toBe("2026-04-01T00:00:00.000Z");
-    expect(end).toBe("2026-06-30T00:00:00.000Z");
-  });
-
-  it("parses full month name", () => {
-    const [start, end] = parseDateRangeString("15 September 2026");
-    expect(start).toBe("2026-09-15T00:00:00.000Z");
-    expect(end).toBeNull();
   });
 });
 

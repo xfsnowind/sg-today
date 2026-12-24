@@ -316,8 +316,7 @@ gbtb、nparks、sistic、esplanade、sentosa 和 sportshub 卡片的日期解析
 也读不出。范围的**第一天**不存在时，整个范围都不读：它的最后一天不是开始日。gbtb 和
 nparks 的 handler 用 `NO_DATE`（一个什么都没有的结果）表达这一点。返回 `null` 的话，
 Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的最后一天读成开始日。
-`parseDayMonthYear`、`parseDateRangeString`，以及现在没有来源用来读日期的 handler
-（heritage-fest、natgallery、onepa）仍用 `Date.UTC` 构造日期，仍会顺延。
+heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，仍会顺延。
 
 **范围只写一次年份（#599）。** `schedule-parser.ts` 的 `readRange` 读 gbtb 和 mandai 的
 "28 Dec - 3 Jan 2027"：第一天取最后一天的年份，如果因此排到最后一天之后，就取前一年
@@ -372,9 +371,9 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 - `lib/rules/rule-engine.ts` —— `loadRules`（只缓存读取成功的结果）、`tryRules`、
   `saveRule`（Supabase 错时抛异常）。
 - `lib/dates/schedule-parser.ts`、`lib/dates/date-utils.ts` —— 共享解析器。
-- `lib/handlers/{source}.ts` —— 单源解析器（gbtb、nparks、sistic、
-  sportshub、gbtb、onepa、mandai、sentosa、esplanade、natgallery、
-  stb）。
+- `lib/handlers/{source}.ts` —— 单源解析器。Layer 3 里有 gbtb、nparks、
+  sistic 和 sportshub。mandai、sentosa 和 visitsg（`stb.ts`）的由各自的
+  来源直接调用，不在链上。
 
 ### 2.4 价格解析
 
@@ -1881,8 +1880,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **价格就是 API 的 `MinPrice` / `MaxPrice`。** 两个都是 0 表示免费。
 - **日期不调用 DeepSeek。** `start_time` 和 `end_time` 就是 API 的
   `StartDate` / `EndDate`。没有行会标成 recurring，所以 occurrence
-  兜底也不会运行。`lib/handlers/onepa-sessions.ts` 里的三个描述解析
-  函数从 2026-05-20 起没有调用方。
+  兜底也不会运行。
 - **`xp.Cancelled` 是唯一的售罄信号（#404）。** 取消的活动写成
   `is_sold_out: true, is_sold_out_known: true`，于是 JSON-LD、静态
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
