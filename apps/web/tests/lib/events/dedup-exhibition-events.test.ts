@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { dedupExhibitionEvents } from "@/lib/event-utils";
+import { dedupExhibitionEvents } from "@/lib/events/classify";
 import type { Event } from "@sg-today/types";
 
 function ev(partial: Partial<Event>): Event {

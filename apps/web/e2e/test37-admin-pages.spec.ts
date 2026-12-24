@@ -55,6 +55,7 @@ test.describe("admin sign-in", () => {
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 2: page smoke behind a mocked session (E2E-42).
+// - review: a save answered late leaves the next editor as it is (#672).
 // - review: rows render, the pager moves the offset.
 // - rules: the toggle and Confirm post the row id to rule-mutation; Cancel
 //   posts nothing.
@@ -175,6 +176,46 @@ async function mockAdminPages(page: Page): Promise<AdminMock> {
 }
 
 test.describe("admin pages behind a mocked session", () => {
+  // Its own list, because the smoke below counts on 60 rows.
+  // jsdom moves no focus, so only a browser shows that typing can go on.
+  test("review: a save answered late leaves the next editor as it is", async ({ page }) => {
+    const mock = await mockAdminPages(page);
+    let rows = reviewRows(0, 3);
+    await page.route(/\/rest\/v1\/events\?/, (route) => {
+      const id = new URL(route.request().url()).searchParams.get("id")?.replace("eq.", "");
+      return reply(route, id ? rows.find((row) => row.id === id) : rows, {
+        "content-range": `0-${rows.length - 1}/${rows.length}`,
+      });
+    });
+    let answerSave = () => {};
+    const answered = new Promise<void>((resolve) => (answerSave = resolve));
+    const saved: unknown[] = [];
+    await page.route("**/admin/api/confirm", async (route) => {
+      saved.push(route.request().postDataJSON().eventId);
+      await answered;
+      rows = rows.slice(1);
+      return route.fulfill({ json: { ok: true } });
+    });
+    await signIn(page);
+    const row = (n: number) => page.getByText(`Review row ${n}`, { exact: true });
+
+    await row(1).click();
+    await page.getByRole("button", { name: "Save Event Only" }).click();
+    await expect.poll(() => saved).toEqual(["review-1"]);
+    await row(2).click();
+    await page.getByLabel("Save rule to rule list").check();
+    const ruleName = page.locator("div:has(> label:text-is('Rule Name')) > input");
+    await ruleName.pressSequentially("day");
+
+    answerSave();
+    await expect(page.getByText("2 total")).toBeVisible();
+    await expect(row(1)).toHaveCount(0);
+    await expect(ruleName).toBeFocused();
+    await page.keyboard.type("-month");
+    await expect(ruleName).toHaveValue("day-month");
+    expect(mock.unexpected).toEqual([]);
+  });
+
   test("review, rules, runs, scrapers, logout", async ({ page }) => {
     test.setTimeout(90_000);
     const mock = await mockAdminPages(page);
