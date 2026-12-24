@@ -42,10 +42,10 @@ function chain(table: string) {
     },
   };
 }
-vi.mock("@/lib/supabase-admin", () => ({
+vi.mock("@/lib/admin/supabase-admin", () => ({
   getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
 }));
-vi.mock("@/lib/require-admin", () => ({
+vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 

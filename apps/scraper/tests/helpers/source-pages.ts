@@ -152,8 +152,8 @@ export const SENTOSA_PAGE = "https://www.sentosa.com.sg/en/things-to-do/events/"
 export const sentosaEvent = {
   id: "sen-1",
   eventName: "Beach Party",
-  startDate: "5 Mar 2027",
-  endDate: "6 Mar 2027",
+  startDate: "2027-03-05T00:00:00",
+  endDate: "2027-03-06T00:00:00",
   description: "On the beach",
   detailPageUrl: "/en/things-to-do/events/beach-party/",
 };

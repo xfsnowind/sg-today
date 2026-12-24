@@ -1,6 +1,6 @@
 import type { NextResponse } from "next/server";
 import type { ApiError } from "@/lib/api-answers";
-import { requireAdmin } from "@/lib/require-admin";
+import { requireAdmin } from "@/lib/admin/require-admin";
 
 /**
  * Makes an /admin/api/* handler, which runs only for a caller that

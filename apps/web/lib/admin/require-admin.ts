@@ -1,4 +1,4 @@
-import { getServerSupabase } from "./supabase-server";
+import { getServerSupabase } from "@/lib/supabase-server";
 
 /**
  * Server-side admin guard for /admin/api/* route handlers.
@@ -6,7 +6,7 @@ import { getServerSupabase } from "./supabase-server";
  * The admin browser client (lib/supabase.ts) stores its session in
  * localStorage, NOT a cookie, so the edge route handlers cannot read a
  * session cookie. The admin pages therefore send the Supabase access token in
- * an `Authorization: Bearer <jwt>` header (see lib/admin-fetch.ts) and this
+ * an `Authorization: Bearer <jwt>` header (see lib/admin/admin-fetch.ts) and this
  * guard verifies it against GoTrue with `auth.getUser(token)`.
  *
  * Prior to this, the ONLY gate was a client-side useEffect redirect in

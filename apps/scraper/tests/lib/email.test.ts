@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("sendScrapeDigest", () => {
   const originalFetch = globalThis.fetch;
@@ -673,13 +674,13 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12, eventbrite: 8, onepa: 4 },
           category_batches: 3,
           category_events: 60,
           price_calls_by_source: { visitsg: 5, mandai: 2 },
           total_api_calls: 12 + 8 + 4 + 3 + 5 + 2,
-        },
+        }),
       }),
     );
 
@@ -706,13 +707,13 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 5 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 5,
-        },
+        }),
       }),
     );
 
@@ -740,13 +741,13 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: {},
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 0,
-        },
+        }),
       }),
     );
 
@@ -766,13 +767,13 @@ describe("sendScrapeDigest", () => {
         category: { fixed: [], rulesSaved: 0 },
         price: { fixed: [], rulesSaved: 0 },
         ruleSaveFailures: [],
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 7 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 7,
-        },
+        }),
       }),
     );
 
@@ -795,7 +796,7 @@ describe("sendScrapeDigest", () => {
         category: { fixed: [], rulesSaved: 0 },
         price: { fixed: [], rulesSaved: 0 },
         ruleSaveFailures: [],
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: {},
           date_cache_hits_by_source: { sistic: 5, eventbrite: 4, onepa: 10 },
           category_batches: 0,
@@ -803,7 +804,7 @@ describe("sendScrapeDigest", () => {
           category_cache_hits_by_source: { sistic: 3 },
           price_calls_by_source: {},
           total_api_calls: 0,
-        },
+        }),
       }),
     );
 
@@ -823,7 +824,7 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -852,7 +853,7 @@ describe("sendScrapeDigest", () => {
               usage: { prompt: 500, completion: 110, total: 610 },
             },
           ],
-        },
+        }),
       }),
     );
 
@@ -871,14 +872,14 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { onepa: 1 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 1,
           calls: [{ source: "onepa", kind: "date", title: "Mystery Event", outcome: "failed" }],
-        },
+        }),
       }),
     );
 
@@ -895,7 +896,7 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -923,7 +924,7 @@ describe("sendScrapeDigest", () => {
             },
           ],
           total_tokens: { prompt: 900, completion: 1800, total: 2700 },
-        },
+        }),
       }),
     );
 
@@ -948,7 +949,7 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 2 },
           category_batches: 0,
           category_events: 0,
@@ -968,7 +969,7 @@ describe("sendScrapeDigest", () => {
             },
           ],
           total_tokens: { prompt: 400, completion: 800, total: 1200 },
-        },
+        }),
       }),
     );
 
@@ -988,7 +989,7 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12 },
           category_batches: 2,
           category_events: 30,
@@ -1002,7 +1003,7 @@ describe("sendScrapeDigest", () => {
             },
           },
           total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
-        },
+        }),
       }),
     );
 
@@ -1024,14 +1025,14 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 12 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 12,
           total_tokens: { prompt: 28400, completion: 5720, total: 34120 },
-        },
+        }),
       }),
     );
 
@@ -1047,13 +1048,13 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 3 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 3,
-        },
+        }),
       }),
     );
 
@@ -1080,14 +1081,14 @@ describe("sendScrapeDigest", () => {
     const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       makeDigest({
-        deepseek: {
+        deepseek: deepseekStats({
           date_calls_by_source: { sistic: 60 },
           category_batches: 0,
           category_events: 0,
           price_calls_by_source: {},
           total_api_calls: 60,
           calls,
-        },
+        }),
       }),
     );
 

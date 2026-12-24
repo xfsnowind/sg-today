@@ -204,7 +204,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 ### T9. Add the gates
 
 - [ ] E2e: the no-data gate is E2E-01 in #141 and is built there. This step only adds a CI check on the skip count.
-- [ ] Type-check `apps/scraper/scripts` and the three workers in CI (finding OPS-06 in [scripts-and-ci.md](../refactor/findings/scripts-and-ci.md)).
+- [x] Type-check `apps/scraper/scripts`, `apps/scraper/tests` and the three workers in CI (finding OPS-06 in [scripts-and-ci.md](../refactor/findings/scripts-and-ci.md)).
 - [ ] Run `apps/web/scripts/check-link-imports.sh` in CI, or delete the claim from `CLAUDE.md`.
 - [ ] A guard test that `lib/handlers/` imports no I/O module. It holds today, so it can be turned on at once.
 - [ ] Correct the coverage and test-count line in `CLAUDE.md` from a measured run.

@@ -254,7 +254,7 @@ The first pass already covers the duplicated pieces (PIPE-01 to PIPE-19, DATE-02
     - `collectGbtb` ends with the occurrence stage.
 - steps:
   1. Add a test to `tests/sources/gbtb.test.ts`. Two "until" items must issue one events read.
-  2. Move the pure helpers. `slugFromUrl` keeps its export, because it defines gbtb's `source_id` (first pass, "Not duplication").
+  2. Move the pure helpers. `slugFromUrl` defines gbtb's `source_id` (first pass, "Not duplication"); the source tests read it from the rows, so it needs no export.
   3. Replace the per-item read with the batched read. Keep today's behaviour: a read error fails the run, before any write.
   4. Move to `defineSource`. The occurrence variant becomes PIPE-02's helper with its gbtb option.
 - pinned by: `tests/sources/gbtb.test.ts` (50 tests, including the "until X" items and the case that a failed read fails before any write), `tests/sources/gbtb-fixture.test.ts`, `tests/lib/handlers/gbtb.test.ts`, `tests/lib/handlers/gbtb-price.test.ts`.

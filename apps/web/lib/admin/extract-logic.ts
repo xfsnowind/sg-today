@@ -3,7 +3,7 @@
 // (runExtractSandboxed in apps/scraper/src/lib/rules/rule-safety.ts — no host globals,
 // wall-clock timeout), which wraps the body in its own `function (text) { ... }`
 // shell. `new Function` only runs in the admin pages' Worker sandbox
-// (lib/rule-sandbox.ts), because the Cloudflare edge runtime forbids
+// (lib/admin/rule-sandbox.ts), because the Cloudflare edge runtime forbids
 // server-side eval — the scraper does NOT use `new Function`.
 //
 // DeepSeek's prompt asks for "a JavaScript function body" but the model

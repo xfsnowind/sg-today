@@ -274,9 +274,7 @@ describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
   }
 
   const upserted = () =>
-    (vi.mocked(upsertEvents).mock.calls[0][0] as Array<Record<string, unknown>>).find(
-      (e) => e.source_id === "b101-1",
-    )!;
+    vi.mocked(upsertEvents).mock.calls[0][0].find((e) => e.source_id === "b101-1")!;
 
   it('a start_time of "7pm" is not logged as a resolved call', async () => {
     serve({ start_date: "2026-09-10", start_time: "7pm", end_date: null, end_time: null });

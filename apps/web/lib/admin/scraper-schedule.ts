@@ -12,4 +12,4 @@ export {
   type ScraperSchedule,
   type ScraperGroup,
   type ScheduleGroupSpec,
-} from "../../scraper/src/lib/run/scraper-schedule";
+} from "../../../scraper/src/lib/run/scraper-schedule";

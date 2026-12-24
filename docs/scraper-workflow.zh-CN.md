@@ -556,7 +556,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
 upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
-`Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
+`Entertainment` 加场馆的规则也一行都没写进库。这条规则读的是描述末尾的场馆名，
+所以 sportshub 截断长描述时会给它留出位置（#259）。单独的场馆名不算标签：
 `Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
 `workshop`，所以 esplanade 和 natgallery 不传提示。裸标题可疑、加了
 提示后不可疑的行，仍然会读 `deepseek_category_cache`；命中时缓存答案
@@ -1363,10 +1364,31 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 之后、同一进程里调用的 `dedup()` 函数（独立于 `upsertEvents`
 内部的单源 dedup）。
 
-**策略。** 按 `(title, venue, day)` 匹配，对 "Workshop @ Tampines"
-vs "Workshop @ Novena" 这类情况做后缀感知的字符串匹配。同源
-venue-suffix dedup 已经在 `upsertEvents` 内部跑过；跨源折叠是
-dedup 步骤的工作。
+**策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
+（不限日期）；或者在同一个 SGT 日里（`dateKey`，#183）`areDuplicates`
+认为标题相同，并且 `whyApart` 找不到反对的理由（两个函数都在
+`lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
+
+1. **地点不同。** 每一行的 `venue_id` 都是 NULL，dedup 从标题结尾
+   （`@ X`、`at X`）或来源得知地点：来源是场馆自己的网站
+   （`VENUE_PLACE`）。和这样的场馆比较时，onePA 的活动算在社区中心。
+   两边的地点都已知，并且没有一个名称对得上时，两行都保留。标题没写
+   地点、来源又什么地方都列的，和任何地点都对得上。多数描述里也写着
+   地点，但 dedup 不读描述（#742）。
+2. **社区活动有自己的开始时间。** onePA 列出的是邻里自己的聚会，以及去
+   别人的节庆的包车出游。onePA 的一行只有在两边同一时刻开始时，才算是
+   别的源的那场活动。
+
+日志里，每做出一次判断就有一行：`Duplicate` 写明藏掉了哪一行，
+`Kept both` 写明保留的理由。如果其中一行已经被别的配对藏掉，这一对
+直接跳过，不打日志。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
+
+同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
+Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
+它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
+会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
+不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
+互相藏掉（#742）。
 
 ### 2.10 运行报告 —— 邮件摘要
 
@@ -1485,8 +1507,10 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 id、标题或开始时间。这样的活动不入库；以前 nlb、gbtb 和 sentosa 会把它放在抓取
 当天。每个字段一条结构警告：`44 of 44 listed events have no usable
 eventDate.startDateTime`。超过一半说明字段改名了：标题升级，这一行还列出那个位置
-现在有哪些字段名。一半及以下进 Watch，列出活动名。visitsg（#264）和 mandai（#594）
-用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
+现在有哪些字段名。一半及以下进 Watch，列出活动名。字段还在、只是读不出时，带上它的
+原文；超过一半时写明是格式变了，例如 sentosa 的 `startDate`（#736）。sentosa 的活动
+`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写。visitsg（#264）和
+mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
 2 行（2026-12-23）。
 
 > **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
@@ -1965,9 +1989,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   钟点；两天以上的，这一行就是系列活动（`showsOf`，#503）。只有一天的也写场次，
   这样取消的那晚会从网站上消失。展览也按天列出，但是全天，或每天超过 6 小时，
   仍存成一行，不写场次。某一场的日子在日历上不存在时，只丢掉那一场；页面没有别的
-  开始时间时，这一页不入库，在 Watch 里列出（#598）。
+  开始时间时，这一页不入库，在 Watch 里列出（#598）。sitemap 里没有一个
+  `/whats-on/<年份>/` 网址时，这一轮算失败（#734）：那是维护页，或网站搬了活动页，以前
+  只当成 0 个活动。
 - sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
-  Watch 里带标题列出（#598）。它的 id 仍算见过，清理旧行时不动已存的行。
+  Watch 里带标题列出（#598）。`startDate` 写的不是日子时也不入库，例如 `TBC`，或没填
+  日期时的 `0001-01-01`：由 `reportMissingFields` 带原文列出（#736）。以前这样的活动
+  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。`endDate`
+  缺失或写的不是日子时，只丢结束时间：活动照样入库，也用同样的方式列出。没有结束时间
+  的活动，网站只在第一天显示，所以已经开始的活动会从网站上消失，以前没有任何提示：
+  2026-12-24 还没结束的 31 行里有 29 行已经开始。
 
 #### nparks
 
@@ -2011,8 +2042,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **卡片文本 + JSON-LD detail。** 卡片给出日期 + venue；
   `parseDateString` 处理 "31 Jan 2026 - 2 Feb 2026" / "4 Apr
   2026" 格式。
-- **detail 页同时 enrich 价格 AND 时间。** 卡片日期是 midnight UTC
-  时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
+- **detail 页同时 enrich 价格 AND 时间。** 卡片 `dates[]` 里的一天没有
+  钟点，存为 SGT 午夜（#183；以前存 UTC 午夜，网站显示成 8:00 am）。
+  开始时间是午夜时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
   "held/scheduled at Xpm" → "Show Time: 7.30PM"。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
@@ -2111,7 +2143,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
     （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
     里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
-    一条 Watch（#419）
+    一条 Watch（#419）。列表里的一天没写月份或年份时，取它后面那一天的，年份
+    和 sistic 的列表一样由 `yearBesideDay` 决定（#732）：`31 Dec & 1 Jan 2027`
+    从 2026 年 12 月 31 日开始，`5 Dec 2026, 9 Jan & 13 Feb 2027` 保留自己写的
+    2026。以前每一天都用最后一个年份，那个 12 月 5 日存成了 2027 年
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成

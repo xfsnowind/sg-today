@@ -25,7 +25,7 @@ import { DateTime } from "luxon";
 import type { EventbriteCleanupFailure } from "../store/cleanup-eventbrite.js";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
 import type { RuleFailure, RuleReadFailure } from "../rules/learned-rules.js";
-import { SGT } from "../dates/sgt-time.js";
+import { SGT, sgtDate } from "../dates/sgt-time.js";
 import type { StructureWarning } from "./structure-warnings.js";
 
 /** How far back to read. A longer streak renders as `N+ days`. */
@@ -101,9 +101,9 @@ export interface WarningHistory {
 }
 
 /**
- * Digits out, so a moving count stays one signal: sportshub's "detail-page cap
- * reached (37)" says 41 the next day, and keyed on the raw text a month-old
- * warning would read NEW every morning.
+ * Digits out, so a moving count stays one signal: sportshub's "102 event pages to
+ * read" says 105 the next day, and keyed on the raw text a month-old warning would
+ * read NEW every morning.
  */
 function fold(text: string): string {
   return text.replace(/\d+/g, "#");
@@ -214,10 +214,6 @@ export function cleanupFailureSignal(f: Pick<EventbriteCleanupFailure, "step">):
   };
 }
 
-function sgtDay(iso: string): string {
-  return DateTime.fromISO(iso, { zone: "utc" }).setZone(SGT).toISODate()!;
-}
-
 /** Stored runs before `now`, newest first. */
 function previousRuns(snapshots: HealthSnapshot[], now: string): HealthSnapshot[] {
   const cutoff = Date.parse(now);
@@ -251,14 +247,14 @@ export function computeSignalHistory(
 
   const keysByDay = new Map<string, Set<string>>();
   for (const run of runs) {
-    const day = sgtDay(run.createdAt);
+    const day = sgtDate(run.createdAt);
     const keys = keysByDay.get(day) ?? new Set<string>();
     for (const s of run.signals) keys.add(s.key);
     keysByDay.set(day, keys);
   }
-  const today = sgtDay(now);
+  const today = sgtDate(now);
   const todayStart = DateTime.fromISO(today, { zone: SGT });
-  const oldestDay = sgtDay(runs[runs.length - 1].createdAt);
+  const oldestDay = sgtDate(runs[runs.length - 1].createdAt);
   const latest = runs[0];
   const windowStart = DateTime.max(
     todayStart.minus({ days: RECURRENCE_WINDOW_DAYS - 1 }),

@@ -404,7 +404,10 @@ describe("scrapeVisitSG, the price of a card that links to a venue", () => {
           {
             "@type": "DanceEvent",
             startDate: "2027-07-03T19:00:00-07:00",
-            location: { address: { addressLocality: "San Francisco", addressCountry: "USA" } },
+            location: {
+              name: "Orpheum Theatre",
+              address: { addressLocality: "San Francisco", addressCountry: "USA" },
+            },
             offers: {
               "@type": "AggregateOffer",
               lowPrice: 50,
