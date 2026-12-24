@@ -315,9 +315,10 @@ returns the first successful `ScheduleResult` or `null`. DeepSeek is
 
 A `null` return is the gate that unlocks DeepSeek (see §2.7).
 
-**A day the calendar does not have is no date (#269, #594).**
+**A day the calendar does not have is no date (#269, #594, #598).**
 `parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`,
-mandai's date labels and visitsg's card dates answer `null` for 29 Feb of
+visitsg's card dates and the date readers of mandai, gbtb, nparks, sistic,
+esplanade and sentosa answer `null` for 29 Feb of
 a common year, 31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
 building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
@@ -328,8 +329,28 @@ other sessions of the text stay, and the digest names the dropped day
 under Watch (`"29 Feb 2027" is not on the calendar`). When it is the
 FIRST day of an `event_date`, that text gives no date and the listing's
 own stands. A line whose only day was dropped is no weekly rule either:
-"Saturday (31 Apr) : 11AM" is not every Saturday. `parseDayMonthYear`, `parseDateRangeString` and most
-per-source handlers still build the day with `Date.UTC` and roll over.
+"Saturday (31 Apr) : 11AM" is not every Saturday.
+
+The LAST day of a range is the last day of its month instead
+(`rangeEndOrReport`, or `isoEndOrReport` for an ISO text): "1 Mar - 31 Apr
+2027" ends on 30 Apr, since without an end a run of months is on the site
+on its first day only. "32 Jun" is in no month and stays unread, and the
+range with it. A range whose FIRST day does not exist is not read at all:
+its last day is no start. The gbtb and nparks handlers say so with
+`NO_DATE`, a result that holds nothing. After a `null`, Layer 3.5 took
+"Wed, 31 Feb 2027 09:00AM" for every Wednesday, and the last day of such a
+range for its start. `parseDayMonthYear`, `parseDateRangeString` and the
+handlers that no running source reads its dates with (heritage-fest,
+natgallery, onepa) still build the day with `Date.UTC` and roll over.
+
+**A range writes its year once (#599).** `readRange` in
+`schedule-parser.ts` reads the "28 Dec - 3 Jan 2027" of gbtb and mandai: the
+first day takes the year of the last, or the year before when it would lie
+after it (`yearOfFirstDay`, also sistic's). It took the last day's year as
+it was, so the event started almost a year after it had ended. Both sites
+write the year in every such label seen so far. This rule does not ask the
+weekday, as `yearBesideDay` does: gbtb misspells them ("Sat, 26 Dec - Sun,
+27 Dec 2027" has the weekdays of 2026).
 
 **A text that is only schedule gives its own dates (#265, #420, #426).**
 `parseMultiSessionNotes` takes "Sun, 05 Apr & 26 Apr: 2PM" for every Sunday
@@ -2089,6 +2110,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   reads "31 March 2026" as well as "31 Mar 2026". Left unread, the
   text fell to the shared parser, which takes a range's or an
   "Until" date's end as the start.
+- **A day the calendar does not have (#598)** is taken out of the text and
+  named under Watch, and the next date in it is read. With no other date
+  the row waits on today for `applyDateAutoFix`, without sessions: they
+  would run from today. For such a text, and for a range that begins in
+  the year before the one it writes (#599), the scraper asks `handle()`
+  itself and not the pipeline (`GbtbDateResult.settled`): the rules learned
+  for gbtb come first there, and one of them gives the first day the last
+  one's year.
 - **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
   Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes
@@ -2151,14 +2180,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   shows on two days or more make the row a series (`showsOf`, #503).
   One day is written as well, so a cancelled night leaves the site. An
   exhibition lists its days in the same shape, all day or for more than
-  six hours, and stays one row without sessions.
+  six hours, and stays one row without sessions. A session on a day the
+  calendar does not have costs only itself; a page with no other start is
+  left out and named under Watch (#598).
+- sentosa: no backstop reads its dates, so an event whose `startDate` is not
+  on the calendar is not written, and is named under Watch with its title
+  (#598). Its id counts as seen, so the sweep leaves a stored row alone.
 
 #### nparks
 
 - **Form-encoded paginated POST.** `X-SF-ANTIFORGERY-REQUEST: 1`
   header required.
 - **Date + time are card-level only**: both come from the
-  `event-card-particular` block.
+  `event-card-particular` block. A card whose day is not on the calendar
+  is held on today for `applyDateAutoFix`, as one that can't be read (#598).
 - **The detail page corrects the price.** A card's "Free" is sometimes
   wrong ("June School Holiday Programmes", $60-$72), so the scraper
   reads the detail page of every card that says "Free" or shows no
