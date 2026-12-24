@@ -5,11 +5,11 @@ export const runtime = "edge";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { parseDayRange, type ScraperRun } from "@sg-today/types";
-import { adminFetch } from "@/lib/admin-fetch";
+import { adminFetch } from "@/lib/admin/admin-fetch";
 import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
 import type { ApiError } from "@/lib/api-answers";
 import { dayLabel, dayTimeLabel, groupSessions, type Session } from "@/lib/admin/run-sessions";
-import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
+import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin/admin-day-pages";
 import { Pager, PageSizeSelect } from "@/app/admin/pager";
 import {
   AdminDateRangeFilter,

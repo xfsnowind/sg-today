@@ -70,7 +70,7 @@ async function run(...args: string[]): Promise<string[]> {
   const log = vi.spyOn(console, "log").mockImplementation((...a) => void out.push(a.join(" ")));
   process.argv = ["node", "social-run-stats.ts", ...args];
   vi.resetModules();
-  await import("../../scripts/social-run-stats.ts");
+  await import("../../scripts/social-run-stats.js");
   log.mockRestore();
   return out;
 }

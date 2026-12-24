@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
+import { sanitizeUntrusted } from "@/lib/admin/sanitize-untrusted";
 
 // M5 (round-3): the admin ai-fix / session-audit routes embed scraped raw text
 // inside <untrusted_data>...</untrusted_data>. Embedded verbatim, a literal

@@ -11,7 +11,7 @@ The project's standing rule is: before every commit, run **tsc + lint + unit tes
 
 | Step | Command | Why |
 |---|---|---|
-| 1 | `pnpm typecheck` (root) | TypeScript correctness for every package (apps, packages, workers) and `apps/scraper/scripts/` — the command `ci.yml`'s Type check step runs. |
+| 1 | `pnpm typecheck` (root) | TypeScript correctness for every package (apps, packages, workers), `apps/scraper/scripts/` and `apps/scraper/tests/` — the command `ci.yml`'s Type check step runs. |
 | 2 | `pnpm lint` (root) | oxlint in web and scraper, plus web's `scripts/check-link-imports.sh` (no `next/link` outside admin). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
 | 3 | `pnpm test` (root) | vitest across web + scraper + packages. |
 | 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. |

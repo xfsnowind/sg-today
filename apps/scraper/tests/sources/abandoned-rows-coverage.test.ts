@@ -37,6 +37,7 @@ vi.mock("../../src/lib/store/supabase.js", () => {
       "eq",
       "neq",
       "gt",
+      "gte",
       "lt",
       "not",
       "in",
@@ -58,6 +59,11 @@ vi.mock("../../src/lib/store/supabase.js", () => {
   }
   return { supabase: { from: (table: string) => chain(table) } };
 });
+// No natgallery page is skipped as ended: the rows above are all to come.
+vi.mock("../../src/lib/store/ended-rows.js", async (original) => ({
+  ...(await original<typeof import("../../src/lib/store/ended-rows.js")>()),
+  loadEndedRowIds: async () => new Set<string>(),
+}));
 vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
