@@ -323,9 +323,9 @@ apps/web/tests/check-prerender.test.ts	14	KEEP	high	Exercises the build:cf gate 
 apps/web/tests/components/date-range-picker.test.tsx	44	KEEP-TIDY	medium	Draft/apply/bounds/analytics behavior well covered; 3 triggerVariant tests (:186-210) assert Tailwind classes border-dashed/bg-gradient	Expose variant/active state via data-attribute or aria-pressed and assert that
 apps/web/tests/components/hero-summary.test.tsx	13	KEEP	high	Renders the real component with the real messages	none
 apps/web/tests/components/html-lang.test.tsx	3	KEEP	high	Asserts document.documentElement.lang, the observable effect	none
-apps/web/tests/components/json-ld.test.ts	77	REWRITE	high	Mirror builders at :22 and :35 rebuild the schema in the test; 'WebsiteJsonLd schema' (3 tests) tests a local constant; ItemList-level tests test the mirror, which says ItemList while the real component emits CollectionPage (:563)	Delete the 3 WebsiteJsonLd-mirror tests (real component covered by website-json-ld.test.tsx); rewrite 'basic structure', 'event slicing' and position tests (7) against extractJsonLd(EventListJsonLd(...)); call buildEventSchema directly in the ~45 item tests
+apps/web/tests/components/json-ld.test.ts	51	KEEP	high	Reads the script body each component renders, as a crawler parses it; the item cases call buildEventSchema, the one builder behind every event in it	none
 apps/web/tests/components/locale-switcher.test.tsx	3	KEEP	high	Real NextIntlClientProvider; asserts router target, cookie and kept query	none
-apps/web/tests/components/mobile-filters.test.tsx	10	REWRITE	medium	5 'active dot' tests (:53-91, :199) count '.rounded-full.bg-white' nodes; jscpd flags 72 self-duplicated lines	Expose the active state (aria-label or data-active) and assert it; table-drive the repeated render blocks
+apps/web/tests/components/mobile-filters.test.tsx	10	KEEP	high	Each pill is found by the label of its select; asserts the dot it draws, the option it shows, the callbacks and the analytics event	none
 apps/web/tests/components/nav-prerender.test.tsx	3	KEEP	high	Hydration-safe link hiding asserted on rendered links (React #418 regression)	none
 apps/web/tests/components/rail-header.test.tsx	5	KEEP-TIDY	high	Heading/link/callback tests sound; 2 tests (:56, :64) pin text-xl/sm:text-2xl/min-h-9 classes	Delete the 2 class tests or move to a visual check
 apps/web/tests/components/search-bar.test.tsx	10	KEEP	high	URL written per page (in-place vs routed, /zh kept) is the contract; history spy stands in for the address bar	none
@@ -363,7 +363,7 @@ apps/web/tests/lib/concert-badge-presentation.test.ts	5	KEEP	high	Pins tone/word
 apps/web/tests/lib/concert-badge.test.ts	21	KEEP-TIDY	high	Badge priority rules sound; two tests repeat inputs already asserted	Delete 'distinguishes a passed release from one never captured' (:242, dup of :233 and :99) and 'does not claim a not-yet-open sale is on sale' (:258, same input as :170 with a weaker assert)
 apps/web/tests/lib/concert-filters.test.ts	27	KEEP	high	Predicates and scoped counts with named wrong versions	none
 apps/web/tests/lib/concert-rail-rank.test.ts	33	KEEP	high	Quota, ordering, dedup, exclusion with exact id order	none
-apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP-TIDY	medium	Four-surface rule is sound, but sitemap() runs with lib/supabase-server unmocked (sitemap.test.ts:12 mocks it), so the test is not hermetic	Add the supabase-server mock; or fold the sitemap case into tests/sitemap.test.ts
+apps/web/tests/lib/concert-seo-surfaces.test.ts	3	KEEP	high	The route on the three surfaces a crawler reads; sitemap() runs over the in-memory database	none
 apps/web/tests/lib/consent-state.test.ts	6	KEEP	high	Cookie + storage states to derived state	none
 apps/web/tests/lib/events/dedup-exhibition-events.test.ts	6	KEEP	high	Collapse and parent-window restore with exact values	none
 apps/web/tests/lib/events/event-sort.test.ts	14	KEEP	high	Comparator tiers, real sort order, comparator validity	none
@@ -384,7 +384,7 @@ apps/web/tests/lib/events/rendered-count.test.ts	7	KEEP	high	Headline-count rule
 apps/web/tests/lib/rule-sandbox.test.ts	7	KEEP	high	runRuleInSandbox contract: the result, a thrown error, the gate refusal, fail-closed with no Worker, the timeout with terminate, a worker error and a malformed reply. Runs on the in-process Worker stand-in in tests/setup.ts.	none
 apps/web/tests/lib/saved-events.test.ts	12	KEEP	high	Store semantics through localStorage and subscribe	none
 apps/web/tests/lib/schedule-pattern.test.ts	9	KEEP-TIDY	medium	Shapes covered, but /7\s*[ap]m/ accepts 7am for a 19:00 start and zh checks only /三/ and '19'	Assert exact output strings
-apps/web/tests/lib/sitemap-cells.test.ts	9	REWRITE	medium	Imports test-only exports _dateKeyForStartForTest/_categoryKeyForTest; a rename or inline breaks it with behavior unchanged	Drive sitemap() with mocked rows and assert per-cell lastModified; delete the _ForTest exports
+apps/web/tests/lib/sitemap-cells.test.ts	14	KEEP	high	Runs sitemap() over the in-memory database and asserts which entries an event dates: SGT day edges, first known category, newest update	none
 apps/web/tests/lib/social-links.test.ts	4	KEEP	high	User-visible handles and order	none
 apps/web/tests/lib/source-utils.test.ts	3	KEEP	medium	Keyset alignment is useful; 'is a positive integer' is weak	none
 apps/web/tests/lib/ssg-utils.test.ts	7	KEEP-TIDY	high	Related links exact; 'each link has href and label properties' (:61) restates the type	Delete test ':61'
