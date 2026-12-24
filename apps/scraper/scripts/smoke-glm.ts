@@ -13,6 +13,11 @@
  *
  * Requires GLM_API_KEY in .env. Set GLM_MODEL_OVERRIDE=glm-4.5-flash to
  * probe the older model when 4.7-flash is overloaded.
+ *
+ * Kept on purpose (owner decision, #705): nothing runs this file. It is for
+ * whoever next considers moving the scraper from DeepSeek to GLM, to run once
+ * by hand before touching the provider config. `GLM_API_URL` and `GLM_MODEL` in
+ * `packages/types/src/llm-config.ts` stay for it, and nothing else reads them.
  */
 
 import { GLM_API_URL, GLM_MODEL } from "@sg-today/types";

@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 44 tracked files, 7,809 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 43 tracked files, 7,673 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -19,7 +19,6 @@ Nothing here runs on its own. Callers start it.
 | `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
 | Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix` (`lib/audit/audit-sweeps.ts`), `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
-| `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
 
 The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/occurrences/occurrence-backstop.ts`, `lib/rules/date-rule-learning.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `askDate` and `callDeepSeek` here.
 
@@ -120,7 +119,6 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 91 |
 | `category/backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
-| `seed-tech-keywords.ts` | Rows for the one-off `tech` seed and its repair rules | `buildTechSeedRules`, `buildRepairRules` | 136 |
 
 ### Price
 
@@ -164,7 +162,7 @@ Types:
 - `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
 - `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
 - `SuspiciousCategoryEvent` in `category-batch.ts` is one queued event.
-- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-anchor.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
+- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-anchor.ts` extends it.
 - `PricePattern` and `PriceResult` in `price-runner.ts`.
 
 Tables read and written:

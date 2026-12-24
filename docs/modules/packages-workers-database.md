@@ -4,7 +4,7 @@ This slice holds the code that the web app and the scraper share, the three Clou
 `packages/types` defines the event row shapes, the category list and the SGT day helpers.
 `packages/supabase-client` is the public read path (`getEvents()`, `getConcerts()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, `packages/analytics` wraps GA4, and `packages/integrations` sends mail through Resend.
 The workers proxy and resize event images (`image-proxy`), publish scheduled Instagram reels (`ig-publisher`, paused since 2026-11-28), and start the daily scrape (`scraper-trigger`).
-`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: the clients of both apps are `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check. Six scripts of the scraper make an untyped client of their own: `scripts/audit-dump-rules.ts`, `audit-seed-rules.ts`, `audit-prices-html-d.ts` and `dump-audit-sidecars.ts`, `src/scripts/export-events.ts` and `delete-all-events.ts`.
+`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: the clients of both apps are `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check. Four scripts of the scraper make an untyped client of their own: `scripts/audit-dump-rules.ts`, `audit-seed-rules.ts` and `dump-audit-sidecars.ts`, and `src/scripts/delete-all-events.ts`.
 
 ## Entry points
 
@@ -226,7 +226,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
-- Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
+- Dead shared exports and a dead table: `Category`, `VenueInsert`, `categories` (PWD-07).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
 - Three detectors for the `extract_logic` function shape (PWD-09).
 - `apps/web/lib/admin/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).
