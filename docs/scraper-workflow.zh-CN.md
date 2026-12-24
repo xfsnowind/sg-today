@@ -1877,8 +1877,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **没有结束日的每周活动**（`Every Thurs 7.30pm`、`Ongoing Wed - Fri: 4.00pm …`）：
   `parseDateRangeDetailed` 给出 `weekdays`，`showsAhead()` 给出从今天起 30 天里的
   每一场，每次抓取重新写。以前只有下一场，更后面的几周网站上看不到（#689）。旁边
-  还写着日期、年份、休息日或 “of the month” 时，走上一条。只写 “Ongoing” 和钟点、
-  没有星期几的（Cloud Forest）仍然只在抓取当天。
+  还写着日期、年份、休息日、“No shows”、“suspended” 或 “of the month” 时，走上一条。
+  只写 “Ongoing” 和钟点、没有星期几的（Cloud Forest）仍然只在抓取当天。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
   8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的

@@ -2186,9 +2186,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **A week without an end** ("Every Thurs 7.30pm", "Ongoing Wed - Fri: 4.00pm
   …"): `parseDateRangeDetailed` gives its `weekdays`, and `showsAhead()` its shows
   in the next 30 days, written again on every run. It had the next show only, so
-  the site had it on no later week (#689). With a date, a year, a closed day or
-  "of the month" beside it, the text takes the step above. "Ongoing" with hours
-  and no weekday (Cloud Forest) stays on the day of the scrape.
+  the site had it on no later week (#689). With a date, a year, a closed day,
+  "No shows", "suspended" or "of the month" beside it, the text takes the step
+  above. "Ongoing" with hours and no weekday (Cloud Forest) stays on the day of
+  the scrape.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,

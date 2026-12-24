@@ -99,8 +99,10 @@ const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
 /** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
 const ONGOING_WEEK =
   /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
-/** Beside a week: "closed on 2 Jan", "January 2027", "last week of the month". */
-const LIMITED = /\b(?:closed|except|excluding|month|20\d{2})\b/i;
+/** Beside a week: "closed on 2 Jan", "No shows on Mondays", "January 2027", "week of the month". */
+const LIMITED = /\b(?:closed|except|excluding|no\s+shows?|suspended|cancell?ed|month|20\d{2})\b/i;
+/** "7.45pm & 8.45pm Supertree Grove", up to the place. */
+const SHOW_TIMES = new RegExp(String.raw`${CLOCK}(?:${AND}${CLOCK})+(?=[ \t]+[A-Z])`, "g");
 
 /** In front of the last day of a range, or of an "Until" date. */
 const BEFORE_END = /(?:[-–]|\b(?:to|until|through|till))(?:\s|&nbsp;)*(?:[A-Za-z]{2,4},\s*)?$/i;
@@ -289,7 +291,9 @@ export function showsAhead(
   weekdays: number[],
 ): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
   const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
-  const parsed: OccurrenceTextResult = parseOccurrenceText(week, week, "gbtb") ?? {};
+  // That parser reads a list of times only from a line that says nothing else.
+  const lines = week.replace(SHOW_TIMES, "$&\n");
+  const parsed: OccurrenceTextResult = parseOccurrenceText(lines, lines, "gbtb") ?? {};
   const today = sgtDate(new Date().toISOString());
   const shows = generateOccurrences({
     startDate: today,
