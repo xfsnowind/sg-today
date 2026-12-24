@@ -5,57 +5,12 @@ import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
-import { extractPriceProse } from "../lib/price/price-prose.js";
-import { tryPricePatterns } from "../lib/price/price-runner.js";
-import { applyPriceAutoFix } from "../lib/price/price-backstop.js";
-import { hydratePriceAskState } from "../lib/price/price-ask-state.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
+import { enrichPriceFromProse } from "../lib/price/price-enrichment.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
 const BASE_URL = "https://www.mandai.com";
-
-/**
- * Issue #6 / PR 6a — for events still missing price after the hardcoded
- * `extractMandaiPrice` path, try learned patterns from `price_patterns`,
- * then hand the snippet to `applyPriceAutoFix` (DeepSeek runs during
- * the scrape, subject to throttle + scrape-session dedup) instead of
- * writing `raw_price_text` and waiting for the 5:00 SGT cron.
- *
- * Exported so the focused unit test in
- * `tests/sources/mandai-price-fallback.test.ts` can drive it directly,
- * mirroring `enrichPriceFromPatterns` in `stb.ts`.
- */
-export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Promise<void> {
-  // Bounded parallelism: independent per event, and a `for await` here let one
-  // 5-minute DeepSeek timeout stall every remaining priceless card.
-  const priceTargets = inserts.flatMap((ev) => {
-    if (ev.price_min != null || ev.is_free || !ev.description) return [];
-    const prose = extractPriceProse(ev.description);
-    return prose ? [{ ev, prose }] : [];
-  });
-
-  // See the same call in stb.ts: these events were just built from the source
-  // page, so the "already asked" stamp only exists in the DB and has to be
-  // loaded before applyPriceAutoFix can act on it.
-  await hydratePriceAskState(
-    "mandai",
-    priceTargets.map(({ ev }) => ev),
-  );
-
-  await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
-    const learned = await tryPricePatterns("mandai", prose);
-    if (learned) {
-      ev.price_min = learned.min;
-      ev.price_max = learned.max;
-      ev.currency = learned.currency;
-      if (learned.isFree) ev.is_free = true;
-    } else {
-      await applyPriceAutoFix(ev, "mandai", prose);
-    }
-  });
-}
 
 const BROWSER_HEADERS = {
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -430,7 +385,7 @@ async function collectMandai(): Promise<Collected | null> {
     return null;
   }
 
-  await enrichMandaiPriceFromPatterns(inserts);
+  await enrichPriceFromProse("mandai", inserts);
 
   // One page holds the whole listing, so every card was seen. A listed card
   // that yielded no event is watched, not abandoned (#419).

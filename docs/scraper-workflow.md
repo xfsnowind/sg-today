@@ -432,6 +432,9 @@ read this way (§ eventbrite).
   identical to "no rule matched".
 - `lib/price/price-prose.ts` — `extractPriceProse` lifts $/SGD/free
   snippet from event description.
+- `lib/price/price-enrichment.ts` — `enrichPriceFromProse`, the whole
+  path for visitsg and mandai: snippet, stored ask-state, learned
+  pattern, then DeepSeek.
 - `lib/price/price-auto-fix.ts` — `processPriceAutoFix` calls DeepSeek
   via `callDeepSeekPrice`; tiered confidence thresholds (RESOLVE=70 /
   ACTIVATE=80) decide whether to persist a learned `price_patterns`
@@ -494,8 +497,8 @@ read this way (§ eventbrite).
 
   **The scraper path must HYDRATE the stamp first**
   (`lib/price/price-ask-state.ts`) — without it the whole fix is inert, as
-  production proved. `enrichPriceFromPatterns` / 
-  `enrichMandaiPriceFromPatterns` run in the SCRAPER, before
+  production proved. `enrichPriceFromProse`
+  (`lib/price/price-enrichment.ts`) runs in the SCRAPER, before
   `upsertEvents`, on `ScraperEvent` objects just built from the source
   page, so `event.price_asked_at` is ALWAYS undefined there and the
   skip can never fire. The stamp was landing in the DB and

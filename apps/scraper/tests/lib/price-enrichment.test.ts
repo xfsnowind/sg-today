@@ -1,13 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 
-// PR 6a — the price fallback mandai and visitsg share: a priceless, paid event
+// PR 6a — the price path mandai and visitsg share: a priceless, paid event
 // whose description holds price prose tries the source's learned price
 // patterns, then hands the prose to applyPriceAutoFix (DeepSeek, inline).
 // The real price-prose reader and price-pattern runner run; the patterns come
 // from the supabase fake. Only applyPriceAutoFix, the DeepSeek boundary, is
-// mocked. Lives in its own file so the global vi.mock for price-backstop.js
-// doesn't bleed into the scrape tests.
+// mocked. That both sources take this path is in price-enrich-hydrates.test.ts.
 
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
@@ -18,29 +17,16 @@ const { applyPriceAutoFixMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/store/upsert.js", () => ({
-  upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
-  upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
-}));
 vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: applyPriceAutoFixMock,
 }));
 
-import { enrichMandaiPriceFromPatterns } from "../../src/sources/mandai.js";
-import { enrichPriceFromPatterns } from "../../src/sources/stb.js";
+import { enrichPriceFromProse } from "../../src/lib/price/price-enrichment.js";
 import { clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 
 const SOURCES = [
-  {
-    source: "mandai",
-    enrich: enrichMandaiPriceFromPatterns,
-    description: "Adults: $35, Kids: $20",
-  },
-  {
-    source: "visitsg",
-    enrich: enrichPriceFromPatterns,
-    description: "Adults: $25, Premium: $50",
-  },
+  { source: "mandai", description: "Adults: $35, Kids: $20" },
+  { source: "visitsg", description: "Adults: $25, Premium: $50" },
 ] as const;
 
 /** A learned pattern for `source` that reads "Adults $40, Concession $25". */
@@ -56,7 +42,7 @@ function learnedPattern(source: string) {
   };
 }
 
-describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, description }) => {
+describe.each(SOURCES)("enrichPriceFromProse for $source (PR 6a)", ({ source, description }) => {
   function makeEvent(overrides: Partial<ScraperEvent> = {}): ScraperEvent {
     return {
       title: "Wildlife Workshop",
@@ -83,7 +69,7 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
 
   it("calls applyPriceAutoFix with the prose when no learned pattern reads it", async () => {
     const ev = makeEvent();
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect(applyPriceAutoFixMock).toHaveBeenCalledTimes(1);
     expect(applyPriceAutoFixMock).toHaveBeenCalledWith(ev, source, description);
@@ -92,7 +78,7 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
 
   it("does NOT write raw_price_text on the event (replaced by applyPriceAutoFix)", async () => {
     const ev = makeEvent({ description: "Tickets from $30" });
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect((ev as Record<string, unknown>).raw_price_text ?? null).toBeNull();
     expect(applyPriceAutoFixMock).toHaveBeenCalledWith(ev, source, "Tickets from $30");
@@ -101,11 +87,25 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
   it("applies a learned pattern (no DeepSeek) when one reads the prose", async () => {
     db.reset({ price_patterns: [learnedPattern(source)] });
     const ev = makeEvent({ description: "Adults $40, Concession $25" });
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect(ev.price_min).toBe(25);
     expect(ev.price_max).toBe(40);
     expect(ev.currency).toBe("SGD");
+    expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
+  });
+
+  it("marks the event free when the learned pattern reads the prose as free", async () => {
+    const free = {
+      ...learnedPattern(source),
+      regex_pattern: "Free admission",
+      extract_logic: 'return { min: 0, max: 0, currency: "SGD", isFree: true };',
+    };
+    db.reset({ price_patterns: [free] });
+    const ev = makeEvent({ description: "Free admission to the garden." });
+    await enrichPriceFromProse(source, [ev]);
+
+    expect(ev).toMatchObject({ is_free: true, price_min: 0, price_max: 0 });
     expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
   });
 
@@ -116,7 +116,7 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
       price_max: 50,
       description: "Adults $40, Concession $25",
     });
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect(ev.price_min).toBe(50);
     expect(ev.price_max).toBe(50);
@@ -125,7 +125,7 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
 
   it("skips applyPriceAutoFix when the description holds no price prose", async () => {
     const ev = makeEvent({ description: "Meet our newest resident at the otter habitat." });
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect(ev.price_min ?? null).toBeNull();
     expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
@@ -134,7 +134,7 @@ describe.each(SOURCES)("$source price fallback (PR 6a)", ({ source, enrich, desc
   it("skips applyPriceAutoFix when the event is free", async () => {
     db.reset({ price_patterns: [learnedPattern(source)] });
     const ev = makeEvent({ is_free: true, description: "Adults $40, Concession $25" });
-    await enrich([ev]);
+    await enrichPriceFromProse(source, [ev]);
 
     expect(ev.price_min ?? null).toBeNull();
     expect(applyPriceAutoFixMock).not.toHaveBeenCalled();
