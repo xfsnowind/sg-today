@@ -11,8 +11,8 @@ Nothing here runs on its own. Callers start it.
 | Trigger | Path | What it reaches |
 | --- | --- | --- |
 | Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `routeSuspiciousCategories` |
-| End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
-| Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
+| End of scrape session | `lib/run/run-sources.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
+| Digest build | `lib/run/run-sources.ts`, then `lib/run/orchestrator.ts` | `getStats`, then `fetchUpcomingReleases` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
 | `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/price/price-backstop.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
