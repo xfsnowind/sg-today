@@ -121,8 +121,8 @@ describe("callers of a truncation that does not escalate", () => {
       eventbrite:
         "each event costs up to two more requests, and the API limits how many it answers an hour",
       meetup:
-        "the site puts what it recommends most first, and the rest is more and more online events " +
-        "held abroad",
+        "two in three events on the rest are in Singapore (counted on 2026-12-24), but more of " +
+        "meetup would change what the home page shows first, which the owner decides",
     });
     expect(await filesWith(/truncation:\s*"chosen"/)).toEqual(["lib/health/budget-cap.ts"]);
   });

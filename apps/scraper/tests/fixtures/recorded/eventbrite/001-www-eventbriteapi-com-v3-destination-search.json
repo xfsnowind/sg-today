@@ -15,7 +15,7 @@
   "events": {
     "pagination": {
       "page_size": 50,
-      "object_count": 1728
+      "object_count": 8
     },
     "aggs": {},
     "results": [

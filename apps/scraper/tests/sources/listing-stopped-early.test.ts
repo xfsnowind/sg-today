@@ -359,7 +359,7 @@ describe("a limit we chose is in the digest every day, and does not escalate the
       "meetup",
       scrapeMeetup,
       meetupSite(),
-      ["meetup: read 15 listing pages, and the site does not say how many there are, by choice: "],
+      ["meetup: read 5 of about 29 listing pages, by choice: two in three events on the rest are "],
     ],
     [
       "eventbrite",
@@ -385,6 +385,115 @@ describe("a limit we chose is in the digest every day, and does not escalate the
     for (const line of lines) expect(text.slice(text.indexOf("Listing truncated"))).toContain(line);
     // The key is in the address of every request.
     expect(text).not.toContain("eb_test_key");
+  });
+});
+
+describe("a listing read by cursor that leads nowhere, although it says that it goes on", () => {
+  interface Leaf {
+    ids: number[];
+    cursor?: string;
+  }
+  /** Each request gets the next one of `leaves`, and the last one again and again. */
+  const inTurn = (leaves: Leaf[], write: (leaf: Leaf) => object): Answer => {
+    let asked = 0;
+    return (url) => page(write(leaves[Math.min(asked++, leaves.length - 1)]), url);
+  };
+  const [{ node }] = meetupList.data.recommendedEvents.edges;
+  const SITES: Record<string, (leaves: Leaf[]) => [() => Promise<unknown>, Answer, string]> = {
+    meetup: (leaves) => [
+      scrapeMeetup,
+      siteWith({
+        [MEETUP_API]: inTurn(leaves, ({ ids, cursor = null }) => ({
+          data: {
+            recommendedEvents: {
+              pageInfo: { hasNextPage: true, endCursor: cursor },
+              edges: ids.map((id) => ({ node: { ...node, id: `${id}`, eventType: "PHYSICAL" } })),
+            },
+          },
+        })),
+      }),
+      "listing pages, and the site does not say how many there are, so",
+    ],
+    eventbrite: (leaves) => {
+      const placeSearch = inTurn(leaves, ({ ids, cursor }) => ({
+        events: {
+          results: ids.map((n) => ({ ...eventbriteEvent(n), is_free: true, image_id: undefined })),
+          pagination: { page_size: 50, object_count: 1728, continuation: cursor },
+        },
+      }));
+      return [
+        scrapeEventbrite,
+        siteWith({
+          [`${EVENTBRITE}/destination/search/`]: (url, limit, sent) =>
+            sent?.includes('"places"')
+              ? placeSearch(url, limit, sent)
+              : page({ events: { results: [], pagination: { object_count: 0 } } }, url),
+        }),
+        "of 35 listing pages of the place search, so",
+      ];
+    },
+  };
+  const BREAKS: [string, Leaf[], string, string[]][] = [
+    [
+      "every page is the first one",
+      [{ ids: [1, 2], cursor: "a" }],
+      "page 2 has only events of the pages before it",
+      ["1", "2"],
+    ],
+    [
+      "a page gives the cursor of the page before it",
+      [
+        { ids: [1], cursor: "a" },
+        { ids: [2], cursor: "a" },
+      ],
+      "page 2 gives the cursor of a page before it",
+      ["1", "2"],
+    ],
+    [
+      "a page gives no cursor",
+      [{ ids: [1], cursor: "a" }, { ids: [1, 2] }],
+      "page 2 gives no cursor to the next page",
+      ["1", "2"],
+    ],
+    [
+      "a page is empty",
+      [
+        { ids: [1], cursor: "a" },
+        { ids: [], cursor: "b" },
+      ],
+      "page 2 is empty",
+      ["1"],
+    ],
+  ];
+
+  describe.each(Object.entries(SITES))("%s", (name, siteOf) => {
+    it.each(BREAKS)("%s", async (_name, leaves, seen, ids) => {
+      const [scrape, site, far] = siteOf(leaves);
+      const run = await visit(scrape, site);
+
+      // eventbrite asks for its other search as well.
+      expect(run.asked).toHaveLength(name === "eventbrite" ? 3 : 2);
+      expect([...new Set(run.rows.map((r) => r.source_id))]).toEqual(ids);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        `${seen}, and the listing goes on: read 2 ${far} the events on the rest`,
+      );
+      expect(text).not.toContain("by choice");
+    });
+  });
+
+  it("some events that a page repeats are no break", async () => {
+    const [scrape, site] = SITES.meetup([
+      { ids: [1, 2], cursor: "a" },
+      { ids: [2, 3], cursor: "b" },
+      { ids: [3, 4], cursor: "c" },
+      { ids: [4, 5], cursor: "d" },
+      { ids: [5, 6], cursor: "e" },
+    ]);
+    const { subject, text } = await digestOf(await visit(scrape, site));
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain("meetup: read 5 of about 29 listing pages, by choice");
   });
 });
 
