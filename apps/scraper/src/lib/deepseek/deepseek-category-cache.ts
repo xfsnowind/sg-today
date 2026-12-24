@@ -149,7 +149,7 @@ async function getByTitleKey(
 
   const { data, error, status } = await supabase
     .from("deepseek_category_cache")
-    .select("categories, created_at")
+    .select("source_id, categories, created_at")
     .eq("source", source)
     .eq("title_key", titleKey)
     .order("created_at", { ascending: false })
@@ -173,7 +173,33 @@ async function getByTitleKey(
 
   const categories = row.categories ?? [];
   if (categories.length === 0) return null;
+  if (await keyLostLetters(source, row.source_id, titleKey)) return null;
   return { categories, viaTitleKey: true };
+}
+
+/**
+ * Until #785 a key kept Latin letters only: the answer about "Deepa Oli 2026
+ * தீப ஒளி 2026" is stored under "deepa oli", where every other "Deepa Oli" finds
+ * it. The title of the row's own event tells. When that event is gone the row
+ * still answers, because eventbrite's rows outlive their events.
+ *
+ * Remove this when the last such row is past the TTL, a year after the first run
+ * with #785.
+ */
+async function keyLostLetters(
+  source: string,
+  sourceId: string,
+  titleKey: string,
+): Promise<boolean> {
+  const { data, error, status } = await supabase
+    .from("events")
+    .select("title")
+    .eq("source", source)
+    .eq("source_id", sourceId)
+    .maybeSingle();
+  if (error) throw new Error(`events title select failed: ${readErrorMessage(error, status)}`);
+  const ownKey = categoryTitleKey(data?.title) ?? "";
+  return ownKey !== titleKey && /[^a-z0-9 ]/.test(ownKey);
 }
 
 /**
