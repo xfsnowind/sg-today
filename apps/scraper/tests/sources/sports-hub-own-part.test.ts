@@ -22,6 +22,7 @@ import { planUpsert, type StoredRow } from "../../src/lib/store/upsert-plan.js";
 import { EVENTS_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 import { BAD_ANSWERS, page, visit, type Answer } from "../helpers/stub-site.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 const NOW = new Date("2026-12-25T03:00:00+08:00");
 
@@ -109,6 +110,20 @@ describe("the price of a sportshub event", () => {
     expect(warnings).toEqual([]);
   });
 
+  it.each(["$238", "S$238"])(
+    "is the one of its table, also when a sentence says that prices start from %s",
+    async (floor) => {
+      const both = recorded("price-table").replace(
+        "<table",
+        `<p>Ticket prices starting from ${floor}.</p><table`,
+      );
+
+      const { row } = await scrape(jayChou, both);
+
+      expect(row).toMatchObject({ price_min: 238, price_max: 398 });
+    },
+  );
+
   // Until #836 such a row had no price keys, and a stored price stayed for good.
   it.each([
     ["names only the booking fees (Disney On Ice)", disney, "price-fees-only", false],
@@ -176,12 +191,55 @@ describe("the hours of a sportshub event", () => {
   });
 });
 
-it("tells the digest when the cards of other events are not found on a page", async () => {
-  const renamed = recorded("price-table").replaceAll("cardcarousel", "eventcarousel");
+/**
+ * The class of the block is renamed, so the cards of other events are still on the page. A
+ * card is sentences: it never has a table, a Dates panel or an "Event Time" card.
+ */
+describe("a page on which the cards of other events are not found", () => {
+  const renamed = (page: string) => page.replaceAll("cardcarousel", "eventcarousel");
 
-  const { warnings } = await scrape(jayChou, renamed);
+  it("gives the price of its table, and the digest asks for action", async () => {
+    const { row, warnings } = await scrape(jayChou, renamed(recorded("price-table")));
 
-  expect(warnings).toEqual([
-    expect.objectContaining({ source: "sportshub", selector: "div.cardcarousel" }),
-  ]);
+    expect(row).toMatchObject({
+      price_min: 238,
+      price_max: 398,
+      start_time: "2027-01-08T20:00:00+08:00",
+    });
+    expect(warnings).toEqual([
+      expect.objectContaining({ source: "sportshub", selector: "div.cardcarousel" }),
+    ]);
+    expect((await renderHealthDigest({ structureWarnings: warnings })).subject).toMatch(
+      /ACTION REQUIRED/,
+    );
+  });
+
+  it.each([
+    ["in a sentence (Bruno Mars)", bruno, "price-from"],
+    ["nowhere (Disney On Ice)", disney, "price-fees-only"],
+  ])("leaves the stored price when its own is %s", async (_where, card, shape) => {
+    const { row, warnings } = await scrape(card, renamed(recorded(shape)));
+
+    expect(writtenOver(row)).not.toHaveProperty("price_min");
+    expect(writtenOver(row)).not.toHaveProperty("price_max");
+    expect(warnings).toHaveLength(1);
+  });
+
+  it("gives no hour from a sentence", async () => {
+    const noHour = recorded("hours-till").replace(/11AM till 9PM[^<]*/, "All day");
+
+    const { row } = await scrape(cheers, renamed(noHour));
+
+    expect(row.start_time).toBe("2026-12-14T00:00:00+08:00");
+  });
+
+  // In August a card had the presale of LANY, and this page would give it to Bruno Mars.
+  it("leaves the stored ticket release", async () => {
+    const august = loadFixture("kallang", "brunomars-detail.html");
+
+    const { row } = await scrape(bruno, renamed(august));
+
+    expect(row).not.toHaveProperty("on_sale_at");
+    expect(row).not.toHaveProperty("on_sale_tiers");
+  });
 });
