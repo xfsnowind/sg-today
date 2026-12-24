@@ -39,6 +39,12 @@ export interface UpcomingRelease {
   on_sale_tiers: OnSaleTier[] | null;
 }
 
+/** What the digest knows of them: the rows, or why they could not be read. */
+export type UpcomingReleases = UpcomingRelease[] | { readError: string };
+
+const unreadLine = ({ readError }: { readError: string }) =>
+  `Could not be read from the events table (${readError})`;
+
 function esc(s: string): string {
   return s
     .replace(/&/g, "&amp;")
@@ -90,7 +96,8 @@ function openingTier(row: UpcomingRelease): string | null {
  *
  * Titles are escaped: they are upstream text and this is HTML email.
  */
-export function renderUpcomingReleases(rows: UpcomingRelease[], now: Date): string | null {
+export function renderUpcomingReleases(rows: UpcomingReleases, now: Date): string | null {
+  if ("readError" in rows) return `<p style="margin:0">${esc(unreadLine(rows))}</p>`;
   if (rows.length === 0) return null;
 
   const lines = rows.map((r) => {
@@ -117,9 +124,10 @@ export const UPCOMING_RELEASES_HEADING = `🎟 Ticket releases in the next ${UPC
  * the text part carried raw tags and the HTML part escaped them into its
  * monospace block.
  */
-export function renderUpcomingReleasesText(rows: UpcomingRelease[], now: Date): string | null {
-  if (rows.length === 0) return null;
+export function renderUpcomingReleasesText(rows: UpcomingReleases, now: Date): string | null {
   const lines = [`──── ${UPCOMING_RELEASES_HEADING} ────`];
+  if ("readError" in rows) return [...lines, unreadLine(rows)].join("\n");
+  if (rows.length === 0) return null;
   for (const r of rows) {
     const tier = openingTier(r);
     lines.push(`• ${r.title} (${r.source})`);

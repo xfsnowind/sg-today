@@ -7,19 +7,24 @@
  * existing email test at module load. Renderers stay pure; only the
  * orchestrator imports this.
  */
+import { readErrorMessage } from "@sg-today/supabase-client";
 import { supabase } from "../store/supabase.js";
-import { UPCOMING_RELEASE_DAYS, type UpcomingRelease } from "./upcoming-releases.js";
+import {
+  UPCOMING_RELEASE_DAYS,
+  type UpcomingRelease,
+  type UpcomingReleases,
+} from "./upcoming-releases.js";
 
 /**
  * Read the releases opening within the window, soonest first.
  *
- * Returns `[]` on ANY failure rather than throwing. This is a section of a
- * report ABOUT failures; it must not be the reason the report fails to send.
+ * Never throws: this is a section of a report ABOUT failures, so it must not be
+ * the reason the report fails to send. The section says what went wrong (#825).
  */
-export async function fetchUpcomingReleases(now: Date): Promise<UpcomingRelease[]> {
+export async function fetchUpcomingReleases(now: Date): Promise<UpcomingReleases> {
   const until = new Date(now.getTime() + UPCOMING_RELEASE_DAYS * 86_400_000);
   try {
-    const { data, error } = await supabase
+    const { data, error, status } = await supabase
       .from("events")
       .select("title, source, on_sale_at, on_sale_tiers")
       .not("on_sale_at", "is", null)
@@ -28,16 +33,13 @@ export async function fetchUpcomingReleases(now: Date): Promise<UpcomingRelease[
       .gt("on_sale_at", now.toISOString())
       .lte("on_sale_at", until.toISOString())
       .order("on_sale_at", { ascending: true });
-
-    if (error) {
-      console.warn(`[digest] upcoming-releases query failed: ${error.message}`);
-      return [];
-    }
-    return (data ?? []) as UpcomingRelease[];
+    return error ? unread(readErrorMessage(error, status)) : (data as UpcomingRelease[]);
   } catch (err) {
-    console.warn(
-      `[digest] upcoming-releases unavailable: ${err instanceof Error ? err.message : String(err)}`,
-    );
-    return [];
+    return unread(err instanceof Error ? err.message : String(err));
   }
+}
+
+function unread(readError: string): UpcomingReleases {
+  console.error(`[digest] the upcoming ticket releases could not be read: ${readError}`);
+  return { readError };
 }

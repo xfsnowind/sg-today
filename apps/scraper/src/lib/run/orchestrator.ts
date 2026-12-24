@@ -240,9 +240,7 @@ async function buildScrapeDigest(
     deepseek: signals.deepseek,
     health: await buildHealth(summaries, signals),
     // #61 — read after the scrape, so it reflects release times this run just
-    // wrote. Never throws: it returns [] on any failure, because a digest is
-    // a report ABOUT failures and must not fail to send because one section
-    // could not be built.
+    // wrote.
     upcomingReleases: await fetchUpcomingReleases(new Date()),
   };
 }

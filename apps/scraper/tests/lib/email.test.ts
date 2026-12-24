@@ -1223,10 +1223,32 @@ describe("sendScrapeDigest", () => {
     });
 
     it("omits the section entirely when the field is absent", async () => {
-      // An older caller — or a failed query — simply has no field.
+      // An older caller simply has no field.
       const mockFetch = await send(makeDigest());
       const body = JSON.parse(mockFetch.mock.calls[0][1].body as string);
       expect(body.html).not.toContain("Ticket releases");
+    });
+
+    // #825: a failed read looked the same as a week without a release.
+    it("says so when the releases could not be read, also on a silent run", async () => {
+      const mockFetch = await send(
+        makeDigest({
+          date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
+          category: { fixed: [], rulesSaved: 0 },
+          price: { fixed: [], rulesSaved: 0 },
+          ruleSaveFailures: [],
+          upcomingReleases: { readError: "<title>502</title>" },
+        }),
+      );
+
+      expect(mockFetch).toHaveBeenCalledOnce();
+      const { html, text } = JSON.parse(mockFetch.mock.calls[0][1].body as string);
+      expect(text).toContain(
+        "──── 🎟 Ticket releases in the next 7 days ────\n" +
+          "Could not be read from the events table (<title>502</title>)",
+      );
+      expect(html).toContain("Ticket releases in the next 7 days");
+      expect(html).toContain("Could not be read from the events table (&lt;title&gt;502");
     });
 
     // An upcoming release is context on a run the operator is already
