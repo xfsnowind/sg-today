@@ -36,7 +36,7 @@ import {
   runOf,
   scheduleLines,
   shortMonths,
-  withoutStars,
+  spellLines,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -228,7 +228,8 @@ interface WeeklyEntry {
 
 /** Every line of a text that is weekdays and times and nothing else (#426). */
 function parseWholeWeek(html: string): WeeklyEntry[] {
-  const found = matchWholeText(toLines(html).join("\n"), WEEKLY, WEEKLY_REMARK) ?? [];
+  const text = spellLines(toLines(html).join("\n"));
+  const found = matchWholeText(text, WEEKLY, WEEKLY_REMARK) ?? [];
   // "Every 1st & 3rd Sat" is not every Saturday.
   if (found.some(([, ordinals]) => ordinals)) return [];
   const entries = found.map(([, , days, times]) => ({
@@ -442,7 +443,7 @@ export function parseMultiSessionNotes(
   // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
-  const text = isDescription(source) ? "" : withoutStars(toLines(html).join("\n"));
+  const text = isDescription(source) ? "" : spellLines(toLines(html).join("\n"));
   const run = runOf(eventDate ?? "", listed);
   const shows =
     parseDateList(text, todayYmd, eventDate) ??

@@ -1130,11 +1130,23 @@ function reportNotes(notes: string[], source?: string): void {
   });
 }
 
-/** "*Wed, 16 Dec 2026 : 2.30PM - 8PM" without its star, when the rest is schedule alone (#845). */
-export function withoutStars(text: string): string {
-  return text.replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
-    has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
-  );
+/** "Thursdays and Fridays", and on the line below it "12PM - 1.30PM & 2PM - 3.30PM". */
+const DAYS_ABOVE_TIMES = new RegExp(
+  String.raw`^([^\S\n]*(?:every\s+)?(?:${DAYS})[^\S\n]*:?)[^\S\n]*\n([^\S\n]*(?:${TIMES})[^\S\n]*)$`,
+  "gim",
+);
+
+/**
+ * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and an
+ * empty one is left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
+ * loses its star when the rest is schedule alone.
+ */
+export function spellLines(text: string): string {
+  return text
+    .replace(DAYS_ABOVE_TIMES, "$1 $2\n")
+    .replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
+      has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
+    );
 }
 
 /** The text without its HTML, a line for each of its own. */
@@ -1147,7 +1159,7 @@ function plainLines(notes: string): string {
     .replace(/&amp;/g, "&") // single-encoded &
     .replace(/&nbsp;/g, " ") // non-breaking space
     .replace(/[^\S\n]+/g, " ");
-  return withoutStars(text);
+  return spellLines(text);
 }
 
 /** A text of that form as a weekly rule with the hours of the period, and the period. */
