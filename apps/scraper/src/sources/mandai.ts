@@ -1,5 +1,6 @@
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
@@ -244,9 +245,6 @@ export function parseMandaiCards(html: string): MandaiParseResult {
   return { cards: [], source: "none", parseFailed: true };
 }
 
-/** The refusals of bot protection. */
-const isBotBlock = (status: number | undefined) => status === 403 || status === 429;
-
 /**
  * Name the cards this run did not write, because their date label cannot be read
  * (#594). A new card has no stored row that would show it. More than half of the
@@ -288,11 +286,11 @@ async function collectMandai(): Promise<Collected | null> {
     // health-history marks it NEW or N days running so a one-off can be told
     // from a block. Every other failure throws below, which fails the run.
     record: (failure) => {
-      if (isBotBlock(failure.status)) recordListingFailure(failure);
+      if (isRefusal(failure.status)) recordListingFailure(failure);
     },
   });
   if (!page.ok) {
-    if (isBotBlock(page.status)) {
+    if (isRefusal(page.status)) {
       console.warn(`[mandai] HTTP ${page.status} (likely Cloudflare protected) — skipping`);
       return null;
     }
