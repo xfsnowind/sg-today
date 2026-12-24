@@ -44,7 +44,7 @@ function namedClockTimes(text: string | null): Set<string> {
  *   gbtb window "29 Aug - 30 Aug, 10.00am - 5.00pm" is stored
  *   midnight-to-midnight on purpose.
  * - UTC midnight is 08:00 SGT. It is a placeholder unless the text names
- *   08:00, the date-only shape #183 describes for sportshub.
+ *   08:00: sportshub stored a date-only day so until #183.
  */
 function placeholderStart(input: ValidateInput): string | null {
   if (!TIME_SOURCES.has(input.source)) return null;

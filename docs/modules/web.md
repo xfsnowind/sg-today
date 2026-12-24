@@ -262,7 +262,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
 | `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
-| `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 183 |
+| `markdown/format.ts` | Event card, price, venue, when lines (`allDay` option prints a run as its span) | `formatEventCard`, `formatPriceLine` | 186 |
 | `markdown/events.ts` | Home and `/events/*` markdown | `renderEventsMarkdown` | 109 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 47 |

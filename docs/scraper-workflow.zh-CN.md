@@ -556,7 +556,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 标签、genre、pill 分类或活动类型），就把它放进 `_categoryHint` 交给
 upsert，upsert 对 `${hint} ${title}` 分类。#86 之前它只读裸标题，
 这类标签全部丢失：Kallang 的 `Sport` 标签从没到过 HSBC SVNS，
-`Entertainment` 加场馆的规则也一行都没写进库。单独的场馆名不算标签：
+`Entertainment` 加场馆的规则也一行都没写进库。这条规则读的是描述末尾的场馆名，
+所以 sportshub 截断长描述时会给它留出位置（#259）。单独的场馆名不算标签：
 `Esplanade Theatre` 会命中 `theatre`，`Expression Workshop` 会命中
 `workshop`，所以 esplanade 和 natgallery 不传提示。裸标题可疑、加了
 提示后不可疑的行，仍然会读 `deepseek_category_cache`；命中时缓存答案
@@ -1359,8 +1360,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 内部的单源 dedup）。
 
 **策略。** 不同源的两行在两种情况下算同一场活动：规范化后的 URL 相同
-（不限日期）；或者同一天里 `areDuplicates` 认为标题相同，并且
-`whyApart` 找不到反对的理由（两个函数都在
+（不限日期）；或者在同一个 SGT 日里（`dateKey`，#183）`areDuplicates`
+认为标题相同，并且 `whyApart` 找不到反对的理由（两个函数都在
 `lib/dedup/dedup-utils.ts`）。反对的理由有两条（#728）：
 
 1. **地点不同。** 每一行的 `venue_id` 都是 NULL，dedup 从标题结尾
@@ -1379,6 +1380,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 
 同一个源的两行是另一个问题，由同一函数里单独的规则处理："Workshop @
 Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
+它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
+会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
 不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
 互相藏掉（#742）。
 
@@ -1499,8 +1502,10 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 id、标题或开始时间。这样的活动不入库；以前 nlb、gbtb 和 sentosa 会把它放在抓取
 当天。每个字段一条结构警告：`44 of 44 listed events have no usable
 eventDate.startDateTime`。超过一半说明字段改名了：标题升级，这一行还列出那个位置
-现在有哪些字段名。一半及以下进 Watch，列出活动名。visitsg（#264）和 mandai（#594）
-用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
+现在有哪些字段名。一半及以下进 Watch，列出活动名。字段还在、只是读不出时，带上它的
+原文；超过一半时写明是格式变了，例如 sentosa 的 `startDate`（#736）。sentosa 的活动
+`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写。visitsg（#264）和
+mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
 2 行（2026-12-23）。
 
 > **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
@@ -1979,9 +1984,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   钟点；两天以上的，这一行就是系列活动（`showsOf`，#503）。只有一天的也写场次，
   这样取消的那晚会从网站上消失。展览也按天列出，但是全天，或每天超过 6 小时，
   仍存成一行，不写场次。某一场的日子在日历上不存在时，只丢掉那一场；页面没有别的
-  开始时间时，这一页不入库，在 Watch 里列出（#598）。
+  开始时间时，这一页不入库，在 Watch 里列出（#598）。sitemap 里没有一个
+  `/whats-on/<年份>/` 网址时，这一轮算失败（#734）：那是维护页，或网站搬了活动页，以前
+  只当成 0 个活动。
 - sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
-  Watch 里带标题列出（#598）。它的 id 仍算见过，清理旧行时不动已存的行。
+  Watch 里带标题列出（#598）。`startDate` 写的不是日子时也不入库，例如 `TBC`，或没填
+  日期时的 `0001-01-01`：由 `reportMissingFields` 带原文列出（#736）。以前这样的活动
+  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。`endDate`
+  缺失或写的不是日子时，只丢结束时间：活动照样入库，也用同样的方式列出。没有结束时间
+  的活动，网站只在第一天显示，所以已经开始的活动会从网站上消失，以前没有任何提示：
+  2026-12-24 还没结束的 31 行里有 29 行已经开始。
 
 #### nparks
 
@@ -2025,8 +2037,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **卡片文本 + JSON-LD detail。** 卡片给出日期 + venue；
   `parseDateString` 处理 "31 Jan 2026 - 2 Feb 2026" / "4 Apr
   2026" 格式。
-- **detail 页同时 enrich 价格 AND 时间。** 卡片日期是 midnight UTC
-  时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
+- **detail 页同时 enrich 价格 AND 时间。** 卡片 `dates[]` 里的一天没有
+  钟点，存为 SGT 午夜（#183；以前存 UTC 午夜，网站显示成 8:00 am）。
+  开始时间是午夜时按顺序试 4 种策略：JSON-LD → 每日营业时间 →
   "held/scheduled at Xpm" → "Show Time: 7.30PM"。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是

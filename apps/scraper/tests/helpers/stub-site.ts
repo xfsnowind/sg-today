@@ -24,7 +24,7 @@ import {
 } from "../../src/lib/health/structure-warnings.js";
 import { takeUpserted } from "./upsert-capture.js";
 
-/** The time of every run: the daily one of 24 December 2026. */
+/** The time of a run that names none: the daily one of 24 December 2026. */
 const NOW = new Date("2026-12-24T03:00:00+08:00");
 
 /** The clock of one request: `passes()` lets its time limit pass. */
@@ -98,14 +98,18 @@ function firstToEnd(signal: AbortSignal | null | undefined, timers: Timer[]): nu
 }
 
 /** Run `source` with `answer` as the whole internet. */
-export async function visit(source: () => Promise<unknown>, answer: Answer): Promise<Visit> {
+export async function visit(
+  source: () => Promise<unknown>,
+  answer: Answer,
+  now = NOW,
+): Promise<Visit> {
   const requests: Array<{ url: string; init: RequestInit; timers: Timer[] }> = [];
   const log: string[] = [];
   let timers: Timer[] = [];
   let open = 0;
   let atOnce = 0;
 
-  vi.useFakeTimers({ toFake: ["Date"], now: NOW });
+  vi.useFakeTimers({ toFake: ["Date"], now });
   const spies = [
     vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
       const abort = new AbortController();
