@@ -78,8 +78,7 @@ describe("inline call sites do not attempt phase-2 rule learning", () => {
   it("sistic still routes stuck events through applyDateAutoFix, which trains reachably", () => {
     // The removal above must not be read as "sistic stopped learning rules".
     // If this regresses, sistic loses rule learning entirely and nothing else fails.
-    const src = read("sistic.ts");
-    expect(src).toMatch(/applyDateAutoFix\(\s*event,\s*"sistic"\s*\)/);
-    expect(src).toMatch(/raw_date_text:\s*ev\.event_date/);
+    expect(read("sistic.ts")).toMatch(/applyDateAutoFix\(\s*event,\s*"sistic"\s*\)/);
+    expect(read("../lib/handlers/sistic-listing.ts")).toMatch(/raw_date_text:\s*ev\.event_date/);
   });
 });

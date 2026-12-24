@@ -1376,17 +1376,22 @@ describe("parseOccurrenceText", () => {
     // that leaves `slots` out brings #336 back without an error.
     it("is passed on by every source that expands a week", () => {
       const src = new URL("../../src/", import.meta.url);
-      const sources = readdirSync(new URL("sources/", src)).map((file) => `sources/${file}`);
-      const expanding = ["lib/occurrences/pending-occurrences.ts", ...sources]
+      const inFolder = (folder: string) =>
+        readdirSync(new URL(folder, src)).map((file) => `${folder}${file}`);
+      const expanding = [
+        "lib/occurrences/pending-occurrences.ts",
+        ...inFolder("lib/handlers/"),
+        ...inFolder("sources/"),
+      ]
         .map((file) => ({ file, code: readFileSync(new URL(file, src), "utf8") }))
         .filter(({ code }) => code.includes("parseOccurrenceText("));
       // A source without a rule of its own calls `attachPendingOccurrences`.
       expect(expanding.map((s) => s.file)).toEqual([
         "lib/occurrences/pending-occurrences.ts",
+        "lib/handlers/sistic-detail.ts",
         "sources/eventbrite.ts",
         "sources/gardens-by-the-bay.ts",
         "sources/national-gallery.ts",
-        "sources/sistic.ts",
       ]);
       const without = expanding.filter(({ code }) => !code.includes("slots: parsed.slots"));
       expect(without.map((s) => s.file)).toEqual([]);
