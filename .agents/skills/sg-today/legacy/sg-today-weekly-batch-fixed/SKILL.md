@@ -817,7 +817,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 
 ## What this skill explicitly does NOT do
 
-- **Does not call `pnpm generate:social`.** That hits the deprecated LAYOUTS fallback.
+- **Does not call `pnpm generate:social`.** It no longer exists.
 - **Does not render new images for FB or Threads.** They reuse `instagram/{theme}/` images, posted by hand — neither has publish automation.
 - **Does not push to R2.** Use `pnpm social:r2-push` or `/sg-today-social-sync` after captions are reviewed.
 - **Does not publish to any platform.** Use `/sg-today-social-publish` per theme.

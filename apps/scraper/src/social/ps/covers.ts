@@ -22,7 +22,6 @@ import {
   urlFill,
 } from "./type-helpers.js";
 import { blend } from "../contrast.js";
-import { rankCoverTemplates, type CoverSignals } from "../cover-signals.js";
 import { FONT_ZH, FONT_ZH_SERIF } from "../layouts/types.js";
 import type { ComboPalette, ComboPhoto, SlideData } from "./slide-data.js";
 
@@ -1007,24 +1006,4 @@ export function renderCover(slug: string, d: CoverData): string {
     t(d) +
     `</svg>`
   );
-}
-
-/** The catalog's signal-driven selector: the first template the signals allow. */
-export function pickCoverTemplate(s: CoverSignals): keyof typeof COVERS {
-  return rankCoverTemplates(s)[0];
-}
-
-/**
- * Assign one template per theme in FEED order so no two consecutive themes
- * share one: each theme takes the best of its ranking that differs from the
- * previous theme's assignment. Consecutive days in the same feed must not
- * look like the same post.
- */
-export function assignCoverTemplates(ranked: ReadonlyArray<ReadonlyArray<string>>): string[] {
-  const out: string[] = [];
-  for (const [i, ranks] of ranked.entries()) {
-    const prev = out[i - 1];
-    out.push(ranks.find((t) => t !== prev) ?? ranks[0]);
-  }
-  return out;
 }

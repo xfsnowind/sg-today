@@ -1,12 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  THEMES,
-  BATCH_THEMES,
-  PLATFORM_DIMENSIONS,
-  BRAND_ORANGE,
-  eventFloor,
-  eventTarget,
-} from "../../src/social/types.js";
+import { THEMES, BATCH_THEMES, eventFloor, eventTarget } from "../../src/social/types.js";
 
 describe("social types", () => {
   it("has all 8 themes defined", () => {
@@ -135,14 +128,5 @@ describe("social types", () => {
     for (const t of BATCH_THEMES) {
       expect(1 + eventTarget(t, "rednote")).toBeLessThanOrEqual(18);
     }
-  });
-
-  it("platform dimensions are correct", () => {
-    expect(PLATFORM_DIMENSIONS.rednote).toEqual({ width: 1080, height: 1440 });
-    expect(PLATFORM_DIMENSIONS.instagram).toEqual({ width: 1080, height: 1350 });
-  });
-
-  it("brand color is defined", () => {
-    expect(BRAND_ORANGE).toBe("#FF6B35");
   });
 });

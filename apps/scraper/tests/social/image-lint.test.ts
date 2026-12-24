@@ -8,12 +8,8 @@ import {
 } from "../../src/social/image-lint.js";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// geometryFor — the skill-rendered pipeline's own sizes.
-//
-// Deliberately NOT reusing PLATFORM_DIMENSIONS from types.ts: that constant
-// still says instagram 1080×1350 (the retired 4:5 carousel) because ~20 files
-// under src/social/layouts/ — the deprecated `generate:social` fallback the
-// skills forbid — depend on it. Correct there, wrong here.
+// geometryFor — the canvas of every post. Instagram is the 1080×1920 reel, not
+// the retired 1080×1350 carousel.
 // ─────────────────────────────────────────────────────────────────────────────
 describe("geometryFor", () => {
   it("gives rednote the 1080×1440 carousel", () => {
