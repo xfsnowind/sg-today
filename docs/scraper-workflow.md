@@ -2170,7 +2170,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   §2), so the digest gives it every run, with how far the run read, and
   the subject does not escalate (#733).
 - **The order is that of `TicketEndDate`**, when registration closes, so what
-  is on the later pages comes into reach by itself. 20 pages reach about
+  is on the later pages comes into reach by itself. The run checks that
+  order: when an event breaks it, has no such date, or a page only repeats
+  earlier ones, the limit is reported as a `budget` truncation and
+  escalates (#805 review). 20 pages reach about
   two weeks ahead, and a course of several months comes to the site that
   long before its end. With the 6 pages read until 2026-12-24 it was its
   last week.
