@@ -397,13 +397,15 @@ describe("DATE_MAX_TOKENS calibration", () => {
   const MEASURED_ANSWER_TOKENS = { gbtbOccurrence: 2_172, sisticDate: 1_799 };
 
   async function maxTokensForFirstAsk(kind?: "date" | "occurrence"): Promise<number> {
-    const fetchMock = vi.fn(async () => response(200, answered(1_200)));
+    const fetchMock = vi.fn(async (_url: string, _init: RequestInit) =>
+      response(200, answered(1_200)),
+    );
     vi.stubGlobal("fetch", fetchMock);
     const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct - Sun, 29 Nov 2026 / Various Timings", {
       ...(kind ? { kind } : {}),
     });
-    return JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).max_tokens as number;
+    return JSON.parse(fetchMock.mock.calls[0]![1].body as string).max_tokens as number;
   }
 
   it("fits the measured 2026-09-06 answers on the FIRST ask", async () => {
