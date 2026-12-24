@@ -2196,20 +2196,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   写入 `start_time` 的每一步。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
-  门票价格）。"Ticket prices starting from $148" 也算，记作 148 到 148。
+  门票价格）。它先于座位类别的票价表。"Ticket prices starting from $148"
+  没写最高价，所以放在票价表之后最后才问，记作 148 到 148。
 - 🚨 **任何读取器都看不到页尾其他活动的卡片（#836）。** 每个活动页的末尾
   都有一个 `div.cardcarousel`（"You May Also Like"），里面是另外三场演出
-  和它们的票价、钟点。`applyKallangDetail` 在读取任何内容之前先用
-  `dropPromoCarousels` 把它切掉。2026 年 12 月其中一张卡片是 ENHYPEN 的
-  "priced from $168 to $388"，列表上的 23 场演出全都存成了这个票价。没有
-  这个块的页面会整页读取，并记一条 `div.cardcarousel` 结构警告，因为
-  页面标记变了。
+  和它们的票价、钟点。`kallangOwnPart` 在读取任何内容之前先把它切掉。
+  2026 年 12 月其中一张卡片是 ENHYPEN 的 "priced from $168 to $388"，
+  列表上的 23 场演出全都存成了这个票价。
+- **页面里没有这个块时，一句正文都不读（#836）。** 这时页面标记变了，或者
+  页面只是空壳，那些卡片可能在任何位置。只读卡片里绝不会有的东西：票价表、
+  日期栏、“Event Time” 卡片。库里的票价和开票时间保留，digest 要求处理
+  （一条 `div.cardcarousel` 结构警告）。在录下的 32 页上把这个块改名后，
+  没有一个日期、钟点或票价来自那些卡片，也没有丢掉任何钟点。
 - **页面没写票价时，清掉库里的旧票价（#836）。** 不带票价键时 upsert 会
   永远保留旧值，所以 `applyPrice` 写 `null`：表示票价未知，不等于免费
   （`is_free` 来自卡片的 `priceType`）。三种情况保留库里的票价：页面没抓到；
-  页面里没有 `div.cardcarousel`（空响应或空壳，不是我们认得的活动页）；
-  或者 "Ticket Prices" 下面有金额但没有读取器认得，这时记一条
-  `Ticket Prices` 结构警告。
+  页面里既没有 `div.cardcarousel` 也没有票价表；或者 "Ticket Prices" 下面
+  有金额但没有读取器认得，这时记一条 `Ticket Prices` 结构警告。
 - 🚨 **上游 2026-08-24 改了 slug 生成口径，遗弃了旧行。** 新口径把
   标点**逐字符**替换、不再折叠连续标点，所以 `'Arirang'` 产生两个
   连字符：`bts-world-tour-arirang-singapore` 变成

@@ -17,6 +17,7 @@
 import type { ScraperEvent } from "@sg-today/types";
 import { fromISO, sgtDate, sgtDateParts } from "../dates/sgt-time.js";
 import { extractTimeFromISO } from "../occurrences/occurrence-generator.js";
+import type { OwnPart } from "./kallang-detail.js";
 import { extractKallangJsonLdInstant, extractKallangTextCardTime } from "./sportshub.js";
 
 /** A run of days whose Dates panel gives no hour. */
@@ -28,7 +29,7 @@ export interface ClocklessRun {
 
 interface Page {
   html: string;
-  /** The page without its tags. */
+  /** The page without its tags. Empty when its sentences are not trusted (`OwnPart`). */
   text: string;
   /** The run of days that the event is, if its panel has no hour. */
   run: ClocklessRun | null;
@@ -60,10 +61,10 @@ const STRATEGIES: readonly { read: Strategy; log: string | null }[] = [
 /** Gives an event that has a day and no hour the hour that its page states. */
 export function applyKallangTime(
   event: ScraperEvent,
-  html: string,
+  { html, prose }: OwnPart,
   run: ClocklessRun | null,
 ): void {
-  const page = { html, text: html.replace(/<[^>]+>/g, " "), run };
+  const page = { html, text: prose.replace(/<[^>]+>/g, " "), run };
   for (const { read, log } of STRATEGIES) {
     const hours = read(page, event);
     if (hours === "stop") return;
