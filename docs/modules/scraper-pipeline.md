@@ -94,7 +94,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma, meetup's and visitsg's detail pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 107 |
 | `src/lib/fetch/html-utils.ts` | Tag strip, URL resolve, slug | `stripHtmlTags`, `resolveUrl`, `slugFromUrl` | 31 |
-| `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 38 |
+| `src/lib/fetch/sitemap-parser.ts` | `<loc>` extraction, NatGallery URL filter | `parseSitemapXml`, `filterNatGalleryEventUrls` | 52 |
 
 ### Dedup and audit
 
@@ -124,7 +124,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 510 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1055 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 389 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 560 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 554 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 633 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | card HTML parser with 12-hour time math | 528 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1159 |
