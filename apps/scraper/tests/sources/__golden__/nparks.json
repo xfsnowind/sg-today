@@ -168,14 +168,6 @@
     "found": 10,
     "updated": 0
   },
-  "structureWarnings": [
-    {
-      "count": 1,
-      "detail": "abandoned-row check skipped (read 5 of 17 pages)",
-      "selector": "abandonedRows check",
-      "skippedCheck": "abandonedRows",
-      "source": "nparks"
-    }
-  ],
+  "structureWarnings": [],
   "unrecorded": []
 }

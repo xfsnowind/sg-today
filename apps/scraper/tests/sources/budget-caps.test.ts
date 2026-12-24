@@ -1,12 +1,14 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * What a run says when a cap of ours on its requests left something unread: the line in
+ * What a run says when a cap or a chosen limit of ours left something unread: the line in
  * the digest, word for word, and the same words on the console. The health history counts
  * the days of a line by its selector and its detail, so a changed word starts at day 1.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
+  // eventbrite reads its key at import, and refuses to run without one.
+  vi.stubEnv("EVENTBRITE_API_KEY", "eb_test_key");
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
@@ -16,30 +18,52 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import type { ScraperFn } from "../../src/runner.js";
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
+import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
+import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
+import { scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
+import { scrapeNLB } from "../../src/sources/nlb.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
+import { scrapeOnePA } from "../../src/sources/onepa.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
 import { EVENTS_URL as KALLANG_LISTING, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import {
   ESPLANADE,
+  EVENTBRITE,
+  GBTB,
   KALLANG,
+  LUMA,
   MEETUP_API,
+  NLB_API,
+  NPARKS,
+  ONEPA,
   SENTOSA_API,
   VISITSG,
   day,
   esplanadePage,
   esplanadeUrl,
+  eventbriteEvent,
+  gbtbItem,
   kallangPage,
   kallangShows,
+  lumaEntry,
   meetupList,
+  nextData,
+  nlbList,
+  nparksCard,
+  nparksPage,
+  nparksPager,
   numbers,
+  onepaItem,
+  onepaList,
   sentosaEvent,
   siteWith,
   sitemap,
   visitsgCard,
   type Body,
 } from "../helpers/source-pages.js";
-import { visit } from "../helpers/stub-site.js";
+import { page, visit, type Answer } from "../helpers/stub-site.js";
 
 afterAll(() => vi.unstubAllEnvs());
 beforeEach(() => clearRuleCache());
@@ -49,17 +73,30 @@ interface Cap {
   run: ScraperFn;
   /** The most that a run reads. */
   most: number;
-  site: (listed: number) => Record<string, Body>;
+  site: (listed: number) => Record<string, Body | Answer>;
   /** How many of `asked` are requests that the cap counts. */
   read: (asked: string[]) => number;
   selector: string;
   url: string;
   /** The line for `most` + 2. */
   details: string[];
+  /** A limit we chose, reached every day: reported, and no error. */
+  chosen?: true;
 }
 
 const MEETUP_PAGE = "https://www.meetup.com/sg/events/";
 const VENUE = `${ESPLANADE}/whats-on/`;
+const NPARKS_LIST = `${NPARKS}/EventList/`;
+const EVENTBRITE_SEARCH = `${EVENTBRITE}/destination/search/`;
+
+/** Event `n` of luma, on a day that exists whatever `n` is. */
+const lumaEvent = (n: number) => {
+  const { event, ...entry } = lumaEntry(5);
+  const api_id = `evt-${n}`;
+  return { ...entry, api_id, event: { ...event, api_id, name: `Meetup ${n}`, url: `meetup-${n}` } };
+};
+/** Card `n` of nparks, on a day that exists whatever `n` is. */
+const nparksWalk = (n: number) => nparksCard(n).replace(/\d+ Mar 2027/, "05 Mar 2027");
 
 const CAPS: Cap[] = [
   {
@@ -164,25 +201,200 @@ const CAPS: Cap[] = [
         `month ${month} lists 92 events but the fetch budget is 10 pages of 9 — 2 not read this run`,
     ),
   },
+  {
+    // About 29 pages on 2026-12-24, counted once: the site never says how many.
+    name: "meetup",
+    run: scrapeMeetup,
+    most: 5,
+    chosen: true,
+    site: (listed) => {
+      const [{ node }] = meetupList.data.recommendedEvents.edges;
+      return {
+        [MEETUP_API]: (url, _limit, sent) => {
+          const n = Number(JSON.parse(sent ?? "").variables.after ?? 0) + 1;
+          const pageInfo = { hasNextPage: n < listed, endCursor: `${n}` };
+          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL" } }];
+          return page({ data: { recommendedEvents: { pageInfo, edges } } }, url);
+        },
+      };
+    },
+    read: (asked) => asked.length,
+    selector: "listing pages (MAX_PAGES)",
+    url: MEETUP_API,
+    details: [
+      "read 5 of about 29 listing pages, by choice: two in three events on the rest are in " +
+        "Singapore (counted on 2026-12-24), but more of meetup would change what the home page " +
+        "shows first, which the owner decides",
+    ],
+  },
+  {
+    // Two searches of 50 events a page, each of at most 5 pages. On 2026-12-22 the place search
+    // had 1,728 events, 35 pages.
+    name: "eventbrite",
+    run: scrapeEventbrite,
+    most: 5,
+    chosen: true,
+    site: (listed) => ({
+      [EVENTBRITE_SEARCH]: (url, _limit, sent) => {
+        const { continuation, places } = JSON.parse(sent ?? "").event_search;
+        const n = Number(continuation ?? 0) + 1;
+        const event = { ...eventbriteEvent(n), id: `${places ? "p" : "k"}${n}`, is_free: true };
+        const pagination = {
+          page_size: 50,
+          object_count: listed * 50 - 49,
+          ...(n < listed && { continuation: `${n}` }),
+        };
+        return page({ events: { results: [{ ...event, image_id: undefined }], pagination } }, url);
+      },
+    }),
+    read: (asked) => asked.length / 2,
+    selector: "listing pages (MAX_PAGES)",
+    url: EVENTBRITE_SEARCH,
+    details: ["place", "keyword"].map(
+      (search) =>
+        `read 5 of 7 listing pages of the ${search} search, by choice: each event costs up to two ` +
+        "more requests, and the API limits how many it answers an hour",
+    ),
+  },
+  {
+    // Two pages on 2026-12-20.
+    name: "gbtb",
+    run: scrapeGBTB,
+    most: 5,
+    site: (listed) => ({
+      [GBTB]: "<html></html>",
+      [`${GBTB}/_jcr_content`]: (url) => {
+        const n = Number(/\.page\.p(\d+)\./.exec(url)?.[1]);
+        return page({ items: [gbtbItem(n)], totalPages: listed, currentPageNum: n }, url);
+      },
+    }),
+    read: (asked) => asked.filter((a) => a.includes("_jcr_content")).length,
+    selector: "listing pages (MAX_PAGES)",
+    url: expect.stringContaining(".page.p1."),
+    details: ["read 5 of 7 listing pages, so the events on the rest are not read this run"],
+  },
+  {
+    // 17 pages on 2026-12-22.
+    name: "nparks",
+    run: scrapeNParks,
+    most: 30,
+    site: (listed) => ({
+      [NPARKS]: nparksPage,
+      [NPARKS_LIST]: (url, _limit, sent) => {
+        const n = Number(new URLSearchParams(sent).get("currentPage"));
+        return page(nparksWalk(n) + nparksPager(listed), url);
+      },
+    }),
+    read: (asked) => asked.filter((a) => a.endsWith(NPARKS_LIST)).length,
+    selector: "listing pages (MAX_PAGES)",
+    url: NPARKS_LIST,
+    details: ["read 30 of 32 listing pages, so the events on the rest are not read this run"],
+  },
+  {
+    name: "nparks",
+    run: scrapeNParks,
+    most: 300,
+    site: (listed) => ({
+      [NPARKS]: nparksPage,
+      [NPARKS_LIST]: numbers(listed).map(nparksWalk).join("") + nparksPager(1),
+    }),
+    read: (asked) => asked.filter((a) => a.includes("/event-detail/")).length,
+    selector: "event pages (MAX_DETAIL_FETCHES)",
+    url: NPARKS_LIST,
+    details: ["read 300 of 302 event pages, so the prices of the other 2 are not checked this run"],
+  },
+  {
+    // Two months, each of at most 40 pages. January 2027 had 15 on 2026-12-22.
+    name: "nlb",
+    run: scrapeNLB,
+    most: 40,
+    site: (listed) => ({
+      [NLB_API]: (url, _limit, sent) => {
+        const { offset, filter } = JSON.parse(sent ?? "");
+        const eventId = `${filter.FromDate} ${offset}`;
+        return page(
+          {
+            Total: listed * 20,
+            hasNextPage: offset + 20 < listed * 20,
+            Results: [{ ...nlbList.Results[0], eventId }],
+          },
+          url,
+        );
+      },
+    }),
+    read: (asked) => asked.length / 2,
+    selector: "listing pages (MAX_PAGES)",
+    url: NLB_API,
+    details: ["2026-12", "2027-01"].map(
+      (month) =>
+        `read 40 of 42 listing pages of ${month}, so the events on the rest are not read this run`,
+    ),
+  },
+  {
+    // 39 pages on 2026-12-22.
+    name: "onepa",
+    run: scrapeOnePA,
+    most: 20,
+    chosen: true,
+    site: (listed) => ({
+      [ONEPA]: { access_token: "t" },
+      [onepaList]: (url) => {
+        const ID = `pa-${url.split("page=")[1]}`;
+        return page({ Meta: { TotalPages: listed }, Items: [{ ...onepaItem, ID }] }, url);
+      },
+    }),
+    read: (asked) => asked.filter((a) => a.includes(onepaList)).length,
+    selector: "listing pages (MAX_PAGES)",
+    url: `${onepaList}1`,
+    details: [
+      "read 20 of 22 listing pages, by choice: the rest closes for registration later and " +
+        "comes into reach by itself",
+    ],
+  },
+  {
+    // 113 events on 2026-12-16. Each page of the listing stays below its page size.
+    name: "luma",
+    run: scrapeLuma,
+    most: 200,
+    site: (listed) => {
+      const events = numbers(listed).map(lumaEvent);
+      const [popular, ...categories] = numbers(13).map((n) => events.slice((n - 1) * 19, n * 19));
+      return {
+        [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: popular } } }),
+        [`${LUMA}/discover/singapore/`]: (url) =>
+          page(nextData({ initialEvents: categories.shift() }), url),
+        [`${LUMA}/meetup-`]: "<html></html>",
+      };
+    },
+    read: (asked) => asked.filter((a) => a.includes(`${LUMA}/meetup-`)).length,
+    selector: "event pages (DETAIL_FETCH_LIMIT)",
+    url: `${LUMA}/singapore`,
+    details: [
+      "read 200 of 202 event pages, so the start times of the other 2 are not checked this run",
+    ],
+  },
 ];
 
-describe.each(CAPS)("$name: a cap on its requests", (cap) => {
+describe.each(CAPS)("$name: a cap on its $selector", (cap) => {
   const errors = (log: string[]) => log.filter((line) => line.startsWith("error:"));
 
   it("reads no more than the cap, and says what it left unread", async () => {
     const { asked, warnings, log } = await visit(cap.run, siteWith(cap.site(cap.most + 2)));
     expect(cap.read(asked)).toBe(cap.most);
-    expect(warnings).toEqual(
+    // A listing read in part also skips the abandoned-row check, on a line of its own.
+    expect(warnings.filter((w) => !w.skippedCheck)).toEqual(
       cap.details.map((detail) => ({
         source: cap.name,
         selector: cap.selector,
         detail,
         url: cap.url,
-        truncation: "budget",
+        truncation: cap.chosen ? "chosen" : "budget",
         count: 1,
       })),
     );
-    expect(errors(log)).toEqual(cap.details.map((detail) => `error: [${cap.name}] ${detail}`));
+    const level = cap.chosen ? "log" : "error";
+    for (const detail of cap.details) expect(log).toContain(`${level}: [${cap.name}] ${detail}`);
+    expect(errors(log)).toHaveLength(cap.chosen ? 0 : cap.details.length);
   });
 
   it("says nothing when the cap is just enough", async () => {

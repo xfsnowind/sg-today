@@ -2,16 +2,12 @@ import { expect, it, vi } from "vitest";
 
 /**
  * nparks on the EventList pages and event-detail pages as served on
- * 2026-12-22: pages 1-5 (the walk stops there, as it does live), 2 cards each
+ * 2026-12-22: the first 5 of its 17 pages, as if they were all, 2 cards each
  * of type/cost pills no earlier page had, and their detail pages. The run goes
  * through the real date pipeline (`extractDateTime` with no DB rules, then the
  * nparks handler) and the detail-page price reader; DeepSeek is off, so
  * `applyDateAutoFix` leaves a row as the pipeline left it.
  * `__golden__/nparks.json` is the whole output.
- *
- * #262, open: the walk stops at MAX_PAGES (5 of the 17 pages the pager lists)
- * and reports only "abandoned-row check skipped", not a budget truncation.
- * Pinned as it is.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
