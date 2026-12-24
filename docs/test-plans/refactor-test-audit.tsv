@@ -328,7 +328,7 @@ apps/web/tests/components/hero-summary.test.tsx	13	KEEP	high	Renders the real co
 apps/web/tests/components/html-lang.test.tsx	3	KEEP	high	Asserts document.documentElement.lang, the observable effect	none
 apps/web/tests/components/json-ld.test.ts	51	KEEP	high	Reads the script body each component renders, as a crawler parses it; the item cases call buildEventSchema, the one builder behind every event in it	none
 apps/web/tests/components/locale-switcher.test.tsx	3	KEEP	high	Real NextIntlClientProvider; asserts router target, cookie and kept query	none
-apps/web/tests/components/mobile-filters.test.tsx	10	REWRITE	medium	5 'active dot' tests (:53-91, :199) count '.rounded-full.bg-white' nodes; jscpd flags 72 self-duplicated lines	Expose the active state (aria-label or data-active) and assert it; table-drive the repeated render blocks
+apps/web/tests/components/mobile-filters.test.tsx	10	KEEP	high	Each pill is found by the label of its select; asserts the dot it draws, the option it shows, the callbacks and the analytics event	none
 apps/web/tests/components/nav-prerender.test.tsx	3	KEEP	high	Hydration-safe link hiding asserted on rendered links (React #418 regression)	none
 apps/web/tests/components/rail-header.test.tsx	5	KEEP-TIDY	high	Heading/link/callback tests sound; 2 tests (:56, :64) pin text-xl/sm:text-2xl/min-h-9 classes	Delete the 2 class tests or move to a visual check
 apps/web/tests/components/search-bar.test.tsx	10	KEEP	high	URL written per page (in-place vs routed, /zh kept) is the contract; history spy stands in for the address bar	none
