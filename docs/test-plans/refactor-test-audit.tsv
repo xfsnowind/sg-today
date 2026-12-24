@@ -56,7 +56,6 @@ apps/scraper/tests/dedup.test.ts	50	REWRITE	high	Three 'marks …' tests (:124, 
 apps/scraper/tests/fixtures/_helpers/load.ts	0	KEEP	high	Shared fixture loader used by 17 test files	none
 apps/scraper/tests/fixtures/mandai-events-2026-05-01.html	0	KEEP-TIDY	high	Only real capture feeding scrapeMandai, but sits outside fixtures/mandai/ and is loaded by a hand-rolled readFileSync	move to fixtures/mandai/ and load with loadFixture
 apps/scraper/tests/fixtures/mandai-keeper-talks-2026-05-01.html	0	DELETE	high	179 KB fixture referenced by no test (rg 'keeper-talks-2026' over tests/ finds only this file)	delete the file
-apps/scraper/tests/handlers/heritage-fest-date.test.ts	12	MERGE	high	Same subject as tests/lib/handlers/heritage-fest-date.test.ts; looksLikeHeritagePlaceholder block duplicates its :186-205 and the 24 Apr-24 May range case its :103; :89 title says 'still parses' but asserts null	merge into tests/lib/handlers/heritage-fest-date.test.ts (drop dup placeholder and range cases, keep comma-list, roll-over, 1-year cap, null cases); retitle :89
 workers/ig-publisher/tests/alert.test.ts	15	KEEP	high	Pins SGT formatting, which failure/stuck shapes email and which must stay silent, and that sendAlert never throws	none
 workers/ig-publisher/tests/caption-for-ig.test.ts	9	KEEP	high	Pure input/output table for markdown stripping, anchored to the 2026-08-25 literal-asterisks post	none
 workers/ig-publisher/tests/graph.test.ts	21	KEEP	high	Retriable vs permanent split, graph.instagram.com host and refresh endpoint asserted at the fetch boundary	none
@@ -150,7 +149,7 @@ apps/scraper/tests/lib/handlers/esplanade-price.test.ts	14	KEEP	high	Price table
 apps/scraper/tests/lib/handlers/esplanade.test.ts	6	DELETE	medium	parseDateString is a re-export used only by tests (rg 'handlers/esplanade.js' src scripts → only date-handler.ts, which reads .handle); 'toBe(parseDateRangeString)' is an identity pin; handle() is a constant-null stub	delete the file; if stub dispatch matters, add one date-handler contract test (see Coverage gaps)
 apps/scraper/tests/lib/handlers/gbtb-price.test.ts	18	KEEP	high	Fee-label anchoring pinned on named audit samples (Garden Festival, Get Crafty, Mindful Growth)	none
 apps/scraper/tests/lib/handlers/gbtb.test.ts	34	KEEP-TIDY	high	Sound; the 'today' fallback and the weekday cases run on a clock frozen at the 03:00 SGT scrape (freezeClockAt, :7)	fake timers + one constant; absorb the 6 unique GBTB cases from source-parsers.test.ts:210-270 (incl. 'Every Thurs 7.30pm' Quick HIIT fix)
-apps/scraper/tests/lib/handlers/heritage-fest-date.test.ts	17	KEEP	high	Audit 2026-06-21/22 regressions with an injected clock; heritage source is parked, not deleted (orchestrator.ts:277-283)	none
+apps/scraper/tests/lib/handlers/heritage-fest-date.test.ts	25	KEEP	high	Audit 2026-06-21/22 regressions with an injected clock; heritage source is parked, not deleted (orchestrator.ts:277-283)	none
 apps/scraper/tests/lib/handlers/mandai-filter.test.ts	10	KEEP	high	Card filter pinned on the 2026-05-01 audit's real cards	none
 apps/scraper/tests/lib/handlers/mandai-price.test.ts	24	KEEP	high	Exact price per recorded tier block, the multi-park block included	none
 apps/scraper/tests/lib/handlers/mandai-source-url.test.ts	10	KEEP	high	URL resolution pinned per real card and per location tag	none
