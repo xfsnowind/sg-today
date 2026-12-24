@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { Suspense, useEffect, useState, useCallback } from "react";
+import { Suspense, useEffect, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   readOccurrences,
@@ -117,7 +117,9 @@ function AdminReviewPageInner() {
     const f = searchParams.get("filter") as ReviewFilter;
     return REVIEW_FILTERS.includes(f) ? f : "needs_review";
   });
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  // The opened row. Each opening is a new object, so the answer to a save closes
+  // the editor that sent it and no other (#672).
+  const [opened, setOpened] = useState<{ event: ReviewEvent } | null>(null);
   // Server-side pagination. Unlike the other admin list pages this one does NOT
   // load every row: filtering is server-side and each row carries a
   // `deepseek_response` blob, so one window at a time is both the cheaper and the
@@ -146,19 +148,26 @@ function AdminReviewPageInner() {
     router.replace(qs ? `/admin/review?${qs}` : "/admin/review", { scroll: false });
   }
 
+  // One number per read. Any answer but the newest comes too late to show: it
+  // belongs to another filter or page, or is from before a save.
+  const readSeq = useRef(0);
+
   const load = useCallback(async () => {
+    const seq = ++readSeq.current;
+    const isStale = () => seq !== readSeq.current;
     setLoading(true);
-    const queue = await readReviewPage(getSupabase(), { filter, page, pageSize });
-    if (latestLoad.current !== load) return;
+    setLoadError(null);
     setOccurrencesError(null);
+    const queue = await readReviewPage(getSupabase(), { filter, page, pageSize });
+    if (isStale()) return;
     if (!queue.ok) {
       setEvents([]);
+      setTotal(0);
       setOccurrences({});
       setLoadError(queue.error);
       setLoading(false);
       return;
     }
-    setLoadError(null);
     setEvents(queue.events);
     setTotal(queue.total);
     setLoading(false);
@@ -166,22 +175,29 @@ function AdminReviewPageInner() {
     // The list is on screen before the dates of its recurring events are read.
     const recurring = queue.events.filter((e) => e.is_recurring).map((e) => e.id);
     const dates = await readOccurrences(getSupabase(), recurring);
-    if (latestLoad.current !== load) return;
+    if (isStale()) return;
     setOccurrences(dates.ok ? dates.byEvent : {});
     setOccurrencesError(dates.ok ? null : dates.error);
   }, [filter, page, pageSize]);
 
-  /** The load for the filter and page on screen. An answer to any other comes too late to show. */
+  /** The load for the filter and page on screen. A save can be answered after they have changed. */
   const latestLoad = useLatest(load);
   useEffect(() => {
+    // The opened row leaves with its list when the filter or the page changes.
+    setOpened(null);
     load();
   }, [load]);
 
-  function handleDone() {
-    setExpandedId(null);
-    // A save can be answered after the filter has changed.
+  function handleDone(saved: typeof opened) {
+    setOpened((current) => (current === saved ? null : current));
     latestLoad.current();
   }
+
+  const expandedId = opened?.event.id;
+  // The opened row stays until it is closed, also when the list was read again
+  // without it: its editor holds what was typed.
+  const rows =
+    opened && !events.some((e) => e.id === expandedId) ? [opened.event, ...events] : events;
 
   const pageCount = Math.max(1, Math.ceil(total / pageSize));
   const pagerProps = {
@@ -189,12 +205,7 @@ function AdminReviewPageInner() {
     pageCount,
     totalRows: total,
     pageSize,
-    onPageChange: (next: number) => {
-      // Collapse first: the expanded row is about to leave the window, and a
-      // stale expandedId would leave an open editor for an event no longer shown.
-      setExpandedId(null);
-      setPage(next);
-    },
+    onPageChange: setPage,
   };
 
   return (
@@ -204,7 +215,7 @@ function AdminReviewPageInner() {
         <div className="flex items-center gap-2 flex-wrap">
           {/* The exact backlog size for the active filter. Previously unknowable
               from this page at all. */}
-          {loadError === null && (
+          {!loading && loadError === null && (
             <span className="text-xs text-[var(--color-text-muted)]">{total} total</span>
           )}
           {REVIEW_FILTERS.map((f) => (
@@ -231,9 +242,10 @@ function AdminReviewPageInner() {
       {occurrencesError !== null && (
         <ReadErrorAlert what="occurrence dates" message={occurrencesError} />
       )}
-      {loading ? (
+      {/* An open editor keeps the list on screen while a save reads it again. */}
+      {loading && !opened ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
-      ) : events.length === 0 ? (
+      ) : rows.length === 0 ? (
         loadError === null && (
           <p className="text-[var(--color-text-muted)] py-12 text-center">No events to review</p>
         )
@@ -241,13 +253,13 @@ function AdminReviewPageInner() {
         <div>
           <Pager {...pagerProps} className="mb-4" />
           <div className="space-y-3">
-            {events.map((ev) => (
+            {rows.map((ev) => (
               <div
                 key={ev.id}
                 className="bg-white rounded-xl border border-[var(--color-border)] overflow-hidden"
               >
                 <div
-                  onClick={() => setExpandedId(expandedId === ev.id ? null : ev.id)}
+                  onClick={() => setOpened(expandedId === ev.id ? null : { event: ev })}
                   className="p-4 hover:bg-gray-50 transition-colors cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-4">
@@ -287,7 +299,9 @@ function AdminReviewPageInner() {
                     </div>
                   </div>
                 </div>
-                {expandedId === ev.id && <EventDetail eventId={ev.id} onDone={handleDone} />}
+                {expandedId === ev.id && (
+                  <EventDetail eventId={ev.id} onDone={() => handleDone(opened)} />
+                )}
               </div>
             ))}
           </div>

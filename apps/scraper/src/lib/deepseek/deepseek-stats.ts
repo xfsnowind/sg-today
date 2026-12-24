@@ -221,9 +221,9 @@ export interface DeepSeekStats {
   /** Issue #6 — price calls per source (one call per event) */
   price_calls_by_source: Record<string, number>;
   /** #61 — thekallang ticket-release extraction calls per source. Counted in
-   * `total_api_calls`: that total is computed here from the per-kind counters,
-   * NOT from `recordCallDetail`, so a kind that only logs a call detail would
-   * appear in the token table while the headline count under-reported spend. */
+   * `total_api_calls`: that total counts the `record*Call` functions, NOT
+   * `recordCallDetail`, so a kind that only logs a call detail would appear in
+   * the token table while the headline count under-reported spend. */
   onsale_calls_by_source: Record<string, number>;
   /** Per-source count of deepseek_onsale_cache hits that saved a DeepSeek call: the
    * cache also holds free regex answers. NOT in total_api_calls (no HTTP traffic) — the mirror of the note above: counting these would
@@ -280,25 +280,40 @@ export interface DeepSeekStats {
  * several sources in one API call. */
 export const CATEGORY_BATCH_SOURCE = "category-batch";
 
-let dateCallsBySource: Record<string, number> = {};
-let occurrenceCallsBySource: Record<string, number> = {};
-let learnCallsBySource: Record<string, number> = {};
-let dateCacheHitsBySource: Record<string, number> = {};
-let categoryBatches = 0;
-let categoryEvents = 0;
-let categoryCacheHitsBySource: Record<string, number> = {};
-/** Subset of the above served by the normalised-title fallback. */
-let categoryCacheTitleHitsBySource: Record<string, number> = {};
-let priceCallsBySource: Record<string, number> = {};
-let onsaleCallsBySource: Record<string, number> = {};
-let onsaleCacheHitsBySource: Record<string, number> = {};
-let calls: DeepSeekCallRecord[] = [];
-let tokenUsageBySource: Record<string, Partial<Record<DeepSeekCallKind, DeepSeekTokenBucket>>> = {};
-let totalTokens: DeepSeekTokenUsage = { prompt: 0, completion: 0, total: 0 };
-let totalHttpRequests = 0;
-let timedOutCalls = 0;
-let timedOutHttpRequests = 0;
-let learnOutcomes: LearnOutcome[] = [];
+const emptyStats = (): Required<DeepSeekStats> => ({
+  date_calls_by_source: {},
+  occurrence_calls_by_source: {},
+  learn_calls_by_source: {},
+  date_cache_hits_by_source: {},
+  category_batches: 0,
+  category_events: 0,
+  category_cache_hits_by_source: {},
+  category_cache_title_hits_by_source: {},
+  price_calls_by_source: {},
+  onsale_calls_by_source: {},
+  onsale_cache_hits_by_source: {},
+  total_api_calls: 0,
+  calls: [],
+  token_usage_by_source: {},
+  total_tokens: { prompt: 0, completion: 0, total: 0 },
+  total_http_requests: 0,
+  timed_out_calls: 0,
+  timed_out_http_requests: 0,
+  learn_outcomes: [],
+});
+
+/** One object, so `resetStats` cannot miss a counter. */
+let stats = emptyStats();
+
+function addOne(bySource: Record<string, number>, source: string): void {
+  bySource[source] = (bySource[source] ?? 0) + 1;
+}
+
+/** Counts one per-event call that is about to be sent. */
+function countCall(bySource: Record<string, number>, source: string): void {
+  addOne(bySource, source);
+  stats.total_api_calls += 1;
+}
 
 /**
  * Log one DeepSeek call with its triggering event and token cost, folding usage
@@ -311,25 +326,25 @@ let learnOutcomes: LearnOutcome[] = [];
  * counts a call that died before it had a row here.
  */
 export function recordCallDetail(record: DeepSeekCallRecord): void {
-  calls.push({ ...record, ...(record.usage ? { usage: { ...record.usage } } : {}) });
+  stats.calls.push({ ...record, ...(record.usage ? { usage: { ...record.usage } } : {}) });
 
   // Billed-request accounting. Runs BEFORE the usage early-return below: a
   // fully-timed-out call has no usage block but is exactly the case we need
   // counted, since its requests were billed for nothing.
   const attempts = record.attempts ?? 1;
-  totalHttpRequests += attempts;
+  stats.total_http_requests += attempts;
   if (record.timed_out) {
-    timedOutCalls += 1;
-    timedOutHttpRequests += attempts;
+    stats.timed_out_calls += 1;
+    stats.timed_out_http_requests += attempts;
   }
 
   const { usage } = record;
   if (!usage) return;
 
-  const byKind = (tokenUsageBySource[record.source] ??= {});
+  const byKind = (stats.token_usage_by_source[record.source] ??= {});
   const bucket = byKind[record.kind];
   byKind[record.kind] = { calls: (bucket?.calls ?? 0) + 1, ...addUsage(bucket, usage) };
-  totalTokens = addUsage(totalTokens, usage);
+  stats.total_tokens = addUsage(stats.total_tokens, usage);
 }
 
 /**
@@ -340,7 +355,7 @@ export function recordCallDetail(record: DeepSeekCallRecord): void {
  * cost to report and logging it would bury the paid rows among free skips.
  */
 export function recordLearnOutcome(outcome: LearnOutcome): void {
-  learnOutcomes.push({ ...outcome });
+  stats.learn_outcomes.push({ ...outcome });
 }
 
 /**
@@ -353,20 +368,21 @@ export function recordLearnOutcome(outcome: LearnOutcome): void {
 export function recordDateCall(source: string, kind: DeepSeekCallKind = "date"): void {
   const bucket =
     kind === "occurrence"
-      ? occurrenceCallsBySource
+      ? stats.occurrence_calls_by_source
       : kind === "learn"
-        ? learnCallsBySource
-        : dateCallsBySource;
-  bucket[source] = (bucket[source] ?? 0) + 1;
+        ? stats.learn_calls_by_source
+        : stats.date_calls_by_source;
+  countCall(bucket, source);
 }
 
 export function recordDateCacheHit(source: string): void {
-  dateCacheHitsBySource[source] = (dateCacheHitsBySource[source] ?? 0) + 1;
+  addOne(stats.date_cache_hits_by_source, source);
 }
 
 export function recordCategoryCall(batchSize: number): void {
-  categoryBatches += 1;
-  categoryEvents += batchSize;
+  stats.category_batches += 1;
+  stats.category_events += batchSize;
+  stats.total_api_calls += 1;
 }
 
 /**
@@ -380,88 +396,31 @@ export function recordCategoryCall(batchSize: number): void {
  * title normalisation ever regressed.
  */
 export function recordCategoryCacheHit(source: string, viaTitleKey = false): void {
-  categoryCacheHitsBySource[source] = (categoryCacheHitsBySource[source] ?? 0) + 1;
-  if (viaTitleKey) {
-    categoryCacheTitleHitsBySource[source] = (categoryCacheTitleHitsBySource[source] ?? 0) + 1;
-  }
+  addOne(stats.category_cache_hits_by_source, source);
+  if (viaTitleKey) addOne(stats.category_cache_title_hits_by_source, source);
 }
 
 export function recordPriceCall(source: string): void {
-  priceCallsBySource[source] = (priceCallsBySource[source] ?? 0) + 1;
+  countCall(stats.price_calls_by_source, source);
 }
 
 /** Record one on-sale extraction call that actually hit the DeepSeek API. */
 export function recordOnSaleCall(source: string): void {
-  onsaleCallsBySource[source] = (onsaleCallsBySource[source] ?? 0) + 1;
+  countCall(stats.onsale_calls_by_source, source);
 }
 
 /** Record a DeepSeek on-sale answer served from `deepseek_onsale_cache`: a call saved. */
 export function recordOnSaleCacheHit(source: string): void {
-  onsaleCacheHitsBySource[source] = (onsaleCacheHitsBySource[source] ?? 0) + 1;
+  addOne(stats.onsale_cache_hits_by_source, source);
 }
 
+/** A copy, so a caller that changes it does not reach the counters. */
 export function getStats(): DeepSeekStats {
-  const sum = (m: Record<string, number>) => Object.values(m).reduce((a, b) => a + b, 0);
-  // Every per-event bucket, so splitting `date` into date/occurrence/learn does
-  // NOT change the headline the audit report reads. `onsale` (#61) joins the
-  // same sum for the same reason: this total is computed HERE from the per-kind
-  // counters, not from `recordCallDetail`, so a kind that only logged a call
-  // detail would show in the token table while the headline under-reported.
-  const perEventTotal =
-    sum(dateCallsBySource) +
-    sum(occurrenceCallsBySource) +
-    sum(learnCallsBySource) +
-    sum(priceCallsBySource) +
-    sum(onsaleCallsBySource);
-  return {
-    date_calls_by_source: { ...dateCallsBySource },
-    occurrence_calls_by_source: { ...occurrenceCallsBySource },
-    learn_calls_by_source: { ...learnCallsBySource },
-    date_cache_hits_by_source: { ...dateCacheHitsBySource },
-    category_batches: categoryBatches,
-    category_events: categoryEvents,
-    category_cache_hits_by_source: { ...categoryCacheHitsBySource },
-    category_cache_title_hits_by_source: { ...categoryCacheTitleHitsBySource },
-    price_calls_by_source: { ...priceCallsBySource },
-    onsale_calls_by_source: { ...onsaleCallsBySource },
-    onsale_cache_hits_by_source: { ...onsaleCacheHitsBySource },
-    total_api_calls: perEventTotal + categoryBatches,
-    // Deep copies — a caller mutating the snapshot (or JSON-serialising it for
-    // the audit sidecar) must not be able to reach back into live state.
-    calls: calls.map((c) => ({ ...c, ...(c.usage ? { usage: { ...c.usage } } : {}) })),
-    token_usage_by_source: Object.fromEntries(
-      Object.entries(tokenUsageBySource).map(([source, byKind]) => [
-        source,
-        Object.fromEntries(Object.entries(byKind).map(([kind, b]) => [kind, { ...b! }])),
-      ]),
-    ),
-    total_tokens: { ...totalTokens },
-    total_http_requests: totalHttpRequests,
-    timed_out_calls: timedOutCalls,
-    timed_out_http_requests: timedOutHttpRequests,
-    learn_outcomes: learnOutcomes.map((o) => ({ ...o })),
-  };
+  return structuredClone(stats);
 }
 
 export function resetStats(): void {
-  dateCallsBySource = {};
-  occurrenceCallsBySource = {};
-  learnCallsBySource = {};
-  dateCacheHitsBySource = {};
-  categoryBatches = 0;
-  categoryEvents = 0;
-  categoryCacheHitsBySource = {};
-  categoryCacheTitleHitsBySource = {};
-  priceCallsBySource = {};
-  onsaleCallsBySource = {};
-  onsaleCacheHitsBySource = {};
-  calls = [];
-  tokenUsageBySource = {};
-  totalTokens = { prompt: 0, completion: 0, total: 0 };
-  totalHttpRequests = 0;
-  timedOutCalls = 0;
-  timedOutHttpRequests = 0;
-  learnOutcomes = [];
+  stats = emptyStats();
 }
 
 export function dumpStats(path: string): void {

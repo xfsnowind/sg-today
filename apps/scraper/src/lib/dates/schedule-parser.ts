@@ -25,8 +25,10 @@ import {
   WEEKLY,
   WEEKLY_REMARK,
   extractWeekdaysFromDaysPart,
+  nameEachDay,
   readPureDates,
   readPureLines,
+  readWeekdaysAndDates,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -69,6 +71,8 @@ export const DAY_MAP: Record<string, number> = {
   wednesday: 3,
   wednesdays: 3,
   thu: 4,
+  thur: 4,
+  thurs: 4,
   thursday: 4,
   thursdays: 4,
   fri: 5,
@@ -414,9 +418,12 @@ export function parseMultiSessionNotes(
 
   // The readings below take the weekday of a date for "every Sunday", and the last date
   // of a run or a list for the only one. Where they read a text that is dates and
-  // nothing else, these dates take the place of what they read.
+  // nothing else, these dates take the place of what they read. So do the sessions of
+  // weekdays with dates or months beside them, which hold for some weeks only (#667).
   const text = isDescription(source) ? "" : toLines(html).join("\n");
-  const listed = parseDateList(text, todayYmd, eventDate);
+  const listed =
+    parseDateList(text, todayYmd, eventDate) ??
+    readWeekdaysAndDates(text, eventDate ?? "", groupedSessionYear(eventDate, todayYmd));
   const dates = listed ? nextListed(listed, todayYmd) : parseDailyRun(text);
 
   const hasDayNames =
@@ -568,10 +575,11 @@ const DATE_WITHOUT_YEAR = new RegExp(String.raw`\b\d{1,2}\s+${MONTH}\b(?!\s+\d{4
  * in the one year that is written.
  */
 function parseDateList(
-  text: string,
+  asWritten: string,
   todayYmd: string,
   eventDate?: string,
 ): OccurrenceInsert[] | null {
+  const text = nameEachDay(asWritten);
   if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
   const { sessions } = readPureDates(text, groupedSessionYear(eventDate, todayYmd));
   sessions.sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));

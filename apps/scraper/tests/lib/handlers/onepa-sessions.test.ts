@@ -164,6 +164,18 @@ describe("onepa-sessions handler", () => {
       expect(result!.weekdays.sort()).toEqual([0, 6]);
     });
 
+    // "Every Tues, Thurs and Sunday" is how some organisers write it (#668).
+    it.each([
+      ["Every Tues and Thurs from 1 Oct to 31 Dec 2026", [2, 4]],
+      ["Every Thur, October to December 2026", [4]],
+      ["Every Wed to Thur, October to December 2026", [3, 4]],
+      ["Every Thu, October to December 2026", [4]],
+      ["Every Thursday, October to December 2026", [4]],
+      ["Every Thursdays, October to December 2026", [4]],
+    ])("reads every short form of Thursday: %s", (text, weekdays) => {
+      expect(parseWeekdayRange(text)).toMatchObject({ weekdays });
+    });
+
     it("returns null when no recurring grammar found", () => {
       expect(parseWeekdayRange("just some random prose")).toBeNull();
     });

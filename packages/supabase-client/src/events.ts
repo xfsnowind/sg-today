@@ -260,7 +260,7 @@ export async function getEvents(
   // cards — five of the week's seven days were already past — plus 646/279 for
   // "weekend", 504/457 for the wholly-future "next-week", and the reported
   // 5-over-2 on weekend+tech+"ai". The web app now derives its headline number
-  // from the rendered array (`countRenderedEvents` in apps/web/lib/event-utils),
+  // from the rendered array (`countRenderedEvents` in apps/web/lib/events/classify),
   // and nothing user-facing should read this field. What it is still good for:
   // a stable "how many rows matched" for diagnostics, and the legacy
   // `initialEvents.length < initialCount` seed for the load-more gate.
