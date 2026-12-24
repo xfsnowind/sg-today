@@ -305,6 +305,14 @@ describe("parseMultiSessionNotes", () => {
     expect(r).toEqual({ start: "10:30", end: null, date: "2026-04-12", endDate: "2026-04-30" });
   });
 
+  // Without the remark about the doors, the text is read as a list of dates and nothing else.
+  it.each(["<br>", "</p><p>"])("keeps a session without an end above one with it (%s)", (cut) => {
+    const r = parseMultiSessionNotes(
+      `<p>1 Jul 2026 7PM${cut}5 Jul 2026 2PM - 4PM</p>Doors open 30 minutes before`,
+    );
+    expect(r).toMatchObject({ start: "19:00", date: "2026-07-01", endDate: "2026-07-05" });
+  });
+
   it("parses sessions in single <p> (no <br>) — Orchids workshop", () => {
     const html =
       "<p>Sat, 14 Mar 2026 10.30AM Sat, 21 Mar 2026 10.30AM Sat, 04 Apr 2026 10.30AM Sat, 25 Apr 2026 10.30AM</p>";
@@ -411,6 +419,20 @@ describe("parseMultiSessionNotes", () => {
     const html = "8 Apr, 22 Apr &amp; 28 Apr: 7.30pm\n26 Apr: 5pm";
     const r = parseMultiSessionNotes(html);
     expect(r).toEqual({ start: "19:30", end: null, date: "2026-04-22", endDate: "2026-04-28" });
+  });
+
+  // Without the remark about the doors, the text is read as a list of dates and nothing else.
+  it.each([
+    ["the next one", "2026-04-10", { date: "2026-04-22", start: "19:30" }],
+    ["the last one when all are over", "2026-05-10", { date: "2026-04-28", start: "17:00" }],
+  ])("of grouped dates written out of order takes %s", (_, today, session) => {
+    vi.setSystemTime(new Date(`${today}T12:00+08:00`));
+    const notes = "26 Apr & 28 Apr: 5pm<br>8 Apr & 22 Apr: 7.30pm<br>Doors open 30 minutes before";
+    expect(parseMultiSessionNotes(notes, "Wed, 8 Apr - Tue, 28 Apr 2026")).toEqual({
+      ...session,
+      end: null,
+      endDate: "2026-04-28",
+    });
   });
 
   // ── Non-parseable formats ────────────────────────────────────────────
