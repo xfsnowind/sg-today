@@ -293,6 +293,21 @@ describe("categorizeEvent", () => {
     expect(cats).not.toContain("sports");
   });
 
+  it.each(["walk-ins", "Walk-Ins", "walk ins", "walkins", "walk-in"])(
+    "a karaoke session with '%s' in its title is music only (#791)",
+    (walkIns) => {
+      const title = `KB Spring RN - Sun ${walkIns} (1pm - 5pm) [$8] - 27 Dec 2026`;
+      const description = "Kebun Baru Spring RN Karaoke - Every Sun, 1pm - 6pm only";
+      const paid = { source: "onepa", isFree: false, priceMin: 8 };
+      expect(categorize(title, description, paid)).toEqual(["music"]);
+    },
+  );
+
+  it("a title with walk-ins keeps the sport that another word names (#791)", () => {
+    expect(categorize("Badminton Walk-ins")).toContain("sports");
+    expect(categorize("Morning Walk, walk-ins welcome")).toContain("sports");
+  });
+
   it("does NOT match 'first run' as sports", () => {
     const cats = categorize("Tapestry of Sacred Music", "since its first run in 2008");
     expect(cats).not.toContain("sports");
