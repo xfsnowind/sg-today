@@ -74,14 +74,14 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 6 |
-| `packages/supabase-client/src/events.ts` | The events of a date window: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters` | 311 |
+| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 357 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
 | `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |
 | `packages/supabase-client/src/paging.ts` | The page walk that stops on the exact count, and the split of a long id list | `fetchAllPages`, `inChunks`, `MAX_ROWS_PER_READ` | 59 |
 | `packages/supabase-client/src/read-error.ts` | Text for a failed read, the HTTP status when the message is empty | `readErrorMessage` | 8 |
-| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 4 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 5 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 152 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 117 |
 | `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 48 |
@@ -201,6 +201,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - `Database` has one row type per table. A column with a CHECK list is a union of its values, and a `jsonb` column is `unknown`: the reader says what is in it. In a write, tsc checks the type of a known column but not a misspelled one (postgrest-js 2.101).
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
 - `EventInsert` is the upsert payload. `ScraperEvent` is what a source builds: `category` is optional, because `upsertEvents` computes it, and it adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
+- `EventFilters.part` reads one part of a window, for the markdown pages (#753) and `feed.xml` (#760), which list 50 events.
 - `EventFilters.source` is a list, and becomes `.in()` on both of `getEvents()`'s queries. `ConcertQuery.source` is one source.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.

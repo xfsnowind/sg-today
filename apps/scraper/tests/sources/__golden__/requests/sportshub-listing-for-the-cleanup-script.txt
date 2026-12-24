@@ -15,7 +15,7 @@ GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
 === 200, the page
 GET https://www.thekallang.com.sg/en/things-to-do/events.html
 GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
-returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1"}]}
+returns: {"seenIds":["show-1"],"live":[{"source_id":"show-1","title":"Show 1","start_time":"2027-03-01T00:00:00+08:00"}]}
 
 === 200, an empty body
 GET https://www.thekallang.com.sg/en/things-to-do/events.html

@@ -176,6 +176,54 @@ describe("areDuplicates", () => {
   it("does not match short titles with @ suffix", () => {
     expect(areDuplicates("Event @ A", "Event @ B")).toBe(false);
   });
+
+  // Titles of the 2026-12 catalogue, unless a case says otherwise.
+  describe("titles that are not all in Latin letters (#781)", () => {
+    const sameEvent = (a: string, b: string) => {
+      expect(areDuplicates(b, a)).toBe(areDuplicates(a, b));
+      return areDuplicates(a, b);
+    };
+
+    it.each([
+      [
+        "the label of a series in English",
+        "随笔南洋读书会导读《老子论：从无到有》| Read Chinese",
+        "亲子故事会 | Read Chinese",
+      ],
+      ["a year", "导读《中途爆胎》 | WBD2026", "导读《甘于平凡的勇气》 | WBD2026"],
+      ["nothing", "陪你看报纸", "华语策展人导览 | 我画故我在 —— 林子平特展"],
+      ["a short name that is part of the longer one (made up)", "回响", "时光回响"],
+      [
+        "the label of a series, before two Tamil names",
+        "Tamil Storytelling: கொக்கரக்கோ",
+        "Tamil Storytelling: கதைப்போம்! களிப்போம்!",
+      ],
+    ])("two events that share only %s", (_what, a, b) => {
+      expect(sameEvent(a, b)).toBe(false);
+    });
+
+    it.each([
+      [
+        "the same names in both, and a place in one",
+        "He Xiangning: Ink & Intent | 何香凝：画就丹青凭寄意 at National Gallery Singapore",
+        "He Xiangning: Ink & Intent | 何香凝：画就丹青凭寄意",
+      ],
+      ["a longer and a shorter Chinese name", "Odes to Heroes 英雄赞歌", "英歌 Odes to Heroes"],
+      [
+        "both languages in one listing and English in the other (made up)",
+        "A Gift of Calligraphy 一笔书法献给你",
+        "A Gift of Calligraphy",
+      ],
+      ["other punctuation (made up)", "《小王子》导读", "导读：小王子"],
+    ])("one event, with %s", (_what, a, b) => {
+      expect(sameEvent(a, b)).toBe(true);
+    });
+
+    it("reads a letter with an accent as the letter (made up)", () => {
+      expect(sameEvent("Café Olé!", "Cafe Ole")).toBe(true);
+      expect(sameEvent("Cafe\u0301 Ole\u0301", "Café Olé")).toBe(true);
+    });
+  });
 });
 
 // Two rows of different sources whose titles `areDuplicates` accepts. The titles

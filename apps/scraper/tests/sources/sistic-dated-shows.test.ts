@@ -145,6 +145,219 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     ]);
   });
 
+  // The 14th is a Wednesday. As a Thursday it is that of 2022, and then the next show is a
+  // Saturday of December.
+  it.each(["Wed", "Thu"])(
+    "starts with the first of the shows, '%s, 14 Apr' (#751)",
+    async (day) => {
+      const event_date = `${day}, 14 Apr - Sat, 24 Apr 2027`;
+      const row = await rowAt("2026-12-24T03:00", {
+        alias: "title0427",
+        start_date: "Wed, 14 Apr 2027",
+        end_date: "Sat, 24 Apr 2027",
+        listed: event_date,
+        event_date,
+        event_date_notes: "<p>Wed - Fri (14 Apr - 23 Apr 2027): 8pm<br>Sat: 4pm</p>",
+      });
+      expect(row).toMatchObject({ start: "2027-04-14T20:00:00+08:00", is_recurring: true });
+      expect(row.shows).toEqual([
+        "2027-04-14 20:00",
+        "2027-04-15 20:00",
+        "2027-04-16 20:00",
+        "2027-04-17 16:00",
+        "2027-04-21 20:00",
+        "2027-04-22 20:00",
+        "2027-04-23 20:00",
+        "2027-04-24 16:00",
+      ]);
+    },
+  );
+
+  // A session outside the run gave the first day of the run its hours: 3pm, then 10am.
+  it.each([
+    ["a preview before it", "Preview (13 Apr 2027): 3pm<br>Thu & Fri (15 Apr - 16 Apr 2027): 8pm"],
+    [
+      "the hours of the box office",
+      "Thu & Fri (15 Apr - 16 Apr 2027): 8pm<br>Box office: Mon - Fri (1 Apr - 16 Apr 2027): 10am - 6pm",
+    ],
+  ])("starts with the first show of the run beside %s (#751)", async (_, event_date_notes) => {
+    // The last two are not read as a run. The listing's first day stands in for its start.
+    for (const event_date of [
+      "Thu, 15 Apr - Fri, 16 Apr 2027",
+      "15 Apr - 16 Apr 2027",
+      "Thu, 15 Apr - Fri 16 Apr 2027, 8pm",
+    ]) {
+      const row = await rowAt("2026-12-24T03:00", {
+        alias: "title0427",
+        start_date: "Thu, 15 Apr 2027",
+        end_date: "Fri, 16 Apr 2027",
+        listed: "Thu, 15 Apr - Fri, 16 Apr 2027",
+        event_date,
+        event_date_notes,
+      });
+      expect(row, event_date).toMatchObject({ start: "2027-04-15T20:00:00+08:00" });
+      expect(row.shows).toEqual(expect.arrayContaining(["2027-04-15 20:00", "2027-04-16 20:00"]));
+    }
+  });
+
+  // As a Thursday the 14th is that of 2022, and then the next show is a Friday of December, 8pm.
+  it.each(["Wed", "Thu"])(
+    "starts at the time of the first show beside weekdays, '%s, 14 Apr' (#764)",
+    async (day) => {
+      const event_date = `${day}, 14 Apr - Sat, 24 Apr 2027`;
+      const row = await rowAt("2026-12-24T03:00", {
+        alias: "title0427",
+        start_date: "Wed, 14 Apr 2027",
+        end_date: "Sat, 24 Apr 2027",
+        listed: event_date,
+        event_date,
+        event_date_notes: "<p>Wed, 14 Apr 2027: 3pm<br>Fri: 8pm</p>",
+      });
+      expect(row).toMatchObject({
+        start: "2027-04-14T15:00:00+08:00",
+        shows: ["2027-04-14 15:00", "2027-04-16 20:00", "2027-04-23 20:00"],
+      });
+    },
+  );
+
+  // It took "Sat," for every Saturday, and the event stayed on the 17th.
+  it("goes on to the show in brackets when the dated one is over (#764)", async () => {
+    const event_date = "Sat, 17 Apr - Sun, 18 Apr 2027";
+    const row = await rowAt("2027-04-18T03:00", {
+      alias: "title0427",
+      start_date: "Sat, 17 Apr 2027",
+      end_date: "Sun, 18 Apr 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes: "<p>Sat, 17 Apr 2027: 8pm<br>Sun (18 Apr 2027): 3pm</p>",
+    });
+    expect(row).toMatchObject({
+      start: "2027-04-18T15:00:00+08:00",
+      shows: ["2027-04-17 20:00", "2027-04-18 15:00"],
+    });
+  });
+
+  // The site shows an event with sessions by these alone, and a row that has ended is not
+  // written. So days in brackets that are over must not be all that is read (#751 review).
+  describe("days in brackets beside the hours of the run", () => {
+    /** The run and the event_date of the SkyPark Observation Deck. */
+    const DECK = {
+      alias: "cskypark2018",
+      start_date: "Wed, 30 Nov 2022",
+      end_date: "Fri, 31 Dec 2027",
+      listed: "Daily",
+      event_date: "Daily",
+      event_date_notes: "Mon - Sun: 9am - 9pm<br>Fri & Sat (25 Dec - 26 Dec 2026): 12pm - 6pm",
+    };
+    const PLAY = {
+      alias: "title0427",
+      start_date: "Wed, 14 Apr 2027",
+      end_date: "Sat, 24 Apr 2027",
+      listed: "14 Apr - 24 Apr 2027",
+      event_date: "14 Apr - 24 Apr 2027",
+      event_date_notes: "Thu & Fri (15 Apr - 16 Apr 2027): 3pm - 5pm<br>Sat: 8pm - 10pm",
+    };
+
+    it.each([
+      ["before them", "2026-12-24"],
+      ["after them", "2026-12-28"],
+    ])("has the daily hours of a run that event_date does not name, %s", async (_, today) => {
+      const row = await rowAt(`${today}T03:00`, DECK);
+      expect(row).toMatchObject({
+        start: `${today}T09:00:00+08:00`,
+        end: "2027-12-31T21:00:00+08:00",
+        shows: expect.arrayContaining([
+          "2026-12-25 12:00 18:00",
+          "2026-12-26 12:00 18:00",
+          "2026-12-28 09:00 21:00",
+          "2027-06-30 09:00 21:00",
+        ]),
+      });
+      expect(row.shows).not.toContain("2026-12-25 09:00 21:00");
+    });
+
+    // A run of ten days without weekdays gets no sessions (`shouldGenerateOccurrences`).
+    it.each([
+      ["before them", "2027-04-14", "2027-04-15T15:00:00+08:00"],
+      ["after them", "2027-04-19", "2027-04-24T20:00:00+08:00"],
+    ])("goes on to the Saturdays of a run without weekdays, %s", async (_, today, start) => {
+      expect(await rowAt(`${today}T03:00`, PLAY)).toEqual({
+        start,
+        end: "2027-04-24T22:00:00+08:00",
+        is_recurring: false,
+        shows: [],
+      });
+    });
+
+    // One date in brackets, and no range (#764).
+    it.each([
+      ["before it", "2026-12-24"],
+      ["after it", "2026-12-26"],
+    ])("has the daily hours beside a day in brackets, %s", async (_, today) => {
+      const event_date_notes = "Mon - Sun: 9am - 9pm<br>Fri (25 Dec 2026): 12pm - 6pm";
+      const row = await rowAt(`${today}T03:00`, { ...DECK, event_date_notes });
+      expect(row).toMatchObject({
+        start: `${today}T09:00:00+08:00`,
+        end: "2027-12-31T21:00:00+08:00",
+        shows: expect.arrayContaining(["2026-12-25 12:00 18:00", "2026-12-26 09:00 21:00"]),
+      });
+      expect(row.shows).not.toContain("2026-12-25 09:00 21:00");
+    });
+
+    it.each([
+      ["before it", "2027-04-13", "2027-04-14T15:00:00+08:00"],
+      ["after it", "2027-04-15", "2027-04-17T20:00:00+08:00"],
+    ])("goes on to the Saturdays after a day in brackets, %s", async (_, today, start) => {
+      const event_date_notes = "Wed (14 Apr 2027): 3pm - 5pm<br>Sat: 8pm - 10pm";
+      expect(await rowAt(`${today}T03:00`, { ...PLAY, event_date_notes })).toMatchObject({
+        start,
+        end: "2027-04-24T22:00:00+08:00",
+      });
+    });
+
+    it.each([
+      ["a line that is no schedule", `${PLAY.event_date_notes}<br>Doors open early`],
+      ["days of the run that no line names", "Thu & Fri (15 Apr - 16 Apr 2027): 3pm - 5pm"],
+    ])("keeps the row after them beside %s", async (_, event_date_notes) => {
+      const event_date = "Wed, 14 Apr - Sat, 24 Apr 2027";
+      const run = { listed: event_date, event_date, event_date_notes };
+      const row = await rowAt("2027-04-19T03:00", { ...PLAY, ...run });
+      expect(row).toMatchObject({
+        end: expect.stringContaining("2027-04-24"),
+        shows: ["2027-04-15 15:00 17:00", "2027-04-16 15:00 17:00"],
+      });
+    });
+
+    // The listing gives a day without an hour, and that is its midnight.
+    it("keeps the row on the last day of the run after a show without a closing hour", async () => {
+      const event_date = "Wed, 14 Apr - Sat, 24 Apr 2027";
+      const event_date_notes = "Thu & Fri (15 Apr - 16 Apr 2027): 8pm";
+      const run = { listed: event_date, event_date, event_date_notes };
+      expect(await rowAt("2027-04-24T03:00", { ...PLAY, ...run })).toMatchObject({
+        end: "2027-04-24T20:00:00+08:00",
+        shows: ["2027-04-15 20:00", "2027-04-16 20:00"],
+      });
+    });
+
+    it.each([
+      // Each year of the run has a Thursday and a Friday in it.
+      ["a range", "Thu & Fri (13 Apr - 20 Apr): 3pm - 5pm", "2026-12-24"],
+      ["two dates", "Thursday (12 Mar, 19 Mar) : 3PM - 5PM", "2022-11-30"],
+    ])("keeps the row when neither %s nor the run says the year", async (_, notes, start) => {
+      const event_date = "Wed, 30 Nov 2022 - Fri, 31 Dec 2027";
+      const row = await rowAt("2026-12-24T03:00", {
+        ...DECK,
+        listed: event_date,
+        event_date,
+        event_date_notes: notes,
+      });
+      expect(row).toMatchObject({
+        start: `${start}T15:00:00+08:00`,
+        end: "2027-12-31T17:00:00+08:00",
+      });
+    });
+  });
+
   it("takes no show from event_date when the notes say more than it", async () => {
     const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({

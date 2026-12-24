@@ -1,4 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
@@ -61,21 +62,18 @@ export default async function DatePage({
   const t = await getTranslations({ locale: locale as Locale, namespace: "seo" });
   const dateLabel = t(`dates.${DATE_MESSAGE_KEYS[date]}`);
   const pageTitle = t("dateTitle", { date: dateLabel });
+  const forCrawlers = firstEventsFirst(prefetched.initialEvents, date);
 
   return (
     <>
-      <EventListJsonLd
-        events={prefetched.initialEvents}
-        pageTitle={pageTitle}
-        locale={locale as Locale}
-      />
+      <EventListJsonLd events={forCrawlers} pageTitle={pageTitle} locale={locale as Locale} />
       <BreadcrumbListJsonLd
         date={date}
         localized={{ locale: locale as Locale, home: t("breadcrumbHome"), dateLabel }}
       />
       {/* English on every locale by design (i18n spec, Decision 7.4). */}
       <StaticEventsForCrawlers
-        events={prefetched.initialEvents}
+        events={forCrawlers}
         heading={`Singapore Events ${DATE_LABELS[date]}`}
       />
       <HomeClient {...prefetched} initialDate={date} heroVariant="date" heroDateLabel={dateLabel} />
