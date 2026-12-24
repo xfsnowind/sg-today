@@ -22,7 +22,9 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
-import { tryRules, drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
+
+import { tryRules } from "../../src/lib/rules/rule-engine.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 function makeRule(over: Partial<DateFormatRule> = {}): DateFormatRule {

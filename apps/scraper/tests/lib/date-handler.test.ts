@@ -14,7 +14,8 @@ import {
   registerHandler,
   scheduleToISO,
 } from "../../src/lib/dates/date-handler.js";
-import { clearRuleCache, drainRuleReadFailures } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleReadFailures } from "../../src/lib/rules/learned-rules.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
