@@ -1,7 +1,7 @@
 import { DateTime } from "luxon";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
-import { reportPageCap } from "../lib/health/budget-cap.js";
+import { reportPageCap, withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -326,7 +326,15 @@ async function collectGBTB(): Promise<Collected | null> {
   // labelled fee on the page just stay null (not all events have prices). A page
   // that fails to load is recorded through `recordSweepFailures`, so a block
   // reaches the digest (#574).
-  const toEnrich = inserts.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
+  const unpriced = inserts.filter((e) => !e.is_free && e.source_url);
+  const toEnrich = withinBudget(unpriced, MAX_DETAIL_FETCHES, (listed) => ({
+    source: "gbtb",
+    selector: "event pages (MAX_DETAIL_FETCHES)",
+    detail:
+      `read ${MAX_DETAIL_FETCHES} of ${listed} event pages, so the prices of the other ` +
+      `${listed - MAX_DETAIL_FETCHES} are not checked this run`,
+    url: API_URL.replace("{PAGE}", "1"),
+  }));
   if (toEnrich.length > 0) {
     console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
     const failed: Array<Omit<FetchFailure, "count">> = [];
