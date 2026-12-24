@@ -71,8 +71,9 @@ export interface StructureWarning {
    * event whose own start or end is on such a day (#598), the run's own rows in
    * `scraper_runs` (#156), the later shows of a gbtb week whose text says more
    * than the parser knows (#689), the weekly shows of notes that also have dates and a
-   * line that cannot be read (#797), or the shows that cards name while the data blob of
-   * sportshub's listing cannot be read (#293). Filed under Watch and never escalates: a show
+   * line that cannot be read (#797), the shows that cards name while the data blob of
+   * sportshub's listing cannot be read (#293), or what is on the pages after one that failed
+   * (`reportCutShort`, #733). Filed under Watch and never escalates: a show
    * postponed to "To be announced" can stay so for weeks (PR #327 review).
    *
    * "listing-404": a page of the listing itself answered 404, so nothing was

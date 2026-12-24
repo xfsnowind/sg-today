@@ -54,7 +54,13 @@ import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportCutShort, withinBudget } from "../lib/health/budget-cap.js";
+import {
+  type FetchFailure,
+  isRefusal,
+  recordSweepFailures,
+} from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -89,9 +95,11 @@ const SSR_PAGE_SIZE = 20;
 const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
-// start"). Best-effort, low cap — the listing start_at is already absolute,
-// so this is a safety net, not the primary path.
-const DETAIL_FETCH_LIMIT = 30;
+// start"). Best-effort — the listing start_at is already absolute, so this is
+// a safety net, not the primary path. A guard, not a sample: a run lists 87 to
+// 113 events since the category pages (December 2026), and at 30 it checked the
+// popular ones only (#280).
+const DETAIL_FETCH_LIMIT = 200;
 const DETAIL_FETCH_TIMEOUT_MS = 10_000;
 const OVERRIDE_THRESHOLD_MINUTES = 30;
 
@@ -382,20 +390,29 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
  * guards against the listing surfacing a "display window" instead of the
  * real run (issue #12 §3, same family as STB's feature-window trap).
  * Best-effort and capped: a page that fails is skipped, and recorded through
- * `recordSweepFailures` so a block reaches the digest (#126).
+ * `recordSweepFailures` so a block reaches the digest (#126). A refusal ends it.
  */
 export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
+  const candidates = events.flatMap((ev) => (ev.source_url ? [{ ev, url: ev.source_url }] : []));
+  const toRead = withinBudget(candidates, DETAIL_FETCH_LIMIT, (listed) => ({
+    source: "luma",
+    selector: "event pages (DETAIL_FETCH_LIMIT)",
+    detail:
+      `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
+      `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
+    url: LISTING_URL,
+  }));
   let fetched = 0;
   let corrected = 0;
+  let refused = false;
   const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const ev of events) {
-    if (fetched >= DETAIL_FETCH_LIMIT) break;
-    if (!ev.source_url) continue;
+  for (const { ev, url } of toRead) {
+    if (refused) break;
+    if (fetched > 0) await pauseBetweenPages();
     fetched++;
-    const url = ev.source_url;
     let html: string;
     try {
       const res = await fetchFn(url, {
@@ -404,6 +421,7 @@ export async function enrichFromDetailJsonLd(
       });
       if (!res.ok) {
         failed.push({ source: "luma", url, status: res.status });
+        refused = isRefusal(res.status);
         continue;
       }
       // The abort timer still runs while the body streams.
@@ -431,7 +449,17 @@ export async function enrichFromDetailJsonLd(
       // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
-  recordSweepFailures(failed, fetched);
+  recordSweepFailures(failed, fetched, { fewEscalate: refused });
+  if (refused) {
+    reportCutShort({
+      source: "luma",
+      selector: "event pages",
+      detail:
+        `read ${fetched - failed.length} of ${toRead.length} event pages before the site refused ` +
+        "one, so the start times of the rest are not checked this run",
+      url: LISTING_URL,
+    });
+  }
   return corrected;
 }
 

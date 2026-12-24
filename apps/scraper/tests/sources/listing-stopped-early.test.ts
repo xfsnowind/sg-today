@@ -4,7 +4,8 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
  * A run that stops before the last page: at a page that failed, or at our own cap when the
  * site does not say how many pages there are. The digest says how far it read. A site that
  * refuses us is not asked again: National Gallery answered 253 of 262 requests with a 429 on
- * 2026-12-24, because a refusal did not stop the crawl. The caps are in `budget-caps.test.ts`.
+ * 2026-12-24, because a refusal did not stop the crawl. A run that reads all of a listing is
+ * long, so it waits between two pages. The caps are in `budget-caps.test.ts`.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
@@ -67,6 +68,17 @@ const nlbSite = (month: object, answers: Record<string, Answer> = {}) =>
     },
   });
 
+/** Two months of two pages. */
+const nlbTwoPages = nlbSite(
+  { Total: 40, hasNextPage: true },
+  Object.fromEntries(
+    ["2026-12-01 20", "2027-01-01 20"].map((at) => [
+      at,
+      (url: string) => page({ Total: 40, hasNextPage: false, Results: [] }, url),
+    ]),
+  ),
+);
+
 const lumaSite = (listed: number, answers: Record<number, Answer> = {}) =>
   siteWith({
     [`${LUMA}/singapore`]: nextData({
@@ -122,10 +134,41 @@ describe("a listing page that fails ends the walk, and the digest says how far i
     expect(text).not.toContain("listing pages of 2027-01");
   });
 
+  it("onepa: an empty page before the last one is a gap, not the end", async () => {
+    const run = await visit(
+      scrapeOnePA,
+      onepaSite(
+        { Meta: { TotalPages: 5 } },
+        { 3: (url) => page({ Meta: { TotalPages: 5 }, Items: [] }, url) },
+      ),
+    );
+
+    expect(onepaPages(run)).toBe(3);
+    const { subject, text } = await digestOf(run);
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("page 3 of 5 came back empty, before the listing's last page");
+  });
+
   it("says nothing of its own when the first page fails: nothing says what is missing", async () => {
     const run = await visit(scrapeOnePA, onepaSite({}, { 1: BAD_ANSWERS["HTTP 500"] }));
     expect(run.failures).toHaveLength(1);
     expect(run.warnings).toEqual([]);
+  });
+});
+
+describe("a long walk waits between two pages", () => {
+  it.each<[string, () => Promise<unknown>, Answer, number]>([
+    ["onepa", scrapeOnePA, onepaSite({ Meta: { TotalPages: 3 } }), 2],
+    ["nparks", scrapeNParks, nparksSite(nparksCard(1) + nparksPager(3)), 2],
+    ["nlb", scrapeNLB, nlbTwoPages, 2],
+    ["luma, for its event pages", scrapeLuma, lumaSite(3), 2],
+  ])("%s", async (_name, scrape, site, pauses) => {
+    vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "40");
+    const start = performance.now();
+    await visit(scrape, site);
+    vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "0");
+    // A timer may fire up to a millisecond early.
+    expect(performance.now() - start).toBeGreaterThanOrEqual(pauses * 39);
   });
 });
 

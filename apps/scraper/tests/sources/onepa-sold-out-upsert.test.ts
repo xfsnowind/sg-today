@@ -54,8 +54,7 @@ function json(body: unknown) {
 async function run(cancelled: boolean | 0 | 1) {
   mockFetch
     .mockResolvedValueOnce(json({ access_token: "anonymous.jwt.token" }))
-    .mockResolvedValueOnce(json({ Meta: { Page: 1, TotalPages: 1 }, Items: [record(cancelled)] }))
-    .mockResolvedValueOnce(json({ Meta: { Page: 2, TotalPages: 1 }, Items: [] }));
+    .mockResolvedValueOnce(json({ Meta: { Page: 1, TotalPages: 1 }, Items: [record(cancelled)] }));
   await scrapeOnePA();
 }
 

@@ -1,4 +1,6 @@
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -8,7 +10,11 @@ import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
 const PAGE_SIZE = 20;
-const MAX_PAGES = 10;
+/**
+ * Of one month. A guard, not a sample: January 2027 had 291 events, 15 pages, on 2026-12-22, and
+ * the 10 pages read until then ended at 22 January (#262).
+ */
+const MAX_PAGES = 40;
 
 interface NLBEventType {
   code?: string;
@@ -125,12 +131,19 @@ async function scrapeMonth(
   inserts: ScraperEvent[],
 ): Promise<void> {
   console.log(`[nlb] Fetching ${fromDate} to ${toDate}`);
+  const month = { source: "nlb", url: API_URL, of: fromDate.slice(0, 7) };
+  let total: number | null = null;
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; ; page++) {
     const offset = page * PAGE_SIZE;
     const data = await fetchPage(fromDate, toDate, offset);
 
-    if (!data || !Array.isArray(data.Results)) break;
+    if (!data) {
+      reportPageFailed({ ...month, read: page, total });
+      break;
+    }
+    if (!Array.isArray(data.Results)) break;
+    total = data.Total === undefined ? null : Math.ceil(data.Total / PAGE_SIZE);
 
     const results = data.Results;
     console.log(`[nlb] offset=${offset}: ${results.length} events (total=${data.Total ?? "?"})`);
@@ -197,6 +210,13 @@ async function scrapeMonth(
       });
     }
     if (!data.hasNextPage) break;
+    const read = page + 1;
+    if (read === MAX_PAGES) {
+      // The page itself says that there is more, whatever its total says.
+      reportPageCap({ ...month, read, total: total !== null && total > read ? total : null });
+      break;
+    }
+    await pauseBetweenPages();
   }
 }
 

@@ -50,7 +50,7 @@
       "url": "https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=6"
     }
   ],
-  "note": "The anonymous token's value replaced. Each listing page (the walk reads pages 1-6, as it does live) cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every Phone and Email field dropped (the source reads neither).",
+  "note": "The anonymous token's value replaced. The first 6 listing pages, each naming 6 as their number (it was 39), cut to at most 2 items of a category/free/cancelled kind no earlier page kept; every Phone and Email field dropped (the source reads neither).",
   "recordedAt": "2026-12-22T14:45:15.782Z",
   "source": "onepa"
 }

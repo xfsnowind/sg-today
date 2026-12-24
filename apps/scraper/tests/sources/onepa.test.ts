@@ -89,7 +89,8 @@ function mockPage(items: unknown[]) {
     ok: true,
     json: () =>
       Promise.resolve({
-        Meta: { Page: 1, PageSize: items.length, TotalCount: items.length, TotalPages: 1 },
+        // No TotalPages: the walk ends at an empty page.
+        Meta: { Page: 1, PageSize: items.length },
         Items: items,
       }),
   };
@@ -642,7 +643,7 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
 
   it("stops paginating on a page rejection instead of burning MAX_PAGES retries", async () => {
     // A 403 on page 2 is an access decision, not an end-of-listing marker:
-    // page 1's events must still be kept, and we must not hammer pages 3-6.
+    // page 1's events must still be kept, and we must not hammer the rest.
     mockFetch
       .mockResolvedValueOnce(mockToken())
       .mockResolvedValueOnce(mockPage([makeEvent({ ID: "PA-Event-keep" })]))
@@ -650,7 +651,7 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
 
     const result = await scrapeOnePA();
     expect(result.found).toBe(1);
-    // 1 token + page 1 + rejected page 2 = 3. No page 3..6.
+    // 1 token + page 1 + rejected page 2 = 3. No page 3.
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
     const [f] = drainFetchFailures();
@@ -669,7 +670,10 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
     const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
     expect(written.map((e) => e.source_id)).toEqual(["PA-Event-keep"]);
     expect(mockFetch).toHaveBeenCalledTimes(3);
-    expect(drainStructureWarnings()).toMatchObject([{ source: "onepa", selector: "Items" }]);
+    expect(drainStructureWarnings()).toMatchObject([
+      { source: "onepa", selector: "Items" },
+      { source: "onepa", selector: "listing pages", kind: "unwritten" },
+    ]);
     expect(drainFetchFailures()).toEqual([]);
   });
 
