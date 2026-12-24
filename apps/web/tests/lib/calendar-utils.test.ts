@@ -194,12 +194,30 @@ describe("an event with a clock time", () => {
     expect(exported(session)).toEqual(timed("20270115T113000Z", "20270115T143000Z"));
   });
 
-  it("keeps its two times when it ends days later, and is not all-day", () => {
+  it("runs through its last day when only that day is known, and is not all-day (#182)", () => {
     const run = makeEvent({
       start_time: "2027-01-08T19:30:00+08:00",
       end_time: "2027-01-10T00:00:00+08:00",
     });
+    expect(exported(run)).toEqual(timed("20270108T113000Z", "20270110T160000Z"));
+  });
+
+  it("has both nights of a two-night SISTIC run, whose listing names no end time (#182)", () => {
+    const run = makeEvent({
+      source: "sistic",
+      start_time: "2027-01-08T19:30:00+08:00",
+      end_time: "2027-01-09T00:00:00+08:00",
+    });
     expect(exported(run)).toEqual(timed("20270108T113000Z", "20270109T160000Z"));
+  });
+
+  it("ends at midnight when it is a party until 12 am", () => {
+    const party = makeEvent({
+      source: "eventbrite",
+      start_time: "2027-01-08T20:00:00+08:00",
+      end_time: "2027-01-09T00:00:00+08:00",
+    });
+    expect(exported(party)).toEqual(timed("20270108T120000Z", "20270108T160000Z"));
   });
 });
 
