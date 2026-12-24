@@ -1,6 +1,6 @@
 import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
-import { withdrawDateReview } from "../autofix/autofix-buffer.js";
+import { withdrawDateOutcome } from "../autofix/autofix-buffer.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
 import { routeSuspiciousCategories, type WrittenRow } from "../category/route-suspicious.js";
 import { applyOccurrenceAutoFix } from "../occurrences/occurrence-backstop.js";
@@ -12,10 +12,12 @@ import { recordOccurrenceFallback } from "../health/occurrence-fallback-stats.js
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import type { ConfirmedDrift } from "./confirmed-row.js";
 import { UpsertEventsError } from "./upsert-error.js";
+import { oneLine } from "./well-formed-text.js";
 import {
   countWritten,
   keepFirstPerSourceId,
   planUpsert,
+  selectBackstopTargets,
   type RepeatedEvent,
   type StoredRow,
 } from "./upsert-plan.js";
@@ -29,7 +31,7 @@ import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/type
  * follow-up writes (`persistPendingOccurrences`) also run for the groups that
  * committed before a later group failed. An event dropped for a repeated
  * `source_id` is not among them: its sessions would replace the kept event's.
- * Nor is a confirmed event for which this run read another time (#401).
+ * Nor is a confirmed event whose stored sessions stay (#401).
  */
 export async function upsertEvents(
   events: ScraperEvent[],
@@ -41,27 +43,37 @@ export async function upsertEvents(
   const { kept, repeats } = keepFirstPerSourceId(events);
   reportRepeats(source, repeats);
 
-  const onSaleColumns = onSaleColumnEnabled();
-  const stored = await readStoredRows(source, kept, onSaleColumns, events.length);
+  // Before the stored rows are read, because it can wait minutes for DeepSeek: an event
+  // that the operator confirms meanwhile must be seen as confirmed (#401).
+  const { targets, skippedEnded } = selectBackstopTargets(kept, Date.now());
+  if (skippedEnded > 0) {
+    console.log(
+      `[${source}] occurrence backstop skipped for ${skippedEnded} ended event(s) (over ${ENDED_GRACE_DAYS}d past their end; the Past archive shows no occurrences)`,
+    );
+  }
+  await runOccurrenceBackstop(source, targets);
+
   // Issue #5 — the learned keywords, so the recompute reproduces DeepSeek's
   // correction instead of clobbering it (issue #7). A failed read is recorded
   // for the digest (#253) and costs no batch: the events are categorised by
   // the built-in keywords alone.
   const keywords = await loadCategoryKeywords().catch(() => []);
+  const onSaleColumns = onSaleColumnEnabled();
+  const stored = await readStoredRows(source, kept, onSaleColumns, events.length);
   const plan = planUpsert(kept, { source, stored, keywords, onSaleColumns, nowMs: Date.now() });
   reportConfirmedDrifts(source, plan.drifts);
   for (const ev of kept) {
-    if (stored.get(ev.source_id)?.review_status === "confirmed") withdrawDateReview(ev);
+    if (stored.get(ev.source_id)?.review_status === "confirmed") withdrawDateOutcome(ev);
   }
-
-  if (plan.skippedEnded > 0) {
-    console.log(
-      `[${source}] occurrence backstop skipped for ${plan.skippedEnded} ended event(s) (over ${ENDED_GRACE_DAYS}d past their end; the Past archive shows no occurrences)`,
-    );
-  }
-  await runOccurrenceBackstop(plan.backstopTargets);
 
   const written = await sendRequests(plan.requests);
+  await putBackForReview(
+    source,
+    written.rows.filter((row) => {
+      const before = stored.get(row.source_id);
+      return before && (before.reviewed_at ?? null) !== (row.reviewed_at ?? null);
+    }),
+  );
   // Firing telemetry for the learned anchors, after the categories they produced
   // are actually committed. Best-effort inside touchCategoryKeywords — a lost
   // timestamp must never fail a scrape.
@@ -115,27 +127,27 @@ function reportRepeats(source: string, repeats: RepeatedEvent[]): void {
  *
  * An event whose date text changed gets a line of its own, with its own count of days.
  * The others share one line per source: mostly the operator corrected how we read that
- * same text, and it reads the same way every day. A source that gives no date text, or
- * a date without the time, can have moved the event all the same, so they are named too.
+ * same text, and it reads the same way every day. A source that gives no date text can
+ * have moved the event all the same, so they are named too. An event that is over needs
+ * no line, unless this run read a time still ahead.
  */
 function reportConfirmedDrifts(source: string, drifts: ConfirmedDrift[]): void {
   const times = ({ confirmed, read }: ConfirmedDrift) => `${confirmed}, reads ${read}`;
   for (const drift of drifts) {
-    console.warn(
-      `[${source}] confirmed ${drift.source_id} "${drift.title}" keeps its time ${times(drift)}`,
-    );
-    if (!drift.textChanged) continue;
+    console.warn(`[${source}] confirmed ${named(drift)} keeps its time ${times(drift)}`);
+    if (!drift.textChanged || drift.over) continue;
     recordStructureWarning({
       source,
-      selector: `confirmed time of ${drift.source_id}`,
+      selector: "confirmed time",
+      subject: drift.source_id,
       detail:
-        `"${drift.title}" is confirmed, but its listing now has another date text, so the site ` +
+        `${named(drift)} is confirmed, but its listing now has another date text, so the site ` +
         "may show an old time (confirm it again on /admin/review if so)",
       sample: `confirmed ${times(drift)}`,
       kind: "unwritten",
     });
   }
-  const sameText = drifts.filter((drift) => !drift.textChanged);
+  const sameText = drifts.filter((drift) => !drift.textChanged && !drift.over);
   if (sameText.length === 0) return;
   recordStructureWarning({
     source,
@@ -145,11 +157,15 @@ function reportConfirmedDrifts(source: string, drifts: ConfirmedDrift[]): void {
       "they were confirmed with or without one",
     sample: listWithin(
       SAMPLE_ROOM,
-      sameText.map((drift) => `"${drift.title}" ${times(drift)}`),
+      sameText.map((drift) => `${named(drift)} ${times(drift)}`),
     ),
     kind: "unwritten",
   });
 }
+
+/** `"Jazz Night" (jazz0427)`: two events can share a title. */
+const named = ({ title, source_id }: { title: string; source_id: string }): string =>
+  `"${oneLine(title)}" (${source_id})`;
 
 /** What `recordStructureWarning` keeps of a sample, less the count of the events not named. */
 const SAMPLE_ROOM = 280;
@@ -192,10 +208,10 @@ async function readStoredRows(
     const base = supabase.from("events");
     const selected = onSaleColumns
       ? base.select(
-          "id, source_id, image_url, review_status, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+          "id, source_id, image_url, review_status, reviewed_at, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
         )
       : base.select(
-          "id, source_id, image_url, review_status, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency",
+          "id, source_id, image_url, review_status, reviewed_at, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency",
         );
     return selected.eq("source", source).in("source_id", ids);
   };
@@ -215,7 +231,8 @@ async function readStoredRows(
 
 /**
  * PR 6b of inline-autofix-removal: single-occurrence backstop for the
- * recurring events the plan found without occurrences. Writes
+ * recurring events that came without occurrences, except the ones the operator
+ * confirmed, whose time is known. Writes
  * `_pendingOccurrences` on the events themselves: the caller holds the same
  * objects, and its `afterWrite` (`persistPendingOccurrences`) stores what is
  * on them.
@@ -226,8 +243,10 @@ async function readStoredRows(
  * deepseek.ts still spaces request starts process-wide, so this widens
  * in-flight work without bursting past the API's RPM ceiling.
  */
-async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
-  await mapWithConcurrency(targets, DEEPSEEK_CONCURRENCY, async (ev) => {
+async function runOccurrenceBackstop(source: string, targets: ScraperEvent[]): Promise<void> {
+  const confirmed = await readConfirmedIds(source, targets);
+  const open = targets.filter((ev) => !confirmed.has(ev.source_id));
+  await mapWithConcurrency(open, DEEPSEEK_CONCURRENCY, async (ev) => {
     // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
     // and issues Supabase reads that THROW on a transport-level failure
     // (DNS/connection), which would otherwise abort upsertEvents and drop the
@@ -255,6 +274,63 @@ async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
 }
 
 /**
+ * The `source_id`s among `events` that are confirmed. A failed read names none: it can
+ * cost a call about an event whose answer is then not used, and never the batch.
+ */
+async function readConfirmedIds(source: string, events: ScraperEvent[]): Promise<Set<string>> {
+  const ids = events.map((ev) => ev.source_id);
+  const read = inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error } = await supabase
+      .from("events")
+      .select("source_id")
+      .eq("source", source)
+      .eq("review_status", "confirmed")
+      .in("source_id", chunk);
+    if (error) throw error;
+    return data;
+  });
+  const chunks = await read.catch((err: { message: string }) => {
+    console.warn(`[${source}] which events are confirmed: ${err.message}`);
+    return [];
+  });
+  return new Set(chunks.flat().map((row) => row.source_id));
+}
+
+/**
+ * The events that the operator confirmed between the read of the stored rows and the
+ * write: `reviewed_at`, which no scrape writes, has changed. No wait for DeepSeek lies in
+ * between, only one read per 50 events and the write itself, so it is a few seconds for the
+ * largest source. An upsert takes no condition that could close it: PostgREST applies
+ * filters to a PATCH, not to a POST. The write put our time over the operator's, which is
+ * lost, so the row must not stay `confirmed`: from then on our time would be kept as theirs.
+ */
+async function putBackForReview(source: string, rows: WrittenEvent[]): Promise<void> {
+  for (const row of rows) {
+    // Not when the operator has confirmed it once more since.
+    const { error } = await supabase
+      .from("events")
+      .update({ review_status: "needs_review" })
+      .eq("id", row.id)
+      .eq("reviewed_at", row.reviewed_at!);
+    const what =
+      `${named(row)} was confirmed while this run wrote it, and the run overwrote its time, ` +
+      (error
+        ? "and it could not be put back under needs_review"
+        : "so it is back under needs_review");
+    console.warn(`[${source}] ${what}`);
+    recordStructureWarning({
+      source,
+      selector: "confirmed during the write",
+      subject: row.source_id,
+      detail: `${what} (confirm it again on /admin/review)`,
+      ...(error ? { sample: error.message, kind: "database" } : { kind: "unwritten" }),
+    });
+  }
+}
+
+type WrittenEvent = WrittenRow & { reviewed_at: string | null };
+
+/**
  * Send each request of the plan and collect the rows it wrote, with the DB ids
  * the category buffer updates by.
  *
@@ -264,15 +340,15 @@ async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
  */
 async function sendRequests(
   requests: EventInsert[][],
-): Promise<{ rows: WrittenRow[]; ids: Set<string>; failures: string[] }> {
-  const rows: WrittenRow[] = [];
+): Promise<{ rows: WrittenEvent[]; ids: Set<string>; failures: string[] }> {
+  const rows: WrittenEvent[] = [];
   const ids = new Set<string>();
   const failures: string[] = [];
   for (const request of requests) {
     const { data, error } = await supabase
       .from("events")
       .upsert(request, { onConflict: "source,source_id" })
-      .select("id, source, source_id, title, description, category, is_free");
+      .select("id, source, source_id, title, description, category, is_free, reviewed_at");
     if (error) {
       failures.push(error.message);
       continue;

@@ -7,6 +7,7 @@
  * not reach the site by itself, so a reading with another time is a `ConfirmedDrift` for
  * the digest.
  */
+import { formatSgtIso, isEventOver, isSGTMidnight } from "@sg-today/types";
 import { fromISO, SGT, sgtDate } from "../dates/sgt-time.js";
 import { oneLine } from "./well-formed-text.js";
 import type { EventInsert, OccurrenceInsert, SchedulePattern } from "@sg-today/types";
@@ -35,26 +36,40 @@ export interface ConfirmedDrift {
    * Not set, the operator most likely corrected how we read this same text.
    */
   textChanged: boolean;
+  /** The event is over, and this run read no time still ahead: there is nothing to correct. */
+  over: boolean;
+}
+
+interface Times {
+  start_time: string;
+  end_time?: string | null;
+}
+
+interface Reading extends Times {
+  /** The source names no end: this one is the day of the last session. */
+  endsWithSessions?: boolean;
 }
 
 /**
  * `kept`: the columns of `row` that take the stored value. `keepsSessions`: the stored
- * sessions stay too. They, and the columns that go with them, follow only a reading that
- * agrees with the confirmed time: those of another reading would contradict it.
+ * sessions stay too. They, and the columns that go with them, follow only the sessions
+ * of a reading that agrees with the confirmed time: any other would contradict it.
  */
 export function keepConfirmed(
   row: EventInsert,
   sessions: OccurrenceInsert[],
   stored: StoredSchedule,
+  nowMs: number,
 ): { kept: Partial<EventInsert>; keepsSessions: boolean; drift: ConfirmedDrift | null } {
-  const unread = row.review_status === "needs_review";
-  const keepsSessions = unread || !agrees(row, sessions, stored);
+  const read = row.review_status === "needs_review" ? null : readTimes(row, sessions, stored);
+  const agreed = read !== null && saysTheSame(read, stored);
+  const keepsSessions = !agreed || sessions.length === 0;
   const confirmed: Partial<EventInsert> = {
     start_time: stored.start_time,
     end_time: stored.end_time,
     review_status: "confirmed",
+    ...(!agreed && { raw_date_text: stored.raw_date_text }),
     ...(keepsSessions && {
-      raw_date_text: stored.raw_date_text,
       is_recurring: stored.is_recurring,
       recurrence_pattern: stored.recurrence_pattern,
       schedule_pattern: stored.schedule_pattern as SchedulePattern | null,
@@ -64,40 +79,87 @@ export function keepConfirmed(
   const kept = Object.fromEntries(Object.entries(confirmed).filter(([column]) => column in row));
 
   const newText = row.raw_date_text !== stored.raw_date_text && row.raw_date_text;
-  if (!keepsSessions || (unread && !newText)) return { kept, keepsSessions, drift: null };
-  const read = unread ? "no date" : describeTime(row.start_time, readEnd(row, sessions));
+  if (agreed || (!read && !newText)) return { kept, keepsSessions, drift: null };
+  const said = read ? describe(read) : "no date";
   const drift: ConfirmedDrift = {
     source_id: row.source_id,
     title: oneLine(row.title),
-    confirmed: describeTime(stored.start_time, stored.end_time),
-    read: newText ? `${read} (${oneLine(newText)})` : read,
+    confirmed: describe(stored),
+    read: newText ? `${said} (${oneLine(newText)})` : said,
     textChanged: Boolean(newText),
+    over: isOver(stored, nowMs) && (!read || isOver(read, nowMs)),
   };
   return { kept, keepsSessions, drift };
 }
 
-/** To the minute, as the operator's form has no seconds. A reading without an end is not another end. */
-function agrees(row: EventInsert, sessions: OccurrenceInsert[], stored: StoredSchedule): boolean {
+/** Whether a scraped event and its sessions say the confirmed time. */
+export function agreesWithConfirmed(
+  event: Times,
+  sessions: OccurrenceInsert[],
+  confirmed: Times,
+): boolean {
+  return saysTheSame(readTimes(event, sessions, confirmed), confirmed);
+}
+
+/**
+ * The start and end that a reading states, with the sessions for what the event itself
+ * leaves open: the clock of a start that is only a day (of the shows on that day the one
+ * at the confirmed time, or else the first), and the day of the last session past the
+ * start when there is no end.
+ */
+function readTimes(event: Times, sessions: OccurrenceInsert[], confirmed: Times): Reading {
+  const day = sgtDate(event.start_time);
+  const clocks = isDayOnly(event.start_time)
+    ? sessions
+        .flatMap((s) => (s.date === day && s.start_time ? [s.start_time.slice(0, 5)] : []))
+        .sort()
+    : [];
+  const shows = clocks.map((clock) => formatSgtIso(day, clock));
+  const start_time =
+    shows.find((show) => sameTime(show, confirmed.start_time)) ?? shows[0] ?? event.start_time;
+  if (event.end_time) return { start_time, end_time: event.end_time };
+  const lastDay = sessions.reduce((last, { date }) => (date > last ? date : last), day);
+  if (lastDay === day) return { start_time };
+  return { start_time, end_time: formatSgtIso(lastDay, null), endsWithSessions: true };
+}
+
+/**
+ * Whether a reading says the confirmed time, as far as it goes: a day without a clock
+ * says only the day, and no end says nothing about the end but that no session is past it.
+ */
+function saysTheSame(read: Reading, confirmed: Times): boolean {
+  if (!sameTime(read.start_time, confirmed.start_time)) return false;
+  if (!read.end_time) return true;
+  if (read.endsWithSessions) {
+    return !confirmed.end_time || sgtDate(read.end_time) <= sgtDate(confirmed.end_time);
+  }
+  // One day as start and end says nothing that a confirmed start without an end does not.
+  return sameTime(read.end_time, confirmed.end_time ?? confirmed.start_time);
+}
+
+/** To the minute, as the operator's form has no seconds. */
+function sameTime(read: string, confirmed: string): boolean {
+  if (isDayOnly(read)) return sgtDate(read) === sgtDate(confirmed);
   const minute = (iso: string) => Math.floor(Date.parse(iso) / 60_000);
-  if (minute(row.start_time) !== minute(stored.start_time)) return false;
-  if (row.end_time) return !!stored.end_time && minute(row.end_time) === minute(stored.end_time);
-  if (!stored.end_time) return true;
-  const lastDay = sgtDate(stored.end_time);
-  return sessions.every((session) => session.date <= lastDay);
+  return minute(read) === minute(confirmed);
 }
 
-/** The end of the reading, or else the day of its last session when that is a later day. */
-function readEnd(row: EventInsert, sessions: OccurrenceInsert[]): string | null {
-  if (row.end_time) return row.end_time;
-  const lastDay = sessions
-    .map((session) => session.date)
-    .sort()
-    .at(-1);
-  return lastDay && lastDay > inSgt(row.start_time).slice(0, 10) ? lastDay : null;
+/**
+ * A day without a clock is SGT midnight, or the literal UTC midnight that several
+ * parsers write (sistic, gbtb, visitsg, nparks), which an SGT clock reads as 08:00.
+ */
+const isDayOnly = (iso: string): boolean => iso.endsWith("T00:00:00.000Z") || isSGTMidnight(iso);
+
+/** A day without a clock is over when the day is. */
+function isOver({ start_time, end_time }: Times, nowMs: number): boolean {
+  const last = end_time ?? start_time;
+  const end = isDayOnly(last) ? formatSgtIso(sgtDate(last), "24:00") : end_time;
+  return isEventOver({ start_time, end_time: end }, nowMs);
 }
 
-/** `2026-12-26 19:30 to 2026-12-26 22:00`. The day of a session has no clock. */
-const describeTime = (start: string, end: string | null): string =>
-  end ? `${inSgt(start)} to ${end.includes("T") ? inSgt(end) : end}` : inSgt(start);
+/** `2026-12-26 19:30 to 2026-12-26 22:00`. A day without a clock is only the day. */
+const describe = ({ start_time, end_time }: Times): string =>
+  end_time ? `${inSgt(start_time)} to ${inSgt(end_time)}` : inSgt(start_time);
 
-const inSgt = (iso: string): string => fromISO(iso).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
+const inSgt = (iso: string): string =>
+  isDayOnly(iso) ? sgtDate(iso) : fromISO(iso).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
