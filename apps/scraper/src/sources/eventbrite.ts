@@ -16,13 +16,28 @@ import {
   lastSessionDate,
   sessionEndIso,
 } from "../lib/occurrences/occurrence-generator.js";
-import { ymdIfReal } from "../lib/dates/date-utils.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
+import {
+  appendDescriptionExcerpt,
+  applyDescribedTimes,
+  endWithLastSession,
+  eventbriteToEvent,
+  hasLocationSignal,
+  isLocatedInSingapore,
+  isSingaporeEvent,
+  priceFromTicketClasses,
+  selectDescriptionCandidates,
+  startsAfterRun,
+  toUtc,
+  type EventbritePrice,
+  type EventbriteResult,
+  type ListedRun,
+} from "../lib/handlers/eventbrite.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -177,9 +192,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * true}` when the API explicitly marks the event free. Rejects as
  * `fetchDetail` does.
  */
-export async function fetchEventbritePrice(
-  id: string,
-): Promise<{ min: number; max: number; currency: string; isFree: boolean } | null> {
+export async function fetchEventbritePrice(id: string): Promise<EventbritePrice | null> {
   if (!API_KEY) return null;
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
@@ -190,120 +203,8 @@ export async function fetchEventbritePrice(
     url,
     `${url}&token=${API_KEY}`,
     "is_free|ticket_classes",
-    (data) => {
-      const apiIsFree = data.is_free === true;
-      const classes = (data.ticket_classes ?? []) as Array<{
-        donation?: boolean;
-        hidden?: boolean;
-        cost?: { value?: number; currency?: string };
-      }>;
-
-      // Filter out donation tickets (free / pay-what-you-want), hidden
-      // tickets (admin-only / private), and zero-cost tickets (typically
-      // RSVP rows for events with one paid + one free option). For
-      // genuinely-free events the entire array is donation/zero-cost and
-      // we fall through to the apiIsFree branch below.
-      const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
-
-      if (paid.length === 0) {
-        return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
-      }
-
-      const cents = paid.map((tc) => tc.cost!.value as number);
-      const min = Math.min(...cents) / 100;
-      const max = Math.max(...cents) / 100;
-      const currency = paid[0].cost?.currency ?? "SGD";
-
-      return { min, max, currency, isFree: false };
-    },
+    priceFromTicketClasses,
     ACCEPT_JSON,
-  );
-}
-
-export function toISOTimestamp(date: string, time: string, timezone?: string): string {
-  const tz = timezone && timezone !== "" ? timezone : "Asia/Singapore";
-  if (tz === "Asia/Singapore") {
-    return new Date(`${date}T${time}:00+08:00`).toISOString();
-  }
-  const utcGuess = new Date(`${date}T${time}:00Z`);
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  const parts = fmt.formatToParts(utcGuess);
-  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? "00";
-  const tzAsIfUtc = Date.UTC(
-    Number(get("year")),
-    Number(get("month")) - 1,
-    Number(get("day")),
-    Number(get("hour")) % 24,
-    Number(get("minute")),
-    Number(get("second")),
-  );
-  const offsetMs = tzAsIfUtc - utcGuess.getTime();
-  return new Date(utcGuess.getTime() - offsetMs).toISOString();
-}
-
-type SearchLocationFields = {
-  timezone?: string;
-  is_online_event?: boolean;
-  locations?: { type?: string; name?: string }[];
-  primary_venue?: { address?: { country?: string | null } | null } | null;
-};
-
-/**
- * Whether a /destination/search/ result takes place in Singapore.
- *
- * `q: "Singapore"` is a keyword match, not a location filter, and the result
- * set depends on the caller's egress: from the CI runner a third of each run
- * was overseas — SimpliAxis SAFe trainings in America/Toronto rendered as
- * 9pm–2am SGT rows, plus physical events in Illinois and Johor Bahru.
- *
- * Signals, strongest first (validated on a 4,966-event sweep, 2026-10-02):
- * 1. `locations` country — present on physical events, empty on online ones.
- * 2. `primary_venue.address.country` — covers the physical events whose
- *    `locations` is empty (a Pulau Hantu tour filed under Asia/Jakarta).
- * 3. `timezone` — the only signal an online event carries. A missing timezone
- *    means Singapore, the same default `toISOTimestamp` applies.
- */
-export function isSingaporeEvent(eb: SearchLocationFields): boolean {
-  const country = eb.locations?.find((l) => l.type === "country")?.name;
-  if (country) return country === "Singapore";
-  const venueCountry = eb.primary_venue?.address?.country;
-  if (venueCountry) return venueCountry === "SG";
-  return !eb.timezone || eb.timezone === "Asia/Singapore";
-}
-
-/**
- * The same decision for a /v3/events/{id}/?expand=venue response, which has no
- * `locations` — used to retire rows ingested before the search filter existed.
- */
-export function isSingaporeEventDetail(detail: {
-  online_event?: boolean;
-  start?: { timezone?: string };
-  venue?: { address?: { country?: string | null } | null } | null;
-}): boolean {
-  return isSingaporeEvent({
-    timezone: detail.start?.timezone,
-    is_online_event: detail.online_event,
-    primary_venue: detail.venue,
-  });
-}
-
-function hasLocationSignal(eb: SearchLocationFields): boolean {
-  return (eb.locations?.length ?? 0) > 0 || !!eb.primary_venue?.address?.country;
-}
-
-function isLocatedInSingapore(eb: SearchLocationFields): boolean {
-  return (
-    !!eb.locations?.some((l) => l.type === "country" && l.name === "Singapore") ||
-    eb.primary_venue?.address?.country === "SG"
   );
 }
 
@@ -336,8 +237,15 @@ const SEARCHES: { name: string; fields: Record<string, unknown> }[] = [
 // overseas rows that isSingaporeEvent now drops. The cap is per search.
 const MAX_PAGES = 5;
 
-async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]> {
-  const out: any[] = [];
+interface SearchAnswer {
+  events?: {
+    results?: EventbriteResult[];
+    pagination?: { continuation?: string | null };
+  };
+}
+
+async function searchEventbrite(fields: Record<string, unknown>): Promise<EventbriteResult[]> {
+  const out: EventbriteResult[] = [];
   let continuation: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const body: Record<string, unknown> = {
@@ -359,78 +267,13 @@ async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]>
 
     if (!res.ok) throw new Error(`Eventbrite API error: ${res.status}`);
 
-    const data = await res.json();
-    const results: any[] = data.events?.results ?? [];
+    const data = (await res.json()) as SearchAnswer;
+    const results = data.events?.results ?? [];
     out.push(...results);
     continuation = data.events?.pagination?.continuation ?? null;
     if (!continuation || results.length === 0) break;
   }
   return out;
-}
-
-export function isMidnightUTC(iso: string): boolean {
-  return iso.endsWith("T00:00:00.000Z");
-}
-
-/** `time` in UTC, or null when it is none ("26:00"). */
-function toUtc(time: string | null): string | null {
-  return time && !Number.isNaN(Date.parse(time)) ? new Date(time).toISOString() : null;
-}
-
-/**
- * Give `event` the start its description names, and the end when it names one.
- *
- * The API lists an event with no clock at 08:00 of its first and its last day.
- * When the start read is on the last day, that 08:00 is no end, so it goes
- * (#551). `end` can be such an 08:00 too: answers cached before #551 carry it.
- */
-function applyDescribedTimes(event: ScraperEvent, start: string, end: string | null): void {
-  const listedStart = event.start_time;
-  const newStart = new Date(start).toISOString();
-  const readEnd = toUtc(end);
-  const isPlaceholder = (time: string) =>
-    time <= newStart &&
-    (time === listedStart || (isMidnightUTC(time) && sgtDate(time) === sgtDate(newStart)));
-  event.start_time = newStart;
-  event.end_time = [readEnd, event.end_time].find((time) => time && !isPlaceholder(time)) ?? null;
-}
-
-type ListedRun = Pick<ScraperEvent, "start_time" | "end_time">;
-
-/**
- * Whether a session that starts at `start` is after the listing's run (#581). The
- * run's last day is the one its last session starts on: when it ends at 2am on
- * Saturday, its last 10pm session is Friday's.
- *
- * 00:00 can also stand for "no time": then the end is before the start, or both
- * are 00:00, and the last day is the one the listing names.
- */
-function startsAfterRun(run: ListedRun, start: string): boolean {
-  const { start_time: first, end_time: last } = run;
-  if (!last || last < first) return false;
-  const startIso = new Date(start).toISOString();
-  const listedWithoutTimes = isSGTMidnight(first) && isSGTMidnight(last);
-  const lastDay = listedWithoutTimes ? sgtDate(last) : lastSessionDate(startIso, last);
-  return sgtDate(startIso) > lastDay;
-}
-
-/**
- * The daily purge deletes a row by its end, so a row must not end before its last
- * session (#612). Sessions after `listed`, the run that the API gives, do not count.
- */
-function endWithLastSession(event: ScraperEvent, listed: ListedRun): void {
-  if (!event.end_time) return;
-  const last = (event._pendingOccurrences ?? [])
-    .filter(
-      ({ date, start_time }) =>
-        !startsAfterRun(listed, `${date}T${start_time ?? "00:00"}:00+08:00`),
-    )
-    .reduce<OccurrenceInsert | null>((a, b) => (a && a.date > b.date ? a : b), null);
-  if (!last || last.date <= lastSessionDate(event.start_time, event.end_time)) return;
-  event.end_time =
-    last.start_time && last.end_time
-      ? sessionEndIso(last.date, last.start_time, last.end_time)
-      : null;
 }
 
 export const scrapeEventbrite = defineSource({
@@ -439,15 +282,9 @@ export const scrapeEventbrite = defineSource({
   collect: collectEventbrite,
 });
 
-async function collectEventbrite(): Promise<PartlyCollected> {
-  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
-
-  const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
-  let searched = 0;
-  let withLocation = 0;
-  const dropped: string[] = [];
-
-  const results: any[] = [];
+/** The results of both searches, each event once. */
+async function listEventbrite(): Promise<EventbriteResult[]> {
+  const results: EventbriteResult[] = [];
   const seenIds = new Set<string>();
   const perSearch: string[] = [];
   for (const search of SEARCHES) {
@@ -475,109 +312,34 @@ async function collectEventbrite(): Promise<PartlyCollected> {
     }
   }
   console.log(`[eventbrite] Searched: ${perSearch.join(", ")}`);
+  return results;
+}
 
+async function collectEventbrite(): Promise<PartlyCollected> {
+  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
+
+  const results = await listEventbrite();
+  const rawEvents: { eb: EventbriteResult; insert: ScraperEvent }[] = [];
+  const dropped: string[] = [];
   for (const eb of results) {
-    searched++;
-    if (hasLocationSignal(eb)) withLocation++;
     if (!isSingaporeEvent(eb)) {
       dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
       continue;
     }
-    const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
-    let endTime = eb.end_date
-      ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
-      : null;
-
-    // Fix: when API collapses end_date to start_date for multi-day events,
-    // try extracting the actual end date from the title (e.g., "22-25 June 2026")
-    const MONTH_NAMES: Record<string, string> = {
-      jan: "01",
-      feb: "02",
-      mar: "03",
-      apr: "04",
-      may: "05",
-      jun: "06",
-      jul: "07",
-      aug: "08",
-      sep: "09",
-      oct: "10",
-      nov: "11",
-      dec: "12",
-      january: "01",
-      february: "02",
-      march: "03",
-      april: "04",
-      june: "06",
-      july: "07",
-      august: "08",
-      september: "09",
-      october: "10",
-      november: "11",
-      december: "12",
-    };
-    if (eb.end_date && eb.end_date === eb.start_date) {
-      const titleRange = (eb.name ?? "").match(
-        /(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/,
-      );
-      if (titleRange) {
-        const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
-        if (mm) {
-          const endDateStr = ymdIfReal(
-            Number(titleRange[4]),
-            Number(mm) - 1,
-            Number(titleRange[2]),
-          );
-          // A range before the start names something else, such as last year's cohort
-          // (#582), and so does a day the month does not have: "Ages 25-35 June 2026" (#611).
-          if (endDateStr && endDateStr >= eb.start_date) {
-            endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
-          }
-        }
-      }
-    }
-
-    // Don't try to read price from search API's ticket_availability —
-    // those numbers are fee-inclusive (cost + EB service fee). Leave
-    // price null and rely on the per-event ticket_classes fetch below
-    // for accurate, user-visible cost-only prices. is_free + is_sold_out
-    // from search are still trustworthy.
-    rawEvents.push({
-      eb,
-      insert: {
-        title: eb.name ?? "Untitled",
-        description: eb.summary?.slice(0, 500) ?? null,
-        start_time: startTime,
-        end_time: endTime,
-        price_min: null,
-        price_max: null,
-        is_free: eb.is_free ?? false,
-        is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
-        // A real upstream answer when present — the web badges "Sold out"
-        // only on is_sold_out_known. The search often omits
-        // ticket_availability, and the `?? false` above is then a guess.
-        ...(onSaleColumnEnabled() && {
-          is_sold_out_known: typeof eb.ticket_availability?.is_sold_out === "boolean",
-        }),
-        ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
-        image_url: eb.image?.url ?? null,
-        source: "eventbrite",
-        source_id: String(eb.id),
-        source_url: `https://www.eventbrite.sg/e/${eb.id}`,
-        raw_date_text: `${eb.start_date ?? ""} ${eb.start_time ?? ""}`.trim() || null,
-      },
-    });
+    const insert = eventbriteToEvent(eb, { onSaleColumn: onSaleColumnEnabled() });
+    rawEvents.push({ eb, insert });
   }
 
   if (dropped.length > 0) {
     console.log(
-      `[eventbrite] Dropped ${dropped.length}/${searched} non-Singapore results, e.g. ${dropped.slice(0, 3).join("; ")}`,
+      `[eventbrite] Dropped ${dropped.length}/${results.length} non-Singapore results, e.g. ${dropped.slice(0, 3).join("; ")}`,
     );
   }
-  if (searched > 0 && withLocation === 0) {
+  if (results.length > 0 && !results.some(hasLocationSignal)) {
     recordStructureWarning({
       source: "eventbrite",
       selector: "locations|primary_venue",
-      detail: `none of ${searched} search results carried a location; the Singapore filter fell back to timezone only`,
+      detail: `none of ${results.length} search results carried a location; the Singapore filter fell back to timezone only`,
     });
   }
 
@@ -608,13 +370,15 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   };
 
   // Batch fetch images for events missing image_url but having image_id
-  const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
+  const needsImage = rawEvents.flatMap(({ eb: { image_id: imageId }, insert }) =>
+    !insert.image_url && imageId ? [{ imageId, insert }] : [],
+  );
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
     // Events can share an image; the sweep judges pages, not requests.
-    sweeps.image.requested = new Set(needsImage.map(({ eb }) => eb.image_id)).size;
-    const images = await mapWithConcurrency(needsImage, IMAGE_CONCURRENCY, ({ eb }) =>
-      fetchImageUrl(eb.image_id),
+    sweeps.image.requested = new Set(needsImage.map(({ imageId }) => imageId)).size;
+    const images = await mapWithConcurrency(needsImage, IMAGE_CONCURRENCY, ({ imageId }) =>
+      fetchImageUrl(imageId),
     );
     images.forEach((image, idx) => {
       if (image instanceof Error) recordDetailError(sweeps.image, image);
@@ -671,30 +435,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
   // ── Description-based enrichment ────────────────────────────────────────────
-  // For two types of events that need richer date/time context:
-  //   1. Midnight start time — API provided no specific time; description may have it
-  //   2. Multi-day span (>2 days) with recurring title keywords — description has
-  //      the actual weekly/daily schedule (e.g. "every Tuesday and Friday, 12:30–1pm")
-  const RECURRING_PATTERN =
-    /every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i;
-  const MONTH_IN_TITLE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i;
-
-  const candidates = rawEvents
-    .map(({ eb, insert }, idx) => {
-      const midnight = isMidnightUTC(insert.start_time);
-      const daysDiff = insert.end_time
-        ? (new Date(insert.end_time).getTime() - new Date(insert.start_time).getTime()) /
-          (86400 * 1000)
-        : 0;
-      const isMultiDayRecurring =
-        daysDiff > 2 &&
-        (RECURRING_PATTERN.test(insert.title) ||
-          MONTH_IN_TITLE.test(insert.title) ||
-          RECURRING_PATTERN.test(insert.description ?? ""));
-      if (!midnight && !isMultiDayRecurring) return null;
-      return { idx, id: String(eb.id), reason: midnight ? "midnight" : "multi-day" };
-    })
-    .filter(Boolean) as { idx: number; id: string; reason: string }[];
+  const candidates = selectDescriptionCandidates(rawEvents);
 
   try {
     if (candidates.length > 0) {
@@ -727,9 +468,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
       sweeps.description.requested = toDescribe.length;
-      for (const { idx, id, reason } of toDescribe) {
-        const event = allEvents[idx];
-        const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
+      for (const { eb, event, reason } of toDescribe) {
+        const fullDesc = await fetchEventbriteDescription(String(eb.id)).catch((err: unknown) => {
           recordDetailError(sweeps.description, err);
           return null;
         });
@@ -747,7 +487,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
         // Where one of them reads something, the dates that the description lists for the
         // whole run take its place: "Sat, 1 Aug" is not every Saturday (#266).
-        const { start_date: runStart, end_date: runEnd } = rawEvents[idx].eb;
+        const { start_date: runStart, end_date: runEnd } = eb;
         if (parsedSchedule && runStart && runEnd && runStart < runEnd) {
           const about = `${event.title}\n${event.description ?? ""}`;
           const listed = parseListedSessions(fullDesc, about, runStart, runEnd);
@@ -758,7 +498,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         }
 
         if (parsedSchedule?.start) {
-          const apiDate = rawEvents[idx].eb.start_date;
+          const apiDate = eb.start_date;
           let baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
           if (apiDate && baseDate < apiDate) {
             baseDate = apiDate; // Don't go before the series start
@@ -783,9 +523,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
                 parsedSchedule.end,
               ),
           );
-          // Append description excerpt to raw_date_text for audit trail
-          const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-          event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+          appendDescriptionExcerpt(event, fullDesc);
           console.log(
             `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
@@ -843,8 +581,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             }
             applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
-            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            appendDescriptionExcerpt(event, fullDesc);
             console.log(
               `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -880,8 +617,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             applyDescribedTimes(event, readStart, readEnd);
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
-            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            appendDescriptionExcerpt(event, fullDesc);
             console.log(
               `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );

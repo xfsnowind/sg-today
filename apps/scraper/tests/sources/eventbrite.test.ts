@@ -30,13 +30,15 @@ import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
 import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import {
-  scrapeEventbrite,
   toISOTimestamp,
   isMidnightUTC,
-  fetchImageUrl,
-  fetchEventbriteDescription,
   isSingaporeEvent,
   isSingaporeEventDetail,
+} from "../../src/lib/handlers/eventbrite.js";
+import {
+  scrapeEventbrite,
+  fetchImageUrl,
+  fetchEventbriteDescription,
   SINGAPORE_PLACE_ID,
 } from "../../src/sources/eventbrite.js";
 
