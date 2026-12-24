@@ -305,6 +305,27 @@ describe.each<[string, string, () => void]>([
   });
 });
 
+describe("scrapeSportsHub, a page with an hour that no clock has", () => {
+  const DAILY = "Open daily 11:00AM - 10:00PM.";
+
+  it("goes on to the opening hours when the show time is one", async () => {
+    const { row } = await only(concert, { event: `<p>Event Time: 45PM. ${DAILY}</p>` });
+
+    expect(row.start_time).toBe("2026-05-15T11:00:00+08:00");
+  });
+
+  // Unlike after a show time, the search ends here.
+  it("takes no other hour of the text when the second one after the doors is one", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `<p>DOORS OPEN TIME: 6PM, show 45PM. ${DAILY}</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T00:00:00+08:00");
+  });
+});
+
 describe("scrapeSportsHub, the hours of a run", () => {
   const fair = {
     ...concert,
@@ -352,6 +373,24 @@ describe("scrapeSportsHub, an event page that fails", () => {
         source: "sportshub",
         urls: [`${KALLANG}${pathOf("night-concert")}`],
         ...failure,
+      }),
+    ]);
+  });
+
+  // The day is read first. The text for the ticket release is next, and no character has
+  // this number.
+  it("keeps the day of the page when a later part of it cannot be read", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row, run } = await only(concert, {
+      event: "<p>Date: 23 May 2026</p><p>Event Time: 8PM &#9999999999;</p>",
+    });
+
+    expect(row.start_time).toBe("2026-05-23T00:00:00+08:00");
+    expect(run.failures).toEqual([
+      expect.objectContaining({
+        source: "sportshub",
+        error: expect.stringContaining("Invalid code point"),
       }),
     ]);
   });
