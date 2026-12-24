@@ -978,8 +978,9 @@ function sessionsInRange(
   const daysAfterStart = weekdays.map((day) => (day - weekdayOf(startDate) + 7) % 7);
   const isInRange = (after: number) => after <= dayDiff(endDate, startDate);
   // "Wed & Fri (15 Apr - 16 Apr 2027)" from a Thursday has a slip in it, and a show is missing.
-  // "Tue - Sun (20 Apr - 23 Apr 2027)" from a Tuesday has none.
-  if (source && !daysAfterStart.includes(0) && !daysAfterStart.every(isInRange)) {
+  // "Tue - Sun" often goes on after the dates, so only weekdays named one by one count.
+  const isList = !/\bto\b|[-–—]/i.test(days);
+  if (source && isList && !daysAfterStart.includes(0) && !daysAfterStart.every(isInRange)) {
     recordStructureWarning({
       source,
       selector: "weekdays with a range of dates",

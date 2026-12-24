@@ -210,13 +210,14 @@ describe("a weekday that the range does not have", () => {
     ]);
   });
 
-  it.each(["Tue - Sun (20 Apr - 23 Apr 2027): 8pm", "Fri & Sat (15 Apr - 17 Apr 2027): 8pm"])(
-    "is no slip when the others fill the range: %s",
-    (notes) => {
-      parseOccurrenceText(notes, RUN, "sistic");
-      expect(drainStructureWarnings()).toEqual([]);
-    },
-  );
+  it.each([
+    "Tue - Sun (20 Apr - 23 Apr 2027): 8pm",
+    "Tue to Sun (19 Apr - 23 Apr 2027): 8pm",
+    "Fri & Sat (15 Apr - 17 Apr 2027): 8pm",
+  ])("is no slip when the others fill the range: %s", (notes) => {
+    parseOccurrenceText(notes, RUN, "sistic");
+    expect(drainStructureWarnings()).toEqual([]);
+  });
 });
 
 describe("a day of the range that the calendar does not have", () => {
