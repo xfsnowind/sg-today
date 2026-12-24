@@ -898,12 +898,11 @@ describe("mandai", () => {
   });
 });
 
-// Stored sportshub rows carry the ids of the AEM cardListing blob. The two
-// fallback parsers read ids from hrefs instead: the legacy `/events/<slug>`
-// collapses punctuation runs (`bts-world-tour-arirang-singapore`), and a DOM
-// card on the AEM page keeps `.html`. Compared against the stored rows, either
-// names every one of them as a slug change, so only a run whose rows came from
-// the blob may check (#242).
+// Stored sportshub rows carry the ids of the AEM cardListing blob. The legacy
+// listing has others: its `/events/<slug>` collapses punctuation runs
+// (`bts-world-tour-arirang-singapore`). Compared against the stored rows, it
+// names every one of them as a slug change, so only a run that read the blob
+// may check (#242).
 describe("sportshub", () => {
   const LEGACY_URL = "https://www.thekallang.com.sg/events";
   const BTS = "bts-world-tour--arirang--in-singapore";
@@ -1021,7 +1020,7 @@ describe("sportshub", () => {
     expect(subject).toBe("[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review");
   });
 
-  it("reports nothing, and says so, when the rows came from the legacy listing", async () => {
+  it("reports nothing, and says so, when only the legacy listing names shows", async () => {
     seed(BTS, GNR);
     stubLegacy(cardsPage("/events/bts-world-tour-arirang-singapore", "/events/guns-n-roses-2027"), {
       ok: true,
@@ -1029,7 +1028,7 @@ describe("sportshub", () => {
       text: "<html></html>",
     });
 
-    expect((await scrapeSportsHub()).found).toBe(2);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     // The real fault is the AEM blob, so it gets its own line.
     const { other } = expectCheckSkipped("sportshub");
@@ -1040,26 +1039,26 @@ describe("sportshub", () => {
     seed("show-a", "show-b");
     stubLegacy(cardsPage("/events/show-a"), serverError);
 
-    expect((await scrapeSportsHub()).found).toBe(1);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     expectCheckSkipped("sportshub");
   });
 
-  it("reports nothing, and says so, when the rows came from DOM cards on the AEM page", async () => {
+  it("reports nothing, and says so, when the AEM page has cards and no blob", async () => {
     seed(BTS);
     stubFetch((url) =>
       url === SPORTSHUB_URL ? cardsPage(`/en/things-to-do/events/${BTS}.html`) : detail,
     );
 
-    expect((await scrapeSportsHub()).found).toBe(1);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     const { other } = expectCheckSkipped("sportshub");
     expect(other).toContainEqual(expect.objectContaining(BLOB_BREAK));
   });
 
   // The day count keys on the detail, so a blob break must read the same
-  // whether or not a fallback rescued the run, or it restarts at NEW.
-  it("files a broken blob under one signal whether or not a fallback rescued the run", async () => {
+  // whether or not the cards of a page name shows, or it restarts at NEW.
+  it("files a broken blob under one signal whether or not a page has cards", async () => {
     const blobBreakKeys = () =>
       warningsOf("sportshub")
         .other.filter((w) => w.selector === BLOB_BREAK.selector)
@@ -1067,14 +1066,14 @@ describe("sportshub", () => {
     const empty: Reply = { ok: true, status: 200, text: "<html></html>" };
 
     stubLegacy(cardsPage("/events/show-a"), empty);
-    expect((await scrapeSportsHub()).found).toBe(1);
-    const rescued = blobBreakKeys();
+    await scrapeSportsHub();
+    const withCards = blobBreakKeys();
 
     stubLegacy(empty, empty);
-    expect((await scrapeSportsHub()).found).toBe(0);
-    const unrescued = blobBreakKeys();
+    await scrapeSportsHub();
+    const without = blobBreakKeys();
 
-    expect(rescued).toHaveLength(1);
-    expect(unrescued).toEqual(rescued);
+    expect(withCards).toHaveLength(1);
+    expect(without).toEqual(withCards);
   });
 });

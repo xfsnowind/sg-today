@@ -22,7 +22,6 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 import { scrapeSportsHub } from "../../src/sources/sports-hub.js";
-import { loadFixture } from "../fixtures/_helpers/load.js";
 import { KALLANG } from "../helpers/source-pages.js";
 import { page, visit, type Answer } from "../helpers/stub-site.js";
 
@@ -50,24 +49,33 @@ function days(from: string, to: string): string[] {
 interface Site {
   /** The listing that is live now. */
   listing: Answer;
-  /** The pages of the listing before the site was rebuilt. */
-  oldListing?: string[];
   /** The page of an event, or of every event. */
   event?: Answer | string;
-  /** The body DeepSeek answers with. */
-  deepseek?: object;
+  /** The body DeepSeek answers with, to every question or to this one. */
+  deepseek?: object | ((question: string) => object);
 }
 
-function scrape({ listing: current, oldListing = [], event = NOTHING, deepseek = {} }: Site) {
+/** The body of an answer of DeepSeek that is sure of these dates. */
+const deepseekSays = (extracted: Record<string, string | null>) => {
+  const answer = {
+    extracted,
+    is_reusable: false,
+    rule_feasible: false,
+    confidence: 90,
+    rule: null,
+  };
+  return { choices: [{ finish_reason: "stop", message: { content: JSON.stringify(answer) } }] };
+};
+
+function scrape({ listing: current, event = NOTHING, deepseek = {} }: Site) {
   return visit(
     scrapeSportsHub,
-    (url, limit) => {
-      if (url === LLM_API_URL) return page(deepseek);
-      if (url === LISTING) return current(url, limit);
-      if (url.split("?")[0] === OLD_LISTING) {
-        const n = Number(new URL(url).searchParams.get("page") ?? 0);
-        return page(oldListing[n] ?? NOTHING, url);
+    (url, limit, body = "") => {
+      if (url === LLM_API_URL) {
+        return page(typeof deepseek === "function" ? deepseek(body) : deepseek);
       }
+      if (url === LISTING) return current(url, limit);
+      if (url.split("?")[0] === OLD_LISTING) return page(NOTHING, url);
       return typeof event === "string" ? page(event, url) : event(url, limit);
     },
     NOW,
@@ -218,6 +226,33 @@ describe("scrapeSportsHub", () => {
     expect(run.rows.map((row) => row.source_id)).toEqual(["hsbc-rugby-sevens-2026"]);
   });
 
+  it("takes the first of two cards with one id, and the log counts both", async () => {
+    const moved = rugby.webDetailPath.replace("things-to-do", "sports");
+
+    const run = await scrapeCards([rugby, { ...rugby, title: "Rugby", webDetailPath: moved }]);
+
+    expect(run.rows.map((row) => row.title)).toEqual(["HSBC Singapore Rugby Sevens"]);
+    expect(run.log[0]).toContain("AEM cardListing: 2 events");
+  });
+
+  it("keeps the order of the listing when a later page answers first", async () => {
+    let answered = () => {};
+    const second = new Promise<void>((resolve) => (answered = resolve));
+
+    const run = await scrapeCards([rugby, concert], {
+      event: async (url) => {
+        if (url.includes("night-concert")) answered();
+        else await second.then(() => new Promise((resolve) => setTimeout(resolve, 5)));
+        return page(NOTHING, url);
+      },
+    });
+
+    expect(run.rows.map((row) => row.source_id)).toEqual([
+      "hsbc-rugby-sevens-2026",
+      "night-concert",
+    ]);
+  });
+
   it("skips a card that has no day yet", async () => {
     const run = await scrapeCards([
       { ...concert, title: "Event Without Date", displayDate: "TBC", dates: [] },
@@ -255,6 +290,8 @@ describe.each<[string, string, () => void]>([
     ["DOORS OPEN TIME: 6:30 PM. Show starts at 7:30 PM", "19:30"],
     ["Open daily 11:00AM - 10:00PM. Come visit!", "11:00"],
     ["This event is happening at the National Stadium at 8pm. Don't miss it!", "20:00"],
+    ["It is happening at the Stadium at 7.30pm", "19:30"],
+    ["It is held at the Stadium at 7:30pm", "19:30"],
   ])("reads it from: %s", async (text, hour) => {
     const { row, run } = await only(concert, {
       event: `<html><body>${panel}<p>${text}</p></body></html>`,
@@ -283,23 +320,14 @@ describe.each<[string, string, () => void]>([
   });
 
   it("asks DeepSeek with the text of the card when the page has none, and writes the answer", async () => {
-    const extracted = {
-      start_date: "2026-05-15",
-      start_time: "20:00",
-      end_date: "2026-05-15",
-      end_time: "22:30",
-    };
-    const content = JSON.stringify({
-      extracted,
-      is_reusable: false,
-      rule_feasible: false,
-      confidence: 90,
-      rule: null,
-    });
-
     const { row, run } = await only(concert, {
       event: `<html><body>${panel}<p>no time here</p></body></html>`,
-      deepseek: { choices: [{ finish_reason: "stop", message: { content } }] },
+      deepseek: deepseekSays({
+        start_date: "2026-05-15",
+        start_time: "20:00",
+        end_date: "2026-05-15",
+        end_time: "22:30",
+      }),
     });
 
     expect(questions(run)).toEqual([expect.stringContaining("15 May 2026")]);
@@ -308,6 +336,111 @@ describe.each<[string, string, () => void]>([
       end_time: "2026-05-15T22:30:00+08:00",
       review_status: "auto_resolved",
     });
+  });
+});
+
+describe("scrapeSportsHub, an hour on the Dates panel", () => {
+  // 08:00 in Singapore is midnight in UTC, which `needsTimeEnrichment` takes for no hour.
+  it("is not replaced by one in the text, not even 8 in the morning", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `${datesPanel("15 May 2026, 8am")}<p>Show Time: 8PM</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T08:00:00+08:00");
+  });
+});
+
+describe("scrapeSportsHub, a page with an hour that no clock has", () => {
+  const DAILY = "Open daily 11:00AM - 10:00PM.";
+
+  it("goes on to the opening hours when the show time is one", async () => {
+    const { row } = await only(concert, { event: `<p>Event Time: 45PM. ${DAILY}</p>` });
+
+    expect(row.start_time).toBe("2026-05-15T11:00:00+08:00");
+  });
+
+  // Unlike after a show time, the search ends here.
+  it("takes no other hour of the text when the second one after the doors is one", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row } = await only(concert, {
+      event: `<p>DOORS OPEN TIME: 6PM, show 45PM. ${DAILY}</p>`,
+    });
+
+    expect(row.start_time).toBe("2026-05-15T00:00:00+08:00");
+  });
+
+  it("goes on to the next place when the opening hours are one", async () => {
+    const { row } = await only(concert, {
+      event: "<p>Open 11.75AM - 10PM. It is held at the Stadium at 8pm.</p>",
+    });
+
+    expect(row.start_time).toBe("2026-05-15T20:00:00+08:00");
+  });
+});
+
+// Each of these made a start that is no time. It ended the run, or the database refused the
+// request with it and the other rows in it (#777).
+describe("scrapeSportsHub, a show whose day or hour does not exist", () => {
+  const RUGBY = "hsbc-rugby-sevens-2026 2026-05-09T00:00:00+08:00";
+  const CONCERT = "night-concert 2026-05-15T00:00:00+08:00";
+  const run = datesPanel("15 - 16 May 2026");
+
+  beforeEach(() => vi.stubEnv("DEEPSEEK_API_KEY", ""));
+
+  it.each<[string, Card, string, string[]]>([
+    ["a run held at 45pm", {}, `${run}<p>It is held at the Stadium at 45pm</p>`, [CONCERT]],
+    ["a run open from 11.75AM", {}, `${run}<p>Open 11.75AM - 10PM</p>`, [CONCERT]],
+    ["one evening at 45pm", {}, "<p>It is held at the Stadium at 45pm</p>", [CONCERT]],
+    ["a Dates panel with 7:75pm", {}, datesPanel("15 May 2026, 7:75pm"), [CONCERT]],
+    [
+      "a card for 45 of month 13, every Saturday",
+      { dates: ["2026-13-45"], displayDate: "Every Saturday 2pm to 4pm" },
+      NOTHING,
+      [],
+    ],
+    ["a card for 45 of month 13", { dates: ["2026-13-45"] }, NOTHING, []],
+  ])("does not cost the other shows their rows: %s", async (_what, card, event, rows) => {
+    const visited = await scrapeCards([{ ...concert, ...card }, rugby], {
+      event: (url) => page(url.includes("night-concert") ? event : NOTHING, url),
+    });
+
+    expect(visited.outcome).toMatchObject({ found: rows.length + 1 });
+    expect(visited.rows.map((row) => `${row.source_id} ${row.start_time}`)).toEqual([
+      ...rows,
+      RUGBY,
+    ]);
+  });
+
+  const unreal = (visited: { warnings: { selector: string }[] }) =>
+    visited.warnings.filter((warning) => warning.selector === "a day on the calendar");
+
+  it("keeps the real days of its card, and the digest names the other", async () => {
+    const { row, run: visited } = await only({
+      ...concert,
+      dates: ["2026-05-15", "2026-02-30", "2026-13-45"],
+    });
+
+    expect(row).toMatchObject({ start_time: "2026-05-15T00:00:00+08:00", end_time: null });
+    expect(unreal(visited)).toMatchObject([
+      { detail: '"30 Feb 2026" is not on the calendar, so no date was read from it' },
+      {
+        detail: '"2026-13-45" is not on the calendar, so no date was read from it',
+        sample: "Night Concert: 2026-02-30, 2026-05-15, 2026-13-45",
+        kind: "unwritten",
+      },
+    ]);
+  });
+
+  it("counts as listed when it has no real day, and the digest says it was not written", async () => {
+    const visited = await scrapeCards([{ ...concert, dates: ["2026-02-30"] }, rugby]);
+
+    expect(unreal(visited)).toMatchObject([
+      { detail: '"30 Feb 2026" is not on the calendar, so "Night Concert" was not written' },
+    ]);
+    expect(visited.log.join("\n")).toContain("1 events, 1 listed cards skipped");
   });
 });
 
@@ -361,6 +494,24 @@ describe("scrapeSportsHub, an event page that fails", () => {
       }),
     ]);
   });
+
+  // The day is read first. The text for the ticket release is next, and no character has
+  // this number.
+  it("keeps the day of the page when a later part of it cannot be read", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const { row, run } = await only(concert, {
+      event: "<p>Date: 23 May 2026</p><p>Event Time: 8PM &#9999999999;</p>",
+    });
+
+    expect(row.start_time).toBe("2026-05-23T00:00:00+08:00");
+    expect(run.failures).toEqual([
+      expect.objectContaining({
+        source: "sportshub",
+        error: expect.stringContaining("Invalid code point"),
+      }),
+    ]);
+  });
 });
 
 describe("scrapeSportsHub, the price", () => {
@@ -370,6 +521,15 @@ describe("scrapeSportsHub, the price", () => {
     });
 
     expect(row).toMatchObject({ price_min: 248, price_max: 388, currency: "SGD" });
+  });
+
+  it("is the one of the price line before that of the table with every category", async () => {
+    const { row } = await only(concert, {
+      event: `<table><tr><th>Category</th><th>Price</th></tr><tr><td>CAT 1</td><td>S$328</td></tr>
+        <tr><td>Package</td><td>S$1,288</td></tr></table><div>Price S$248 - S$388 View Pricing</div>`,
+    });
+
+    expect(row).toMatchObject({ price_min: 248, price_max: 388 });
   });
 
   // Audit 2026-04-29: four events were stored at S$10, the fee of a refused bag.
@@ -516,110 +676,69 @@ describe("scrapeSportsHub, the sessions of an event", () => {
     expect(row).not.toHaveProperty("is_recurring");
     expect(row).not.toHaveProperty("_pendingOccurrences");
   });
+
+  // The card can still list evenings that are over or called off (#779).
+  describe("of a card with three evenings", () => {
+    const evenings = {
+      ...concert,
+      displayDate: "Multiple dates",
+      dates: ["2026-05-06", "2026-05-13", "2026-05-20"],
+    };
+    beforeEach(() => vi.stubEnv("DEEPSEEK_API_KEY", ""));
+
+    it.each([
+      ["15 May 2026", "2026-05-15T00:00:00+08:00", null],
+      ["15 May 2026, 12pm to 7pm", "2026-05-15T12:00:00+08:00", "2026-05-15T19:00:00+08:00"],
+      ["6 May 2026, 8pm", "2026-05-06T20:00:00+08:00", null],
+    ])("has none when the Dates panel has one day: %s", async (text, start_time, end_time) => {
+      const { row } = await only(evenings, { event: datesPanel(text) });
+
+      expect(row).toMatchObject({ start_time, end_time, is_recurring: false });
+      expect(row).not.toHaveProperty("_pendingOccurrences");
+    });
+
+    const inARow = days("2026-05-18", "2026-05-20");
+
+    // DeepSeek answered "24 & 26 Jul 2026" with the first day, and "Multiple dates" with none.
+    it.each([
+      ["6, 13 & 20 May 2026", evenings.dates, "2026-05-06"],
+      ["Multiple dates", evenings.dates, null],
+      ["Every Saturday 2pm to 4pm", evenings.dates, null],
+      ["18 - 20 May 2026", inARow, "2026-05-18"],
+      ["Multiple dates", inARow, null],
+    ])("keeps the day of the panel: %s, %j", async (displayDate, dates, start_date) => {
+      vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+      const { row } = await only(
+        { ...evenings, displayDate, dates },
+        {
+          // The date line moves the show first, and takes the end of days in a row away.
+          event: `${datesPanel("20 May 2026")}<p>Date: 20 May 2026</p>`,
+          deepseek: (question) =>
+            deepseekSays({
+              start_date: question.includes(displayDate) ? start_date : "2026-05-20",
+            }),
+        },
+      );
+
+      expect(row).toMatchObject({
+        start_time: "2026-05-20T00:00:00+08:00",
+        end_time: null,
+        is_recurring: false,
+        raw_date_text: "20 May 2026",
+      });
+      expect(row.review_status).not.toBe("needs_review");
+    });
+
+    it.each([
+      ["those of the card when the panel cannot be read", "To be announced", evenings.dates],
+      ["those of the panel when it has several", "15 & 17 May 2026", ["2026-05-15", "2026-05-17"]],
+    ])("has %s", async (_which, text, dates) => {
+      const { row } = await only(evenings, { event: datesPanel(text) });
+
+      expect(row.is_recurring).toBe(true);
+      expect(sessionsOf(row)).toEqual(dates.map((date) => `${date} -`));
+    });
+  });
 });
 
 /** The listing before the site was rebuilt in June 2026, read when the current one has nothing. */
-describe("scrapeSportsHub, the old listing", () => {
-  const oldCard = (href: string, title: string, date: string) => `
-    <div class="event-card col-lg-4">
-      <div class="event-card__banner">
-        <a class="event-card__link" href="${href}"><img class="event-card__img" src="/sites/default/files/x.jpg"></a>
-      </div>
-      <div class="event-card__body">
-        <a class="event-card__title" href="${href}">${title}</a>
-        <div class="event-card__time">${date}</div>
-      </div>
-    </div>`;
-  const RECORDED = loadFixture("sportshub", "listing-multi-card-2026-06-21.html");
-  const none: Answer = (url) => page(NOTHING, url);
-
-  it("gives the rows of its recorded page, with the hour and the price of their own pages", async () => {
-    vi.stubEnv("DEEPSEEK_API_KEY", "");
-    const run = await scrape({
-      listing: none,
-      oldListing: [RECORDED],
-      event: (url) =>
-        page(
-          url.endsWith("/major-concert-night")
-            ? loadFixture("sportshub", "detail-jsonld-real-time-2026-06-21.html")
-            : url.endsWith("/sports-day-out")
-              ? loadFixture("sportshub", "detail-jsonld-t-plus-one-trap-2026-06-21.html")
-              : NOTHING,
-          url,
-        ),
-    });
-
-    expect(run.asked).toEqual([
-      `GET ${LISTING}`,
-      `GET ${OLD_LISTING}`,
-      `GET ${OLD_LISTING}?page=1`,
-      `GET ${OLD_LISTING}/major-concert-night`,
-      `GET ${OLD_LISTING}/futsal-finals`,
-      `GET ${OLD_LISTING}/sports-day-out`,
-    ]);
-    const [night, futsal, sportsDay] = run.rows;
-    expect(night).toEqual({
-      title: "Major Concert Night",
-      description:
-        "A spectacular night of live music featuring international acts. (National Stadium)",
-      start_time: "2026-06-12T20:00:00+08:00",
-      end_time: "2026-06-12T23:00:00+08:00",
-      category: ["music"],
-      _categoryHint: "Concert",
-      is_free: false,
-      is_sold_out: false,
-      price_min: 88,
-      price_max: 288,
-      currency: "SGD",
-      ticket_url: `${OLD_LISTING}/major-concert-night`,
-      image_url: `${KALLANG}/sites/default/files/styles/card/concert.jpg`,
-      source: "sportshub",
-      raw_date_text: "12 Jun 2026",
-      source_id: "major-concert-night",
-      source_url: `${OLD_LISTING}/major-concert-night`,
-    });
-    expect(futsal).toMatchObject({
-      title: "Futsal Finals 2026",
-      start_time: "2026-06-13T00:00:00.000Z",
-      end_time: "2026-06-14T00:00:00.000Z",
-      raw_date_text: "13 Jun 2026 - 14 Jun 2026",
-    });
-    // Its structured data says midnight SGT, which once became 16:00 UTC read as a clock,
-    // the next day.
-    expect(sportsDay).toMatchObject({
-      title: "Sports Day Out",
-      start_time: "2026-06-21T00:00:00+08:00",
-      raw_date_text: "21 Jun 2026",
-    });
-    expect(sportsDay).not.toHaveProperty("price_min");
-  });
-
-  it("asks for three pages at most, and takes a card once when several have it", async () => {
-    const same = oldCard("/events/dup-event", "Duplicate Event", "10 May 2026");
-    const run = await scrape({ listing: none, oldListing: [same, same, same, same] });
-
-    expect(run.asked.filter((r) => r.includes(OLD_LISTING))).toEqual([
-      `GET ${OLD_LISTING}`,
-      `GET ${OLD_LISTING}?page=1`,
-      `GET ${OLD_LISTING}?page=2`,
-      `GET ${OLD_LISTING}/dup-event`,
-    ]);
-    expect(run.rows.map((row) => row.title)).toEqual(["Duplicate Event"]);
-  });
-
-  it.each([
-    ["without a day", oldCard("/events/no-date", "Event Without Date", "TBC")],
-    ["with a title of one letter", oldCard("/events/short-title", "X", "10 Jun 2026")],
-    [
-      "without a title",
-      oldCard("/events/link-only", "Gone", "10 Jun 2026").replace(/<a [^>]*title[^]*?<\/a>/, ""),
-    ],
-  ])("skips a card %s", async (_what, card) => {
-    const run = await scrape({
-      listing: none,
-      oldListing: [card + oldCard("/events/valid-event", "Valid Event", "15 May 2026")],
-    });
-
-    expect(run.rows.map((row) => row.title)).toEqual(["Valid Event"]);
-  });
-});

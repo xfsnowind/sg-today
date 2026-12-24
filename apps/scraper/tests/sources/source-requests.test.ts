@@ -287,7 +287,7 @@ const PLACES: Place[] = [
     run: scrapeSportsHub,
     asks: `${KALLANG}/events`,
     good: kallangCard,
-    rest: { [KALLANG]: "<html></html>", [`${KALLANG}/events/old-show`]: kallangPage },
+    rest: { [KALLANG]: "<html></html>" },
   },
   {
     name: "sportshub event page",

@@ -2,9 +2,8 @@
  * thekallang (Sports Hub) detail-page readers for ticket-release extraction
  * (#61).
  *
- * The scraper stays a thin fetch (CLAUDE.md); every parsing decision lives
- * here. `sources/sports-hub.ts` only hands us the HTML it already fetched for
- * date/price enrichment, so this adds ZERO upstream requests.
+ * `sportshub-detail.ts` hands us the HTML that was fetched for the dates and
+ * the price anyway, so this adds ZERO upstream requests.
  */
 import { recordStructureWarning } from "../health/structure-warnings.js";
 

@@ -661,6 +661,30 @@ describe("which stored rows can refuse a rule", () => {
     },
   );
 
+  // The hour of such a row comes from the event's page, so its text has none to compare.
+  it("does not hold a row against a rule that reads days without an hour", async () => {
+    stored("Sat, 25 Apr - Sun, 26 Apr 2026", "2026-04-25T11:30:00+00:00");
+    const daysOnly = rule(
+      String.raw`(\d{1,2}) Apr - .*?(\d{4})`,
+      `return { date: m[2] + "-04-" + m[1] };`,
+      "Sat, 18 Apr - Sun, 19 Apr 2026",
+    );
+    expect(await validateRuleBeforePersist("sistic", daysOnly)).toBe(true);
+  });
+
+  it.each([
+    ["30 minutes", "2027-03-05T11:00:00+00:00", true],
+    ["31 minutes", "2027-03-05T10:59:00+00:00", false],
+  ])("a row stored %s before the hour the rule reads", async (_, start, kept) => {
+    stored("5 Mar 2027 7.30pm", start);
+    const correct = rule(
+      String.raw`(\d{1,2}) Mar 2027 (\d{1,2})\.(\d{2})pm`,
+      `return { date: "2027-03-" + m[1].padStart(2, "0"), start: (Number(m[2]) + 12) + ":" + m[3] };`,
+      "6 Mar 2027 7.30pm",
+    );
+    expect(await validateRuleBeforePersist("sistic", correct)).toBe(kept);
+  });
+
   /** An event of March 2027, 7.30 pm by its text. `hour` is the UTC hour stored for its start. */
   const march = (id: string, source: string, created_at: string, hour: number) => ({
     id,
