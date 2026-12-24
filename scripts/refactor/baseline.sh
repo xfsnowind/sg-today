@@ -8,7 +8,7 @@ OUT="${1:-tmp/refactor-baseline}"
 mkdir -p "$OUT/dup-src" "$OUT/dup-tests"
 
 SRC=(apps/scraper/src apps/scraper/scripts apps/scraper/audit-sistic-verify.ts apps/web/app apps/web/components apps/web/lib apps/web/i18n apps/web/scripts apps/web/middleware.ts packages workers scripts)
-TESTS=(apps/scraper/tests apps/scraper/src/social/__tests__ apps/web/tests apps/web/e2e packages/supabase-client/tests workers/image-proxy/tests)
+TESTS=(apps/scraper/tests apps/scraper/src/social/__tests__ apps/web/tests apps/web/e2e packages/supabase-client/tests workers/image-proxy/tests workers/ig-publisher/tests workers/scraper-trigger/tests)
 # scripts/refactor is this tooling. It stays out so that the numbers describe the product code.
 SRC_IGNORE="**/__tests__/**,**/*.test.*,**/*.spec.*,**/tests/**,**/scripts/refactor/**"
 

@@ -21,17 +21,19 @@ export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiEr
   const mailbox = openAdminMailbox(request, "contact", 3);
   if (mailbox instanceof NextResponse) return mailbox;
 
-  let body: Partial<ContactRequest>;
+  let body: Partial<Record<keyof ContactRequest, unknown>>;
   try {
-    body = (await request.json()) as Partial<ContactRequest>;
+    body = (await request.json()) ?? {};
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const email = body.email?.trim() ?? "";
-  const message = body.message?.trim() ?? "";
-  const category = body.category ?? "";
-  const name = body.name?.trim() ?? "";
+  // A field that is no text counts as not filled in.
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const email = text(body.email);
+  const message = text(body.message);
+  const category = typeof body.category === "string" ? body.category : "";
+  const name = text(body.name);
 
   if (!email) return NextResponse.json({ error: "email is required" }, { status: 400 });
   if (!isValidEmail(email)) return NextResponse.json({ error: "invalid email" }, { status: 400 });

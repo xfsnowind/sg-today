@@ -31,7 +31,7 @@ import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import { fromISO, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -624,7 +624,7 @@ export const scrapeSistic = defineSource({
 /** Walk the pages of the listing, and make a row of each event it names. */
 async function listSistic(): Promise<{
   rows: SisticRow[];
-  /** Every id that the listing names. */
+  /** The ids of the rows with a title. `coverage` counts the other rows too. */
   listedIds: Set<string>;
   coverage: ListingCoverage;
 }> {
@@ -634,12 +634,23 @@ async function listSistic(): Promise<{
   let page = 0;
   // null until page 1 gives a usable count, and after it when it gives none.
   let totalRecords: number | null = null;
-  // Records walked, against upstream's total_records: the abandoned-row check
-  // runs only when the walk reached it (PR #194 review).
-  let recordsRead = 0;
+  // Every id the listing named, against upstream's total_records: the
+  // abandoned-row check runs only when the walk reached it (PR #194 review).
+  // Ids, not rows: a row can come twice and hide another (see `rereads`).
+  const listedIds = new Set<string>();
+  // SISTIC sorts by start date and breaks ties differently per request, so a
+  // tie across a page boundary can repeat one event and skip its neighbour. On
+  // 2026-12-24 `first=210` began with the row that ended the page before, and
+  // `life0227`, on sale, was in no page. A page that repeats an event queues one
+  // read centred on that boundary, made only if events are still missing.
+  const rereads: number[] = [];
 
-  while (page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords)) {
-    const offset = page * PAGE_SIZE;
+  while (true) {
+    const walking = page < MAX_PAGES && (totalRecords === null || page * PAGE_SIZE < totalRecords);
+    if (!walking && (totalRecords === null || listedIds.size >= totalRecords)) break;
+    const offset = walking ? page * PAGE_SIZE : rereads.shift();
+    if (offset === undefined) break;
+    const where = walking ? `page ${page + 1}` : `the second read at record ${offset}`;
     const url = `${API_URL}?client=1&first=${offset}&limit=${PAGE_SIZE}`;
 
     const listing = await fetchRecorded(
@@ -655,8 +666,8 @@ async function listSistic(): Promise<{
             source: "sistic",
             selector: "events API page",
             detail:
-              `listing page ${page + 1} answered HTTP 404 and ended the walk: read ` +
-              `${recordsRead} of ${totalRecords ?? "an unknown number of"} records`,
+              `listing ${where} answered HTTP 404 and ended the walk: read ` +
+              `${listedIds.size} of ${totalRecords ?? "an unknown number of"} records`,
             url,
             kind: "listing-404",
           });
@@ -671,8 +682,8 @@ async function listSistic(): Promise<{
       // later event exactly the way the MAX_PAGES cap did (c590b35e: 16
       // events per round, Moulin Rouge! never ingested). A console line
       // reaches nobody; the digest has to carry it.
-      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on page ${page + 1}`);
-      else console.error(`[sistic] Fetch error on page ${page + 1}: ${listing.cause}`);
+      if (listing.status) console.warn(`[sistic] HTTP ${listing.status} on ${where}`);
+      else console.error(`[sistic] Fetch error on ${where}: ${listing.cause}`);
       break;
     }
     const data = listing.body;
@@ -704,14 +715,16 @@ async function listSistic(): Promise<{
           source: "sistic",
           selector: "events API data",
           detail:
-            `page ${page + 1} came back empty at record ${offset} of ${totalRecords}, ` +
+            `${where} came back empty at record ${offset} of ${totalRecords}, ` +
             `before the listing's last page`,
           url,
         });
       }
       break;
     }
-    recordsRead += events.length;
+    const ids = events.map((ev) => ev.alias || ev.id);
+    if (walking && ids.some((id) => listedIds.has(id))) rereads.push(offset - PAGE_SIZE / 2);
+    for (const id of ids) listedIds.add(id);
     const seenBefore = seen.size;
 
     for (const ev of events) {
@@ -723,7 +736,7 @@ async function listSistic(): Promise<{
       seen.add(sourceId);
 
       // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
-      // Pass structured start_date / end_date as context so the SISTIC handler
+      // Pass structured start_date / end_date as hints so the SISTIC handler
       // can prefer them over event_date's end-anchored inferred year (audit
       // 2026-06-21: 19 rows landed with year+1 because the structured fields
       // were ignored).
@@ -735,7 +748,7 @@ async function listSistic(): Promise<{
         : null;
       // A pipeline date OUTSIDE the structured run window is wrong by the same
       // rule parseDateField applies to event_date endpoints (P1a-Fix-2). Layer 1
-      // DB rules ignore the structured context: on 2026-10-11 the learned rule
+      // DB rules ignore the structured hints: on 2026-10-11 the learned rule
       // `multi_day_date_range_with_weekdays` put "Fri, 15 May - Sat, 27 Feb 2027"
       // at 2027-05-15 — after its own end — on 22 live events. Discard it and
       // let parseDateField (structured year) decide.
@@ -760,12 +773,12 @@ async function listSistic(): Promise<{
     }
 
     console.log(
-      `[sistic] Page ${page + 1}: fetched ${events.length} events (total so far: ${rows.length})`,
+      `[sistic] ${walking ? `Page ${page + 1}` : where}: fetched ${events.length} events (total so far: ${rows.length})`,
     );
     // With no count, the listing ends at a page that brings nothing new. A short
     // page is no end: an upstream can drop a row or cap the page size.
     if (totalRecords === null && seen.size === seenBefore) break;
-    page++;
+    if (walking) page++;
   }
 
   // 🚨 MAX_PAGES is a hard ceiling on the listing walk, and the loop exits it
@@ -789,7 +802,7 @@ async function listSistic(): Promise<{
       selector: "listingPagination",
       detail:
         totalRecords === null
-          ? `MAX_PAGES stops the listing walk at ${recordsRead} events with no total to check ` +
+          ? `MAX_PAGES stops the listing walk at ${listedIds.size} events with no total to check ` +
             `against and no page that showed the end — the rest may never be reached. ` +
             `Raise MAX_PAGES.`
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
@@ -802,7 +815,7 @@ async function listSistic(): Promise<{
   return {
     rows,
     listedIds: seen,
-    coverage: { read: recordsRead, total: totalRecords, unit: "records" },
+    coverage: { read: listedIds.size, total: totalRecords, unit: "records" },
   };
 }
 

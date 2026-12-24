@@ -1,7 +1,7 @@
 import type { ConcertQuery } from "@sg-today/supabase-client";
 import type { DayRange, Event, EventFilters } from "@sg-today/types";
 import { HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
-import type { DateView } from "./home-filters";
+import type { DateView } from "@sg-today/types";
 
 /**
  * With `fetchAll: true` getEvents walks the whole window internally, so this

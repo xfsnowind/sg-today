@@ -27,12 +27,12 @@ async function runDedup(): Promise<void> {
 // PR 6b of inline-autofix-removal: deleted runOccurrenceGeneration. The
 // 05:30 SGT cron and lib/occurrence-cron.ts are gone; recurring events
 // without parseable text now get a single-occurrence backstop inline
-// during scrape via lib/autofix/inline-autofix.ts:applyOccurrenceAutoFix
+// during scrape via lib/occurrences/occurrence-backstop.ts:applyOccurrenceAutoFix
 // (called from lib/store/upsert.ts:upsertEvents).
 //
 // PR 6c of inline-autofix-removal: deleted runValidationAndDigest and
 // the 05:00 SGT cron. Date / category / price autofix now run inline
-// during scrape (lib/autofix/inline-autofix.ts, lib/category/category-fix-buffer.ts,
+// during scrape (lib/autofix/date-backstop.ts, lib/category/category-fix-buffer.ts,
 // lib/price/price-runner.ts). The orchestrator in lib/run/orchestrator.ts sends the
 // ScrapeDigest email and resets DeepSeek stats, so cadence is 1 email/day in
 // cron mode and 1 per runOnce in CI mode.

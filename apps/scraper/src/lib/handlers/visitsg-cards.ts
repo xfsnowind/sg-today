@@ -3,7 +3,6 @@
  * each card describes, and the `source_id` that row is stored under.
  */
 import type { ScraperEvent } from "@sg-today/types";
-import { categorizeEvent } from "../category/categorize.js";
 import { stripHtmlTags } from "../fetch/html-utils.js";
 import { parseDate } from "./stb.js";
 import { venueOf } from "./visitsg-venue.js";
@@ -188,10 +187,6 @@ export function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent |
   const rawDescription = card.cardDescription_t ?? "";
   const description = rawDescription ? stripTags(rawDescription).slice(0, 500) : null;
 
-  // Extra context for categorization: pill category + title + description
-  const pillCategories = (card.cardPillCategory ?? []).join(" ");
-  const categoryHint = `${pillCategories} ${title}`;
-
   const isFree = isVisitSgFree(card);
 
   return {
@@ -199,8 +194,7 @@ export function cardToEvent(card: VisitSGCard, sourceId: string): ScraperEvent |
     description,
     start_time: startTime ?? "",
     end_time: endIso ?? null,
-    category: categorizeEvent(categoryHint, description, isFree, "visitsg"),
-    _categoryHint: pillCategories,
+    _categoryHint: (card.cardPillCategory ?? []).join(" "),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: ctaUrl,

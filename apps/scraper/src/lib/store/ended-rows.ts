@@ -25,9 +25,7 @@
  *
  * BEST-EFFORT, the `loadKnownOnSaleIds` contract: the skip only SAVES requests,
  * so a failed read degrades to an empty set — "know nothing", fetch every
- * candidate the caller's budget allows — and is logged at error level. The
- * caller's budget-truncation warning is what makes a persistently failing read
- * visible in the digest.
+ * candidate the caller's budget allows — and is reported to the digest.
  */
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { recordStructureWarning } from "../health/structure-warnings.js";
@@ -43,30 +41,50 @@ const DAY_MS = 86_400_000;
  * Source ids for `source` whose event ended more than ENDED_GRACE_DAYS ago
  * (end_time, or start_time when there is no end) and whose row was written in
  * the last RECHECK_DAYS.
+ *
+ * `knownEndOnly`: leave out a row whose end_time does not say that the event is
+ * over. With no end_time it can be an exhibition still on (natgallery stores
+ * "no closing date" that way), and a recurring row's is that of one session:
+ * "16, 23 & 30 Jan" has the end of 16 Jan.
  */
-export async function loadEndedRowIds(source: string): Promise<Set<string>> {
+export async function loadEndedRowIds(
+  source: string,
+  opts: { knownEndOnly?: boolean } = {},
+): Promise<Set<string>> {
   try {
-    return await readEndedRowIds(source);
+    return await readEndedRowIds(source, opts.knownEndOnly ?? false);
   } catch (err) {
     console.error(
       `[ended-rows] read failed for ${source} — skipping nothing, every candidate is fetched:`,
       err instanceof Error ? err.message : String(err),
     );
+    recordStructureWarning({
+      source,
+      selector: "ended-rows skip read",
+      detail: "stored-row read failed, so this run requested the pages of ended events too",
+      sample: err instanceof Error ? err.message : String(err),
+      kind: "database",
+    });
     return new Set();
   }
 }
 
-async function readEndedRowIds(source: string): Promise<Set<string>> {
+async function readEndedRowIds(source: string, knownEndOnly: boolean): Promise<Set<string>> {
   const now = Date.now();
   const endedBefore = new Date(now - ENDED_GRACE_DAYS * DAY_MS).toISOString();
   const checkedSince = new Date(now - RECHECK_DAYS * DAY_MS).toISOString();
 
+  const ended = knownEndOnly
+    ? `end_time.lt.${endedBefore}`
+    : `end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`;
+
   const { rows } = await fetchAllPages(async (offset, pageSize) => {
-    const { data, count, error } = await supabase
+    const all = supabase
       .from("events")
       .select("source_id", { count: "exact" })
-      .eq("source", source)
-      .or(`end_time.lt.${endedBefore},and(end_time.is.null,start_time.lt.${endedBefore})`)
+      .eq("source", source);
+    const { data, count, error } = await (knownEndOnly ? all.eq("is_recurring", false) : all)
+      .or(ended)
       .gte("updated_at", checkedSince)
       // A stable order, or a row can come back on two pages (#466).
       .order("id")
@@ -107,9 +125,8 @@ export function notOverFilter(nowIso: string): string {
  *
  * BEST-EFFORT: a failed read returns `ifUnread`, by default an empty set, and the
  * caller writes no ended entry this run, which is what it did before. A caller
- * that would write over a row it was not told about passes its ids. Unlike `loadEndedRowIds`
- * nothing downstream shows a read that keeps failing, so the failure goes to
- * the digest as a structure warning.
+ * that would write over a row it was not told about passes its ids. The failure goes
+ * to the digest as a structure warning.
  */
 export async function loadUnendedRowIds(
   source: string,

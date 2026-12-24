@@ -23,8 +23,8 @@ const { processBatchMock } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("../../src/lib/category/category-fix.js", async (importOriginal) => {
-  const orig = await importOriginal<typeof import("../../src/lib/category/category-fix.js")>();
+vi.mock("../../src/lib/category/category-batch.js", async (importOriginal) => {
+  const orig = await importOriginal<typeof import("../../src/lib/category/category-batch.js")>();
   return { ...orig, processBatch: processBatchMock };
 });
 
@@ -134,7 +134,7 @@ describe("processBatch — autofix-buffer integration", () => {
   // here, not the mocked one. Reset modules + remock cleanly.
   beforeEach(async () => {
     vi.resetModules();
-    vi.doUnmock("../../src/lib/category/category-fix.js");
+    vi.doUnmock("../../src/lib/category/category-batch.js");
     vi.doUnmock("../../src/lib/store/supabase.js");
 
     const { resetAutoFixBuffer } = await import("../../src/lib/autofix/autofix-buffer.js");
@@ -183,7 +183,7 @@ describe("processBatch — autofix-buffer integration", () => {
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { processBatch } = await import("../../src/lib/category/category-batch.js");
     const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     const result = await processBatch([
@@ -240,7 +240,7 @@ describe("processBatch — autofix-buffer integration", () => {
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { processBatch } = await import("../../src/lib/category/category-batch.js");
     const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     await processBatch([
@@ -293,7 +293,7 @@ describe("processBatch — autofix-buffer integration", () => {
       clearCategoryKeywordCache: vi.fn(),
     }));
 
-    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { processBatch } = await import("../../src/lib/category/category-batch.js");
     const { getAutoFixSnapshot } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     await processBatch([

@@ -30,7 +30,7 @@ const db = await vi.hoisted(async () => {
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 import { getCachedDeepSeekCategory } from "../../src/lib/deepseek/deepseek-category-cache.js";
 import { _resetBuffer } from "../../src/lib/category/category-fix-buffer.js";
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";

@@ -13,9 +13,9 @@ Every entry point is a `pnpm --filter @sg-today/scraper <script>` in `apps/scrap
 | `social:phase-a` | `scripts/social-phase-a.ts` | `phase-a`, `phase-a-io`, `repost` | `/sg-today-weekly-batch` Phase A |
 | `social:select` | `scripts/social-select.ts` | `phase-a`, `phase-a-io` | `/sg-today-rednote`, `/sg-today-instagram` |
 | `social:prep` | `scripts/social-prep.ts` | `theme-window`, `post-dir`, `image-enricher` | single-post and batch skills |
-| `social:render-html` | `scripts/social-render-html.ts` | `html-gates`, `image-lint` (`CANVAS` only) | `sg-today-slide-designer` agent |
+| `social:render-html` | `scripts/social-render-html.ts` | `html-gates`, `image-lint` (`CANVAS` only), `post-dir` | `sg-today-slide-designer` agent |
 | `social:caption-lint` | `scripts/social-caption-lint.ts` | `caption-lint`, `rednote-topics` | Phase D gate |
-| `social:image-lint` | `scripts/social-image-lint.ts` | `image-lint` | Phase D gate |
+| `social:image-lint` | `scripts/social-image-lint.ts` | `image-lint`, `post-dir` | Phase D gate |
 | `social:variety-lint` | `scripts/social-variety-lint.ts` | `variety`, `variety-io` | Phase D gate |
 | `social:reel` | `scripts/social-reel.ts` | `reel` (which imports `reel-audio`, `repost`, `image-lint`) | Instagram skill step 5 |
 | `social:repost` | `scripts/social-repost.ts` | `repost`, `phase-a` | weekly batch Phase E |
@@ -84,7 +84,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 187 |
 | `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
-| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}`, and names the Phase A list file | `parsePostDir`, `phaseAListPath` | 32 |
+| `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}`, and names a post's slide images and the Phase A list file | `parsePostDir`, `SLIDE_IMAGES`, `phaseAListPath` | 42 |
 
 ### Live: gates, reel and stats
 
@@ -102,7 +102,7 @@ Lines are `wc -l` at `a912c4d5`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 585 |
+| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `scopeOf`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 552 |
 | `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 119 |
 | `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 262 |
 | `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 326 |

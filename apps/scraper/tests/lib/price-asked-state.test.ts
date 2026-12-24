@@ -35,7 +35,7 @@ vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({
   recordDateNeedsReview: vi.fn(),
 }));
 
-import { applyPriceAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyPriceAutoFix } from "../../src/lib/price/price-backstop.js";
 
 // Mirrors the mocked value above; the real constant lives in price-auto-fix.ts.
 const PRICE_ASK_TTL_DAYS = 30;

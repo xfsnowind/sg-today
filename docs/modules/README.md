@@ -98,7 +98,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 | Job | Copies | Findings |
 | --- | --- | --- |
-| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `category-fix.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
+| Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `audit-sweeps.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
 | Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`, but its sources and `lib/health/zero-streaks.ts` still have hand-written copies | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Expand a recurring schedule into occurrences | Pasted into six to eight sources | PIPE-02, DATE-02 |
@@ -109,7 +109,6 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 - "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts` and `eventbrite.ts` hold most of their own parsing (PIPE-14).
 - "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see. Every other enabled source records it.
-- `docs/data-pipeline.md` §1 ("Generic date / price / occurrence backstops") says `applyDateAutoFix` and `applyPriceAutoFix` run inside `upsertEvents`. Only `applyOccurrenceAutoFix` runs there. §2 item 6 says correctly that four sources call `applyDateAutoFix`, and `applyPriceAutoFix` is called from `sources/stb.ts` and `sources/mandai.ts`.
 
 ## Keeping this guide true
 

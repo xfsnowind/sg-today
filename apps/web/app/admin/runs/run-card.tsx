@@ -2,11 +2,10 @@
 
 import { useState } from "react";
 import type { FailedEvent } from "@sg-today/types";
-import { adminFetch } from "@/lib/admin-fetch";
 import type { AiFixRequest, AiFixResponse } from "@/lib/admin/contracts";
 import { dayTimeLabel, durationLabel, type MergedRun } from "@/lib/admin/run-sessions";
-import type { ApiError } from "@/lib/api-answers";
 import { ExtractionBar } from "./extraction-bar";
+import { postAdmin, Refused, useAction } from "./use-action";
 
 function issueLabel(issue: FailedEvent["issue"]) {
   if (issue === "midnight_utc") return "date only";
@@ -21,30 +20,16 @@ function issueBadgeClass(issue: FailedEvent["issue"]) {
 
 export function RunCard({ run }: { run: MergedRun }) {
   const [expanded, setExpanded] = useState(false);
-  const [fixing, setFixing] = useState(false);
-  const [fixResult, setFixResult] = useState<string | null>(null);
   const report = run.extraction_report;
   const failCount = report ? report.midnight_utc + report.needs_review : 0;
   const dur = durationLabel(run.started_at, run.finished_at);
 
-  async function triggerAiFix() {
-    setFixing(true);
-    setFixResult(null);
+  const [fix, triggerAiFix] = useAction(async () => {
     try {
-      const res = await adminFetch("/admin/api/ai-fix", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_id: run.reportRunId } satisfies AiFixRequest),
-      });
-      const data = (await res.json()) as AiFixResponse & Partial<ApiError>;
-      if (!res.ok) {
-        setFixResult(data.error ?? `HTTP ${res.status}`);
-        return;
-      }
-      if ("message" in data) {
-        setFixResult(data.message);
-        return;
-      }
+      const data = await postAdmin<AiFixResponse>("/admin/api/ai-fix", {
+        run_id: run.reportRunId,
+      } satisfies AiFixRequest);
+      if ("message" in data) return data.message;
       // A row that got no answer was left alone, so it is neither resolved nor failed.
       const reasons = [
         ...new Set((data.results ?? []).flatMap((r) => ("reason" in r ? [r.reason] : []))),
@@ -61,15 +46,11 @@ export function RunCard({ run }: { run: MergedRun }) {
         : "";
       // A row whose event was deleted since the run was not changed either (#362).
       const vanished = data.gone ? `, ${data.gone} skipped (event no longer exists)` : "";
-      setFixResult(
-        `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`,
-      );
-    } catch {
-      setFixResult("Request failed");
-    } finally {
-      setFixing(false);
+      return `Processed ${data.processed} — ${data.resolved} resolved${unanswered}${unwritten}${vanished}`;
+    } catch (e) {
+      return e instanceof Refused ? e.message : "Request failed";
     }
-  }
+  });
 
   return (
     <div className="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
@@ -143,10 +124,10 @@ export function RunCard({ run }: { run: MergedRun }) {
           {report && failCount > 0 && (
             <button
               onClick={triggerAiFix}
-              disabled={fixing}
+              disabled={fix.status === "running"}
               className="text-xs px-3 py-1 rounded bg-[var(--color-orange)] text-white hover:opacity-90 disabled:opacity-50 cursor-pointer transition-opacity"
             >
-              {fixing ? "Running AI…" : "Run AI Fix"}
+              {fix.status === "running" ? "Running AI…" : "Run AI Fix"}
             </button>
           )}
           <button
@@ -158,9 +139,9 @@ export function RunCard({ run }: { run: MergedRun }) {
         </div>
       </div>
 
-      {fixResult && (
+      {fix.status === "done" && fix.value && (
         <div className="px-4 pb-2 text-xs text-[var(--color-text-secondary)]">
-          AI fix: {fixResult}
+          AI fix: {fix.value}
         </div>
       )}
 

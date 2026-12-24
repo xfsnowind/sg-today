@@ -37,9 +37,10 @@ vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({
 vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   getCachedDeepSeekCategory: vi.fn().mockResolvedValue(null),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/occurrences/occurrence-backstop.js", () => ({
   applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 

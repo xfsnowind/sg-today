@@ -1,9 +1,6 @@
 {
   "events": [
     {
-      "category": [
-        "arts"
-      ],
       "description": "Encounter  1960s Singapore and Malaya through Lai Foong Moi’s art, exploring questions of identity, social transformation, and belonging during an era of change.",
       "end_time": "2027-10-03T23:59:00.000+08:00",
       "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/dalam-singapore-lai-foong-moi-crossings/Dalam-SG-LFM-Thumbnail-2.jpg",
@@ -18,11 +15,6 @@
       "title": "Lai Foong Moi: Crossings"
     },
     {
-      "category": [
-        "music",
-        "arts",
-        "family"
-      ],
       "currency": "SGD",
       "description": "In this programme, LittleCr3atures® invites children to explore the magic of music by using dots and lines to represent different sounds.",
       "end_time": "2024-12-22T23:00:00.000+08:00",
@@ -40,9 +32,6 @@
       "title": "Art in Motion: Discover Music with Dots and Lines"
     },
     {
-      "category": [
-        "arts"
-      ],
       "description": "The symposium will be a sharing of research from two related exhibitions, Trois artistes vietnamiens en France: Lê Phô, Mai-Thu et Vu Cao Dam [Three Vietnamese Artists in France: Lê Phô, Mai-Thu and Vu Cao Dam], held at the Musée Cernuschi from 11 October 2024 – 9 March 2025, and City of Others: Asian Artists in Paris, 1920s-1940s, held at the National Gallery Singapore, 2 Apr – 17 August 2025.",
       "end_time": "2025-02-20T23:59:00.000+08:00",
       "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/talks/asian-artists-in-paris-new-narratives/Cernuschi%20Museum%201.jpg",
@@ -57,9 +46,6 @@
       "title": "Asian Artists in Paris: New Narratives (Joint symposium by National Gallery Singapore and Musée Cernuschi)"
     },
     {
-      "category": [
-        "arts"
-      ],
       "currency": "SGD",
       "description": "Go behind the scenes and visit restricted areas of the former Supreme Court, usually out of bounds to the public, to learn about courtroom proceedings.",
       "end_time": "2026-03-31T23:59:00.000+08:00",
@@ -77,9 +63,6 @@
       "title": "Back-of-House Guided Tour: “Former Supreme Court: Unseen, Unheard”"
     },
     {
-      "category": [
-        "arts"
-      ],
       "description": "This exhibition celebrates the ever-evolving artistic life of the inventive and prolific Singaporean artist Teo Eng Seng.",
       "end_time": "2025-02-02T00:00:00.000+08:00",
       "image_url": "https://www.nationalgallery.sg/content/dam/whats-on/exhibitions/teo-eng-seng-we-are-happy-are-you-happy/teo-eng-seng-thumbnail.webp",

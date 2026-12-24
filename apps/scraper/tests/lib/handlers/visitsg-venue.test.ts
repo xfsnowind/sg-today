@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 import {
   applyVenuePatch,
   readVenuePage,
@@ -148,9 +148,8 @@ describe("readVenuePage", () => {
 });
 
 describe("applyVenuePatch", () => {
-  const event = (over: Partial<EventInsert> = {}): EventInsert => ({
+  const event = (over: Partial<ScraperEvent> = {}): ScraperEvent => ({
     title: "A Show",
-    category: ["arts"],
     source: "visitsg",
     source_id: "a-show",
     start_time: "2027-03-01T00:00:00.000Z",
@@ -165,7 +164,7 @@ describe("applyVenuePatch", () => {
     ...over,
   });
 
-  it.each<[string, Partial<EventInsert>, Partial<VenuePatch>, Partial<EventInsert>]>([
+  it.each<[string, Partial<ScraperEvent>, Partial<VenuePatch>, Partial<ScraperEvent>]>([
     [
       "replaces the card's dates",
       {},
@@ -210,7 +209,7 @@ describe("applyVenuePatch", () => {
     expect(ev).toEqual(event({ ...card, ...expected }));
   });
 
-  it.each<[string, Partial<EventInsert>, Partial<VenuePatch>]>([
+  it.each<[string, Partial<ScraperEvent>, Partial<VenuePatch>]>([
     ["the page says nothing", {}, {}],
     ["the event has its price", { price_min: 30, price_max: 30 }, { price: sgd(12) }],
     ["the event has the price 0", { price_min: 0, price_max: 0 }, { price: sgd(12) }],

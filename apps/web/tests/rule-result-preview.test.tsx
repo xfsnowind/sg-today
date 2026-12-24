@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 import { RuleResultPreview } from "@/app/admin/rule-result-preview";
 
@@ -78,6 +79,36 @@ describe("<RuleResultPreview>", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+  });
+
+  describe("clicked as soon as it is on screen", () => {
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    let root: Root | undefined;
+    afterEach(() => {
+      root?.unmount();
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+      document.body.replaceChildren();
+    });
+
+    it("shows the result", async () => {
+      // Without `act`, which would run every effect before the click.
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+      const container = document.body.appendChild(document.createElement("div"));
+      new MutationObserver((_, observer) => {
+        observer.disconnect();
+        container.querySelector("button")!.click();
+      }).observe(container, { childList: true, subtree: true });
+      root = createRoot(container);
+      root.render(
+        <RuleResultPreview
+          table="date_format_rules"
+          regexPattern=""
+          extractLogic="return { date: '2026-01-01' };"
+          exampleInput="anything"
+        />,
+      );
+      await expect.poll(() => container.textContent).toContain('{"date":"2026-01-01"}');
+    });
   });
 
   it("does NOT auto-execute on render — waits for an explicit click (M2)", async () => {

@@ -1,11 +1,13 @@
 /**
  * Date/Time Handler Orchestrator
  *
- * Single entry point for all date/time extraction. Calls layers in priority order:
- * 1. DB rules (rule-engine.ts)
- * 2. Shared parsers (schedule-parser.ts)
- * 3. Source-specific handler (handlers/{source}.ts)
- * 4. Returns null → `applyDateAutoFix` asks DeepSeek during the same run
+ * `extractDateTime` is the single entry point for all date/time extraction. It
+ * tries, in this order:
+ *   0. An ISO datetime ("2026-05-16T19:30", "2026-05-16 19:30")
+ *   1. DB rules (rule-engine.ts)
+ *   2. Shared parsers (schedule-parser.ts), for text that names no calendar date
+ *   3. Source-specific handler (handlers/{source}.ts)
+ *   3.5. Shared parsers, for text that does
  */
 
 import { formatSgtIso } from "@sg-today/types";
@@ -18,7 +20,10 @@ import { recordStructureWarning } from "../health/structure-warnings.js";
 
 export type { ScheduleResult } from "./schedule-parser.js";
 
-type SourceHandler = (rawText: string, context?: Record<string, unknown>) => ScheduleResult | null;
+/** Dates a source knows beside the text, as its listing writes them. The sistic handler reads them. */
+export type DateHints = { startDate?: string | null; endDate?: string | null };
+
+type SourceHandler = (rawText: string, hints?: DateHints) => ScheduleResult | null;
 
 const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> = {
   sistic: () => import("../handlers/sistic.js"),
@@ -74,74 +79,78 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
+/** Does the text name a calendar date, such as "16 May 2026" or "2026-05-16"? */
+function hasExplicitDate(rawText: string): boolean {
+  return /\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}/.test(rawText) || /\d{4}-\d{2}-\d{2}/.test(rawText);
+}
+
+/** Layer 1: the source's learned rules (`date_format_rules`). */
+async function byLearnedRule(rawText: string, source: string): Promise<ScheduleResult | null> {
+  try {
+    return tryRules(await loadRules(source), rawText);
+  } catch {
+    // Skip the rules for this text. A failed read, returned or thrown, is
+    // already logged and reported by `loadRules` (#134).
+    return null;
+  }
+}
+
+/** Layers 2 and 3.5: the shared parsers (recurring, multi-session, grouped dates). */
+function bySharedParsers(rawText: string, source: string): ScheduleResult | null {
+  const result = parseMultiSessionNotes(rawText, undefined, source);
+  return result?.date ? result : null;
+}
+
 /**
- * Extract date/time from raw text using the handler chain. Returns null when no
- * layer could parse it. `context` carries optional hints, e.g.
- * `{ eventDate }` for year inference.
+ * Layer 3: the source's own handler. Any result it returns ends the chain, one
+ * without a date too (`NO_DATE`). A failure is reported (#292) and the text
+ * carries on down the chain, as it did before: the event stays dated, by
+ * layer 3.5 or the caller's DeepSeek backstop, whose answers are cached.
+ */
+async function bySourceHandler(
+  rawText: string,
+  source: string,
+  hints?: DateHints,
+): Promise<ScheduleResult | null> {
+  const handle = await loadHandler(source);
+  if (!handle) return null;
+  try {
+    return handle(rawText, hints);
+  } catch (err) {
+    const message = errorMessage(err);
+    console.error(`[date-handler] ${source} date handler threw (continuing): ${message}`);
+    recordStructureWarning({
+      source,
+      selector: `${source} date handler (extractDateTime layer 3)`,
+      detail:
+        "the date handler threw — its texts fell through to the shared parsers and the " +
+        "DeepSeek backstop",
+      sample: `${message} — on: ${rawText.slice(0, 120)}`,
+    });
+    return null;
+  }
+}
+
+/**
+ * Extract date/time from raw text: the first layer that reads it answers. Null
+ * when none does, and the caller then asks DeepSeek (`applyDateAutoFix`).
  */
 export async function extractDateTime(
   rawText: string,
   source: string,
-  context?: Record<string, unknown>,
+  hints?: DateHints,
 ): Promise<ScheduleResult | null> {
   if (!rawText || rawText.trim().length < 3) return null;
-
-  // Layer 0: ISO datetime format (YYYY-MM-DDTHH:MM or YYYY-MM-DD HH:MM)
-  const isoResult = parseISODateTime(rawText);
-  if (isoResult) return isoResult;
-
-  // Layer 1: DB rules (highest priority)
-  try {
-    const rules = await loadRules(source);
-    const ruleResult = tryRules(rules, rawText);
-    if (ruleResult) return ruleResult;
-  } catch {
-    // Skip the rules for this text. A failed read, returned or thrown, is
-    // already logged and reported by `loadRules` (#134).
-  }
-
-  // Layer 2: Shared parsers (recurring, multi-session, grouped dates)
-  // Skip if raw text has an explicit calendar date — let the source handler own it.
-  const hasExplicitDate =
-    /\d{1,2}\s+[A-Za-z]{3,9}\s+\d{4}/.test(rawText) || // "16 May 2026"
-    /\d{4}-\d{2}-\d{2}/.test(rawText); // "2026-05-16"
-  if (!hasExplicitDate) {
-    const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
-    if (sharedResult?.date) return sharedResult;
-  }
-
-  // Layer 3: Source-specific handler. A failure is reported (#292) and the text
-  // carries on down the chain, as it did before: the event stays dated, by
-  // Layer 3.5 or the caller's DeepSeek backstop, whose answers are cached.
-  const handle = await loadHandler(source);
-  if (handle) {
-    try {
-      const handlerResult = handle(rawText, context);
-      if (handlerResult) return handlerResult;
-    } catch (err) {
-      const message = errorMessage(err);
-      console.error(`[date-handler] ${source} date handler threw (continuing): ${message}`);
-      recordStructureWarning({
-        source,
-        selector: `${source} date handler (extractDateTime layer 3)`,
-        detail:
-          "the date handler threw — its texts fell through to the shared parsers and the " +
-          "DeepSeek backstop",
-        sample: `${message} — on: ${rawText.slice(0, 120)}`,
-      });
-    }
-  }
-
-  // Layer 3.5: Shared parsers for explicit-date text that source handler couldn't parse
-  if (hasExplicitDate) {
-    const eventDate = context?.eventDate as string | undefined;
-    const sharedResult = parseMultiSessionNotes(rawText, eventDate, source);
-    if (sharedResult?.date) return sharedResult;
-  }
-
-  // Layer 4: No match — caller should trigger DeepSeek auto-fix
-  return null;
+  // The source handler owns a text that names a calendar date: the shared
+  // parsers read it only when the handler could not.
+  const handlerFirst = hasExplicitDate(rawText);
+  return (
+    parseISODateTime(rawText) ??
+    (await byLearnedRule(rawText, source)) ??
+    (handlerFirst ? null : bySharedParsers(rawText, source)) ??
+    (await bySourceHandler(rawText, source, hints)) ??
+    (handlerFirst ? bySharedParsers(rawText, source) : null)
+  );
 }
 
 /**

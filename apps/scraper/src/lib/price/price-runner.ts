@@ -5,13 +5,12 @@
  * rule is a regex_pattern (used as a quick filter) + extract_logic
  * (a JS function body that takes `text` and returns `{ min, max,
  * currency, isFree? } | null`). The body is DeepSeek-generated (see
- * price-auto-fix.ts), NOT human-reviewed — so it runs in an isolated
- * node:vm sandbox (runExtractSandboxed) with no host globals + a timeout.
+ * price-auto-fix.ts), NOT human-reviewed — so `runSandboxedRules` runs it in
+ * an isolated node:vm sandbox with no host globals + a timeout.
  */
 import { supabase } from "../store/supabase.js";
-import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { runExtractSandboxed, safeRegexTest } from "../rules/rule-safety.js";
-import { hashSuffix, recordRuleFailure, ruleTableReads } from "../rules/rule-engine.js";
+import { ruleTableReads, runSandboxedRules } from "../rules/learned-rules.js";
+import { hashSuffix } from "../rules/rule-engine.js";
 
 export interface PricePattern {
   id: string;
@@ -48,29 +47,19 @@ export function clearPricePatternCache(): void {
   priceRuleReads.clear();
 }
 
-/**
- * Run DeepSeek-generated extract_logic against text inside an isolated node:vm
- * sandbox (no process/require/fetch, wall-clock timeout). See rule-safety.ts.
- */
-function runExtract(rule: PricePattern, text: string): PriceResult | null {
-  try {
-    const raw = runExtractSandboxed<Partial<PriceResult> | null>(rule.extract_logic, text);
-    if (!raw) return null;
-    const min = typeof raw.min === "number" ? raw.min : NaN;
-    const max = typeof raw.max === "number" ? raw.max : NaN;
-    if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
-    return {
-      min,
-      max,
-      currency: raw.currency || "SGD",
-      ...(raw.isFree !== undefined ? { isFree: raw.isFree } : {}),
-    };
-  } catch (err) {
-    // A throw is a defect in the rule, not a miss: record it for the digest
-    // (#130), then fall through to the next rule as before.
-    recordRuleFailure("price", rule, err);
-    return null;
-  }
+/** What a price rule's `extract_logic` returned, or null when it is no price: both bounds are required. */
+function parsePriceResult(value: unknown): PriceResult | null {
+  if (!value) return null;
+  const raw = value as Partial<PriceResult>;
+  const min = typeof raw.min === "number" ? raw.min : NaN;
+  const max = typeof raw.max === "number" ? raw.max : NaN;
+  if (!Number.isFinite(min) || !Number.isFinite(max)) return null;
+  return {
+    min,
+    max,
+    currency: raw.currency || "SGD",
+    ...(raw.isFree !== undefined ? { isFree: raw.isFree } : {}),
+  };
 }
 
 /**
@@ -188,14 +177,5 @@ export async function tryPricePatterns(
   // digest (#243). The caller falls back as for a prose no rule matches.
   const rules = await loadPricePatterns(source).catch(() => null);
   if (!rules) return null;
-  for (const rule of rules) {
-    // M2 static pre-filter + round-6 R6-H1 bounded execution: cheap static
-    // ReDoS reject, then run .test() under a vm wall-clock timeout so a shape
-    // that slips the heuristic is interrupted rather than pinning the scraper.
-    if (!isRegexPatternSafe(rule.regex_pattern)) continue;
-    if (!safeRegexTest(rule.regex_pattern, rawText)) continue;
-    const result = runExtract(rule, rawText);
-    if (result) return result;
-  }
-  return null;
+  return runSandboxedRules("price", rules, rawText, parsePriceResult);
 }

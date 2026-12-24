@@ -85,6 +85,11 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * whether past or future (PR #391 review), which does not escalate the subject
  * (PR #327 review).
  *
+ * `repeated`: the ids in `seenIds` whose event this run wrote under another id
+ * (natgallery: a festival programme that also has a page of its own). A stored
+ * active row among them gets a Watch line too, in words of its own, because its
+ * date was read (PR #640 review).
+ *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
  */
@@ -93,6 +98,7 @@ export async function reportAbandonedRows(
   seenIds: Set<string>,
   coverage?: ListingCoverage,
   unwritten: Set<string> = new Set(),
+  repeated: Set<string> = new Set(),
 ): Promise<void> {
   if (coverage && (coverage.total === null || coverage.read < coverage.total)) {
     recordStructureWarning({
@@ -117,21 +123,31 @@ export async function reportAbandonedRows(
       (r) => !unwritten.has(r.source_id),
     );
     const held = await findStoredRows(source, unwritten);
+    const twice = await findStoredRows(source, repeated);
 
-    if (held.length > 0) {
+    const watch = (rows: AbandonedRow[], what: string) => {
+      if (rows.length === 0) return;
       recordStructureWarning({
         source,
         selector: ABANDONED_ROWS_SELECTOR,
-        detail:
-          `${held.length} active rows are still listed, but this run read no start date for ` +
-          `them, so it did not update them and the site keeps their stored start`,
-        sample: held
+        detail: `${rows.length} active rows ${what}`,
+        sample: rows
           .slice(0, SAMPLE_LIMIT)
           .map((r) => `${r.source_id} (stored ${sgtDate(r.start_time)})`)
           .join("; "),
         kind: "unwritten",
       });
-    }
+    };
+    watch(
+      held,
+      "are still listed, but this run read no start date for them, so it did not update " +
+        "them and the site keeps their stored start",
+    );
+    watch(
+      twice,
+      "repeat an event that this run wrote under another id, so nothing updates them and " +
+        "the site lists the event twice",
+    );
     if (stale.length === 0) return;
 
     const now = Date.now();

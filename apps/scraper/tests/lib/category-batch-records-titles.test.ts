@@ -24,7 +24,7 @@ vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
 }));
 
 // Return a well-formed batch answer so the call reaches the logging step.
-// Spread the real module rather than listing exports: category-fix.ts also pulls
+// Spread the real module rather than listing exports: category-batch.ts also pulls
 // UNTRUSTED_NOTE / sanitizeUntrusted from here, and an enumerated mock silently
 // rots as exports are added (the trap CLAUDE.md documents for deepseek-stats).
 vi.mock("../../src/lib/deepseek/deepseek.js", async (importOriginal) => ({
@@ -37,7 +37,7 @@ vi.mock("../../src/lib/deepseek/deepseek.js", async (importOriginal) => ({
   }),
 }));
 
-// category-fix.ts builds a service-role client at module load; the batch path
+// category-batch.ts builds a service-role client at module load; the batch path
 // under test never issues a query (processBatch only writes when DeepSeek returns
 // corrections, and the mock returns none).
 vi.mock("../../src/lib/store/supabase.js", () => ({
@@ -58,7 +58,7 @@ beforeEach(() => {
 
 describe("category batch call log", () => {
   it("records every event title and source in the batch", async () => {
-    const { processBatch } = await import("../../src/lib/category/category-fix.js");
+    const { processBatch } = await import("../../src/lib/category/category-batch.js");
 
     await processBatch(
       [

@@ -70,18 +70,18 @@ async function fetchEvents(): Promise<Row[]> {
   return rows;
 }
 
-type Rule = Parameters<typeof categorizeEvent>[6];
+type Rule = Parameters<typeof categorizeEvent>[0]["learnedRules"];
 
 const classify = (r: Row, rules: Rule) =>
-  categorizeEvent(
-    r.title,
-    r.description,
-    r.is_free ?? false,
-    r.source,
-    r.price_min,
-    r.price_max,
-    rules,
-  );
+  categorizeEvent({
+    title: r.title,
+    description: r.description,
+    isFree: r.is_free ?? false,
+    source: r.source,
+    priceMin: r.price_min,
+    priceMax: r.price_max,
+    learnedRules: rules,
+  }).categories;
 
 const events = await fetchEvents();
 const existing = await loadCategoryKeywords();
