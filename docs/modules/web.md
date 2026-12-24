@@ -111,7 +111,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 301 |
+| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 309 |
 | `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 292 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
@@ -238,7 +238,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
-| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 105 |
+| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 101 |
 | `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 10 more | 198 |
 | `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 59 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
@@ -285,7 +285,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 ## Data shapes
 
 - `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `parseDayRange` and its `DayRange`: `packages/types/src/event.ts` and `time.ts`.
-- `getEvents(supabase, EventFilters)` and `getConcerts(supabase, ConcertQuery)` return `{ data, count, hasMore, nextOffset }`. Recurring rows carry `_occurrence_date` and `_parent_*`. Read `docs/web-architecture.md` section 2 before using `count`.
+- `getEvents(supabase, EventFilters)` and `getConcerts(supabase, ConcertQuery)` return `{ data, dbMatchCount, hasMore, nextOffset }`. Recurring rows carry `_occurrence_date` and `_parent_*`. Read `docs/web-architecture.md` section 2 before using `dbMatchCount`.
 - Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`lib/date-range.ts`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents` and `getConcerts`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
 - Tables written, admin routes only: `events` (`confirm`, `ai-fix`, `session-audit`), `date_format_rules` (`confirm` insert, `rule-mutation`), `price_patterns` and `category_keywords` (`rule-mutation`), `scraper_runs.extraction_report` (`session-audit`, which adds `ai_resolved`, `ai_failed`, `ai_unavailable` and `ai_write_failed`).
@@ -302,7 +302,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Every server next-intl call names its locale. See `docs/deployment-and-ops.md` → "Locale on prerendered pages".
 - `check-prerender.mjs` fails the build on an empty data page, a wrong canonical, English chrome on `/zh`, or a missing GA tag. A prefetch `catch` calls `stopDeployOnFailedRead(error)` and leaves the list empty, not substituted: an empty category page passes the check (#567).
 - Every `NEXT_PUBLIC_*` a prerendered page reads must be in `deploy.yml`'s build `env` (pinned in `apps/scraper/tests/ci-deploy-scope.test.ts`).
-- The headline number comes from `countRenderedEvents`, never `count`. `hasMore` drives load-more. See `docs/web-architecture.md` section 3.
+- The headline number comes from `countRenderedEvents`, never `dbMatchCount`. `hasMore` drives load-more. See `docs/web-architecture.md` section 3.
 - Admin list reads page past PostgREST's 1,000-row clamp, and exhaustion follows the exact count. See `docs/web-architecture.md` section 1.
 - Learned rule bodies are semi-trusted. A page runs one only through `runRuleInSandbox()`, never with `new Function` in the page's own window, which holds the admin session.
 - `requireAdmin` is fail-closed on an empty `ADMIN_EMAILS`. It returns its verdict and stops nothing by itself, so a handler under `app/admin/api/` is always made with `adminRoute`. `tests/api-answers.test.ts` calls every handler on disk without a token and as a user who is not on the list.

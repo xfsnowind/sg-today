@@ -1,18 +1,11 @@
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
-import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrences/occurrence-generator.js";
-import { sgtDate } from "../lib/dates/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { withinBudget } from "../lib/health/budget-cap.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -234,22 +227,15 @@ export async function enrichOnlineEventTimezones(
       ? [{ ev, url: ev.source_url }]
       : [],
   );
-  if (candidates.length > ONLINE_TZ_FETCH_LIMIT) {
-    const detail =
-      `${candidates.length} online event pages to read but the fetch budget is ` +
-      `${ONLINE_TZ_FETCH_LIMIT} — ${candidates.length - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-      "so their timezones are not checked";
-    console.error(`[meetup] ${detail}`);
-    recordStructureWarning({
-      source: "meetup",
-      selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
-      detail,
-      url: GQL_ENDPOINT,
-      truncation: "budget",
-    });
-  }
-
-  const toRead = candidates.slice(0, ONLINE_TZ_FETCH_LIMIT);
+  const toRead = withinBudget(candidates, ONLINE_TZ_FETCH_LIMIT, (listed) => ({
+    source: "meetup",
+    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+    detail:
+      `${listed} online event pages to read but the fetch budget is ` +
+      `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+      "so their timezones are not checked",
+    url: GQL_ENDPOINT,
+  }));
   let count = 0;
   const failed: Array<Omit<FetchFailure, "count">> = [];
   for (const { ev, url } of toRead) {
@@ -340,41 +326,7 @@ async function collectMeetup(): Promise<PartlyCollected> {
   }
 
   // Generate occurrences for recurring events
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "meetup");
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-          slots: parsed.slots,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      }
-    }
-  }
+  for (const event of allEvents) attachPendingOccurrences(event);
 
   return { events: allEvents };
 }

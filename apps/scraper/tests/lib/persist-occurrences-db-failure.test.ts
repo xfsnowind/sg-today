@@ -143,3 +143,48 @@ describe("persistPendingOccurrences when the occurrence write fails", () => {
     expect(warning).toMatchObject({ source: "meetup", kind: "database", sample: TIMEOUT });
   });
 });
+
+// A recurring event that no date was found for is stored with `is_recurring` and
+// without occurrences, and `getEvents` reads neither: the flag has to go (#660).
+describe("persistPendingOccurrences when a recurring event has no occurrences", () => {
+  const undated = (sourceId: string): ScraperEvent =>
+    ({
+      ...recurring(sourceId),
+      start_time: "2027-01-05T19:00:00+08:00",
+      _pendingOccurrences: undefined,
+    }) as ScraperEvent;
+  const stored = (id: string) => db.rows("events").find((row) => row.id === id)?.is_recurring;
+
+  beforeEach(() => {
+    for (const row of db.rows("events")) row.is_recurring = true;
+  });
+
+  it.each([
+    ["a PostgREST error", { error: { message: TIMEOUT } }, TIMEOUT],
+    [
+      "a fetch that threw",
+      { fetchFailed: new TypeError("fetch failed") },
+      "TypeError: fetch failed",
+    ],
+    ["a rejected request", { reject: new Error("socket hang up") }, "socket hang up"],
+  ])("reports %s on clearing the flag, and goes on", async (_, fault, message) => {
+    db.fault = (req) => (req.n === 1 ? fault : undefined);
+
+    await persistPendingOccurrences("meetup", [undated("ev-1"), undated("ev-2")]);
+
+    expect([stored("row-1"), stored("row-2")]).toEqual([true, false]);
+    const [warning, ...rest] = drainStructureWarnings();
+    expect(rest).toEqual([]);
+    expect(warning).toMatchObject({ source: "meetup", kind: "database", sample: message });
+    // The digest tells it from occurrences that were not written.
+    expect(warning.detail).toContain("on no day");
+    expect(vi.mocked(console.warn).mock.calls.flat().join("\n")).toContain("ev-1");
+  });
+
+  it("reports nothing when the flag is cleared", async () => {
+    await persistPendingOccurrences("meetup", [undated("ev-1")]);
+
+    expect(stored("row-1")).toBe(false);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+});

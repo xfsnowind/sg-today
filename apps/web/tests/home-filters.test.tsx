@@ -39,7 +39,7 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 const catalogue = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => catalogue.read(...args),
-  getConcerts: () => Promise.resolve({ data: [], count: 0, hasMore: false }),
+  getConcerts: () => Promise.resolve({ data: [], dbMatchCount: 0, hasMore: false }),
 }));
 
 import HomeClient from "@/app/[locale]/home-client";
@@ -95,7 +95,12 @@ function answer(_client: unknown, f: EventFilters) {
       (!f.search || event.title.toLowerCase().includes(f.search.toLowerCase()))
     );
   }).map((l) => l.event);
-  return Promise.resolve({ data, count: data.length, hasMore: false, nextOffset: data.length });
+  return Promise.resolve({
+    data,
+    dbMatchCount: data.length,
+    hasMore: false,
+    nextOffset: data.length,
+  });
 }
 
 /** The catalogue titles on screen, in catalogue order. */
