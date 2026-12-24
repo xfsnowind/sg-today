@@ -40,9 +40,9 @@ export async function prefetchHome(
   ]);
   return {
     initialEvents: list.data,
-    initialCount: list.count,
+    initialCount: list.dbMatchCount,
     initialConcerts: rail.concerts,
-    initialConcertCount: rail.count,
+    initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
   };
 }

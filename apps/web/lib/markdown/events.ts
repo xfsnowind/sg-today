@@ -18,7 +18,7 @@ interface RenderOptions {
   /**
    * The read behind {@link events} stopped at its row limit (getEvents'
    * `hasMore`), so the window holds more than these. There is no total to
-   * print: getEvents' `count` is the DB match before the ended-event filter
+   * print: getEvents' `dbMatchCount` is the DB match before the ended-event filter
    * and the r1/r2 merge (#104).
    */
   truncated?: boolean;
