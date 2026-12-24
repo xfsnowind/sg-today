@@ -4,7 +4,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { sgtDate } from "../dates/sgt-time.js";
-import { decodeEntities } from "../fetch/html-utils.js";
+import { decodeEntities, stripHtmlTags } from "../fetch/html-utils.js";
 import { extractNparksCostPrice } from "./nparks-price.js";
 import { parseDateRange } from "./nparks.js";
 
@@ -182,11 +182,7 @@ function nparksCardToEvent(link: NparksCardLink): ScraperEvent | null {
   //   "Sat, 04 Apr 2026\n09:00AM - 10:00AM"
   const dateBlockMatch = wrapper.match(/event-card-particular[^>]*>([\s\S]*?)(?:<\/|$)/i);
   const dateBlockRaw = dateBlockMatch ? dateBlockMatch[1] : "";
-  // Strip inner tags and normalise whitespace to a single string we can search
-  const dateBlockText = dateBlockRaw
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const dateBlockText = stripHtmlTags(dateBlockRaw);
 
   // Extract just the date portion (first part, before any time)
   const dateText = dateBlockText.split(/\s{2,}|\n/)[0].trim() || dateBlockText;

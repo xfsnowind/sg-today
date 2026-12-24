@@ -50,7 +50,7 @@ exports[`a run card > open: eventbrite 1`] = `
 </div>
 <div class="text-xs text-red-600 font-mono bg-red-50 rounded p-2 whitespace-pre-wrap">HTTP 403
   at fetchListing</div>
-<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report — run predates the reporting feature.</p>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
 </div>
 </div>"
 `;
@@ -74,7 +74,7 @@ exports[`a run card > open: gbtb 1`] = `
 <span class="text-green-600">Created: 0</span>
 <span class="text-blue-600">Updated: 0</span>
 </div>
-<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report — run predates the reporting feature.</p>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
 </div>
 </div>"
 `;
@@ -234,14 +234,14 @@ exports[`a session > opens from the list and goes back to it 1`] = `
 </div>
 <div class="flex items-center gap-3 mb-6 px-1">
 <div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-sm font-semibold shrink-0 text-orange-600">63% extracted</span>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
 </div>
 <div class="flex flex-col gap-2">
 <div class="border border-[var(--color-border)] rounded-lg bg-white overflow-hidden">
@@ -364,14 +364,14 @@ exports[`a session > with a live audit answer > done 1`] = `
 </div>
 <div class="flex items-center gap-3 mb-6 px-1">
 <div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-sm font-semibold shrink-0 text-orange-600">63% extracted</span>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
 </div>
 <div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
 <div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
@@ -718,14 +718,14 @@ exports[`a session > with a stored audit > audited again 1`] = `
 </div>
 <div class="flex items-center gap-3 mb-6 px-1">
 <div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-sm font-semibold shrink-0 text-orange-600">63% extracted</span>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
 </div>
 <div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
 <div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
@@ -1005,14 +1005,14 @@ exports[`a session > with a stored audit > stored 1`] = `
 </div>
 <div class="flex items-center gap-3 mb-6 px-1">
 <div class="flex h-2 flex-1 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-sm font-semibold shrink-0 text-orange-600">63% extracted</span>
+<span class="text-sm font-semibold shrink-0 text-orange-600">77% extracted</span>
 </div>
 <div class="border border-[var(--color-border)] rounded-lg bg-white mb-6 overflow-hidden">
 <div class="px-4 py-2.5 border-b border-[var(--color-border)] bg-gray-50">
@@ -1035,42 +1035,42 @@ exports[`a session > with a stored audit > stored 1`] = `
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Extracted by rule chain</td>
 <td class="px-4 py-2 text-right font-medium text-green-600">10</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">63%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">77%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Date-only (00:00 SGT)</td>
 <td class="px-4 py-2 text-right font-medium text-yellow-600">2</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">13%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Needs review (pre-audit)</td>
 <td class="px-4 py-2 text-right font-medium text-orange-600">1</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">6%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">AI extraction (this audit)</td>
 <td class="px-4 py-2 text-right font-medium text-blue-600">1</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">6%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">8%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Extraction failed</td>
 <td class="px-4 py-2 text-right font-medium text-red-600">2</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">13%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">15%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">AI unavailable (no answer, not counted)</td>
 <td class="px-4 py-2 text-right font-medium text-gray-600">3</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">19%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">23%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Write failed (event not updated)</td>
 <td class="px-4 py-2 text-right font-medium text-red-600">4</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">25%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">31%</td>
 </tr>
 <tr class="border-b border-[var(--color-border)] last:border-0">
 <td class="px-4 py-2 text-[var(--color-text-secondary)]">Skipped (event no longer exists)</td>
 <td class="px-4 py-2 text-right font-medium text-gray-600">5</td>
-<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">31%</td>
+<td class="px-4 py-2 text-right text-xs text-[var(--color-text-muted)]">38%</td>
 </tr>
 </tbody>
 </table>
@@ -1423,14 +1423,14 @@ exports[`the list > on page 2, then with a date filter and another page size > p
 <div class="text-xs text-[var(--color-text-secondary)] shrink-0">16 events</div>
 <div class="flex items-center gap-2 shrink-0">
 <div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-xs font-medium text-orange-600">63%</span>
+<span class="text-xs font-medium text-orange-600">77%</span>
 <span class="text-[10px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-medium">2 date-only</span>
 <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">1 AI failed</span>
 </div>
@@ -1592,14 +1592,14 @@ exports[`the list > with several sessions on two days 1`] = `
 <div class="text-xs text-[var(--color-text-secondary)] shrink-0">16 events</div>
 <div class="flex items-center gap-2 shrink-0">
 <div class="flex h-1.5 w-28 rounded-full overflow-hidden bg-gray-100">
-<div class="bg-green-500 h-full" style="width: 62.5%;">
+<div class="bg-green-500 h-full" style="width: 76.92307692307693%;">
 </div>
-<div class="bg-yellow-400 h-full" style="width: 12.5%;">
+<div class="bg-yellow-400 h-full" style="width: 15.384615384615385%;">
 </div>
-<div class="bg-red-400 h-full" style="width: 6.25%;">
+<div class="bg-red-400 h-full" style="width: 7.6923076923076925%;">
 </div>
 </div>
-<span class="text-xs font-medium text-orange-600">63%</span>
+<span class="text-xs font-medium text-orange-600">77%</span>
 <span class="text-[10px] px-1.5 py-0.5 rounded bg-yellow-100 text-yellow-700 font-medium">2 date-only</span>
 <span class="text-[10px] px-1.5 py-0.5 rounded bg-red-100 text-red-700 font-medium">1 AI failed</span>
 </div>

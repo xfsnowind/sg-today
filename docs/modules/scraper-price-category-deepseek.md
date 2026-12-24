@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 44 tracked files, 7,648 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 44 tracked files, 7,698 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -127,12 +127,12 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 181 |
-| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 112 |
+| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 135 |
 | `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag | `processPriceAutoFix`, `PRICE_ASK_TTL_DAYS` | 128 |
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 81 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
-| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 237 |
+| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `FREE_WORD_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 240 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 177 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 56 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
@@ -148,8 +148,8 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `onsale/onsale-parse.ts` | Regex release-ladder parser and text minimiser | `parseOnSaleTiers`, `minimalOnSaleText`, `onSaleInstantFromParts` | 355 |
-| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 344 |
-| `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 51 |
+| `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 351 |
+| `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 68 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 102 |
 | `onsale/on-sale-column.ts` | `ON_SALE_COLUMN` migration flag | `onSaleColumnEnabled` | 18 |
 | `onsale/on-sale-tiers-column.ts` | `ON_SALE_TIERS_COLUMN` migration flag | `onSaleTiersColumnEnabled` | 22 |

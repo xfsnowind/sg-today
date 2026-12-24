@@ -109,22 +109,24 @@ async function isWorthLearning(
 async function saveCandidate(source: string, rule: DeepSeekResponse["rule"]): Promise<RuleVerdict> {
   if (!rule) return { saved: false, reason: "no-rule" };
 
-  const unsafe = checkRuleCandidate(rule);
-  if (unsafe) return { saved: false, reason: unsafe.reason, error: unsafe.message };
-
-  // I8: replay the candidate against its own examples and recent rows of the
-  // source BEFORE persisting. Catches the P0c failure mode where DeepSeek
-  // confidently learns a rule that mis-derives time (returns "00:00") even though
-  // it extracts the date correctly.
-  if (!(await validateRuleBeforePersist(source, rule))) {
-    return {
-      saved: false,
-      reason: "failed-validation",
-      error: "rule rejected by validateRuleBeforePersist (I8)",
-    };
-  }
-
+  // The checks are in the `try` with the save. One that throws costs the rule, not the
+  // date the rule was learned from, which is applied and stored after this (#713).
   try {
+    const unsafe = checkRuleCandidate(rule);
+    if (unsafe) return { saved: false, reason: unsafe.reason, error: unsafe.message };
+
+    // I8: replay the candidate against its own examples and recent rows of the
+    // source BEFORE persisting. Catches the P0c failure mode where DeepSeek
+    // confidently learns a rule that mis-derives time (returns "00:00") even though
+    // it extracts the date correctly.
+    if (!(await validateRuleBeforePersist(source, rule))) {
+      return {
+        saved: false,
+        reason: "failed-validation",
+        error: "rule rejected by validateRuleBeforePersist (I8)",
+      };
+    }
+
     await saveRule(source, rule, { is_active: true });
     return { saved: true, patternName: rule.pattern_name };
   } catch (err) {

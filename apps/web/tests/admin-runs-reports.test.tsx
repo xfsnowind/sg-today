@@ -3,7 +3,7 @@
  * what the refresh after "Run Scraper" loads.
  */
 import { beforeEach, afterEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import AdminRunsPage from "@/app/admin/runs/page";
 
 const STARTED_AT = "2026-08-13T02:00:00+08:00";
@@ -90,6 +90,49 @@ describe("/admin/runs, the reports of a session", () => {
     await screen.findByText(/Processed 1/);
     const fix = requests.find((r) => r.url === "/admin/api/ai-fix");
     expect(JSON.parse(fix!.body!)).toEqual({ run_id: "run-older" });
+  });
+});
+
+describe("/admin/runs, a scrape in which the report of one source is missing (#699)", () => {
+  const reported = run("run-1", STARTED_AT, { ...report, total: 100, ok: 95, midnight_utc: 5 });
+  const unread = {
+    ...run("run-2", "2026-08-13T02:01:00+08:00", null),
+    source: "eventbrite",
+    events_found: 300,
+  };
+
+  it("counts its events, but not as events that the rules could not read, in the list", async () => {
+    session = null;
+    runs = [reported, unread];
+    render(<AdminRunsPage />);
+
+    expect(await screen.findByText("400 events")).toBeInTheDocument();
+    expect(screen.getByText("95%")).toBeInTheDocument();
+  });
+
+  it("shows the same rate on the page of that scrape", async () => {
+    runs = [reported, unread];
+    render(<AdminRunsPage />);
+
+    expect(await screen.findByText("95% extracted")).toBeInTheDocument();
+  });
+
+  it("shows the same rate in the audit report, beside the count of all events", async () => {
+    const audit = { ai_audited_at: STARTED_AT, ai_resolved: 0, ai_failed: 5 };
+    const stored = { ...report, ...audit, total: 100, ok: 95, midnight_utc: 5 };
+    runs = [run("run-1", STARTED_AT, stored), unread];
+    render(<AdminRunsPage />);
+
+    const cells = async (label: string) =>
+      within((await screen.findByText(label)).closest("tr")!)
+        .getAllByRole("cell")
+        .map((cell) => cell.textContent);
+    expect(await cells("Total events audited")).toEqual(["Total events audited", "400", "100%"]);
+    expect(await cells("Extracted by rule chain")).toEqual([
+      "Extracted by rule chain",
+      "95",
+      "95%",
+    ]);
   });
 });
 

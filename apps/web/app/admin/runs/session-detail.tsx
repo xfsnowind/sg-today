@@ -103,24 +103,30 @@ export function SessionDetail({ session, onBack }: { session: Session; onBack: (
         </div>
       )}
 
-      {hasReport && session.totalEvents > 0 && (
+      {session.totalReported > 0 && (
         <div className="flex items-center gap-3 mb-6 px-1">
           <ExtractionBar
             ok={session.totalOk}
             midnight={session.totalMidnight}
             needs={session.totalNeeds}
-            total={session.totalEvents}
+            total={session.totalReported}
             size="lg"
           />
           <span
             className={`text-sm font-semibold shrink-0 ${failCount === 0 ? "text-green-600" : "text-orange-600"}`}
           >
-            {Math.round((session.totalOk / session.totalEvents) * 100)}% extracted
+            {Math.round((session.totalOk / session.totalReported) * 100)}% extracted
           </span>
         </div>
       )}
 
-      {summary && <AuditReport summary={summary} skipped={audit.value?.skipped ?? 0} />}
+      {summary && (
+        <AuditReport
+          summary={summary}
+          reported={session.totalReported}
+          skipped={audit.value?.skipped ?? 0}
+        />
+      )}
 
       {/* Per-source run cards — grouped by source, latest run shown */}
       <div className="flex flex-col gap-2">

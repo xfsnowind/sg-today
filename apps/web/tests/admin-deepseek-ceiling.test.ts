@@ -6,7 +6,7 @@
  *
  * The bound comes from the scraper's measured date answers. With thinking on,
  * the worst legitimate one needed 2,172 completion tokens
- * (`apps/scraper/tests/lib/deepseek-date-ceiling-calibration.test.ts`). These
+ * (`apps/scraper/tests/lib/deepseek-truncation-escalation.test.ts`). These
  * routes never re-ask on a truncation, so the ceiling keeps the 1.55x margin a
  * one-shot thinking call keeps (issue #72), and must stay below the runaway.
  *

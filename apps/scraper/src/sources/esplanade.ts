@@ -22,6 +22,7 @@
  */
 
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
@@ -32,6 +33,7 @@ import {
   parseEsplanadeDate,
   extractEsplanadeNextData,
 } from "../lib/handlers/esplanade-event.js";
+import { FREE_WORD_RE } from "../lib/handlers/_price-base.js";
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -161,13 +163,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const sourceId = slugFromUrl(finalUrl);
   if (!sourceId) return null;
 
-  const description = nd.description
-    ? nd.description
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 500)
-    : null;
+  const description = nd.description ? stripHtmlTags(nd.description).slice(0, 500) : null;
 
   // Prefer the structured tier prices from the blob; fall back to the HTML
   // price table so a page that omits the tabs still gets a price.
@@ -178,9 +174,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const isFree =
     blobIsFree ||
     tablePrice?.isFree === true ||
-    (!hasBlobPrice &&
-      tablePrice === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${nd.title} ${description ?? ""}`));
+    (!hasBlobPrice && tablePrice === null && FREE_WORD_RE.test(`${nd.title} ${description ?? ""}`));
 
   const paidTable = tablePrice && !tablePrice.isFree ? tablePrice : null;
   const priceFields =
@@ -258,8 +252,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   //     the only marker).
   const isFree =
     price?.isFree === true ||
-    (price === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`));
+    (price === null && FREE_WORD_RE.test(`${title} ${description ?? ""}`));
 
   // Only forward numeric tier prices to the DB; the isFree=true case carries
   // 0/0 amounts which we don't want to persist as price_min/max.
