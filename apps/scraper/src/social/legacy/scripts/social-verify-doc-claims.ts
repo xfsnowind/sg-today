@@ -1,3 +1,7 @@
+// Kept on purpose (SOC-12): it checks the figures in the `-fixed` skills
+// (/sg-today-rednote-fixed, -instagram-fixed, -weekly-batch-fixed), the fallback
+// for direct design that the owner chose to keep on 2026-09-30.
+//
 // Verify that every measurement claim the social skills print is still true.
 //
 // Why this is committed rather than a throwaway. The skills instruct twelve

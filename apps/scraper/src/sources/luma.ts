@@ -54,7 +54,13 @@ import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportCutShort, withinBudget } from "../lib/health/budget-cap.js";
+import {
+  type FetchFailure,
+  isRefusal,
+  recordSweepFailures,
+} from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
@@ -89,10 +95,17 @@ const SSR_PAGE_SIZE = 20;
 const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
-// start"). Best-effort, low cap — the listing start_at is already absolute,
-// so this is a safety net, not the primary path.
-const DETAIL_FETCH_LIMIT = 30;
+// start"). Best-effort — the listing start_at is already absolute, so this is
+// a safety net, not the primary path. A guard, not a sample: a run lists 87 to
+// 113 events since the category pages (December 2026), and at 30 it checked the
+// popular ones only (#280).
+const DETAIL_FETCH_LIMIT = 200;
 const DETAIL_FETCH_TIMEOUT_MS = 10_000;
+/**
+ * After so many event pages in a row without an answer the site is taken to block us by
+ * silence. Each costs the whole time limit: 200 of them are half an hour.
+ */
+const MAX_UNANSWERED = 5;
 const OVERRIDE_THRESHOLD_MINUTES = 30;
 
 const BROWSER_HEADERS: Record<string, string> = {
@@ -189,15 +202,32 @@ function reportTruncated(selector: string, url: string, detail: string): void {
 /**
  * The popular page, then every category page, unioned by api_id (popular
  * first). The popular page is the anchor: if it fails, the run fails. A
- * category page failure is recorded and the other pages still count.
+ * category page failure is recorded and the other pages still count, but a
+ * refusal ends the reading (`refused`).
  */
-export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
+export async function fetchListing(
+  fetchFn: typeof fetch = fetch,
+): Promise<{ entries: LumaEventEntry[]; refused: boolean }> {
   const popular = await fetchPopularPage(fetchFn);
 
   const categories: LumaEventEntry[] = [];
   // Sequential on purpose: 13 page loads a run, one at a time, like a reader.
-  for (const slug of CATEGORY_SLUGS) {
-    categories.push(...(await fetchCategoryPage(slug, fetchFn)));
+  let refused = false;
+  for (const [i, slug] of CATEGORY_SLUGS.entries()) {
+    const page = await fetchCategoryPage(slug, fetchFn);
+    categories.push(...page.entries);
+    if (page.refused) {
+      refused = true;
+      reportCutShort({
+        source: "luma",
+        selector: "category pages",
+        detail:
+          `the site refused category page ${i + 1} of ${CATEGORY_SLUGS.length}, so that one and the ` +
+          "later ones are not read and no start time is checked this run",
+        url: LISTING_URL,
+      });
+      break;
+    }
   }
 
   const seen = new Set<string>();
@@ -208,7 +238,7 @@ export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaE
     seen.add(id);
     merged.push(e);
   }
-  return merged;
+  return { entries: merged, refused };
 }
 
 async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
@@ -244,7 +274,10 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
  * recorded by the fetch, a page without the events node goes to
  * recordStructureWarning, and either way the page contributes nothing.
  */
-async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
+async function fetchCategoryPage(
+  slug: string,
+  fetchFn: typeof fetch,
+): Promise<{ entries: LumaEventEntry[]; refused?: boolean }> {
   const url = `${CATEGORY_BASE}/${slug}`;
   const page = await fetchTextRecorded(
     "luma",
@@ -259,7 +292,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
   if (!page.ok) {
     const why = page.status ? `HTTP ${page.status} (${url})` : `fetch error: ${page.error}`;
     console.error(`[luma] category page ${slug}: ${why}`);
-    return [];
+    return { entries: [], refused: isRefusal(page.status) };
   }
   const html = page.body;
 
@@ -279,7 +312,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
       url,
       sample: html.slice(0, 300),
     });
-    return [];
+    return { entries: [] };
   }
   if (events.length >= CATEGORY_PAGE_SIZE) {
     reportTruncated(
@@ -290,7 +323,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
         "only: the paginated discover API is not used, per Luma's ToS)",
     );
   }
-  return events as LumaEventEntry[];
+  return { entries: events as LumaEventEntry[] };
 }
 
 /**
@@ -382,20 +415,31 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
  * guards against the listing surfacing a "display window" instead of the
  * real run (issue #12 §3, same family as STB's feature-window trap).
  * Best-effort and capped: a page that fails is skipped, and recorded through
- * `recordSweepFailures` so a block reaches the digest (#126).
+ * `recordSweepFailures` so a block reaches the digest (#126). A refusal ends it,
+ * and so do `MAX_UNANSWERED` pages in a row that got no answer.
  */
 export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
   fetchFn: typeof fetch = fetch,
 ): Promise<number> {
+  const candidates = events.flatMap((ev) => (ev.source_url ? [{ ev, url: ev.source_url }] : []));
+  const toRead = withinBudget(candidates, DETAIL_FETCH_LIMIT, (listed) => ({
+    source: "luma",
+    selector: "event pages (DETAIL_FETCH_LIMIT)",
+    detail:
+      `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
+      `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
+    url: LISTING_URL,
+  }));
   let fetched = 0;
   let corrected = 0;
+  let unanswered = 0;
+  let blocked: string | null = null;
   const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const ev of events) {
-    if (fetched >= DETAIL_FETCH_LIMIT) break;
-    if (!ev.source_url) continue;
+  for (const { ev, url } of toRead) {
+    if (blocked) break;
+    if (fetched > 0) await pauseBetweenPages();
     fetched++;
-    const url = ev.source_url;
     let html: string;
     try {
       const res = await fetchFn(url, {
@@ -404,12 +448,16 @@ export async function enrichFromDetailJsonLd(
       });
       if (!res.ok) {
         failed.push({ source: "luma", url, status: res.status });
+        unanswered = 0;
+        if (isRefusal(res.status)) blocked = "the site refused one";
         continue;
       }
       // The abort timer still runs while the body streams.
       html = await res.text();
+      unanswered = 0;
     } catch (err) {
       failed.push({ source: "luma", url, error: err instanceof Error ? err.message : String(err) });
+      if (++unanswered === MAX_UNANSWERED) blocked = `${MAX_UNANSWERED} in a row got no answer`;
       continue;
     }
     try {
@@ -431,7 +479,17 @@ export async function enrichFromDetailJsonLd(
       // Best-effort — skip a page whose JSON-LD will not parse.
     }
   }
-  recordSweepFailures(failed, fetched);
+  recordSweepFailures(failed, fetched, { fewEscalate: blocked !== null });
+  if (blocked) {
+    reportCutShort({
+      source: "luma",
+      selector: "event pages",
+      detail:
+        `read ${fetched - failed.length} of ${toRead.length} event pages before ${blocked}, so the ` +
+        "start times of the rest are not checked this run",
+      url: LISTING_URL,
+    });
+  }
   return corrected;
 }
 
@@ -442,7 +500,7 @@ export const scrapeLuma = defineSource({
 });
 
 async function collectLuma(): Promise<PartlyCollected | null> {
-  const rawEntries = await fetchListing();
+  const { entries: rawEntries, refused } = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {
     console.log(
@@ -460,7 +518,7 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
 
-  await enrichFromDetailJsonLd(allEvents);
+  if (!refused) await enrichFromDetailJsonLd(allEvents);
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).

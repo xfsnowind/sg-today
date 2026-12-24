@@ -118,10 +118,15 @@ export function isAllDayEvent(e: {
     // `icon-clock` for them), never "runs all day", and the date is both known
     // and useful. The shape became common only when the fabricated 23:59 end
     // times were cleared, which is what surfaced this.
+    //
+    // A visitsg card has no time either (#261), and one of a day or two is an
+    // event of that day: Christmas, a countdown, a concert. In the rail, which
+    // shows eight, two countdowns of 31 Dec 2026 ranked 22nd and 23rd.
     const spanMs = e.end_time
       ? new Date(e.end_time).getTime() - new Date(e.start_time).getTime()
       : 0;
-    if (e.source === "sportshub" && !e.is_recurring && spanMs < MULTI_DAY_THRESHOLD_MS) {
+    const datedEvents = e.source === "sportshub" || e.source === "visitsg";
+    if (datedEvents && !e.is_recurring && spanMs < MULTI_DAY_THRESHOLD_MS) {
       return false;
     }
     return true;

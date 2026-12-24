@@ -152,8 +152,8 @@ describe("applyVenuePatch", () => {
     title: "A Show",
     source: "visitsg",
     source_id: "a-show",
-    start_time: "2027-03-01T00:00:00.000Z",
-    end_time: "2027-03-31T00:00:00.000Z",
+    start_time: "2027-03-01T00:00:00+08:00",
+    end_time: "2027-03-31T00:00:00+08:00",
     is_free: false,
     ...over,
   });
@@ -179,7 +179,7 @@ describe("applyVenuePatch", () => {
     ],
     [
       "drops a card's end that is before the page's start",
-      { end_time: "2027-03-05T00:00:00.000Z" },
+      { end_time: "2027-03-05T00:00:00+08:00" },
       { start_time: START },
       { start_time: START, end_time: null },
     ],

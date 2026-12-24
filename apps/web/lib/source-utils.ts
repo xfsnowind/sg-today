@@ -13,6 +13,13 @@
  */
 export const SOURCE_COUNT = 18;
 
+/**
+ * What an audit measured of our dates, for /llms.txt and /data-sources.txt. The
+ * numbers are those of `docs/audits/event/{day}.md`, and a test compares them.
+ */
+export const DATE_ACCURACY =
+  "94.6% of the 1,261 events that could be checked against their source page had the right date and time (audit of 2026-06-06, 1,407 events)";
+
 export const SOURCE_LABELS: Record<string, string> = {
   eventbrite: "Eventbrite",
   sistic: "SISTIC",

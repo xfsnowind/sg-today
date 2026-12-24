@@ -41,9 +41,12 @@ export interface StructureWarning {
    *     run, never escalated — there is nothing to act on.
    *   - "budget": our own fetch cap cut the list, so we drop events we could
    *     fetch. Escalates: raise the cap or narrow the candidates.
+   *   - "chosen": our own limit too, but one we decided on and reach every day
+   *     (`CHOSEN_LIMITS`).
+   *     Reported every run, never escalated. Only through `reportChosenLimit`.
    * Absent = a parser structure break.
    */
-  truncation?: "upstream" | "budget";
+  truncation?: "upstream" | "budget" | "chosen";
   /**
    * Set on the line saying a check did not run this time: the selector that
    * check reports under. The digest files the line under Watch, and the health
@@ -71,8 +74,9 @@ export interface StructureWarning {
    * event whose own start or end is on such a day (#598), the run's own rows in
    * `scraper_runs` (#156), the later shows of a gbtb week whose text says more
    * than the parser knows (#689), the weekly shows of notes that also have dates and a
-   * line that cannot be read (#797), or the shows that cards name while the data blob of
-   * sportshub's listing cannot be read (#293). Filed under Watch and never escalates: a show
+   * line that cannot be read (#797), the shows that cards name while the data blob of
+   * sportshub's listing cannot be read (#293), or what is on the pages after one that failed
+   * (`reportCutShort`, #733). Filed under Watch and never escalates: a show
    * postponed to "To be announced" can stay so for weeks (PR #327 review).
    *
    * "listing-404": a page of the listing itself answered 404, so nothing was

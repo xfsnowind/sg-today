@@ -25,8 +25,14 @@ import {
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
 import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
+import { cursorCheck } from "../lib/fetch/cursor-check.js";
+import { reportChosenLimit, reportCutShort, reportDeadEnd } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import {
+  type FetchFailure,
+  isRefusal,
+  recordSweepFailures,
+} from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -44,10 +50,6 @@ const MAX_DESC_FETCHES = 20;
  * — the same three-way agreement sistic's DETAIL_APPLY_CONFIDENCE enforces.
  */
 const EVENTBRITE_APPLY_CONFIDENCE = 80;
-// Max paid events to enrich via per-event API for price recovery. The
-// destination/search response often omits ticket_availability even when
-// expand is requested, so we fall back to /v3/events/{id}/?expand=...
-const MAX_PRICE_FETCHES = 250;
 const PRICE_CONCURRENCY = 5;
 const IMAGE_CONCURRENCY = 10;
 
@@ -224,25 +226,38 @@ const SEARCHES: { name: string; fields: Record<string, unknown> }[] = [
   { name: "keyword", fields: { q: "Singapore" } },
 ];
 
-// 5, not 3: every run hit 3 × 50 = 150 exactly, and a third of those were
-// overseas rows that isSingaporeEvent now drops. The cap is per search.
+/**
+ * Pages per search, a limit we chose and reach every day (`CHOSEN_LIMITS`). On 2026-12-22 the
+ * place search had 1,728 events, 35 pages, and the keyword search the 10,000 that the API counts
+ * at most. An event costs up to two more requests, for its image and its price, so the place
+ * search alone would take over 3,000 a run, more than the API answers in an hour.
+ */
 const MAX_PAGES = 5;
+const PAGE_SIZE = 50;
 
 interface SearchAnswer {
   events?: {
     results?: EventbriteResult[];
-    pagination?: { continuation?: string | null };
+    pagination?: {
+      continuation?: string | null;
+      /** How many events the search has, on all of its pages. */
+      object_count?: number;
+    };
   };
 }
 
-async function searchEventbrite(fields: Record<string, unknown>): Promise<EventbriteResult[]> {
+async function searchEventbrite({
+  name,
+  fields,
+}: (typeof SEARCHES)[number]): Promise<EventbriteResult[]> {
   const out: EventbriteResult[] = [];
+  const faultOf = cursorCheck();
   let continuation: string | null = null;
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const body: Record<string, unknown> = {
       event_search: {
         dates: "current_future",
-        page_size: 50,
+        page_size: PAGE_SIZE,
         ...fields,
         ...(continuation ? { continuation } : {}),
       },
@@ -261,8 +276,26 @@ async function searchEventbrite(fields: Record<string, unknown>): Promise<Eventb
     const data = (await res.json()) as SearchAnswer;
     const results = data.events?.results ?? [];
     out.push(...results);
-    continuation = data.events?.pagination?.continuation ?? null;
-    if (!continuation || results.length === 0) break;
+    const pagination = data.events?.pagination;
+    continuation = pagination?.continuation || null;
+    const pages = Math.ceil((pagination?.object_count ?? 0) / PAGE_SIZE);
+    const hasMore = continuation !== null || pages > page;
+    const walk = {
+      source: "eventbrite" as const,
+      url: SEARCH_URL,
+      read: page,
+      // A count that this page denies says nothing.
+      total: pages > page ? pages : null,
+      of: `the ${name} search`,
+    };
+    const ids = results.map((r) => String(r.id));
+    const fault = faultOf({ ids, hasMore, cursor: continuation });
+    if (fault) reportDeadEnd(walk, "events.pagination", fault);
+    if (fault || !hasMore) break;
+    if (page === MAX_PAGES) {
+      reportChosenLimit(walk);
+      break;
+    }
   }
   return out;
 }
@@ -279,7 +312,7 @@ async function listEventbrite(): Promise<EventbriteResult[]> {
   const seenIds = new Set<string>();
   const perSearch: string[] = [];
   for (const search of SEARCHES) {
-    const found = await searchEventbrite(search.fields);
+    const found = await searchEventbrite(search);
     let added = 0;
     for (const eb of found) {
       if (seenIds.has(String(eb.id))) continue;
@@ -340,11 +373,13 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   // however many the other two answered (#364 review). The detail fetchers
   // reject only with an EventbriteFetchError, collected for its kind's sweep,
   // or an EventbriteBodyError, a structure warning.
-  const sweeps = {
-    image: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-    price: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-    description: { failed: [] as Array<Omit<FetchFailure, "count">>, requested: 0 },
-  };
+  const newSweep = () => ({
+    failed: [] as Array<Omit<FetchFailure, "count">>,
+    requested: 0,
+    /** The API refused one, and the rest was not asked for. */
+    refused: false,
+  });
+  const sweeps = { image: newSweep(), price: newSweep(), description: newSweep() };
   const recordDetailError = (sweep: (typeof sweeps)["image"], reason: unknown) => {
     if (reason instanceof EventbriteBodyError) {
       recordStructureWarning({
@@ -379,26 +414,28 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
   // Per-event price enrichment: search API silently drops ticket_availability
   // even with expand requested, leaving price_min/max null on most paid
-  // events. Refetch each paid event with null price via /v3/events/{id}.
-  const allNeedsPrice = rawEvents.filter(
-    ({ insert }) => !insert.is_free && insert.price_min == null,
-  );
-  if (allNeedsPrice.length > MAX_PRICE_FETCHES) {
-    console.warn(
-      `[eventbrite] ${allNeedsPrice.length} paid events need price enrichment but cap is ${MAX_PRICE_FETCHES}; ${allNeedsPrice.length - MAX_PRICE_FETCHES} will be left null`,
-    );
-  }
-  const needsPrice = allNeedsPrice.slice(0, MAX_PRICE_FETCHES);
+  // events. Refetch each paid event with null price via /v3/events/{id}. The two
+  // searches return at most 500 events, so this needs no cap of its own: one of
+  // 250 left 60 of 310 events without a price on 2026-12-22.
+  const needsPrice = rawEvents.filter(({ insert }) => !insert.is_free && insert.price_min == null);
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
-    sweeps.price.requested = needsPrice.length;
-    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, ({ eb }) =>
-      fetchEventbritePrice(String(eb.id)),
-    );
+    const sweep = sweeps.price;
+    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, async ({ eb }) => {
+      // The API counts what we ask in an hour, and refuses the next one too.
+      if (sweep.refused) return "not asked";
+      sweep.requested++;
+      return fetchEventbritePrice(String(eb.id)).catch((err: unknown) => {
+        if (err instanceof EventbriteFetchError && isRefusal(err.failure.status)) {
+          sweep.refused = true;
+        }
+        throw err;
+      });
+    });
     prices.forEach((price, idx) => {
       const { insert } = needsPrice[idx];
-      if (price instanceof Error) {
-        recordDetailError(sweeps.price, price);
+      if (price instanceof Error || price === "not asked") {
+        if (price instanceof Error) recordDetailError(sweep, price);
         // No price was observed, so the row carries no price keys and
         // upsertEvents leaves the stored price alone (it writes only the
         // columns a row carries, #186). A null would clear it.
@@ -415,6 +452,16 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         insert.currency = price.currency;
       }
     });
+    if (sweep.refused) {
+      reportCutShort({
+        source: "eventbrite",
+        selector: "event prices",
+        detail:
+          `read the prices of ${sweep.requested - sweep.failed.length} of ${needsPrice.length} ` +
+          "events before the API refused one, so the others keep the price that is stored",
+        url: EVENT_URL,
+      });
+    }
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
@@ -714,8 +761,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   } finally {
     // Here, not after the loop: code in it outside the DeepSeek try can throw,
     // and the image and price failures collected above must still be recorded.
-    for (const { failed, requested } of Object.values(sweeps))
-      recordSweepFailures(failed, requested);
+    for (const { failed, requested, refused } of Object.values(sweeps))
+      recordSweepFailures(failed, requested, { fewEscalate: refused });
   }
 
   // Generate occurrences for recurring events

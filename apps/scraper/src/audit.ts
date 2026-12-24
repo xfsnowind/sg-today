@@ -16,14 +16,11 @@ import {
   type AuditEvent,
 } from "./lib/audit/audit-db.js";
 import { runCategoryFix, runPriceFix } from "./lib/audit/audit-sweeps.js";
-import { partitionSources } from "./lib/partition.js";
 import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/jsonld/json-ld-authoritative-sources.js";
 import { dumpStats, getStats } from "./lib/deepseek/deepseek-stats.js";
 import path from "node:path";
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-
-export { partitionSources } from "./lib/partition.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");

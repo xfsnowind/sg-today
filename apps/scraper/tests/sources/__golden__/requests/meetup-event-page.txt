@@ -33,8 +33,10 @@ returns: {"found":1,"created":1,"updated":0}
 === HTTP 403
 log: [meetup] Page 1: fetched 1 events (total so far: 1)
 log: [meetup] Found 1 events from gql-ext API
+error: [meetup] read 0 of 1 online event pages before the site refused one, so the timezones of the rest are not checked this run
 log: [meetup] Re-fetched 1 online events (1 failed to load); corrected 0 timezones
 digest, fetch failure: {"count":1,"source":"meetup","status":403,"urls":["https://www.meetup.com/g/events/1/"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 online event pages before the site refused one, so the timezones of the rest are not checked this run","kind":"unwritten","selector":"online event detail pages","source":"meetup","url":"https://api.meetup.com/gql-ext"}
 row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
 returns: {"found":1,"created":1,"updated":0}
 
@@ -49,8 +51,10 @@ returns: {"found":1,"created":1,"updated":0}
 === HTTP 429
 log: [meetup] Page 1: fetched 1 events (total so far: 1)
 log: [meetup] Found 1 events from gql-ext API
+error: [meetup] read 0 of 1 online event pages before the site refused one, so the timezones of the rest are not checked this run
 log: [meetup] Re-fetched 1 online events (1 failed to load); corrected 0 timezones
 digest, fetch failure: {"count":1,"source":"meetup","status":429,"urls":["https://www.meetup.com/g/events/1/"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 online event pages before the site refused one, so the timezones of the rest are not checked this run","kind":"unwritten","selector":"online event detail pages","source":"meetup","url":"https://api.meetup.com/gql-ext"}
 row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
 returns: {"found":1,"created":1,"updated":0}
 

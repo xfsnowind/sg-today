@@ -422,3 +422,26 @@ describe("getSingaporeHour", () => {
     expect(getSingaporeHour("2026-04-15T14:00:00+08:00")).toBe(14);
   });
 });
+
+// #261: such a card has a date and no time. As an exhibition it went to a rail that shows
+// eight: on 31 Dec 2026 two countdowns were 22nd and 23rd of 90 there.
+describe("isAllDayEvent, a visitsg card without a time", () => {
+  const card = (from: string, to: string | null) =>
+    isAllDayEvent({
+      source: "visitsg",
+      start_time: `${from}T00:00:00+08:00`,
+      end_time: to && `${to}T00:00:00+08:00`,
+      is_recurring: false,
+    });
+
+  it("is an event of its day when it has one or two days", () => {
+    expect(card("2026-12-25", "2026-12-25")).toBe(false);
+    expect(card("2026-12-31", "2027-01-01")).toBe(false);
+    expect(card("2027-01-19", null)).toBe(false);
+  });
+
+  it("is an exhibition from three days on", () => {
+    expect(card("2027-06-25", "2027-06-27")).toBe(true);
+    expect(card("2026-11-27", "2027-01-03")).toBe(true);
+  });
+});

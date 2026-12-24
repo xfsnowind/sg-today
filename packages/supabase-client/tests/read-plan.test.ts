@@ -45,9 +45,12 @@ describe("planEventRead, what is read and dropped", () => {
     [{ date: "week", offset: 30 }, "span", "page", "count", "drop"],
     [{ date: "week", offset: 30, fetchAll: true }, "span", "toEnd", "count", "drop"],
     [{ date: "past", offset: 30 }, "archive", "page", null, "only"],
+    // The sessions are left out of a part only, not of a view.
+    [{ date: "week", withSessions: false }, "span", "page", "rows", "drop"],
     // A part of a view.
     [{ date: "week", part: "starting" }, "span", "page", "rows", "drop"],
     [{ date: "week", part: "starting", offset: 30 }, "span", "page", null, "drop"],
+    [{ date: "week", part: "starting", withSessions: false }, "span", "page", null, "drop"],
     [{ date: "week", part: "running" }, "span", "page", null, "drop"],
     [{ date: "week", part: "over" }, "span", "none", null, "drop"],
     [{ date: "today", part: "over" }, "today", "page", null, "keep"],

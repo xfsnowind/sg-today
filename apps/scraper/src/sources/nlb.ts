@@ -1,4 +1,7 @@
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportCutShort, reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -8,7 +11,11 @@ import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
 const PAGE_SIZE = 20;
-const MAX_PAGES = 10;
+/**
+ * Of one month. A guard, not a sample: January 2027 had 291 events, 15 pages, on 2026-12-22, and
+ * the 10 pages read until then ended at 22 January (#262).
+ */
+const MAX_PAGES = 40;
 
 interface NLBEventType {
   code?: string;
@@ -56,11 +63,12 @@ export function toSGT(dateTimeStr: string): string {
   return `${dateTimeStr}+08:00`;
 }
 
+/** A page of a month, or whether the site refused it. */
 async function fetchPage(
   fromDate: string,
   toDate: string,
   offset: number,
-): Promise<NLBResponse | null> {
+): Promise<{ data: NLBResponse } | { data: null; refused: boolean }> {
   const page = await fetchJsonRecorded<NLBResponse>("nlb", API_URL, {
     method: "POST",
     headers: {
@@ -87,16 +95,16 @@ async function fetchPage(
   if (page.ok) {
     const { Results, Total, Message } = page.body ?? {};
     const isList = Array.isArray(Results);
-    if (isList && Results.length > 0) return page.body;
+    if (isList && Results.length > 0) return { data: page.body };
     // Both recorded answers carry this message. A failed call may leave its total
     // at zero as well, so without events any other message counts as a failure.
     const succeeded = Message == null || Message === "API call success";
-    if ((isList || Total === 0) && succeeded) return page.body;
+    if ((isList || Total === 0) && succeeded) return { data: page.body };
     const detail = "listing answered 200 without Results";
     const sample = `offset=${offset} (${fromDate}–${toDate})${Message ? `: ${Message}` : ""}`;
     console.error(`[nlb] ${detail}: ${sample}`);
     recordStructureWarning({ source: "nlb", selector: "Results", detail, url: API_URL, sample });
-    return null;
+    return { data: null, refused: false };
   }
   if (page.status) {
     console.warn(`[nlb] HTTP ${page.status} for offset=${offset} (${fromDate}–${toDate})`);
@@ -107,7 +115,7 @@ async function fetchPage(
   } else {
     console.error(`[nlb] Fetch error at offset=${offset}: ${page.error}`);
   }
-  return null;
+  return { data: null, refused: isRefusal(page.status) };
 }
 
 export function getMonthRange(year: number, month: number): { fromDate: string; toDate: string } {
@@ -117,20 +125,29 @@ export function getMonthRange(year: number, month: number): { fromDate: string; 
   return { fromDate, toDate };
 }
 
+/** Returns whether the site refused a page. */
 async function scrapeMonth(
   fromDate: string,
   toDate: string,
   listed: NLBResult[],
   seen: Set<string>,
   inserts: ScraperEvent[],
-): Promise<void> {
+): Promise<boolean> {
   console.log(`[nlb] Fetching ${fromDate} to ${toDate}`);
+  const month = { source: "nlb", url: API_URL, of: fromDate.slice(0, 7) };
+  let total: number | null = null;
 
-  for (let page = 0; page < MAX_PAGES; page++) {
+  for (let page = 0; ; page++) {
     const offset = page * PAGE_SIZE;
-    const data = await fetchPage(fromDate, toDate, offset);
+    const answer = await fetchPage(fromDate, toDate, offset);
 
-    if (!data || !Array.isArray(data.Results)) break;
+    if (answer.data === null) {
+      reportPageFailed({ ...month, read: page, total });
+      return answer.refused;
+    }
+    const { data } = answer;
+    if (!Array.isArray(data.Results)) return false;
+    total = data.Total === undefined ? null : Math.ceil(data.Total / PAGE_SIZE);
 
     const results = data.Results;
     console.log(`[nlb] offset=${offset}: ${results.length} events (total=${data.Total ?? "?"})`);
@@ -196,7 +213,14 @@ async function scrapeMonth(
         sample,
       });
     }
-    if (!data.hasNextPage) break;
+    if (!data.hasNextPage) return false;
+    const read = page + 1;
+    if (read === MAX_PAGES) {
+      // The page itself says that there is more, whatever its total says.
+      reportPageCap({ ...month, read, total: total !== null && total > read ? total : null });
+      return false;
+    }
+    await pauseBetweenPages();
   }
 }
 
@@ -217,13 +241,23 @@ async function collectNLB(): Promise<PartlyCollected | null> {
 
   // Fetch current month
   const current = getMonthRange(currentYear, currentMonth);
-  await scrapeMonth(current.fromDate, current.toDate, listed, seen, inserts);
+  const refused = await scrapeMonth(current.fromDate, current.toDate, listed, seen, inserts);
 
   // Fetch next month for coverage
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
   const nextYear = currentMonth === 12 ? currentYear + 1 : currentYear;
   const next = getMonthRange(nextYear, nextMonth);
-  await scrapeMonth(next.fromDate, next.toDate, listed, seen, inserts);
+  if (refused) {
+    const [thisMonth, unasked] = [current, next].map(({ fromDate }) => fromDate.slice(0, 7));
+    reportCutShort({
+      source: "nlb",
+      selector: "months",
+      detail: `the site refused a page of ${thisMonth}, so ${unasked} is not read this run`,
+      url: API_URL,
+    });
+  } else {
+    await scrapeMonth(next.fromDate, next.toDate, listed, seen, inserts);
+  }
 
   console.log(`[nlb] Total unique events collected: ${inserts.length}`);
   reportMissingFields({

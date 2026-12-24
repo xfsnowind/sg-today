@@ -11,7 +11,7 @@
 **For Singapore residents and visitors, SG Today is the event discovery platform that aggregates 14+ verified sources into one page — no event left behind.**
 
 - **Category:** Event aggregation & discovery
-- **Differentiator:** Comprehensive coverage (14 sources), verified accuracy (99.3%), real-time updates (every 6 hours)
+- **Differentiator:** Comprehensive coverage (14 sources), dates checked against the source pages (94.6% right in the June 2026 audit), real-time updates (every 6 hours)
 - **Proof:** Only platform combining Eventbrite + OnePA + NParks + GBTB + NLB + Meetup + SISTIC + university events simultaneously
 
 ---

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeAll } from "vitest";
-import { COVERS, renderCover, pickCoverTemplate, type CoverData } from "../ps/covers.js";
+import { COVERS, renderCover, type CoverData } from "../ps/covers.js";
 import { PS_STACKS } from "../legacy/ps/index.js";
 import { calibrateFamily } from "../text-metrics.js";
 import { lintSlide } from "../slide-lint.js";
@@ -122,28 +122,5 @@ describe("covers — each template is structurally itself", () => {
   });
   it("refuses an unknown template rather than substituting one", () => {
     expect(() => renderCover("C01-photo-mosaic", cover())).toThrow(/unknown template/);
-  });
-});
-
-describe("covers — the catalog's signal-driven selector", () => {
-  const base = {
-    nDistinct: 8,
-    nSimilar: 0,
-    hasMarqueeHero: false,
-    lowPhotoAppeal: false,
-    countHeadline: false,
-  };
-  it("follows the seven rules in order", () => {
-    expect(pickCoverTemplate({ ...base, nDistinct: 1 })).toBe("C03-duotone-type");
-    expect(pickCoverTemplate({ ...base, nDistinct: 3, hasMarqueeHero: true })).toBe(
-      "C04-editorial-masthead",
-    );
-    expect(pickCoverTemplate({ ...base, lowPhotoAppeal: true })).toBe("C05-programme-listing");
-    expect(pickCoverTemplate({ ...base, nDistinct: 5, nSimilar: 3 })).toBe(
-      "C06-photo-grid-stacked",
-    );
-    expect(pickCoverTemplate({ ...base, countHeadline: true })).toBe("C07-swiss-color-block");
-    expect(pickCoverTemplate({ ...base })).toBe("C02-grid-overlay");
-    expect(pickCoverTemplate({ ...base, nDistinct: 4 })).toBe("C06-photo-grid-stacked");
   });
 });
