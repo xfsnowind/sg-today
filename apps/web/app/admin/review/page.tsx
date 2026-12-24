@@ -12,6 +12,7 @@ import { normalizeExtractLogic } from "@/lib/extract-logic";
 import { runRuleInSandbox } from "@/lib/rule-sandbox";
 import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
 import { DEFAULT_PAGE_SIZE, Pager, PageSizeSelect } from "../pager";
+import { ReadErrorAlert } from "../read-error-alert";
 import {
   summarizeOccurrences,
   isDateOnlyPlaceholder,
@@ -235,9 +236,11 @@ function EventDetail({ eventId, onDone }: { eventId: string; onDone: () => void 
 
   if (!event)
     return loadError !== null ? (
-      <p role="alert" className="text-sm text-red-700 bg-red-50 px-4 py-3">
-        Couldn&apos;t load this event: {loadError}
-      </p>
+      <ReadErrorAlert
+        what="this event"
+        message={loadError}
+        className="text-sm text-red-700 bg-red-50 px-4 py-3"
+      />
     ) : (
       <p className="text-[var(--color-text-muted)] py-6 text-center text-sm">Loading...</p>
     );
@@ -607,21 +610,9 @@ function AdminReviewPageInner() {
         </div>
       </div>
 
-      {loadError !== null && (
-        <p
-          role="alert"
-          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
-        >
-          Couldn&apos;t load events: {loadError}
-        </p>
-      )}
+      {loadError !== null && <ReadErrorAlert what="events" message={loadError} />}
       {occurrencesError !== null && (
-        <p
-          role="alert"
-          className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3"
-        >
-          Couldn&apos;t load occurrence dates: {occurrencesError}
-        </p>
+        <ReadErrorAlert what="occurrence dates" message={occurrencesError} />
       )}
       {loading ? (
         <p className="text-[var(--color-text-muted)] py-12 text-center">Loading...</p>
