@@ -9,6 +9,10 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 
 /** SISTIC's listing and detail of 2026-12-23, cut to the fields that date an event. */
@@ -69,9 +73,10 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     const shows = ["2027-04-02 20:00 21:00", "2027-04-04 12:00 13:00"];
 
     it("before the run", async () => {
-      // Not `end`: `parseMultiSessionNotes` puts the first show's 9pm on the last day.
-      expect(await rowAt("2026-12-24T03:00", PIANO_SALON)).toMatchObject({
+      // The end was the first show's 9pm on the last day (#834).
+      expect(await rowAt("2026-12-24T03:00", PIANO_SALON)).toEqual({
         start: "2027-04-02T20:00:00+08:00",
+        end: "2027-04-04T13:00:00+08:00",
         is_recurring: true,
         shows,
       });
@@ -594,6 +599,79 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       `${today} 11:00`,
       `${today} 15:00`,
     ]);
+  });
+
+  // The page and the listing of 2026-12-25: 9 Dec 2029 is a Sunday. The site had the course on
+  // until then.
+  describe("a show in a mistyped year (#834)", () => {
+    const course = (first: string, more: Partial<typeof MARK_LEE> = {}) => ({
+      alias: "lite_believermusicguitarcajon0605feb2026",
+      start_date: "Mon, 23 Feb 2026",
+      end_date: "Wed, 31 Mar 2027",
+      listed: "Mon, 23 Feb - Wed, 31 Mar 2027",
+      event_date: "Mon, 23 Feb - Wed, 31 Mar 2027",
+      event_date_notes:
+        `<p><strong><u>December 2026 Schedule</u></strong><br>${first} 3PM - 4PM<br>` +
+        "Sat, 12 Dec 2026 10AM - 5PM<br>Wed, 16 Dec 2026 3PM - 4PM<br><br>" +
+        "<strong><u>January to March 2027 Schedule</u></strong><br>Mondays : 1PM - 8PM<br>" +
+        "Tuesdays : 6PM - 8PM<br>Wednesdays : 3PM - 8PM<br>Saturdays : 10AM - 5PM<br><br>" +
+        "<strong>How will my timeslot be scheduled?</strong><br>We will contact you within 3 " +
+        "working days after booking to confirm your preferred timeslot.</p>",
+      ...more,
+    });
+    beforeEach(() => resetStructureWarnings());
+
+    it("is left out, and the course ends with its last show", async () => {
+      const row = await rowAt("2026-12-25T03:00", course("Wed, 09 Dec 2029"));
+      expect(row).toMatchObject({
+        start: "2027-01-02T10:00:00+08:00",
+        end: "2027-03-31T20:00:00+08:00",
+      });
+      expect(row.shows).toHaveLength(54);
+      expect(row.shows[0]).toBe("2026-12-12 10:00 17:00");
+      expect(row.shows.at(-1)).toBe("2027-03-31 15:00 20:00");
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          source: "sistic",
+          subject: "lite_believermusicguitarcajon0605feb2026",
+          detail: expect.stringMatching(
+            /^lite_believermusicguitarcajon0605feb2026: .*2029-12-09.*2027-03-31/,
+          ),
+          kind: "unwritten",
+          count: 1,
+        }),
+      ]);
+    });
+
+    it("does not keep the row when all other shows are over", async () => {
+      const dates = "Wed, 09 Dec 2029 3PM - 4PM<br>Sat, 12 Dec 2026 10AM - 5PM";
+      const over = { end_date: "Sat, 12 Dec 2026", event_date_notes: dates };
+      const run = { ...over, listed: "Wed, 09 Dec - Sat, 12 Dec 2026" };
+      const row = course("", { ...run, start_date: "Wed, 09 Dec 2026", event_date: run.listed });
+      expect(await rowAt("2026-12-25T03:00", row)).toBeUndefined();
+    });
+
+    // The listing itself can end the run too early: khufu2027 was listed until 30 November, and
+    // its page said "2 Oct 2026 - 2 Apr 2027". Then the page is right.
+    it.each([
+      ["four months early", "Mon, 30 Nov 2026", "2 Oct 2026 - 2 Apr 2027", "Fri, 2 Apr 2027"],
+      ["years early", "Mon, 30 Nov 2026", "Fri, 2 Oct 2026 - Fri, 6 Oct 2028", "Fri, 6 Oct 2028"],
+    ])("is no such show when the listing ends %s", async (_, end_date, event_date, last) => {
+      const day = last === "Fri, 2 Apr 2027" ? "2027-04-02" : "2028-10-06";
+      const row = await rowAt("2026-11-20T03:00", {
+        alias: "title0427",
+        start_date: "Fri, 02 Oct 2026",
+        end_date,
+        listed: event_date,
+        event_date,
+        event_date_notes: `<p>Sat, 21 Nov 2026 8PM - 9PM<br>${last} 2PM - 3PM</p>`,
+      });
+      expect(row).toMatchObject({
+        end: `${day}T15:00:00+08:00`,
+        shows: ["2026-11-21 20:00 21:00", `${day} 14:00 15:00`],
+      });
+      expect(drainStructureWarnings()).toEqual([]);
+    });
   });
 
   it("takes no show from event_date when the notes say more than it", async () => {
