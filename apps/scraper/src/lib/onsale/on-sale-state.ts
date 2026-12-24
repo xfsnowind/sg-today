@@ -15,14 +15,14 @@
  * ZERO requests, and that is not a bug in this function. SISTIC's listing API
  * returns date RANGES with no clock time at all (`"Mon, 01 Sep - Mon, 28 Sep
  * 2026"`), so the in-memory `start_time` built from it is always a midnight /
- * early-morning placeholder and `needsTimeEnrichment` is true for
+ * early-morning placeholder and `sisticNeedsDetailTime` is true for
  * essentially EVERY event. Time enrichment therefore already selects the whole
  * catalogue, and this gate is a strict subset of it — two consecutive runs both
  * issued 330 detail requests with 319 release times already stored.
  *
  * The gate is kept because it is the correct mechanism and it is what makes the
  * behaviour cheap for any source whose listing DOES carry a time. Making it
- * actually bite on SISTIC means narrowing `needsTimeEnrichment`'s reach, which
+ * actually bite on SISTIC means narrowing `sisticNeedsDetailTime`'s reach, which
  * is a MODIFY of a rule that has guarded two real date bugs — tracked as
  * follow-up work on #60, not smuggled in here.
  *

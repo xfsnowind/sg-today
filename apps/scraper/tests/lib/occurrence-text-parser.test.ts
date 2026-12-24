@@ -1375,11 +1375,24 @@ describe("parseOccurrenceText", () => {
     // `weekdays` and `startTime` alone are the first time on every day: a caller
     // that leaves `slots` out brings #336 back without an error.
     it("is passed on by every source that expands a week", () => {
-      const sources = new URL("../../src/sources/", import.meta.url);
-      const expanding = readdirSync(sources)
-        .map((file) => ({ file, code: readFileSync(new URL(file, sources), "utf8") }))
+      const src = new URL("../../src/", import.meta.url);
+      const inFolder = (folder: string) =>
+        readdirSync(new URL(folder, src)).map((file) => `${folder}${file}`);
+      const expanding = [
+        "lib/occurrences/pending-occurrences.ts",
+        ...inFolder("lib/handlers/"),
+        ...inFolder("sources/"),
+      ]
+        .map((file) => ({ file, code: readFileSync(new URL(file, src), "utf8") }))
         .filter(({ code }) => code.includes("parseOccurrenceText("));
-      expect(expanding.length).toBeGreaterThanOrEqual(8);
+      // A source without a rule of its own calls `attachPendingOccurrences`.
+      expect(expanding.map((s) => s.file)).toEqual([
+        "lib/occurrences/pending-occurrences.ts",
+        "lib/handlers/sistic-detail.ts",
+        "sources/eventbrite.ts",
+        "sources/gardens-by-the-bay.ts",
+        "sources/national-gallery.ts",
+      ]);
       const without = expanding.filter(({ code }) => !code.includes("slots: parsed.slots"));
       expect(without.map((s) => s.file)).toEqual([]);
     });

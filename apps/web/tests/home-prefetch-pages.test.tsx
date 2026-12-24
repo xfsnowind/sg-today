@@ -61,11 +61,11 @@ beforeEach(() => {
   client.props = {};
   db.connect.mockReset().mockImplementation(lastRunClient);
   db.lastRun.mockReset().mockResolvedValue({ data: { finished_at: "2026-04-01T19:00:00Z" } });
-  db.read.mockReset().mockResolvedValue({ data: [jazz], count: 41, hasMore: true });
+  db.read.mockReset().mockResolvedValue({ data: [jazz], dbMatchCount: 41, hasMore: true });
   db.readConcerts
     .mockReset()
     .mockImplementation((q: ConcertQuery) =>
-      Promise.resolve({ data: q.source ? [arena] : [], count: 7, hasMore: false }),
+      Promise.resolve({ data: q.source ? [arena] : [], dbMatchCount: 7, hasMore: false }),
     );
 });
 afterEach(() => vi.restoreAllMocks());

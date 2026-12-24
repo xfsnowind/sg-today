@@ -203,6 +203,21 @@ describe("scrapeVisitSG", () => {
     expect(insertedEvents[0].title).toBe("Art & Music Festival");
   });
 
+  // #636: the page is an attribute, and the description inside it is HTML of its own.
+  it("decodes the entities of a description, which the page holds encoded twice", async () => {
+    const card = makeVisitSGCard({
+      cardDescription_t:
+        "<p>Neil Chua (Ruan &amp; singing bowls)&nbsp;plays &ldquo;ILYSB&rdquo; by P&aacute;n.&nbsp;</p>",
+    });
+    const attribute = JSON.stringify(card).replace(/&/g, "&amp;").replace(/"/g, "&#34;");
+
+    serve(`<html><body><div data-props="${attribute}"></div></body></html>`);
+    await scrapeVisitSG();
+
+    const [event] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(event.description).toBe("Neil Chua (Ruan & singing bowls) plays “ILYSB” by Pán.");
+  });
+
   it("generates source_id from title when ctaUrl is absent", async () => {
     const card = makeVisitSGCard({
       cardTitle_t: "Special Event 2026!",

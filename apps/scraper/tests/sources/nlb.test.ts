@@ -239,6 +239,35 @@ describe("scrapeNLB", () => {
     );
   });
 
+  // #636: 3,215 of 3,739 stored rows showed "&nbsp;" and "&rsquo;" to feed readers.
+  it.each([
+    [
+      "the description",
+      {
+        description:
+          "<p>About the&nbsp;Event</p><p>we&#39;ll&nbsp; share MakeIT&rsquo;s tales &amp; more, ages 4&ndash;6.&nbsp;</p>",
+      },
+      "About the Event we'll share MakeIT’s tales & more, ages 4–6.",
+    ],
+    ["the summary", { description: undefined, summary: "Arts &amp; Crafts" }, "Arts & Crafts"],
+    ["a text about an entity", { description: "Write &amp;lt; for a &lt;" }, "Write &lt; for a <"],
+  ])("decodes the entities of %s once", async (_what, fields, text) => {
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult(fields)])] });
+
+    await scrapeNLB();
+
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${text}`);
+  });
+
+  it("cuts a long description at 500 characters of text, not inside an entity", async () => {
+    const description = `<p>${"x".repeat(497)}&rsquo;s story</p>`;
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult({ description })])] });
+
+    await scrapeNLB();
+
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${"x".repeat(497)}’s `);
+  });
+
   it("falls back to current date when eventDate has no startDateTime", async () => {
     const evt = makeNLBResult({
       eventId: "EVT-NODATE",

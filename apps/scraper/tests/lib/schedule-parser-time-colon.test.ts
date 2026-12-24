@@ -54,7 +54,7 @@ import {
   parseRecurringSchedule,
 } from "../../src/lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../../src/lib/dates/date-handler.js";
-import { normalizeOverflowTime } from "../../src/sources/sistic.js";
+import { normalizeOverflowTime } from "../../src/lib/handlers/sistic-detail.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 
