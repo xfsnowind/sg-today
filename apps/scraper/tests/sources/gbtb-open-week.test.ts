@@ -96,6 +96,14 @@ describe("a gbtb week without an end", () => {
     expect(shows).toHaveLength(9);
   });
 
+  // The shared parser reads a list of times only when the line says nothing else.
+  it.each([
+    ["Every Sat 7.45pm &amp; 8.45pm Supertree Grove", ["Sat 12-26 19:45-", "Sat 12-26 20:45-"]],
+    ["Daily 7.45pm &amp; 8.45pm Supertree Grove", ["Thu 12-24 19:45-", "Thu 12-24 20:45-"]],
+  ])("has both shows of a day with the place beside them: %s", async (info, expected) => {
+    expect((await scrape("2026-12-24", info)).shows.slice(0, 2)).toEqual(expected);
+  });
+
   it("has every day of a range of weekdays", async () => {
     const { shows } = await scrape("2026-12-24", "Every Mon - Fri 9.00am - 5.00pm");
 
@@ -112,6 +120,14 @@ describe("a gbtb text that is not such a week", () => {
     ["Every Sat 8.00pm - 9.00pm (closed on 2 Jan)", ["Sat 12-26 20:00-21:00"]],
     ["Every Sat 8.00pm - 9.00pm, January 2027", ["Sat 12-26 20:00-21:00"]],
     ["Every Sat 8.00pm - 9.00pm, last week of the month", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm. No shows until further notice", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm (suspended until further notice)", ["Sat 12-26 20:00-21:00"]],
+    ["Daily 7.45pm &amp; 8.45pm. No show on Mondays", []],
+    ["Daily 7.45pm &amp; 8.45pm. Cancelled until further notice", []],
+    [
+      "Ongoing Wed - Fri: 4.00pm - 10.00pm. Suspended until further notice",
+      ["Thu 12-24 16:00-22:00"],
+    ],
     ["Ongoing 9.00am - 9.00pm Cloud Forest", []],
     ["Ongoing 9.00am - 9.00pm Sun Pavilion", []],
   ])("keeps the sessions it had: %s", async (info, expected) => {
