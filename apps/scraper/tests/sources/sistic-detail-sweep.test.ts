@@ -85,6 +85,8 @@ describe("sistic detail pages answering 404 in one scrape", () => {
     const { subject, text } = await digestWhen(Array(6).fill(answer));
 
     expect(text).toContain("sistic: 6 of 10 pages checked answered 404");
+    // The second pass asks them again, and its failures join the same count.
+    expect(text).not.toContain("not live");
     expect(subject).toContain("ACTION REQUIRED");
   });
 
@@ -114,5 +116,20 @@ describe("sistic detail pages answering 404 in one scrape", () => {
     const { text } = await digestWhen([...Array(5).fill(gone), down]);
 
     expect(text).toContain("sistic: 5 of 9 pages checked answered 404");
+  });
+
+  it("counts a page that answers the second pass among those that answered", async () => {
+    const downOnce = () => {
+      let requests = 0;
+      return () => (requests++ === 0 ? down() : Response.json({ event_date: "" }));
+    };
+    const { text } = await digestWhen([
+      ...Array(5).fill(gone),
+      ...Array.from({ length: 5 }, downOnce),
+    ]);
+
+    // 5 of 10 is not most of them. Without the second answers it was 5 of 5.
+    expect(text).toContain("sistic: the listing names 5 pages that are not live");
+    expect(text).not.toContain("pages checked answered 404");
   });
 });

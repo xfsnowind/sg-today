@@ -1121,14 +1121,21 @@ export const scrapeSistic = defineSource({
    */
   async collect() {
     const asked = new Set<string>();
+    // The occurrence pass asks a page that failed a second time.
+    const answered = new Set<string>();
     const failed: Array<Omit<FetchFailure, "count">> = [];
     try {
-      return await collectSistic((alias) => {
+      return await collectSistic(async (alias) => {
         asked.add(alias);
-        return fetchDetail(alias, (failure) => failed.push(failure));
+        const detail = await fetchDetail(alias, (failure) => {
+          failed.push(failure);
+          if (failure.status === 404) answered.add(alias);
+        });
+        if (detail) answered.add(alias);
+        return detail;
       });
     } finally {
-      recordSweepFailures(failed, asked.size, { fewEscalate: true });
+      recordSweepFailures(failed, asked.size, { fewEscalate: true, answered: answered.size });
     }
   },
 });
