@@ -93,16 +93,17 @@ describe("formatTime — the line a card prints", () => {
     );
   const at = (clock: string, day = "15") => `2026-04-${day}T${clock}:00+08:00`;
 
-  it.each(["esplanade", "natgallery", "visitsg", "sistic"])(
+  it.each(["esplanade", "natgallery", "sistic"])(
     "nothing for an SGT-midnight row of %s, which runs all day",
     (source) => expect(cardTime({ start_time: at("00:00"), source })).toBeNull(),
   );
 
   // Midnight here means "time unknown", never 12 am and never "runs all day":
   // Jay Chou and Maroon 5 printed no date and no time on the live site until
-  // sportshub left the group above (2026-09-04).
-  it.each(["sportshub", "onepa"])("the date alone for an SGT-midnight row of %s", (source) =>
-    expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
+  // sportshub left the group above (2026-09-04). visitsg left it with #261.
+  it.each(["sportshub", "visitsg", "onepa"])(
+    "the date alone for an SGT-midnight row of %s",
+    (source) => expect(cardTime({ start_time: at("00:00"), source })).toBe("Wed, 15 Apr"),
   );
 
   it.each([
