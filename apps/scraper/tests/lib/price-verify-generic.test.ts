@@ -139,7 +139,7 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
 
   it.each([
     "Buy a gift card for $50",
-    "Minimum spending of $50 at the bar",
+    "Pass $20. Minimum spending of $50 at the bar",
     "Minimum order $30 at the bar",
     "Free shipping on orders over $50",
     "Festival pass USD $80",
