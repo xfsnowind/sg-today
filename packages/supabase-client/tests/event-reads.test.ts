@@ -1,6 +1,7 @@
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getEvents, type EventFilters } from "../src/events";
+import { getEvents } from "../src/events";
+import type { EventFilters } from "../src/read-plan";
 import { CLOCKS, rowLines, seedJune2026 } from "./helpers/event-rows";
 import { fakePostgrest, transcript } from "./helpers/postgrest";
 

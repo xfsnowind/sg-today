@@ -36,9 +36,9 @@ flowchart LR
 
 Read path for the public site.
 1. A page calls `getEvents(client, filters)` in `packages/supabase-client/src/events.ts` with a client from `apps/web/lib/supabase.ts` or `apps/web/lib/supabase-server.ts`.
-2. `getDateRange()` or `getCustomRange()` turns the `DateFilter` or `from`/`to` into an SGT window. `parseDayRange()` and `sgtDayOf()` come from `packages/types/src/time.ts`.
-3. Query 1 reads non-recurring `events` with `venue:venues(*)`, one page (`readPage()`) or the whole window (`readToEnd()`). Query 2 reads `event_occurrences` joined to `events`. Both walks go through `fetchAllPages()`.
-4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`. Query 1 also takes the rows that end at today's midnight, because that is how a last day without a time is stored (#182).
+2. `planEventRead(filters, now)` in `read-plan.ts` decides everything that depends on the filters, without a client: the window (`getDateRange()` or `getCustomRange()`), what each of the two queries reads, and whether a row that is over is kept. `tests/read-plan.test.ts` has a row for each combination.
+3. Query 1 (`readOneOffs()`) reads non-recurring `events` with `venue:venues(*)`, one page (`readPage()`) or the whole window (`readToEnd()`). Query 2 (`readSessions()`) reads `event_occurrences` joined to `events`, and `occurrenceRow()` makes each an `Event` with `+08:00` timestamps.
+4. `rowsToShow(plan, oneOffs, sessions)` merges the two and drops what the plan says, with `isEventOver()`. Query 1 also takes the rows that end at today's midnight, because that is how a last day without a time is stored (#182).
 5. Concerts have their own read, `getConcerts(client, query)` in `concerts.ts`, without a date window. It is one query on `events`, with each recurring concert's upcoming occurrences embedded, and `atNextPerformance()` dates the row at the next one (#417). A run stored as one row without clock times counts every day as a performance (#461).
 
 Image path.
@@ -61,7 +61,7 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 98 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 101 files.
 
 ### packages
 
@@ -74,14 +74,15 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 6 |
-| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 372 |
+| `packages/supabase-client/src/events.ts` | The two queries of a date view, built from its plan | `getEvents` | 137 |
+| `packages/supabase-client/src/read-plan.ts` | What a date view, or one part of it, reads and what it drops. Pure | `EventFilters`, `ViewPart`, `ReadPlan`, `planEventRead`, `rowsToShow` | 178 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
-| `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
+| `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `RowPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
 | `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |
 | `packages/supabase-client/src/paging.ts` | The page walk that stops on the exact count, and the split of a long id list | `fetchAllPages`, `inChunks`, `MAX_ROWS_PER_READ` | 59 |
 | `packages/supabase-client/src/read-error.ts` | Text for a failed read, the HTTP status when the message is empty | `readErrorMessage` | 8 |
-| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 5 |
+| `packages/supabase-client/src/index.ts` | Barrel | re-exports | 6 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 152 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 117 |
 | `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 48 |
@@ -209,7 +210,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 ## Invariants and traps
 
 - Packages ship TypeScript source. `packages/types` must stay free of runtime dependencies, because the edge runtime and the browser import it. Luxon lives only in the scraper (`apps/scraper/src/lib/dates/sgt-time.ts`).
-- `getEvents()` returns `dbMatchCount`, which is not a display count. The reasoning is in the comment above `total` in `events.ts` and in `docs/web-architecture.md` section 2.
+- `getEvents()` returns `dbMatchCount`, which is not a display count. The reasoning is in the comment above it in `events.ts` and in `docs/web-architecture.md` section 2.
 - PostgREST clamps every response at 1000 rows. Page by rows received and stop on the exact count. See `docs/web-architecture.md` section 1.
 - Cache upserts must write `created_at`, and confirming answers must be cached. See `docs/data-pipeline.md` section 3.
 - Adding a category needs the `category_keywords` CHECK migration. See `docs/data-pipeline.md` section 3.
