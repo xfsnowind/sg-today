@@ -13,17 +13,20 @@
  */
 
 import { NextResponse } from "next/server";
-import type { ExtractionReport } from "@sg-today/types";
 import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
+import {
+  collectWork,
+  fixFailedEvent,
+  type EventFix,
+  type ReportedRun,
+} from "@/lib/admin/failed-events";
+import { readConfirmedIds } from "@/lib/admin/unconfirmed-events";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer } from "@/lib/admin/admin-deepseek";
-import { readConfirmedIds, updateUnlessConfirmed } from "@/lib/admin/unconfirmed-events";
 
 export const runtime = "edge";
 
-const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
 export const POST = adminRoute<AiFixResponse>(async (request) => {
@@ -59,94 +62,47 @@ export const POST = adminRoute<AiFixResponse>(async (request) => {
   }
   if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-  const report = run.extraction_report as ExtractionReport | null;
-
-  const failedEvents = report?.failed_events ?? [];
-  const toProcess = failedEvents
-    .filter((e) => e.raw_date_text && e.issue !== "no_time_in_source")
-    .slice(0, BATCH_LIMIT);
-
-  if (toProcess.length === 0) {
+  const { items } = collectWork([run as ReportedRun], BATCH_LIMIT);
+  if (items.length === 0) {
     return NextResponse.json({ processed: 0, resolved: 0, message: "No actionable events" });
   }
 
   const confirmed = await readConfirmedIds(
     supabase,
-    toProcess.map((ev) => ev.id),
+    items.map(({ event }) => event.id),
   );
   if ("error" in confirmed) return NextResponse.json(confirmed, { status: 500 });
 
-  let resolved = 0;
-  let unavailable = 0;
-  let writeFailed = 0;
-  let gone = 0;
-  let skippedConfirmed = 0;
   const results: AiFixRow[] = [];
-
-  for (const ev of toProcess) {
-    if (!ev.raw_date_text) {
-      results.push({ id: ev.id, status: "skipped" });
-      continue;
-    }
-    if (confirmed.has(ev.id)) {
-      skippedConfirmed++;
-      results.push({ id: ev.id, status: "skipped_confirmed" });
-      continue;
-    }
-
-    const extracted = await askDateAnswer(apiKey, run.source, ev.raw_date_text);
-    if ("unavailable" in extracted) {
-      unavailable++;
-      results.push({ id: ev.id, status: "unavailable", reason: extracted.unavailable });
-      continue;
-    }
-    const resolves = extracted.confidence >= CONFIDENCE_THRESHOLD && !!extracted.start_date;
-    let update: Record<string, unknown> = { review_status: "needs_review" };
-    if (resolves) {
-      const startTime = extracted.start_time
-        ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
-        : `${extracted.start_date}T00:00:00+08:00`;
-      const endTime =
-        extracted.end_date && extracted.end_time
-          ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-          : extracted.end_date
-            ? `${extracted.end_date}T00:00:00+08:00`
-            : null;
-      update = {
-        start_time: startTime,
-        ...(endTime ? { end_time: endTime } : {}),
-        review_status: "auto_resolved",
-        deepseek_response: { extracted, confidence: extracted.confidence },
-      };
-    }
-
-    // An event that was not written is as it was, so its row says why instead of
-    // resolved or failed (#287).
-    const write = await updateUnlessConfirmed(supabase, ev.id, update);
-    if (write.status === "write_failed") {
-      writeFailed++;
-      results.push({ id: ev.id, status: write.status, error: write.error });
-    } else if (write.status !== "written") {
-      if (write.status === "gone") gone++;
-      else skippedConfirmed++;
-      results.push({ id: ev.id, status: write.status });
-    } else {
-      if (resolves) resolved++;
-      results.push({
-        id: ev.id,
-        status: resolves ? "resolved" : "failed",
-        confidence: extracted.confidence,
-      });
-    }
+  for (const item of items) {
+    const fix = await fixFailedEvent(supabase, apiKey, item, confirmed);
+    results.push(toRow(item.event.id, fix));
   }
+  const count = (status: AiFixRow["status"]) =>
+    results.filter((row) => row.status === status).length;
 
   return NextResponse.json({
-    processed: toProcess.length,
-    resolved,
-    unavailable,
-    write_failed: writeFailed,
-    gone,
-    skipped_confirmed: skippedConfirmed,
+    processed: items.length,
+    resolved: count("resolved"),
+    unavailable: count("unavailable"),
+    write_failed: count("write_failed"),
+    gone: count("gone"),
+    skipped_confirmed: count("skipped_confirmed"),
     results,
   });
 });
+
+function toRow(id: string, fix: EventFix): AiFixRow {
+  switch (fix.status) {
+    case "resolved":
+    case "failed":
+      return { id, status: fix.status, confidence: fix.answer.confidence };
+    case "unavailable":
+      return { id, status: fix.status, reason: fix.reason };
+    case "write_failed":
+      return { id, status: fix.status, error: fix.error };
+    case "gone":
+    case "skipped_confirmed":
+      return { id, status: fix.status };
+  }
+}

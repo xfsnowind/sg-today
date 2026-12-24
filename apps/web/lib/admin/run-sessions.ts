@@ -30,7 +30,7 @@ export interface MergedRun extends ScraperRun {
  * Whether the scraper reported what it extracted. An AI audit used to store a report
  * with only its own counts on a run without one (#608).
  */
-export const hasExtractionReport = (report: ExtractionReport | null): boolean =>
+export const hasExtractionReport = (report: ExtractionReport | null): report is ExtractionReport =>
   report?.failed_events != null;
 
 const time = (run: ScraperRun) => new Date(run.started_at).getTime();
