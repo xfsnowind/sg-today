@@ -244,7 +244,7 @@ export function isMidnightUTC(iso: string): boolean {
 const RECURRING_PATTERN = /every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i;
 const MONTH_IN_TITLE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i;
 
-export interface DescriptionCandidate {
+interface DescriptionCandidate {
   eb: EventbriteResult;
   event: ScraperEvent;
   reason: "midnight" | "multi-day";
