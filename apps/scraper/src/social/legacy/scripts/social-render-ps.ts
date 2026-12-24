@@ -1,3 +1,7 @@
+// Kept on purpose (SOC-12): it draws the slides of the `-fixed` skills
+// (/sg-today-rednote-fixed, -instagram-fixed, -weekly-batch-fixed), the fallback
+// for direct design that the owner chose to keep on 2026-09-30.
+//
 // CLI: render a post's event slides from its `_slides.json` through the P×S
 // library, each written through `writeSlide` so the gate cannot be skipped.
 //
