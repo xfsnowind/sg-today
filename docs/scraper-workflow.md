@@ -854,11 +854,15 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
+- *The run of a sistic event* is that of `event_date`. An end that it does not say with a
+  weekday name ("Daily", "1 Jan - 28 Mar 2027") is that of the listing, for every line of
+  the notes (#787). A run of more than 14 days gets sessions until it ends, however few days
+  are left (#788). **Known limit:** a shorter run without weekday names gets none, so the
+  site has it on every day.
 - *A range of dates in brackets* says when its weekdays hold (#751): "Tue - Fri (21 Apr -
   24 Apr 2026): 8pm" is a show on each of the four days, within the run. The line can
   stand below other schedule lines, and not below any other text, which can be its
   heading. When the whole text is schedule, "Sat: 4pm & 8pm" beside it holds for the run.
-  That is the run of `event_date`, or of the listing when `event_date` is "Daily".
   The hours of the row are those of the next of these sessions that is in the run. Its day
   is the next one too once the run has begun, and the first day of the listing before that.
   The row goes on to the last day of the run: a range that is over does not end the event.
