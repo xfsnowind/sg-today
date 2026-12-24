@@ -1008,6 +1008,89 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       ]);
     });
 
+    // A run is one also with its hours or a word about it (review of #848).
+    it.each([
+      ["2 Oct 2026 - 2 Apr 2027, 10am - 5pm", null, "2027-04-02T00:00:00+08:00"],
+      [
+        "2 Oct 2026 - 2 Apr 2027, 10am - 5pm",
+        "<p>Off-peak pricing applies</p>",
+        "2027-04-02T00:00:00+08:00",
+      ],
+      ["2 Oct 2026 - 2 Apr 2027 (Extended)", "<p>Daily: 10am - 5pm</p>", untilApril.end],
+    ])("is on until then when its page says '%s' and %s", async (event_date, notes, end) => {
+      const page = khufu({ event_date, event_date_notes: notes });
+      expect(await rowAt("2026-12-25T03:00", page)).toMatchObject({ start: untilApril.start, end });
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+
+    it.each(["<p>Daily: 10am - 5pm</p>", "<p>Off-peak pricing applies</p>"])(
+      "is in the digest when its page says more than a run, and '%s'",
+      async (event_date_notes) => {
+        const event_date = "2 Oct 2026 - 2 Apr 2027 (Closed on Mondays)";
+        const page = khufu({ event_date, event_date_notes });
+        expect(await rowAt("2026-12-25T03:00", page)).toBeUndefined();
+        expect(drainStructureWarnings()).toEqual([
+          expect.objectContaining({
+            subject: "khufu2027",
+            detail: expect.stringContaining("that is not one run"),
+          }),
+        ]);
+      },
+    );
+
+    // Its page and its notes agree on the last show, and no other day is one.
+    it("has the later shows that the notes give", async () => {
+      const page = khufu({
+        event_date: "Fri, 27 Nov 2026 & Sat, 13 Mar 2027",
+        event_date_notes: "<p>Fri, 27 Nov 2026 8PM - 9PM<br>Sat, 13 Mar 2027 8PM - 9PM</p>",
+      });
+      const row = await rowAt("2026-12-25T03:00", page);
+      expect(row.shows).toEqual(["2026-11-27 20:00 21:00", "2027-03-13 20:00 21:00"]);
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+
+    // wizard1226: on 12 and 13 December 2026, and its page is up until 13 December 2027.
+    it.each([
+      [
+        "Sat, 12 Dec - Sun, 13 Dec 2027",
+        "2027-12-13",
+        "2027-12-13 is the last day of the listing in another year",
+      ],
+      [
+        "Sat, 12 Dec 2026 - Sun, 14 Mar 2028",
+        "2028-03-14",
+        "2026-12-12 or 2028-03-14 is another weekday",
+      ],
+    ])("is over when '%s' has a mistyped year, and the digest names it", async (...of) => {
+      const [event_date, up, doubt] = of;
+      const row = await rowAt("2027-03-01T03:00", {
+        alias: "wizard1226",
+        start_date: "Sat, 12 Dec 2026",
+        end_date: "Sun, 13 Dec 2026",
+        listed: "Sat, 12 Dec - Sun, 13 Dec 2026",
+        event_date,
+        event_date_notes: null,
+        publish_end_date_time: `${up}T23:59:00`,
+      });
+      expect(row).toBeUndefined();
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          subject: "wizard1226",
+          detail: expect.stringContaining(doubt),
+          kind: "unwritten",
+        }),
+      ]);
+    });
+
+    // The end of its page, and not that of the listing, was asked whether it is over.
+    it("ends with its last show when that is before the end of the listing", async () => {
+      db.reset({ events: [stored] });
+      const event_date_notes = "<p>Fri, 27 Nov 2026 8PM - 9PM<br>Sat, 28 Nov 2026 8PM - 9PM</p>";
+      const row = await rowAt("2026-12-25T03:00", khufu({ event_date_notes }));
+      expect(row.end).toBe("2026-11-28T21:00:00+08:00");
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+
     // Its year can be mistyped.
     it.each([
       ["the page is taken down before", { publish_end_date_time: "2027-01-31T23:59:00" }],
