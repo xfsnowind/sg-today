@@ -2,7 +2,7 @@
 
 This module turns active rows in `events` into weekly social posts for RedNote (Xiaohongshu), Instagram reels and Facebook groups. It selects and ranks events per theme, checks that a reader can still get in, plans cross-post variety, and gates what the model designs. Since 2026-09-30 the model writes each slide as HTML and `social:render-html` renders and gates it ("direct design"). The older P×S SVG code library still backs the `-fixed` skills. Instagram is paused since 2026-11-28 but its code stays. Facebook group posts are a separate flow built on the `fb-*` files.
 
-The directory holds 92 tracked non-test files and 21,823 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). By reachability from a `package.json` script, 37 files (7,826 lines) are live, 24 files (7,556 lines) serve only the `-fixed` path, and 31 files (6,441 lines) have no production caller. See the file map.
+The directory holds 62 tracked non-test files and 15,609 lines (`git ls-files apps/scraper/src/social | grep -v __tests__ | xargs wc -l`). By reachability from a `package.json` script, 38 files (8,120 lines) are live and 24 files (7,489 lines) serve only the `-fixed` path. See the file map.
 
 ## Entry points
 
@@ -62,10 +62,10 @@ Lines are `wc -l` at `a912c4d5`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput` | 311 |
+| `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput` | 294 |
 | `theme-policy.ts` | The one table of what a theme does that the others do not | `policyOf`, `ThemePolicy` | 77 |
 | `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 135 |
-| `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 82 |
+| `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 77 |
 | `score.ts` | The points of one event | `scoreEvent`, `Audience` | 136 |
 | `select.ts` | Fills a post by score, within the category cap and a theme's quota | `selectEvents` | 87 |
 | `theme-window.ts` | The days a theme covers, the future-events guard, a post's date range | `computeDateWindow`, `assertEventsAreFuture`, `dateRangeOf` | 131 |
@@ -81,7 +81,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
 | `repost.ts` | Instagram Saturday repeat plan | `REPOSTS`, `planRepost`, `repostDate`, `repostInstant`, `withStartTimes`, `repostFrames` | 187 |
-| `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 184 |
+| `image-enricher.ts` | Larger hero image from the detail page, and the photo download | `resolveBestImage`, `fetchPhoto`, `enrichImageFromDetailPage`, `extractOgImage`, `unescapeHtml` | 171 |
 | `post-dir.ts` | Parses `output/social/{date}/{platform}/{theme}`, and names a post's slide images and the Phase A list file | `parsePostDir`, `SLIDE_IMAGES`, `phaseAListPath` | 42 |
 
 ### Live: gates, reel and stats
@@ -91,7 +91,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `html-gates.ts` | Rules over DOM measurements from `social:render-html`, the shared link test | `lintHtmlSlide`, `imageScale`, `hasUrl`, `URL_RE` | 184 |
 | `caption-lint.ts` | `caption.md` length, tag and section limits per platform, no URL in a RedNote caption dated from `RN_NO_URL_FROM` | `lintCaption`, `captionSection`, `captionTags`, `PLATFORM_LIMITS`, `RN_NO_URL_FROM` | 250 |
 | `rednote-topics.ts` | Measured RedNote topics and the composer row picker | `RN_TOPICS`, `rednoteTagProblems`, `pickTopicRow` | 168 |
-| `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 305 |
+| `image-lint.ts` | Canvas size per platform, slide count, flat bands, reel audio checks | `CANVAS`, `lintPostImages`, `maxFlatBand`, `geometryFor` | 299 |
 | `reel.ts` | Reel frames, ffmpeg crossfade, audio step | `generateReel`, `collectReelSlides`, `assembleReel`, `padSlideTo916` | 421 |
 | `reel-audio.ts` | Track pick, mux, usage and assignment ledgers | `pickTrack`, `muxAudio`, `resolveTrack`, `recordUsage`, `classifyAudioOutcome` | 504 |
 | `run-stats.ts` | Tokens, reads, edits and renders counted from a sub-agent's transcript | `statsFromTranscript`, `phaseOf`, `sumStats`, `RENDER_RUN_RE` | 89 |
@@ -108,7 +108,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `fb-history.ts` | Reads and writes the publisher's files: week state, clicks, outcomes, arming and disarming | `pastWeeks`, `readWeekState`, `recordClick`, `recordOutcome`, `armSchedule`, `disarm` | 218 |
 | `fb-cards.ts` | List card HTML and validation | `cardHtml`, `validateCards`, `CARD` | 84 |
 | `fb-photos.ts` | Photo list validation | `validatePhotos`, `MAX_PHOTOS` | 62 |
-| `image.ts` | Downloads one photo through `fetchPhoto`. Null for a failed request or a 200 whose bytes are not an image (#347) | `downloadImage` | 0 |
+| `image.ts` | Downloads one photo through `fetchPhoto`. Null for a failed request or a 200 whose bytes are not an image (#347) | `downloadImage` | 72 |
 | `fb-page-state.ts` | Group page verdict before posting | `groupPageVerdict`, `GROUP_PAGE_SNAPSHOT_JS` | 50 |
 
 ### `-fixed` path only (P×S SVG library)
@@ -118,16 +118,16 @@ Lines are `wc -l` at `a912c4d5`.
 | `ps/contract.ts` | Treatment and style contract | `composeSlide`, `PhotoTreatment`, `StyleExample` | 152 |
 | `ps/slide-data.ts` | Slide data shape | `SlideData`, `ComboPalette` | 87 |
 | `ps/type-helpers.ts` | Shared type measurement for styles | `fitBlock`, `stackRows`, `metaRows`, `measureBlock` | 181 |
-| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover` | 1030 |
+| `ps/covers.ts` | C02 to C07 SVG covers | `COVERS`, `renderCover` | 1009 |
 | `render-harness.ts` | `writeSlide` choke point, XML escape, wrapping | `writeSlide`, `escapeXml`, `wrapByWidth`, `containRect` | 274 |
 | `render-kit.ts` | Width estimator and type floors | `visualLen`, `textWidth`, `fitFontSize`, `HERO_TITLE_MIN_PX` | 201 |
-| `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 456 |
+| `text-metrics.ts` | Exact canvas text measurement | `measureTextExact`, `fitFontSizeExact`, `calibrateFamily` | 454 |
 | `glyph-raster.ts` | librsvg ink width instrument | `rasterInkWidth` | 89 |
 | `placement.ts` | Element boxes parsed from SVG | `parsePlacement` | 388 |
 | `slide-lint.ts` | Geometry gate on one SVG slide | `lintSlide` | 353 |
 | `contrast.ts` | WCAG contrast arithmetic | `contrastRatio`, `pickReadableFill` | 247 |
-| `layouts/types.ts` | Font stacks and palette type | `FONT_ZH`, `LayoutPalette` | 91 |
-| `layouts/palettes.ts` | Named palette presets | `PALETTES` | 128 |
+| `layouts/types.ts` | Font stacks and palette type | `FONT_ZH`, `LayoutPalette` | 42 |
+| `layouts/palettes.ts` | Named palette presets | `PALETTES` | 121 |
 | `layouts/auto-color.ts` | Palette from a photo | `derivePaletteFromImage` | 216 |
 | `layouts/register-fonts.ts` | Registers display fonts with `@napi-rs/canvas` | `ensureFancyFontsRegistered` | 91 |
 | `legacy/ps/index.ts` | 15 treatments x 14 styles registry and refusals | `renderPS`, `comboSuits`, `incompatibleCombos` | 185 |
@@ -136,9 +136,9 @@ Lines are `wc -l` at `a912c4d5`.
 | `legacy/combo-check.ts` | Pairing gate | `checkCombos` | 99 |
 | `legacy/render-plan.ts` | `_slides.json` to `SlideData` | `parsePlan`, `slideDataFor`, `coverDataFor` | 220 |
 | `legacy/render-ps-args.ts` | `social:render-ps` argument parsing | `parseRenderArgs` | 58 |
-| `legacy/scripts/social-render-ps.ts` | CLI for `social:render-ps` | none | 161 |
-| `legacy/scripts/social-check-combos.ts` | CLI for `social:check-combos` | none | 68 |
-| `legacy/scripts/social-verify-doc-claims.ts` | CLI for `social:verify-docs` | none | 140 |
+| `legacy/scripts/social-render-ps.ts` | CLI for `social:render-ps` | none | 165 |
+| `legacy/scripts/social-check-combos.ts` | CLI for `social:check-combos` | none | 72 |
+| `legacy/scripts/social-verify-doc-claims.ts` | CLI for `social:verify-docs` | none | 144 |
 
 ## Data shapes
 
@@ -168,8 +168,8 @@ Lines are `wc -l` at `a912c4d5`.
 ## Overlap and duplication
 
 - The Facebook pool runs its own availability drop beside `dropUnavailable`, though both share `closedBeforePost`, and its price string beside `formatEventPrice`, though both share `currencyPrefix` (SOC-05).
-- The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in the frozen `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
+- The cover names are listed twice, in `COVER_TEMPLATES` (`variety.ts`) and in `COVERS` (`ps/covers.ts`). `cover-signals.test.ts` keeps the two lists equal (SOC-08).
 - `CANVAS` in `image-lint.ts` is the canvas size of every live path.
 - Post-folder walking repeats across loaders (SOC-11).
-- 7,556 lines serve only the `-fixed` path (SOC-12).
+- 7,489 lines serve only the `-fixed` path. The owner keeps them as a fallback (SOC-12, `docs/refactor/frozen-dead-code.md`).
 - Smaller copies: type copies, the link regex, the HTML card gate, slot times (SOC-14 to SOC-17).
