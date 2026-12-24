@@ -14,6 +14,20 @@ vi.mock("@sg-today/supabase-client", () => ({
   getEvents: vi.fn(async () => none),
   getConcerts: vi.fn(async () => none),
 }));
+const { broken } = vi.hoisted(() => ({ broken: { static: false } }));
+vi.mock("@/lib/markdown/static", async (importActual) => {
+  const actual = await importActual<typeof import("@/lib/markdown/static")>();
+  const page = (render: () => string) => () => {
+    if (broken.static) throw new Error("our own mistake");
+    return render();
+  };
+  return {
+    renderAboutMarkdown: page(actual.renderAboutMarkdown),
+    renderFaqMarkdown: page(actual.renderFaqMarkdown),
+    renderContactMarkdown: page(actual.renderContactMarkdown),
+    renderPrivacyMarkdown: page(actual.renderPrivacyMarkdown),
+  };
+});
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => ({}) }));
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
 // It does not load outside Next. It handles every path that is not rewritten.
@@ -72,6 +86,19 @@ describe("the paths with a markdown twin", () => {
     expect(rewrite(path)).toBeNull();
     expect((await open(path.split("/").slice(1))).status).toBe(404);
   });
+
+  // A 503 says that the event list could not be read. These four read nothing.
+  it.each(["about", "faq", "contact", "privacy"])(
+    "/%s does not blame a failed read for an error of its own",
+    async (page) => {
+      broken.static = true;
+      try {
+        await expect(open([page])).rejects.toThrow("our own mistake");
+      } finally {
+        broken.static = false;
+      }
+    },
+  );
 
   it("answers 404 for a slash inside one segment", async () => {
     expect((await open(["events/today"])).status).toBe(404);
