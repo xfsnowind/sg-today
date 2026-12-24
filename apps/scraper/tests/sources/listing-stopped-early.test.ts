@@ -45,14 +45,18 @@ beforeEach(() => clearRuleCache());
 const digestOf = ({ failures, warnings }: Visit) =>
   renderHealthDigest({ fetchFailures: failures, structureWarnings: warnings });
 
-/** onepa's listing of one event a page. `meta` is what a page says of the whole. */
-const onepaSite = (meta: object, answers: Record<number, Answer> = {}) =>
+/** onepa's listing of `events` a page. `meta` is what a page says of the whole. */
+const onepaSite = (meta: object, answers: Record<number, Answer> = {}, events = 1) =>
   siteWith({
     [ONEPA]: { access_token: "t" },
     [onepaList]: (url, limit) => {
       const n = Number(url.split("page=")[1]);
       if (answers[n]) return answers[n](url, limit);
-      return page({ ...meta, Items: [{ ...onepaItem, ID: `pa-${n}` }] }, url);
+      const Items = numbers(events).map((i) => ({
+        ...onepaItem,
+        ID: `pa-${n}${i > 1 ? `-${i}` : ""}`,
+      }));
+      return page({ ...meta, Items }, url);
     },
   });
 const onepaPages = ({ asked }: Visit) => asked.filter((a) => a.includes(onepaList)).length;
@@ -186,13 +190,55 @@ describe("the walk ends at the last page that the listing names", () => {
   });
 });
 
+// The owner of the free database plan chose it (#805 review).
+describe("onepa's limit of 20 pages", () => {
+  it("is in the digest every day, and does not escalate the subject", async () => {
+    const run = await visit(scrapeOnePA, onepaSite({ Meta: { TotalPages: 39 } }));
+
+    expect(onepaPages(run)).toBe(20);
+    const { subject, text } = await digestOf(run);
+    expect(subject).not.toContain("ACTION REQUIRED");
+    const line =
+      "onepa: read 20 of 39 listing pages, by choice: the rest closes for registration later " +
+      "and comes into reach by itself";
+    expect(text).toContain(line);
+    expect(text.slice(text.indexOf("Listing truncated"))).toContain(line);
+  });
+
+  it("does not cover a TotalPages that is too small", async () => {
+    const last: Answer = (url) =>
+      page({ Meta: { TotalPages: 2 }, Items: [{ ...onepaItem, ID: "last" }] }, url);
+    const run = await visit(scrapeOnePA, onepaSite({ Meta: { TotalPages: 2 } }, { 3: last }, 48));
+
+    expect(onepaPages(run)).toBe(3);
+    expect(run.rows).toHaveLength(97);
+    const { subject, text } = await digestOf(run);
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("page 3 still has events, and the listing says that it has 2 pages");
+  });
+
+  it("says nothing of a listing whose last page is full", async () => {
+    const end: Answer = (url) => page({ Meta: { TotalPages: 2 }, Items: [] }, url);
+    const run = await visit(scrapeOnePA, onepaSite({ Meta: { TotalPages: 2 } }, { 3: end }, 48));
+
+    expect(run.rows).toHaveLength(96);
+    expect(run.warnings).toEqual([]);
+  });
+});
+
 describe("our own cap ends the walk of a listing that does not say how long it is", () => {
   const noTotal = (pages: string) =>
     `${pages}, and the site does not say how many there are, so the events on the rest are not ` +
     "read this run";
 
   it.each<[string, () => Promise<unknown>, Answer, string[]]>([
-    ["onepa", scrapeOnePA, onepaSite({}), [noTotal("read 60 listing pages")]],
+    ["onepa", scrapeOnePA, onepaSite({}), [noTotal("read 20 listing pages")]],
+    [
+      "onepa, with full pages past the last one that it names",
+      scrapeOnePA,
+      onepaSite({ Meta: { TotalPages: 10 } }, {}, 48),
+      [noTotal("read 20 listing pages")],
+    ],
     ["nparks", scrapeNParks, nparksSite(nparksCard(1)), [noTotal("read 30 listing pages")]],
     [
       "nlb",
@@ -210,6 +256,94 @@ describe("our own cap ends the walk of a listing that does not say how long it i
     const { warnings } = await visit(scrape, site);
     const capped = warnings.filter((w) => w.truncation === "budget");
     expect(capped.map((w) => w.detail)).toEqual(details);
+  });
+});
+
+describe.each(["HTTP 429", "HTTP 403"])(
+  "%s on a page of the listing ends the run's requests",
+  (no) => {
+    it("nparks: no event page is asked for", async () => {
+      let pages = 0;
+      const list: Answer = (url, limit) =>
+        ++pages === 3
+          ? BAD_ANSWERS[no](url, limit)
+          : page(nparksCard(pages) + nparksPager(17), url);
+      const run = await visit(scrapeNParks, nparksSite(list));
+
+      expect(run.asked).toHaveLength(3);
+      expect(run.rows).toHaveLength(2);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        "nparks: the site refused a listing page, so none of the 2 event pages was asked for and " +
+          "their prices are not checked this run.",
+      );
+    });
+
+    it("luma: no other category and no event page is asked for", async () => {
+      let categories = 0;
+      const category: Answer = (url, limit) =>
+        ++categories === 4
+          ? BAD_ANSWERS[no](url, limit)
+          : page(nextData({ initialEvents: [lumaEntry(categories)] }), url);
+      const run = await visit(
+        scrapeLuma,
+        siteWith({
+          [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: [lumaEntry(9)] } } }),
+          [`${LUMA}/discover/singapore/`]: category,
+        }),
+      );
+
+      expect(run.asked).toHaveLength(5);
+      expect(run.rows).toHaveLength(4);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        "luma: the site refused category page 4 of 12, so that one and the later ones are not read " +
+          "and no start time is checked this run.",
+      );
+    });
+
+    it("nlb: next month is not asked for", async () => {
+      const site = nlbSite({ Total: 60, hasNextPage: true }, { "2026-12-01 20": BAD_ANSWERS[no] });
+      const run = await visit(scrapeNLB, site);
+
+      expect(run.asked).toHaveLength(2);
+      expect(run.rows).toHaveLength(1);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain("nlb: read 1 of 3 listing pages of 2026-12 before one failed");
+      expect(text).toContain(
+        "nlb: the site refused a page of 2026-12, so 2027-01 is not read this run.",
+      );
+    });
+  },
+);
+
+describe("luma: event pages that get no answer, each waited for until its time limit", () => {
+  const silent = BAD_ANSWERS["no answer in time"];
+  const eventPages = ({ asked }: Visit) => asked.filter((a) => a.includes(`${LUMA}/meetup-`));
+
+  it("five in a row end the reading", async () => {
+    const answers = Object.fromEntries(numbers(19).map((n) => [n, n < 4 ? undefined : silent]));
+    const run = await visit(scrapeLuma, lumaSite(19, answers as Record<number, Answer>));
+
+    expect(eventPages(run)).toHaveLength(8);
+    expect(run.rows).toHaveLength(19);
+    const { subject, text } = await digestOf(run);
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain(
+      "luma: read 3 of 19 event pages before 5 in a row got no answer, so the start times of " +
+        "the rest are not checked this run.",
+    );
+  });
+
+  it("four in a row do not", async () => {
+    const answers = Object.fromEntries([3, 4, 5, 6, 8, 9, 10, 11].map((n) => [n, silent]));
+    const run = await visit(scrapeLuma, lumaSite(19, answers));
+
+    expect(eventPages(run)).toHaveLength(19);
+    expect(run.warnings).toEqual([]);
   });
 });
 

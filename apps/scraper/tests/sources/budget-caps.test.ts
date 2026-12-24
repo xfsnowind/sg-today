@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 /**
- * What a run says when a cap of ours on its requests left something unread: the line in
+ * What a run says when a cap or a chosen limit of ours left something unread: the line in
  * the digest, word for word, and the same words on the console. The health history counts
  * the days of a line by its selector and its detail, so a changed word starts at day 1.
  */
@@ -75,6 +75,8 @@ interface Cap {
   url: string;
   /** The line for `most` + 2. */
   details: string[];
+  /** A limit we chose, reached every day: reported, and no error. */
+  chosen?: true;
 }
 
 const MEETUP_PAGE = "https://www.meetup.com/sg/events/";
@@ -271,7 +273,8 @@ const CAPS: Cap[] = [
     // 39 pages on 2026-12-22.
     name: "onepa",
     run: scrapeOnePA,
-    most: 60,
+    most: 20,
+    chosen: true,
     site: (listed) => ({
       [ONEPA]: { access_token: "t" },
       [onepaList]: (url) => {
@@ -282,7 +285,10 @@ const CAPS: Cap[] = [
     read: (asked) => asked.filter((a) => a.includes(onepaList)).length,
     selector: "listing pages (MAX_PAGES)",
     url: `${onepaList}1`,
-    details: ["read 60 of 62 listing pages, so the events on the rest are not read this run"],
+    details: [
+      "read 20 of 22 listing pages, by choice: the rest closes for registration later and " +
+        "comes into reach by itself",
+    ],
   },
   {
     // 113 events on 2026-12-16. Each page of the listing stays below its page size.
@@ -321,11 +327,13 @@ describe.each(CAPS)("$name: a cap on its $selector", (cap) => {
         selector: cap.selector,
         detail,
         url: cap.url,
-        truncation: "budget",
+        truncation: cap.chosen ? "chosen" : "budget",
         count: 1,
       })),
     );
-    expect(errors(log)).toEqual(cap.details.map((detail) => `error: [${cap.name}] ${detail}`));
+    const level = cap.chosen ? "log" : "error";
+    for (const detail of cap.details) expect(log).toContain(`${level}: [${cap.name}] ${detail}`);
+    expect(errors(log)).toHaveLength(cap.chosen ? 0 : cap.details.length);
   });
 
   it("says nothing when the cap is just enough", async () => {

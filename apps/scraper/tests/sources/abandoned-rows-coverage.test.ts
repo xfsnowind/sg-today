@@ -405,12 +405,16 @@ describe("nparks", () => {
     expectStaleRowReported("nparks");
   });
 
-  it("reports nothing, and says so, when a page before the pager's last one has no cards", async () => {
+  // #805 review: page 3 of 3 counted as read, so its events read as abandoned.
+  it.each([
+    ["a page before the pager's last one", 3, 2],
+    ["the pager's last page", 2, 2],
+  ])("reports nothing, and says so, when %s has no cards", async (_name, pages, empty) => {
     seed("nature-walk");
     stubFetch((url, init) => {
       if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
       return npPageNumber(init) === 1
-        ? { ok: true, status: 200, text: npPage(["nature-walk"], 3) }
+        ? { ok: true, status: 200, text: npPage(["nature-walk"], pages) }
         : { ok: true, status: 200, text: "<html><body>Scheduled maintenance</body></html>" };
     });
 
@@ -418,7 +422,7 @@ describe("nparks", () => {
 
     const { other } = expectCheckSkipped("nparks");
     expect(other.map((w) => w.detail)).toEqual([
-      "page 2 of 3 had no event cards, before the listing's last page",
+      `page ${empty} of ${pages} had no event cards, so the listing has a gap`,
     ]);
   });
 
