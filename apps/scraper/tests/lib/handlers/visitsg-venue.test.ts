@@ -5,6 +5,10 @@ import {
   readVenuePage,
   type VenuePatch,
 } from "../../../src/lib/handlers/visitsg-venue.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../../src/lib/health/structure-warnings.js";
 
 const page = (ld: object | null, body = "") =>
   `<html>${ld ? `<script type="application/ld+json">${JSON.stringify(ld)}</script>` : ""}` +
@@ -46,10 +50,16 @@ describe("readVenuePage", () => {
       {},
     ],
     [
-      "a placeholder date as no date",
+      "a placeholder end as no end",
       "natgallery",
       page({ "@type": "Event", startDate: START, endDate: "2099-12-31T00:00:00+08:00" }),
       { start_time: START },
+    ],
+    [
+      "a placeholder start as no start",
+      "natgallery",
+      page({ "@type": "Event", startDate: "2099-12-31T00:00:00+08:00", endDate: END }),
+      { end_time: END },
     ],
     [
       "the offers before the body text",
@@ -96,9 +106,44 @@ describe("readVenuePage", () => {
       }),
       { start_time: START, end_time: END, price: sgd(69) },
     ],
+    [
+      "the page's own Event before a tour that it also lists",
+      "biglive",
+      page({
+        "@graph": [
+          {
+            "@type": "EventSeries",
+            subEvent: [
+              {
+                "@type": "DanceEvent",
+                startDate: "2027-08-01T20:00:00+08:00",
+                location: { address: { addressLocality: "Singapore" } },
+                offers: { price: 69, priceCurrency: "SGD" },
+              },
+            ],
+          },
+          { "@type": "Event", startDate: START, offers: { price: 25, priceCurrency: "SGD" } },
+        ],
+      }),
+      { start_time: START, price: sgd(25) },
+    ],
     ["nothing from a page that says nothing", "sistic", page(null, "Loading"), {}],
   ])("reads %s", (_what, venue, html, expected) => {
     expect(readVenuePage(html, venue, "A Show")).toEqual({ ...nothing, ...expected });
+  });
+
+  it("names the event in the digest when its page gives a day that does not exist", () => {
+    resetStructureWarnings();
+
+    readVenuePage(
+      page({ "@type": "Event", startDate: "4/31/2027 8:00:00 PM +08:00" }),
+      "esplanade",
+      "A Show",
+    );
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ source: "visitsg", sample: expect.stringContaining("A Show") }),
+    ]);
   });
 });
 
@@ -140,6 +185,13 @@ describe("applyVenuePatch", () => {
       { start_time: START, end_time: null },
     ],
     [
+      "drops a card's end that is the page's start",
+      { end_time: new Date(START).toISOString() },
+      { start_time: START },
+      { start_time: START, end_time: null },
+    ],
+    ["writes an end alone", {}, { end_time: END }, { end_time: END }],
+    [
       "fills a missing price, and an event with a price is not free",
       { is_free: true },
       { price: sgd(12, 25) },
@@ -161,6 +213,7 @@ describe("applyVenuePatch", () => {
   it.each<[string, Partial<EventInsert>, Partial<VenuePatch>]>([
     ["the page says nothing", {}, {}],
     ["the event has its price", { price_min: 30, price_max: 30 }, { price: sgd(12) }],
+    ["the event has the price 0", { price_min: 0, price_max: 0 }, { price: sgd(12) }],
   ])("writes nothing when %s", (_what, card, venue) => {
     const ev = event(card);
 
