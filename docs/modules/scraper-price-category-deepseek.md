@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 44 tracked files, 7,648 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 44 tracked files, 7,671 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -127,7 +127,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 181 |
-| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 112 |
+| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 135 |
 | `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag | `processPriceAutoFix`, `PRICE_ASK_TTL_DAYS` | 128 |
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 81 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |

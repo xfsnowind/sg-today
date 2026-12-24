@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 53 files and 11,943 lines.
+The slice has 53 files and 11,965 lines.
 
 ### Chain and shared parsers
 
@@ -75,9 +75,9 @@ The slice has 53 files and 11,943 lines.
 | `lib/rules/rule-safety.ts` | `node:vm` sandbox for rule bodies and regexes | `runExtractSandboxed`, `safeRegexTest`, `isRuleBodySafe` (re-export) | 259 |
 | `lib/rules/rule-validator.ts` | Self-check and regression check before a rule is saved | `validateRuleBeforePersist` | 277 |
 | `lib/rules/active-rules.ts` | Count active rules for the digest | `getActiveRuleCount` | 44 |
-| `lib/rules/date-rule-learning.ts` | Phase 2 of the date backstop: is a rule worth a call, the call, the gates, the save | `learnDateRule`, `RuleVerdict` | 135 |
+| `lib/rules/date-rule-learning.ts` | Phase 2 of the date backstop: is a rule worth a call, the call, the gates, the save | `learnDateRule`, `RuleVerdict` | 137 |
 | `lib/autofix/auto-fix.ts` | One raw date text to the dates to apply and the rule learned from it | `processAutoFix`, `AutoFixResult` | 60 |
-| `lib/autofix/date-backstop.ts` | Mutate an event from the date answer. The price and occurrence backstops are in `lib/price/` and `lib/occurrences/` | `applyDateAutoFix` | 94 |
+| `lib/autofix/date-backstop.ts` | Mutate an event from the date answer. The price and occurrence backstops are in `lib/price/` and `lib/occurrences/` | `applyDateAutoFix` | 114 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
 | `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 104 |
 

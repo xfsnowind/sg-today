@@ -694,11 +694,20 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           // Not a network failure or a timeout: `callDeepSeekWithFailure` returns
           // those, and the cache calls catch their own. Whatever throws here is
           // unexpected (a malformed answer's `new Date(...).toISOString()` did,
-          // #285), so it is logged, not swallowed.
+          // #285), so it is logged and in the digest (#713), not swallowed.
+          const message = err instanceof Error ? err.message : String(err);
           console.warn(
             `[eventbrite] DeepSeek enrichment failed for "${event.title.slice(0, 40)}":`,
-            err instanceof Error ? err.message : String(err),
+            message,
           );
+          recordStructureWarning({
+            source: "eventbrite",
+            selector: "description date backstop",
+            detail:
+              "the DeepSeek step for a description threw — the event keeps the listing's time this run",
+            sample: message,
+            kind: "database",
+          });
         }
       }
     }

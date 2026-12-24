@@ -18,8 +18,19 @@ const db = await vi.hoisted(async () => {
 });
 
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+// The real ones, unless a case makes one throw: nothing known makes them.
+vi.mock("../../src/lib/autofix/auto-fix.js", async (original) => {
+  const actual = await original<typeof import("../../src/lib/autofix/auto-fix.js")>();
+  return { ...actual, processAutoFix: vi.fn(actual.processAutoFix) };
+});
+vi.mock("../../src/lib/price/price-auto-fix.js", async (original) => {
+  const actual = await original<typeof import("../../src/lib/price/price-auto-fix.js")>();
+  return { ...actual, processPriceAutoFix: vi.fn(actual.processPriceAutoFix) };
+});
 
+import { processAutoFix } from "../../src/lib/autofix/auto-fix.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import { processPriceAutoFix } from "../../src/lib/price/price-auto-fix.js";
 import { applyPriceAutoFix } from "../../src/lib/price/price-backstop.js";
 import { applyOccurrenceAutoFix } from "../../src/lib/occurrences/occurrence-backstop.js";
 import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
@@ -407,6 +418,55 @@ describe("applyPriceAutoFix", () => {
     ]);
     expect(e1.start_time).toBe("2026-04-05T14:00:00+08:00");
     expect(e2.price_min).toBe(25);
+  });
+});
+
+// Their callers run them through `mapWithConcurrency`, which hands an error back as
+// a result that nobody read (#713).
+describe.each([
+  {
+    backstop: "date",
+    breakIt: () => vi.mocked(processAutoFix).mockRejectedValueOnce(new Error("no such field")),
+    run: (event: ScraperEvent) => applyDateAutoFix(event, "gbtb"),
+    detail:
+      "the date backstop threw — an event whose dates did not parse gets no date from it this run",
+  },
+  {
+    backstop: "price",
+    breakIt: () => vi.mocked(processPriceAutoFix).mockRejectedValueOnce(new Error("no such field")),
+    run: (event: ScraperEvent) => applyPriceAutoFix(event, "gbtb", "From $25"),
+    detail:
+      "the price backstop threw — an event whose price did not parse gets none from it this run",
+  },
+])("a $backstop backstop that throws", ({ backstop, breakIt, run, detail }) => {
+  it("leaves its events as they were, and the digest says so once", async () => {
+    const logged = vi.spyOn(console, "warn").mockImplementation(() => {});
+    resetStructureWarnings();
+    breakIt();
+    // The two share a text, so they share the call that throws.
+    const events = [makeEvent({ source_id: "a", title: "Tulipmania" }), makeEvent()];
+    const before = structuredClone(events);
+
+    await Promise.all(events.map(run));
+
+    expect(events).toEqual(before);
+    const warnings = drainStructureWarnings();
+    expect(warnings).toEqual([
+      {
+        source: "gbtb",
+        selector: `${backstop} backstop`,
+        detail,
+        sample: "no such field",
+        kind: "database",
+        count: 2,
+      },
+    ]);
+    const { text } = await renderHealthDigest({ structureWarnings: warnings });
+    expect(text).toContain("database step failed: gbtb");
+    expect(logged).toHaveBeenCalledWith(
+      `[gbtb] ${backstop} auto-fix failed for "Tulipmania" (continuing): no such field`,
+    );
+    logged.mockRestore();
   });
 });
 

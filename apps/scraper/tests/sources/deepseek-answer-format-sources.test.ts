@@ -291,6 +291,29 @@ describe("#285 eventbrite: the description enrichment's DeepSeek step", () => {
     expect(outcomes[0], "call-log outcome for an answer nobody could use").not.toBe("resolved");
   });
 
+  // Nothing known makes this step throw. The stored start stands in for what is not.
+  it("an error in it keeps the event and is in the digest (#713)", async () => {
+    resetStructureWarnings();
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    serve({ start_date: "2026-09-10", start_time: "19:00", end_date: null, end_time: null });
+    mockGetCachedDate.mockResolvedValue({ startTime: "noon", endTime: null, confidence: 95 });
+
+    await scrapeEventbrite();
+
+    expect(upserted().start_time).toBe("2026-09-10T00:00:00.000Z");
+    expect(drainStructureWarnings().filter((w) => w.kind === "database")).toEqual([
+      {
+        source: "eventbrite",
+        selector: "description date backstop",
+        detail:
+          "the DeepSeek step for a description threw — the event keeps the listing's time this run",
+        sample: "Invalid time value",
+        kind: "database",
+        count: 1,
+      },
+    ]);
+  });
+
   it('an end_time of "10pm" does not leave the start half-applied', async () => {
     serve({
       start_date: "2026-09-10",
