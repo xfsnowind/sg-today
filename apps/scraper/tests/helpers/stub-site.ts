@@ -32,8 +32,8 @@ export interface Limit {
   passes: () => Promise<never>;
 }
 
-/** How a site answers one request. It may also throw, as a dead network does. */
-export type Answer = (url: string, limit: Limit) => Response | Promise<Response>;
+/** How a site answers one request, sent with `body`. It may also throw, as a dead network does. */
+export type Answer = (url: string, limit: Limit, body?: string) => Response | Promise<Response>;
 
 export interface Visit {
   /** One text per request, in the order they were made: the address, every header, the options, the body. */
@@ -129,7 +129,7 @@ export async function visit(
     requests.push(request);
     atOnce = Math.max(atOnce, ++open);
     try {
-      return await answer(request.url, {
+      const limit: Limit = {
         passes: () =>
           new Promise((_, reject) => {
             init.signal?.addEventListener("abort", () => reject(init.signal!.reason));
@@ -137,7 +137,8 @@ export async function visit(
               reject(new Error("the request has no time limit, so it would hang"));
             }
           }),
-      });
+      };
+      return await answer(request.url, limit, init.body == null ? undefined : String(init.body));
     } finally {
       open--;
     }

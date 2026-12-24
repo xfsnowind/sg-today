@@ -142,9 +142,11 @@ function applyDatesPanel(
   event.start_time = `${dates[0]}T${startTime ?? "00:00"}:00+08:00`;
   event.end_time = endTime ? `${dates[dates.length - 1]}T${endTime}:00+08:00` : null;
   if (dates.length === 1) {
-    // The card can still list days that are over or called off (#779).
+    // The card can still list days that are over or called off (#779). Its text names them
+    // too, and DeepSeek would move the show to one of them.
     if (event._pendingOccurrences) {
       event.is_recurring = false;
+      event.raw_date_text = DateTime.fromISO(dates[0], { zone: SGT }).toFormat("d LLL yyyy");
       delete event._pendingOccurrences;
     }
     return null;
