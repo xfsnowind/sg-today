@@ -2,7 +2,7 @@
  * Sports Hub (The Kallang) specific date handling.
  * Handles: parseDateString (DD Mon YYYY ranges from card HTML) and
  * extractKallangDate (DD Mon YYYY from detail page JSON-LD or labelled prose).
- * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
+ * The order in which a page's hours are asked is in `sportshub-time.ts`.
  *
  * Every JSON-LD date is checked with `looksLikePlaceholderInstant` before it is
  * read, so 0001-01-01 / 2099+ / midnight-far-future sentinels can never reach
@@ -178,20 +178,6 @@ function isoDateOnly(value: string): string | null {
 }
 
 /**
- * Extract the full ISO start (and optional end) instant from Kallang detail
- * page JSON-LD. Distinct from extractKallangDate, which intentionally strips
- * the time component because its callers only care about date drifts. This
- * helper keeps the time so the sportshub enrichment pipeline can fix
- * single-day concerts whose listing card supplied only a date (so the row
- * lands in the DB at SGT midnight and gets misclassified as an exhibition).
- *
- * Returns null when:
- *   - No JSON-LD Event/MusicEvent/SportsEvent/Festival node is present, OR
- *   - The startDate string is date-only (no `T` → no time information; in
- *     that case extractKallangDate already covers the date side and the
- *     existing Strategy 0..3 prose heuristics cover the time side).
- */
-/**
  * True when an event's `start_time` is a date-only midnight PLACEHOLDER that
  * still needs detail-page time enrichment (it carries no real show clock).
  *
@@ -238,8 +224,7 @@ export function needsTimeEnrichment(startTime: string | null | undefined): boole
  *     …
  *     <div class="tkg-text-card__icon-title"><p>8PM</p></div>
  *
- * This is an ADDITIVE path — it runs AHEAD of the existing prose strategies in
- * `scrapeSportsHub` and leaves them untouched as the fallback.
+ * `sportshub-time.ts` asks it AHEAD of the strategies that read the page as text.
  *
  * Two properties are load-bearing:
  *
@@ -248,7 +233,7 @@ export function needsTimeEnrichment(startTime: string | null | undefined): boole
  *     so any positional/nearest-match reader returns 6PM — an hour early for
  *     every concert on the site. We scope the value search to the matched
  *     panel's own `</section>`, so a neighbouring card can never contribute.
- *     (The pre-existing Strategy 0 regex `event\s+time[:\s]+(\d…)` happens to
+ *     (The regex of `showTime` there, `event\s+time[:\s]+(\d…)`, happens to
  *     land on 8PM here only because it greedily crosses ~200 chars of AEM
  *     whitespace — that is luck, not structure, and it would just as happily
  *     cross into an unrelated card. Hence this explicit reader.)
@@ -296,6 +281,20 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
   return null;
 }
 
+/**
+ * Extract the full ISO start (and optional end) instant from Kallang detail
+ * page JSON-LD. Distinct from extractKallangDate, which intentionally strips
+ * the time component because its callers only care about date drifts. This
+ * helper keeps the time so the sportshub enrichment pipeline can fix
+ * single-day concerts whose listing card supplied only a date (so the row
+ * lands in the DB at SGT midnight and gets misclassified as an exhibition).
+ *
+ * Returns null when:
+ *   - No JSON-LD Event/MusicEvent/SportsEvent/Festival node is present, OR
+ *   - The startDate string is date-only (no `T` → no time information; in
+ *     that case extractKallangDate already covers the date side and the
+ *     later strategies of `sportshub-time.ts` cover the time side).
+ */
 export function extractKallangJsonLdInstant(html: string): JsonLdDates | null {
   return html ? firstEventDates(html, readInstant) : null;
 }

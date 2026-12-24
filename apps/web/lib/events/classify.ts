@@ -46,7 +46,7 @@ const MULTI_DAY_THRESHOLD_MS = 2 * 86_400_000; // ≥ 2 days
 // shows (SISTIC concerts at 20:00, SportsHub games at 19:00) start at 10:00
 // or later — so a start hour ≥ this threshold is a signal that the event
 // has a concrete time-of-day and does NOT belong in the exhibition bucket.
-const PLACEHOLDER_HOUR_THRESHOLD = 10;
+export const PLACEHOLDER_HOUR_THRESHOLD = 10;
 
 /**
  * An event is "all-day / no specific time" — i.e. belongs in the Exhibitions

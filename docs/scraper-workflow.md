@@ -331,7 +331,7 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **A day the calendar does not have is no date (#269, #594, #598).**
 `parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`,
 visitsg's card dates and the date readers of mandai, gbtb, nparks, sistic,
-esplanade and sentosa answer `null` for 29 Feb of
+esplanade, sentosa and sportshub's cards answer `null` for 29 Feb of
 a common year, 31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
 building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
@@ -854,8 +854,29 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
-- **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
-  then "doors open") is a session.
+- *A range of dates in brackets* says when its weekdays hold (#751): "Tue - Fri (21 Apr -
+  24 Apr 2026): 8pm" is a show on each of the four days, within the run. The line can
+  stand below other schedule lines, and not below any other text, which can be its
+  heading. When the whole text is schedule, "Sat: 4pm & 8pm" beside it holds for the run.
+  That is the run of `event_date`, or of the listing when `event_date` is "Daily".
+  The hours of the row are those of the next of these sessions that is in the run. Its day
+  is the next one too once the run has begun, and the first day of the listing before that.
+  The row goes on to the last day of the run: a range that is over does not end the event.
+  When a line was not read ("Sat: 4pm" beside "Doors open early"), the sessions are those
+  that were read, and the older patterns say when the row starts and ends. In a run of more
+  than a year, a range without a year is left to the older patterns.
+  A range that names none of its weekdays, or ends before it starts, still gives its first
+  day alone. The digest names a range with a slip in it, such as "Wed & Fri (15 Apr -
+  16 Apr 2027)" from a Thursday: it has no Wednesday, and that show is missing.
+- *Dates in brackets without a range* are read like the dates of any other line when the
+  whole text is schedule (#764). "Sun (18 Apr 2027): 3pm & 8pm" has both shows, in the year
+  that is written, and "Sat: 4pm" beside it holds for the run. The row goes on to the last
+  day of the run here too. With any other text beside it ("Doors open an hour before"), only
+  the older pattern reads it: the first time alone, and the year that the run gives. In a run
+  of more than a year that pattern also reads the dates without a year.
+- **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
+  then "doors open") is a session. A line that takes a day out of a range or of weekdays
+  ("No show on Sat, 17 Apr 2027") is not read, so that day keeps its session.
 
 **Key files.**
 - `lib/occurrences/occurrence-text-parser.ts` — `parseOccurrenceText` (the
@@ -1545,11 +1566,12 @@ sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
 `runDedup()` after the scrape, in the same process (separate from
-per-source dedup inside `upsertEvents`).
+per-source dedup inside `upsertEvents`). It reads the rows and writes the
+statuses. `planDedup()` in `lib/dedup/plan.ts` decides from the rows alone.
 
 **Strategy.** Two rows of different sources are one event when they
 share a canonical URL (on any day), or when `areDuplicates` accepts
-their titles on one SGT day (`dateKey`, #183) and `whyApart` finds no
+their titles on one SGT day (#183) and `whyApart` finds no
 reason against it (both in `lib/dedup/dedup-utils.ts`). There are two
 reasons (#728):
 
@@ -1564,16 +1586,27 @@ reasons (#728):
    parties and bus trips to other people's festivals. A onePA row is
    another source's event only when both start at the same moment.
 
+`areDuplicates` compares the Latin letters of two titles, without accents.
+When both have other letters as well, such as Chinese or Tamil, those must
+agree too (#781): `Read Chinese` can be all that two book talks of the
+National Library share. A title in English only is still one event with a
+title in both languages. One event whose Chinese is written in two ways,
+such as simplified and traditional, stays on the site twice.
+
 The log has one line for every pair it decides: `Duplicate` with the row
 that is hidden, or `Kept both` with the reason. A pair with a row that
 another pair has hidden already is skipped without a line. The digest
 names none of them, because it is sent before dedup runs.
 
-Two rows of ONE source are a different question, answered by its own
-rule in the same function: "Workshop @ Tampines" and "Workshop @ Novena"
+Two rows of ONE source are a different question, answered by a pass
+of its own (`sameSource`), which runs between the shared URLs and the
+titles: "Workshop @ Tampines" and "Workshop @ Novena"
 are one series there, and one of them is hidden. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
+A row that this pass has hidden is not compared again, so it hides no
+other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
+like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
 at the same minute under similar titles (#742).
 
@@ -1692,7 +1725,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
 | **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 100 a run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346) | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
-| **sportshub** (Kallang) | HTML | `thekallang.com.sg/events?page=N` | Detail page for "Price S$NN - S$MM" panel + Event JSON-LD for show times | Card text → `parseDateString` → JSON-LD if midnight | `extractKallangPrice` (anchored on "Price" label) | `applyDateAutoFix` inline when pipeline fails |
+| **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html`, the `cardListing` JSON blob; without it the run writes nothing (#293) | Every detail page, for its days and hours, its price and its release text | Blob `dates[]` → the detail page's Dates panel → its labelled time | `extractKallangPrice` (anchored on "Price" label) → `extractKallangPriceTable` | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710) | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
@@ -2293,13 +2326,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   kept (#429). A cleared end takes the row off the site from its
   second day. A year ≥ 2099 is cleared even when stated.
 - **Weekly tours.** When the start is a stamp (SGT midnight, or 08:00
-  on both ends) and "When:" names weekdays and an hour, the row
+  or 23:59 on both ends of a run) and "When:" names weekdays and an hour, the row
   becomes a series. Its sessions run from today, or from the opening
   day while that is ahead (#508), to the end of the run. When none is
   left before the run ends, the series keeps its last, past session,
-  so the tour does not read as on until then (#435). An 08:00 start with
-  sessions over four hours is an exhibition with its opening hours, and
-  stays one row.
+  so the tour does not read as on until then (#435). An 08:00 or 23:59
+  start with sessions over four hours is an exhibition with its opening
+  hours, and stays one row. A 23:59 run that stays one row is stored from
+  midnight of its first day, which means that no hour is known, and
+  keeps its end, except a year ≥ 2099, which is cleared as above (#774).
 
 #### sentosa / esplanade / nlb / activesg
 
@@ -2389,9 +2424,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Detail-page enrichment for both price AND time.** A day of the
   card's `dates[]` has no clock and is stored as SGT midnight (#183;
   until then UTC midnight, which the site showed as 8:00 am). When
-  the start is a midnight, 4 strategies in order: JSON-LD →
-  daily-operating-hours → "held/scheduled at Xpm" → "Show Time:
-  7.30PM".
+  the start is still a midnight after the Dates panel, the rest of the
+  page is asked in this order and the first hour counts
+  (`STRATEGIES` in `lib/handlers/sportshub-time.ts`): JSON-LD → the
+  first night on an "Event Time" card that names the nights of a run →
+  the "Event Time" card → **stop here if the page has `tkg-text-card`
+  cards** → "Show Time: 7.30PM" in the text → the second hour after
+  "Doors open time" (an hour that no clock has ends the search) → daily
+  opening hours → "held/scheduled/happening at … at 8pm". The top of
+  that file lists every step that writes `start_time`.
 - **`extractKallangPrice`** anchored on the literal "Price" label —
   ignores body $10 amounts (Stadium's standard non-refundable fee,
   not ticket prices).
@@ -2407,9 +2448,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   days untouched, start date a day off the live listing) and were
   found by accident, not by an alert. `reportAbandonedRows` now
   reports these into the digest at the end of every sportshub scrape
-  whose rows came from the AEM blob. A run fed by a fallback parser
-  skips it with a Watch line, because the fallbacks' href ids never
-  match the stored blob ids (#242);
+  that read the AEM blob. A run without it skips the check with a
+  Watch line (#242);
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub` repairs them. Full mechanism, safety properties and why
   the repair cannot be maintenance SQL: `docs/data-pipeline.md` §5.
@@ -2424,11 +2464,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
-- **The two parse paths are mutually exclusive**, so this was never
-  "both parsers ran": `parseEventCards` (legacy Drupal DOM) runs only
-  when `parseCardListingJson` (AEM, primary) yields zero. Keep it
-  that way — running both would double-insert every event under two
-  slug spellings, which is exactly the fault above but permanent.
+- **A day or an hour that does not exist is not stored (#777).** A day
+  of the card's `dates[]` that the calendar does not have is left out
+  and named under Watch. A card with no real day left gives no row, like
+  one with no dates yet, and its page is not opened. An hour that no
+  clock has (`45PM`, `11.75AM`) is not taken. The Dates panel then has a
+  day and no hour. In the text of the page, the search ends after "Doors
+  open time", and elsewhere the next place is asked.
+  Such a start ended the run, or the database refused every row in its
+  request.
+- **A run without the AEM blob writes nothing (#293).** Cards on the
+  page, or else on the old `/events` pages, can still name the shows
+  (`showsOnCards()`), but the old listing spells a slug the old way
+  and a card says less than the stored row. Written, it was a second
+  row of the show, or it took the hours and the price from the stored
+  one. So no event page is opened, the run reports 0 found and counts
+  as a dry day, and one Watch line says how many shows the cards name
+  and which have no stored row (matched by id, then by title). Those
+  are written when the blob can be read again. Never write from both
+  listings: every show would be stored under two slugs.
 - **A multi-match series is one row PER MATCH (2026-11-06).** When a
   detail page's price table has one column per dated match (Mizuho
   Blue Challenge: `Singapore VS Paraguay | Japan VS Brazil | …`),
@@ -2462,6 +2516,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
   be the run itself, so it stays `unrecognised`, and a window that is
   the panel's only line still reports "no date parsed".
+- **A Dates panel with one day makes the show a single one (#779).** The
+  card can still list days that are over or called off, and the site
+  listed the show on those and not on its real day. The sessions of the
+  card go, and `raw_date_text` becomes the day of the panel: a show without
+  an hour is asked of DeepSeek, which read an old day from "6, 13 & 20 Mar
+  2027" and from "6 - 8 Mar 2027". When the panel cannot be read, the days
+  of the card stay.
 - **A run of days without a clock ends on its last day (#499).** `8 - 10
   Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
   midnight, how a bare date is stored. Until 2026-12-23 the last day came

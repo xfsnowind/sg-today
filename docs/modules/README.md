@@ -107,7 +107,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 
 **Docs that the code contradicts.** These statements in `CLAUDE.md` and `docs/` do not match the code:
 
-- "Scrapers are thin (fetch only)". Four of 17 sources are thin. `sports-hub.ts` and `eventbrite.ts` hold most of their own parsing (PIPE-14).
+- "Scrapers are thin (fetch only)". Four of 17 sources are thin. `eventbrite.ts` holds most of its own parsing (PIPE-14).
 - "Route non-OK statuses and network errors through `recordFetchFailure`". On a listing failure eventbrite and meetup throw instead, which the run does see. Every other enabled source records it.
 
 ## Keeping this guide true
