@@ -69,6 +69,9 @@ function stripHtml(text: string): string {
     .trim();
 }
 
+/** `# ` to `###### ` in front of a description. It is one line here, so all of it was a heading (#762). */
+const HEADING_MARKS = /^(?:#{1,6}(?:\s+|$))+/;
+
 function trimDescription(text: string): string {
   if (text.length <= MAX_DESCRIPTION_CHARS) return text;
   // Cut at the last sentence boundary that fits in budget; otherwise hard-cut.
@@ -170,7 +173,9 @@ export function formatEventCard(
   event: Event & { occurrence_date?: string },
   options: { allDay?: boolean } = {},
 ): string {
-  const lines: string[] = [`### ${event.title}`, ""];
+  // A heading ends at a line break, and a meetup title can have some.
+  const title = event.title.replace(/\s*[\r\n]\s*/g, " ");
+  const lines: string[] = [`### ${title}`, ""];
 
   const when = formatWhenLine(event, options);
   if (when) lines.push(`- **When:** ${when}`);
@@ -201,7 +206,7 @@ export function formatEventCard(
   }
 
   if (event.description) {
-    const cleaned = stripHtml(event.description);
+    const cleaned = stripHtml(event.description).replace(HEADING_MARKS, "");
     if (cleaned) {
       lines.push("");
       lines.push(trimDescription(cleaned));
