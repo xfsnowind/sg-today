@@ -119,11 +119,11 @@ overrides:
   # "^1.2.1", so ^1.2.2 is a same-minor patch bump; single 1.x line in the tree.
   source-map-js: "^1.2.2"
   # GHSA-mrhx-c7xc-m3w5 (HIGH): zod <4.6.6, memory exhaustion validating
-  # oversized constrained collections. RUNTIME via apps/scraper >
-  # @anthropic-ai/sdk > zod (4.1.11; blocked the pre-push hook on 2026-10-26).
-  # Scoped to @4: there is no patched 3.x, and the 3.x copies (miniflare,
-  # @vercel/*) sit only under next-on-pages, so the gate reports them as
-  # toolchain warnings. The sdk's peer range is "^3.25.0 || ^4.0.0".
+  # oversized constrained collections. Added for a runtime path that is gone. It
+  # stays for the build toolchain: without it the vercel CLI under next-on-pages
+  # resolves zod 4.1.11 (3 paths). Scoped to @4: there is no patched 3.x, and the
+  # 3.x copies (miniflare, @vercel/*) sit only under next-on-pages, so the gate
+  # reports them as toolchain warnings.
   "zod@4": "^4.6.6"
 # No `auditConfig.ignoreGhsas` (removed 2026-10-03): the CI gate
 # (scripts/audit-gate.mjs) now classifies advisories by their dependency paths,

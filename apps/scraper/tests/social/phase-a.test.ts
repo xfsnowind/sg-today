@@ -798,10 +798,9 @@ describe("narrowCandidates", () => {
 
 describe("decodeTitleEntities", () => {
   // A live weekend-essentials run selected "In a Day&#39;s Work: Orchid
-  // Specialist". Only src/social/image.ts decodes entities; the reel path runs
-  // titles through escapeXml, which would RE-escape the ampersand and print
-  // "&#39;" on the slide. Decoding at selection time means every downstream
-  // renderer — carousel, reel, caption — gets a clean string.
+  // Specialist". A renderer that runs titles through escapeXml RE-escapes the
+  // ampersand and prints "&#39;" on the slide. Decoding at selection time means
+  // every downstream renderer — carousel, reel, caption — gets a clean string.
   it("decodes the entities that show up in scraped titles", () => {
     expect(decodeTitleEntities("In a Day&#39;s Work")).toBe("In a Day's Work");
     expect(decodeTitleEntities("Arts &amp; Crafts")).toBe("Arts & Crafts");

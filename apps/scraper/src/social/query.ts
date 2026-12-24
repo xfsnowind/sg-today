@@ -7,11 +7,6 @@ import { policyOf } from "./theme-policy.js";
 import { assertEventsAreFuture, computeDateWindow, dateRangeOf } from "./theme-window.js";
 import type { Platform, ThemeConfig } from "./types.js";
 
-/** For `generate.ts`, which is frozen (docs/refactor/frozen-dead-code.md). Import it from event-facts.js. */
-export { toSelectedEvent } from "./event-facts.js";
-
-export type ValueBias = "free" | "value" | "balanced";
-
 /**
  * The best `maxEvents` of all the stored events on one theme's days, each with
  * the largest image its source page offers. `releaseDate` is the day the post
