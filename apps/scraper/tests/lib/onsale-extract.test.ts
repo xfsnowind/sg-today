@@ -342,6 +342,7 @@ describe("extractOnSale", () => {
   it.each([
     ["no start", null],
     ["a day without an hour", { year: 2026, month: 9, day: 11, hour: null, minute: null }],
+    ["a month without a day", { year: 2026, month: 9, day: 0, hour: 0, minute: 0 }],
     ["the zeros of the prompt", { year: 0, month: 0, day: 0, hour: 0, minute: 0 }],
   ])("remembers a tier that is named without a time: %s", async (_, start) => {
     const upsert = mockCacheMiss();

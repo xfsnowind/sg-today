@@ -81,14 +81,27 @@ const SYSTEM_PROMPT =
   "Return JSON only, no markdown fences." +
   UNTRUSTED_NOTE;
 
+const DAY_KEYS = ["year", "month", "day"];
+const PART_KEYS = [...DAY_KEYS, "hour", "minute"];
+
 /** Narrow unknown model output to `OnSaleParts` without trusting it. */
 function asParts(v: unknown): OnSaleParts | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
-  const nums = ["year", "month", "day", "hour", "minute"].map((k) => o[k]);
+  const nums = PART_KEYS.map((k) => o[k]);
   if (nums.some((n) => typeof n !== "number")) return null;
   const [year, month, day, hour, minute] = nums as number[];
   return { year, month, day, hour, minute };
+}
+
+/**
+ * A tier the page names without a time ("to be announced"): no start, or a start with
+ * a part left empty, as null or as the 0 of the prompt's example.
+ */
+function isUntimed(tier: { start?: Record<string, unknown> | null } | null): boolean {
+  const start = tier?.start;
+  if (start === null) return true;
+  return PART_KEYS.some((k) => start?.[k] === null) || DAY_KEYS.some((k) => start?.[k] === 0);
 }
 
 /**
@@ -151,7 +164,7 @@ const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confi
   maxTokens: ONSALE_MAX_TOKENS,
   thinking: "on",
   count: ({ source }) => recordOnSaleCall(source),
-  parse: ({ parsed, usage, attempts, timedOut }) => {
+  parse: ({ parsed, usage, attempts, timedOut }, { title }) => {
     if (process.env.ONSALE_DEBUG) {
       console.log(
         "[onsale-debug]",
@@ -181,6 +194,15 @@ const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, { tiers: OnSaleTier[]; confi
         endsAt: endParts ? onSaleInstantFromParts(endParts) : null,
         showDate: typeof row.showDate === "string" ? row.showDate : null,
       });
+    }
+    // Tiers, and none that can be read, is an answer in the wrong form and not "no
+    // release", which the cache would repeat for a year (#712).
+    if (tiers.length === 0 && !obj.tiers.every(isUntimed)) {
+      console.warn(
+        `[onsale] no tier can be read in the answer for "${title}", treated as no answer: ` +
+          JSON.stringify(obj.tiers).slice(0, 500),
+      );
+      return null;
     }
     return { tiers, confidence: typeof obj.confidence === "number" ? obj.confidence : 0 };
   },
