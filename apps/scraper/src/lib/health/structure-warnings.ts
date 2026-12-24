@@ -65,10 +65,11 @@ export interface StructureWarning {
    * (#264, #269; more than half is a parse break and has no kind), the price
    * of a few nparks events whose page named none (#441, same rule), an event
    * whose `source_id` an earlier, different event of the run has (#451), a
-   * session on a day the calendar does not have, "29 Feb 2027" (#269), or an
-   * event whose own start or end is on such a day (#598). Filed under Watch and
-   * never escalates: a show postponed to "To be announced" can stay so for weeks
-   * (PR #327 review).
+   * session on a day the calendar does not have, "29 Feb 2027" (#269), an
+   * event whose own start or end is on such a day (#598), or a few events that
+   * came without an id, a title or a start (#710, same rule). Filed under Watch
+   * and never escalates: a show postponed to "To be announced" can stay so for
+   * weeks (PR #327 review).
    *
    * "listing-404": a page of the listing itself answered 404, so nothing was
    * parsed and nothing after it was read. As a fetch failure it would read as a
