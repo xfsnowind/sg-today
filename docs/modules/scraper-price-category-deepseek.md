@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 38 tracked files, 7,109 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 39 tracked files, 7,246 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -10,7 +10,7 @@ Nothing here runs on its own. Callers start it.
 
 | Trigger | Path | What it reaches |
 | --- | --- | --- |
-| Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `getCachedDeepSeekCategory`, `enqueueSuspicious` |
+| Daily scrape, `lib/run/run-daily.ts` then `lib/run/orchestrator.ts` | `upsertEvents` in `lib/store/upsert.ts` | `categorizeEvent`, `loadCategoryKeywords`, `routeSuspiciousCategories` |
 | End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
 | Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
@@ -47,7 +47,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/i
 | Cache | File | Key | TTL | Read by |
 | --- | --- | --- | --- | --- |
 | `deepseek_date_cache` | `deepseek-cache.ts` | `(source, hashRawText(source, raw_text))` | `CACHE_TTL_DAYS` = 60 | date slice and `sources/eventbrite.ts`, `sources/sistic.ts` |
-| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `lib/store/upsert.ts` |
+| `deepseek_category_cache` | `deepseek-category-cache.ts` | `(source, source_id)`, fallback `(source, title_key)` | `CATEGORY_CACHE_TTL_DAYS` = 365 | `category/route-suspicious.ts` |
 | `deepseek_onsale_cache` | `deepseek-onsale-cache.ts` | `(source, hashRawText(source, signature))` | `ONSALE_CACHE_TTL_DAYS` = 365 | `onsale-extract.ts` |
 
 `deepseek-answer-policy.ts` decides what the date cache may store (`answerToCache`) and what a stored row means (`classifyCachedDate`). The category cache's title fallback key comes from `categoryTitleKey` in `category-title-key.ts`.
@@ -57,7 +57,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/i
 1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rule-engine.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
 2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
 3. `isSuspiciousCategory` in `categorize.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
-4. A suspicious event is checked against `getCachedDeepSeekCategory`. On a miss it goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
+4. `routeSuspiciousCategories` in `route-suspicious.ts` checks each written row that is suspicious against `getCachedDeepSeekCategory`, unless an admin confirmed it. A hit is written to `events`. On a miss the row goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
 5. `processBatch` calls `callDeepSeekCategory`, writes changed categories to `events`, caches every answer with `putCachedDeepSeekCategory`, and learns `category_keywords` rows with `buildKeywordRules`. It then calls `clearCategoryKeywordCache`.
 6. `touchCategoryKeywords` stamps `last_used_at` on the learned rules that fired.
 
@@ -109,9 +109,10 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which results are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `CategoryKeywordRule` | 646 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 672 |
 | `category/category-anchor.ts` | Pure: the anchor of a learned keyword rule, cut from a title or proposed by the model, and the rows it makes | `extractCategoryKeyword`, `isUsableCategoryKeyword`, `needsAnchorSuggestion`, `chooseAnchor`, `buildKeywordRules` | 151 |
 | `category/category-batch.ts` | One category call for a batch: prompt, call, apply, cache and learn | `processBatch`, `chunkCategoryBatches`, `buildCategoryPrompt` | 515 |
+| `category/route-suspicious.ts` | A written row with a suspicious category: apply the cached answer, or queue the question | `routeSuspiciousCategories`, `WrittenRow` | 111 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |

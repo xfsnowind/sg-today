@@ -34,7 +34,7 @@ export function RunCard({ run }: { run: MergedRun }) {
       const res = await adminFetch("/admin/api/ai-fix", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ run_id: run.id } satisfies AiFixRequest),
+        body: JSON.stringify({ run_id: run.reportRunId } satisfies AiFixRequest),
       });
       const data = (await res.json()) as AiFixResponse & Partial<ApiError>;
       if (!res.ok) {
