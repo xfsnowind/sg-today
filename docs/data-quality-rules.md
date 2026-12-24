@@ -139,7 +139,7 @@ Run after every scraper change:
 
 - OnePA: API does not return images — gradient placeholders used
 - Esplanade: anchor scan extracts dates only, no specific times
-- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
+- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end; 08:00 or 23:59 SGT on both ends of a run). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
 - Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment

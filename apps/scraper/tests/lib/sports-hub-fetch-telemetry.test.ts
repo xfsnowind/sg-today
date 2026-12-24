@@ -141,6 +141,13 @@ describe("sportshub detail-page telemetry", () => {
 // log then blamed a markup change, so the digest could not tell an access
 // block from a parse break from a quiet day.
 describe("sportshub listing telemetry", () => {
+  /** Every run that read no listing says that it did not look for abandoned rows. */
+  const ABANDONED_CHECK = "abandonedRows check";
+  const warnedSelectors = () =>
+    drainStructureWarnings()
+      .filter((w) => w.source === "sportshub")
+      .map((w) => w.selector);
+
   beforeEach(() => {
     resetFetchFailures();
     resetStructureWarnings();
@@ -159,7 +166,7 @@ describe("sportshub listing telemetry", () => {
     const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
     expect(rows.map((f) => f.status)).toEqual([500]);
     expect(rows[0].urls).toContain(EVENTS_URL);
-    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+    expect(warnedSelectors()).toEqual([ABANDONED_CHECK]);
   });
 
   it("records a network error on the listing as a fetch failure", async () => {
@@ -176,7 +183,7 @@ describe("sportshub listing telemetry", () => {
     expect(result.found).toBe(0);
     const rows = drainFetchFailures().filter((f) => f.source === "sportshub");
     expect(rows.some((f) => f.error?.includes("socket hang up"))).toBe(true);
-    expect(drainStructureWarnings().filter((w) => w.source === "sportshub")).toEqual([]);
+    expect(warnedSelectors()).toEqual([ABANDONED_CHECK]);
   });
 
   it("records a structure warning when the listing answers 200 but yields no events", async () => {
@@ -194,8 +201,6 @@ describe("sportshub listing telemetry", () => {
 
     expect(result.found).toBe(0);
     expect(drainFetchFailures().filter((f) => f.source === "sportshub")).toEqual([]);
-    const warnings = drainStructureWarnings().filter((w) => w.source === "sportshub");
-    expect(warnings).toHaveLength(1);
-    expect(warnings[0].url).toBe(EVENTS_URL);
+    expect(warnedSelectors()).toEqual(["cardListing data-props cardList", ABANDONED_CHECK]);
   });
 });
