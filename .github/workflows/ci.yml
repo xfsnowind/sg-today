@@ -104,7 +104,7 @@ jobs:
         run: node scripts/audit-gate.mjs
 
       # Every package's `typecheck` script, through turbo. The scraper's also
-      # checks apps/scraper/scripts/ (tsconfig.scripts.json).
+      # checks apps/scraper/scripts/ and tests/ (tsconfig.scripts.json).
       - name: Type check
         run: pnpm typecheck
 

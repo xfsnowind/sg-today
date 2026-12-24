@@ -1,3 +1,5 @@
+import { sgtParts } from "@sg-today/types";
+
 /**
  * Known museum/venue operating hours in Singapore.
  * Used to determine if an exhibition is currently "open" at display time.
@@ -46,10 +48,7 @@ export function getOpenStatus(
   mockNow?: Date,
   venueName?: string | null,
 ): OpenStatus {
-  const now = mockNow ?? new Date();
-  const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const hour = sgt.getHours();
-  const day = sgt.getDay(); // 0=Sun
+  const { hour, weekday: day } = sgtParts((mockNow ?? new Date()).getTime()); // 0=Sun
   const isFriday = day === 5;
 
   // Find matching venue hours

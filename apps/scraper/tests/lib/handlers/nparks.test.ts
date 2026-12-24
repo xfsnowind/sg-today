@@ -8,43 +8,43 @@ import {
 describe("nparks handler", () => {
   describe("parseDateRange", () => {
     it("parses 'DD Mon YYYY - DD Mon YYYY' range", () => {
-      const [start, end] = parseDateRange("10 Jan 2026 - 20 Feb 2026");
+      const [start, end] = parseDateRange("10 Jan 2026 - 20 Feb 2026")!;
       expect(start).toBe("2026-01-10T00:00:00.000Z");
       expect(end).toBe("2026-02-20T00:00:00.000Z");
     });
 
     it("parses range with en-dash separator", () => {
-      const [start, end] = parseDateRange("1 Mar 2026 \u2013 15 Apr 2026");
+      const [start, end] = parseDateRange("1 Mar 2026 \u2013 15 Apr 2026")!;
       expect(start).toBe("2026-03-01T00:00:00.000Z");
       expect(end).toBe("2026-04-15T00:00:00.000Z");
     });
 
     it("parses range with em-dash separator", () => {
-      const [start, end] = parseDateRange("5 Jun 2026 \u2014 30 Jun 2026");
+      const [start, end] = parseDateRange("5 Jun 2026 \u2014 30 Jun 2026")!;
       expect(start).toBe("2026-06-05T00:00:00.000Z");
       expect(end).toBe("2026-06-30T00:00:00.000Z");
     });
 
     it("parses range spanning years", () => {
-      const [start, end] = parseDateRange("25 Dec 2025 - 5 Jan 2026");
+      const [start, end] = parseDateRange("25 Dec 2025 - 5 Jan 2026")!;
       expect(start).toBe("2025-12-25T00:00:00.000Z");
       expect(end).toBe("2026-01-05T00:00:00.000Z");
     });
 
     it("parses range with extra whitespace", () => {
-      const [start, end] = parseDateRange("  10  Jan  2026  -  20  Feb  2026  ");
+      const [start, end] = parseDateRange("  10  Jan  2026  -  20  Feb  2026  ")!;
       expect(start).toBe("2026-01-10T00:00:00.000Z");
       expect(end).toBe("2026-02-20T00:00:00.000Z");
     });
 
     it("parses single date 'DD Mon YYYY'", () => {
-      const [start, end] = parseDateRange("15 May 2026");
+      const [start, end] = parseDateRange("15 May 2026")!;
       expect(start).toBe("2026-05-15T00:00:00.000Z");
       expect(end).toBeNull();
     });
 
     it("parses single date with leading single digit", () => {
-      const [start, end] = parseDateRange("3 Oct 2026");
+      const [start, end] = parseDateRange("3 Oct 2026")!;
       expect(start).toBe("2026-10-03T00:00:00.000Z");
       expect(end).toBeNull();
     });
@@ -64,7 +64,7 @@ describe("nparks handler", () => {
     });
 
     it("handles case-insensitive month abbreviations", () => {
-      const [start, end] = parseDateRange("10 JAN 2026 - 20 FEB 2026");
+      const [start, end] = parseDateRange("10 JAN 2026 - 20 FEB 2026")!;
       expect(start).toBe("2026-01-10T00:00:00.000Z");
       expect(end).toBe("2026-02-20T00:00:00.000Z");
     });

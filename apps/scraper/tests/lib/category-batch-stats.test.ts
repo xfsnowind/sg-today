@@ -84,7 +84,7 @@ describe("processBatch → DeepSeek call log", () => {
     // the digest's bottom section (pinned by email-category-batch-detail.test.ts
     // and by the title case below); asserting exact shape here
     // would make every additive field a failure in an unrelated test.
-    expect(s.calls[0]).toMatchObject({
+    expect(s.calls?.[0]).toMatchObject({
       source: "category-batch",
       kind: "category",
       title: "3 events",
@@ -103,13 +103,13 @@ describe("processBatch → DeepSeek call log", () => {
     await processBatch(makeBatch(2));
 
     const s = getStats();
-    expect(s.token_usage_by_source["category-batch"].category).toEqual({
+    expect(s.token_usage_by_source?.["category-batch"].category).toEqual({
       calls: 2,
       prompt: 2000,
       completion: 200,
       total: 2200,
     });
-    expect(s.total_tokens.total).toBe(2200);
+    expect(s.total_tokens?.total).toBe(2200);
   });
 
   it("logs a failed batch (null parse) as outcome 'failed'", async () => {
@@ -119,13 +119,13 @@ describe("processBatch → DeepSeek call log", () => {
 
     const s = getStats();
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0]).toMatchObject({
+    expect(s.calls?.[0]).toMatchObject({
       source: "category-batch",
       kind: "category",
       title: "4 events",
       outcome: "failed",
     });
-    expect(s.calls[0].usage).toBeUndefined();
+    expect(s.calls![0].usage).toBeUndefined();
   });
 
   it("does not log a call when SKIP_DEEPSEEK short-circuits", async () => {
@@ -173,7 +173,7 @@ describe("processBatch → DeepSeek call log", () => {
 
     const { calls } = getStats();
     expect(calls).toHaveLength(1);
-    const [rec] = calls;
+    const [rec] = calls ?? [];
     expect(rec.source).toBe("category-batch");
     // The compact one-line label is unchanged — the detail is additive.
     expect(rec.title).toBe("2 events");

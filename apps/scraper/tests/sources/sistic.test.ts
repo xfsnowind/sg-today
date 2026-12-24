@@ -78,7 +78,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 import { sisticRow, sisticRows } from "../helpers/sistic-rows.js";
 
 function makeListResponse(
@@ -661,7 +661,7 @@ describe("scrapeSistic", () => {
     });
 
     const written = () =>
-      (upsertEvents as ReturnType<typeof vi.fn>).mock.calls.flatMap((c) => c[0] as EventInsert[]);
+      (upsertEvents as ReturnType<typeof vi.fn>).mock.calls.flatMap((c) => c[0] as ScraperEvent[]);
 
     it("is written, so the row's end_time moves into the past", async () => {
       mockLoadUnendedRowIds.mockResolvedValue(new Set(["shortened-run"]));
@@ -911,7 +911,7 @@ describe("scrapeSistic", () => {
     const scrapeUndated = (
       notes: string,
       answer?: { start_time: string; end_time?: string },
-      { listed = LISTED, detailDate = listed } = {},
+      { listed = LISTED, detailDate = listed }: { listed?: string; detailDate?: string } = {},
     ) => {
       if (answer) {
         vi.mocked(applyDateAutoFix).mockImplementationOnce(async (event) => {
@@ -1361,7 +1361,7 @@ describe("fetchDetailTime", () => {
 });
 
 describe("enrichWithDetailTimes", () => {
-  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+  function makeInsert(overrides: Partial<ScraperEvent>): ScraperEvent {
     return {
       title: "Test Event",
       start_time: "2026-05-15T00:00:00.000Z",
@@ -1375,7 +1375,7 @@ describe("enrichWithDetailTimes", () => {
   }
 
   it("enriches midnight-UTC events with detail API times", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Midnight Event",
         start_time: "2026-05-15T00:00:00.000Z",
@@ -1407,7 +1407,7 @@ describe("enrichWithDetailTimes", () => {
     // Bug fix: An event with 03:00 SGT (not midnight UTC) should still be enriched
     // via the detail API. A DB rule injected "03:00" but the detail API has the
     // correct session times. The old gate only enriched midnight-UTC events.
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Seascape Knife Painting",
         start_time: "2026-05-14T19:00:00.000Z", // 03:00 SGT next day = 19:00 UTC prev day
@@ -1436,7 +1436,7 @@ describe("enrichWithDetailTimes", () => {
   });
 
   it("skips events with confident non-suspicious times", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Already Has Time",
         start_time: "2026-05-15T10:00:00+08:00",
@@ -1462,7 +1462,7 @@ describe("enrichWithDetailTimes", () => {
 
   it("clears end_time when end <= start after enrichment", async () => {
     // end_time is same-day midnight UTC — will become earlier than enriched start
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Inverted End",
         start_time: "2026-05-15T00:00:00.000Z",
@@ -1892,7 +1892,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
 });
 
 describe("enrichWithDetailTimes — future event date preservation", () => {
-  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+  function makeInsert(overrides: Partial<ScraperEvent>): ScraperEvent {
     return {
       title: "Test Event",
       start_time: "2026-05-15T00:00:00.000Z",
@@ -1910,7 +1910,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
     // The detail API returns a session date in the past (e.g. "next Tuesday" resolved to Apr 2025).
     // enrichWithDetailTimes should keep the original future date but apply the returned time.
     const futureDate = "2026-10-29T00:00:00.000Z"; // future
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "CATS the Musical",
         start_time: futureDate,
@@ -1943,7 +1943,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
   it("uses end_time date from existing event when result has end time but no endDate", async () => {
     // Event has an end_time (series end date), and detail returns an end time but no endDate.
     // Should use the existing event's end_time date for the end.
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Long Running Show",
         start_time: "2026-05-01T00:00:00.000Z",
@@ -1982,7 +1982,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
     // This tests the specific code path: endDateSource = existing event's end_time date
     // We need fetchDetailTime to return a result with end but no endDate.
     // Use event_date (simple time extraction) which returns time-only (no date/endDate).
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Multi-Day Festival",
         start_time: "2026-05-10T00:00:00.000Z",
@@ -2020,7 +2020,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
 
   it("clears end_time when it becomes inverted (end <= start) after enrichment", async () => {
     // After enrichment, end_time becomes less than or equal to start_time — should be cleared
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Inverted Enrichment",
         start_time: "2026-05-15T00:00:00.000Z",
@@ -2072,7 +2072,7 @@ describe("fetchDetailTime — edge cases", () => {
 });
 
 describe("enrichWithDetailTimes — past event uses result date", () => {
-  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+  function makeInsert(overrides: Partial<ScraperEvent>): ScraperEvent {
     return {
       title: "Test Event",
       start_time: "2020-01-01T00:00:00.000Z",
@@ -2088,7 +2088,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
   it("uses result.date for past events (originalMs <= nowMs)", async () => {
     // Event start_time is in the past (Jan 2020)
     // The detail API returns a session date — should use that date
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Already Running Show",
         start_time: "2020-01-01T00:00:00.000Z",
@@ -2121,7 +2121,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
   it("uses normStartDate for end when result has no endDate and event has no end_time", async () => {
     // result.end exists but result.endDate is null AND event end_time is null
     // → endDateSource falls back to normStartDate
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Single Day Show",
         start_time: "2020-01-01T00:00:00.000Z",
@@ -2223,7 +2223,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
   ])(
     "ends past midnight on the next day: $name",
     async ({ eventDate, notes, listingStart, listingEnd, start, end, lastNight }: LateNight) => {
-      const inserts: EventInsert[] = [
+      const inserts: ScraperEvent[] = [
         makeInsert({
           title: "Late Night Show",
           start_time: listingStart ?? "2099-12-26T00:00:00.000Z",
@@ -2258,7 +2258,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
   it("uses normStartDate for end via simple time extraction (date=null, endDate=null)", async () => {
     // fetchDetailTime returns via simple extraction: { start, end, date: null, endDate: null }
     // enrichWithDetailTimes: result.endDate is null, event has no end_time → normStartDate
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Time Only Show",
         start_time: "2020-06-15T00:00:00.000Z", // past, midnight UTC
@@ -2912,7 +2912,7 @@ describe("formatErrorReason", () => {
 });
 
 describe("generateSisticOccurrences", () => {
-  function makeInsert(overrides: Partial<EventInsert>): EventInsert {
+  function makeInsert(overrides: Partial<ScraperEvent>): ScraperEvent {
     return {
       title: "Test Event",
       start_time: "2026-04-10T00:00:00.000Z",
@@ -2927,7 +2927,7 @@ describe("generateSisticOccurrences", () => {
   }
 
   it("sets is_recurring and generates occurrences for EXPLICIT event_date_notes", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Explicit Session Workshop",
         source_id: "explicit-workshop",
@@ -2955,11 +2955,7 @@ describe("generateSisticOccurrences", () => {
     expect(inserts[0].is_recurring).toBe(true);
     expect(inserts[0].recurrence_pattern).toBeTruthy();
 
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
+    const pending = inserts[0]._pendingOccurrences!;
     expect(pending).toBeDefined();
     expect(pending.length).toBe(2);
     expect(pending[0].date).toBe("2026-04-10");
@@ -2971,7 +2967,7 @@ describe("generateSisticOccurrences", () => {
   });
 
   it("generates occurrences for RECURRING event_date_notes via generateOccurrences", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Every Saturday Show",
         source_id: "recurring-show",
@@ -3000,11 +2996,7 @@ describe("generateSisticOccurrences", () => {
     expect(inserts[0].is_recurring).toBe(true);
     expect(inserts[0].recurrence_pattern).toBeTruthy();
 
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
+    const pending = inserts[0]._pendingOccurrences!;
     expect(pending).toBeDefined();
     expect(pending.length).toBeGreaterThanOrEqual(3); // 4 Saturdays in April
     // First occurrence should be 2026-04-04 (Saturday)
@@ -3017,7 +3009,7 @@ describe("generateSisticOccurrences", () => {
     // "30 Dec - 14 Feb 2027" is a real event_date shape (fixture) that the
     // range reader cannot parse. A date-only row starts at SGT midnight, so
     // 30 Dec 00:00 SGT is 29 Dec 16:00 UTC, a Tuesday.
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Twice Weekly Show",
         source_id: "twice-weekly",
@@ -3038,9 +3030,7 @@ describe("generateSisticOccurrences", () => {
 
     await generateSisticOccurrences(sisticRows(inserts));
 
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
-      date: string;
-    }[];
+    const pending = inserts[0]._pendingOccurrences!;
     expect(pending[0].date).toBe("2027-01-03");
     expect(pending.at(-1)?.date).toBe("2027-02-14");
   });
@@ -3048,7 +3038,7 @@ describe("generateSisticOccurrences", () => {
   // #123: the grouped dates took the first year in event_date, the run's END
   // year here, so the May sessions landed after the run ended.
   it("gives each GROUPED session the year that puts it inside a cross-year run", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         source_id: "cross-year-grouped",
         start_time: "2026-05-14T16:00:00.000Z",
@@ -3071,9 +3061,7 @@ describe("generateSisticOccurrences", () => {
 
     await generateSisticOccurrences(sisticRows(inserts));
 
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
-      date: string;
-    }[];
+    const pending = inserts[0]._pendingOccurrences!;
     expect(pending.map((o) => o.date)).toEqual([
       "2026-05-15",
       "2026-05-16",
@@ -3086,7 +3074,7 @@ describe("generateSisticOccurrences", () => {
     // Long date span (>14 days) triggers shouldGenerateOccurrences, but with
     // no notes we can't materialise occurrences. is_recurring must remain
     // unset so the event isn't persisted as recurring with zero occurrences.
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Long Exhibition",
         source_id: "long-exhibition",
@@ -3113,12 +3101,12 @@ describe("generateSisticOccurrences", () => {
     await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBeUndefined();
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
+    const pending = inserts[0]._pendingOccurrences;
     expect(pending).toBeUndefined();
   });
 
   it("skips events not detected as recurring by the classifier", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Single Day Event",
         source_id: "single-day-event",
@@ -3132,13 +3120,13 @@ describe("generateSisticOccurrences", () => {
     await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBeUndefined();
-    expect((inserts[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
+    expect(inserts[0]._pendingOccurrences).toBeUndefined();
     // No detail API calls should be made
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
   it("handles fetch failure gracefully without crashing", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Network Fail Event",
         source_id: "network-fail",
@@ -3156,12 +3144,12 @@ describe("generateSisticOccurrences", () => {
     // materialise occurrences, so persisting recurring=true would yield an
     // empty event_occurrences row set.
     expect(inserts[0].is_recurring).toBeUndefined();
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
+    const pending = inserts[0]._pendingOccurrences;
     expect(pending).toBeUndefined();
   });
 
   it("generates GROUPED occurrences from date-grouped notes", async () => {
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({
         title: "Grouped Session Event",
         source_id: "grouped-event",
@@ -3189,11 +3177,7 @@ describe("generateSisticOccurrences", () => {
 
     expect(inserts[0].is_recurring).toBe(true);
 
-    const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
+    const pending = inserts[0]._pendingOccurrences!;
     expect(pending).toBeDefined();
     expect(pending.length).toBe(2);
     expect(pending[0].date).toBe("2026-04-05");
@@ -3208,7 +3192,7 @@ describe("generateSisticOccurrences", () => {
       end_time: "2026-04-25T00:00:00.000Z",
       raw_date_text: "Sat, 4 Apr - Sat, 25 Apr 2026",
     };
-    const inserts: EventInsert[] = [
+    const inserts: ScraperEvent[] = [
       makeInsert({ ...saturdays, source_id: "already-fetched" }),
       makeInsert({ ...saturdays, source_id: "not-fetched" }),
     ];

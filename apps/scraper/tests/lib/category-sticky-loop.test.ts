@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import type { CategoryId } from "@sg-today/types";
 
 /**
  * Issue #5 + #7 — sticky-learning loop integration test.
@@ -102,7 +103,7 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
   // #406: the anchor is taken from the scraped title, but Step 0 read the title
   // after the false-positive phrases and in-word punctuation were removed, so
   // these anchors never matched the event they were learned from.
-  it.each([
+  it.each<[string, CategoryId]>([
     ["Board Games Night", "workshops"],
     ["Card Games Social", "workshops"],
     ["Photo Walk Chinatown", "arts"],
