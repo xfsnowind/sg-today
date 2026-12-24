@@ -238,7 +238,8 @@ interface DescriptionCandidate {
 }
 
 /**
- * The events whose description is worth a request. Two types need richer date/time context:
+ * The events whose description is worth a request, in the order they start, as a run may not reach
+ * the last ones. Two types need richer date/time context:
  *   1. Midnight start time — API provided no specific time; description may have it
  *   2. Multi-day span (>2 days) with recurring title keywords — description has
  *      the actual weekly/daily schedule (e.g. "every Tuesday and Friday, 12:30–1pm")
@@ -246,7 +247,7 @@ interface DescriptionCandidate {
 export function selectDescriptionCandidates(
   listings: { eb: EventbriteResult; insert: ScraperEvent }[],
 ): DescriptionCandidate[] {
-  return listings.flatMap(({ eb, insert }) => {
+  const candidates = listings.flatMap(({ eb, insert }): DescriptionCandidate[] => {
     const midnight = isMidnightUTC(insert.start_time);
     const daysDiff = insert.end_time
       ? (new Date(insert.end_time).getTime() - new Date(insert.start_time).getTime()) /
@@ -260,6 +261,7 @@ export function selectDescriptionCandidates(
     if (!midnight && !isMultiDayRecurring) return [];
     return [{ eb, event: insert, reason: midnight ? "midnight" : "multi-day" }];
   });
+  return candidates.sort((a, b) => a.event.start_time.localeCompare(b.event.start_time));
 }
 
 /** `time` in UTC, or null when it is none ("26:00"). */

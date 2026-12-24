@@ -64,11 +64,11 @@ export async function runCategoryFix(
   // PostgREST answers at most 1000 rows per request, so read page by page
   // (#283). Ordered by id, or pages could repeat rows and miss others.
   const PAGE_SIZE = 1000;
-  const events: Array<SuspiciousCategoryEvent & { review_status?: string | null }> = [];
+  const events: SuspiciousCategoryEvent[] = [];
   for (;;) {
     let query = supabase
       .from("events")
-      .select("id, source_id, title, description, source, category, is_free, review_status", {
+      .select("id, source_id, title, description, source, category, is_free", {
         count: "exact",
       })
       .eq("status", "active");
@@ -84,10 +84,7 @@ export async function runCategoryFix(
     if (data.length === 0 || events.length >= (count ?? 0)) break;
   }
 
-  // A category an admin confirmed is final, as in the scrape (upsert.ts).
-  const suspicious = events.filter(
-    (ev) => ev.review_status !== "confirmed" && isSuspiciousCategory(ev.category ?? [], ev.source),
-  );
+  const suspicious = events.filter((ev) => isSuspiciousCategory(ev.category ?? [], ev.source));
 
   if (suspicious.length === 0) {
     return { fixed: 0, total: 0 };

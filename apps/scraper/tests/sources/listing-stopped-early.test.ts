@@ -630,6 +630,22 @@ describe("luma: event pages that get no answer, each waited for until its time l
     expect(eventPages(run)).toHaveLength(19);
     expect(run.warnings).toEqual([]);
   });
+
+  it("an HTTP error is an answer", async () => {
+    const answers = Object.fromEntries([3, 4, 5, 6, 8, 9, 10, 11].map((n) => [n, silent]));
+    const run = await visit(scrapeLuma, lumaSite(19, { ...answers, 7: BAD_ANSWERS["HTTP 500"] }));
+
+    expect(eventPages(run)).toHaveLength(19);
+    expect(run.warnings).toEqual([]);
+  });
+
+  it("meetup has no such limit, and asks for all of its 20", async () => {
+    const eventAnswers = Object.fromEntries(numbers(20).map((n) => [n, silent]));
+    const run = await visit(scrapeMeetup, meetupSite({}, { events: 20, pages: 1, eventAnswers }));
+
+    expect(meetupEventPages(run)).toBe(20);
+    expect(run.warnings).toEqual([]);
+  });
 });
 
 describe("a refused event page ends the reading of event pages", () => {

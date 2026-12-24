@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 40 tracked files, 7,491 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 40 tracked files, 7,532 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -56,7 +56,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/o
 1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rules/learned-rules.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
 2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
 3. `isSuspiciousCategory` in `categorize.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
-4. `routeSuspiciousCategories` in `route-suspicious.ts` checks each written row that is suspicious against `getCachedDeepSeekCategory`, unless an admin confirmed it. A hit is written to `events`. On a miss the row goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
+4. `routeSuspiciousCategories` in `route-suspicious.ts` checks each written row that is suspicious against `getCachedDeepSeekCategory`, a confirmed one too (#402). A hit is written to `events`. On a miss the row goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
 5. `processBatch` calls `callDeepSeekCategory`, writes changed categories to `events`, caches every answer with `putCachedDeepSeekCategory`, and learns `category_keywords` rows with `buildKeywordRules`. It then calls `clearCategoryKeywordCache`.
 6. `touchCategoryKeywords` stamps `last_used_at` on the learned rules that fired.
 
@@ -110,7 +110,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 676 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 687 |
 | `category/category-anchor.ts` | Pure: the anchor of a learned keyword rule, cut from a title or proposed by the model, and the rows it makes | `extractCategoryKeyword`, `isUsableCategoryKeyword`, `needsAnchorSuggestion`, `chooseAnchor`, `buildKeywordRules`, `refusedOrganiser` | 216 |
 | `category/category-batch.ts` | One category call for a batch: prompt, call, apply, cache and learn | `processBatch`, `chunkCategoryBatches`, `buildCategoryPrompt` | 501 |
 | `category/category-answer.ts` | Pure: the answer to that call, read into one correction per event | `parseCategoryAnswer`, `CategoryFixResult` | 45 |
@@ -118,7 +118,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 91 |
-| `category/backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 97 |
+| `category/backfill-category.ts` | Add-only category recompute for the backfill script | `computeCategoryDelta`, `filterDeltasByCategory` | 90 |
 
 ### Price
 
@@ -130,7 +130,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 62 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `price/price-enrichment.ts` | The price path for a source whose pages name a price only in prose: snippet, stored ask-state, learned pattern, DeepSeek | `enrichPriceFromProse` | 49 |
-| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `FREE_WORD_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 240 |
+| `handlers/_price-base.ts` | Shared fee, noise and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `PRICE_NOISE_RE`, `FREE_ADMISSION_RE`, `FREE_WORD_RE`, `readDonation`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `PriceRange`, `PriceOrFree`, `extractJsonLdOffers` | 277 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 177 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 56 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
@@ -183,7 +183,7 @@ Tables read and written:
 - An empty on-sale signature is never a cache key. `getCachedOnSale` and `putCachedOnSale` both refuse it.
 - A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side, and `buildKeywordRules` saves no rule for an anchor that is only the organiser of a onePA event (#796). See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
 - A new category needs a migration first. The full checklist is in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
-- New fee or free phrases go in `_price-base.ts` so the audit's price verifier (`lib/audit/price-verify.ts`) stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
+- New fee, free or donation phrases go in `_price-base.ts` so the audit's price verifier (`lib/audit/price-verify.ts`) stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
 - `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/audit-sweeps-price.test.ts`.
 - `upcoming-releases.ts` and `reasoning-usage.ts` must not import `supabase.ts` or `deepseek-stats.ts`. The reasons are in each file header.
 - Any change to a regex, keyword table, allow-list or handler here is MODIFY/REMOVE and needs the four-step audit in `CLAUDE.md`.

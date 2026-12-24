@@ -21,7 +21,7 @@ export interface ValidationResult {
  * "7pm", "19:00", the time part of an ISO string. An ISO offset ("+08:00")
  * is not a time, and a dotted date ("06.05.2026") is not one either.
  */
-function namedClockTimes(text: string | null): Set<string> {
+export function namedClockTimes(text: string | null): Set<string> {
   const times = new Set<string>();
   if (!text) return times;
   const bare = text.replace(/(\d{2}:\d{2}:\d{2}(?:\.\d+)?)(?:Z|[+-]\d{2}:?\d{2})/g, "$1");

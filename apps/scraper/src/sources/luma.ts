@@ -51,16 +51,11 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
-import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
-import { reportCutShort, withinBudget } from "../lib/health/budget-cap.js";
-import {
-  type FetchFailure,
-  isRefusal,
-  recordSweepFailures,
-} from "../lib/health/fetch-failure-stats.js";
+import { reportCutShort } from "../lib/health/budget-cap.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -99,14 +94,14 @@ const CATEGORY_PAGE_SIZE = 25;
 // 113 events since the category pages (December 2026), and at 30 it checked the
 // popular ones only (#280).
 const DETAIL_FETCH_LIMIT = 200;
-const DETAIL_FETCH_TIMEOUT_MS = 10_000;
 /**
  * After so many event pages in a row without an answer the site is taken to block us by
  * silence. Each costs the whole time limit: 200 of them are half an hour.
  */
 const MAX_UNANSWERED = 5;
-const OVERRIDE_THRESHOLD_MINUTES = 30;
 
+/** Of a listing page. */
+const FETCH_TIMEOUT_MS = 10_000;
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -248,7 +243,7 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
   // losing the other sources' results. Matches the detail-page enrich timeout.
   const res = await fetchFn(LISTING_URL, {
     headers: BROWSER_HEADERS,
-    signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Luma fetch error: ${res.status}`);
   const events = parseNextData(await res.text()).props?.pageProps?.initialData?.data?.events;
@@ -283,7 +278,7 @@ async function fetchCategoryPage(
     url,
     {
       headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       record: recordListingFailure,
     },
     fetchFn,
@@ -407,86 +402,36 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
 }
 
 /**
- * Override start_time / end_time from the detail page's schema.org Event
- * JSON-LD when it differs from the listing by more than the threshold —
- * guards against the listing surfacing a "display window" instead of the
- * real run (issue #12 §3, same family as STB's feature-window trap).
- * Best-effort and capped: a page that fails is skipped, and recorded through
- * `recordSweepFailures` so a block reaches the digest (#126). A refusal ends it,
- * and so do `MAX_UNANSWERED` pages in a row that got no answer.
+ * Take the times of an event's own page where the listing shows a "display
+ * window" instead of the real run (issue #12 §3, same family as STB's
+ * feature-window trap).
  */
 export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
-  fetchFn: typeof fetch = fetch,
+  fetchFn?: typeof fetch,
 ): Promise<number> {
-  const candidates = events.flatMap((ev) => (ev.source_url ? [{ ev, url: ev.source_url }] : []));
-  const toRead = withinBudget(candidates, DETAIL_FETCH_LIMIT, (listed) => ({
-    source: "luma",
-    selector: "event pages (DETAIL_FETCH_LIMIT)",
-    detail:
-      `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
-      `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
-    url: LISTING_URL,
-  }));
-  let fetched = 0;
-  let corrected = 0;
-  let unanswered = 0;
-  let blocked: string | null = null;
-  const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const { ev, url } of toRead) {
-    if (blocked) break;
-    if (fetched > 0) await pauseBetweenPages();
-    fetched++;
-    let html: string;
-    try {
-      const res = await fetchFn(url, {
-        headers: BROWSER_HEADERS,
-        signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "luma", url, status: res.status });
-        unanswered = 0;
-        if (isRefusal(res.status)) blocked = "the site refused one";
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-      unanswered = 0;
-    } catch (err) {
-      failed.push({ source: "luma", url, error: err instanceof Error ? err.message : String(err) });
-      if (++unanswered === MAX_UNANSWERED) blocked = `${MAX_UNANSWERED} in a row got no answer`;
-      continue;
-    }
-    try {
-      const ld = extractEventJsonLd(html);
-      if (!ld?.startDate) continue;
-      const newStart = new Date(String(ld.startDate));
-      const oldStart = new Date(ev.start_time);
-      if (Number.isNaN(newStart.getTime()) || Number.isNaN(oldStart.getTime())) continue;
-      const deltaMin = Math.abs(newStart.getTime() - oldStart.getTime()) / 60_000;
-      if (deltaMin >= OVERRIDE_THRESHOLD_MINUTES) {
-        ev.start_time = newStart.toISOString();
-        if (ld.endDate) {
-          const newEnd = new Date(String(ld.endDate));
-          if (!Number.isNaN(newEnd.getTime())) ev.end_time = newEnd.toISOString();
-        }
-        corrected++;
-      }
-    } catch {
-      // Best-effort — skip a page whose JSON-LD will not parse.
-    }
-  }
-  recordSweepFailures(failed, fetched, { fewEscalate: blocked !== null });
-  if (blocked) {
-    reportCutShort({
+  const { corrected } = await overrideFromDetailJsonLd(
+    events,
+    {
       source: "luma",
-      selector: "event pages",
-      detail:
-        `read ${fetched - failed.length} of ${toRead.length} event pages before ${blocked}, so the ` +
-        "start times of the rest are not checked this run",
       url: LISTING_URL,
-    });
-  }
+      cap: DETAIL_FETCH_LIMIT,
+      overCap: (listed) => ({
+        selector: "event pages (DETAIL_FETCH_LIMIT)",
+        detail:
+          `read ${DETAIL_FETCH_LIMIT} of ${listed} event pages, so the start times of the other ` +
+          `${listed - DETAIL_FETCH_LIMIT} are not checked this run`,
+      }),
+      maxUnanswered: MAX_UNANSWERED,
+      cutShort: (read, why) => ({
+        selector: "event pages",
+        detail:
+          `read ${read} event pages before ${why}, so the start times of the rest are not ` +
+          "checked this run",
+      }),
+    },
+    fetchFn,
+  );
   return corrected;
 }
 

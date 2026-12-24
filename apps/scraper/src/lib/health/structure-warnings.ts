@@ -28,6 +28,12 @@ export interface StructureWarning {
   selector: string;
   /** What was actually wrong, in operator language. */
   detail: string;
+  /**
+   * The id of the one event the warning is about, when others can have the same
+   * selector. The history folds the digits of every other text, which would give
+   * `show-101` and `show-202` one count of days.
+   */
+  subject?: string;
   url?: string;
   /** One short markup excerpt, so the new shape is visible from the email. */
   sample?: string;
@@ -72,7 +78,8 @@ export interface StructureWarning {
    * whose `source_id` an earlier, different event of the run has (#451), a
    * session on a day the calendar does not have, "29 Feb 2027" (#269), an
    * event whose own start or end is on such a day (#598), the run's own rows in
-   * `scraper_runs` (#156), the later shows of a gbtb week whose text says more
+   * `scraper_runs` (#156), another time read for an event that the operator
+   * confirmed (#401), the later shows of a gbtb week whose text says more
    * than the parser knows (#689), the weekly shows of notes that also have dates and a
    * line that cannot be read (#797), the shows that cards name while the data blob of
    * sportshub's listing cannot be read (#293), or what is on the pages after one that failed
@@ -94,7 +101,7 @@ export interface StructureWarning {
  */
 export const EVENTBRITE_SWEEP_BUDGET_SELECTOR = "404 sweep rows (PRUNE_LIMIT)";
 
-/** Keyed `source|selector|detail` so repeats aggregate into a count. */
+/** Keyed `source|selector|detail|subject` so repeats aggregate into a count. */
 const warnings = new Map<string, StructureWarning>();
 
 /** Longest markup excerpt kept per warning — enough to see the new shape. */
@@ -110,7 +117,7 @@ const MAX_SAMPLE = 300;
  */
 export function recordStructureWarning(w: Omit<StructureWarning, "count">): void {
   try {
-    const key = `${w.source}|${w.selector}|${w.detail}`;
+    const key = `${w.source}|${w.selector}|${w.detail}|${w.subject ?? ""}`;
     const existing = warnings.get(key);
     if (existing) {
       existing.count = (existing.count ?? 1) + 1;

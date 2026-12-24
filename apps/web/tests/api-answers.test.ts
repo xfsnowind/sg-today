@@ -439,33 +439,151 @@ const SAVED_RULE = {
   auto_generated: false,
 };
 const EVENT_STAYS: Replies = { "PATCH db/events": [200, [{ id: "ev-1" }]] };
+const readsEvent = (id: string) =>
+  `GET db/events?select=start_time,end_time,schedule_pattern&id=eq.${id}`;
+const readsSessions = (id: string) =>
+  `GET db/event_occurrences?select=date,start_time,end_time&event_id=eq.${id}` +
+  "&order=date.asc,id.asc&offset=0&limit=1000";
+const writesSessions = (id: string, rows: unknown) =>
+  `POST db/rpc/replace_event_occurrences ${JSON.stringify({ p_event_id: id, p_rows: rows })}`;
+/** Two evenings, 8pm to 10pm. */
+const EVENINGS = ["2026-12-26", "2026-12-27"].map((date) => ({
+  date,
+  start_time: "20:00:00",
+  end_time: "22:00:00",
+}));
+const TWO_EVENINGS: Replies = {
+  ...EVENT_STAYS,
+  "GET db/events": [
+    200,
+    [
+      {
+        start_time: "2026-12-26T12:00:00+00:00",
+        end_time: "2026-12-27T14:00:00+00:00",
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "20:00", endTime: "22:00" },
+      },
+    ],
+  ],
+  "GET db/event_occurrences": [200, EVENINGS],
+  "POST db/rpc/replace_event_occurrences": [204, null],
+};
+const SECOND_EVENING = {
+  eventId: "ev-1",
+  startTime: "2026-12-27T20:00:00+08:00",
+  endTime: "2026-12-27T22:00:00+08:00",
+};
 
 const CONFIRM: Row[] = [
   {
-    name: "both times",
+    name: "both times, as they are stored",
     body: {
       eventId: "ev-1",
       startTime: "2026-12-26T20:00:00+08:00",
-      endTime: "2026-12-26T22:00:00+08:00",
+      endTime: "2026-12-27T22:00:00+08:00",
       saveRule: false,
       rule: null,
     },
-    replies: EVENT_STAYS,
+    replies: TWO_EVENINGS,
     answer: says(200, { ok: true }),
     sent: [
+      readsEvent("ev-1"),
+      readsSessions("ev-1"),
       updatesEvent("ev-1", {
         ...CONFIRMED,
         start_time: "2026-12-26T20:00:00+08:00",
-        end_time: "2026-12-26T22:00:00+08:00",
+        end_time: "2026-12-27T22:00:00+08:00",
       }),
     ],
   },
   {
-    name: "no times: the start stays, a null end is written",
+    name: "a time for an event without sessions",
+    body: { eventId: "ev-1", startTime: "2026-12-26T19:00:00+08:00", endTime: null },
+    replies: { ...TWO_EVENINGS, "GET db/event_occurrences": [200, []] },
+    answer: says(200, { ok: true }),
+    sent: [
+      readsEvent("ev-1"),
+      readsSessions("ev-1"),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-26T19:00:00+08:00",
+        end_time: null,
+        is_recurring: false,
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "19:00", endTime: "22:00" },
+      }),
+    ],
+  },
+  {
+    name: "another clock for an event with sessions",
+    body: { eventId: "ev-1", startTime: "2026-12-26T19:30:00+08:00" },
+    replies: TWO_EVENINGS,
+    answer: says(200, { ok: true }),
+    sent: [
+      readsEvent("ev-1"),
+      readsSessions("ev-1"),
+      writesSessions(
+        "ev-1",
+        EVENINGS.map((session) => ({ ...session, start_time: "19:30" })),
+      ),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-26T19:30:00+08:00",
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "19:30", endTime: "22:00" },
+      }),
+    ],
+  },
+  {
+    name: "a time that costs a session",
+    body: SECOND_EVENING,
+    replies: TWO_EVENINGS,
+    answer: says(409, {
+      error: "event not updated: this time removes 1 of its 2 sessions, which cannot be undone",
+      sessionsToRemove: 1,
+      sessions: 2,
+    }),
+    sent: [readsEvent("ev-1"), readsSessions("ev-1")],
+  },
+  {
+    name: "a time that costs a session, which was agreed to",
+    body: { ...SECOND_EVENING, removeSessions: 1 },
+    replies: TWO_EVENINGS,
+    answer: says(200, { ok: true }),
+    sent: [
+      readsEvent("ev-1"),
+      readsSessions("ev-1"),
+      writesSessions("ev-1", EVENINGS.slice(1)),
+      updatesEvent("ev-1", {
+        ...CONFIRMED,
+        start_time: "2026-12-27T20:00:00+08:00",
+        end_time: "2026-12-27T22:00:00+08:00",
+        recurrence_pattern: null,
+        schedule_pattern: { repeatFrequency: "P1D", startTime: "20:00", endTime: "22:00" },
+      }),
+    ],
+  },
+  {
+    name: "a time for an event that is gone",
+    body: SECOND_EVENING,
+    answer: refuses(404, "event not updated: it is no longer in the database"),
+    sent: [readsEvent("ev-1")],
+  },
+  {
+    name: "an end before the stored start",
+    body: { eventId: "ev-1", startTime: null, endTime: "2025-12-27T22:00:00+08:00" },
+    replies: TWO_EVENINGS,
+    answer: refuses(
+      400,
+      "event not updated: its end (2025-12-27 22:00) is before its start (2026-12-26 20:00)",
+    ),
+    sent: [readsEvent("ev-1")],
+  },
+  {
+    name: "no times: both stored times stay",
     body: { eventId: "ev-1", startTime: null, endTime: null },
     replies: EVENT_STAYS,
     answer: says(200, { ok: true }),
-    sent: [updatesEvent("ev-1", { ...CONFIRMED, end_time: null })],
+    sent: [updatesEvent("ev-1", CONFIRMED)],
   },
   {
     name: "only the event id",
@@ -517,14 +635,16 @@ const CONFIRM: Row[] = [
     sent: [updatesEvent("ev-1", CONFIRMED)],
   },
   {
-    name: "fields of other types, written as they are",
-    body: { eventId: 5, startTime: 7, endTime: { a: 1 }, saveRule: "yes", rule: RULE },
+    name: "an id and a flag of other types, taken as they are",
+    body: { eventId: 5, saveRule: "yes", rule: RULE },
     replies: EVENT_STAYS,
     answer: says(200, { ok: true }),
-    sent: [
-      updatesEvent("5", { ...CONFIRMED, start_time: 7, end_time: { a: 1 } }),
-      insertsRule(SAVED_RULE),
-    ],
+    sent: [updatesEvent("5", CONFIRMED), insertsRule(SAVED_RULE)],
+  },
+  {
+    name: "an end that is no time",
+    body: { eventId: "ev-1", startTime: "2026-12-26T20:00:00+08:00", endTime: { a: 1 } },
+    answer: refuses(400, "startTime and endTime must be ISO times or null"),
   },
   {
     name: "extra fields, which are ignored",
@@ -734,6 +854,7 @@ const RUN = {
       failedEvent("ev-5", "sure day, write refused"),
       failedEvent("ev-6", "sure day, event gone"),
       failedEvent("ev-7", null),
+      failedEvent("ev-9", "sure day, confirmed since"),
       failedEvent("ev-8", "no time", "no_time_in_source"),
     ],
   },
@@ -757,9 +878,11 @@ const ONE_OF_EACH: Replies = {
   "PATCH db/events?id=eq.ev-5": [403, { message: "permission denied" }],
   "PATCH db/events?id=eq.ev-6": [200, []],
   "PATCH db/events": [200, [{ id: "ev" }]],
+  "GET db/events?select=id&id=in.(ev-6)": [200, []],
+  "GET db/events": [200, [{ id: "ev-9" }]],
 };
 const resolves = (id: string, times: Record<string, string>, extracted: unknown) =>
-  updatesEvent(id, {
+  answersEvent(id, {
     ...times,
     review_status: "auto_resolved",
     deepseek_response: {
@@ -768,7 +891,13 @@ const resolves = (id: string, times: Record<string, string>, extracted: unknown)
     },
   });
 const DAY_TIMES = { start_time: "2026-12-26T00:00:00+08:00" };
+const NOT_CONFIRMED = "or=(review_status.is.null,review_status.neq.confirmed)";
+const answersEvent = (id: string, update: unknown) =>
+  updatesEvent(id, update).replace("&select=", `&${NOT_CONFIRMED}&select=`);
+const readsConfirmed = (ids: string) =>
+  `GET db/events?select=id&id=in.(${ids})&review_status=eq.confirmed`;
 const WRITES_ONE_OF_EACH = [
+  readsConfirmed("ev-1,ev-2,ev-3,ev-4,ev-5,ev-6,ev-9"),
   "POST deepseek",
   resolves(
     "ev-1",
@@ -778,12 +907,14 @@ const WRITES_ONE_OF_EACH = [
   "POST deepseek",
   resolves("ev-2", DAY_TIMES, DAY),
   "POST deepseek",
-  updatesEvent("ev-3", { review_status: "needs_review" }),
+  answersEvent("ev-3", { review_status: "needs_review" }),
   "POST deepseek",
   "POST deepseek",
   resolves("ev-5", DAY_TIMES, DAY),
   "POST deepseek",
   resolves("ev-6", DAY_TIMES, DAY),
+  // No row was written: is it gone, or confirmed since?
+  readsConfirmed("ev-6"),
 ];
 
 const readsRun = (id: string) =>
@@ -795,11 +926,12 @@ const AI_FIX: Row[] = [
     body: { run_id: "run-1" },
     replies: { "GET db/scraper_runs": [200, [RUN]], ...ONE_OF_EACH },
     answer: says(200, {
-      processed: 6,
+      processed: 7,
       resolved: 2,
       unavailable: 1,
       write_failed: 1,
       gone: 1,
+      skipped_confirmed: 1,
       results: [
         { id: "ev-1", status: "resolved", confidence: 95 },
         { id: "ev-2", status: "resolved", confidence: 95 },
@@ -807,6 +939,7 @@ const AI_FIX: Row[] = [
         { id: "ev-4", status: "unavailable", reason: "http_503" },
         { id: "ev-5", status: "write_failed", error: "permission denied" },
         { id: "ev-6", status: "gone" },
+        { id: "ev-9", status: "skipped_confirmed" },
       ],
     }),
     sent: [readsRun("run-1"), ...WRITES_ONE_OF_EACH],
@@ -878,6 +1011,7 @@ const EMPTY_AUDIT = {
   ai_unavailable: 0,
   ai_write_failed: 0,
   ai_gone: 0,
+  ai_skipped_confirmed: 0,
   skipped: 0,
 };
 
@@ -898,6 +1032,7 @@ const SESSION_AUDIT: Row[] = [
       ai_unavailable: 1,
       ai_write_failed: 1,
       ai_gone: 1,
+      ai_skipped_confirmed: 1,
       skipped: 0,
       by_source: [
         {
@@ -949,6 +1084,12 @@ const SESSION_AUDIT: Row[] = [
           extracted_start: null,
           confidence: 95,
         },
+        {
+          ...auditRow("ev-9", "sure day, confirmed since"),
+          ai_result: "skipped_confirmed",
+          extracted_start: null,
+          confidence: null,
+        },
       ],
       report_write_errors: [],
     }),
@@ -963,6 +1104,7 @@ const SESSION_AUDIT: Row[] = [
           ai_unavailable: 1,
           ai_write_failed: 1,
           ai_gone: 1,
+          ai_skipped_confirmed: 1,
           ai_audited_at: NOW,
         },
       })}`,
@@ -1014,6 +1156,7 @@ const SESSION_AUDIT: Row[] = [
           ai_unavailable: 0,
           ai_write_failed: 0,
           ai_gone: 0,
+          ai_skipped_confirmed: 0,
           ai_audited_at: NOW,
         },
       })}`,

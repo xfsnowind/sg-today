@@ -28,7 +28,11 @@ const FREE_TEXT_RE =
 const PARTLY_FREE_RE =
   /(?<!\b(?:is|are|be)\s+)(?:\bfree\s*(?:and|&(?:amp;)?)\s*(?:ticketed|paid)\b(?!\s+event\b)|\b(?:ticketed|paid)\s*(?:and|&(?:amp;)?)\s*free\b(?!\s+(?:of charge|to|admission|entry)\b))/gi;
 const FREE_PILL_RE = /^(free programmes?|free events?)$/i;
-const PRICE_TEXT_RE = /\b(?:S\$|SGD|US\$|USD|\$)\s?\d/i;
+// No `\b` in front of "$": there is none between it and a space (#511).
+const PRICE_TEXT_RE = /(?:\$|\b(?:SGD|USD))\s?\d/i;
+/** "$2 off drinks", "Win $1,000 in prizes": nobody pays that to come. */
+const NOT_PAID_RE =
+  /\bwin\s+(?:(?:up\s+to|over|an?)\s+)?(?:(?:S|US)?\$|SGD|USD)\s?\d[\d,.]*|(?:\$|\b(?:SGD|USD))\s?\d[\d,.]*\s*off\b/gi;
 
 /**
  * VisitSG cards have no structured price field — many "Free programmes",
@@ -47,7 +51,7 @@ export function isVisitSgFree(card: {
   const title = card.cardTitle_t ?? "";
   const desc = stripHtmlTags(card.cardDescription_t ?? "");
   const combined = `${title} ${desc}`;
-  if (PRICE_TEXT_RE.test(combined)) return false;
+  if (PRICE_TEXT_RE.test(combined.replace(NOT_PAID_RE, ""))) return false;
   return FREE_TEXT_RE.test(combined.replace(PARTLY_FREE_RE, ""));
 }
 

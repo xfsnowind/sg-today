@@ -306,6 +306,41 @@ start, end or sessions is also a Watch line in the digest
 (`kind: "unwritten"`), which does not escalate. An identical repeat is
 only logged: meetup's paging returns some almost daily.
 
+**An event the operator confirmed.** Its time is the operator's (owner
+decision 2026-12-24, #401). `upsertEvents` keeps the stored `start_time`,
+`end_time` and `review_status` of a `confirmed` row, whatever this run
+read and whatever its verdict is, `needs_review` included. The title,
+price, image, category, sold-out and cancelled still follow the source.
+The stored sessions stay too, unless this run read the confirmed time.
+A real change of date upstream therefore reaches the site only when the
+operator confirms the event again, and the digest says so under Watch,
+with its count of days: one line for each event whose listing has
+another date text than before, and one line per source for the events
+that we read otherwise from the same text, or from a source that gives
+no date text. None of them escalates. A line ends once this run reads the
+confirmed time, and an event that is over gets none. The rules are in
+`lib/store/confirmed-row.ts`.
+
+The stored rows are read after every wait for DeepSeek, so an event
+confirmed during one counts as confirmed. A few seconds are left between
+that read and the write, because PostgREST puts no condition on an
+upsert. An event confirmed in them goes back to `needs_review`, with a
+Watch line that asks to confirm it again: its time is ours by then, and
+must not pass for the operator's.
+
+**What a confirm does to the sessions.** The site lists a recurring event
+by its sessions, and its card and JSON-LD go by `schedule_pattern`, so
+both have to agree with the confirmed time
+(`apps/web/lib/admin/confirmed-sessions.ts`). A corrected clock moves the
+sessions that had the old one. Another start day leaves out the sessions
+before it, or all of them when none is on it. Another end day leaves out
+those after it. The form names how many go, and nothing is saved until the
+operator agrees to that number. The weekly pattern takes the new clock,
+and goes when its weekdays no longer fit or when only some sessions took
+the new clock. A time saved unchanged leaves
+the sessions and their pattern as they are; a pattern without sessions has
+to agree with it all the same. An end before the start is refused.
+
 ### 2.3 Date Resolution
 
 **Responsibility.** Convert `raw_date_text` (or structured API
@@ -560,6 +595,19 @@ read this way (§ eventbrite).
 always wins over an optimistic `is_free=true` flag — see
 `lib/store/upsert-plan.ts`.
 
+**An amount to donate is a fee** (#511, the owner's decision of 2026-12-24).
+"Donation of $300 per tree" and "Free admission. Donation of $10 welcome."
+are paid. `readDonation` in `_price-base.ts` reads the amount from the title
+and the description, and `upsertEvents` stores it as the price of an event
+that its source called free. So the rule holds for every source, and
+`categorizeEvent` keeps such an event out of `free`. "Donations are welcome"
+names no amount and changes nothing, and nor does a donation of blood, or
+what somebody else gives: "raised donations of $4,000", "the sponsor makes a
+donation of $5", "$2 from every book sold". An amount "for every
+participant" counts only as a minimum, suggested or recommended one: else
+nothing tells who pays it. For an event that its source did not call free,
+the amount is not taken for the ticket price.
+
 ### 2.5 Category Tagging
 
 **Responsibility.** Assign one or more category labels to each event.
@@ -621,6 +669,9 @@ always wins over an optimistic `is_free=true` flag — see
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
    "free").
+   A paid event (`is_free: false`, or a price above 0) never gets `free`,
+   whatever the keywords or a learned rule say: a game night for $12 was in
+   that category for its "complimentary welcome drink" (#813).
 3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`). An `@` or an HTML
    entity stands between two words, so it becomes a space, or an apostrophe for `&rsquo;`
    (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
@@ -954,7 +1005,7 @@ post-scrape cron.
 │   trigger: daysDiff > 2 + recurring keyword in title/desc,   │
 │            OR start_time is midnight UTC                     │
 │   call:    callDeepSeek("eventbrite", title + desc)          │
-│   cap:     MAX_DESC_FETCHES = 20/run                         │
+│   cap:     MAX_DESC_FETCHES = 50/run, first start first      │
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
@@ -1411,9 +1462,6 @@ value : categories[] + telemetry
 
 upsertEvents recompute → suspicious row?
     │
-    ├─ review_status='confirmed' → skip cache, skip enqueue
-    │  (admin manually validated; never overwrite)
-    │
     ▼ getCachedDeepSeekCategory(source, source_id)
     │     ├─ row + age ≤ TTL → UPDATE events.category, recordCategoryCacheHit, skip enqueue
     │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
@@ -1451,9 +1499,9 @@ Key properties:
   every scrape so a batch-prompt hash would never hit. The natural
   cache key is the event identity `(source, source_id)`, which is
   stable.
-- **`review_status='confirmed'` is the runtime guard.** Cache entries
-  for admin-curated events still exist (we don't auto-delete on
-  confirm) but the application layer skips them so manual edits win.
+- **A `confirmed` event takes part like any other (#402).** The operator
+  confirms the time of an event, never its category. Until 2026-12-24
+  such an event was skipped here and kept `others` for good.
 - **TTL = 365 days, enforced at read.** Stale rows are treated as
   miss so the next scrape refreshes; physical purge is a separate
   cleanup concern. `putCachedDeepSeekCategory` writes `created_at`
@@ -1556,7 +1604,7 @@ Step 0 hits on next scrape).
 | `null` | Default — happy path or successfully resolved without admin attention | scraper happy path / inline autofix | passes inline autofix on next scrape if anything regresses |
 | `auto_resolved` | DeepSeek successfully fixed the event | `auto-fix.ts` (called by `applyDateAutoFix`) / `eventbrite.ts` direct | Skipped — no further fix needed |
 | `needs_review` | DeepSeek couldn't fix; admin attention needed | `auto-fix.ts` | Surface in `/admin/review` |
-| `confirmed` | Admin manually validated | admin UI | Skipped on next scrape |
+| `confirmed` | Admin validated the time | admin UI | The time stays, everything else follows the source (§2.2). The AI fix and the AI audit skip it (#124) |
 
 #### Per-process autofix buffer
 
@@ -1603,7 +1651,7 @@ reasons (#728):
    is at a community centre. When both places are known and no name of one
    fits the other, both rows stay. A title without a place, from a source
    that lists any place, fits all of them. Most descriptions name the
-   place too, but dedup does not read them (#742).
+   place too, but this comparison does not read them.
 2. **A community event with its own start.** onePA lists neighbourhood
    parties and bus trips to other people's festivals. A onePA row is
    another source's event only when both start at the same moment.
@@ -1630,7 +1678,7 @@ A row that this pass has hidden is not compared again, so it hides no
 other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
 The same rule hides onePA events of different community centres that start
-at the same minute under similar titles (#742).
+at the same minute under similar titles. That is intended (see below).
 
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
@@ -1641,6 +1689,44 @@ a half. A row that replaces an old one is stored only after the old one was
 last listed. For a hidden row, `updated_at` is the time of its last listing
 only if that lies within a run of the source, because the write that hides
 a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
+
+**One card for one event under different titles** (#742). An activity that
+several communities hold at the same time gets one card: the owner decided
+that on 2026-12-24. The rules in `lib/dedup/one-event.ts` find what
+`areDuplicates` misses. Each names the sources it was checked on, because a
+wrong answer hides an event and nobody is told.
+
+| Rule | Sources | Two rows are one event when |
+| --- | --- | --- |
+| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
+| Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
+| Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
+| Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
+
+- A onePA description ends with the community that runs the event, and an
+  NLB title names the library. In ONE community, another start is another
+  session, and so is another date or number in the title. Two communities
+  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
+  the one of 15:00. Two titles that each name one day, and not the same one,
+  stay two; a title without a day has the day it starts on.
+- Some differences keep two rows apart, however long the titles are: a word
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
+  no date, two age ranges, a Chinese name in one title only. A page that
+  lets a room or a stall folds with no event, only with another such page.
+- One walk with a page on Meetup and one on Eventbrite has two texts, so no
+  rule can tell it from two walks. It shows twice.
+- Two rows of one source are compared by a pass of its own
+  (`oneEventOfSource`), on one SGT day. It takes the rows in the order of
+  preference: what a reader can go to, listed last, shown now, first. So a
+  row hides only behind one that is shown, and a second run changes nothing.
+  A row that was cancelled, is sold out or that the source took off its site
+  comes last, and one for the residents of an estate or the members of a club
+  before it (`unfitness`).
+  `sameSource` has the same order while the source lists both rows.
+- Two sources are compared together with the titles, and `whyApart` can
+  still keep both.
+- The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
+  only. With all sources, each run would transfer 9 MB more.
 
 ### 2.10 Run Report — email digest
 
@@ -1699,7 +1785,7 @@ Read-only browsers + manual triggers in `apps/web/app/admin/`:
 | `/admin/rules` | `date_format_rules` browser — split counts, status filter, "needs review" badge for `is_active=false` |
 | `/admin/category-keywords` | `category_keywords` browser — same shape; shows `source_event_count` + `created_at` + `last_used_at` (or an explicit "never used") per row |
 | `/admin/price-patterns` | `price_patterns` browser — same shape; shows `match_count` + `last_matched_at` per row |
-| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually |
+| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually. The form starts from the stored time; "Use these times" takes the ones DeepSeek read. A time that costs stored sessions asks first (§2.2) |
 
 ### 2.12 Shadow Audit — isolated local Supabase
 
@@ -1749,14 +1835,14 @@ The 14 active sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for missing prices; description fetch for multi-day recurring (cap 20/run) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for missing prices; description fetch for 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710). More than `MAX_PAGES` = 5 pages = **budget** truncation (#262) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
 | **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
-| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form), 9 a page up to the pager's last page, at most `MAX_PAGES` = 30; more = **budget** truncation (#262) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 300 a run (more = **budget** truncation); a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346), and a 403 or 429 ends the sweep | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
+| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form), 9 a page up to the pager's last page, at most `MAX_PAGES` = 30; more = **budget** truncation (#262) | Price only: the detail page of every card that says "Free" or shows no amount, at most `MAX_DETAIL_FETCHES` = 300 a run (more = **budget** truncation); a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346), and a 403 or 429 ends the sweep | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html`, the `cardListing` JSON blob; without it the run writes nothing (#293) | Every detail page, for its days and hours, its price and its release text | Blob `dates[]` → the detail page's Dates panel → its labelled time | `extractKallangPrice` (anchored on "Price" label) → `extractKallangPriceTable` | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710). At most `MAX_PAGES` = 40 pages of 20 a month; more = **budget** truncation (#262). After a 403 or 429 the next month is not asked for | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
@@ -2067,7 +2153,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2027") does not count as its date: only a list or "From …" does. When
   DeepSeek reads no date either, a new row is written on the placeholder day,
   for review. A stored row the site still lists is left as it was, with a
-  structure warning.
+  structure warning. A `confirmed` one is written: its time stays anyway
+  (#401), and its price and tickets update.
 - **Per-event `upsertOccurrences` is wrapped in try/catch** so one
   event's occurrence-write failure doesn't kill the batch. That failure,
   or a failed read of the event's row id, is a structure warning of
@@ -2272,7 +2359,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      `free-roaming` or `free-flow`, and not "free and ticketed
      programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
-     explicit `S$X` / `SGD X` / `$X` → return `false`
+     explicit `S$X` / `SGD X` / `$X` → return `false`. Until #511 a `$`
+     behind a space was not read ("Free gift with every $50 ticket").
+     "$2 off drinks" and "Win $1,000 in prizes" are no price
 - **Upsert price-priority correction.** A non-zero price in DB
   always wins over an optimistic free flag.
 
@@ -2299,8 +2388,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
-- **`info` that names no day** ("Ongoing 9.00am - 9.00pm Cloud
-  Forest", kind `"fallback"`): `handle()` puts it on the scrape's SGT
+- **`info` that names no day and has none of the forms below**
+  ("Ongoing 9.00am - 9.00pm 18 Marina Gardens Drive", kind
+  `"fallback"`): `handle()` puts it on the scrape's SGT
   date with its hours, worked out again on every run. It never goes
   to `applyDateAutoFix`: DeepSeek could only answer from the clock,
   and the 60-day answer cache would replay that day, so the row would
@@ -2321,17 +2411,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   them: weekdays, hours and the words of the gardens' places. A date,
   "fortnightly", "No shows on Mondays" or a new place leaves it at its next show,
   and a Watch line of the digest quotes it: add the word if it limits nothing.
-  "Daily" below follows the same rule. "Ongoing" with hours and no weekday
-  (Cloud Forest) stays on the day of the scrape.
+  "Daily" below follows the same rule.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
-- **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
-  row starts today and has no end, and `showsAhead()` gives it every show of the next
+- **"Daily" or "Ongoing" and its hours, without a day** (Garden Rhapsody, and Cloud
+  Forest: "Ongoing 9.00am - 9.00pm", kind `"daily"`): the site lists it on every day.
+  The owner decided that for "Ongoing" on 2026-12-24. The row starts today, its run has
+  no end, and `showsAhead()` gives it every show of the next
   32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
-  picker of the home page goes, #709). Every run writes them again. Dates in
+  picker of the home page goes, #709). Every run writes them again. "Ongoing" does
+  not say "daily" where the text names weekdays: "Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" is on six days a week, like "Ongoing Wed - Fri: 4.00pm". Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). The additional shows
@@ -2709,7 +2802,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    sees them, and `ok: false` only leaves the log line and what to do
    next to you. A test fails when a source calls `recordFetchFailure`
    itself. The recorded url is mailed, so a request with a secret in its
-   url (eventbrite's `?token=`) must not go through them.
+   url (eventbrite's `?token=`) must not go through them. When a cap of
+   ours leaves something unread, say so through
+   `lib/health/budget-cap.ts`: `withinBudget` cuts a list,
+   `reportPageCap` ends a walk over pages. For the start and end in the
+   JSON-LD of each event's own page, call `overrideFromDetailJsonLd`
+   (`lib/jsonld/detail-override.ts`), which has its cap, pause and
+   failure report.
 3. **Required fields per `ScraperEvent`:** `title`, `start_time`,
    `is_free`, `source`, `source_id` (unique within the source). Do
    not set `category`: `upsertEvents` computes it from the title, the
@@ -2759,7 +2858,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      for eventbrite) resolved the date.
    - `needs_review` — DeepSeek answered but with confidence below
      threshold — admin needs to look.
-   - `confirmed` — admin-validated.
+   - `confirmed` — the time is the operator's, not the scraper's. To
+     change it, confirm the event again on `/admin/review`.
 4. Run autofix manually:
    ```bash
    cd apps/scraper

@@ -30,7 +30,7 @@
  *
  * This is a FALLBACK, never a replacement: the exact `(source, source_id)`
  * lookup runs first and wins, so an event with a stable id keeps its own
- * per-event answer and admin-confirmed rows are unaffected.
+ * per-event answer.
  */
 
 /** Month names + common abbreviations, for stripping stamped dates. */
