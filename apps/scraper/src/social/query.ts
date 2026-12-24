@@ -868,6 +868,9 @@ export function computeDateWindow(
   return { start: toSgtIso(start), end: toSgtIso(end) };
 }
 
+/** PostgREST answers with at most this many rows. */
+const PAGE_SIZE = 1000;
+
 export async function queryEvents(
   theme: ThemeConfig,
   maxEvents: number,
@@ -882,14 +885,6 @@ export async function queryEvents(
   const { enrichImages = true } = options;
   // Lazy import to avoid top-level Supabase init (env vars needed at runtime, not test time)
   const { supabase } = await import("../lib/supabase.js");
-
-  // Query events directly from Supabase (scraper doesn't have supabase-client package)
-  let q = supabase
-    .from("events")
-    .select("*, venue:venues(*)")
-    .eq("status", "active")
-    .order("start_time", { ascending: true })
-    .limit(200);
 
   // Date filter: use the post's release date (parent dir name like 2026-05-20)
   // as the baseline, NOT today. Falls back to SIMULATE_DATE env override,
@@ -910,32 +905,44 @@ export async function queryEvents(
   // only "not in the past" and `liveMusicPool` applies the real rule below.
   //
   // Every other theme keeps the exact window predicate it had.
-  if (theme.key === "live-music") {
-    q = q.gte("start_time", start);
-  } else {
-    q = q.gte("start_time", start).lt("start_time", end);
-  }
+  const page = (offset: number) => {
+    // Query events directly from Supabase (scraper doesn't have supabase-client package)
+    let q = supabase
+      .from("events")
+      .select("*, venue:venues(*)", { count: "exact" })
+      .eq("status", "active")
+      .gte("start_time", start);
+    if (theme.key !== "live-music") q = q.lt("start_time", end);
+    if (theme.categoryFilter === "free") {
+      q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
+    } else if (theme.categoryFilter !== "all") {
+      q = q.contains("category", [theme.categoryFilter]);
+    }
+    return q
+      .order("start_time")
+      .order("id")
+      .range(offset, offset + PAGE_SIZE - 1);
+  };
 
   // Defence-in-depth: even after the SQL filter, assert NO returned event has
   // start_time before the release date. Catches future regressions where the
   // window math drifts again (cf. 2026-05-20 Tamil Storytelling incident).
   // The check runs once below, after the Supabase fetch resolves.
 
-  if (theme.categoryFilter !== "all") {
-    if (theme.categoryFilter === "free") {
-      q = q.or("is_free.eq.true,and(price_min.is.null,price_max.is.null)");
-    } else {
-      q = q.contains("category", [theme.categoryFilter]);
-    }
+  // Read to the end: a limit cuts by start time, so it costs a busy week its Sunday (#548).
+  const rows: Event[] = [];
+  for (;;) {
+    const { data, error, count } = await page(rows.length);
+    if (error) throw error;
+    if (!data || data.length === 0) break;
+    rows.push(...(data as Event[]));
+    if (rows.length >= (count ?? 0)) break;
   }
-
-  const { data, error } = await q;
-  if (error) throw error;
 
   // Defence-in-depth (Fix #3, 2026-05-19): catches future window-math drift.
   // Same helper is exported below for hardcoded prep scripts to call directly
   // when they bypass queryEvents (Fix #5).
-  assertEventsAreFuture(data ?? [], releaseDate, `queryEvents (window [${start}, ${end}))`);
+  assertEventsAreFuture(rows, releaseDate, `queryEvents (window [${start}, ${end}))`);
 
   // Cross-post dedup: if the caller didn't say anything (`dedupUrls` absent
   // from options entirely) and `platform` is set, auto-scan the 6 prior days
@@ -964,10 +971,10 @@ export async function queryEvents(
   // both operate on the real candidate set.
   const pool =
     theme.key === "live-music"
-      ? liveMusicPool((data ?? []) as Event[], releaseDate, { start, end })
+      ? liveMusicPool(rows, releaseDate, { start, end })
       : theme.key === "family"
-        ? ((data ?? []) as Event[]).filter((e) => !isAdultOnly(e) && !isFamilyOfficeEvent(e))
-        : ((data ?? []) as Event[]);
+        ? rows.filter((e) => !isAdultOnly(e) && !isFamilyOfficeEvent(e))
+        : rows;
 
   const selected = selectEvents(
     pool,

@@ -1,5 +1,5 @@
 import { supabase } from "./lib/supabase.js";
-import { areDuplicates, canonicalUrl } from "./lib/dedup-utils.js";
+import { areDuplicates, canonicalUrl, whyApart } from "./lib/dedup-utils.js";
 
 // Source priority — higher index = higher priority (keep this one when duplicating).
 //
@@ -256,6 +256,16 @@ export async function dedup(): Promise<void> {
         const sameCanonicalUrl = canonA !== null && canonA === canonB;
 
         if (sameCanonicalUrl || areDuplicates(a.title, b.title)) {
+          // One page is one event, whatever its two titles say. A title match
+          // alone also joins events that only share a name (#728).
+          const apart = sameCanonicalUrl ? null : whyApart(a, b);
+          if (apart) {
+            console.log(
+              `[dedup] Kept both on ${date} (${apart}): "${a.title}" (${a.source}) and "${b.title}" (${b.source})`,
+            );
+            continue;
+          }
+
           // Keep the higher-priority source; mark the other as duplicate
           const prioA = sourcePriority(a.source);
           const prioB = sourcePriority(b.source);
