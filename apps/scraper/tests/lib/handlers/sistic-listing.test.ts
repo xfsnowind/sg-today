@@ -19,7 +19,6 @@ const SKYPARK: SisticEvent = {
   max_price: "126",
   price: "S$31 - S$126",
   thumb_image: "/sites/default/files/2025-01/Skypark.jpg",
-  tag_name: null,
 };
 const NOW = Date.parse("2026-12-24T03:00:00+08:00");
 

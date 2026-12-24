@@ -3,11 +3,24 @@
  * schedule. The request, and the DeepSeek question about a schedule that no parser
  * reads, are in `sources/sistic.ts`.
  */
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
-import type { ScheduleResult } from "../dates/schedule-parser.js";
-import { fromSGTWallClock, sgtDate, toUtcIso } from "../dates/sgt-time.js";
+import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
+import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
+import {
+  parseEventDateExplicit,
+  parseMultiSessionNotes,
+  type ScheduleResult,
+} from "../dates/schedule-parser.js";
+import { fromSGTWallClock, sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
-import { runEndDay } from "../occurrences/occurrence-generator.js";
+import {
+  extractTimeFromISO,
+  generateOccurrences,
+  lastSessionDate,
+  runEndDay,
+} from "../occurrences/occurrence-generator.js";
+import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
+import { listedStart, type RunBounds } from "./sistic-listing.js";
+import { parseSisticRunEnd } from "./sistic.js";
 
 export interface SisticDetailResponse {
   event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
@@ -198,6 +211,202 @@ export function normalizeOverflowTime(
   };
 }
 
+/** The notes as text. The time-only readers below strip the tags alone. */
+function notesText(html: string): string {
+  return html
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&nbsp;/g, " ")
+    .replace(/\s+/g, " ");
+}
+
+/**
+ * The date and times that our own parsers read of a detail page: steps 1 and 1b of
+ * `fetchDetailTime`.
+ *
+ * @param bounds the run of the listing. A session of a recurring schedule outside it
+ *   gives its times and no date, so that the start of the listing stands: the opening
+ *   hours of a museum were read as the next session of a show that had ended.
+ */
+export function parseDetailScheduleLocal(
+  detail: SisticDetailResponse,
+  bounds: RunBounds,
+): ScheduleResult | null {
+  // 1. Try multi-session parsing from event_date_notes (most precise)
+  //    Handles recurring, specific sessions, grouped dates
+  if (detail.event_date_notes) {
+    const multiSession = parseMultiSessionNotes(
+      detail.event_date_notes,
+      detail.event_date ?? undefined,
+      "sistic",
+    );
+    if (multiSession) {
+      // Reject dates that fall outside the structured run window — they're
+      // either museum gallery opening hours mistakenly matched as sessions
+      // or a stale recurring schedule for an ended event. Time-only
+      // enrichment still wins because the caller will keep the existing
+      // structured start_time when result.date is null.
+      if (multiSession.date && (bounds.startDate || bounds.endDate)) {
+        const lo = bounds.startDate ? parseSisticRunEnd(bounds.startDate) : null;
+        const hi = bounds.endDate ? parseSisticRunEnd(bounds.endDate) : null;
+        const md = `${multiSession.date}T00:00:00.000Z`;
+        const outOfBounds = (lo && md < lo) || (hi && md > hi);
+        if (outOfBounds) {
+          return { ...multiSession, date: null, endDate: null, endDay: undefined };
+        }
+      }
+      return multiSession;
+    }
+  }
+
+  // 1b. Parse `event_date` for an explicit first-session date when it
+  // disagrees with `start_date`. SISTIC's listing API often sets
+  // `start_date` to the ticket-release / preview day, not the actual
+  // first show. The detail API's `event_date` field carries the
+  // canonical performance dates as visible on the event page. Examples:
+  //   "From Wed, 29 Jul 2026" — Legally Blonde
+  //   "Fri, 15 May & Sat, 16 May 2026" — Beatles
+  //   "Thu, 26 Nov - Sun, 29 Nov 2026" — Nutcracker
+  //   "8 May 2026 - 24 May 2026" — Odissi Festival
+  // Without this step the scraper would store start_date and the audit
+  // flags wrong_date even though the source page says otherwise.
+  //
+  // Gate: only fire when event_date_notes is empty OR doesn't look like a
+  // schedule. When notes carry recurring/matinee/multi-show prose that
+  // step 1 couldn't parse, the start of the event_date range is usually
+  // a preview week — DeepSeek (step 2) will pick a safer first-public-show
+  // date than blindly returning the range start.
+  const notesAreScheduleLike =
+    !!detail.event_date_notes && isScheduleText(notesText(detail.event_date_notes).trim());
+  if (detail.event_date && !notesAreScheduleLike) {
+    const explicit = parseEventDateExplicit(detail.event_date, "sistic", listedStart(bounds));
+    if (explicit && explicit.firstDate) {
+      // Pull a time from event_date (preferred — same string as the date)
+      // or from event_date_notes if present.
+      let start = explicit.time ?? null;
+      if (!start && detail.event_date_notes) {
+        start = parseTimeToHHMM(notesText(detail.event_date_notes));
+      }
+      return {
+        start: start ?? "00:00",
+        end: null,
+        date: explicit.firstDate,
+        endDate: explicit.lastDate,
+      };
+    }
+  }
+  return null;
+}
+
+/**
+ * What to ask DeepSeek about notes that `parseDetailScheduleLocal` cannot read (step 2),
+ * or null when they are no schedule or name no date.
+ */
+export function detailDeepSeekText(detail: SisticDetailResponse): string | null {
+  if (!detail.event_date_notes) return null;
+  const rawNotes = notesText(detail.event_date_notes).trim();
+  // No date in either field → nothing for DeepSeek to extract (see `hasCalendarDate`).
+  if (!isScheduleText(rawNotes) || !hasCalendarDate(`${detail.event_date ?? ""} ${rawNotes}`)) {
+    return null;
+  }
+  // Include the event date range for context so DeepSeek knows the series bounds
+  return detail.event_date
+    ? `Event date range: ${detail.event_date}\nSchedule: ${rawNotes}`
+    : rawNotes;
+}
+
+/** A time of day alone, from either field: steps 3 and 4 of `fetchDetailTime`. */
+export function parseDetailTimeOnly(detail: SisticDetailResponse): ScheduleResult | null {
+  // 3. Simple fallback: extract time only from event_date field
+  //    e.g. "Sun, 5 Apr 2026, 2pm" — returns time but no date
+  if (detail.event_date) {
+    const stripped = detail.event_date.replace(/<[^>]+>/g, " ");
+    const range = parseTimeRange(stripped);
+    if (range) return { ...range, date: null, endDate: null };
+    const single = parseTimeToHHMM(stripped);
+    if (single) return { start: single, end: null, date: null, endDate: null };
+  }
+
+  // 4. Simple fallback: extract time from event_date_notes plain text
+  if (detail.event_date_notes) {
+    const stripped = detail.event_date_notes.replace(/<[^>]+>/g, " ");
+    const range = parseTimeRange(stripped);
+    if (range) return { ...range, date: null, endDate: null };
+    const single = parseTimeToHHMM(stripped);
+    if (single) return { start: single, end: null, date: null, endDate: null };
+  }
+
+  // publish_end_date_time is always "23:59" (expiry, not event time) — skip it
+  return null;
+}
+
+/**
+ * The last day a listing row names. An end with a time of day can be the morning
+ * after the last night; SGT midnight is how a bare date is stored.
+ */
+function lastListedDay(startIso: string, endIso: string): string {
+  const dateOnly = sgtInstant(endIso).toFormat("HH:mm") === "00:00";
+  return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
+}
+
+/** Put what the detail page says of the times on the row that the listing made. */
+export function applyDetailSchedule(
+  event: ScraperEvent,
+  schedule: ScheduleResult,
+  nowMs: number,
+): void {
+  if (!schedule.start) return;
+  const existing = event.start_time;
+  const dateObj = new Date(existing);
+  // Extract date in SGT (UTC+8), not UTC — avoids off-by-1-day when timestamp is midnight SGT
+  const existingDateStr = dateObj.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
+
+  // Determine the start date:
+  // - If multi-session/recurring returned a specific date, use it
+  // - But if the event's original date is in the FUTURE, keep it (only apply time)
+  //   This prevents future musicals (CATS Oct 29) from being moved to "next Tuesday"
+  let startDate: string;
+  if (schedule.date) {
+    const originalMs = dateObj.getTime();
+    if (originalMs > nowMs) {
+      // Event hasn't started yet — keep original date, just apply time
+      startDate = existingDateStr;
+    } else {
+      startDate = schedule.date;
+    }
+  } else {
+    startDate = existingDateStr;
+  }
+
+  const { date: normStartDate, time: normStartTime } = normalizeOverflowTime(
+    startDate,
+    schedule.start,
+  );
+  event.start_time = `${normStartDate}T${normStartTime}:00+08:00`;
+
+  // Set end_time: use the last session date (or series end) + daily end time
+  if (schedule.end) {
+    const listedEnd = event.end_time;
+    const lastDay =
+      schedule.endDate ?? (listedEnd ? lastListedDay(existing, listedEnd) : normStartDate);
+    const { date: normEndDate, time: normEndTime } = normalizeOverflowTime(
+      schedule.endDay ?? runEndDay(existingDateStr, lastDay, schedule.start, schedule.end),
+      schedule.end,
+    );
+    event.end_time = `${normEndDate}T${normEndTime}:00+08:00`;
+  }
+
+  // Fix B: If end_time is same-day midnight UTC and now BEFORE start,
+  // it's a date-only marker that's now inverted — clear it
+  if (event.end_time) {
+    const newStart = new Date(event.start_time).getTime();
+    const newEnd = new Date(event.end_time).getTime();
+    if (newEnd <= newStart) {
+      event.end_time = null;
+    }
+  }
+}
+
 /**
  * Put the detail page's times back on a row that DeepSeek dated. An answer with
  * no time is written at SGT midnight, over the time already read (#443).
@@ -217,4 +426,59 @@ export function keepPageTimes(event: ScraperEvent, read: ScheduleResult | undefi
   if (event.end_time && new Date(event.end_time) < new Date(event.start_time)) {
     event.end_time = null;
   }
+}
+
+/**
+ * The SGT time of day of a run's start or end, null when the listing gave only
+ * the day. `parseSisticDate` writes a day as UTC midnight, `…T00:00:00.000Z`,
+ * which an SGT clock reads as 08:00. Every time read from a text is written
+ * with `+08:00`, so a real 8am is kept (#438).
+ */
+function clockTime(iso: string | null | undefined): string | null {
+  return iso?.endsWith("T00:00:00.000Z") ? null : extractTimeFromISO(iso);
+}
+
+/**
+ * The sessions of a run by its detail page: from `event_date_notes`, or from the page's
+ * `event_date` when it has no notes. Null when neither says.
+ */
+export function detailOccurrences(
+  event: ScraperEvent,
+  detail: SisticDetailResponse | null,
+  bounds: RunBounds,
+): OccurrenceInsert[] | null {
+  const notes = detail?.event_date_notes;
+  const eventDate = event.raw_date_text ?? "";
+  const start = listedStart(bounds);
+  // Without notes the shows can stand in `event_date`: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm".
+  const parsed = notes
+    ? parseOccurrenceText(notes, eventDate, "sistic", start)
+    : parseDatedSchedule(detail?.event_date ?? "", eventDate, "sistic");
+  if (!parsed) return null;
+
+  if (parsed.occurrences) {
+    // EXPLICIT or GROUPED — occurrences are already materialized
+    return parsed.occurrences;
+  }
+  if (parsed.weekdays && parsed.weekdays.length > 0) {
+    // The run's first day is not on the calendar, in either field. The row
+    // waits on today for the backstop, and its weeks do not begin there (#598).
+    if (!parsed.startDate && parsed.endDate && !start) return null;
+    // RECURRING — need to generate via date range expansion
+    // Derive start/end dates from event's start_time/end_time
+    const startDate = parsed.startDate ?? sgtDate(event.start_time);
+    const endDate =
+      parsed.endDate ??
+      (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
+
+    return generateOccurrences({
+      startDate,
+      endDate,
+      weekdays: parsed.weekdays,
+      startTime: parsed.startTime ?? clockTime(event.start_time) ?? undefined,
+      endTime: parsed.endTime ?? clockTime(event.end_time) ?? undefined,
+      slots: parsed.slots,
+    });
+  }
+  return null;
 }
