@@ -16,6 +16,7 @@ const db = await vi.hoisted(async () => {
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
+import { isEventOver, isSGTMidnight } from "@sg-today/types";
 import type { StructureWarning } from "../../src/lib/health/structure-warnings.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { VISITSG } from "../helpers/source-pages.js";
@@ -208,6 +209,22 @@ describe("scrapeVisitSG", () => {
 });
 
 // The page often gives the weeks it features an event, not the run of the event itself.
+// #261, #182: the row says "no time" and is on until its last day has passed.
+describe("scrapeVisitSG, how long the event of a card is on", () => {
+  it.each([
+    ["one day", "12-25-2026", "12-25-2026", "2026-12-25", "2026-12-26"],
+    ["two days", "12-31-2026", "01-01-2027", "2027-01-01", "2027-01-02"],
+  ])("a card of %s, %s to %s, is on through %s", async (_, from, to, lastDay, dayAfter) => {
+    const row = await rowOf(card({ eventStartDate: from, eventEndDate: to }));
+    const overAt = (sgt: string) => isEventOver(row, Date.parse(`${sgt}:00+08:00`));
+
+    expect(isSGTMidnight(row.start_time)).toBe(true);
+    const clocks = ["00:01", "08:00", "11:01", "23:59"];
+    expect(clocks.filter((clock) => overAt(`${lastDay}T${clock}`))).toEqual([]);
+    expect(overAt(`${dayAfter}T00:01`)).toBe(true);
+  });
+});
+
 describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
   it.each([
     {
