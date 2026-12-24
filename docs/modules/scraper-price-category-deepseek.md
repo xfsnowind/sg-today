@@ -148,7 +148,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `onsale/onsale-extract.ts` | Cache, then regex, then DeepSeek fallback for a ladder | `extractOnSale` | 353 |
 | `onsale/onsale-answer.ts` | Pure: DeepSeek's answer, read into tiers | `parseOnSaleAnswer`, `OnSaleAnswer` | 68 |
 | `onsale/on-sale-state.ts` | SISTIC ids that already hold `on_sale_at` | `loadKnownOnSaleIds` | 94 |
-| `digest/upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 139 |
+| `digest/upcoming-releases.ts` | Digest section renderer, no database import | `renderUpcomingReleases`, `renderUpcomingReleasesText`, `UPCOMING_RELEASE_DAYS` | 143 |
 | `digest/upcoming-releases-query.ts` | Digest section query | `fetchUpcomingReleases` | 47 |
 
 ## Data shapes
