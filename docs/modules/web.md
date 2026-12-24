@@ -246,7 +246,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
 | `production-guard.ts` | Refuse production Supabase and a remote E2E base URL in a local run (#69) | `refuseProductionSupabase`, `refuseRemoteBaseUrl`, `productionAllowed` | 43 |
-| `forms/report-issues.ts` | The report form's issues and body, and the check its route runs | `REPORT_ISSUES`, `reportIssueLabel`, `parseReportPayload`, `ReportPayload` | 69 |
+| `forms/report-issues.ts` | The report form's issues and body, and the check its route runs | `REPORT_ISSUES`, `reportIssueLabel`, `parseReportPayload`, `ReportPayload` | 90 |
 | `forms/feedback.ts` | The feedback form's fields, written by the form and read by its route | `writeFeedback`, `readFeedback`, `MAX_FILE_MB`, `FeedbackRequest` | 34 |
 | `rate-limit.ts` | In-memory sliding window | `rateLimit`, `clientIp` | 45 |
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |

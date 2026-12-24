@@ -1,8 +1,6 @@
 import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { upsertEvents } from "../lib/store/upsert.js";
-import { persistPendingOccurrences } from "../lib/occurrences/persist-occurrences.js";
-import { reportAbandonedRows } from "../lib/store/abandoned-rows.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
@@ -320,7 +318,13 @@ function reportUndatedCards(undated: string[], total: number): void {
   });
 }
 
-export async function scrapeMandai(): Promise<{ found: number; created: number; updated: number }> {
+export const scrapeMandai = defineSource({
+  source: "mandai",
+  listing: "complete",
+  collect: collectMandai,
+});
+
+async function collectMandai(): Promise<Collected | null> {
   const page = await fetchTextRecorded("mandai", EVENTS_URL, {
     headers: BROWSER_HEADERS,
     // Bot protection: no throw, so the run is not marked failed. But it is
@@ -336,7 +340,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   if (!page.ok) {
     if (isBotBlock(page.status)) {
       console.warn(`[mandai] HTTP ${page.status} (likely Cloudflare protected) — skipping`);
-      return { found: 0, created: 0, updated: 0 };
+      return null;
     }
     if (page.status) throw new Error(`[mandai] HTTP ${page.status} fetching the events listing`);
     // A swallowed network error is indistinguishable from "no events".
@@ -425,24 +429,13 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
 
   reportUndatedCards(undated, undated.length + inserts.length);
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
   await enrichMandaiPriceFromPatterns(inserts);
 
-  // Fault-isolated per-event occurrence persistence (round-4 M3). The prior
-  // bare loop let one upsertOccurrences throw abort every LATER event's
-  // occurrences in the batch — silently dropping recurring rows until the next
-  // slow-group run. The shared helper wraps each event in try/catch.
-  const { created, updated } = await upsertEvents(inserts, {
-    afterWrite: (written) => persistPendingOccurrences("mandai", written),
-  });
-
   // One page holds the whole listing, so every card was seen. A listed card
   // that yielded no event is watched, not abandoned (#419).
   const written = new Set(inserts.map((e) => e.source_id));
-  const unwritten = new Set([...listed].filter((id) => !written.has(id)));
-  await reportAbandonedRows("mandai", listed, undefined, unwritten);
-
-  return { found: inserts.length, created, updated };
+  return { events: inserts, unwritten: new Set([...listed].filter((id) => !written.has(id))) };
 }

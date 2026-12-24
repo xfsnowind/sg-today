@@ -56,6 +56,7 @@ const EVERY_CALL: DeepSeekStats = {
   onsale_calls_by_source: { sportshub: 1 },
   date_cache_hits_by_source: { gbtb: 2, sistic: 11 },
   category_cache_hits_by_source: { meetup: 11, luma: 40 },
+  onsale_cache_hits_by_source: { sportshub: 6, sistic: 2 },
   // luma's hits all came from its own rows, so it has no entry here.
   category_cache_title_hits_by_source: { gbtb: 1, meetup: 4 },
   category_batches: 2,
