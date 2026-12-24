@@ -1147,20 +1147,20 @@ function reportNotes(notes: string[], source?: string): void {
   });
 }
 
-/** "Thursdays and Fridays", and on the line below it "12PM - 1.30PM & 2PM - 3.30PM". */
+/** "Thursdays and Fridays", and on the next line that is not empty "12PM - 1.30PM & 2PM - 3.30PM". */
 const DAYS_ABOVE_TIMES = new RegExp(
-  String.raw`^([^\S\n]*(?:every\s+)?(?:${DAYS})[^\S\n]*:?)[^\S\n]*\n([^\S\n]*(?:${TIMES})[^\S\n]*)$`,
+  String.raw`^([^\S\n]*(?:every\s+)?(?:${DAYS})[^\S\n]*:?)((?:[^\S\n]*\n)+)([^\S\n]*(?:${TIMES})[^\S\n]*)$`,
   "gim",
 );
 
 /**
- * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and an
- * empty one is left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
+ * The lines as the grammars have them (#845). Weekdays and the times below them are one line, and
+ * empty ones are left, so that each other line keeps its place. "*Wed, 16 Dec 2026 : 2.30PM - 8PM"
  * loses its star when the rest is schedule alone.
  */
 export function spellLines(text: string): string {
   return text
-    .replace(DAYS_ABOVE_TIMES, "$1 $2\n")
+    .replace(DAYS_ABOVE_TIMES, "$1 $3$2")
     .replace(/^[^\S\n]*\*+[^\S\n]*(.*)$/gm, (written, line: string) =>
       has(line, DATED, DATED_REMARK) || has(line, WEEKLY, WEEKLY_REMARK) ? line : written,
     );
