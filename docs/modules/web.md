@@ -236,7 +236,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `source-utils.ts` | Source labels and URLs | `prettySourceName`, `SOURCE_COUNT` | 62 |
 | `social-links.ts` | Social profile links | `SOCIAL_LINKS` | 16 |
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
-| `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
+| `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 20, 10, 10 |
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
