@@ -410,7 +410,8 @@ ends on one weekday, or names a weekday at one end only (a weekly course); a
 list with a year left out that neither `event_date` nor its other dates settle
 ("27 Dec 8pm, 10 Jan 2027 8pm"). A list can write its months in full ("Fri, 02
 April 2027 8PM - 9PM"); the older reading put the first show's 9pm on the last
-day (#834). A text that is only weekdays and times has
+day (#834). An event ends with the last session of its last day (#845): a day of
+"2PM - 4PM & 6PM - 8PM" was over at 4pm. A text that is only weekdays and times has
 every day it names ("Tue – Sun 10.30AM - 6PM"). A run whose ends are the two
 days of a course ("Tue, 5 Jan 2027 - Thu, 28 Jan 2027: 7pm - 9pm", or Saturday
 to Sunday) is read as every day: nothing in the text tells the two apart, and
@@ -907,7 +908,7 @@ exceptions: to read more, add what a real text needs to that grammar.
   Year's Eve.
 - *Days in a row on a line of a list* are a show on each: "27 - 29 Jan 2027, 8pm" above
   "30 Jan 2027, 3pm & 8pm" (#669). The lines together say which days have a show. They
-  can begin with "- ". Not when another line has a date in that run, or the text says
+  can begin with "- ", and have the month in full. Not when another line has a date in that run, or the text says
   "every", "weekly" or "Saturdays": the line can then be the whole run.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
@@ -916,14 +917,24 @@ exceptions: to read more, add what a real text needs to that grammar.
   with months and a year ("January 2027 Schedule", "January to March 2027 Schedule") the
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
-  own line. A heading without a year ("June Schedule") is not read.
+  own line.
+- *Other forms of the same lines* are read too (#845). A heading can have two months in a row
+  ("November & December 2026 Sessions"), or no year ("December Schedule"), when the run has
+  these months exactly once. Weekdays can stand alone above a line with their times. A star
+  before a line of schedule and "(Preview)" behind a dated show say nothing of when it is.
+  A month that cannot be placed leaves the weekdays on the whole run, and the digest says so.
 - *"Daily" under a heading with months* is every day of those months (#833). "December 2026
   Sessions", then "Daily: 11AM & 3PM", has two shows on each of the 31 days. So has "Every
   day" or "11AM & 3PM daily". It counts only as the first line under the heading and with no
-  weekdays below it. The text is read up to the first line that is no schedule. When a clock,
-  a weekday with a time or another month comes from that line on, the headings are not used
-  at all, because half of the months is worse than the older reading: weekdays then hold for
-  the whole run, or are left out beside dates. The digest names the line under Watch.
+  weekdays below it.
+- *Another line under a month that has its shows* is a note, "Bookings close at 5pm the day
+  before", and the months below it are read (#833). The digest names it under Watch when it has
+  a day, a time or a word like "closed". A line that takes days out in clear words does so:
+  "Closed on Mondays" in the month above it, "No sessions on 25 Dec 2026" on that day. When the
+  line is about more shows ("Sundays (Beginner) : 1PM - 4PM", a period, another month), or its
+  month has no show that was read, the headings are not used at all, because half of the months
+  is worse than the older reading: weekdays then hold for the whole run, or are left out beside
+  dates. The digest names that line too.
 - *A remark below that schedule* is passed over (#797) when each word of it is in a short
   list of remarks that never move a show (`REMARKS`): when the doors open, the length, an
   interval, ages, a rating, latecomers, ticket prices, the language, photography. "Doors open
@@ -2167,11 +2178,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `Daily` does not contradict it.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
-  A show more than half a year (183 days) after the run gives no session and no end, unless
-  no other show is left. The digest names it under Watch. The run ends on the later of the
-  listing's `end_date` and the end in `event_date`, because the listing can be the one that
-  is wrong: it ended `khufu2027` on 30 Nov 2026, and the page says 2 Apr 2027. A show less
-  late than that is the page's word against the listing's, and the page is right (#426).
+  A show more than half a year (183 days) after the run gives no session and no end. An event
+  without any other show has no session then, and is on for its run. The digest names it under
+  Watch. The run ends on the later of the listing's `end_date` and the end in `event_date`,
+  because the listing can be the one that is wrong (#844). A show less late than that is the
+  page's word against the listing's, and the page is right (#426).
+- **A run can be extended on its page alone (#844).** The listing ended `khufu2027` on 30 Nov
+  2026, and its page says "2 Oct 2026 - 2 Apr 2027", so the expired filter dropped it on every
+  run. `extendedRun` takes the later end of the page when the two runs have a day in common and
+  `publish_end_date_time` is not before that end. Any other later end can be mistyped, or be a
+  day beside others ("21 Nov & 10 Jul 2027"): the listing stands, and the digest names the
+  event under Watch, unless its notes say which days have a show. So it does when the two have no
+  day in common: `moulin0427` is listed on 4 Apr 2027, and its page says 16 Feb to 28 Mar. This
+  costs no request, because the listing has no clock time and every page is read already. When
+  the page cannot be read, a listed end that has passed does not end the stored row.
 - **A day without a time gives a session no time (#438).** When the notes
   name no start or no end for a weekly session, the session takes the run's
   own. The listing often gives only the run's days, and `parseSisticDate`

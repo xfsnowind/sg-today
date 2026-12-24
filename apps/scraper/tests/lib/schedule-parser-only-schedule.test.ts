@@ -69,16 +69,21 @@ describe("#265: grouped dates with a weekday in front", () => {
     expect(parseMultiSessionNotes("Sat, 5 & 19 Dec: 8pm")?.date).toBe("2026-12-19");
   });
 
-  // `end` is written on `endDate`, so it is the last day's (#133), and of its
-  // first session, as in every other reading.
-  it("ends on the last day, at the end of that day's first session", () => {
-    at("2026-12-20T12:00");
-    expect(
-      parseMultiSessionNotes(
+  // `end` is written on `endDate`, so it is the last day's (#133). It was that of the day's first
+  // session, "as in every other reading", and the event was over before its last show (#845).
+  // Once all is over it still starts with the first session of that day.
+  it.each(["2026-12-20T12:00", "2026-12-27T03:00", "2026-12-28T03:00"])(
+    "ends on the last day, at the end of that day's last session, on %s",
+    (now) => {
+      at(now);
+      const read = parseMultiSessionNotes(
         lines("Sat, 26 Dec: 8pm - 10pm", "Sun, 27 Dec: 10am - 1pm & 2.30pm - 5.30pm"),
-      ),
-    ).toEqual({ start: "20:00", end: "13:00", date: "2026-12-26", endDate: "2026-12-27" });
-  });
+      );
+      expect(read).toMatchObject({ end: "17:30", endDate: "2026-12-27" });
+      const next = now < "2026-12-26" ? ["2026-12-26", "20:00"] : ["2026-12-27", "10:00"];
+      expect([read!.date, read!.start]).toEqual(next);
+    },
+  );
 
   it("takes the earliest session of a day, in whatever order they are written", () => {
     at("2026-12-20T12:00");

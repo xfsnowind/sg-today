@@ -25,6 +25,7 @@ import {
   RUN,
   WEEKLY,
   WEEKLY_REMARK,
+  byTime,
   extractWeekdaysFromDaysPart,
   isUnderMonths,
   nameEachDay,
@@ -33,7 +34,9 @@ import {
   readDatesInBrackets,
   readWeekdaysAndDates,
   runOf,
+  scheduleLines,
   shortMonths,
+  spellLines,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
 
@@ -190,6 +193,7 @@ function toLines(html: string): string[] {
 }
 
 const TIME = String.raw`\d{1,2}(?:[.:]\d{2})?\s*(?:am|pm)`;
+const TIME_RANGE = new RegExp(String.raw`${TIME}\s*(?:to|-|–)\s*${TIME}`, "gi");
 const TWELVE_HOUR_CLOCK = /^(?:0?[1-9]|1[0-2])(?:[.:][0-5]\d)?\s*(?:am|pm)$/i;
 
 /** False for "19:10am" (a label and "10am"), "13.30PM" and "9:75pm". */
@@ -224,7 +228,8 @@ interface WeeklyEntry {
 
 /** Every line of a text that is weekdays and times and nothing else (#426). */
 function parseWholeWeek(html: string): WeeklyEntry[] {
-  const found = matchWholeText(toLines(html).join("\n"), WEEKLY, WEEKLY_REMARK) ?? [];
+  const text = spellLines(toLines(html).join("\n"));
+  const found = matchWholeText(text, WEEKLY, WEEKLY_REMARK) ?? [];
   // "Every 1st & 3rd Sat" is not every Saturday.
   if (found.some(([, ordinals]) => ordinals)) return [];
   const entries = found.map(([, , days, times]) => ({
@@ -350,7 +355,7 @@ interface DatedSession {
 }
 
 /**
- * The next of `sessions`, which are earliest first, or the last when all are over.
+ * The next of `sessions`, which are earliest first, or the first of the last day when all are over.
  * Callers write `end` on `endDate`, so it is the last session's end. `runEnd` is the last
  * day of a run that can go on after them. Without an hour that day would be over at midnight.
  */
@@ -358,7 +363,8 @@ function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string
   const last = sessions[sessions.length - 1];
   const lastDay = runEnd && runEnd > last.dateStr ? runEnd : last.dateStr;
   const end = last.end ?? (lastDay > last.dateStr ? last.start : null);
-  const chosen = sessions.find((s) => s.dateStr >= todayYmd) ?? last;
+  const from = todayYmd < last.dateStr ? todayYmd : last.dateStr;
+  const chosen = sessions.find((s) => s.dateStr >= from)!;
   return {
     start: chosen.start,
     end,
@@ -372,7 +378,8 @@ function nextSession(sessions: DatedSession[], todayYmd: string, runEnd?: string
  * Notes written one dated line per show day, earliest first:
  * "Sat, 01 Aug 2026: 9.30AM, 11.30AM & 2.30PM" is 1 Aug at 09:30. A session
  * starts at the line's first time and has an end only when that time opens
- * a range ("2PM - 4PM").
+ * a range ("2PM - 4PM"). A later range on the line is a session too: the day
+ * ends with it (#845).
  *
  * Empty unless every line with a time is such a line, for a real date, with
  * no second date and no ticketing words ("Ticket sales open", "booking
@@ -391,13 +398,12 @@ function parseDatedSessionLines(html: string): DatedSession[] {
       { zone: SGT },
     );
     if (!date.isValid) return [];
+    const dateStr = date.toFormat("yyyy-MM-dd");
     const start = parseTimeToHHMM(m[4])!;
-    const range = parseTimeRange(m[4]);
-    sessions.push({
-      dateStr: date.toFormat("yyyy-MM-dd"),
-      start,
-      end: range?.start === start ? range.end : null,
-    });
+    const ranges = (m[4].match(TIME_RANGE) ?? []).flatMap((times) => parseTimeRange(times) ?? []);
+    const [range, last] = [ranges[0], ranges.at(-1)];
+    sessions.push({ dateStr, start, end: range?.start === start ? range.end : null });
+    if (last && last.start > start) sessions.push({ dateStr, ...last });
   }
   return sessions.sort((a, b) => a.dateStr.localeCompare(b.dateStr));
 }
@@ -438,17 +444,16 @@ export function parseMultiSessionNotes(
   // of a run or a list for the only one. Where they read a text that is dates and
   // nothing else, these dates take the place of what they read. So do the sessions of
   // weekdays with dates or months beside them, which hold for some weeks only (#667).
-  const text = isDescription(source) ? "" : toLines(html).join("\n");
+  const text = isDescription(source) ? "" : spellLines(toLines(html).join("\n"));
+  const run = runOf(eventDate ?? "", listed);
   const shows =
     parseDateList(text, todayYmd, eventDate) ??
-    readWeekdaysAndDates(
-      text,
-      runOf(eventDate ?? "", listed),
-      groupedSessionYear(eventDate, todayYmd),
-    );
-  const dates = shows ? nextListed(shows, todayYmd) : parseDailyRun(text);
+    readWeekdaysAndDates(text, run, groupedSessionYear(eventDate, todayYmd));
+  // A preview is before the run of the listing, and its hour is not that of the first day.
+  const ofRun = shows?.filter(({ date }) => date >= (listed?.startDate ?? ""));
+  const dates = shows ? nextListed(ofRun?.length ? ofRun : shows, todayYmd) : parseDailyRun(text);
   // None of the readings below knows "Daily: 11AM" (#833).
-  if (dates && isUnderMonths(text.split("\n"))) return dates;
+  if (dates && isUnderMonths(scheduleLines(text, run))) return dates;
 
   const hasDayNames =
     /(?:every\s+)?(?:mon|tue|wed|thu|fri|sat|sun)\w*\s*(?:[,:&]|to\s|and\s|-\s|–\s)/i.test(
@@ -608,7 +613,7 @@ function parseDateList(
   const text = shortMonths(nameEachDay(asWritten));
   if (!matchWholeText(text, DATED, DATED_REMARK)) return null;
   const { sessions } = readPureDates(text, groupedSessionYear(eventDate, todayYmd));
-  sessions.sort((a, b) => `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`));
+  sessions.sort(byTime);
   const dates = sessions.map((s) => s.date);
   if (dates.length === 0 || !weekdaysFit(text, dates)) return null;
   if (DATE_WITHOUT_YEAR.test(text)) {
@@ -625,15 +630,14 @@ function parseDateList(
   return sessions;
 }
 
-/** The next day of a list and its last, each by the first session of the day. */
+/** The next day of a list by its first session, and the last day by its last one. */
 export function nextListed(
   sessions: OccurrenceInsert[],
   todayYmd: string,
   runEnd?: string,
 ): ScheduleResult {
-  const firsts = sessions.filter((s, i) => s.date !== sessions[i - 1]?.date);
   return nextSession(
-    firsts.map(({ date, start_time, end_time }) => ({
+    [...sessions].sort(byTime).map(({ date, start_time, end_time }) => ({
       dateStr: date,
       start: start_time!,
       end: end_time && end_time !== start_time ? end_time : null,
