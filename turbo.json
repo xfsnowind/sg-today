@@ -12,7 +12,8 @@
       "passThroughEnv": ["E2E_ALLOW_PROD_SUPABASE"]
     },
     "lint": {},
+    "transit": { "dependsOn": ["^transit"] },
     "typecheck": { "dependsOn": ["^typecheck"] },
-    "test": { "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"] }
+    "test": { "dependsOn": ["transit"], "passThroughEnv": ["PLAYWRIGHT_BROWSERS_PATH"] }
   }
 }

@@ -80,7 +80,7 @@ describe.each(SOURCES)("enrichPriceFromProse for $source (PR 6a)", ({ source, de
     const ev = makeEvent({ description: "Tickets from $30" });
     await enrichPriceFromProse(source, [ev]);
 
-    expect((ev as Record<string, unknown>).raw_price_text ?? null).toBeNull();
+    expect(ev.raw_price_text ?? null).toBeNull();
     expect(applyPriceAutoFixMock).toHaveBeenCalledWith(ev, source, "Tickets from $30");
   });
 

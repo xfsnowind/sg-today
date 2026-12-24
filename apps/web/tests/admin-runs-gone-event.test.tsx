@@ -51,7 +51,7 @@ const run = (extraction_report: Record<string, unknown>) => ({
 let runs: unknown[];
 let actionReply: unknown;
 
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: (url: string) =>
     Promise.resolve({
       ok: true,

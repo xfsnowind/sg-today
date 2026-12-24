@@ -1,7 +1,7 @@
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import type { ConcertQuery } from "@sg-today/supabase-client";
-import type { EventFilters } from "@sg-today/types";
+import type { EventFilters } from "@sg-today/supabase-client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
 

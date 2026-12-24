@@ -306,6 +306,51 @@ export function extractWeekdaysFromDaysPart(daysPart: string): number[] {
 }
 
 /**
+ * "Every Thursdays : 8PM to 10.30PM", "Mon & Tue: 1pm", "Friday, 2PM to 5PM", and en-dash
+ * day ranges with an optional public-holiday suffix: "Mon–Thu: 10.00am - 7.00pm", "Fri–Sun
+ * & PH: 10.00am - 8.00pm" (GBTB opening hours — without the en-dash in the connector set,
+ * the range's trailing day alone matched and "Botero" showed as "Every Thu").
+ */
+const DAYS_COLON_TIME = new RegExp(
+  String.raw`(?:every\s+(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*)?` +
+    String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|[-–—])\s*(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*(?:${DAY_NAME_RE}))*)` +
+    String.raw`(?:\s+of\s+the\s+month)?` +
+    String.raw`(?:\s*\([^)]*\))?` + // skip parenthesized clauses like "(1 January 2026 to 30 June 2026)"
+    String.raw`(?:\s*&\s*PH)?` + // "Fri–Sun & PH" — public holidays ride along with the day range
+    String.raw`\s*[,:]\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
+  "gi",
+);
+/** Without a colon or comma: "Saturday and Sunday 1PM to 4PM". */
+const DAYS_TIME = new RegExp(
+  String.raw`(?:every\s+)?` +
+    String.raw`((?:${DAY_NAME_RE})(?:\s*(?:and|&|,)\s*(?:${DAY_NAME_RE}))*)` +
+    String.raw`\s+(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
+  "gi",
+);
+/** A hyphenated day range: "Mon-Fri 6:30pm-9:30pm". */
+const DAY_RANGE_TIME = new RegExp(
+  String.raw`((?:${DAY_NAME_RE})\s*-\s*(?:${DAY_NAME_RE}))` +
+    String.raw`\s+(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
+  "gi",
+);
+/** "7pm - 8pm", with no day beside it. */
+const TIME_RANGE = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:to|[-–])\s*(${TIME_TOKEN})`, "gi");
+/** "Every 2nd Friday of the month", "Last Friday of the month": the time is elsewhere. */
+const ORDINAL_DAYS = new RegExp(
+  String.raw`(?:every\s+)?(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)+` +
+    String.raw`((?:${DAY_NAME_RE})(?:\s*(?:and|&|,)\s*(?:${DAY_NAME_RE}))*)` +
+    String.raw`(?:\s+of\s+the\s+month)?`,
+  "gi",
+);
+/** The first time lacks its AM/PM: "Every Tuesday and Friday, 12:30 - 1pm". */
+const DAYS_LOOSE_TIME = new RegExp(
+  String.raw`(?:every\s+)?` +
+    String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|-)\s*(?:${DAY_NAME_RE}))*)` +
+    String.raw`\s*[,:]\s*(${TIME_TOKEN_LOOSE})\s*(?:to|[-–])\s*(${TIME_TOKEN})`,
+  "gi",
+);
+
+/**
  * RECURRING format: weekday pattern + time slots.
  * Handles all real API variations including:
  *   "Every Thursdays : 8PM to 10.30PM", "Tue - Fri: 7.30pm",
@@ -320,187 +365,59 @@ export function extractWeekdaysFromDaysPart(daysPart: string): number[] {
 function tryParseRecurring(
   text: string,
 ): { weekdays: number[]; startTime: string | null; endTime: string | null } | null {
-  const allWeekdays: number[] = [];
-  let firstStart: string | null = null;
-  let firstEnd: string | null = null;
+  type Time = string | null;
+  const week = { weekdays: [] as number[], startTime: null as Time, endTime: null as Time };
   let found = false;
-
-  // Pattern 1: "DayNames [: ,] TIME [to/- TIME]"
-  // Matches: "Every Thursdays : 8PM to 10.30PM", "Mon & Tue: 1pm", "Friday, 2PM to 5PM",
-  // and en-dash day ranges with an optional public-holiday suffix:
-  // "Mon–Thu: 10.00am - 7.00pm", "Fri–Sun & PH: 10.00am - 8.00pm" (GBTB
-  // opening hours — without the en-dash in the connector set, the range's
-  // trailing day alone matched and "Botero" showed as "Every Thu").
-  const dayPattern = new RegExp(
-    String.raw`(?:every\s+(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*)?` +
-      String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|[-–—])\s*(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)*(?:${DAY_NAME_RE}))*)` +
-      String.raw`(?:\s+of\s+the\s+month)?` +
-      String.raw`(?:\s*\([^)]*\))?` + // skip parenthesized clauses like "(1 January 2026 to 30 June 2026)"
-      String.raw`(?:\s*&\s*PH)?` + // "Fri–Sun & PH" — public holidays ride along with the day range
-      String.raw`\s*[,:]\s*(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
-    "gi",
-  );
-
-  let m: RegExpExecArray | null;
-  while ((m = dayPattern.exec(text)) !== null) {
-    const daysPart = m[1];
-
-    // Skip if daysPart contains month names (would be GROUPED/EXPLICIT, not RECURRING)
-    if (NAMES_A_MONTH.test(daysPart)) continue;
-
+  /** One match: its days join the week, and the first time that the text names is the week's. */
+  const add = (weekdays: number[], startTime: Time, endTime: Time) => {
     found = true;
-    const startTime = parseTimeToHHMM(m[2]);
-    const endTime = m[3] ? parseTimeToHHMM(m[3]) : null;
+    week.weekdays.push(...weekdays.filter((w) => !week.weekdays.includes(w)));
+    if (week.startTime || !startTime) return;
+    week.startTime = startTime;
+    week.endTime = endTime;
+  };
+  const endOf = (time: string | undefined) => (time ? parseTimeToHHMM(time) : null);
 
-    if (!firstStart && startTime) {
-      firstStart = startTime;
-      firstEnd = endTime;
-    }
-
-    const weekdays = extractWeekdaysFromDaysPart(daysPart);
-    for (const w of weekdays) {
-      if (!allWeekdays.includes(w)) allWeekdays.push(w);
+  // The first three add up: "Mon-Fri 6:30pm-9:30pm, Sat: 10am-1pm".
+  for (const [, days, start, end] of text.matchAll(DAYS_COLON_TIME)) {
+    if (NAMES_A_MONTH.test(days)) continue; // GROUPED or EXPLICIT, not RECURRING
+    add(extractWeekdaysFromDaysPart(days), parseTimeToHHMM(start), endOf(end));
+  }
+  for (const pattern of [DAYS_TIME, DAY_RANGE_TIME]) {
+    for (const [, days, start, end] of text.matchAll(pattern)) {
+      const weekdays = extractWeekdaysFromDaysPart(days);
+      if (NAMES_A_MONTH.test(days) || weekdays.length === 0) continue;
+      add(weekdays, parseTimeToHHMM(start), endOf(end));
     }
   }
 
-  // Pattern 2: "DayName TIME to TIME" without colon/comma separator
-  // e.g., "Saturday and Sunday 1PM to 4PM"
-  {
-    const fallback = new RegExp(
-      String.raw`(?:every\s+)?` +
-        String.raw`((?:${DAY_NAME_RE})(?:\s*(?:and|&|,)\s*(?:${DAY_NAME_RE}))*)` +
-        String.raw`\s+(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
-      "gi",
-    );
-    while ((m = fallback.exec(text)) !== null) {
-      const daysPart = m[1];
-      if (NAMES_A_MONTH.test(daysPart)) continue;
-
-      const weekdays = extractWeekdaysFromDaysPart(daysPart);
-      if (weekdays.length === 0) continue;
-
-      found = true;
-      const startTime = parseTimeToHHMM(m[2]);
-      const endTime = m[3] ? parseTimeToHHMM(m[3]) : null;
-      if (!firstStart && startTime) {
-        firstStart = startTime;
-        firstEnd = endTime;
-      }
-      for (const w of weekdays) {
-        if (!allWeekdays.includes(w)) allWeekdays.push(w);
-      }
-    }
-  }
-
-  // Pattern 3: Compact "Mon-Fri 6:30pm-9:30pm" (hyphenated day range, time glued to pm)
-  {
-    const compact = new RegExp(
-      String.raw`((?:${DAY_NAME_RE})\s*-\s*(?:${DAY_NAME_RE}))` +
-        String.raw`\s+(${TIME_TOKEN})(?:\s*(?:to|[-–])\s*(${TIME_TOKEN}))?`,
-      "gi",
-    );
-    while ((m = compact.exec(text)) !== null) {
-      const daysPart = m[1];
-      const weekdays = extractWeekdaysFromDaysPart(daysPart);
-      if (weekdays.length === 0) continue;
-
-      found = true;
-      const startTime = parseTimeToHHMM(m[2]);
-      const endTime = m[3] ? parseTimeToHHMM(m[3]) : null;
-      if (!firstStart && startTime) {
-        firstStart = startTime;
-        firstEnd = endTime;
-      }
-      for (const w of weekdays) {
-        if (!allWeekdays.includes(w)) allWeekdays.push(w);
-      }
-    }
-  }
-
-  // Pattern 4: Standalone time "7pm - 8pm" (no day names — may be a schedule with day context elsewhere)
+  // Each of the others is read only when nothing before it matched.
   if (!found) {
-    const timeOnly = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:to|[-–])\s*(${TIME_TOKEN})`, "gi");
-    while ((m = timeOnly.exec(text)) !== null) {
-      found = true;
-      const startTime = parseTimeToHHMM(m[1]);
-      const endTime = parseTimeToHHMM(m[2]);
-      if (!firstStart && startTime) {
-        firstStart = startTime;
-        firstEnd = endTime;
-      }
+    // Times without days: the days may be elsewhere, so the caller gets the time alone.
+    for (const [, start, end] of text.matchAll(TIME_RANGE)) {
+      add([], parseTimeToHHMM(start), parseTimeToHHMM(end));
     }
-    // If we only found times without days, return a minimal result
-    if (found && allWeekdays.length === 0) {
-      return { weekdays: [], startTime: firstStart, endTime: firstEnd };
-    }
+    if (found) return week;
   }
-
-  // Pattern 5: "Every 2nd Friday of the month" / "Last Friday of the month"
-  // with ordinal or positional + day name, followed by time elsewhere
   if (!found) {
-    const ordinal = new RegExp(
-      String.raw`(?:every\s+)?(?:(?:first|second|third|fourth|last|1st|2nd|3rd|4th)\s+(?:and\s+)?)+` +
-        String.raw`((?:${DAY_NAME_RE})(?:\s*(?:and|&|,)\s*(?:${DAY_NAME_RE}))*)` +
-        String.raw`(?:\s+of\s+the\s+month)?`,
-      "gi",
-    );
-    while ((m = ordinal.exec(text)) !== null) {
-      const weekdays = extractWeekdaysFromDaysPart(m[1]);
-      if (weekdays.length === 0) continue;
-      found = true;
-      for (const w of weekdays) {
-        if (!allWeekdays.includes(w)) allWeekdays.push(w);
-      }
-    }
-    // Also try to find a time somewhere in the text
-    if (found) {
-      const timeRe = new RegExp(String.raw`(${TIME_TOKEN})\s*(?:to|[-–])\s*(${TIME_TOKEN})`, "gi");
-      const tm = timeRe.exec(text);
-      if (tm) {
-        firstStart = parseTimeToHHMM(tm[1]);
-        firstEnd = parseTimeToHHMM(tm[2]);
-      } else {
-        // Single time
-        const singleTimeRe = new RegExp(String.raw`(${TIME_TOKEN})`, "gi");
-        const stm = singleTimeRe.exec(text);
-        if (stm) {
-          firstStart = parseTimeToHHMM(stm[1]);
-        }
-      }
+    // No range is left to find here, only a single time.
+    const time = parseTimeToHHMM(text.match(new RegExp(TIME_TOKEN))?.[0] ?? "");
+    for (const [, days] of text.matchAll(ORDINAL_DAYS)) {
+      const weekdays = extractWeekdaysFromDaysPart(days);
+      if (weekdays.length > 0) add(weekdays, time, null);
     }
   }
-
-  // Pattern 6: "DayNames, HH:MM - TIMEwithAMPM" where first time lacks AM/PM
-  // e.g., "Every Tuesday and Friday, 12:30 - 1pm"
   if (!found) {
-    const looseTime = new RegExp(
-      String.raw`(?:every\s+)?` +
-        String.raw`((?:${DAY_NAME_RE})(?:\s*(?:,|&|and|to|-)\s*(?:${DAY_NAME_RE}))*)` +
-        String.raw`\s*[,:]\s*(${TIME_TOKEN_LOOSE})\s*(?:to|[-–])\s*(${TIME_TOKEN})`,
-      "gi",
-    );
-    while ((m = looseTime.exec(text)) !== null) {
-      const daysPart = m[1];
-      if (NAMES_A_MONTH.test(daysPart)) continue;
-      const weekdays = extractWeekdaysFromDaysPart(daysPart);
-      if (weekdays.length === 0) continue;
-
-      found = true;
-      const startTime = parseTimeLoose(m[2]);
-      const endTime = parseTimeToHHMM(m[3]);
-      if (!firstStart && startTime) {
-        firstStart = startTime;
-        firstEnd = endTime;
-      }
-      for (const w of weekdays) {
-        if (!allWeekdays.includes(w)) allWeekdays.push(w);
-      }
+    for (const [, days, start, end] of text.matchAll(DAYS_LOOSE_TIME)) {
+      const weekdays = extractWeekdaysFromDaysPart(days);
+      if (NAMES_A_MONTH.test(days) || weekdays.length === 0) continue;
+      add(weekdays, parseTimeLoose(start), parseTimeToHHMM(end));
     }
   }
 
-  if (!found || allWeekdays.length === 0) return null;
-  allWeekdays.sort((a, b) => a - b);
-  return { weekdays: allWeekdays, startTime: firstStart, endTime: firstEnd };
+  if (week.weekdays.length === 0) return null;
+  week.weekdays.sort((a, b) => a - b);
+  return week;
 }
 
 /**

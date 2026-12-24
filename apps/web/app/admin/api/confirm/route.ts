@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { isRuleBodySafe, isRegexPatternSafe } from "@sg-today/rule-safety";
-import { getAdminSupabase } from "@/lib/supabase-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { ConfirmRequest } from "@/lib/admin/contracts";
 import type { ApiOk } from "@/lib/api-answers";

@@ -79,7 +79,7 @@ describe("parseSentosaDate", () => {
   it("always returns a valid ISO string", () => {
     const inputs = ["2026-04-01T00:00:00", "2026-12-31T23:59:59", "", "garbage"];
     for (const input of inputs) {
-      const result = parseSentosaDate(input);
+      const result = parseSentosaDate(input)!;
       expect(() => new Date(result)).not.toThrow();
       expect(new Date(result).toISOString()).toBe(result);
     }
@@ -94,15 +94,13 @@ describe("parseSentosaDate", () => {
       // @ts-expect-error -- calling original constructor
       return new OrigDate(...args);
     } as unknown as DateConstructor;
-    MockDate.prototype = OrigDate.prototype;
-    MockDate.now = OrigDate.now;
-    MockDate.UTC = OrigDate.UTC;
-    MockDate.parse = OrigDate.parse;
+    const { prototype, now, UTC, parse } = OrigDate;
+    Object.assign(MockDate, { prototype, now, UTC, parse });
     globalThis.Date = MockDate;
 
     try {
       // "throw-trigger" will be passed as "throw-trigger+08:00" to new Date(), which throws
-      const result = parseSentosaDate("throw-trigger");
+      const result = parseSentosaDate("throw-trigger")!;
       // Should fall through to final fallback: new Date().toISOString()
       expect(new OrigDate(result).toISOString()).toBe(result);
     } finally {

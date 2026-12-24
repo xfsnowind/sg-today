@@ -14,7 +14,7 @@
  * tested without Supabase; the IO lives in `phase-a-io.ts`.
  */
 
-import type { Event } from "@sg-today/types";
+import { startOfSgtDay, type Event } from "@sg-today/types";
 import { addDays, fromSGTWallClock, weekdayOf } from "../lib/dates/sgt-time.js";
 import type { AvailabilityOpts } from "./availability.js";
 import type { Audience } from "./score.js";
@@ -187,7 +187,7 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   events: T[],
   cutoff: number,
 ): { kept: T[]; dropped: T[] } {
-  const midnight = cutoff - 9 * 3_600_000;
+  const midnight = startOfSgtDay(new Date(cutoff)).getTime();
   const kept: T[] = [];
   const dropped: T[] = [];
   for (const e of events) {

@@ -206,7 +206,7 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | F102 | Runs: sessions, day paging, date filter, audit buttons, trigger, load-error alert | N | unit only (`admin-runs-*.test.tsx`) | E2E-42 |
 | F103 | Scrapers schedule table | N | — | E2E-42 |
 | F104 | Logout | N | — | E2E-42 |
-| F105 | Rule sandbox: Test Rule on review and Run preview on rules run the body in an opaque-origin Worker (`lib/rule-sandbox.ts`) | C | test15:136, :187 | — |
+| F105 | Rule sandbox: Test Rule on review and Run preview on rules run the body in an opaque-origin Worker (`lib/admin/rule-sandbox.ts`) | C | test15:136, :187 | — |
 
 ## 3. Spec drift
 

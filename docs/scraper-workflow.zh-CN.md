@@ -2129,7 +2129,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     一个真实的日子都没有、范围的第一天不存在，或最后一天哪个月都没有
     （`32 Jun`、`0 Jun`）时，标签算读不出。读不出标签的卡片不入库，在 Watch
     里带标题列出；超过一半的卡片读不出时标题升级。它已存的 active 行单独有
-    一条 Watch（#419）
+    一条 Watch（#419）。列表里的一天没写月份或年份时，取它后面那一天的，年份
+    和 sistic 的列表一样由 `yearBesideDay` 决定（#732）：`31 Dec & 1 Jan 2027`
+    从 2026 年 12 月 31 日开始，`5 Dec 2026, 9 Jan & 13 Feb 2027` 保留自己写的
+    2026。以前每一天都用最后一个年份，那个 12 月 5 日存成了 2027 年
   - `mandai-price.ts` —— 从描述抽 $ 金额和 free-admission 关键词，
     跳过 fee-context 短语
 - **`is_recurring`** 用于 Mandai 每日/每周景点；occurrence 生成
