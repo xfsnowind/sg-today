@@ -2573,9 +2573,11 @@ describe("scrapeEventbrite location filter", () => {
     // Deliberate change: every run hit the old 3-page cap at exactly 150
     // results, a third of which were overseas rows this filter now discards.
     // Since 2026-12-01 there are two searches (place + keyword), 5 pages each.
+    let page = 0;
     mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
       if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse([sgEvent], "next") };
+        const event = { ...sgEvent, id: `sg-${++page}` };
+        return { ok: true, json: async () => makeSearchResponse([event], "next") };
       }
       return { ok: false, status: 404 };
     });

@@ -12,10 +12,12 @@ import {
 import {
   reportChosenLimit,
   reportCutShort,
+  reportDeadEnd,
   reportPageFailed,
   withinBudget,
 } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { cursorCheck } from "../lib/fetch/cursor-check.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
@@ -30,11 +32,14 @@ import type { ScraperEvent } from "@sg-today/types";
 const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
 /**
  * A limit we chose and reach every day (`CHOSEN_LIMITS`). On 2026-12-24 the listing had 563
- * events on some 29 pages: 386 in Singapore and 177 online, nearly all of them held abroad. The
- * first 5 pages held 83 and 15 of these, the first 15 hold 248 and 34. The whole listing would
- * put 177 online events on the site, and be over `ONLINE_TZ_FETCH_LIMIT` every day.
+ * events on about 29 pages: 386 in Singapore and 177 online, nearly all of them held abroad. The
+ * first 5 pages held 83 and 15 of these, the first 15 hold 248 and 34. With 15 pages, meetup would
+ * have 45 of the 90 cards that the home page shows first over three days, instead of 21 (#812
+ * review), so the owner decides that.
  */
-const MAX_PAGES = 15;
+const MAX_PAGES = 5;
+/** The site does not say how many pages there are. */
+const PAGES_COUNTED = "about 29";
 const PAGE_SIZE = 20;
 
 // JSON-LD enrichment cap for online events (timezone correction): detail
@@ -331,9 +336,11 @@ export async function enrichOnlineEventTimezones(
 /** The events of the listing, up to `MAX_PAGES`, and whether the site refused one of its pages. */
 async function fetchAllEvents(): Promise<{ nodes: MeetupEventNode[]; refused: boolean }> {
   const allNodes: MeetupEventNode[] = [];
+  const faultOf = cursorCheck();
   let after: string | null = null;
 
   for (let page = 1; ; page++) {
+    const walk = { source: "meetup" as const, url: GQL_ENDPOINT, read: page, total: null };
     let listing: Awaited<ReturnType<typeof fetchPage>>;
     try {
       listing = await fetchPage(after);
@@ -347,7 +354,7 @@ async function fetchAllEvents(): Promise<{ nodes: MeetupEventNode[]; refused: bo
         url: GQL_ENDPOINT,
         ...(status ? { status } : { error }),
       });
-      reportPageFailed({ source: "meetup", url: GQL_ENDPOINT, read: page - 1, total: null });
+      reportPageFailed({ ...walk, read: page - 1 });
       return { nodes: allNodes, refused: isRefusal(status) };
     }
     const { nodes, pageInfo } = listing;
@@ -356,12 +363,15 @@ async function fetchAllEvents(): Promise<{ nodes: MeetupEventNode[]; refused: bo
       `[meetup] Page ${page}: fetched ${nodes.length} events (total so far: ${allNodes.length})`,
     );
 
-    if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
+    const { hasNextPage: hasMore, endCursor: cursor } = pageInfo;
+    const fault = faultOf({ ids: nodes.map((n) => String(n.id)), hasMore, cursor });
+    if (fault) reportDeadEnd(walk, "recommendedEvents.pageInfo", fault);
+    if (fault || !hasMore) break;
     if (page === MAX_PAGES) {
-      reportChosenLimit({ source: "meetup", url: GQL_ENDPOINT, read: page, total: null });
+      reportChosenLimit({ ...walk, total: PAGES_COUNTED });
       break;
     }
-    after = pageInfo.endCursor;
+    after = cursor;
     await pauseBetweenPages();
   }
 
