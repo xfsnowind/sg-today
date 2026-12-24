@@ -112,7 +112,7 @@ apps/scraper/tests/lib/deepseek-stats.test.ts	29	KEEP	high	Pure aggregation per 
 apps/scraper/tests/lib/deepseek-throttle.test.ts	3	KEEP	medium	Behavioural spacing via elapsed time; real clock can flake under load.	consider fake timers
 apps/scraper/tests/lib/deepseek-timeout-policy.test.ts	8	KEEP	high	Deadlines and retry counts at the fetch boundary.	none
 apps/scraper/tests/lib/deepseek-truncation-escalation.test.ts	12	KEEP	high	Asserts max_tokens per attempt at fetch and the outcome in the real getStats(); also holds the failure-kind cases of the former deepseek-failure-kinds.test.ts	none
-apps/scraper/tests/lib/deepseek.test.ts	31	KEEP-TIDY	medium	Strong HTTP-boundary tests and real-stats call-log tests; sanitizeUntrusted block (:23-96) is a clone of apps/web/tests/sanitize-untrusted.test.ts:38-80 because the function exists twice in source; two perf asserts use wall-clock.	after sanitizeUntrusted moves to one shared package, keep one copy of these tests; keep the max_tokens 2400/3000 pins as deliberate tripwires
+apps/scraper/tests/lib/deepseek.test.ts	31	KEEP-TIDY	medium	Strong HTTP-boundary tests and real-stats call-log tests; sanitizeUntrusted block (:23-96) is a clone of apps/web/tests/lib/admin/sanitize-untrusted.test.ts:38-80 because the function exists twice in source; two perf asserts use wall-clock.	after sanitizeUntrusted moves to one shared package, keep one copy of these tests; keep the max_tokens 2400/3000 pins as deliberate tripwires
 apps/scraper/tests/lib/email-call-count-table.test.ts	1	KEEP-TIDY	high	Sound reconciliation regression (2026-09-05) asserted on the Resend payload; carries its own copy of the digest send/capture setup	none beyond moving the send/capture + base-digest setup to a shared digest test helper
 apps/scraper/tests/lib/email-call-reconciliation.test.ts	9	KEEP	high	unaccountedPaidCalls pinned by real 2026-08-14/09-05 shapes plus one rendered-digest check in both parts	none
 apps/scraper/tests/lib/email-category-batch-detail.test.ts	9	KEEP-TIDY	high	Good payload-level tests; bodyFor() and statsWith() are a jscpd clone of email-learn-section.test.ts:18-81	use the shared digest helper for bodyFor/statsWith
@@ -384,7 +384,7 @@ apps/web/tests/lib/markdown/tokens.test.ts	5	KEEP	high	Exact token estimates	non
 apps/web/tests/lib/museum-hours.test.ts	46	KEEP	high	Times picked so that the matched venue and the default hours give different answers	none
 apps/web/tests/lib/render-clock.test.tsx	5	KEEP	high	Real hydrateRoot with no recoverable error; tick and unmount	none
 apps/web/tests/lib/events/rendered-count.test.ts	7	KEEP	high	Headline-count rule with exact totals	none
-apps/web/tests/lib/rule-sandbox.test.ts	7	KEEP	high	runRuleInSandbox contract: the result, a thrown error, the gate refusal, fail-closed with no Worker, the timeout with terminate, a worker error and a malformed reply. Runs on the in-process Worker stand-in in tests/setup.ts.	none
+apps/web/tests/lib/admin/rule-sandbox.test.ts	7	KEEP	high	runRuleInSandbox contract: the result, a thrown error, the gate refusal, fail-closed with no Worker, the timeout with terminate, a worker error and a malformed reply. Runs on the in-process Worker stand-in in tests/setup.ts.	none
 apps/web/tests/lib/saved-events.test.ts	12	KEEP	high	Store semantics through localStorage and subscribe	none
 apps/web/tests/lib/schedule-pattern.test.ts	9	KEEP-TIDY	medium	Shapes covered, but /7\s*[ap]m/ accepts 7am for a 19:00 start and zh checks only /三/ and '19'	Assert exact output strings
 apps/web/tests/lib/sitemap-cells.test.ts	9	REWRITE	medium	Imports test-only exports _dateKeyForStartForTest/_categoryKeyForTest; a rename or inline breaks it with behavior unchanged	Drive sitemap() with mocked rows and assert per-cell lastModified; delete the _ForTest exports
@@ -394,15 +394,15 @@ apps/web/tests/lib/ssg-utils.test.ts	7	KEEP-TIDY	high	Related links exact; 'each
 apps/web/tests/lib/url-state-read.test.tsx	5	KEEP	high	renderToString with no query, then hydrateRoot under a query: asserts no recoverable hydration error and the URL's value on the next render for useRenderSearchParams and useUrlState, the URL read on the first render of a client navigation, a one-time seed, and that a write made before the seed survives (#241).	none
 apps/web/tests/lib/url-state.test.ts	6	KEEP	high	Exact URLs after replaceSearchParams, history length	none
 apps/web/tests/lib/url-utils.test.ts	14	KEEP	high	Exact UTM params and fallbacks	none
-apps/web/tests/occurrence-summary.test.ts	12	KEEP	high	Pure summary with exact kinds/counts from a real incident	none
+apps/web/tests/lib/admin/occurrence-summary.test.ts	12	KEEP	high	Pure summary with exact kinds/counts from a real incident	none
 apps/web/tests/prime-vercel-project.test.ts	2	KEEP	high	Runs the deploy-stub script and reads its output	none
 apps/web/tests/privacy-page.test.tsx	7	KEEP	high	Renders with the real messages, so the disclosure is the shipped copy; the reset cases click the button	none
 apps/web/tests/report-modal-trap.test.tsx	7	KEEP	high	Renders the modal, drives Tab and Shift+Tab, and submits the report	none
-apps/web/tests/require-admin.test.ts	15	KEEP	high	Fail-closed allow-list, opaque body, diagnostic logs; the verdict itself; the routes behind it are in admin-api-guard.test.ts and api-answers.test.ts	none
+apps/web/tests/lib/admin/require-admin.test.ts	15	KEEP	high	Fail-closed allow-list, opaque body, diagnostic logs; the verdict itself; the routes behind it are in admin-api-guard.test.ts and api-answers.test.ts	none
 apps/web/tests/robots-txt.test.ts	7	KEEP	high	Per-bot Content-Signal blocks asserted on body	none
 apps/web/tests/root-env.test.ts	13	KEEP	high	Real temp repo; never-override rule	none
 apps/web/tests/rule-result-preview.test.tsx	15	KEEP	high	Four extract_logic shapes, explicit-run gate, reset on change, and the unsafe-regex refusal of evaluate()	none
-apps/web/tests/sanitize-untrusted.test.ts	8	KEEP	medium	Oracle test vs old regex is strong; two wall-clock asserts (<100 ms, <50 ms) can flake on CI	none
+apps/web/tests/lib/admin/sanitize-untrusted.test.ts	8	KEEP	medium	Oracle test vs old regex is strong; two wall-clock asserts (<100 ms, <50 ms) can flake on CI	none
 apps/web/tests/self-hosted-fonts.test.ts	3	KEEP	high	Structure guard for a real deploy failure; reads app/fonts.ts and app/fonts/ by path	Update paths on file moves
 apps/web/tests/sitemap-lastmod-paging.test.ts	5	KEEP	high	sitemap() over a small PostgREST fake that applies eq/gte/lt/order and clamps at 1000 rows; asserts per-cell lastModified past the clamp and the request-time fallback when a page fails (#105).	none; tests/lib/sitemap-cells.test.ts can move onto this fake
 apps/web/tests/sitemap.test.ts	3	KEEP	high	Alternates shape and every DATES x CATEGORIES cell	none
