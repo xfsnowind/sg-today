@@ -94,7 +94,7 @@ async function readRows(): Promise<DedupRow[]> {
   return [...new Map(rows.map((row) => [row.id, row])).values()];
 }
 
-/** The runs of the last days, the newest first: 100 are about six days of 16 sources. */
+/** The last runs, the newest first: 100 are about six daily runs of every source. */
 async function readRuns(): Promise<SourceRun[]> {
   const { data, error } = await supabase
     .from("scraper_runs")

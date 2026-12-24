@@ -657,6 +657,14 @@ describe("two sessions of one source with one title on one UTC day (#789)", () =
     expect(await run("2026-12-19T19:01:06Z", [noon, three])).toEqual(both);
   });
 
+  it("shows both when another source's run ends between the two writes", async () => {
+    // All sources run at once: this one ends 15 seconds in, the events are stored at 10 and 20.
+    const started_at = "2026-12-18T19:01:13Z";
+    const finished_at = "2026-12-18T19:01:28Z";
+    db.rows("scraper_runs").push({ id: "other", source: "mandai", started_at, finished_at });
+    expect(await run(started_at, [noon, three])).toEqual(both);
+  });
+
   it("shows the one again that an earlier run hid", async () => {
     const created_at = "2026-12-18T19:01:26Z";
     const updated_at = "2026-12-18T19:06:23Z";
