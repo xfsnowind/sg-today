@@ -1,6 +1,8 @@
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -9,10 +11,15 @@ import type { ScraperEvent } from "@sg-today/types";
 const BASE_URL = "https://www.onepa.gov.sg";
 const TOKEN_URL = `${BASE_URL}/-api/auth/user/anonymous-token`;
 // PageSize 48 is the largest that consistently returns 200 (96 also works but
-// brings no clear benefit; >100 starts to 500). 6 pages = up to 288 events,
-// which covers OnePA's ~daily inflow with comfortable headroom.
-const EVENTS_URL = `${BASE_URL}/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page={PAGE}`;
-const MAX_PAGES = 6;
+// brings no clear benefit; >100 starts to 500).
+const PAGE_SIZE = 48;
+const EVENTS_URL = `${BASE_URL}/-api/carousels/recommendation-commerce-tile?productType=event&tiles=${PAGE_SIZE}&UpcomingEvents=true&page={PAGE}`;
+/**
+ * A guard, not a sample: the listing had 39 pages (1,843 events) on 2026-12-22. It comes in the
+ * order in which registration closes (`TicketEndDate`), for most at the event's end. The 6 pages
+ * read until then held about six days, so a course of months was missing until its last week (#733).
+ */
+const MAX_PAGES = 60;
 
 interface OnepaTokenResponse {
   access_token?: string;
@@ -175,9 +182,12 @@ async function fetchAnonymousToken(): Promise<string | null> {
  * remaining pages are unknown — reporting that as a quiet day is what let
  * heritage sit dead for 41 days.
  */
-async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[] | null> {
+async function fetchEventsPage(
+  token: string,
+  page: number,
+): Promise<{ items: OnepaItem[]; totalPages: number | null } | null> {
   const url = EVENTS_URL.replace("{PAGE}", String(page));
-  const items = await fetchRecorded(
+  const listing = await fetchRecorded(
     "onepa",
     url,
     {
@@ -189,17 +199,18 @@ async function fetchEventsPage(token: string, page: number): Promise<OnepaItem[]
     },
     async (res) => {
       const list = (await res.json()) as OnepaListResponse;
-      if (Array.isArray(list.Items)) return list.Items;
+      const totalPages = list.Meta?.TotalPages ?? null;
+      if (Array.isArray(list.Items)) return { items: list.Items, totalPages };
       // The page after the last one may leave the list out.
-      if (page > (list.Meta?.TotalPages ?? page)) return [];
+      if (page > (totalPages ?? page)) return { items: [], totalPages };
       reportWrongShape("Items", "listing answered 200 without Items", url);
       return null;
     },
   );
-  if (items.ok) return items.body;
-  const why = items.status
-    ? `HTTP ${items.status} on page ${page} (${url})`
-    : `fetch error on page ${page}: ${items.error}`;
+  if (listing.ok) return listing.body;
+  const why = listing.status
+    ? `HTTP ${listing.status} on page ${page} (${url})`
+    : `fetch error on page ${page}: ${listing.error}`;
   console.error(`[onepa] ${why}`);
   return null;
 }
@@ -291,30 +302,50 @@ async function collectOnePA(): Promise<PartlyCollected | null> {
   const listed: OnepaItem[] = [];
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
+  const firstPage = EVENTS_URL.replace("{PAGE}", "1");
+  let total: number | null = null;
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
-    const items = await fetchEventsPage(token, page);
+  for (let page = 1; ; page++) {
+    const listing = await fetchEventsPage(token, page);
     // null = upstream rejected us. Stop rather than spending the remaining
     // page budget on a source that is refusing the request; the failure is
     // already recorded for the digest.
-    if (items === null) break;
-    if (items.length === 0) break;
+    if (listing === null) {
+      reportPageFailed({ source: "onepa", url: firstPage, read: page - 1, total });
+      break;
+    }
+    total = listing.totalPages;
+    if (listing.items.length === 0) {
+      if (total !== null && page <= total) {
+        const detail = `page ${page} of ${total} came back empty, before the listing's last page`;
+        reportWrongShape("Items", detail, EVENTS_URL.replace("{PAGE}", String(page)));
+      }
+      break;
+    }
 
-    listed.push(...items);
-    for (const item of items) {
+    listed.push(...listing.items);
+    for (const item of listing.items) {
       if (!item.ID || seen.has(item.ID)) continue;
       const ev = mapItemToEvent(item);
       if (!ev) continue;
       seen.add(item.ID);
       inserts.push(ev);
     }
+
+    // The last page the listing names, unless it is full: then the number may be wrong.
+    if (total !== null && page >= total && listing.items.length < PAGE_SIZE) break;
+    if (page === MAX_PAGES) {
+      reportPageCap({ source: "onepa", url: firstPage, read: page, total });
+      break;
+    }
+    await pauseBetweenPages();
   }
 
   // What `mapItemToEvent` returns null for.
   reportMissingFields({
     source: "onepa",
     list: "Items",
-    url: EVENTS_URL.replace("{PAGE}", "1"),
+    url: firstPage,
     events: listed,
     fields: {
       ID: (e) => e.ID,

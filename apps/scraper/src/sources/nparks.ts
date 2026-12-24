@@ -1,5 +1,11 @@
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { reportCutShort, reportPageCap, withinBudget } from "../lib/health/budget-cap.js";
+import {
+  type FetchFailure,
+  isRefusal,
+  recordSweepFailures,
+} from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { BASE_URL, parseEventCards, parseLastPage } from "../lib/handlers/nparks-listing.js";
 import { extractNparksDetailPrice } from "../lib/handlers/nparks-price.js";
@@ -11,12 +17,14 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_URL = `${BASE_URL}/visit/events/EventList/`;
-const MAX_PAGES = 5;
+/** A guard, not a sample: the listing had 17 pages of 9 on 2026-12-22 (#262). */
+const MAX_PAGES = 30;
 // I6 (audit 2026-06-21) — detail-page price enrichment loop. Mirrors the
 // sportshub pattern (MAX_DETAIL_FETCHES + DETAIL_CONCURRENCY) so we cap
 // outbound HTTP per scrape run and never block the whole pipeline on one
-// slow detail page.
-const MAX_DETAIL_FETCHES = 100;
+// slow detail page. Above what MAX_PAGES can list, as 43 of 45 cards had
+// no amount on 2026-12-23 and so need their page.
+const MAX_DETAIL_FETCHES = 300;
 const DETAIL_CONCURRENCY = 5;
 
 /**
@@ -118,7 +126,7 @@ async function collectNParks(): Promise<Collected | null> {
     });
   };
 
-  for (let page = 1; page <= MAX_PAGES; page++) {
+  for (let page = 1; ; page++) {
     const html = await fetchPage(page);
     if (html === null) break;
     pagesRead = page;
@@ -144,6 +152,13 @@ async function collectNParks(): Promise<Collected | null> {
       seen.add(card.source_id);
       allInserts.push(card);
     }
+
+    if (lastPage !== null && page >= lastPage) break;
+    if (page === MAX_PAGES) {
+      reportPageCap({ source: "nparks", url: API_URL, read: page, total: lastPage });
+      break;
+    }
+    await pauseBetweenPages();
   }
 
   console.log(`[nparks] Total events collected: ${allInserts.length}`);
@@ -197,32 +212,41 @@ async function collectNParks(): Promise<Collected | null> {
   //
   // Best-effort and capped, as sportshub's loop. A page that fails to load is
   // skipped and recorded through `recordSweepFailures`, so a block reaches the
-  // digest (#346).
+  // digest (#346). A refusal ends the loop. An event whose page was not read,
+  // for whatever reason, keeps its stored fee.
   const unpriced = allInserts.filter(
     (e) => e.source_url && (e.is_free === true || e.price_min == null),
   );
-  const toEnrich = unpriced.slice(0, MAX_DETAIL_FETCHES);
+  const feeUnread = (event: ScraperEvent) => {
+    if (event.price_min == null) event._feeUnread = true;
+  };
+  const toEnrich = withinBudget(unpriced, MAX_DETAIL_FETCHES, (listed) => ({
+    source: "nparks",
+    selector: "event pages (MAX_DETAIL_FETCHES)",
+    detail:
+      `read ${MAX_DETAIL_FETCHES} of ${listed} event pages, so the prices of the other ` +
+      `${listed - MAX_DETAIL_FETCHES} are not checked this run`,
+    url: API_URL,
+  }));
+  unpriced.slice(toEnrich.length).forEach(feeUnread);
 
   if (toEnrich.length > 0) {
     console.log(`[nparks] Fetching detail pages for ${toEnrich.length} events...`);
-    if (unpriced.length > MAX_DETAIL_FETCHES) {
-      console.warn(
-        `[nparks] Detail-fetch cap hit (${MAX_DETAIL_FETCHES}); remaining events keep card-level price.`,
-      );
-    }
     let enrichedCount = 0;
+    let asked = 0;
+    let refused = false;
     const failed: Array<Omit<FetchFailure, "count">> = [];
     const noPrice: ScraperEvent[] = [];
-    const feeUnread = (event: ScraperEvent) => {
-      if (event.price_min == null) event._feeUnread = true;
-    };
     await mapWithConcurrency(toEnrich, DETAIL_CONCURRENCY, async (event) => {
       if (!event.source_url) return;
+      if (refused) return feeUnread(event);
+      asked++;
       const page = await fetchTextRecorded("nparks", event.source_url, {
         timeoutMs: 10_000,
         record: (failure) => failed.push(failure),
       });
       if (!page.ok) {
+        if (isRefusal(page.status)) refused = true;
         feeUnread(event);
         return;
       }
@@ -246,8 +270,19 @@ async function collectNParks(): Promise<Collected | null> {
       event.is_free = false;
       enrichedCount++;
     });
-    recordSweepFailures(failed, toEnrich.length);
-    reportPagesWithoutPrice(noPrice, toEnrich.length - failed.length);
+    const read = asked - failed.length;
+    recordSweepFailures(failed, asked, { fewEscalate: refused });
+    if (refused) {
+      reportCutShort({
+        source: "nparks",
+        selector: "event pages",
+        detail:
+          `read ${read} of ${toEnrich.length} event pages before the site refused one, so the ` +
+          "prices of the rest are not checked this run",
+        url: API_URL,
+      });
+    }
+    reportPagesWithoutPrice(noPrice, read);
     console.log(`[nparks] Detail-page price enrichment: ${enrichedCount} events updated`);
   }
 

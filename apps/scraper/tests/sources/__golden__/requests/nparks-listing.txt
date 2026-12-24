@@ -10,46 +10,6 @@ POST https://www.nparks.gov.sg/visit/events/EventList/
   time limit: 15000 ms
   body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=1
 
-POST https://www.nparks.gov.sg/visit/events/EventList/
-  accept: text/html, */*
-  accept-language: en-US,en;q=0.9
-  content-type: application/x-www-form-urlencoded
-  referer: https://www.nparks.gov.sg/visit/events
-  user-agent: SGTODAY_UA
-  x-sf-antiforgery-request: 1
-  time limit: 15000 ms
-  body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=2
-
-POST https://www.nparks.gov.sg/visit/events/EventList/
-  accept: text/html, */*
-  accept-language: en-US,en;q=0.9
-  content-type: application/x-www-form-urlencoded
-  referer: https://www.nparks.gov.sg/visit/events
-  user-agent: SGTODAY_UA
-  x-sf-antiforgery-request: 1
-  time limit: 15000 ms
-  body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=3
-
-POST https://www.nparks.gov.sg/visit/events/EventList/
-  accept: text/html, */*
-  accept-language: en-US,en;q=0.9
-  content-type: application/x-www-form-urlencoded
-  referer: https://www.nparks.gov.sg/visit/events
-  user-agent: SGTODAY_UA
-  x-sf-antiforgery-request: 1
-  time limit: 15000 ms
-  body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=4
-
-POST https://www.nparks.gov.sg/visit/events/EventList/
-  accept: text/html, */*
-  accept-language: en-US,en;q=0.9
-  content-type: application/x-www-form-urlencoded
-  referer: https://www.nparks.gov.sg/visit/events
-  user-agent: SGTODAY_UA
-  x-sf-antiforgery-request: 1
-  time limit: 15000 ms
-  body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=5
-
 GET https://www.nparks.gov.sg/visit/events/event-detail/walk-1
   accept: */*
   accept-language: en-US,en;q=0.9
@@ -58,40 +18,15 @@ GET https://www.nparks.gov.sg/visit/events/event-detail/walk-1
 
 === 200, the page
 POST https://www.nparks.gov.sg/visit/events/EventList/
-POST https://www.nparks.gov.sg/visit/events/EventList/
-POST https://www.nparks.gov.sg/visit/events/EventList/
-POST https://www.nparks.gov.sg/visit/events/EventList/
-POST https://www.nparks.gov.sg/visit/events/EventList/
 GET https://www.nparks.gov.sg/visit/events/event-detail/walk-1
-log: [nparks] HTML length: 1843, wrappers: 1, titles: 1
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
 log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
 log: [nparks] Quote before event-card-title: charCode=34 char='"'
 log: [nparks] Found 1 events via indexOf
 log: [nparks] Page 1: 1 events
-log: [nparks] HTML length: 1843, wrappers: 1, titles: 1
-log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
-log: [nparks] Quote before event-card-title: charCode=34 char='"'
-log: [nparks] Found 1 events via indexOf
-log: [nparks] Page 2: 1 events
-log: [nparks] HTML length: 1843, wrappers: 1, titles: 1
-log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
-log: [nparks] Quote before event-card-title: charCode=34 char='"'
-log: [nparks] Found 1 events via indexOf
-log: [nparks] Page 3: 1 events
-log: [nparks] HTML length: 1843, wrappers: 1, titles: 1
-log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
-log: [nparks] Quote before event-card-title: charCode=34 char='"'
-log: [nparks] Found 1 events via indexOf
-log: [nparks] Page 4: 1 events
-log: [nparks] HTML length: 1843, wrappers: 1, titles: 1
-log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
-log: [nparks] Quote before event-card-title: charCode=34 char='"'
-log: [nparks] Found 1 events via indexOf
-log: [nparks] Page 5: 1 events
 log: [nparks] Total events collected: 1
 log: [nparks] Fetching detail pages for 1 events...
 log: [nparks] Detail-page price enrichment: 1 events updated
-digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 5 of an unknown number of pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"nparks"}
 row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,price_min:8,price_max:8,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
 returns: {"found":1,"created":1,"updated":0}
 
