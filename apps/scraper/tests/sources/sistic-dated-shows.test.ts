@@ -956,22 +956,32 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       expect(row.shows.at(-1)).toBe("2027-03-28 13:00 17:00");
     });
 
-    // The listing and the page of 2026-12-25. Which of the two is right, neither says.
-    it("is as the listing has it when that is no day of the page, and the digest names it", async () => {
+    // The listings and the pages of 2026-12-25. Which of the two is right, neither says.
+    it.each([
+      ["mjthemusical0927", "Sat, 31 Jul 2027", "1 Aug – 29 Aug 2027", "2027-09-19", "2027-07-31"],
+      [
+        "moulin0427",
+        "Sun, 04 Apr 2027",
+        "Tue, 16 Feb - Sun, 28 Mar 2027",
+        "2027-04-04",
+        "2027-04-04",
+      ],
+    ])("%s is on the day of the listing, and the digest names it", async (alias, ...of) => {
+      const [listed, event_date, up, day] = of;
       const row = await rowAt("2026-12-25T03:00", {
-        alias: "mjthemusical0927",
-        start_date: "Sat, 31 Jul 2027",
-        end_date: "Sat, 31 Jul 2027",
-        listed: "Sat, 31 Jul - Sat, 31 Jul 2027",
-        event_date: "1 Aug – 29 Aug 2027",
-        event_date_notes: null,
-        publish_end_date_time: "2027-09-19T23:59:00",
+        alias,
+        start_date: listed,
+        end_date: listed,
+        listed: `${listed.slice(0, 11)} - ${listed}`,
+        event_date,
+        event_date_notes: "<p>Wed &amp; Thurs: 8pm (including PH)<br>Sun: 2pm &amp; 7pm</p>",
+        publish_end_date_time: `${up}T23:59:00`,
       });
-      expect(row.start).toMatch(/^2027-07-31/);
+      expect([row.start.slice(0, 10), row.is_recurring]).toEqual([day, false]);
       expect(drainStructureWarnings()).toEqual([
         expect.objectContaining({
-          subject: "mjthemusical0927",
-          detail: expect.stringMatching(/^mjthemusical0927: .*2027-08-29.*2027-07-31/),
+          subject: alias,
+          detail: expect.stringContaining(`${alias}: the page says "${event_date}"`),
           kind: "unwritten",
         }),
       ]);
@@ -987,7 +997,7 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         expect.objectContaining({
           source: "sistic",
           subject: "khufu2027",
-          detail: expect.stringMatching(/^khufu2027: .*2027-04-02.*2026-11-30/),
+          detail: expect.stringMatching(/^khufu2027: .*2026-11-30.*not up until 2027-04-02/),
           kind: "unwritten",
           count: 1,
         }),
