@@ -11,6 +11,7 @@ import {
   isSuspiciousCategory,
 } from "../category/categorize.js";
 import { fromISO, SGT } from "../dates/sgt-time.js";
+import { readDonation } from "../handlers/_price-base.js";
 import { parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { hasEndedPastGrace } from "./ended-grace.js";
@@ -145,7 +146,9 @@ function planRow(
   const { source, onSaleColumns } = context;
   const stored = context.stored.get(ev.source_id);
   const scraped = toEventInsert(ev);
-  const insert = ev._feeUnread && stored ? { ...scraped, ...storedFee(scraped, stored) } : scraped;
+  const insert = withDonation(
+    ev._feeUnread && stored ? { ...scraped, ...storedFee(scraped, stored) } : scraped,
+  );
   // Correct is_free: if event has prices > 0, it's not free
   const isFree = hasFee(insert) ? false : insert.is_free;
   // A free row states that it has no fee. Without the keys, its key-set
@@ -239,6 +242,15 @@ function toEventInsert(ev: ScraperEvent): UncategorizedInsert {
 
 function hasFee(row: { price_min?: number | null; price_max?: number | null }): boolean {
   return (row.price_min ?? 0) > 0 || (row.price_max ?? 0) > 0;
+}
+
+/** A free event that names an amount to donate asks that amount (#511), whatever its source. */
+function withDonation(insert: UncategorizedInsert): UncategorizedInsert {
+  if (!insert.is_free || hasFee(insert)) return insert;
+  const amount = readDonation(`${insert.title}\n${insert.description ?? ""}`);
+  return amount === null
+    ? insert
+    : { ...insert, price_min: amount, price_max: amount, currency: "SGD" };
 }
 
 /**

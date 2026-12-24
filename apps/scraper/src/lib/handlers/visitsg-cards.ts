@@ -28,7 +28,8 @@ const FREE_TEXT_RE =
 const PARTLY_FREE_RE =
   /(?<!\b(?:is|are|be)\s+)(?:\bfree\s*(?:and|&(?:amp;)?)\s*(?:ticketed|paid)\b(?!\s+event\b)|\b(?:ticketed|paid)\s*(?:and|&(?:amp;)?)\s*free\b(?!\s+(?:of charge|to|admission|entry)\b))/gi;
 const FREE_PILL_RE = /^(free programmes?|free events?)$/i;
-const PRICE_TEXT_RE = /\b(?:S\$|SGD|US\$|USD|\$)\s?\d/i;
+// No `\b` in front of "$": there is none between it and a space (#511).
+const PRICE_TEXT_RE = /(?:\$|\b(?:SGD|USD))\s?\d/i;
 
 /**
  * VisitSG cards have no structured price field — many "Free programmes",

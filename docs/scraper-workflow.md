@@ -567,6 +567,16 @@ read this way (§ eventbrite).
 always wins over an optimistic `is_free=true` flag — see
 `lib/store/upsert-plan.ts`.
 
+**An amount to donate is a fee** (#511, the owner's decision of 2026-12-24).
+"Donation of $300 per tree" and "Free admission. Donation of $10 welcome."
+are paid. `readDonation` in `_price-base.ts` reads the amount from the
+title and the description, and `upsertEvents` stores it as the price of an
+event that its source called free. So the rule holds for every source, and
+`categorizeEvent` keeps such an event out of `free`. "Donations are
+welcome" names no amount and changes nothing, and nor does a donation of
+blood. For an event that its source did not call free, the amount is not
+taken for the ticket price.
+
 ### 2.5 Category Tagging
 
 **Responsibility.** Assign one or more category labels to each event.
@@ -1776,7 +1786,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
 | **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
-| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Price only: the detail page of every card that says "Free" or shows no amount, or whose title is a donation, at most `MAX_DETAIL_FETCHES` = 100 a run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346) | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
+| **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form) | Price only: the detail page of every card that says "Free" or shows no amount, at most `MAX_DETAIL_FETCHES` = 100 a run; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346) | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html`, the `cardListing` JSON blob; without it the run writes nothing (#293) | Every detail page, for its days and hours, its price and its release text | Blob `dates[]` → the detail page's Dates panel → its labelled time | `extractKallangPrice` (anchored on "Price" label) → `extractKallangPriceTable` | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710) | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
@@ -2269,7 +2279,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      `free-roaming` or `free-flow`, and not "free and ticketed
      programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
-     explicit `S$X` / `SGD X` / `$X` → return `false`
+     explicit `S$X` / `SGD X` / `$X` → return `false`. Until #511 a `$`
+     behind a space was not read ("Free gift with every $50 ticket")
 - **Upsert price-priority correction.** A non-zero price in DB
   always wins over an optimistic free flag.
 
