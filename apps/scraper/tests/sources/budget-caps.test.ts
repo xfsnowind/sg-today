@@ -202,10 +202,10 @@ const CAPS: Cap[] = [
     ),
   },
   {
-    // About 29 pages on 2026-12-24. The site never says how many.
+    // About 29 pages on 2026-12-24, counted once: the site never says how many.
     name: "meetup",
     run: scrapeMeetup,
-    most: 15,
+    most: 5,
     chosen: true,
     site: (listed) => {
       const [{ node }] = meetupList.data.recommendedEvents.edges;
@@ -222,8 +222,9 @@ const CAPS: Cap[] = [
     selector: "listing pages (MAX_PAGES)",
     url: MEETUP_API,
     details: [
-      "read 15 listing pages, and the site does not say how many there are, by choice: the site " +
-        "puts what it recommends most first, and the rest is more and more online events held abroad",
+      "read 5 of about 29 listing pages, by choice: two in three events on the rest are in " +
+        "Singapore (counted on 2026-12-24), but more of meetup would change what the home page " +
+        "shows first, which the owner decides",
     ],
   },
   {
