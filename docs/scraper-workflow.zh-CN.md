@@ -501,8 +501,9 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 源说免费的活动由 `upsertEvents` 把这个金额存成价格，所以对每个源都有效，
 `categorizeEvent` 也不会把它放进 `free` 分类。"Donations are welcome" 没有
 金额，不改变任何东西；献血也不算，别人捐的钱也不算："raised donations of
-$4,000"、"the sponsor makes a donation of $5"、"$2 from every book sold"。源没有说免费的活动，不会把捐款金额当成
-票价。
+$4,000"、"the sponsor makes a donation of $5"、"$2 from every book sold"。
+后面跟着 "for every participant" 的金额，只有写了 minimum、suggested 或
+recommended 才算，否则分不清由谁付。源没有说免费的活动，不会把捐款金额当成票价。
 
 ### 2.5 分类标注
 
