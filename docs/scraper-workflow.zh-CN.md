@@ -719,8 +719,16 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
   两天加一个时间是每天一场（`Fri, 8 Jan - Sat 9 Jan 2027, 8pm`，#531）。更长的日期范围和
   `Daily` 一样不给场次：文本没有写出中间的日子。可能只是一个晚上的两天也不给：过了午夜
   才结束、晚上 9 点或更晚开始、早上 6 点前开始，或者是跨年夜。
+- *列表里连着几天的一行*是每天一场：`27 - 29 Jan 2027, 8pm` 下面还有 `30 Jan 2027, 3pm &
+  8pm`（#669）。几行合起来说清了哪几天有演出。行首可以有 `- `。
+  别的行有日期落在这几天里，或者文本里有 `every`、`weekly`、`Saturdays` 时不这样读：
+  这一行可能是整个起止。
 - *休息日*在这里不关掉任何一天（#334）。有 `closed` 的行不是纯日程，只有那几个模式会读：
   `Closed Mon, Tue - Sun: 10am - 6pm` 周一也开。
+- *同一段文字里既有星期又有日期*时，两种场次都进 `occurrences`（#667）。上面有写明月份和年份
+  的小标题（`January 2027 Schedule`、`January to March 2027 Schedule`）时，星期只在这几个月、
+  并且在演期之内有效。没有这种小标题时，星期在整个演期有效，但全文必须都是日程。写明日期的
+  那一天只有它自己那一行的时间。没有年份的小标题（`June Schedule`）不读。
 - **已知限制。** 标签写在时间下一行时（`Sat: 8pm, 7pm`，下一行 `doors open`），这个时间
   会算一场。
 
@@ -1852,6 +1860,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **"Every Sat & Sun" / "Daily" 排期的 `is_recurring`** 通过
   `shouldGenerateOccurrences` → `parseOccurrenceText` →
   `generateOccurrences` 生成 occurrence。
+- **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
+  8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
+  解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
+  钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
+  不算这种写法。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 

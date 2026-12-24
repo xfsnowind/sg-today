@@ -76,6 +76,10 @@ function RunsPageContent() {
     router.replace("/admin/runs");
   }
 
+  // One number per read. Any answer but the newest comes too late to show, and
+  // only the newest ends "Refreshing…" (#672).
+  const readSeq = useRef(0);
+
   const loadRuns = useCallback(
     async (quiet = false) => {
       // The route drops a bound it cannot use, so asking with one would answer
@@ -83,6 +87,8 @@ function RunsPageContent() {
       // year still being typed ("0202"). The previous result stays on screen.
       const usable = parseDayRange(range.from, range.to);
       if (usable.from !== range.from || usable.to !== range.to) return;
+      const seq = ++readSeq.current;
+      const isStale = () => seq !== readSeq.current;
       if (!quiet) setRefreshing(true);
       // Replaces a bare `/admin/api/runs`, which returned whatever the route's
       // `.limit(200)` happened to cover — about four days out of four months of
@@ -100,7 +106,7 @@ function RunsPageContent() {
           throw new Error(body?.error ? `HTTP ${res.status}: ${body.error}` : `HTTP ${res.status}`);
         }
         const d = (await res.json()) as RunsResponse;
-        if (latestLoadRuns.current !== loadRuns) return;
+        if (isStale()) return;
         setRuns(d.runs ?? []);
         setTotalDays(d.totalDays ?? 0);
         setScanTruncated(d.scanTruncated ?? false);
@@ -108,7 +114,7 @@ function RunsPageContent() {
         setLoadError(null);
         setLastRefreshed(new Date());
       } catch (e) {
-        if (latestLoadRuns.current !== loadRuns) return;
+        if (isStale()) return;
         if (query !== shownQuery.current) {
           shownQuery.current = null;
           setRuns([]);
@@ -117,14 +123,16 @@ function RunsPageContent() {
         }
         setLoadError(e instanceof Error ? e.message : String(e));
       } finally {
-        setLoading(false);
-        setRefreshing(false);
+        if (!isStale()) {
+          setLoading(false);
+          setRefreshing(false);
+        }
       }
     },
     [page, pageSize, range],
   );
 
-  /** The load for the page and dates on screen. An answer to any other comes too late to show. */
+  /** The load for the page and dates on screen, for the refresh after "Run Scraper". */
   const latestLoadRuns = useRef(loadRuns);
   useEffect(() => {
     latestLoadRuns.current = loadRuns;

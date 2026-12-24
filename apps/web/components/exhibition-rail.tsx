@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import type { Event, DateView } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { RailHeader } from "./rail-header";
-import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/event-utils";
+import { isAllDayEvent, dedupExhibitionEvents } from "@/lib/events/classify";
 import { getTimeDisplay, type TimeKind } from "@/lib/exhibition-time";
 import { ExhibitionCard } from "./exhibition-card";
 import { ExhibitionEndCard } from "./exhibition-end-card";

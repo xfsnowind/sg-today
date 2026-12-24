@@ -1,11 +1,13 @@
 import type { OccurrenceInsert, SchedulePattern, SchedulePatternByDay } from "@sg-today/types";
-import { MONTH_MAP, MONTH_RE, rangeEndOrReport, ymdOrReport } from "../dates/date-utils.js";
-import type { WeeklySlot } from "./occurrence-generator.js";
+import { MONTH_MAP, MONTH_RE, rangeEndOrReport, ymd, ymdOrReport } from "../dates/date-utils.js";
+import { generateOccurrences, type WeeklySlot } from "./occurrence-generator.js";
 import {
   DAY_MAP,
   groupedSessionYear,
+  readRange,
   weekdayBefore,
   yearBesideDay,
+  yearOfFirstDay,
 } from "../dates/schedule-parser.js";
 import { sgtDate } from "../dates/sgt-time.js";
 
@@ -178,7 +180,7 @@ function cleanDayName(name: string): string {
 }
 
 /** Day name regex fragment for use in larger patterns */
-const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
+const DAY_NAME_RE = String.raw`mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:r(?:sday)?)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?`;
 
 const NAMES_A_MONTH = new RegExp(String.raw`\b(${MONTH_RE})\b`, "i");
 
@@ -622,6 +624,17 @@ export const DATED_REMARK = new RegExp(String.raw`\b${MONTH}[a-z]*\s+\d{4}\s+ses
 
 const LONG_MONTH =
   /\b(?:january|february|march|april|june|july|august|sept(?:ember)?|october|november|december)\b/gi;
+const DAY_OF_MONTH = String.raw`(?:(?:${DAYS}),?\s+)?(\d{1,2})\s+(${MONTH})`;
+/**
+ * "Every Sat 8pm - 9pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm", up to its last hours.
+ * A date behind them has hours of its own, and the text is not this form.
+ */
+const HOURS_OF_A_PERIOD = new RegExp(
+  String.raw`^\s*(every\s+(?:${DAYS}))\s*[,:]?\s*(?:${TIMES})` +
+    String.raw`\s*from\s+${DAY_OF_MONTH}(?:\s+(\d{4}))?${DASH}${DAY_OF_MONTH}\s+(\d{4})` +
+    String.raw`\s*:\s*(?=${TIME_TOKEN})(?![\s\S]*${DATE})`,
+  "i",
+);
 /** "8 Jan - 9 Jan 2027, 8pm" as the whole text: beside other lines it can be their run. */
 const TWO_DAYS = new RegExp(
   String.raw`^(\s*(?:${DAYS},?\s+)?(\d{1,2})(?:\s+(${MONTH})\b)?(?:\s+(\d{4}))?)${DASH}` +
@@ -657,15 +670,53 @@ function spellDates(text: string): string {
     });
 }
 
+const SAYS_MORE = /[^\s,;.&|]/;
+
 /** The matches of `grammar` in the lines before the first that says anything else. */
 export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   const found: RegExpMatchArray[] = [];
   for (const line of text.replace(RUN, "").split("\n")) {
     const rest = line.replace(grammar, "").replace(remark, "");
-    if (/[^\s,;.&|]/.test(rest)) return { found, whole: false };
+    if (SAYS_MORE.test(rest)) return { found, whole: false };
     found.push(...line.matchAll(grammar));
   }
   return { found, whole: true };
+}
+
+const BULLET = /^\s*[-•●]\s+(?=\d)/gm;
+/** "27 - 29 Jan 2027, 8pm" at the start of a line. */
+const DAYS_IN_A_ROW = new RegExp(
+  String.raw`^\s*(\d{1,2})\s*[-–—]\s*(\d{1,2})(?=\s+(${MONTH})\b)`,
+  "gim",
+);
+/** "Every Saturday", "Saturdays only": the run beside it is of weeks. */
+const WEEKLY_RULE = /\b(?:every|weekly|[a-z]+days)\b/i;
+
+/** Whether `text` names the day, alone or in a list or run: 28 Jan in "28 & 29 Jan". */
+function namesDay(text: string, day: number, month: string): boolean {
+  const more = String.raw`(?:(?:${JOIN}|${DASH})(?:(?:${DAYS}),?\s+)?\d{1,2})*`;
+  return new RegExp(String.raw`\b0?${day}${more}\s+${month}`, "i").test(text);
+}
+
+/**
+ * Writes "27 - 29 Jan 2027, 8pm" as the list it is, "27 & 28 & 29 Jan 2027, 8pm", when
+ * the other lines have other dates: together they say which days have a show (#669). On
+ * its own such a line names only its ends, as in `spellDates`. So it does when a date of
+ * the other lines is in it: then it can be the run, and they the shows.
+ */
+export function nameEachDay(text: string): string {
+  if (WEEKLY_RULE.test(text)) return text;
+  let isRun = false;
+  const named = text
+    .replace(BULLET, "")
+    .replace(DAYS_IN_A_ROW, (row, first: string, last: string, month: string, at, all: string) => {
+      const days = Array.from({ length: +last - +first + 1 }, (_, i) => +first + i);
+      const others = `${all.slice(0, at).replace(RUN, "")};${all.slice(at + row.length)}`;
+      isRun ||= days.some((day) => namesDay(others, day, month));
+      return days.length > 1 ? days.join(" & ") : row;
+    });
+  const { found } = readPureLines(named, DATED, DATED_REMARK);
+  return found.length > 1 && !isRun ? named : text;
 }
 
 function readTimes(list: string): { start_time: string; end_time: string | null }[] {
@@ -681,10 +732,11 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
  */
 export function readPureDates(
-  text: string,
+  asWritten: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
+  const text = nameEachDay(asWritten);
   // Another spelling counts only when the whole text is schedule.
   const spelling = spellDates(text);
   const spelled = readPureLines(spelling, DATED, DATED_REMARK);
@@ -722,6 +774,14 @@ export function readPureDates(
   return { sessions, isSchedule: whole && named >= 2 && sessions.length > 0 };
 }
 
+/** The weekly sessions of one match of `WEEKLY`. */
+function slotsOf([, ordinals, days, timeList]: RegExpMatchArray): WeeklySlot[] {
+  const nth = ordinals?.match(/\d/g)?.map(Number);
+  return extractWeekdaysFromDaysPart(days).flatMap((weekday) =>
+    readTimes(timeList).map((time) => ({ weekday, ...(nth ? { nth } : {}), ...time })),
+  );
+}
+
 /**
  * The week as single sessions, when it has more than one time. A day that only the
  * patterns above `read` keeps the time they gave it.
@@ -730,13 +790,7 @@ function readPureWeek(
   text: string,
   read: { weekdays: number[]; startTime: string | null; endTime: string | null },
 ): { weekdays: number[]; slots?: WeeklySlot[] } {
-  const slots: WeeklySlot[] = [];
-  for (const [, ordinals, days, timeList] of readPureLines(text, WEEKLY, WEEKLY_REMARK).found) {
-    const nth = ordinals?.match(/\d/g)?.map(Number);
-    for (const weekday of extractWeekdaysFromDaysPart(days)) {
-      slots.push(...readTimes(timeList).map((t) => ({ weekday, ...(nth ? { nth } : {}), ...t })));
-    }
-  }
+  const slots = readPureLines(text, WEEKLY, WEEKLY_REMARK).found.flatMap(slotsOf);
   for (const weekday of read.weekdays) {
     if (slots.some((s) => s.weekday === weekday)) continue;
     slots.push({ weekday, start_time: read.startTime!, end_time: read.endTime });
@@ -745,6 +799,12 @@ function readPureWeek(
   const times = new Set(slots.map((s) => `${s.start_time}-${s.end_time}`));
   const weekdays = [...new Set(slots.map((s) => s.weekday))];
   return { weekdays, ...(times.size > 1 ? { slots } : {}) };
+}
+
+/** A run of days, YYYY-MM-DD, each end only when it is known. */
+interface DateSpan {
+  startDate?: string;
+  endDate?: string;
 }
 
 const END_OF_RUN = /-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/;
@@ -762,7 +822,7 @@ function parseDateRangeFromEventDate(
   eventDate: string,
   source?: string,
   listed?: string,
-): { startDate?: string; endDate?: string } {
+): DateSpan {
   // Standard: "Day, DD Mon [YYYY] - Day, DD Mon YYYY"
   const startDayMatch = eventDate.match(/\w{3},\s+(\d{1,2})\s+(\w{3})(?:\s+(\d{4}))?/);
   const endDayMatch = eventDate.match(END_OF_RUN);
@@ -806,6 +866,89 @@ function parseDateRangeFromEventDate(
   return {};
 }
 
+/** "December 2026 Schedule", "January to March 2027 Schedule", "April to June 2026 Sessions". */
+const MONTHS_HEADING = new RegExp(
+  String.raw`^\s*(${MONTH})[a-z]*(?:${DASH}(${MONTH})[a-z]*)?\s+(\d{4})\s+(?:schedule|sessions)\s*$`,
+  "i",
+);
+const WHOLE_MONTH = String.raw`(?:${MONTH}|january|february|march|april|june|july|august|september|october|november|december)\b`;
+/** Any heading that begins with a month: "February Schedule", "February 2027 Classes". */
+const MONTH_LINE = new RegExp(
+  String.raw`^\s*${WHOLE_MONTH}(?:${DASH}${WHOLE_MONTH})?(?:\s+\d{4})?(?:\s+\w+)?\s*$`,
+  "im",
+);
+/** "Preview (Wed, 14 Apr 2027): 8pm". */
+const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
+
+/** Whether another reading would find shows in `text`. */
+const hasSchedule = (text: string) =>
+  text.search(DATED) >= 0 ||
+  MONTH_LINE.test(text) ||
+  !!tryParseRecurring(text.replace(/\n/g, " "))?.weekdays.length;
+
+/** The days of `run` in the months of a heading. */
+function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): DateSpan {
+  const [first, last] = [from, to].map((month) => MONTH_MAP[month.toLowerCase()]);
+  const firstYear = yearOfFirstDay({ month: first, day: 1 }, { year: +year, month: last, day: 1 });
+  const startDate = ymd(firstYear, first, 1);
+  const endDate = new Date(Date.UTC(+year, last + 1, 0)).toISOString().slice(0, 10);
+  return {
+    startDate: run.startDate && run.startDate > startDate ? run.startDate : startDate,
+    endDate: run.endDate && run.endDate < endDate ? run.endDate : endDate,
+  };
+}
+
+/**
+ * The sessions of a schedule of weekdays and dates (#667), earliest first. Under
+ * months ("January 2027 Schedule", then "Saturdays & Sundays : 9AM - 12PM") the weekdays
+ * hold for these months, and else for the run of `eventDate`. A date has the times of its
+ * own line alone.
+ *
+ * The text begins with its months, and is read up to the first line that is no schedule,
+ * when nothing below that line is. Without months it is dates and weekdays and nothing
+ * else. Any other text gives null, so that no show of it is lost here.
+ */
+export function readWeekdaysAndDates(
+  text: string,
+  eventDate: string,
+  yearOf: (month: number, day: number) => number,
+  listed?: string,
+): OccurrenceInsert[] | null {
+  const lines = text
+    .split("\n")
+    .filter((line) => SAYS_MORE.test(line))
+    .map((line) => line.replace(PREVIEW, "$1"));
+  const inMonths = MONTHS_HEADING.test(lines[0] ?? "");
+  const run = parseDateRangeFromEventDate(eventDate, undefined, listed);
+  let span = run;
+  const dated: OccurrenceInsert[] = [];
+  const weekly: OccurrenceInsert[] = [];
+  for (const [i, line] of lines.entries()) {
+    const heading = MONTHS_HEADING.exec(line);
+    const dates = readPureLines(line, DATED, DATED_REMARK);
+    const week = readPureLines(line, WEEKLY, WEEKLY_REMARK);
+    const { startDate, endDate } = span;
+    if (heading) {
+      if (!inMonths) return null; // the weekdays above it hold for the other months only
+      span = daysUnder(heading, run);
+    } else if (dates.whole && dates.found.length > 0) {
+      dated.push(...readPureDates(line, yearOf).sessions);
+    } else if (week.whole && !RUN.test(line) && startDate && endDate) {
+      const slots = week.found.flatMap(slotsOf);
+      weekly.push(...generateOccurrences({ startDate, endDate, slots }));
+    } else if (inMonths && !hasSchedule(lines.slice(i).join("\n"))) {
+      break;
+    } else {
+      return null;
+    }
+  }
+  if (weekly.length === 0 || !(inMonths || dated.length > 0)) return null;
+  const days = new Set(dated.map((o) => o.date));
+  return [...dated, ...weekly.filter((o) => !days.has(o.date))].sort((a, b) =>
+    `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`),
+  );
+}
+
 /** The text without its HTML, a line for each of its own. */
 function plainLines(notes: string): string {
   const isHtml = /<[a-z]/i.test(notes);
@@ -816,6 +959,22 @@ function plainLines(notes: string): string {
     .replace(/&amp;/g, "&") // single-encoded &
     .replace(/&nbsp;/g, " ") // non-breaking space
     .replace(/[^\S\n]+/g, " ");
+}
+
+/** A text of that form as a weekly rule with the hours of the period, and the period. */
+function readHoursOfAPeriod(text: string, source?: string) {
+  const m = HOURS_OF_A_PERIOD.exec(text);
+  if (!m) return null;
+  const [whole, every, day, month, year, lastDay, lastMonth, lastYear] = m;
+  const monthOf = (name: string) => MONTH_MAP[name.toLowerCase()];
+  const run = readRange(
+    { year: year ? Number(year) : null, month: monthOf(month), day: Number(day) },
+    { year: Number(lastYear), month: monthOf(lastMonth), day: Number(lastDay) },
+    whole,
+    source,
+  );
+  const lines = `${every} ${text.slice(whole.length)}`;
+  return run && { lines, startDate: run.start, endDate: run.end };
 }
 
 /**
@@ -845,7 +1004,11 @@ export function parseOccurrenceText(
 ): OccurrenceTextResult | null {
   if (!notes || notes.trim().length === 0) return null;
 
-  const lines = plainLines(notes);
+  const text = plainLines(notes);
+  // The last day of the period is no show, though it stands beside a time (#662). A longer
+  // run in `eventDate` has weeks with the first hours too, which one weekly rule cannot say.
+  const period = notes === eventDate ? readHoursOfAPeriod(text, source) : null;
+  const lines = period?.lines ?? text;
   const plain = lines.replace(/\s+/g, " ").trim();
 
   if (plain.length === 0) return null;
@@ -861,11 +1024,13 @@ export function parseOccurrenceText(
     // Try GROUPED (specific dates grouped with shared times)
     tryParseGrouped(plain, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);
-  if (dated || pure.isSchedule) {
+  const both = readWeekdaysAndDates(lines, eventDate, yearOf, listed);
+  if (dated || pure.isSchedule || both) {
+    const read = both ?? pure.sessions;
     const rest = (dated ?? []).filter(
-      (o) => !pure.sessions.some((p) => p.date === o.date && p.start_time === o.start_time),
+      (o) => !read.some((p) => p.date === o.date && p.start_time === o.start_time),
     );
-    return { occurrences: [...pure.sessions, ...rest] };
+    return { occurrences: [...read, ...rest] };
   }
 
   // Try RECURRING (weekday patterns) on what is left. A line whose only day does
@@ -873,7 +1038,7 @@ export function parseOccurrenceText(
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
   const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } = parseDateRangeFromEventDate(eventDate, source, listed);
+    const { startDate, endDate } = period ?? parseDateRangeFromEventDate(eventDate, source, listed);
     const { slots, ...week } = readPureWeek(lines, recurring);
     let { weekdays } = week;
 
