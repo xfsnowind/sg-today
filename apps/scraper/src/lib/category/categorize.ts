@@ -304,7 +304,7 @@ const TITLE_ONLY_KEYWORDS: Record<string, string[]> = {
 
 // Phrases to strip from text before keyword matching (prevents false positives)
 const FALSE_POSITIVE_PHRASES = [
-  /\bwalk[- ]?in\b/gi, // "walk-in programme" → not sports
+  /\bwalk[- ]?ins?\b/gi, // "walk-in programme", "Sun walk-ins" → not sports
   /\bfirst run\b/gi, // "since its first run" → not sports
   /\bstretch band\b/gi, // "stretch band" → not music
   /\bresistance band\b/gi, // "resistance band" → not music
