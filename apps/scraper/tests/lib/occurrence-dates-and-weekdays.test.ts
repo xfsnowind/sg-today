@@ -7,6 +7,10 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseMultiSessionNotes } from "../../src/lib/dates/schedule-parser.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 
 const sessionsOf = (notes: string, eventDate: string) =>
@@ -37,6 +41,7 @@ const MUSICAL_RUN = "Wed, 14 Apr - Sun, 25 Apr 2027";
 
 beforeEach(() => {
   vi.useFakeTimers({ now: new Date("2026-12-24T03:00:00+08:00"), toFake: ["Date"] });
+  resetStructureWarnings();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -190,5 +195,255 @@ describe("another text is read as before", () => {
     )!;
     expect(parsed.occurrences).toBeUndefined();
     expect(parsed.weekdays).toEqual([5, 6]);
+  });
+});
+
+// The run is Friday to Sunday, three weeks. One Sunday has hours of its own.
+describe("another line beside weekdays and a date (#797)", () => {
+  const RUN = "Fri, 08 Jan - Sun, 24 Jan 2027";
+  const SCHEDULE = "Sat & Sun: 3pm - 5pm\nSun, 17 Jan 2027: 11am - 1pm";
+  const DATED = ["2027-01-17 11:00-null"];
+  const ALL = [
+    "2027-01-09 15:00-17:00",
+    "2027-01-10 15:00-17:00",
+    "2027-01-16 15:00-17:00",
+    "2027-01-17 11:00-13:00",
+    "2027-01-23 15:00-17:00",
+    "2027-01-24 15:00-17:00",
+  ];
+  const digest = (notes: string) => {
+    parseOccurrenceText(notes, RUN, "sistic");
+    return drainStructureWarnings();
+  };
+  const unread = (line: string, weekly = "Sat & Sun: 3pm - 5pm") => [
+    expect.objectContaining({
+      source: "sistic",
+      detail: `no show was read for "${weekly}" beside "${line}", which cannot be read`,
+      kind: "unwritten",
+      count: 1,
+    }),
+  ];
+
+  it.each([
+    "Doors open an hour before",
+    "Doors open 30 mins before",
+    "Duration: 1.5 hours (no intermission)",
+    "A 90-minute show",
+    "Tickets: $25.50, $ 30",
+    "Ages 7 - 12",
+    "For children aged 3 and 4",
+    "No admission for children under 6",
+    "Children of 6 and below need no ticket",
+    "Not for guests below 4",
+    "Guests above 60 sit in front",
+    "Guests over 60 sit in front",
+    "Children of 3 - 6 years",
+    "Below 18 months: free",
+    "Rated NC16",
+    "Advisory 16 (Some Mature Content)",
+    "Latecomers may not be admitted",
+    "No re-entry once the show starts",
+    "Box office",
+    "Apron provided<br>Marina Square",
+  ])("has every show above '%s'", (line) => {
+    const notes = `<p>${SCHEDULE.replace(/\n/, "<br>")}<br><br>${line}</p>`;
+    expect(sessionsOf(notes, RUN)).toEqual(ALL);
+    expect(parseMultiSessionNotes(notes, RUN)).toMatchObject({
+      date: "2027-01-09",
+      start: "15:00",
+      endDate: "2027-01-24",
+    });
+    expect(digest(notes)).toEqual([]);
+  });
+
+  // Some of these take a show away, and none says it in a way that is read here.
+  it.each([
+    "No show on 14 Feb",
+    "Closed on Mondays",
+    "Except public holidays",
+    "Rest on Mondays",
+    "Except the opening",
+    "The hall may be closed",
+    "Blocked out dates: 3 & 4",
+    "Doors open at 2pm",
+    "Last entry 1630hrs",
+    "Season 2027",
+    "Hall 5",
+    "Matinees in March",
+    "Also in May",
+    "Starts at noon",
+    "Ends at midnight",
+    "A talk every hour",
+    "Daily tour included",
+    "Nightly fireworks",
+    "Weekly draw",
+    "Monthly draw",
+    "Fortnightly guests",
+    "Alternate casts",
+    "Not in the first week",
+    "Weekends are busy",
+    "Until next month",
+    "On selected days",
+    "More dates to come",
+    "Mornings are quiet",
+    "Afternoons are busy",
+    "Evenings are busy",
+    "Two nights sold out",
+    "All but the opening are excluded",
+    "Closure of the hall possible",
+    "The last is cancelled",
+    "Blackout applies",
+    "Black-out applies",
+    "The first is postponed",
+    "Suspended when it rains",
+    "Not on a school holiday",
+    "Not on PH",
+    "Rest on Christmas Day",
+    "Rest on New Year's Day",
+    "Rest on Hari Raya",
+    "Rest on Deepavali",
+    "Rest on Vesak Day",
+    "Rest on National Day",
+    "Rest on Labour Day",
+    "Rest on the eve",
+    "No show in the rain",
+    "No evening performance in the rain",
+    "No session in the rain",
+    "No class in the rain",
+    "No classes in the rain",
+    "No concert in the rain",
+    "No screening in the rain",
+    "No tour in the rain",
+    "No workshop in the rain",
+    "No lesson in the rain",
+    "No operation in the rain",
+    "Not open in the rain",
+    "Will not be held in the rain",
+    "Not running in the rain",
+    "Not operating in the rain",
+    "Not available in the rain",
+    "\u9022\u661f\u671f\u4e00\u4f11\u606f",
+  ])("has the date alone beside '%s', and the digest says so", (line) => {
+    const notes = `${SCHEDULE}\n${line}`;
+    expect(sessionsOf(notes, RUN)).toEqual(DATED);
+    expect(digest(notes)).toEqual(unread(line));
+  });
+
+  // It can be the heading of what stands below it.
+  it.each([
+    ["above the schedule", `Box office\n${SCHEDULE}`],
+    ["in the schedule", SCHEDULE.replace("\n", "\nBox office\n")],
+    ["above more weekdays", `${SCHEDULE}\nBox office\nMon - Fri: 10am - 6pm`],
+  ])("has the date alone when the line stands %s", (_, notes) => {
+    expect(sessionsOf(notes, RUN)).toEqual(DATED);
+    expect(digest(notes)).toEqual(unread("Box office"));
+  });
+
+  it.each([
+    ["a range", "Fri (15 Jan - 15 Jan 2027): 8pm"],
+    ["a date", "Friday (15 January 2027): 8pm"],
+  ])("names the line beside %s in brackets too", (_, dated) => {
+    const notes = `Sat & Sun: 3pm - 5pm\n${dated}\n\nClosed on Mondays`;
+    expect(sessionsOf(notes, RUN)).toEqual(["2027-01-15 20:00-null"]);
+    expect(digest(notes)).toEqual(unread("Closed on Mondays"));
+  });
+
+  it.each([
+    ["the days of the run are not known", SCHEDULE, "January 2027", "Sat & Sun: 3pm - 5pm"],
+    ["a month stands below them", `Fri: 8pm\nJanuary 2027 Schedule\n${SCHEDULE}`, RUN, "Fri: 8pm"],
+  ])("names the weekdays when %s", (_, notes, eventDate, weekly) => {
+    parseOccurrenceText(notes, eventDate, "sistic");
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ detail: `no show was read for "${weekly}" beside a date` }),
+    ]);
+  });
+
+  // The line itself has more in it than weekdays and times.
+  it.each([
+    "Sat & Sun: 3pm - 5pm. Doors open an hour before",
+    "Sundays (Beginner) : 1PM - 4PM",
+    "Every Sat 3pm, may change",
+    "Opening hours: 10am - 6pm (closed on Mondays)",
+    "Daily 10am - 6pm, last entry 5pm",
+  ])("names '%s' beside a date", (line) => {
+    const notes = `${line}\nSun, 17 Jan 2027: 11am`;
+    expect(sessionsOf(notes, RUN)).toEqual(DATED);
+    expect(digest(notes)).toEqual([
+      expect.objectContaining({ detail: `no show was read for "${line}", which cannot be read` }),
+    ]);
+  });
+
+  it.each([
+    "Sat, 16 Jan 2027: 3pm (Relaxed performance)",
+    "Saturday (16Jan) : 3PM - 5PM",
+    "Saturday special: a free drink",
+    "Doors open Sat 7pm",
+  ])("does not take '%s' for weekdays without a show", (line) => {
+    expect(digest(`Sun, 17 Jan 2027: 11am\n${line}`)).toEqual([]);
+  });
+
+  it("names the second Saturday of a month", () => {
+    const second = "Every 2nd Sat: 2pm - 3pm";
+    const notes = `${second}\nSun, 17 Jan 2027: 11am\nClosed on Mondays`;
+    expect(digest(notes)).toEqual(unread("Closed on Mondays", second));
+  });
+
+  it("names a period in the notes", () => {
+    const period = "Fri, 8 Jan - Sun, 10 Jan 2027";
+    expect(digest(`${SCHEDULE}\n${period}\nFri: 8pm`)).toEqual(unread(period));
+  });
+
+  it("says nothing of a line beside dates alone, or without a source", () => {
+    expect(digest("Sun, 17 Jan 2027: 11am - 1pm\nClosed on Mondays")).toEqual([]);
+    parseOccurrenceText(`${SCHEDULE}\nClosed on Mondays`, RUN);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  describe("the hours of every day", () => {
+    const DATE = "Sun, 17 Jan 2027: 11am - 8pm";
+    const days = Array.from({ length: 17 }, (_, i) => `2027-01-${String(i + 8).padStart(2, "0")}`);
+    const everyDay = days.map((d) => `${d} ${d.endsWith("17") ? "11:00-20:00" : "10:00-18:00"}`);
+
+    it.each([
+      `Opening hours: 10am - 6pm\n${DATE}`,
+      `${DATE}\nOperating Hours 10am - 6pm`,
+      `Daily Opening Hours: 10am - 6pm\n${DATE}`,
+      `Daily: 10am - 6pm\n${DATE}`,
+      `${DATE}\nEvery day, 10am - 6pm`,
+      `Open daily 10am - 6pm\n${DATE}`,
+      `${DATE}\n10am - 6pm daily`,
+      `\n10am - 6pm\n${DATE}`,
+      `Opening hours: 10am - 6pm\n${DATE}\nNo intermission`,
+      "10am - 6pm\nSun (17 Jan 2027): 11am - 8pm",
+    ])("are those of the run, and a date keeps its own: %j", (notes) => {
+      expect(sessionsOf(notes, RUN)).toEqual(everyDay);
+      expect(parseMultiSessionNotes(notes, RUN)).toMatchObject({
+        date: "2027-01-08",
+        start: "10:00",
+        endDate: "2027-01-24",
+      });
+    });
+
+    it("has two times a day", () => {
+      const sessions = sessionsOf("3pm & 8pm\nSun, 17 Jan 2027: 11am", RUN)!;
+      expect(sessions).toHaveLength(16 * 2 + 1);
+      expect(sessions.filter((s) => s.includes("-17 "))).toEqual(["2027-01-17 11:00-null"]);
+    });
+
+    it.each([
+      ["times below a date, which can be its own", `${DATE}\n10am - 6pm`],
+      ["the hours of something else", `Box office hours: 10am - 6pm\n${DATE}`],
+      ["hours with a closed day", `Opening hours: 10am - 6pm (closed on Mondays)\n${DATE}`],
+      ["hours under a month", `January 2027 Schedule\nOpening hours: 10am - 6pm\n${DATE}`],
+      ["hours beside weekdays", `Opening hours: 10am - 6pm\nSat: 9am - 8pm\n${DATE}`],
+    ])("are not %s", (_, notes) => {
+      expect(sessionsOf(notes, RUN)!.map((s) => s.slice(0, 16))).toEqual(["2027-01-17 11:00"]);
+    });
+
+    it("are named when another line cannot be read", () => {
+      const notes = `Opening hours: 10am - 6pm\n${DATE}\nClosed on Mondays`;
+      expect(sessionsOf(notes, RUN)).toEqual(DATED);
+      expect(digest(notes)).toEqual(unread("Closed on Mondays", "Opening hours: 10am - 6pm"));
+    });
   });
 });

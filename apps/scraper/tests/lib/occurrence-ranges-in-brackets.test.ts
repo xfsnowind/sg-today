@@ -221,7 +221,7 @@ describe("the lines beside a range in brackets", () => {
   // What is read is not all, so it says nothing of the end: an event was dropped after the 17th.
   it.each([
     ["the weekdays of a run that is not known", `${RANGE}\nSat: 4pm`, "Daily"],
-    ["a line that is no schedule", `${RANGE}\nSat: 4pm\nDoors open an hour before`, RUN],
+    ["a line that is not read", `${RANGE}\nSat: 4pm\nDoors open at 7pm`, RUN],
     [
       "the opening of the box office",
       `${RANGE}\nBox office opens on Thu, 15 April 2027: 10am`,
@@ -267,6 +267,11 @@ describe("dates in brackets without a range", () => {
       "the first day of a range without its weekday, and the weekdays beside it",
       "Mon (15 Apr - 16 Apr 2027): 8pm\nSat: 4pm\nSun (18 Apr 2027): 3pm & 8pm",
       ["2027-04-15 20:00", "2027-04-17 16:00", ...sunday, "2027-04-24 16:00"],
+    ],
+    [
+      "every time above a line that says nothing of when",
+      "Sunday (18 April 2027) : 3pm & 8pm\nDoors open an hour before",
+      sunday,
     ],
     ["a date after the run", "Sat (1 May 2027): 3pm", ["2027-05-01 15:00"]],
   ])("reads %s", (_, notes, shows) => {
@@ -404,8 +409,8 @@ describe("another text is read as before", () => {
     ],
     ["a remark on the line", "Thu & Fri (15 Apr - 16 Apr 2027): 8pm onwards", april("20:00", 15)],
     [
-      "a list in brackets beside a remark",
-      "Wed (14 Apr, 21 Apr): 3pm & 8pm\nDoors open an hour before",
+      "a list in brackets beside a line that is not read",
+      "Wed (14 Apr, 21 Apr): 3pm & 8pm\nDoors open at 7pm",
       april("15:00", 14, 21),
     ],
     ["an ordinal", "Every 2nd Sat (3 Apr - 30 Apr 2027): 2pm - 3pm", ["2027-04-03 14:00 15:00"]],
