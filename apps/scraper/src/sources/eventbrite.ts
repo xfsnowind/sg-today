@@ -23,7 +23,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classif
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -413,6 +413,22 @@ function startsAfterRun(event: ScraperEvent, start: string): boolean {
   return sgtDate(startIso) > lastDay;
 }
 
+/**
+ * The daily purge deletes a row by its end, so a row must not end before its last
+ * session (#612). Sessions after `listedEnd`, the end that the API gives, do not count.
+ */
+function endWithLastSession(event: ScraperEvent, listedEnd: string | null | undefined): void {
+  if (!event.end_time || !listedEnd) return;
+  const last = (event._pendingOccurrences ?? [])
+    .filter((session) => session.date <= sgtDate(listedEnd))
+    .reduce<OccurrenceInsert | null>((a, b) => (a && a.date > b.date ? a : b), null);
+  if (!last || last.date <= lastSessionDate(event.start_time, event.end_time)) return;
+  event.end_time =
+    last.start_time && last.end_time
+      ? sessionEndIso(last.date, last.start_time, last.end_time)
+      : null;
+}
+
 export const scrapeEventbrite = defineSource({
   source: "eventbrite",
   listing: "partial",
@@ -644,6 +660,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+  const listedEnds = allEvents.map((event) => event.end_time);
   /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
   const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
@@ -958,7 +975,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   }
 
   // Generate occurrences for recurring events
-  for (const event of allEvents) {
+  for (const [i, event] of allEvents.entries()) {
     const listed = listedSessions.get(event);
     if (
       listed ||
@@ -993,6 +1010,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           event._pendingOccurrences = occs;
         }
       }
+      endWithLastSession(event, listedEnds[i]);
     }
   }
 
