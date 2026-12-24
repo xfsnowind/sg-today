@@ -48,7 +48,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
 | SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
 | SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
-| SOC-08 | `pickCoverTemplate` and `assignCoverTemplates` are called only by tests | ~16 lines removed / 1 file, plus 2 tests |  |
 | SOC-14 | The `ValueBias` copy in `query.ts` is exported but never imported | 1 keyword / 1 file |  |
 | PCD-05 | The category cache re-checks a TTL it already checked | 3 lines removed / 1 file |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
@@ -129,8 +128,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
   - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
-- **SOC-08** (`docs/refactor/findings/scraper-social.md`)
-  - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, in `cover-signals.ts`.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
   - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. Since SSOC-04 moved the scoring to `score.ts`, nothing in the file uses the type either.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
@@ -193,7 +190,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
 | `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |

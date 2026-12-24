@@ -431,7 +431,7 @@ Per slide the script prints `✓` with the gate's advisories, or `✗` with the 
 
 Whenever the post is a **multi-event compilation** (≥ 2 event slides — every cadence theme), the carousel opens with a cover. The cover is NOT a P×S composition: it teases the whole carousel at once, and it comes from its own layer of the library — `src/social/ps/covers.ts` holds `C02–C07` as code (`_shared/single-image-templates.md` § "Layer 3 — Cover Templates" is the catalog; `C01` is legacy and not implemented). You decide the template and the copy; the library draws.
 
-**Template: read `cover_template` from `/tmp/instagram-{theme}.json`** — Phase A chose it via the signal-driven selector (`pickCoverTemplate` in `covers.ts` is that selector as code: `nDistinct ≤ 1 → C03`, marquee hero with `≤ 3` distinct → C04, low photo appeal → C05, `≥ 4` distinct and `≥ 3` similar → C06, count headline → C07, `≥ 6` distinct → C02, else C06). Do NOT default to C02. Ad-hoc (outside the batch) compute the same signals yourself and apply the same rules.
+**Template: read `cover_template` from `/tmp/instagram-{theme}.json`** — Phase A chose it via the signal-driven selector (the first entry of `rankCoverTemplates` in `src/social/cover-signals.ts` is that selector as code: `nDistinct ≤ 1 → C03`, marquee hero with `≤ 3` distinct → C04, low photo appeal → C05, `≥ 4` distinct and `≥ 3` similar → C06, count headline → C07, `≥ 6` distinct → C02, else C06). Do NOT default to C02. Ad-hoc (outside the batch) compute the same signals yourself and apply the same rules.
 
 **Write the `cover` block into `_slides.json`** (Step 2.D) and render it with the same command:
 
