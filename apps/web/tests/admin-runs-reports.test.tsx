@@ -50,7 +50,7 @@ let runs: ReturnType<typeof run>[];
 let requests: { url: string; body?: string }[];
 /** Holds back the answer to the runs request that it is given. */
 let answerLate: (url: string) => Promise<void> | undefined;
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: async (url: string, init?: { body?: string }) => {
     requests.push({ url, body: init?.body });
     if (url.startsWith("/admin/api/runs")) {

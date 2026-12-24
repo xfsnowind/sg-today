@@ -7,7 +7,7 @@
  * another type.
  */
 import type { FailedEvent, ScraperRun } from "@sg-today/types";
-import type { UnavailableReason } from "@/lib/admin-deepseek";
+import type { UnavailableReason } from "@/lib/admin/admin-deepseek";
 
 export interface ConfirmRequest {
   eventId: string;

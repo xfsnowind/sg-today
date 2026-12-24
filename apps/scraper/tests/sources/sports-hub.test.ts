@@ -168,8 +168,8 @@ describe("scrapeSportsHub", () => {
       {
         title: "Coldplay: Music of the Spheres World Tour",
         description: "Coldplay returns to Singapore for 3 nights of music (National Stadium)",
-        start_time: "2026-05-30T00:00:00.000Z",
-        end_time: "2026-06-01T00:00:00.000Z",
+        start_time: "2026-05-30T00:00:00+08:00",
+        end_time: "2026-06-01T00:00:00+08:00",
         category: ["music"],
         _categoryHint: "Entertainment",
         is_free: false,
@@ -184,7 +184,7 @@ describe("scrapeSportsHub", () => {
       {
         title: "HSBC Singapore Rugby Sevens",
         description: "World class rugby action returns to Singapore (National Stadium)",
-        start_time: "2026-05-09T00:00:00.000Z",
+        start_time: "2026-05-09T00:00:00+08:00",
         end_time: null,
         category: ["sports"],
         _categoryHint: "Sport",
@@ -234,10 +234,9 @@ describe("scrapeSportsHub", () => {
   });
 });
 
-// The card has no hour. Its day reaches the page reader in three forms: at midnight UTC
-// from the card, and at midnight SGT from a learned rule or from the Dates panel. Read
-// with the UTC clock, the last two are 16:00 of the day before: the show got no hour, or
-// the hour of the wrong day (audit 2026-06-21, P0a).
+// The card has no hour. Its day reaches the page reader at midnight SGT, from the card
+// (#183), a learned rule or the Dates panel. Read with the UTC clock, that is 16:00 of
+// the day before: the show got no hour, or the hour of the wrong day (audit 2026-06-21, P0a).
 describe.each<[string, string, () => void]>([
   ["the day of its card", "", () => {}],
   [
@@ -353,7 +352,7 @@ describe("scrapeSportsHub, an event page that fails", () => {
 
     const { row, run } = await only(concert, { event });
 
-    expect(row.start_time).toBe("2026-05-15T00:00:00.000Z");
+    expect(row.start_time).toBe("2026-05-15T00:00:00+08:00");
     expect(run.failures).toEqual([
       expect.objectContaining({
         source: "sportshub",
@@ -434,8 +433,8 @@ describe("scrapeSportsHub, a card with the wrong day", () => {
     const { row } = await only(major, { event });
 
     expect(row).toMatchObject({
-      start_time: "2026-12-13T00:00:00.000Z",
-      end_time: "2026-12-21T00:00:00.000Z",
+      start_time: "2026-12-13T00:00:00+08:00",
+      end_time: "2026-12-21T00:00:00+08:00",
     });
   });
 
@@ -451,7 +450,7 @@ describe("scrapeSportsHub, a card with the wrong day", () => {
       },
     );
 
-    expect(row).toMatchObject({ start_time: "2026-12-13T00:00:00.000Z", end_time: null });
+    expect(row).toMatchObject({ start_time: "2026-12-13T00:00:00+08:00", end_time: null });
   });
 
   it.each(["00:00", "19:30"])("moves an event that starts at %s SGT to that day", async (hour) => {
@@ -463,12 +462,22 @@ describe("scrapeSportsHub, a card with the wrong day", () => {
     expect(row.end_time).toBeNull();
   });
 
+  // Dragon Boat Sprint (audit 2026-05-01): the card said 22 May, the page 23 May.
+  it("takes the day of the date line when the card is one day off", async () => {
+    const { row } = await only(
+      { ...major, displayDate: "22 May 2026", dates: ["2026-05-22"] },
+      { event: "<p>Date: 23 May 2026</p>" },
+    );
+
+    expect(row.start_time).toBe("2026-05-23T00:00:00+08:00");
+  });
+
   it("does not take a day that the text names in passing", async () => {
     const { row } = await only(major, {
       event: "<p>Past performances on 1 Jan 2024 were held here.</p>",
     });
 
-    expect(row.start_time).toBe("2026-12-10T00:00:00.000Z");
+    expect(row.start_time).toBe("2026-12-10T00:00:00+08:00");
   });
 });
 

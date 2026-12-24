@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import type { DeepSeekStats, LearnOutcome } from "../../src/lib/deepseek/deepseek-stats.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("digest rule-learning section", () => {
   const originalFetch = globalThis.fetch;
@@ -37,7 +38,7 @@ describe("digest rule-learning section", () => {
     // before the `learnRule` branch, so `date_calls_by_source` and
     // `total_api_calls` always move with it. Zeroing them would describe a state
     // the pipeline cannot produce, and the section guard reads `total_api_calls`.
-    return {
+    return deepseekStats({
       date_calls_by_source: learnCount > 0 ? { sistic: learnCount } : {},
       date_cache_hits_by_source: {},
       category_batches: 0,
@@ -46,7 +47,7 @@ describe("digest rule-learning section", () => {
       price_calls_by_source: {},
       total_api_calls: learnCount,
       ...(learnOutcomes ? { learn_outcomes: learnOutcomes } : {}),
-    };
+    });
   }
 
   /** Sends the digest through a stubbed Resend fetch and returns the body text. */
@@ -59,7 +60,12 @@ describe("digest rule-learning section", () => {
       // Non-empty so the digest actually sends (it skips when nothing happened).
       date: {
         autoResolved: [
-          { title: "Jazz Night", source: "sistic", time: "2026-05-01T20:00:00+08:00" },
+          {
+            title: "Jazz Night",
+            source: "sistic",
+            time: "2026-05-01T20:00:00+08:00",
+            ruleSaved: false,
+          },
         ],
         needsReview: [],
         rulesSaved: 0,

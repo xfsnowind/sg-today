@@ -109,12 +109,9 @@ describe("dedup", () => {
     ).toEqual({ "gbtb-1": "active", "visitsg-1": "duplicate" });
   });
 
-  // Canonical-URL matching must NOT be fenced by the start-date bucket.
-  // Real-world case (2026-07-07): mandai stores all-day starts at SGT
-  // midnight (= previous day 16:00 UTC) while visitsg stores UTC midnight,
-  // so the same SGT opening day lands in two adjacent UTC day buckets
-  // and the pairwise comparison never ran. "Meet Our Pango-pup!" showed
-  // twice on /exhibitions despite identical canonical URLs.
+  // Canonical-URL matching must NOT be fenced by the start-date bucket: two
+  // sources often disagree on the day a long run opens. "Meet Our Pango-pup!"
+  // showed twice on /exhibitions (2026-07-07) despite identical canonical URLs.
   it("marks same-canonical-URL duplicates even when start dates differ (Pango-pup case)", async () => {
     const page =
       "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card";
@@ -131,7 +128,7 @@ describe("dedup", () => {
           id: "visitsg-1",
           title: "Meet Our Pango-pup! at Night Safari",
           source: "visitsg",
-          start_time: "2026-04-01T00:00:00.000Z", // UTC midnight 1 Apr
+          start_time: "2026-04-02T00:00:00.000Z", // the SGT day after
           source_url: `${page}&utm_campaign=visitsg`,
         }),
       ),
@@ -272,7 +269,7 @@ describe("dedup", () => {
 
   it.each([
     ["the same time of the next day", "2026-04-20T10:00:00.000Z", "2026-04-21T10:00:00.000Z"],
-    ["the next minute, past UTC midnight", "2026-01-01T23:59:00.000Z", "2026-01-02T00:00:00.000Z"],
+    ["the next minute, past SGT midnight", "2026-01-01T15:59:00.000Z", "2026-01-01T16:00:00.000Z"],
   ])("does not mark events on different dates as duplicates: %s", async (_when, one, other) => {
     expect(
       await statusesAfterDedup(
@@ -282,11 +279,12 @@ describe("dedup", () => {
     ).toEqual({ b1: "active", b2: "active" });
   });
 
-  it("compares the titles of one UTC day from its first minute to its last", async () => {
+  // A day without a clock is stored as SGT midnight, which is 16:00 UTC the day before (#183).
+  it("compares the titles of one SGT day from its first minute to its last", async () => {
     expect(
       await statusesAfterDedup(
-        makeEvent({ id: "b1", source: "sistic", start_time: "2026-01-01T00:00:00.000Z" }),
-        makeEvent({ id: "b2", source: "eventbrite", start_time: "2026-01-01T23:59:00.000Z" }),
+        makeEvent({ id: "b1", source: "sistic", start_time: "2025-12-31T16:00:00.000Z" }),
+        makeEvent({ id: "b2", source: "eventbrite", start_time: "2026-01-01T15:59:00.000Z" }),
       ),
     ).toEqual({ b1: "active", b2: "duplicate" });
   });
@@ -687,5 +685,119 @@ describe("status writes (#78)", () => {
     await dedup();
 
     expect(statuses()).toEqual({ eb: "cancelled", lu: "cancelled" });
+  });
+});
+
+// The rows are those of the 2026-12 catalogue that a listing elsewhere hid.
+describe("events that share a title and not a place (#728)", () => {
+  it("shows a venue's own event next to one with its title at another place", async () => {
+    expect(
+      await statusesAfterDedup(
+        makeEvent({
+          id: "esplanade",
+          source: "esplanade",
+          title: "Countdown to 2027",
+          status: "duplicate",
+          start_time: "2026-12-31T09:30:00+00:00",
+        }),
+        makeEvent({
+          id: "changi",
+          source: "eventbrite",
+          title: "Countdown to 2027 at Canopy Changi Village!",
+          start_time: "2026-12-31T13:00:00+00:00",
+        }),
+      ),
+    ).toEqual({ esplanade: "active", changi: "active" });
+  });
+
+  it("shows the neighbourhood parties of a festival that has a page of its own", async () => {
+    const party = (id: string, title: string, start_time: string) =>
+      makeEvent({ id, title, start_time, source: "onepa", status: "duplicate" });
+    expect(
+      await statusesAfterDedup(
+        makeEvent({
+          id: "festival",
+          source: "visitsg",
+          title: "Mid Autumn Festival",
+          start_time: "2026-09-25T00:00:00+00:00",
+        }),
+        party("z5", "Z5 Mid Autumn Festival 2026", "2026-09-25T10:30:00+00:00"),
+        party("plain", "Mid-Autumn Festival", "2026-09-25T11:00:00+00:00"),
+      ),
+    ).toEqual({ festival: "active", z5: "active", plain: "active" });
+  });
+
+  it("hides a listing that names the venue its other source is", async () => {
+    expect(
+      await statusesAfterDedup(
+        makeEvent({
+          id: "gallery",
+          source: "natgallery",
+          title: "When Art Meets Nature",
+          start_time: "2026-10-01T02:00:00+00:00",
+        }),
+        makeEvent({
+          id: "visitsg",
+          source: "visitsg",
+          title: "When Art Meets Nature at National Gallery",
+          start_time: "2026-10-01T00:00:00+00:00",
+        }),
+      ),
+    ).toEqual({ gallery: "active", visitsg: "duplicate" });
+  });
+
+  it("logs a pair that it keeps apart, with the reason", async () => {
+    await statusesAfterDedup(
+      makeEvent({ id: "a", source: "sentosa", title: "BTS THE CITY ARIRANG @ AltitudeX" }),
+      makeEvent({ id: "b", source: "mandai", title: "BTS THE CITY ARIRANG at the Mandai Reserve" }),
+    );
+    expect(vi.mocked(console.log).mock.calls.map(([line]) => String(line))).toContainEqual(
+      expect.stringMatching(/different places.*AltitudeX.*\(sentosa\).*Mandai Reserve.*\(mandai\)/),
+    );
+  });
+});
+
+describe("dedup compares two sources' rows by SGT day, one source's by UTC day (#183)", () => {
+  it.each([
+    ["joins a date-only row with the evening show of its day", "2026-08-20", "duplicate"],
+    ["does not join it with the evening show of the day before", "2026-08-19", "active"],
+  ])("%s", async (_, day, dateOnly) => {
+    const title = "SING Live 2026";
+    expect(
+      await statusesAfterDedup(
+        makeEvent({
+          id: "date-only",
+          source: "sportshub",
+          title,
+          start_time: "2026-08-19T16:00:00+00:00",
+        }),
+        makeEvent({ id: "show", source: "sistic", title, start_time: `${day}T12:00:00+00:00` }),
+      ),
+    ).toEqual({ "date-only": dateOnly, show: "active" });
+  });
+
+  // One source's rows with one title are its sessions: the UTC day joins some of them,
+  // and an SGT day would hide more (a 5am and a 9am screening are two matches).
+  it("leaves the rows of one source in the days they had", async () => {
+    const screening = (id: string, title: string, start_time: string) =>
+      makeEvent({ id, title, start_time, source: "onepa" });
+    expect(
+      await statusesAfterDedup(
+        screening("5am", "World Cup Screening 2026 @ Leng Kee CC - 5AM", "2026-07-11T20:00:00Z"),
+        screening("9am", "World Cup Screening 2026 @ Leng Kee CC - 9AM", "2026-07-12T00:00:00Z"),
+      ),
+    ).toEqual({ "5am": "active", "9am": "active" });
+  });
+
+  it("does not hide another source's listing behind a session that is hidden itself", async () => {
+    const workshop = (id: string, source: string, place: string, start_time: string) =>
+      makeEvent({ id, source, title: `Weekend Pottery Workshop @ ${place}`, start_time });
+    expect(
+      await statusesAfterDedup(
+        workshop("tampines", "eventbrite", "Tampines", "2026-08-20T02:00:00+00:00"),
+        workshop("novena", "eventbrite", "Novena", "2026-08-20T06:00:00+00:00"),
+        workshop("meetup", "meetup", "Novena", "2026-08-20T06:00:00+00:00"),
+      ),
+    ).toEqual({ tampines: "active", novena: "duplicate", meetup: "active" });
   });
 });

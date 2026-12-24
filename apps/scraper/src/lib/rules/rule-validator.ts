@@ -17,9 +17,9 @@
  *      date-ONLY result is valid: many real formats carry no clock time (SISTIC's
  *      "Sat, 29 Aug - Sun, 30 Aug 2026"), so the P0c midnight check applies only
  *      when the example actually contains a time.
- *   2. REGRESSION CHECK — replay against recent verified `events` rows for the
- *      source. Only a sample the rule MATCHES can convict it: matched-but-
- *      midnight, or matched-but->30min-off, is the P0c signature and is fatal.
+ *   2. REGRESSION CHECK — replay against recent `events` rows of the source that
+ *      do not wait for review. Only a sample the rule MATCHES can convict it: an
+ *      hour >30min off, midnight included, is the P0c signature and is fatal.
  *      A sample it doesn't match is N/A — a different format, not a defect.
  *   3. Conservative-accept when neither check has evidence, so a brand-new
  *      source can still bootstrap its first rule.
@@ -34,9 +34,11 @@
  * prediction was wrong, and this restores the intent.
  */
 
+import { sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import { supabase } from "../store/supabase.js";
 import { tryRules, type RuleResult } from "./rule-engine.js";
-import { formatSgtIso, type DateFormatRule } from "@sg-today/types";
+import { formatSgtIso, isSGTMidnight, type DateFormatRule } from "@sg-today/types";
 
 /**
  * Widened from 3: now that a non-matching sample is N/A rather than a failure,
@@ -97,16 +99,6 @@ function buildIsoFromParts(date: string, hhmm: string): string | null {
 }
 
 /**
- * Read the SGT calendar date out of a stored `…T..:..:..+08:00` start_time.
- * Deliberately NOT `new Date(...).toISOString()` — that shifts UTC midnight by
- * ±8h depending on the host timezone.
- */
-function sgtDateOfStoredIso(iso: string): string | null {
-  const m = iso.match(/^(\d{4}-\d{2}-\d{2})T/);
-  return m ? m[1] : null;
-}
-
-/**
  * Outcome of replaying a candidate against one historical sample.
  *
  * `na` is the load-bearing distinction: a learned rule targets ONE format, so a
@@ -118,9 +110,11 @@ type SampleVerdict = "pass" | "fail" | "na";
 /**
  * Replay the candidate rule against a single historical sample.
  *
- * `pass`  — matched, non-midnight, within 30 min of the verified start_time.
- * `fail`  — matched but resolved to midnight or disagreed by >30 min (P0c).
+ * `pass`  — matched, within 30 min of the stored start_time.
+ * `fail`  — matched but disagreed by >30 min: midnight for a 10:00 event (P0c).
  * `na`    — didn't match / extracted no time: different format, no evidence.
+ *           Nor is a row stored at SGT midnight, which is a day without its hour:
+ *           gbtb has such rows for texts that say "10.00am" (#735).
  */
 function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): SampleVerdict {
   let result: RuleResult | null;
@@ -133,15 +127,12 @@ function ruleRoundTripsSample(rule: DateFormatRule, sample: HistoricalSample): S
   }
   if (!result) return "na"; // regex didn't match this format
   if (!result.start) return "na"; // matched but carries no time to compare
-  if (result.start === "00:00") return "fail"; // P0c smoking gun
+  if (isSGTMidnight(sample.start_time)) return "na";
 
   // Combine the rule's "HH:MM" with the SAMPLE's SGT calendar date so both sides
   // are comparable instants. We deliberately don't trust the rule's own .date —
   // that's the rule's interpretation, not the sample's ground truth.
-  const sampleDate = sgtDateOfStoredIso(sample.start_time);
-  if (!sampleDate) return "na"; // malformed stored row, not the rule's fault
-
-  const candidateIso = buildIsoFromParts(sampleDate, result.start);
+  const candidateIso = buildIsoFromParts(sgtDate(sample.start_time), result.start);
   if (!candidateIso) return "na";
 
   const sampleMs = Date.parse(sample.start_time);
@@ -206,15 +197,26 @@ async function fetchHistoricalSamples(source: string): Promise<HistoricalSample[
     .eq("source", source)
     .not("raw_date_text", "is", null)
     .not("start_time", "is", null)
-    .in("review_status", [null, "confirmed", "auto_resolved"])
+    // Every row but one that waits for review. `in (null, …)` never matches a NULL,
+    // which is what most rows have, so onepa had 19 rows to check against of 14,179 (#735).
+    .or("review_status.is.null,review_status.eq.confirmed,review_status.eq.auto_resolved")
     .order("created_at", { ascending: false })
+    // One upsert gives all its rows the same created_at.
+    .order("id")
     .limit(SAMPLE_LIMIT);
 
   if (error) {
     // Non-fatal: log + conservative-accept rather than gate on a transient
     // Supabase blip. This validator is defence-in-depth; the `00:00` guard in
-    // nparks.ts is the primary defence.
+    // nparks.ts is the primary defence. The digest says that the rule went unchecked.
     console.warn(`[rule-validator] fetchHistoricalSamples failed for ${source}:`, error.message);
+    recordStructureWarning({
+      source,
+      selector: "events read, learned rule check",
+      detail: "stored rows not read — a learned date rule was judged without them",
+      sample: error.message,
+      kind: "database",
+    });
     return [];
   }
 

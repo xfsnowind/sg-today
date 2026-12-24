@@ -55,7 +55,7 @@ describe("loadPricePatterns", () => {
     const first = makePattern({ id: "first" });
     serve(first);
     await loadPricePatterns("visitsg");
-    db.rows("price_patterns").push(makePattern({ id: "added-later" }));
+    db.rows("price_patterns").push({ ...makePattern({ id: "added-later" }) });
 
     expect(await loadPricePatterns("visitsg")).toEqual([first]);
     expect(db.requests).toHaveLength(1);
