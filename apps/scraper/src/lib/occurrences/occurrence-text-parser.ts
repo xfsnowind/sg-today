@@ -994,17 +994,18 @@ function sessionsInRange(
 }
 
 /**
- * The sessions of notes in which a range of dates in brackets says when its weekdays hold
- * (#751), earliest first: "Tue - Fri (21 Apr - 24 Apr 2026): 8pm". Null for other notes.
+ * The sessions of notes with dates in brackets, earliest first, and null for other notes. A
+ * range says when its weekdays hold (#751): "Tue - Fri (21 Apr - 24 Apr 2026): 8pm". It is read
+ * when only schedule stands above it: "Box office" can be its heading.
  *
- * Such a line is read when only schedule stands above it: "Box office" can be its heading.
- * A line of weekdays alone holds for the run, when all lines are schedule, as in
- * `readWeekdaysAndDates`. The other lines have the sessions that the older patterns give.
+ * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Then,
+ * and beside a range, a line of weekdays alone holds for the run, as in `readWeekdaysAndDates`.
+ * The other lines have the sessions that the older patterns give.
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
  * office. `ofRun` is the sessions without those, or all when the run has none of them.
  */
-export function readRangesInBrackets(
+export function readDatesInBrackets(
   notes: string,
   eventDate: string,
   source?: string,
@@ -1017,6 +1018,7 @@ export function readRangesInBrackets(
   const runText = shortMonths(dates).replace(DAYS_IN_RANGE, " ");
   const run = parseDateRangeFromEventDate(runText, undefined, listed);
   const ranged: OccurrenceInsert[] = [];
+  const slips: string[] = []; // ranges without a session, which `tryParseGrouped` reads
   const others: string[] = [];
   let isSchedule = true;
   for (const written of text.split("\n")) {
@@ -1026,7 +1028,8 @@ export function readRangesInBrackets(
     for (const match of isSchedule ? found : []) {
       const sessions = sessionsInRange(match, run, yearOf, source);
       ranged.push(...sessions);
-      if (sessions.length > 0) unread = unread.replace(match[0], " ");
+      if (sessions.length === 0) slips.push(match[0]);
+      unread = unread.replace(match[0], " ");
     }
     others.push(unread);
     isSchedule &&=
@@ -1035,15 +1038,23 @@ export function readRangesInBrackets(
       readPureLines(line, WEEKLY, WEEKLY_REMARK).whole ||
       readPureLines(line.replace(DATES_IN_BRACKETS, "$1"), DATED, DATED_REMARK).whole;
   }
-  if (ranged.length === 0) return null;
-
   // Another spelling counts only when the whole text is schedule, as in `readPureDates`.
   const rest = isSchedule ? shortMonths(others.join("\n")) : others.join("\n");
   const opened = rest.replace(DATES_IN_BRACKETS, "$1");
+  // `readPureDates` stops at a line of weekdays, which can stand above the dates.
+  const dated = isSchedule
+    ? opened.split("\n").filter((line) => readPureLines(line, DATED, DATED_REMARK).whole)
+    : [opened];
+  const readDated = (from?: string) => readPureDates(dated.join("\n"), yearOf, from).sessions;
+  const hasDates = isSchedule && opened !== rest && readDated().length > 0;
+  if (ranged.length === 0 && !hasDates) return null;
+
+  const older = (lines: string) => readDatedPatterns(lines, runText, yearOf, [], source) ?? [];
   const read = [
     ...(readWeekdaysAndDates(opened, runText, yearOf, listed, ranged) ?? ranged),
-    ...readPureDates(opened, yearOf, source).sessions,
-    ...(readDatedPatterns(rest, runText, yearOf, [], source) ?? []),
+    ...readDated(source),
+    ...older(rest),
+    ...older(slips.join("\n")),
   ].sort(byTime);
   const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
   const { startDate = "", endDate = "9999" } = run;
@@ -1087,7 +1098,7 @@ export function parseOccurrenceText(
 
   if (plain.length === 0) return null;
 
-  const inBrackets = readRangesInBrackets(notes, eventDate, source, listed);
+  const inBrackets = readDatesInBrackets(notes, eventDate, source, listed);
   if (inBrackets) return { occurrences: inBrackets.sessions };
 
   const dropped: string[] = [];

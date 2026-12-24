@@ -3,7 +3,8 @@
  * hold. It was read as its first day alone, and the "Sat: 4pm & 8pm" beside it not at all.
  *
  * `[title of show]` (sistic title0426) is the one event seen to write this. Its notes are here
- * with the dates of a year later.
+ * with the dates of a year later. Without a range, "Sun (18 Apr 2027): 3pm" lost its second time
+ * and the lines beside it (#764).
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { parseMultiSessionNotes } from "../../src/lib/dates/schedule-parser.js";
@@ -193,6 +194,58 @@ describe("the lines beside a range in brackets", () => {
   });
 });
 
+describe("dates in brackets without a range", () => {
+  const sunday = ["2027-04-18 15:00", "2027-04-18 20:00"];
+
+  it.each<[string, string, string[]]>([
+    [
+      "every time of each date",
+      "Wed (14 Apr, 21 Apr): 3pm & 8pm",
+      [14, 21].flatMap((day) => [`2027-04-${day} 15:00`, `2027-04-${day} 20:00`]),
+    ],
+    [
+      "every time with its end",
+      "Sat & Sun (17 Apr, 18 Apr 2027): 10am - 12pm & 2pm - 4pm",
+      [17, 18].flatMap((day) => [`2027-04-${day} 10:00 12:00`, `2027-04-${day} 14:00 16:00`]),
+    ],
+    ["a month in full", "Sunday (18 April 2027) : 3pm & 8pm", sunday],
+    [
+      "the dates of another line",
+      "Sun (18 Apr 2027): 3pm & 8pm\nSat, 17 Apr 2027: 8pm",
+      ["2027-04-17 20:00", ...sunday],
+    ],
+    [
+      "the weekdays of the line below, for the run",
+      "Wed (14 Apr, 21 Apr): 8pm\nSat: 3pm",
+      ["2027-04-14 20:00", "2027-04-17 15:00", "2027-04-21 20:00", "2027-04-24 15:00"],
+    ],
+    [
+      "the weekdays of the line above, for the run",
+      "Sat: 3pm\nTue (20 Apr 2027): 8pm",
+      ["2027-04-17 15:00", "2027-04-20 20:00", "2027-04-24 15:00"],
+    ],
+    [
+      "the first day of a range without its weekday",
+      "Mon (15 Apr - 16 Apr 2027): 8pm\nSat, 17 Apr 2027: 8pm\nSun (18 Apr 2027): 3pm & 8pm",
+      [...april("20:00", 15, 17), ...sunday],
+    ],
+  ])("reads %s", (_, notes, shows) => {
+    expectShows(notes, RUN, shows);
+  });
+
+  it("names a date that the calendar does not have, once, and reads the others", () => {
+    const notes = "Sat (31 Apr 2027): 3pm\nSun (18 Apr 2027): 3pm & 8pm";
+    const read = parseOccurrenceText(notes, RUN, "sistic")!;
+    expect(read.occurrences!.map((o) => `${o.date} ${o.start_time}`)).toEqual(sunday);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        detail: '"31 Apr 2027" is not on the calendar, so no date was read from it',
+        count: 1,
+      }),
+    ]);
+  });
+});
+
 // The 15th is a Thursday, and the 20th a Tuesday.
 describe("a weekday that the range does not have", () => {
   it.each<[string, string[]]>([
@@ -279,7 +332,11 @@ describe("another text is read as before", () => {
       ["2027-04-14 10:00 18:00"],
     ],
     ["a remark on the line", "Thu & Fri (15 Apr - 16 Apr 2027): 8pm onwards", april("20:00", 15)],
-    ["a list in brackets", "Wed (14 Apr, 21 Apr): 8pm\nSat: 3pm", april("20:00", 14, 21)],
+    [
+      "a list in brackets beside a remark",
+      "Wed (14 Apr, 21 Apr): 3pm & 8pm\nDoors open an hour before",
+      april("15:00", 14, 21),
+    ],
     ["an ordinal", "Every 2nd Sat (3 Apr - 30 Apr 2027): 2pm - 3pm", ["2027-04-03 14:00 15:00"]],
     ["no weekday", "Preview (14 Apr - 15 Apr 2027): 8pm", april("20:00", 14)],
   ])("%s", (_, notes, shows) => {
