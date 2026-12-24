@@ -1,12 +1,13 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
 import {
   applyDetailSchedule,
+  applyPageRun,
   detailDeepSeekText,
   detailOccurrences,
-  extendedRun,
   keepPageTimes,
   mapDetailToTicketFields,
-  openSince,
+  type PageRun,
+  pageRun,
   parseDetailScheduleLocal,
   parseDetailTimeOnly,
   sisticNeedsDetailTime,
@@ -44,7 +45,7 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import { eventEndMs, formatSgtIso, type ScraperEvent } from "@sg-today/types";
+import { eventEndMs, type ScraperEvent } from "@sg-today/types";
 
 /**
  * Split an ISO timestamp like "2026-07-29T20:00:00+08:00" into the
@@ -112,8 +113,10 @@ function usableTotal(raw: unknown, rowsOnPage: number): number | null {
 /** One event of the listing, and what this run has read of it so far. */
 export interface SisticRow {
   event: ScraperEvent;
-  /** The run by the listing, or by its page when that is longer (`extendedRun`). */
+  /** The run by the listing. */
   bounds: RunBounds;
+  /** The run by its page, when that is another one. */
+  run?: PageRun | null;
   /**
    * The listing names no day that can be read. DeepSeek is asked for one, unless the
    * detail page has it.
@@ -207,17 +210,15 @@ export async function fetchDetailTime(
     const detail = await getDetail(alias);
     if (!detail) return null;
     row.detail = detail;
-    const longer = extendedRun(row.event, detail, row.bounds);
-    if (longer) {
-      row.bounds = longer.bounds;
-      row.event.raw_date_text = longer.dateText;
-      row.event.end_time = formatSgtIso(listedRun(longer.bounds).endDate!, null);
-    }
+    row.run = pageRun(row.event, detail, row.bounds);
+    if (row.run) applyPageRun(row.event, row.run);
+    const bounds = row.run?.bounds ?? row.bounds;
 
-    const read = parseDetailScheduleLocal(detail, row.bounds);
-    if (read) return read;
+    const read = parseDetailScheduleLocal(detail, bounds);
+    // An attraction starts on the day it opened, and not with the next day that it is open.
+    if (read) return row.run?.kind === "since" ? { ...read, date: null } : read;
     const question = process.env.DEEPSEEK_API_KEY ? detailDeepSeekText(detail) : null;
-    const answer = question ? await askDetailDeepSeek(alias, question, row.bounds) : null;
+    const answer = question ? await askDetailDeepSeek(alias, question, bounds) : null;
     return answer ?? parseDetailTimeOnly(detail);
   } catch {
     // swallow errors for individual detail fetches
@@ -476,8 +477,6 @@ export async function enrichWithDetailTimes(
   const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, async (row) => {
     const reading = await fetchDetailTime(row, getDetail);
     const { event } = row;
-    const since = row.detail && openSince(row.detail, row.bounds);
-    if (since) event.start_time = formatSgtIso(since, null);
     if (!reading?.start) return;
     row.reading = reading;
 
@@ -498,8 +497,8 @@ export async function enrichWithDetailTimes(
  * last one. So the 14 days of the rule are counted on the run of the listing too: else a show on
  * Saturdays was on every day of the last two weeks (#788).
  */
-function shouldHaveSessions({ event, bounds }: SisticRow): boolean {
-  if (shouldGenerateOccurrences(event)) return true;
+function shouldHaveSessions({ event, bounds, run }: SisticRow): boolean {
+  if (run || shouldGenerateOccurrences(event)) return true;
   const { startDate, endDate } = listedRun(bounds);
   if (!startDate || !endDate) return false;
   return shouldGenerateOccurrences({
@@ -528,7 +527,7 @@ export async function generateSisticOccurrences(
 
     // `getDetail` records and returns null on any failure, so nothing throws.
     const detail = row.detail ?? (row.overBudget ? null : await getDetail(ev.source_id));
-    const occurrences = detailOccurrences(ev, detail, row.bounds);
+    const occurrences = detailOccurrences(ev, detail, row.bounds, row.run);
 
     // Only flip is_recurring after we have at least one materialised
     // occurrence — otherwise the event would be persisted as recurring
