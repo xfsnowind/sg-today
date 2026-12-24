@@ -538,6 +538,13 @@ describe("upsertEvents", () => {
   });
 
   // ---- Category recalculation ----
+  it("stores a category that only the description gives", async () => {
+    await upsertEvents([
+      makeEvent({ title: "An Evening Out", description: "A jazz concert", source_id: "ev-desc" }),
+    ]);
+    expect(stored("ev-desc")?.category).toEqual(["music"]);
+  });
+
   it("stores the category the title gives, not the one the source set", async () => {
     await upsertEvents([
       makeEvent({
