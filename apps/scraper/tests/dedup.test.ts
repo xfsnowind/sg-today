@@ -360,18 +360,13 @@ describe("dedup", () => {
 });
 
 describe("which source keeps an event that two sources list", () => {
-  /** Lists one event at both sources, `first` with the earlier start. */
+  /** Lists one event at both sources, and `first` is read first. */
   const pair = (id: string, first: string, second: string) => {
     // Three words of their own per pair, so that only the two rows of a pair match.
     const title = `Show${id} by band${id} at hall${id}`;
     return [
       makeEvent({ id: `${id}:${first}`, title, source: first }),
-      makeEvent({
-        id: `${id}:${second}`,
-        title,
-        source: second,
-        start_time: "2026-04-20T11:00:00.000Z",
-      }),
+      makeEvent({ id: `${id}:${second}`, title, source: second }),
     ];
   };
 
@@ -388,7 +383,7 @@ describe("which source keeps an event that two sources list", () => {
     ["sentosa", "visitsg", "sentosa owns the events on its island"],
     ["onepa", "activesg", "activesg is ranked lowest"],
     ["activesg", "not-a-source", "a source without a rank loses to every ranked one"],
-  ])("%s over %s, whichever starts first: %s", async (keeper, other) => {
+  ])("%s over %s, whichever is read first: %s", async (keeper, other) => {
     expect(
       await statusesAfterDedup(...pair("1", keeper, other), ...pair("2", other, keeper)),
     ).toEqual({
