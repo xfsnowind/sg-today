@@ -201,6 +201,15 @@ describe("getEvents, the tomorrow view (#761)", () => {
   );
 });
 
+it("getEvents, the past goes back further than any window", async () => {
+  at(CLOCKS[0]);
+  const [row] = db.events;
+  const start_time = "2025-11-01T11:00:00+00:00";
+  db.events = [{ ...row, id: "last year", start_time, end_time: "2025-11-01T14:00:00+00:00" }];
+  const { data } = await getEvents(db.client, { date: "past" });
+  expect(data.map((e) => e.id)).toEqual(["last year"]);
+});
+
 describe("getEvents, a last day stored as a midnight (#182)", () => {
   const ON_TODAY = ["dates until today", "nights until today", "two nights", "today only"];
   const ids = async (filters: EventFilters) =>
