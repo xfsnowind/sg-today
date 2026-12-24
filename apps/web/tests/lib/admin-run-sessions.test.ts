@@ -116,6 +116,16 @@ describe("groupSessions", () => {
     });
   });
 
+  it("counts apart the events that a report covers, so a run without one does not lower the rate", () => {
+    const [session] = groupSessions([
+      run("a", "2026-08-13T03:00:00Z", {
+        report: { total: 100, ok: 95, midnight_utc: 5, needs_review: 0 },
+      }),
+      run("unread", "2026-08-13T03:01:00Z", { events_found: 300 }),
+    ]);
+    expect(session).toMatchObject({ totalEvents: 400, totalReported: 100, totalOk: 95 });
+  });
+
   it("totals nothing as zero, and flags a failed source", () => {
     const [session] = groupSessions([run("a", "2026-08-13T03:00:00Z", { status: "failed" })]);
     expect(session).toMatchObject({
