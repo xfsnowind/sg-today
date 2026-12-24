@@ -39,7 +39,8 @@ const NOW = new Date("2026-09-06T12:00:00Z");
 
 /** Mock the query chain `.select().not().gt().lte().order()`. */
 function mockRows(rows: Record<string, unknown>[] | null, error?: { message: string }) {
-  const order = vi.fn().mockResolvedValue({ data: rows, error: error ?? null });
+  const answer = { data: rows, error: error ?? null, status: error ? 400 : 200 };
+  const order = vi.fn().mockResolvedValue(answer);
   const lte = vi.fn().mockReturnValue({ order });
   const gt = vi.fn().mockReturnValue({ lte });
   const not = vi.fn().mockReturnValue({ gt });
@@ -94,6 +95,11 @@ describe("fetchUpcomingReleases", () => {
   it("answers with the error, and does not throw, when the query fails", async () => {
     mockRows(null, { message: "column missing" });
     expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "column missing" });
+  });
+
+  it("takes an answer without a body for a failed read", async () => {
+    mockRows(null);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "HTTP 200 without rows" });
   });
 
   it("survives a query that throws", async () => {
