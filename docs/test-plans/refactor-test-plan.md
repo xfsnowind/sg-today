@@ -61,7 +61,7 @@ Seven out of ten files (337 of 460) are KEEP or KEEP-TIDY. The suite is mostly s
 
 ## What can be removed
 
-**The test files listed in frozen-dead-code.md test code that nothing runs.** They are not removed now. The dead code is frozen until the last phase of the refactor, because some of it may be kept on purpose, and these tests stay with it ([frozen-dead-code.md](../refactor/frozen-dead-code.md)). They leave in the same commit as their subject, or stay if the owner keeps the subject. The table below is the audit's list. frozen-dead-code.md holds the current one.
+**The test files listed in frozen-dead-code.md test code that nothing runs.** They stayed with the frozen code until the last phase of the refactor (#171), and left in the same commit as their subject, or stayed where the owner kept the subject ([frozen-dead-code.md](../refactor/frozen-dead-code.md)). The table below is the audit's list, from before that phase.
 
 | Test file | Tests | Dead subject |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ The flow map, the gaps, and the numbered cases to add are in [e2e-completion-pla
 
 ### T10. Remove the tests of frozen dead code with their subject
 
-- [ ] In the last phase of the refactor, for each item the owner says to delete, remove the code and its tests in one commit. The list is in [frozen-dead-code.md](../refactor/frozen-dead-code.md).
+- [x] In the last phase of the refactor, for each item the owner says to delete, remove the code and its tests in one commit (#171). What the owner keeps is in [frozen-dead-code.md](../refactor/frozen-dead-code.md).
 - [ ] For each item the owner keeps, the tests stay and get the same review as any other test.
 
 ## What this plan does not do
