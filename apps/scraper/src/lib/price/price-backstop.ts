@@ -4,10 +4,15 @@
  * `upsertEvents`.
  */
 import type { ScraperEvent } from "@sg-today/types";
-import { PRICE_ASK_TTL_DAYS, processPriceAutoFix } from "./price-auto-fix.js";
+import {
+  PRICE_ASK_TTL_DAYS,
+  processPriceAutoFix,
+  type PriceAutoFixResult,
+} from "./price-auto-fix.js";
 import { priceAskedColumnEnabled } from "./price-ask-state.js";
 import { dedupedDeepSeekCall } from "../run/scrape-session-dedup.js";
 import { recordPriceFix } from "../autofix/autofix-buffer.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /** True when we already asked DeepSeek about THIS snippet recently enough. */
 function alreadyAsked(event: ScraperEvent, snippet: string): boolean {
@@ -37,6 +42,7 @@ function alreadyAsked(event: ScraperEvent, snippet: string): boolean {
  *   - DeepSeek short-circuited (SKIP_DEEPSEEK or no API key →
  *     `deepseekResponse === null`): no-op
  *   - empty / undefined snippet: no-op
+ *   - it threw: no-op, reported in the digest, as in `applyDateAutoFix`
  *
  * Dedup key `(\`price:${source}\`, snippet)`. The `price:` prefix keeps this
  * namespace separate from `applyDateAutoFix`'s inside the shared
@@ -64,10 +70,27 @@ export async function applyPriceAutoFix(
   };
 
   let isOriginator = false;
-  const result = await dedupedDeepSeekCall(`price:${source}`, snippet, () => {
-    isOriginator = true;
-    return processPriceAutoFix(source, snippet, { title: event.title });
-  });
+  let result: PriceAutoFixResult;
+  try {
+    result = await dedupedDeepSeekCall(`price:${source}`, snippet, () => {
+      isOriginator = true;
+      return processPriceAutoFix(source, snippet, { title: event.title });
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[${source}] price auto-fix failed for "${event.title?.slice(0, 60)}" (continuing): ${message}`,
+    );
+    recordStructureWarning({
+      source,
+      selector: "price backstop",
+      detail:
+        "the price backstop threw — an event whose price did not parse gets none from it this run",
+      sample: message,
+      kind: "database",
+    });
+    return;
+  }
 
   // Record that we asked, whichever way the answer went — an UNUSABLE answer is
   // exactly the one that used to be re-asked forever, so suppressing only the

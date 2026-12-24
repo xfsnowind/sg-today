@@ -140,14 +140,21 @@ const ONSALE_SPEC: DeepSeekCallSpec<OnSaleQuestion, OnSaleAnswer> = {
   maxTokens: ONSALE_MAX_TOKENS,
   thinking: "on",
   count: ({ source }) => recordOnSaleCall(source),
-  parse: ({ parsed, usage, attempts, timedOut }) => {
+  parse: ({ parsed, usage, attempts, timedOut }, { title }) => {
     if (process.env.ONSALE_DEBUG) {
       console.log(
         "[onsale-debug]",
         JSON.stringify({ parsed, usage, attempts, timedOut }).slice(0, 1200),
       );
     }
-    return parseOnSaleAnswer(parsed);
+    const answer = parseOnSaleAnswer(parsed);
+    if (!answer && parsed) {
+      console.warn(
+        `[onsale] the answer for "${title}" cannot be read, treated as no answer: ` +
+          JSON.stringify(parsed).slice(0, 500),
+      );
+    }
+    return answer;
   },
   outcome: (answer, failure) => {
     if (failure === "truncated") return "truncated";

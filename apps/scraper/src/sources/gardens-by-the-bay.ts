@@ -6,6 +6,7 @@ import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
+import { FREE_WORD_RE } from "../lib/handlers/_price-base.js";
 import { handle, parseDateRangeDetailed, showsAhead } from "../lib/handlers/gbtb.js";
 import { extractGbtbPrice } from "../lib/handlers/gbtb-price.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
@@ -247,7 +248,7 @@ async function collectGBTB(): Promise<Collected | null> {
         start_time: resolvedStartTime,
         end_time: resolvedEndTime,
         is_free:
-          /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${infoText} ${description ?? ""}`) ||
+          FREE_WORD_RE.test(`${infoText} ${description ?? ""}`) ||
           /\b(rhapsody|hiit|borealis|sustainability|nature.*tour|autism)\b/i.test(title),
         is_sold_out: false,
         ticket_url: sourceUrl,

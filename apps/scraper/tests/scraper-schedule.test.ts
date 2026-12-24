@@ -254,4 +254,36 @@ describe("getScraperSchedules row → group mapping", () => {
       ].sort(),
     );
   });
+
+  it("runs every active scraper in one group daily at 03:00 SGT", () => {
+    for (const s of rows.filter((r) => r.enabled)) {
+      expect(s.group).toBe("scrape");
+      expect(s.cron).toBe("0 3 * * *");
+      expect(s.timezone).toBe("Asia/Singapore");
+      expect(s.frequency).toMatch(/daily at 03:00/i);
+    }
+  });
+
+  // The old "fast"/"slow" labels had inverted against reality (the 4-source
+  // fast group measured 5-7 min vs the 13-source slow group's 2-3.5 min).
+  // Assert they are gone so a partial revert can't reintroduce them.
+  it("no longer exposes fast/slow groups", () => {
+    expect(rows.some((s) => s.group === ("fast" as string))).toBe(false);
+    expect(rows.some((s) => s.group === ("slow" as string))).toBe(false);
+  });
+
+  it("marks reddit as disabled with a reason", () => {
+    const reddit = rows.find((s) => s.source === "reddit");
+    expect(reddit).toBeDefined();
+    expect(reddit?.enabled).toBe(false);
+    expect(reddit?.disabledReason).toMatch(/low content quality/i);
+  });
+
+  it("each schedule has a human-readable label distinct from the source key", () => {
+    for (const s of rows) {
+      expect(s.label.length).toBeGreaterThan(0);
+    }
+    const labels = rows.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
+  });
 });

@@ -50,6 +50,7 @@ describe("the source's own price format comes before the generic reading", () =>
     ["one price", "<span>$18</span>", [18, 18, "SGD", false]],
     ["a range", "<span>$10 - $25.50</span>", [10, 25.5, "SGD", false]],
     ["free", "<span>Free</span>", [0, 0, "SGD", true]],
+    ["free, right beside another word", "<span>Free</span><br>Donation", [0, 0, "SGD", true]],
     ["neither", "<span>Donation</span>", [99, 99, "SGD", false]],
   ])("nparks: the first cost pill, %s", (_, pill, expected) => {
     const html =

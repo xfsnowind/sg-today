@@ -14,6 +14,7 @@ wrote deepseek_onsale_cache {"confidence":90,"created_at":"2026-08-10T01:31:20.0
 
 ## an answer in another shape
 +0s POST https://api.deepseek.com/chat/completions {"Content-Type":"application/json","Authorization":"Bearer <key>"} body 1
++65s console.warn [onsale] the answer for "Mars Live" cannot be read, treated as no answer: {"hello":1}
 returned {"cached":false,"onSaleAt":null,"tiers":[]}
 ledger onsale_calls_by_source {"sportshub":1}
 ledger total_api_calls 1

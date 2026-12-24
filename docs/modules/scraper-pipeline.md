@@ -83,7 +83,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 143 |
 | `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 544 |
 | `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 413 |
-| `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts | `buildExtractionReport` | 80 |
+| `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts over every row the run wrote, read in pages. Null, and a line in the digest, when a page cannot be read (#699) | `buildExtractionReport` | 92 |
 | `src/lib/digest/report.ts` | What a run hands over (`ScrapeDigest`) and the report the email is rendered from (`DigestReport`), or null with nothing to say. Every sum and sort of its lists is here | `buildDigestReport`, `ScrapeDigest`, `DigestReport`, `unaccountedPaidCalls` | 437 |
 | `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 864 |
 | `src/lib/digest/render-text.ts` | Subject and text part of the email, from the report | `renderSubject`, `renderText` | 738 |
@@ -109,7 +109,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
-| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 533 |
+| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 531 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 430 |
@@ -122,17 +122,17 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 725 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 734 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 979 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 330 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 470 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
-| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 414 |
+| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 415 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 567 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 669 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1137 |
-| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 364 |
+| `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 357 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 247 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, 5 pages | throws | price-prose fallback, online-event zone override (at most 50 detail pages a run) | 332 |
@@ -183,13 +183,13 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
 - eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/date-backstop.ts` also implements. PIPE-09.
-- About fifteen HTML strip and entity decode variants. PIPE-10.
+- HTML strip and entity decode variants, each with another output than `lib/fetch/html-utils.ts` for some text. PIPE-10 replaced the four that had none.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
 - sports-hub and eventbrite hold most of the parsing. PIPE-14.
 - Five ways to retire a row the listing stopped showing. PIPE-15.
 - `audit.ts` asks DeepSeek about the stored events in three passes after its scrape (dates that fail `validateExtraction`, categories, prices). The daily scrape has none of them: it asks inline. They stay (PIPE-16).
-- Smaller items: meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).
+- Smaller item: meetup's dead strip loop (PIPE-18).
 - Chunked `.in()` reads and writes by id are written three times, each with its own chunk constant. PIPE-20.
 - The Eventbrite cleanup sweep is a fourth hand-written "collect failures, then `recordSweepFailures`", eventbrite's detail requests (#289) a fifth, nparks' detail pages (#346) a sixth, and sistic's 404s (#601) a seventh. PIPE-21.

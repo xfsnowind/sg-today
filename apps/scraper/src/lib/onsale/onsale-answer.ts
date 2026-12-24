@@ -21,7 +21,23 @@ function asParts(v: unknown): OnSaleParts | null {
   return { year, month, day, hour, minute };
 }
 
-/** Null when there is no list of tiers. An empty list is an answer: the text names no release. */
+/**
+ * A tier the page names without a time ("to be announced"): no start, or one without its
+ * month, day or hour. Null is empty, and so is 0 for a month or a day, as in the prompt's
+ * example. A start that lacks only the year is a time, and pages often leave the year out.
+ */
+function isUntimed(tier: { start?: Record<string, unknown> | null } | null): boolean {
+  const start = tier?.start;
+  if (start === null) return true;
+  const { month, day, hour } = start ?? {};
+  return month === null || month === 0 || day === null || day === 0 || hour === null;
+}
+
+/**
+ * Null when there is no list of tiers, or when it has tiers and none can be read: an
+ * answer in the wrong form is not "no release", which the cache would repeat for a year
+ * (#712). An empty list is an answer: the text names no release.
+ */
 export function parseOnSaleAnswer(raw: unknown): OnSaleAnswer | null {
   const obj = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
   if (!obj || !Array.isArray(obj.tiers)) return null;
@@ -47,5 +63,6 @@ export function parseOnSaleAnswer(raw: unknown): OnSaleAnswer | null {
       showDate: typeof row.showDate === "string" ? row.showDate : null,
     });
   }
+  if (tiers.length === 0 && !obj.tiers.every(isUntimed)) return null;
   return { tiers, confidence: typeof obj.confidence === "number" ? obj.confidence : 0 };
 }

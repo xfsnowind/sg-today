@@ -8,6 +8,7 @@
  * `lib/handlers/_price-base.ts` (roadmap I3 + I5), never from a copy here, so
  * the verifier and the scraper read a page the same way.
  */
+import { stripHtmlTags } from "../fetch/html-utils.js";
 import {
   AMOUNT,
   FREE_ADMISSION_RE,
@@ -341,10 +342,7 @@ export function observeNparksHtml(html: string): Observed | null {
   // cross-promo); the FIRST occurrence is the current event's own pill.
   const match = /<div[^>]*event-card-type-cost[^>]*>([\s\S]*?)<\/div>/i.exec(html);
   if (match) {
-    const text = match[1]
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const text = stripHtmlTags(match[1]);
     if (/\bfree\b/i.test(text) && !/\$/.test(text)) {
       return {
         priceMin: 0,

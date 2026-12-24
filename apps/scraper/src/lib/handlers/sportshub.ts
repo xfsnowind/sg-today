@@ -11,9 +11,11 @@
 
 import { DateTime } from "luxon";
 import { MONTH_MAP } from "../dates/date-utils.js";
+import { stripHtmlTags } from "../fetch/html-utils.js";
 import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { parseClock } from "./sportshub-match-split.js";
 
 /**
  * Build a UTC ISO instant at midnight from (year, month-index, day).
@@ -267,10 +269,7 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
   const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
   let m: RegExpExecArray | null;
   while ((m = panelRe.exec(html)) !== null) {
-    const label = m[1]
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const label = stripHtmlTags(m[1]);
     // "Event Time" / "Show Time" only. "Doors Open Time" is explicitly NOT a
     // show time, and the substring "Time" alone would match it.
     if (!/^(?:event|show)\s+time$/i.test(label)) continue;
@@ -286,20 +285,11 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
     // Accept ONLY a value that is entirely one clock time — "8PM", "7.30pm",
     // "19:30". Anything with extra prose (a per-day schedule, a date, a
     // second time) is ambiguous and declines.
-    const clock = value.match(/^(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)?$/i);
-    if (!clock) continue;
-    let hour = parseInt(clock[1], 10);
-    const minute = clock[2] ? parseInt(clock[2], 10) : 0;
-    const mer = clock[3]?.toUpperCase();
-    if (mer === "PM" && hour !== 12) hour += 12;
-    if (mer === "AM" && hour === 12) hour = 0;
-    // A bare "8" with no meridiem is not a time we can trust; require either
-    // a meridiem or a 24-hour-looking value with minutes.
-    if (!mer && !clock[2]) continue;
-    if (hour > 23 || minute > 59) continue;
+    const clock = parseClock(value);
     // Reject midnight — it is the very sentinel `needsTimeEnrichment` treats
     // as "no time", so returning it would claim a resolution that isn't one.
-    if (hour === 0 && minute === 0) continue;
+    if (!clock || clock === "00:00") continue;
+    const [hour, minute] = clock.split(":").map(Number);
     return { hour, minute };
   }
   return null;

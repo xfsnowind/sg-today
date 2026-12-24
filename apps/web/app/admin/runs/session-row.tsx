@@ -5,11 +5,8 @@ import { ExtractionBar } from "./extraction-bar";
 
 export function SessionRow({ session, onClick }: { session: Session; onClick: () => void }) {
   const failCount = session.totalMidnight + session.totalNeeds;
-  const hasReport = session.runs.some((r) => r.extraction_report);
   const successRate =
-    hasReport && session.totalEvents > 0
-      ? Math.round((session.totalOk / session.totalEvents) * 100)
-      : null;
+    session.totalReported > 0 ? Math.round((session.totalOk / session.totalReported) * 100) : null;
   const dur = durationLabel(session.startTime, session.endTime);
 
   return (
@@ -47,7 +44,7 @@ export function SessionRow({ session, onClick }: { session: Session; onClick: ()
               ok={session.totalOk}
               midnight={session.totalMidnight}
               needs={session.totalNeeds}
-              total={session.totalEvents}
+              total={session.totalReported}
               size="md"
             />
             <span

@@ -4,6 +4,8 @@
 
 A file verdict names the file's dominant action. Single-test deletes and rewrites inside a KEEP-TIDY or MERGE file are listed in that row's `action`.
 
+State of 2026-12-24 (#146): the merges are done, except `deepseek-cache`. The family table names the file that each one went into. Where a line below gives a line number, it is the one of the audit of 2026-12-20.
+
 ## Summary
 
 | verdict | files | tests |
@@ -16,40 +18,34 @@ A file verdict names the file's dominant action. Single-test deletes and rewrite
 
 - No whole file is dead. knip lists no dead source file among the subjects. `rg` shows every subject has a live caller (`audit-db` via `src/audit.ts`, `backfill-category` via `scripts/backfill-category.ts`).
 - 38 single tests can be deleted outright: they are exact duplicates or prove nothing. 3 more go once their replacement lands (`category-cache-title-wiring`).
-- 21 files merge into 9 targets. The suite drops from 67 files to about 46 and loses no case.
+- 21 files merge into 9 targets and no case is lost. `deepseek-cache-clock-reset` and `deepseek-cache-ttl-value` are left.
 
 Family splits:
 
 | family | split by | verdict |
 | --- | --- | --- |
-| `auto-fix*` + `deepseek-negative-answer-cache` (6 files, one subject `processAutoFix`) | history (one file per feature date), same 5-module mock block copied 6 times | merge into `auto-fix.test.ts` |
+| `auto-fix*` + `deepseek-negative-answer-cache` (6 files, one subject `processAutoFix`) | history (one file per feature date), same 5-module mock block copied 6 times | merged into `auto-fix.test.ts` |
 | `categorize*` (4) | behaviour (keyword table / Step 0 DB matching / usage collector / tech tier) | keep; move the DB-aware describe into `categorize-db-keyword-matching` |
-| `category-fix` pure helpers (`category-fix`, `-anchor-learning`, `-keyword-guard`, `-keyword-hyphen`, `-lane-partition`) | mostly behaviour per function; `keyword-hyphen` is history | keep, merge hyphen into `category-fix.test.ts` |
-| `processBatch` files (`-fix-cache`, `-cache-confirmed`, `-output-ceiling`, `-thinking-disabled`, `-fix-stats`, `-batch-records-titles`, `-anchor-persist`, second half of `-fix-buffer`) | history; one 30-45 line mock harness copied 5 times | merge into 3 files (cache, request-shape, stats) |
-| `category-fix-buffer` + `category-buffer-lanes` | history (lanes added then removed 2026-11-14) | merge |
-| `deepseek-category-cache` + `category-cache-ttl` + `-title-fallback` | history | merge |
-| `category-keyword-cache` + `-pagination` + `-usage-writeback` | history | merge |
-| `date-utils` + `date-utils-iso-milliseconds` | history | merge; `date-handler` stays separate (behaviour) |
+| `category-fix` pure helpers (`category-fix`, `-anchor-learning`, `-keyword-guard`, `-keyword-hyphen`, `-lane-partition`) | mostly behaviour per function; `keyword-hyphen` is history | keep; hyphen merged into `category-anchor.test.ts` |
+| `processBatch` files (`-fix-cache`, `-cache-confirmed`, `-output-ceiling`, `-thinking-disabled`, `-fix-stats`, `-batch-records-titles`, `-anchor-persist`, second half of `-fix-buffer`) | history; one 30-45 line mock harness copied 5 times | merged into `category-batch-cache` (what a batch stores), `category-batch-thinking-disabled` (what it asks for) and `category-batch-stats`; `category-anchor-persist` stays, and one describe is still in `category-fix-buffer` |
+| `category-fix-buffer` + `category-buffer-lanes` | history (lanes added then removed 2026-11-14) | merged into `category-fix-buffer.test.ts` |
+| `deepseek-category-cache` + `category-cache-ttl` + `-title-fallback` | history | merged into `deepseek-category-cache.test.ts` |
+| `category-keyword-cache` + `-pagination` + `-usage-writeback` | history | merged into `category-keyword-cache.test.ts` |
+| `date-utils` + `date-utils-iso-milliseconds` | history | merged into `date-utils.test.ts`; `date-handler` stays separate (behaviour) |
 | `deepseek-cache` + `-clock-reset` + `-ttl-value` | history | merge |
-| `deepseek-stats` + `-call-kind-buckets` + `-onsale-stats` + `-reasoning-aggregates` | history | merge |
-| `deepseek.ts` transport (`deepseek`, `-throttle`, `-timeout-policy`, `-extraction-deadline`, `-retry-accounting`) | partly behaviour, partly history | merge `extraction-deadline` into `timeout-policy`; keep the rest |
-| `deepseek.ts` truncation (`-failure-kinds`, `-truncation-escalation`, `-date-ceiling-calibration`) | history, identical inputs repeated | merge into one |
+| `deepseek-stats` + `-call-kind-buckets` + `-onsale-stats` + `-reasoning-aggregates` | history | merged into `deepseek-stats.test.ts` |
+| `deepseek.ts` transport (`deepseek`, `-throttle`, `-timeout-policy`, `-extraction-deadline`, `-retry-accounting`) | partly behaviour, partly history | `extraction-deadline` merged into `timeout-policy`; keep the rest |
+| `deepseek.ts` truncation (`-failure-kinds`, `-truncation-escalation`, `-date-ceiling-calibration`) | history, identical inputs repeated | merged into `deepseek-truncation-escalation.test.ts` |
 
 ## Patterns
 
-**Pattern 1. Asserting a spy on the stats recorder instead of reading `getStats()`.** Ten files mock `deepseek-stats.js` with a hand-listed export set and assert `recordCallDetail` / `recordLearnOutcome` / `recordDateCall` arguments. The real module is pure and in-process, so this buys nothing and has already hidden a bug. `deepseek-reasoning-tokens.test.ts:18-24` says so itself: the spy saw `usage.reasoning` while the aggregation dropped it. The hand-listed mock is also the stale-mock trap that `auto-fix-two-phase.test.ts:40-44` describes. Examples:
-- `deepseek-retry-accounting.test.ts:23`
-- `deepseek-learn-accounting.test.ts:41`, `:186` (`recordDateCall("sistic","learn")`)
-- `auto-fix-learn-outcome.test.ts:60`
-- `category-batch-records-titles.test.ts:16`
+**Pattern 1. Asserting a spy on the stats recorder instead of reading `getStats()`.** The files below mock `deepseek-stats.js` with a hand-listed export set, and one of them asserts `recordLearnOutcome` arguments. The real module is pure and in-process, so this buys nothing and has already hidden a bug. `deepseek-reasoning-tokens.test.ts:18-24` says so itself: the spy saw `usage.reasoning` while the aggregation dropped it. A hand-listed mock also goes stale: a missing export throws "No export is defined on the mock", the caller's `catch` turns that into a warning, and the test stays green. Left:
+- `inline-rule-learning-visibility.test.ts` (asserts the spy)
+- `category-anchor-persist.test.ts`, `deepseek-split-rule-learning.test.ts`, `schedule-parser-time-colon.test.ts` (mock only)
 
-`deepseek.test.ts:445-637` and `category-fix-stats.test.ts` show the working alternative: `resetStats()` then `getStats().calls`.
+`deepseek.test.ts:445-637`, `category-batch-stats.test.ts` and `auto-fix.test.ts` show the working alternative: `resetStats()` then `getStats()`.
 
-**Pattern 2. Files split by date, with a copied harness and repeated cases.**
-- `category-fix-cache.test.ts:144` and `:119` repeat `category-fix-cache-confirmed.test.ts:71`, `:97` and `:198` (jscpd: 29 + 21 cloned lines).
-- `category-fix-output-ceiling.test.ts:107` and `:135` repeat `category-fix-thinking-disabled.test.ts:118` and `:146` (41-line clone).
-- `deepseek-extraction-deadline.test.ts:56` repeats `deepseek-timeout-policy.test.ts:65`.
-- `deepseek-failure-kinds.test.ts:126` and `deepseek-truncation-escalation.test.ts:136` send the same 403 "Blocked" input.
+**Pattern 2. Files split by date, with a copied harness and repeated cases.** Left in this slice: the three `deepseek-cache*` files.
 
 **Pattern 3. Source-text guards.** These tests regex the TEXT of production files.
 - `autofix-parallelism.test.ts:33-95`: file paths, helper names, and `throttleChain = slot.catch`.
@@ -81,8 +77,6 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
 1. **In-memory Supabase fake.** It would record each query (table, filters, selected columns, payload) and answer from rows. It would replace about 15 hand-built chains:
    - `deepseek-cache.test.ts:43`, `:105`, `:130`, `:233`
    - `deepseek-category-cache.test.ts:22`, `:71`, `:93`
-   - `category-cache-title-fallback.test.ts:21`, `:168`
-   - `category-cache-ttl.test.ts:17`
    - `deepseek-onsale-cache.test.ts:41`
    - `deepseek-cache-clock-reset.test.ts:76`, `:113`, `:141`
    - `abandoned-rows.test.ts:33`, `abandoned-rows-retire.test.ts:15`
@@ -90,16 +84,16 @@ All but the per-site parallelism guards have a behavioural equivalent nearby: re
    - `category-keyword-cache*.test.ts`, `active-rules.test.ts:17`
 
    A fake that returns only the selected columns would have caught the `hit_count` select bug that `deepseek-cache.test.ts:218-275` now pins by hand.
-2. **DeepSeek HTTP response builders.** `response(status, body)`, `okResponse`, `abortError()`, `truncatedBody`, `reply(usage)` are re-declared in 13 files:
-   - `deepseek-retry-accounting:41-53`, `-failure-kinds:35-60`, `-truncation-escalation:41-71`, `-timeout-policy:35-50`
-   - `-extraction-deadline:25-29`, `-reasoning-tokens:38-52`, `-date-ceiling-calibration:46-63`, `-split-rule-learning:33-61`
+2. **DeepSeek HTTP response builders.** `response(status, body)`, `okResponse`, `abortError()`, `truncatedBody`, `reply(usage)` are re-declared in 10 files:
+   - `deepseek-retry-accounting:41-53`, `-truncation-escalation:41-71`, `-timeout-policy:35-50`
+   - `-reasoning-tokens:38-52`, `-split-rule-learning:33-61`
    - `-learn-accounting:56-65`, `-throttle:27-50`, `-date-thinking-routing:204-221`
    - `deepseek.test.ts:462-470`, `category-anchor-persist:67-79`
 
    Move them to `tests/helpers/deepseek-http.ts`.
 3. **DeepSeek env setup.** `DEEPSEEK_API_KEY`, `DEEPSEEK_MIN_INTERVAL_MS=0`, `DEEPSEEK_RETRY_BASE_MS=1`, `delete SKIP_DEEPSEEK`, `_resetDeepSeekThrottle()`: the same 5-8 lines in 10 files.
-4. **Two module-mock harnesses.** The processBatch harness (`category-fix-cache.test.ts:16-53`, repeated in 4 files) and the processAutoFix harness (`auto-fix.test.ts:3-26`, repeated in 5 files). `vi.mock` must sit in the test file, so these are best removed by merging the files, not by importing a helper.
-5. **processBatch event fixtures.** `makeBatch(n)` exists 3 times (`category-fix-output-ceiling:77`, `-thinking-disabled:75`, `-stats:50`). A `makeEvent` variant lives in `category-fix-buffer:38`.
+4. **One module-mock harness.** The processBatch harness (`category-batch-cache.test.ts:16-53`) is repeated in `category-batch-stats` and `category-batch-thinking-disabled`, and three times inside `category-fix-buffer`. `vi.mock` must sit in the test file, so it is best removed by merging, not by importing a helper.
+5. **processBatch event fixtures.** `makeBatch(n)` exists twice (`category-batch-thinking-disabled:77`, `category-batch-stats:51`). A `makeEvent` variant lives in `category-fix-buffer:38`.
 6. **`sanitizeUntrusted`.** It lives in both `apps/scraper/src/lib/deepseek/deepseek.ts` and the web app, with cloned tests (`deepseek.test.ts:54-96` and `apps/web/tests/sanitize-untrusted.test.ts:38-80`). One shared implementation means one test file.
 
 ## Coverage gaps
@@ -126,20 +120,18 @@ Each gap was checked with `rg` over `apps/scraper/tests`.
 These break on a pure internal reshape. Rewrite them before the refactor starts.
 
 1. **Renaming or merging the `deepseek-stats` record functions** (`recordCallDetail`, `recordDateCall`, `recordLearnOutcome`) breaks:
-   - `deepseek-timeout-policy`, `-retry-accounting`, `-failure-kinds`, `-truncation-escalation`
-   - `-reasoning-tokens`, `-split-rule-learning`, `-learn-accounting`, `-date-ceiling-calibration`
-   - `category-batch-records-titles`, `category-anchor-persist`
-   - the four `auto-fix-*` files
+   - `deepseek-split-rule-learning`, `category-anchor-persist`
+   - `inline-rule-learning-visibility`, `schedule-parser-time-colon`
 
    Each one throws "No export defined on the mock", or asserts a spy that no longer fires. Fix: pattern 1, use the real module.
-2. **Reordering `.eq()` calls, merging the exact and fallback lookups, or changing selected columns** breaks every hand-built chain in Shared helper 1. `category-cache-title-fallback.test.ts:21-44` even counts `select()` calls to tell the two lookups apart. Fix: the fake.
+2. **Reordering `.eq()` calls, merging the exact and fallback lookups, or changing selected columns** breaks every hand-built chain in Shared helper 1. Fix: the fake.
 3. **Renaming or moving files and helpers** breaks the source-text guards in pattern 3:
    - `sources/*.ts` paths and `applyDateAutoFix` / `applyPriceAutoFix` / `applyOccurrenceAutoFix` names;
    - `buildUserPrompt`, `cacheAnswer`, `throttleChain`.
 
    Only the `autofix-parallelism` per-site guards lack a cheap behavioural replacement. Update them in the same commit as any rename.
 4. **Changing which `deepseek.ts` entry point a caller uses** breaks the adapter mocks:
-   - `auto-fix*.test.ts` mock both `callDeepSeek` and `callDeepSeekWithFailure` and read `callDeepSeek.mock.calls[1][2].learnRule` by argument position;
+   - `auto-fix.test.ts` mocks both `callDeepSeek` and `callDeepSeekWithFailure` and reads `callDeepSeek.mock.calls[1][2].learnRule` by argument position;
    - the category tests mock `fetchDeepSeekJson`, `callDeepSeek` and `callDeepSeekPrice`, none of which `category-fix.ts` uses.
 5. **Turning `categorizeEvent`'s 8 positional parameters into an options object** breaks about 200 call sites across 6 test files: `categorize*.test.ts`, `category-sticky-loop`, `backfill-category`. Put a test-local adapter in place first so the signature change touches one line per file.
 6. **Moving `processBatch` or the autofix-buffer wiring** breaks `category-fix-buffer.test.ts:153-335`. It depends on `vi.resetModules` and `vi.doUnmock`, and its Supabase mock throws on any table other than `events` and `category_keywords`, so a new query in the path fails or is silently caught.
