@@ -188,6 +188,11 @@ describe("the lines beside a range in brackets", () => {
     expectShows(`${RANGE}\nSat: 4pm\nDoors open an hour before`, RUN, april("20:00", 16, 17));
   });
 
+  it("has a date in brackets below a line that is no schedule", () => {
+    const notes = `${RANGE}\nDoors open an hour before\nSun (18 Apr 2027): 3pm`;
+    expectShows(notes, RUN, [...april("20:00", 16, 17), "2027-04-18 15:00"]);
+  });
+
   it("does not take the opening of the box office for a show", () => {
     const notes = `${RANGE}\nBox office opens on Thu, 15 April 2027: 10am`;
     expectShows(notes, RUN, april("20:00", 16, 17));
@@ -225,9 +230,9 @@ describe("dates in brackets without a range", () => {
       ["2027-04-17 15:00", "2027-04-20 20:00", "2027-04-24 15:00"],
     ],
     [
-      "the first day of a range without its weekday",
-      "Mon (15 Apr - 16 Apr 2027): 8pm\nSat, 17 Apr 2027: 8pm\nSun (18 Apr 2027): 3pm & 8pm",
-      [...april("20:00", 15, 17), ...sunday],
+      "the first day of a range without its weekday, and the weekdays beside it",
+      "Mon (15 Apr - 16 Apr 2027): 8pm\nSat: 4pm\nSun (18 Apr 2027): 3pm & 8pm",
+      ["2027-04-15 20:00", "2027-04-17 16:00", ...sunday, "2027-04-24 16:00"],
     ],
   ])("reads %s", (_, notes, shows) => {
     expectShows(notes, RUN, shows);
@@ -316,6 +321,7 @@ describe("a day of the range that the calendar does not have", () => {
       ["2027-04-23 15:00"],
     ],
     ["a date beside it", "Sat (31 Apr 2027): 3pm\nSat: 4pm", "31 Apr 2027", ["2027-04-17 16:00"]],
+    ["a date above a remark", "Sat (31 Apr 2027): 3pm\nDoors open early", "31 Apr 2027", []],
   ])("is named when it is %s", (_, line, day, more) => {
     const notes = `Thu & Fri (15 Apr - 16 Apr 2027): 8pm\n${line}`;
     const read = parseOccurrenceText(notes, "Wed, 14 Apr - Fri, 23 Apr 2027", "sistic")!;
