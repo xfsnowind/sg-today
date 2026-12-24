@@ -98,7 +98,7 @@ const DETAIL_FETCH_LIMIT = 80;
 const DETAIL_PAUSE_MS = 1_500;
 /**
  * After so many event pages in a row without an answer the site is taken to block us by
- * silence. Each costs the whole time limit: 200 of them are half an hour.
+ * silence. Each costs the whole time limit: 80 of them are a quarter of an hour.
  */
 const MAX_UNANSWERED = 5;
 
@@ -413,9 +413,8 @@ export async function enrichFromDetailJsonLd(
   fetchFn?: typeof fetch,
 ): Promise<number> {
   // What a run leaves out starts last, so it has its turn on a later day.
-  const soonestFirst = [...events].sort(
-    (a, b) => Date.parse(a.start_time) - Date.parse(b.start_time),
-  );
+  const startOf = (ev: ScraperEvent) => Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
+  const soonestFirst = [...events].sort((a, b) => startOf(a) - startOf(b));
   const { corrected } = await overrideFromDetailJsonLd(
     soonestFirst,
     {

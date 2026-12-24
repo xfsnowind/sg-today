@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ScraperEvent } from "@sg-today/types";
 
 /**
  * What a run says when a cap or a chosen limit of ours left something unread: the line in
@@ -20,7 +21,7 @@ import type { ScraperFn } from "../../src/runner.js";
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { scrapeLuma } from "../../src/sources/luma.js";
+import { enrichFromDetailJsonLd, scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
 import { scrapeNLB } from "../../src/sources/nlb.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
@@ -450,7 +451,7 @@ const CAPS: Cap[] = [
     selector: "event pages (DETAIL_FETCH_LIMIT)",
     url: `${LUMA}/singapore`,
     details: [
-      "read 80 of 82 event pages, by choice: the site refused the 98th of a run on 2026-12-25. " +
+      "reads at most 80 of 82 event pages, by choice: the site refused the 98th of a run on 2026-12-25. " +
         "The pages of the events that start first are read, and the others keep the times of " +
         "the listing",
     ],
@@ -494,9 +495,25 @@ it("eventbrite reads the descriptions of the events that start first", async () 
   expect(read).toEqual(numbers(50).map(String));
 });
 
-it("luma reads the pages of the events that start first", async () => {
-  const { asked } = await visit(scrapeLuma, siteWith(lumaSite(82)));
+describe("luma reads the pages of the events that start first", () => {
+  const pagesRead = (asked: string[]) =>
+    asked.flatMap((a) => /\/meetup-(\d+)$/.exec(a)?.[1] ?? []).map(Number);
 
-  const read = asked.flatMap((a) => /\/meetup-(\d+)$/.exec(a)?.[1] ?? []);
-  expect(read).toEqual(numbers(80).map(String));
+  it("as many as the limit", async () => {
+    const { asked } = await visit(scrapeLuma, siteWith(lumaSite(82)));
+    expect(pagesRead(asked)).toEqual(numbers(80));
+  });
+
+  it("whatever a start says that is no date: that event is last", async () => {
+    const asked: string[] = [];
+    const rows = [3, 0, 2, 0, 1].map((n) => ({
+      source_url: `${LUMA}/meetup-${n}`,
+      start_time: n ? `2027-01-0${n}T11:00:00.000Z` : "TBA",
+    }));
+    await enrichFromDetailJsonLd(rows as ScraperEvent[], async (url) => {
+      asked.push(String(url));
+      return new Response("<html></html>");
+    });
+    expect(pagesRead(asked)).toEqual([1, 2, 3, 0, 0]);
+  });
 });

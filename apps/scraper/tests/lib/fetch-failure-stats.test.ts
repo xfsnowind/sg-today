@@ -276,7 +276,7 @@ describe("a sweep's failures in the digest details", () => {
  * never become the way to quiet a real outage. The judgement lives in ONE
  * place, `recordSweepFailures`, and its callers are listed here:
  *   - the Eventbrite 404 sweep (up to 500 HEADs a run, PR #219);
- *   - the detail-page JSON-LD passes of luma (≤200 pages) and meetup (≤50),
+ *   - the detail-page JSON-LD passes of luma (≤80 pages) and meetup (≤50),
  *     both through `overrideFromDetailJsonLd`, and visitsg (≤50 venue pages), #126;
  *   - eventbrite's image, price and description API requests, judged as one
  *     sweep a run (≤250 price requests, an image per row without one, ≤20
