@@ -748,7 +748,7 @@ const END_OF_RUN = /-\s*\w{3},\s+(\d{1,2})\s+(\w{3})\s+(\d{4})/;
  *   "Apr & May 2026"                               (month-only)
  *   "Daily"                                        (no date range)
  */
-export function parseDateRangeFromEventDate(
+function parseDateRangeFromEventDate(
   eventDate: string,
   source?: string,
   listed?: string,
@@ -831,6 +831,15 @@ function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): D
   const startDate = ymd(firstYear, first, 1);
   const endDate = new Date(Date.UTC(+year, last + 1, 0)).toISOString().slice(0, 10);
   return within({ startDate, endDate }, run);
+}
+
+/** The run of `eventDate`. An end that it does not say is that of the listing: "Daily" (#787). */
+export function runOf(eventDate: string, listed?: DateSpan, source?: string): DateSpan {
+  const written = parseDateRangeFromEventDate(eventDate, source, listed?.startDate);
+  return {
+    startDate: written.startDate ?? listed?.startDate,
+    endDate: written.endDate ?? listed?.endDate,
+  };
 }
 
 const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
@@ -1025,11 +1034,7 @@ export function readDatesInBrackets(
   const yearOf = groupedSessionYear(dates, sgtDate(new Date().toISOString()));
   const runText = shortMonths(dates).replace(DAYS_IN_RANGE, " ");
   const written = parseDateRangeFromEventDate(runText, undefined, listed?.startDate);
-  // `eventDate` can be "Daily".
-  const run = {
-    startDate: written.startDate ?? listed?.startDate,
-    endDate: written.endDate ?? listed?.endDate,
-  };
+  const run = runOf(runText, listed);
   const { startDate = "", endDate = "9999" } = run;
   // Each day comes more than once in a run of years, and `yearOf` gives the first.
   const isOfYears =
@@ -1132,8 +1137,7 @@ export function parseOccurrenceText(
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
   const dated = readDatedPatterns(plain, eventDate, yearOf, dropped, source);
   const pure = readPureDates(lines, yearOf, source);
-  const run = parseDateRangeFromEventDate(eventDate, undefined, listed?.startDate);
-  const both = readWeekdaysAndDates(lines, run, yearOf);
+  const both = readWeekdaysAndDates(lines, runOf(eventDate, listed), yearOf);
   if (dated || pure.isSchedule || both) {
     const read = both ?? pure.sessions;
     const rest = (dated ?? []).filter(
@@ -1147,8 +1151,7 @@ export function parseOccurrenceText(
   // "Saturday (31 Apr) : 11AM" is not every Saturday. A rule beside it stands.
   const recurring = tryParseRecurring(dropped.reduce((t, line) => t.replace(line, " "), plain));
   if (recurring) {
-    const { startDate, endDate } =
-      period ?? parseDateRangeFromEventDate(eventDate, source, listed?.startDate);
+    const { startDate, endDate } = period ?? runOf(eventDate, listed, source);
     const { slots, ...week } = readPureWeek(lines, recurring);
     let { weekdays } = week;
 

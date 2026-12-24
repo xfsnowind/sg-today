@@ -13,6 +13,7 @@ import {
 import {
   contradictsStructuredStartYear,
   isWithinStructuredRun,
+  listedRun,
   sisticListingTimes,
   sisticListingToEvent,
   structuredRunHasEnded,
@@ -505,6 +506,23 @@ export async function enrichWithDetailTimes(
 }
 
 /**
+ * Whether a row gets sessions. Its start moves on with the shows, and its end can be that of the
+ * last one. So the 14 days of the rule are counted on the run of the listing too: else a show on
+ * Saturdays was on every day of the last two weeks (#788).
+ */
+function shouldHaveSessions({ event, bounds }: SisticRow): boolean {
+  const { source, start_time, end_time, raw_date_text } = event;
+  if (shouldGenerateOccurrences({ source, start_time, end_time, raw_date_text })) return true;
+  const { startDate, endDate } = listedRun(bounds);
+  if (!startDate || !endDate) return false;
+  return shouldGenerateOccurrences({
+    source,
+    start_time: `${startDate}T00:00:00+08:00`,
+    end_time: `${endDate}T23:59:00+08:00`,
+  });
+}
+
+/**
  * For each recurring SISTIC event, generate occurrences from its detail page.
  * Sets `is_recurring`, `recurrence_pattern`, and `_pendingOccurrences` on
  * matching events.
@@ -520,17 +538,7 @@ export async function generateSisticOccurrences(
   for (const row of rows) {
     const ev = row.event;
 
-    // Check if this event should have occurrences generated
-    if (
-      !shouldGenerateOccurrences({
-        source: ev.source,
-        start_time: ev.start_time,
-        end_time: ev.end_time,
-        raw_date_text: ev.raw_date_text,
-      })
-    ) {
-      continue;
-    }
+    if (!shouldHaveSessions(row)) continue;
 
     // `getDetail` records and returns null on any failure, so nothing throws.
     const detail = row.detail ?? (row.overBudget ? null : await getDetail(ev.source_id));
