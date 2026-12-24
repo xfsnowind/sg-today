@@ -33,18 +33,22 @@ const MARK_LEE = {
   event_date_notes: null as string | null,
 };
 
+type Page = typeof MARK_LEE & { publish_end_date_time?: string; isDown?: boolean };
+
 /** What a run at `now` (SGT) writes for the event, or undefined when it writes no row. */
 async function rowAt(
   now: string,
-  { listed, event_date, event_date_notes, ...event }: typeof MARK_LEE,
+  { listed, event_date, event_date_notes, publish_end_date_time, isDown, ...event }: Page,
 ) {
   vi.setSystemTime(new Date(`${now}+08:00`));
   const listing = { ...event, title: event.alias, event_date: listed };
-  vi.stubGlobal("fetch", async (url: string) =>
-    url.includes("/api/event-detail")
-      ? Response.json({ event_date, event_date_notes })
-      : Response.json({ total_records: 1, data: [listing] }),
-  );
+  vi.stubGlobal("fetch", async (url: string) => {
+    if (!url.includes("/api/event-detail")) {
+      return Response.json({ total_records: 1, data: [listing] });
+    }
+    if (isDown) return new Response("", { status: 503 });
+    return Response.json({ event_date, event_date_notes, publish_end_date_time });
+  });
   await scrapeSistic();
   const [row] = takeUpserted();
   return (
@@ -672,6 +676,7 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         listed: `Fri, 02 Oct - ${end_date}`,
         event_date,
         event_date_notes: `<p>Sat, 21 Nov 2026 8PM - 9PM<br>${last} 2PM - 3PM</p>`,
+        publish_end_date_time: `${day}T23:59:00`,
       });
       expect(row).toMatchObject({
         end: `${day}T15:00:00+08:00`,
@@ -712,6 +717,111 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         expect.objectContaining({
           detail: expect.stringMatching(/^title0127: .*2029-12-30, 2029-12-31.*2026-12-31/),
           kind: "unwritten",
+        }),
+      ]);
+    });
+  });
+
+  // The listing and the page of 2026-12-25. The listing had not moved on when the exhibition was
+  // extended, so the site had it on no day after 30 November.
+  describe("a run that is longer on its page than in the listing (#844)", () => {
+    const khufu = (more: Partial<Page> = {}): Page => ({
+      alias: "khufu2027",
+      start_date: "Fri, 02 Oct 2026",
+      end_date: "Mon, 30 Nov 2026",
+      listed: "Fri, 02 Oct - Mon, 30 Nov 2026",
+      event_date: "2 Oct 2026 - 2 Apr 2027",
+      event_date_notes: "<p>Daily: 10am - 5pm (timeslots every 30 mins)</p>",
+      publish_end_date_time: "2027-04-30T23:59:00",
+      ...more,
+    });
+    /** An end at midnight is on for all of its day. */
+    const untilApril = {
+      start: "2026-10-02T10:00:00+08:00",
+      end: "2027-04-02T00:00:00+08:00",
+    };
+    const stored = {
+      id: "id-khufu2027",
+      source: "sistic",
+      source_id: "khufu2027",
+      status: "active",
+      start_time: untilApril.start,
+      end_time: untilApril.end,
+    };
+    beforeEach(() => resetStructureWarnings());
+
+    it.each(["2026-11-20T03:00", "2026-12-25T03:00", "2027-04-02T18:00"])(
+      "is on until the last day of its page, at %s",
+      async (now) => {
+        expect(await rowAt(now, khufu())).toEqual({
+          ...untilApril,
+          is_recurring: false,
+          shows: [],
+        });
+        expect(drainStructureWarnings()).toEqual([]);
+      },
+    );
+
+    it("is over the day after", async () => {
+      expect(await rowAt("2027-04-03T03:00", khufu())).toBeUndefined();
+      db.reset({ events: [{ ...stored, end_time: "2027-12-31T17:00:00+08:00" }] });
+      expect(await rowAt("2027-04-03T03:00", khufu())).toMatchObject(untilApril);
+    });
+
+    it("has its weekly shows until then", async () => {
+      const event_date_notes = "<p>Saturdays : 10AM - 5PM<br>Sundays : 1PM - 5PM</p>";
+      const row = await rowAt("2026-12-25T03:00", khufu({ event_date_notes }));
+      expect(row).toMatchObject({ start: "2026-12-26T10:00:00+08:00", is_recurring: true });
+      expect(row.shows[0]).toBe("2026-10-03 10:00 17:00");
+      expect(row.shows.at(-1)).toBe("2027-03-28 13:00 17:00");
+    });
+
+    // The listing and the page of 2026-12-25. Which of the two is right, neither says.
+    it("is as the listing has it when that is no day of the page, and the digest names it", async () => {
+      const row = await rowAt("2026-12-25T03:00", {
+        alias: "mjthemusical0927",
+        start_date: "Sat, 31 Jul 2027",
+        end_date: "Sat, 31 Jul 2027",
+        listed: "Sat, 31 Jul - Sat, 31 Jul 2027",
+        event_date: "1 Aug – 29 Aug 2027",
+        event_date_notes: null,
+        publish_end_date_time: "2027-09-19T23:59:00",
+      });
+      expect(row.start).toMatch(/^2027-07-31/);
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          subject: "mjthemusical0927",
+          detail: expect.stringMatching(/^mjthemusical0927: .*2027-08-29.*2027-07-31/),
+          kind: "unwritten",
+        }),
+      ]);
+    });
+
+    // Its year can be mistyped.
+    it.each([
+      ["the page is taken down before", { publish_end_date_time: "2027-01-31T23:59:00" }],
+      ["the page does not say until when it is up", { publish_end_date_time: undefined }],
+    ])("ends as the listing says when %s, and the digest names it", async (_, more) => {
+      expect(await rowAt("2026-12-25T03:00", khufu(more))).toBeUndefined();
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          source: "sistic",
+          subject: "khufu2027",
+          detail: expect.stringMatching(/^khufu2027: .*2027-04-02.*2026-11-30/),
+          kind: "unwritten",
+          count: 1,
+        }),
+      ]);
+    });
+
+    // The end of the listing would end the stored row for as long as the page is down.
+    it("stays as it is stored when its page cannot be read", async () => {
+      db.reset({ events: [stored] });
+      expect(await rowAt("2026-12-25T03:00", khufu({ isDown: true }))).toBeUndefined();
+      expect(drainStructureWarnings()).toEqual([
+        expect.objectContaining({
+          source: "sistic",
+          detail: expect.stringMatching(/^khufu2027: .*Mon, 30 Nov 2026/),
         }),
       ]);
     });
