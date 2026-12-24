@@ -401,6 +401,10 @@ describe("what the digest says of a confirmed row", () => {
     ["the same minute", { start_time: "2026-12-26T11:30:59.000Z" }],
     ["the same day and no clock", {}],
     ["the same day and no clock, as UTC midnight", { start_time: "2026-12-26T00:00:00.000Z" }],
+    [
+      "the same day as UTC midnight, and opening hours that its parser left out",
+      { start_time: "2026-12-26T00:00:00.000Z", raw_date_text: "26 Dec, 10.00am - 5.00pm" },
+    ],
     ["the same day as its end too", { end_time: "2026-12-26T00:00:00.000Z" }],
     // What the operator confirmed it for.
     ["no date in the same text", { review_status: "needs_review" }],
@@ -408,6 +412,21 @@ describe("what the digest says of a confirmed row", () => {
     await scrape(scraped(over));
 
     expect(await watchLines()).toEqual([]);
+  });
+
+  // UTC midnight is 08:00 in Singapore: a day of a parser that has no clock, or a real 8am.
+  it.each([
+    ["the text gives it", "26 Dec, 8am"],
+    ["the text gives a span from it", "Sat, 26 Dec 2026\n8.00am - 9.00am"],
+    ["the text is the source's own instant", "2026-12-26T00:00:00.000Z"],
+    ["the text is the source's own clock", "2026-12-26T08:00:00+08:00"],
+  ])("another time when the listing moves to 8am and %s", async (_, raw_date_text) => {
+    await scrape(scraped({ raw_date_text, start_time: "2026-12-26T00:00:00.000Z" }));
+
+    expect((await watchLines())[0]).toContain(
+      "confirmed 2026-12-26 19:30 to 2026-12-26 22:00, reads 2026-12-26 08:00 (",
+    );
+    expect(row().raw_date_text).toBe(TEXT);
   });
 
   it("compares with the last text that gave the confirmed time", async () => {

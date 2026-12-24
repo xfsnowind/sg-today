@@ -1251,9 +1251,6 @@ describe("upsertEvents", () => {
       ]);
     });
 
-    // STAB-2: a transport-level failure in the backstop must NOT abort the
-    // whole batch — the main upsert (non-recurring + recurring events alike)
-    // still has to land. The backstop's guard read is the second events read.
     // The reads of `events`, in order: which events are confirmed, one per event the
     // backstop looks at, and the stored rows (#401).
     const failReads = (...failing: number[]) => {
@@ -1264,6 +1261,9 @@ describe("upsertEvents", () => {
           : undefined;
     };
 
+    // STAB-2: a transport-level failure in the backstop must NOT abort the
+    // whole batch — the main upsert (non-recurring + recurring events alike)
+    // still has to land.
     it("still writes the batch when the backstop throws (STAB-2)", async () => {
       failReads(2);
 
@@ -1280,17 +1280,43 @@ describe("upsertEvents", () => {
       expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
     });
 
-    it("still asks and writes when it cannot read which events are confirmed", async () => {
-      failReads(1);
+    // Not knowing which events are confirmed, it could pay for an answer about one that
+    // has its time (#401).
+    it.each([
+      ["is refused", { error: { message: "statement timeout" } }, "statement timeout"],
+      ["throws", { reject: new Error("connection reset") }, "connection reset"],
+    ])(
+      "asks nothing, writes and says so when the read of the confirmed events %s",
+      async (...c) => {
+        const [, fault, sample] = c;
+        let reads = 0;
+        db.fault = (r) =>
+          r.table === "events" && r.op === "select" && ++reads === 1 ? fault : undefined;
 
-      const result = await upsertEvents([makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" })]);
+        const result = await upsertEvents([
+          makeEvent({ ...EVERY_SATURDAY, source_id: "ev-1" }),
+          makeEvent({ ...EVERY_SATURDAY, source_id: "ev-2" }),
+        ]);
 
-      expect(vi.mocked(console.warn).mock.calls).toEqual([
-        ["[esplanade] which events are confirmed: connection reset"],
-      ]);
-      expect(asked.occurrence).toEqual([EVERY_SATURDAY.raw_date_text]);
-      expect(result).toEqual({ created: 1, updated: 0 });
-    });
+        expect(asked.occurrence).toEqual([]);
+        expect(result).toEqual({ created: 2, updated: 0 });
+        const warnings = drainStructureWarnings();
+        expect(warnings).toEqual([
+          {
+            source: "esplanade",
+            selector: "occurrence backstop confirmed-events read",
+            detail:
+              "the read of which events are confirmed failed — occurrence backstop skipped, so a " +
+              "recurring event whose dates did not parse gets no fallback date this run",
+            sample,
+            kind: "database",
+            count: 1,
+          },
+        ]);
+        const { text } = await renderHealthDigest({ structureWarnings: warnings });
+        expect(text).toContain("Health:   ⛔ database step failed: esplanade");
+      },
+    );
 
     // #690: the throw only reached the run log, so nobody read why the event
     // had no session.

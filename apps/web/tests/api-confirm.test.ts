@@ -284,6 +284,40 @@ describe("the series of a confirmed event", () => {
       ]);
     });
 
+    // One clock cannot be said of all the days any more, so each card shows its own.
+    it.each<[string, Stored[], string, string]>([
+      [
+        "start",
+        [
+          ["2027-01-02", "19:00:00", "20:30:00"],
+          ["2027-01-09", "20:00:00", "20:30:00"],
+        ],
+        "2027-01-02T19:30",
+        "2027-01-30T20:30",
+      ],
+      [
+        "end",
+        [
+          ["2027-01-02", "19:00:00", "20:30:00"],
+          ["2027-01-09", "19:00:00", "21:00:00"],
+        ],
+        "2027-01-02T19:00",
+        "2027-01-30T22:00",
+      ],
+    ])(
+      "keeps no pattern when only some sessions take the new %s",
+      async (_, stored, start, end) => {
+        store({ start_time: "2027-01-02T11:00:00+00:00" }, stored);
+
+        expect(await confirm(start, end)).toEqual(SAVED);
+
+        expect(sessions()[0]).not.toBe("2027-01-02 19:00:00 20:30:00");
+        expect(sessions()[1]).toBe(stored[1].join(" "));
+        expect(event()).toMatchObject({ is_recurring: true, schedule_pattern: null });
+        expect(jsonLd()).toBe(`${start}:00+08:00`);
+      },
+    );
+
     // sistic stores a run's start as a day, and the clock on its sessions.
     it("moves the first show of the day when the event itself had no clock", async () => {
       store({ start_time: "2027-01-01T16:00:00+00:00", schedule_pattern: null });

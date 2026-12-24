@@ -244,15 +244,17 @@ test.describe("admin pages behind a mocked session", () => {
     const startDate = page.locator("div:has(> label:text-is('Start Date')) > input");
     await expect(startDate).toHaveValue("2026-01-03");
     await startDate.fill("2026-01-10");
-    await page.getByRole("button", { name: "Save Event Only" }).click();
+    const save = page.getByRole("button", { name: "Save Event Only" });
+    await save.press("Enter");
     const dialog = page.getByRole("dialog", { name: "Remove 2 of 5 sessions?" });
     await expect(dialog).toBeInViewport();
     await expect(dialog.getByRole("button", { name: "Keep editing" })).toBeFocused();
-    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
     await expect(dialog).toHaveCount(0);
     await expect(startDate).toHaveValue("2026-01-10");
+    await expect(save).toBeFocused();
 
-    await page.getByRole("button", { name: "Save Event Only" }).click();
+    await page.keyboard.press("Enter");
     await dialog.getByRole("button", { name: "Remove and save" }).click();
     await expect(page.getByText("No events to review")).toBeVisible();
     const startTime = "2026-01-10T20:00:00+08:00";
