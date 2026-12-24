@@ -53,6 +53,19 @@ describe("fakeSupabase writes", () => {
     ]);
   });
 
+  it("writes none of a request's rows when Postgres cannot read a value of one", async () => {
+    const db = fakeSupabase({
+      schema: { runs: { refuses: (r) => (r.at === "27:00" ? "out of range" : undefined) } },
+    });
+    const { error, status } = await db.client
+      .from("runs")
+      .insert([{ at: "19:00" }, { at: "27:00" }]);
+
+    expect(status).toBe(400);
+    expect(error).toEqual({ code: "22007", message: "out of range" });
+    expect(db.rows("runs")).toEqual([]);
+  });
+
   it("refuses an upsert on no unique key (42P10) or with a key value twice (21000)", async () => {
     const db = eventsDb();
     const noKey = await db.client

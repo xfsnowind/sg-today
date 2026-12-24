@@ -218,7 +218,17 @@ describe("DeepSeek failure kinds", () => {
     const { callDeepSeekWithFailure } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeekWithFailure("gbtb", "raw", { title: "Just Fit" });
 
-    expect(out).toEqual({ response: { extracted: { start_date: "2026-10-22" }, confidence: 90 } });
+    expect(out).toEqual({
+      response: {
+        extracted: {
+          start_date: "2026-10-22",
+          start_time: null,
+          end_date: null,
+          end_time: null,
+        },
+        confidence: 90,
+      },
+    });
     expect(deepseek.calls()).toEqual([
       {
         source: "gbtb",
@@ -260,7 +270,12 @@ describe("truncation escalation", () => {
     expect(bodies.map((b) => (b as { max_tokens: number }).max_tokens)).toEqual([2400, 3600]);
     expect(out).toEqual({
       response: {
-        extracted: { start_date: "2026-10-22", start_time: "19:30" },
+        extracted: {
+          start_date: "2026-10-22",
+          start_time: "19:30",
+          end_date: null,
+          end_time: null,
+        },
         confidence: 92,
       },
     });

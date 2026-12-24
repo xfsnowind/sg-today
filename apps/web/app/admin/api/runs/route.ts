@@ -3,7 +3,7 @@ import { getAdminSupabase } from "@/lib/supabase-admin";
 import { adminRoute } from "@/lib/admin/admin-route";
 import type { RunsQuery, RunsResponse } from "@/lib/admin/contracts";
 import { DAY_PAGE_SIZE_OPTIONS, DEFAULT_DAY_PAGE_SIZE } from "@/lib/admin-day-pages";
-import { parseDayRange, sgtDayOf } from "@sg-today/types";
+import { parseDayRange, sgtDayOf, type ScraperRun } from "@sg-today/types";
 
 export const runtime = "edge";
 
@@ -69,7 +69,7 @@ export const GET = adminRoute<RunsResponse>(async (request) => {
 
   const days: string[] = [];
   for (const row of dayRows ?? []) {
-    const day = sgtDayOf(new Date(row.started_at as string));
+    const day = sgtDayOf(new Date(row.started_at));
     if (days[days.length - 1] !== day) days.push(day);
   }
 
@@ -122,7 +122,7 @@ export const GET = adminRoute<RunsResponse>(async (request) => {
   // dropped server-side, so without this the client would keep showing a filter
   // that isn't in force and blame the data for the mismatch.
   return NextResponse.json({
-    runs: data ?? [],
+    runs: (data ?? []) as ScraperRun[],
     totalDays,
     page,
     pageSize,
