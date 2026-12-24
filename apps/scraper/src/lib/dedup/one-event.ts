@@ -46,6 +46,25 @@ export function isForSome({ title, description }: Showing): boolean {
   return FOR_SOME.some((re) => re.test(title) || re.test(description ?? ""));
 }
 
+/**
+ * What SISTIC writes in front of the exhibitions that a ticket of ArtScience Museum is for.
+ * It reads as the place that ends a title, so that all of them were one event (#849).
+ */
+const MUSEUM = /^ArtScience Museum at Marina Bay Sands\W+(?:The Museum Ticket\W+)?/i;
+
+export const withoutMuseum = (title: string) => title.replace(MUSEUM, "");
+
+/**
+ * The exhibitions that a row can be the card of, or the ticket for: "<museum> ® - teamLab Future
+ * World + Es Devlin: A Memory Palace" is for two. A row of VisitSG is one of a museum when it has
+ * the name of one.
+ */
+export function exhibitionsOf({ title, source }: Showing): string[] {
+  if (source === "visitsg") return [normalise(title)];
+  if (source !== "sistic" || !MUSEUM.test(title)) return [];
+  return withoutMuseum(title).split(" + ").map(normalise);
+}
+
 /** Why the two rows are one event, or null when no rule says so. */
 export function whyOneEvent(a: Showing, b: Showing): string | null {
   if (a.source === b.source && ACTIVITY[a.source]) {

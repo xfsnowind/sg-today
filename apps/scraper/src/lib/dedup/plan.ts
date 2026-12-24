@@ -5,7 +5,14 @@
  */
 import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
-import { isForSome, isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
+import {
+  exhibitionsOf,
+  isForSome,
+  isSignUpFor,
+  type Showing,
+  whyOneEvent,
+  withoutMuseum,
+} from "./one-event.js";
 
 /** A stored event that is `active`, or that an earlier run hid as a `duplicate`. */
 export interface DedupRow extends Showing {
@@ -63,18 +70,26 @@ interface DedupPlan {
  * skips what the second hid, and the last one what any other hid, so it comes last:
  * else the session that pass 2 hides behind its own series would hide another
  * source's listing of that session too, and the site would show neither.
+ *
+ * A ticket whose exhibitions have a card of their own is no row of any pass, because it is
+ * never the card.
  */
-export function planDedup(rows: DedupRow[], runs: SourceRun[]): DedupPlan {
+export function planDedup(stored: DedupRow[], runs: SourceRun[]): DedupPlan {
+  const tickets = ticketsBesideCards(stored);
+  const isTicket = hiddenBy(tickets);
+  const rows = stored
+    .filter((row) => !isTicket.has(row.id))
+    .map((row) => ({ ...row, title: withoutMuseum(row.title) }));
   const ownSource = sameSource(rows, runs);
   const early = [
     ...samePage(rows),
     ...ownSource,
     ...oneEventOfSource(rows, runs, hiddenBy(ownSource)),
   ];
-  const decisions = [...early, ...sameTitle(rows, hiddenBy(early))];
+  const decisions = [...tickets, ...early, ...sameTitle(rows, hiddenBy(early))];
   const duplicates = hiddenBy(decisions);
-  const toHide = rows.filter((r) => r.status === "active" && duplicates.has(r.id));
-  const toShow = rows.filter((r) => r.status === "duplicate" && !duplicates.has(r.id));
+  const toHide = stored.filter((r) => r.status === "active" && duplicates.has(r.id));
+  const toShow = stored.filter((r) => r.status === "duplicate" && !duplicates.has(r.id));
   return {
     decisions,
     duplicates,
@@ -123,6 +138,38 @@ const SOURCE_PRIORITY: string[] = [
 
 function sourcePriority(source: string): number {
   return SOURCE_PRIORITY.indexOf(source);
+}
+
+/**
+ * The tickets of ArtScience Museum whose every exhibition has a card (#849): the card of VisitSG,
+ * which has its first and its last day, or for a ticket for several the page of each.
+ *
+ * A card that was over when SISTIC last listed the ticket does not count. The names must be the
+ * same: a pair that differs shows twice, and none is hidden for another one.
+ */
+function ticketsBesideCards(rows: DedupRow[]): Decision[] {
+  const cards = rows.flatMap((row) => {
+    const names = exhibitionsOf(row);
+    return names.length === 1 ? { row, name: names[0] } : [];
+  });
+  return rows.flatMap((ticket) => {
+    const names = ticket.source === "sistic" ? exhibitionsOf(ticket) : [];
+    const listed = sgtDate(ticket.updated_at ?? ticket.start_time);
+    const cardOf = (name: string) =>
+      cards.find(
+        ({ row, name: its }) =>
+          its === name &&
+          (row.source === "visitsg" || names.length > 1) &&
+          sgtDate(row.end_time ?? row.start_time) >= listed,
+      );
+    const own = names.flatMap((name) => cardOf(name) ?? []);
+    if (own.length === 0 || own.length < names.length) return [];
+    const ids = own.map(({ row }) => `${row.source}/${row.id}`).join(", ");
+    return {
+      hides: ticket.id,
+      line: `Ticket for exhibitions that have a card (${ids}): "${ticket.title}" — marking ${ticket.source}/${ticket.id}`,
+    };
+  });
 }
 
 /**
