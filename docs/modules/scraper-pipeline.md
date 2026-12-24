@@ -60,7 +60,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 12 |
+| `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 13 |
 | `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 269 |
 | `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `countWritten`, `StoredRow` | 399 |
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
@@ -103,7 +103,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 317 |
 | `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 338 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 339 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |

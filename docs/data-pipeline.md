@@ -230,7 +230,7 @@ DeepSeek is called inline during scraping (no post-scrape cron) when:
 - `events.is_recurring` — boolean flag for periodic events (workshops, tours, recurring shows)
 - `event_occurrences` — individual session dates/times for recurring events (DATE + TIME columns, FK to events with CASCADE delete)
 - Events deduplicated by `UNIQUE(source, source_id)`; occurrences by `UNIQUE(event_id, date)`
-- Migrations in `supabase/migrations/`
+- Migrations in `supabase/migrations/`. After a new one, print `packages/types/src/database.ts` again (`supabase/database-types.sql` says how), or tsc does not know the new column
 
 ## 4. Environment variables
 
