@@ -22,7 +22,7 @@ import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classif
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -395,6 +395,8 @@ function applyDescribedTimes(event: ScraperEvent, start: string, end: string | n
   event.end_time = [readEnd, event.end_time].find((time) => time && !isPlaceholder(time)) ?? null;
 }
 
+type ListedRun = Pick<ScraperEvent, "start_time" | "end_time">;
+
 /**
  * Whether a session that starts at `start` is after the listing's run (#581). The
  * run's last day is the one its last session starts on: when it ends at 2am on
@@ -403,13 +405,32 @@ function applyDescribedTimes(event: ScraperEvent, start: string, end: string | n
  * 00:00 can also stand for "no time": then the end is before the start, or both
  * are 00:00, and the last day is the one the listing names.
  */
-function startsAfterRun(event: ScraperEvent, start: string): boolean {
-  const { start_time: first, end_time: last } = event;
+function startsAfterRun(run: ListedRun, start: string): boolean {
+  const { start_time: first, end_time: last } = run;
   if (!last || last < first) return false;
   const startIso = new Date(start).toISOString();
   const listedWithoutTimes = isSGTMidnight(first) && isSGTMidnight(last);
   const lastDay = listedWithoutTimes ? sgtDate(last) : lastSessionDate(startIso, last);
   return sgtDate(startIso) > lastDay;
+}
+
+/**
+ * The daily purge deletes a row by its end, so a row must not end before its last
+ * session (#612). Sessions after `listed`, the run that the API gives, do not count.
+ */
+function endWithLastSession(event: ScraperEvent, listed: ListedRun): void {
+  if (!event.end_time) return;
+  const last = (event._pendingOccurrences ?? [])
+    .filter(
+      ({ date, start_time }) =>
+        !startsAfterRun(listed, `${date}T${start_time ?? "00:00"}:00+08:00`),
+    )
+    .reduce<OccurrenceInsert | null>((a, b) => (a && a.date > b.date ? a : b), null);
+  if (!last || last.date <= lastSessionDate(event.start_time, event.end_time)) return;
+  event.end_time =
+    last.start_time && last.end_time
+      ? sessionEndIso(last.date, last.start_time, last.end_time)
+      : null;
 }
 
 export const scrapeEventbrite = defineSource({
@@ -642,6 +663,10 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+  const listedRuns: ListedRun[] = allEvents.map(({ start_time, end_time }) => ({
+    start_time,
+    end_time,
+  }));
   /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
   const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
 
@@ -956,7 +981,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   }
 
   // Generate occurrences for recurring events
-  for (const event of allEvents) {
+  for (const [i, event] of allEvents.entries()) {
     const listed = listedSessions.get(event);
     if (
       listed ||
@@ -991,6 +1016,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           event._pendingOccurrences = occs;
         }
       }
+      endWithLastSession(event, listedRuns[i]);
     }
   }
 
