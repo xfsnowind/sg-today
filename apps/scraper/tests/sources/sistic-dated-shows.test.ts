@@ -328,6 +328,14 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       });
     });
 
+    it("ends the run on the morning after its last day when the shows go past midnight", async () => {
+      const event_date = "Wed, 14 Apr - Sat, 24 Apr 2027";
+      const event_date_notes = "Thu & Fri (15 Apr - 16 Apr 2027): 10pm - 1am";
+      const run = { listed: event_date, event_date, event_date_notes };
+      const row = await rowAt("2027-04-20T03:00", { ...PLAY, ...run });
+      expect(row?.end).toBe("2027-04-25T01:00:00+08:00");
+    });
+
     // The listing gives a day without an hour, and that is its midnight.
     it("keeps the row on the last day of the run after a show without a closing hour", async () => {
       const event_date = "Wed, 14 Apr - Sat, 24 Apr 2027";
@@ -356,6 +364,126 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         end: "2027-12-31T17:00:00+08:00",
       });
     });
+  });
+
+  // The weekday names of "Fri, 01 Jan - Sun, 14 Feb 2027" say that the event has sessions. These
+  // runs have none, and the site shows an event without sessions on every day of its row.
+  describe("weekdays in a run that is written without weekday names", () => {
+    const winter = (end_date: string, event_date: string, event_date_notes: string) => ({
+      alias: "winter0127",
+      start_date: "Fri, 01 Jan 2027",
+      end_date,
+      listed: event_date,
+      event_date,
+      event_date_notes,
+    });
+    const days = (row: Awaited<ReturnType<typeof rowAt>>) => row.shows.map((s) => s.slice(0, 10));
+
+    it.each([
+      ["2026-12-24", 367],
+      ["2026-12-26", 368],
+    ])("has the daily hours beside a date without brackets, on %s (#787)", async (today, shows) => {
+      const row = await rowAt(`${today}T03:00`, {
+        alias: "cskypark2018",
+        start_date: "Wed, 30 Nov 2022",
+        end_date: "Fri, 31 Dec 2027",
+        listed: "Daily",
+        event_date: "Daily",
+        event_date_notes: "Mon - Sun: 9am - 9pm<br>25 Dec 2026: 12pm - 6pm",
+      });
+      expect(row.end).toBe("2027-12-31T21:00:00+08:00");
+      expect(row.shows).toHaveLength(shows);
+      expect(row.shows).toEqual(
+        expect.arrayContaining(["2026-12-25 12:00 18:00", "2026-12-26 09:00 21:00"]),
+      );
+      expect(row.shows).not.toContain("2026-12-25 09:00 21:00");
+    });
+
+    // The 16th is a Saturday, with another hour.
+    it.each([
+      ["2026-12-24", "2027-01-01T20:00:00+08:00"],
+      ["2027-01-10", "2027-01-16T15:00:00+08:00"],
+      ["2027-01-20", "2027-01-23T20:00:00+08:00"],
+    ])("has the Saturdays beside a date of its own, on %s (#787)", async (today, start) => {
+      const notes = "Sat: 8pm<br>16 Jan 2027: 3pm";
+      const row = await rowAt(
+        `${today}T03:00`,
+        winter("Sun, 28 Mar 2027", "1 Jan - 28 Mar 2027", notes),
+      );
+      expect(row.start).toBe(start);
+      expect(row.shows).toHaveLength(13);
+      expect(row.shows.slice(0, 4)).toEqual([
+        "2027-01-02 20:00",
+        "2027-01-09 20:00",
+        "2027-01-16 15:00",
+        "2027-01-23 20:00",
+      ]);
+    });
+
+    // From 31 January on fewer than 14 days were left after the next show, and it was on every day.
+    it.each(["2027-01-30", "2027-01-31", "2027-02-06", "2027-02-08"])(
+      "is on for the Saturdays alone until the run ends, on %s (#788)",
+      async (today) => {
+        const event = winter("Sun, 14 Feb 2027", "1 Jan - 14 Feb 2027", "Sat: 8pm");
+        const row = await rowAt(`${today}T03:00`, event);
+        expect(row.is_recurring).toBe(true);
+        expect(days(row).filter((day) => day >= today)).toEqual(
+          ["2027-01-30", "2027-02-06", "2027-02-13"].filter((day) => day >= today),
+        );
+      },
+    );
+
+    // The listing gives the last day as its midnight, and that was taken for the night before.
+    it.each(["1 Jan - 13 Feb 2027", "Daily"])(
+      "has the show on the last day of '%s'",
+      async (run) => {
+        const row = await rowAt("2027-02-01T03:00", winter("Sat, 13 Feb 2027", run, "Sat: 8pm"));
+        expect(days(row).at(-1)).toBe("2027-02-13");
+      },
+    );
+
+    it("is on for the day in brackets alone near the end of the run (#788)", async () => {
+      const event = winter(
+        "Sun, 28 Mar 2027",
+        "1 Jan - 28 Mar 2027",
+        "Wed (17 Mar 2027): 9am - 9pm",
+      );
+      expect(await rowAt("2027-03-23T03:00", event)).toMatchObject({
+        is_recurring: true,
+        shows: ["2027-03-17 09:00 21:00"],
+      });
+    });
+
+    // The last show is on the 21st, and the row ends with it.
+    it("counts the days of the run and not those up to the last show (#788)", async () => {
+      const event = {
+        ...winter(
+          "Fri, 26 Feb 2027",
+          "12 Feb - 26 Feb 2027",
+          "Sat & Sun: 12pm<br>18 Feb 2027: 3pm",
+        ),
+        start_date: "Fri, 12 Feb 2027",
+      };
+      expect(days(await rowAt("2027-02-10T03:00", event))).toEqual([
+        "2027-02-13",
+        "2027-02-14",
+        "2027-02-18",
+        "2027-02-20",
+        "2027-02-21",
+      ]);
+    });
+
+    // The rule of 14 days as it was: such a run counts as one event from its first day on.
+    it.each(["2026-12-24", "2027-01-05"])(
+      "has no sessions in a run of 14 days, on %s",
+      async (today) => {
+        const event = winter("Thu, 14 Jan 2027", "1 Jan - 14 Jan 2027", "Sat: 8pm");
+        expect(await rowAt(`${today}T03:00`, event)).toMatchObject({
+          is_recurring: false,
+          shows: [],
+        });
+      },
+    );
   });
 
   it("takes no show from event_date when the notes say more than it", async () => {

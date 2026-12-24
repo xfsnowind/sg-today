@@ -203,7 +203,7 @@ describe("the lines beside a range in brackets", () => {
   // The run of `event_date` comes first: the listing can have another one.
   it.each([
     ["Daily", { startDate: "2027-04-14", endDate: "2027-04-24" }],
-    [RUN, { startDate: "2027-04-14", endDate: "2027-05-31" }],
+    [RUN, { startDate: "2027-04-01", endDate: "2027-05-31" }],
   ])("has the weekdays of a run '%s'", (eventDate, listed) => {
     const shows = [...april("20:00", 16, 17), "2027-04-24 16:00"];
     const read = parseOccurrenceText(`${RANGE}\nSat: 4pm`, eventDate, undefined, listed);
@@ -291,6 +291,12 @@ describe("dates in brackets without a range", () => {
       "of a date beside one without a year",
       "Sun (12 Mar): 11am\nSat (19 Dec 2026): 3pm",
       ["2023-03-12 11:00", "2026-12-19 15:00"],
+    ],
+    // Only a line in brackets is left to the older pattern, which reads one time a day.
+    [
+      "of a date beside dates without brackets, with every time of these",
+      "Fri (12 Mar 2027): 11am\n17 Apr: 8pm\n18 Apr: 3pm & 8pm",
+      ["2023-04-17 20:00", "2023-04-18 15:00", "2023-04-18 20:00", "2027-03-12 11:00"],
     ],
   ])("takes the year %s, in a run of many years", (_, notes, shows) => {
     expectShows(notes, "Wed, 30 Nov 2022 - Fri, 31 Dec 2027", shows);
