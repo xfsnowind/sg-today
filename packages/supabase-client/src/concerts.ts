@@ -170,7 +170,7 @@ export async function getConcerts(
         ? q.order("start_time", { ascending: true })
         : q.order(orderBy, { ascending: false, nullsFirst: false });
     q = q
-      .order("id") // the unique last key a paged read needs (#466, see getEvents)
+      .order("id") // the unique last key a paged read needs (#466, see fetchAllPages)
       .contains("category", ["music"])
       .or(
         `and(is_recurring.eq.false,start_time.gt.${now.toISOString()}),` +
