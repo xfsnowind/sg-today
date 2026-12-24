@@ -569,14 +569,16 @@ always wins over an optimistic `is_free=true` flag — see
 
 **An amount to donate is a fee** (#511, the owner's decision of 2026-12-24).
 "Donation of $300 per tree" and "Free admission. Donation of $10 welcome."
-are paid. `readDonation` in `_price-base.ts` reads the amount from the
-title and the description, and `upsertEvents` stores it as the price of an
-event that its source called free. So the rule holds for every source, and
-`categorizeEvent` keeps such an event out of `free`. "Donations are
-welcome" names no amount and changes nothing, and nor does a donation of
-blood, or what somebody else gives: "raised donations of $4,000", "the
-sponsor makes a donation of $5", "$2 from every book sold". For an event that its source did not call free, the amount is not
-taken for the ticket price.
+are paid. `readDonation` in `_price-base.ts` reads the amount from the title
+and the description, and `upsertEvents` stores it as the price of an event
+that its source called free. So the rule holds for every source, and
+`categorizeEvent` keeps such an event out of `free`. "Donations are welcome"
+names no amount and changes nothing, and nor does a donation of blood, or
+what somebody else gives: "raised donations of $4,000", "the sponsor makes a
+donation of $5", "$2 from every book sold". An amount "for every
+participant" counts only as a minimum, suggested or recommended one: else
+nothing tells who pays it. For an event that its source did not call free,
+the amount is not taken for the ticket price.
 
 ### 2.5 Category Tagging
 
