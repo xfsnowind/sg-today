@@ -13,12 +13,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import AdminReviewPage from "@/app/admin/review/page";
-import EventReviewDetail from "@/app/admin/review/[id]/page";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn(), back: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({ id: "e-series" }),
 }));
 
 const EVENT = {
@@ -151,18 +149,14 @@ describe("/admin/review occurrences read (#256)", () => {
 });
 
 describe("/admin/review single-event read (#256)", () => {
-  it("shows the error in the inline editor instead of Loading... forever", async () => {
-    singleError = TIMEOUT;
+  it.each([
+    { name: "a database error", error: TIMEOUT, shown: TIMEOUT.message },
+    { name: "an empty-body 503", error: EMPTY_BODY, shown: "HTTP 503" },
+  ])("shows $name in the opened row instead of Loading... forever", async ({ error, shown }) => {
+    singleError = error;
     await renderLoaded();
     fireEvent.click(screen.getByText(EVENT.title));
-    expect(await screen.findByRole("alert")).toHaveTextContent(TIMEOUT.message);
-    expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
-  });
-
-  it("shows the error on /admin/review/[id] instead of Loading... forever", async () => {
-    singleError = EMPTY_BODY;
-    render(<EventReviewDetail />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("HTTP 503");
+    expect(await screen.findByRole("alert")).toHaveTextContent(shown);
     expect(screen.queryByText("Loading...")).not.toBeInTheDocument();
   });
 });
