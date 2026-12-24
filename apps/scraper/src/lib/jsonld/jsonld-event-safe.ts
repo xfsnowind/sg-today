@@ -21,6 +21,7 @@
  * runtime parsing is pure narrowing.
  */
 import type { Event, EventSeries, MusicEvent, SportsEvent, Festival } from "schema-dts";
+import { asNumber } from "../handlers/_price-base.js";
 
 /** Supported Event-shaped @type strings. `EventSeries` is parsed too so callers
  *  can decide how to handle its subEvents. */
@@ -145,14 +146,7 @@ function parseOffers(raw: unknown): ParsedOffers | null {
   let highPrice: number | undefined;
   let priceCurrency: string | undefined;
 
-  const num = (v: unknown): number | undefined => {
-    if (typeof v === "number" && Number.isFinite(v)) return v;
-    if (typeof v === "string") {
-      const n = Number.parseFloat(v);
-      if (Number.isFinite(n)) return n;
-    }
-    return undefined;
-  };
+  const num = (v: unknown): number | undefined => asNumber(v) ?? undefined;
 
   for (const o of items) {
     if (typeof o.priceCurrency === "string" && !priceCurrency) {
