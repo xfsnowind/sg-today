@@ -2404,9 +2404,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Detail-page enrichment for both price AND time.** A day of the
   card's `dates[]` has no clock and is stored as SGT midnight (#183;
   until then UTC midnight, which the site showed as 8:00 am). When
-  the start is a midnight, 4 strategies in order: JSON-LD →
-  daily-operating-hours → "held/scheduled at Xpm" → "Show Time:
-  7.30PM".
+  the start is still a midnight after the Dates panel, the rest of the
+  page is asked in this order and the first hour counts
+  (`STRATEGIES` in `lib/handlers/sportshub-time.ts`): JSON-LD → the
+  first night on an "Event Time" card that names the nights of a run →
+  the "Event Time" card → **stop here if the page has `tkg-text-card`
+  cards** → "Show Time: 7.30PM" in the text → the second hour after
+  "Doors open time" (an hour that no clock has ends the search) → daily
+  opening hours → "held/scheduled/happening at … at 8pm". The top of
+  that file lists every step that writes `start_time`.
 - **`extractKallangPrice`** anchored on the literal "Price" label —
   ignores body $10 amounts (Stadium's standard non-refundable fee,
   not ticket prices).
