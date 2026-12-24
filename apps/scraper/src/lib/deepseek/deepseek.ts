@@ -105,14 +105,15 @@ const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
  *                   permanent 4xx).
  *   - `timeout`     every attempt aborted on the deadline. Billed, no body.
  *   - `network`     fetch itself threw.
- *   - `unparseable` HTTP 200, generation finished, body is not our JSON, or
- *                   a date answer's field is not in the prompt's format —
- *                   prompt/schema drift, not a transport problem.
+ *   - `unparseable` HTTP 200, generation finished, body is not JSON.
+ *   - `malformed`   JSON, but not the answer that the prompt asks for: a field
+ *                   is missing or in another form — prompt/schema drift, not a
+ *                   transport problem.
  *   - `no-content`  HTTP 200 with no `choices[0].message.content` at all.
  *
- * Only `truncated` and `unparseable` say anything about the PROMPT; the rest
- * are transport and must never be cached, or a transient blip would suppress
- * the retry that would have succeeded.
+ * Only `truncated`, `unparseable` and `malformed` say anything about the PROMPT;
+ * the rest are transport and must never be cached, or a transient blip would
+ * suppress the retry that would have succeeded.
  */
 export type DeepSeekFailureKind =
   | "truncated"
@@ -120,6 +121,7 @@ export type DeepSeekFailureKind =
   | "timeout"
   | "network"
   | "unparseable"
+  | "malformed"
   | "no-content";
 
 /**
@@ -578,15 +580,20 @@ function hasExtracted(
   return typeof o.extracted === "object" && o.extracted !== null && "confidence" in o;
 }
 
+/** "95" as 95. Anything else as it is, for the check that follows. */
+function readNumber(v: unknown): unknown {
+  return typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+}
+
 /**
  * The answer in a reply, or null when a field is not in the prompt's format
  * (#285, #674). `readFields` reads `extracted`, and the confidence must be a
  * number: `"high" < 80` is false, so a session of that confidence was applied.
  *
- * An answer that fails is no answer. No caller writes or caches it, and the call
- * log says `failed`. Checked here because the readers cannot contain it:
- * Postgres refuses "27:00" or "from 20" together with every other row of the
- * request.
+ * An answer that fails is no answer: the failure is `malformed`, no caller
+ * applies it, and the call log says `failed`. Checked here because the readers
+ * cannot contain it: Postgres refuses "27:00" or "from 20" together with every
+ * other row of the request.
  */
 function parseAnswer<A extends { extracted: object }>(
   parsed: unknown,
@@ -595,8 +602,10 @@ function parseAnswer<A extends { extracted: object }>(
 ): A | null {
   if (!hasExtracted(parsed)) return null;
   const extracted = readFields(parsed.extracted);
-  if (extracted && Number.isFinite(parsed.confidence))
-    return { ...parsed, extracted } as unknown as A;
+  const confidence = readNumber(parsed.confidence);
+  if (extracted && Number.isFinite(confidence)) {
+    return { ...parsed, extracted, confidence } as unknown as A;
+  }
   console.warn(
     `[deepseek] ${source}: answer not in the prompt's format, treated as no answer: ` +
       JSON.stringify({ extracted: parsed.extracted, confidence: parsed.confidence }),
@@ -609,7 +618,7 @@ function parseAnswer<A extends { extracted: object }>(
  * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
  * keep passing two args; the log then falls back to a raw-text excerpt.
  */
-export interface DeepSeekCallContext extends DateFieldOptions {
+export interface DeepSeekCallContext extends Pick<DateFieldOptions, "keepHoursPastMidnight"> {
   /** Event title, used verbatim as the call-log label. */
   title?: string;
   /**
@@ -707,7 +716,7 @@ function learnOutcomeFor(
   return response.rule ? "resolved" : "failed";
 }
 
-interface DateQuestion extends TextQuestion, DateFieldOptions {
+interface DateQuestion extends TextQuestion, Pick<DateFieldOptions, "keepHoursPastMidnight"> {
   applyFloor?: number;
   /** The second question, at DATE_MAX_TOKENS_ESCALATED. */
   escalated?: boolean;
@@ -752,6 +761,10 @@ const OCCURRENCE_SPEC: DeepSeekCallSpec<DateQuestion, DeepSeekResponse> = {
   kind: "occurrence",
   thinking: "on",
   count: ({ source }) => recordDateCall(source, "occurrence"),
+  parse: ({ parsed }, { source }) =>
+    parseAnswer<DeepSeekResponse>(parsed, source, (extracted) =>
+      parseDateFields(extracted, { endsOnStartDay: true }),
+    ),
 };
 
 /** No rule, or one whose fields have the types that its checks and `saveRule` read. */
@@ -922,7 +935,9 @@ Return JSON:
 function parsePriceFields(
   extracted: Record<string, unknown>,
 ): DeepSeekPriceResponse["extracted"] | null {
-  const { min = null, max = null, currency = null } = extracted;
+  const min = readNumber(extracted.min ?? null);
+  const max = readNumber(extracted.max ?? null);
+  const currency = extracted.currency ?? null;
   const isFree = extracted.isFree ?? false;
   const ok =
     [min, max].every((v) => v === null || Number.isFinite(v)) &&

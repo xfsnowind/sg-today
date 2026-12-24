@@ -78,10 +78,11 @@ export async function applyPriceAutoFix(
   // was unparseable rather than only that something was.
   //
   // A TRUNCATED answer is stamped too: the same snippet overruns the same
-  // ceiling every run, so re-asking only re-buys ~4000 tokens of nothing.
+  // ceiling every run, so re-asking only re-buys ~4000 tokens of nothing. So is
+  // one in the wrong form ("from 20"), which was paid for as well (#674).
   // NOT stamped for any other null (SKIP_DEEPSEEK / no API key / 403 /
   // timeout): nothing was learned, and a retry may work.
-  if (result.deepseekResponse !== null || result.truncated) {
+  if (result.deepseekResponse !== null || result.unusable) {
     // `raw_price_text` is a pre-existing column, so it is always safe to write.
     event.raw_price_text = snippet;
     if (priceAskedColumnEnabled()) event.price_asked_at = new Date().toISOString();

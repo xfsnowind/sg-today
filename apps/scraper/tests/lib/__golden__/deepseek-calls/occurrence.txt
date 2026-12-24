@@ -16,7 +16,7 @@ ledger total_http_requests 1
 
 ## an answer in another shape
 +0s POST https://api.deepseek.com/chat/completions {"Content-Type":"application/json","Authorization":"Bearer <key>"} body 1
-returned {"failure":"unparseable","response":null}
+returned {"failure":"malformed","response":null}
 ledger occurrence_calls_by_source {"gbtb":1}
 ledger total_api_calls 1
 ledger calls [{"attempts":1,"kind":"occurrence","outcome":"failed","source":"gbtb","title":"Yoga","usage":{"completion":90,"prompt":480,"total":570}}]
@@ -161,7 +161,7 @@ ledger total_http_requests 1
 ## a date in another format
 +0s POST https://api.deepseek.com/chat/completions {"Content-Type":"application/json","Authorization":"Bearer <key>"} body 1
 +65s console.warn [deepseek] gbtb: answer not in the prompt's format, treated as no answer: {"extracted":{"start_date":"2026-09-05","start_time":"10am","end_date":null,"end_time":"12:00"},"confidence":92}
-returned {"failure":"unparseable","response":null}
+returned {"failure":"malformed","response":null}
 ledger occurrence_calls_by_source {"gbtb":1}
 ledger total_api_calls 1
 ledger calls [{"attempts":1,"kind":"occurrence","outcome":"failed","source":"gbtb","title":"Yoga","usage":{"completion":90,"prompt":480,"total":570}}]

@@ -125,10 +125,8 @@ export async function askDeepSeek<Q, A>(
   }
 
   const response = spec.parse(reply, question);
-  // JSON that is not the answer we asked for: the prompt and the schema drifted
-  // apart, or a field is not in the prompt's format.
   const failure =
-    reply.failure ?? (response === null && reply.parsed !== null ? "unparseable" : undefined);
+    reply.failure ?? (response === null && reply.parsed !== null ? "malformed" : undefined);
   recordCallDetail({
     ...spec.record(question),
     kind: spec.kind,

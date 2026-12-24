@@ -35,8 +35,8 @@ export interface PriceAutoFixResult {
   ruleSavedActive: boolean;
   ruleSaveError: string | null;
   deepseekResponse: DeepSeekPriceResponse | null;
-  /** The call was made and its answer overran PRICE_MAX_TOKENS. */
-  truncated: boolean;
+  /** DeepSeek answered, and the answer overran PRICE_MAX_TOKENS or is in the wrong form. */
+  unusable: boolean;
 }
 
 export async function processPriceAutoFix(
@@ -55,7 +55,7 @@ export async function processPriceAutoFix(
       ruleSavedActive: false,
       ruleSaveError: null,
       deepseekResponse: null,
-      truncated: failure === "truncated",
+      unusable: failure === "truncated" || failure === "malformed",
     };
   }
 
@@ -112,7 +112,7 @@ export async function processPriceAutoFix(
       ruleSavedActive,
       ruleSaveError,
       deepseekResponse: response,
-      truncated: false,
+      unusable: false,
     };
   }
 
@@ -123,6 +123,6 @@ export async function processPriceAutoFix(
     ruleSavedActive,
     ruleSaveError,
     deepseekResponse: response,
-    truncated: false,
+    unusable: false,
   };
 }
