@@ -44,9 +44,12 @@ function sgtDateString(iso: string): string {
   return sgtDayOf(new Date(iso));
 }
 
+/** A tag has a letter right after its `<`. `< SILENCE >` is part of a title (#737). */
+const HTML_TAG = /<\/?[a-z][^>]*>|<!--[\s\S]*?-->/gi;
+
 function stripHtml(text: string): string {
   return text
-    .replace(/<[^>]+>/g, "")
+    .replace(HTML_TAG, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")

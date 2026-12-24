@@ -134,6 +134,15 @@ describe("sportshub, a run without the listing's blob (#293)", () => {
     expect(run.watched).toEqual([seen(4, 3, "LANY; Fan Swap Zone; gone")]);
   });
 
+  it("does not take last year's edition for the show of a card with its title", async () => {
+    const over = { start_time: "2025-03-06T02:00:00+00:00", end_time: "2025-03-07T10:00:00+00:00" };
+    db.reset({ events: [row("good-pet-fair", "Good Pet Fair", over)] });
+
+    const run = await scrape({ listing: card("/events/good-pet-fair-2027.html", "Good Pet Fair") });
+
+    expect(run.watched).toEqual([seen(1, 1, "Good Pet Fair")]);
+  });
+
   it("finds a series by the row of one of its matches", async () => {
     const mizuho = "Mizuho Blue Challenge";
     db.reset({ events: [row("mizuho-blue-challenge-2026-11-14", `${mizuho}: Japan vs Brazil`)] });
@@ -177,20 +186,36 @@ describe("sportshub, a run without the listing's blob (#293)", () => {
     expect(run.warnings).toMatchObject([{ selector: "cardListing data-props cardList" }]);
   });
 
+  // Without the line on the skipped check, the rows it reported before read as cleared.
+  it.each<[string, Site]>([
+    ["has no card either", {}],
+    ["is refused", { listing: refused }],
+  ])("says that the abandoned rows were not checked when the listing %s", async (_what, site) => {
+    const run = await scrape(site);
+
+    expect(run.outcome).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(run.warnings).toContainEqual(
+      expect.objectContaining({
+        detail: expect.stringContaining(
+          "abandoned-row check skipped (read 0 of 1 AEM cardListing blob)",
+        ),
+      }),
+    );
+  });
+
   it.each<[string, Site, string]>([
     ["has no blob", {}, "its cardListing blob yielded 0 events"],
     ["is refused", { listing: refused }, "HTTP 403"],
-  ])("still asks for action when the listing %s", async (_what, site, cause) => {
+  ])("asks for action on the first day that the listing %s", async (_what, site, cause) => {
     const run = await scrape({ ...site, oldListing: [card("/events/new-show", "New Show")] });
 
     const { subject, text } = await renderHealthDigest({
       zeroFoundSources: ["sportshub"],
-      zeroStreaks: { sportshub: 3 },
+      zeroStreaks: { sportshub: 1 },
       fetchFailures: run.failures,
       structureWarnings: run.warnings,
     });
     expect(subject).toContain("ACTION REQUIRED");
-    expect(text).toMatch(/sportshub.* 0 events for 3 days running/);
     expect(text).toContain(cause);
     expect(text).toContain("name 1 shows, and 1 of them have no stored row: New Show.");
     expect(text).toContain("abandoned-row check skipped (read 0 of 1 AEM cardListing blob)");

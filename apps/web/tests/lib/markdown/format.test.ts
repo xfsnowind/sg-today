@@ -255,6 +255,19 @@ describe("formatEventCard", () => {
     expect(md).not.toContain("<strong>");
   });
 
+  // #737: the title of the exhibition lost its first word.
+  it("keeps words between angle brackets that are no HTML tag", () => {
+    const describe = (description: string) => formatEventCard(makeEvent({ description }));
+
+    expect(
+      describe("Southeast Asia’s history, < SILENCE > GROUND offers a sanctuary.<br>Free."),
+    ).toContain("history, < SILENCE > GROUND offers a sanctuary. Free.");
+    expect(describe("**=>** [Join](https://ksug.ai/sg-50) **<=** **Virtual** **=>**")).toContain(
+      "**=>** [Join](https://ksug.ai/sg-50) **<=** **Virtual** **=>**",
+    );
+    expect(describe("See you <!-- draft > 1 --> there<BR/>")).toContain("See you there");
+  });
+
   it("trims very long descriptions", () => {
     const long = "Sentence. ".repeat(80); // ~720 chars
     const md = formatEventCard(makeEvent({ description: long }));
