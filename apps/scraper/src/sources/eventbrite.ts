@@ -3,11 +3,16 @@ import { politeFetch } from "../lib/fetch/fetch.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import {
+  matchWholeText,
   parseListedSessions,
   parseMultiSessionNotes,
   parseRecurringSchedule,
 } from "../lib/dates/schedule-parser.js";
 import {
+  DATED,
+  DATED_REMARK,
+  WEEKLY,
+  WEEKLY_REMARK,
   parseOccurrenceText,
   type OccurrenceTextResult,
 } from "../lib/occurrences/occurrence-text-parser.js";
@@ -17,13 +22,13 @@ import {
   lastSessionDate,
   sessionEndIso,
 } from "../lib/occurrences/occurrence-generator.js";
-import { ymdIfReal } from "../lib/dates/date-utils.js";
-import { sgtDate } from "../lib/dates/sgt-time.js";
+import { MONTH_RE, ymdIfReal } from "../lib/dates/date-utils.js";
+import { fromSGTWallClock, sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
-import { isSGTMidnight, type ScraperEvent } from "@sg-today/types";
+import { isSGTMidnight, type OccurrenceInsert, type ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
 const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
@@ -397,57 +402,167 @@ function applyDescribedTimes(event: ScraperEvent, start: string, end: string | n
 }
 
 /**
- * The day the listing's run has its last session: when it ends at 2am on Saturday,
- * its last 10pm session is Friday's. Null when the listing gives no end.
+ * Whether a session that starts at `start` is after the listing's run (#581). The
+ * run's last day is the one its last session starts on: when it ends at 2am on
+ * Saturday, its last 10pm session is Friday's.
  *
- * Read with the listing's own start time, or with that of `start`, the session the
- * description gave, whichever is later: a listing in UTC, 04:30 to 05:00, says that
- * the 12:30 session of its last day is no night (`Simply Meditate`). 00:00 can also
- * stand for "no time": then the end is before the start, or both are 00:00, and the
- * last day is the one the listing names.
+ * 00:00 can also stand for "no time": then the end is before the start, or both
+ * are 00:00, and the last day is the one the listing names.
  */
-function lastDayOfRun(event: ScraperEvent, start: string): string | null {
+function startsAfterRun(event: ScraperEvent, start: string): boolean {
   const { start_time: first, end_time: last } = event;
-  if (!last || last < first) return null;
-  if (isSGTMidnight(first) && isSGTMidnight(last)) return sgtDate(last);
-  const described = lastSessionDate(new Date(start).toISOString(), last);
-  const listed = isSGTMidnight(first) ? described : lastSessionDate(first, last);
-  return listed > described ? listed : described;
+  if (!last || last < first) return false;
+  const startIso = new Date(start).toISOString();
+  const listedWithoutTimes = isSGTMidnight(first) && isSGTMidnight(last);
+  const lastDay = listedWithoutTimes ? sgtDate(last) : lastSessionDate(startIso, last);
+  return sgtDate(startIso) > lastDay;
 }
 
-/** Whether a session that starts at `start` is after the listing's run (#581). */
-function startsAfterRun(event: ScraperEvent, start: string): boolean {
-  const lastDay = lastDayOfRun(event, start);
-  return lastDay !== null && sgtDate(new Date(start).toISOString()) > lastDay;
+const CLOCK = String.raw`\d{1,2}(?:[.:]\d{2})?\s*[ap]m`;
+const DAY_AND_MONTH = String.raw`\d{1,2}\s*(?:${MONTH_RE})`;
+/** "Every Saturday (5 Dec, 12 Dec): 10am - 12pm", as `parseOccurrenceText` reads it. */
+const DAY_WITH_DATES = new RegExp(
+  String.raw`\b(?:every\s+)?(?:mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?|sun)(?:days?)?\s*` +
+    String.raw`\(${DAY_AND_MONTH}(?:\s*[,&]\s*${DAY_AND_MONTH})*\)\s*:\s*` +
+    String.raw`${CLOCK}(?:\s*(?:to|[-–])\s*${CLOCK})?`,
+  "gi",
+);
+
+/**
+ * What a sentence that says when something is on, or is not, can have in it. Wide on
+ * purpose: a sentence taken for a part of the schedule only costs the reading of it.
+ */
+const SAYS_WHEN = new RegExp(
+  [
+    String.raw`\d|\p{Script=Han}`,
+    "day|week|night|month|year|noon|morning|evening|cancel|christmas|deepavali|raya",
+    String.raw`\b(?:mon|tues?|wed|thur?s?|fri|sat|sun)\b`,
+    String.raw`\b(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?)\b`,
+    String.raw`\b(?:aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b`,
+    String.raw`\b(?:every|each|daily|alternate|until|till|except|break)\b`,
+    String.raw`\b(?:exclud|clos(?:e|ing)|no (?:class|lesson|session))`,
+  ].join("|"),
+  "iu",
+);
+/** "Every 2nd Friday", "fortnightly", "Sat & PH", "closed on Mondays". */
+const NOT_EVERY_WEEK = new RegExp(
+  [
+    String.raw`month|fortnight|\bbi[\s-]?weekly|\balternate|\bevery (?:other|\w+ weeks)\b`,
+    String.raw`\b(?:\d(?:st|nd|rd|th)|first|second|third|fourth|last)\s+(?:mon|tue|wed|thu|fri|sat|sun)`,
+    String.raw`\b(?:except|exclud|clos(?:e|ing)|PH\b)`,
+  ].join("|"),
+  "i",
+);
+
+/**
+ * The schedule of a description, when all of it can be read. Only then may it become the
+ * sessions of a whole run (#612), since a part left out is wrong again every week.
+ *
+ * Every sentence that can say when, and a heading above one, has to be written in one of
+ * these three ways and say nothing else:
+ *  1. weekdays with their times, each week: "Fri 7pm - 9pm, Sat & Sun 10am - 12pm"
+ *  2. dates with their times: "20 Jun 2026, 10am - 12pm & 27 Jun 2026, 10am - 12pm"
+ *  3. a weekday with its dates: "Every Saturday (5 Dec, 12 Dec): 10am - 12pm"
+ *
+ * So "closed on Mondays", "every 1st Saturday", "fortnightly" and "doors open at 9.30am"
+ * give null, and so does a title or summary (`about`) that says "monthly". `run`, the first
+ * and last day, gives the dates their year. Two dates that are just these can be the ends
+ * of a course, so they are left to `parseListedSessions` (#266).
+ */
+function readWholeSchedule(
+  description: string,
+  about: string,
+  run: string[],
+): OccurrenceTextResult | null {
+  const schedule = description
+    .split(/\n|(?<=[.!?])\s+/)
+    .map((sentence) => sentence.trim())
+    .filter(Boolean)
+    .filter((sentence, i, all) => {
+      const isHeading = !/[.!?]$/.test(sentence) && SAYS_WHEN.test(all[i + 1] ?? "");
+      return SAYS_WHEN.test(sentence) || isHeading;
+    })
+    .join("\n");
+  const isAll = (grammar: RegExp, remark: RegExp) =>
+    !!matchWholeText(schedule, grammar, remark)?.length;
+  const isWeekly = isAll(WEEKLY, WEEKLY_REMARK) && !NOT_EVERY_WEEK.test(`${about}\n${schedule}`);
+  const isDated = isAll(DATED, DATED_REMARK) || isAll(DAY_WITH_DATES, DATED_REMARK);
+  if (!isWeekly && !isDated) return null;
+
+  const written = run.map((day) => fromSGTWallClock(day).toFormat("d MMM yyyy", { locale: "en" }));
+  const read = parseOccurrenceText(schedule, written.join(" - "), "eventbrite");
+  if (isWeekly) return read;
+  const dates = read?.occurrences?.map(({ date }) => date) ?? [];
+  const areEnds = isAll(DATED, DATED_REMARK) && `${dates}` === `${run}`;
+  // One date is no series: the event is that session.
+  return dates.length > 1 && !areEnds ? read : null;
 }
 
 /**
- * Let an event whose description gave its next session run from that one to its last
- * session (#612). The daily purge deletes a row by its `end_time`, and that was the
- * end of the next session. The start was the first day of the run when the run had
- * not begun, so it moves on to the first session.
- *
- * Without sessions (`raw_date_text` has too little of the description to make them)
- * only an end after `lastDay`, the run's last day, is moved back to it.
+ * `event` with its listing's times in SGT, when the listing gives them in UTC: 04:30 to
+ * 05:00 for sessions at 12:30, `clock` (`Simply Meditate`). Read as SGT, such an end is
+ * one past midnight, and the run loses its last day.
  */
-function spanRun(event: ScraperEvent, lastDay: string): void {
-  const day = sgtDate(event.start_time);
-  const clock = extractTimeFromISO(event.start_time) ?? "00:00";
-  const ahead = (event._pendingOccurrences ?? [])
-    .filter(({ date }) => date >= day)
-    .map((session) => ({ ...session, start: session.start_time ?? clock }))
-    .sort((a, b) => `${a.date} ${a.start}`.localeCompare(`${b.date} ${b.start}`));
-  const next = ahead[0];
-  const last = ahead.at(-1);
-  if (next && last) {
-    if (next.date > day) {
-      event.start_time = new Date(`${next.date}T${next.start}:00+08:00`).toISOString();
-    }
-    if (last.end_time) event.end_time = sessionEndIso(last.date, last.start, last.end_time);
-  } else if (event.end_time && lastSessionDate(event.start_time, event.end_time) > lastDay) {
-    const endClock = extractTimeFromISO(event.end_time) ?? "00:00";
-    event.end_time = sessionEndIso(lastDay, clock, endClock);
+function inSgt(event: ScraperEvent, clock: string | null | undefined): ScraperEvent {
+  const { start_time, end_time } = event;
+  const later = (iso: string) => new Date(Date.parse(iso) + 8 * 3_600_000).toISOString();
+  const [start, end] = [start_time, end_time].map((iso) => extractTimeFromISO(iso) ?? "00:00");
+  const isUtc = start < end && end < "08:00" && extractTimeFromISO(later(start_time)) === clock;
+  return isUtc ? { ...event, start_time: later(start_time), end_time: later(end_time!) } : event;
+}
+
+interface DescribedRun {
+  start: string;
+  end: string | null;
+  sessions: OccurrenceInsert[];
+}
+
+/**
+ * All sessions of the listing's run, and the times of the event that has them, from a
+ * description whose schedule can be read whole. The event starts with the first session
+ * still to come. It ends with the last one, as the daily purge deletes a row by its
+ * `end_time` (#612). Null when no session is left, or when the listing gives no last day.
+ */
+function describedRun(event: ScraperEvent, description: string): DescribedRun | null {
+  const { start_time: listedStart, end_time: listedEnd } = event;
+  if (!listedEnd || listedEnd < listedStart) return null;
+  const schedule = readWholeSchedule(
+    description,
+    `${event.title}\n${event.description ?? ""}`,
+    [listedStart, listedEnd].map(sgtDate),
+  );
+  if (!schedule) return null;
+
+  const run = inSgt(event, schedule.startTime ?? schedule.occurrences?.[0].start_time);
+  const [firstDay, lastDay] = [run.start_time, run.end_time!].map(sgtDate);
+  const today = sgtDate(new Date().toISOString());
+  const startOf = ({ date, start_time }: OccurrenceInsert) =>
+    new Date(`${date}T${start_time}:00+08:00`).toISOString();
+  const endOf = ({ date, start_time, end_time }: OccurrenceInsert) =>
+    end_time ? sessionEndIso(date, start_time!, end_time) : null;
+
+  let sessions = schedule.occurrences;
+  if (!sessions) {
+    // Without an end in the description it is the listing's, unless that is before the
+    // start: an 08:00 that stands for "no time" (#551).
+    const listed = {
+      date: lastDay,
+      start_time: schedule.startTime!,
+      end_time: extractTimeFromISO(run.end_time),
+    };
+    const isEnd = (endOf(listed) ?? "") > startOf(listed);
+    const endTime = schedule.endTime ?? (isEnd ? listed.end_time! : undefined);
+    sessions = generateOccurrences({ ...schedule, endTime, startDate: today, endDate: lastDay });
   }
+  sessions = sessions
+    .filter((session) => session.date >= firstDay && !startsAfterRun(run, startOf(session)))
+    .sort((a, b) => startOf(a).localeCompare(startOf(b)));
+
+  const next = sessions.find(({ date }) => date >= today);
+  if (!next) return null;
+  const final = sessions.at(-1)!;
+  const end = [endOf(final), run.end_time].find((time) => time && time > startOf(final)) ?? null;
+  return { start: startOf(next), end, sessions };
 }
 
 export const scrapeEventbrite = defineSource({
@@ -683,8 +798,6 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   const allEvents = rawEvents.map(({ insert }) => insert);
   /** What `raw_date_text` cannot give: it has the first 120 characters of a description. */
   const listedSessions = new Map<ScraperEvent, OccurrenceTextResult>();
-  /** Where a description gave the next session: the last day of the listing's run. */
-  const runLastDays = new Map<ScraperEvent, string>();
 
   // ── Description-based enrichment ────────────────────────────────────────────
   // For two types of events that need richer date/time context:
@@ -780,6 +893,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             baseDate = apiDate; // Don't go before the series start
           }
           const start = `${baseDate}T${parsedSchedule.start}:00+08:00`;
+          const run = listedSessions.has(event) ? null : describedRun(event, fullDesc);
+          if (run) listedSessions.set(event, { occurrences: run.sessions });
           // No session is left, so the event stays as the API gave it, without the
           // excerpt: sessions would be made from that. Dates that the description
           // lists are never after the run, as they end on its last day.
@@ -789,18 +904,21 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             );
             continue;
           }
-          const lastDay = listedSessions.has(event) ? null : lastDayOfRun(event, start);
-          if (lastDay) runLastDays.set(event, lastDay);
-          applyDescribedTimes(
-            event,
-            start,
-            parsedSchedule.end &&
-              sessionEndIso(
-                parsedSchedule.endDate ?? baseDate,
-                parsedSchedule.start,
-                parsedSchedule.end,
-              ),
-          );
+          if (run) {
+            event.start_time = run.start;
+            event.end_time = run.end;
+          } else {
+            applyDescribedTimes(
+              event,
+              start,
+              parsedSchedule.end &&
+                sessionEndIso(
+                  parsedSchedule.endDate ?? baseDate,
+                  parsedSchedule.start,
+                  parsedSchedule.end,
+                ),
+            );
+          }
           // Append description excerpt to raw_date_text for audit trail
           const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
           event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
@@ -1015,15 +1133,14 @@ async function collectEventbrite(): Promise<PartlyCollected> {
       event.recurrence_pattern = scheduleText;
 
       const parsed = listed ?? parseOccurrenceText(scheduleText, scheduleText, "eventbrite");
-      const lastDay = runLastDays.get(event);
-      let sessions = parsed?.occurrences ?? [];
-      if (!parsed?.occurrences && parsed?.weekdays) {
+      if (parsed?.occurrences) {
+        event._pendingOccurrences = parsed.occurrences;
+      } else if (parsed?.weekdays) {
         const startDate = parsed.startDate ?? sgtDate(event.start_time);
         const endDate =
           parsed.endDate ??
-          lastDay ??
           (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        sessions = generateOccurrences({
+        const occs = generateOccurrences({
           startDate,
           endDate,
           weekdays: parsed.weekdays,
@@ -1031,12 +1148,12 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
           slots: parsed.slots,
         });
+        if (occs.length > 0) {
+          event._pendingOccurrences = occs;
+        }
       }
-      if (lastDay) sessions = sessions.filter(({ date }) => date <= lastDay);
-      if (sessions.length > 0) event._pendingOccurrences = sessions;
     }
   }
-  for (const [event, lastDay] of runLastDays) spanRun(event, lastDay);
 
   return { events: allEvents };
 }

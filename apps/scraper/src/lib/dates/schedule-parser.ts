@@ -191,7 +191,11 @@ function firstHours(times: string): { start: string; end: string | null } {
  * such words is ever complete. So any other text gives null, and with it the reading
  * it had before #265, #420 and #426. So does one that opens with the dates of its run.
  */
-function matchWholeText(text: string, grammar: RegExp, remark: RegExp): RegExpMatchArray[] | null {
+export function matchWholeText(
+  text: string,
+  grammar: RegExp,
+  remark: RegExp,
+): RegExpMatchArray[] | null {
   const { found, whole } = readPureLines(text, grammar, remark);
   return whole && !RUN.test(text) && hasPlainTimes(text) ? found : null;
 }

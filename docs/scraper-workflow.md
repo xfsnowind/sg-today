@@ -1751,10 +1751,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **A described series ends with its last session (#612).** A schedule such as
   "Every Saturday, 7am" gives the next session only, and its end was stored as
   the end of the run: the daily purge deletes a row by `end_time`, so the later
-  sessions went with the next one. The sessions are now made up to the run's
-  last day, and the row starts with the first of them still to come and ends
-  with the last. Without sessions (`raw_date_text` keeps 120 characters of the
-  description) the end is the next session's, and never after the run.
+  sessions went with the next one. `describedRun` makes the sessions up to the
+  run's last day. The row starts with the first of them still to come and ends
+  with the last. When the last one has no end, the row keeps the API's end, or
+  has none when that is not after the last start. The purge then goes by the
+  sessions.
+  It does so only when `readWholeSchedule` reads the whole schedule, because a
+  part left out is wrong again every week. Every sentence that can say when has
+  to be weekdays with their times ("Fri 7pm - 9pm, Sun 10am - 12pm"), dates with
+  their times, or a weekday with its dates ("Every Saturday (5 Dec, 12 Dec):
+  10am"), and nothing else. "Closed on Mondays", "every 1st Saturday",
+  "fortnightly", or a title such as "Monthly Pottery" leave the event what it
+  had: the next session. Limit: so does a harmless "Free entry before 11pm".
 - **A start read after the listing's run is not used (#581).** A schedule names
   its next session by the clock. In the last days of a run "Every Saturday" was
   a Saturday after it, and an event that was over came back as one still to
