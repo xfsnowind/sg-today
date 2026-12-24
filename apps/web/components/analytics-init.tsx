@@ -42,7 +42,7 @@ export function AnalyticsInit() {
     // exists. Events fired in that gap silently no-op. Schedule a
     // microtask-after-paint check and warn once if gtag is still missing.
     if (process.env.NODE_ENV !== "production") {
-      const id = window.setTimeout(() => {
+      window.setTimeout(() => {
         if (typeof (window as { gtag?: unknown }).gtag === "undefined") {
           // eslint-disable-next-line no-console -- intentional dev warning
           console.warn(
@@ -50,13 +50,6 @@ export function AnalyticsInit() {
           );
         }
       }, 0);
-      // Best-effort cleanup: not strictly necessary because the timeout
-      // is short, but keeps the effect tidy if React re-mounts in dev.
-      // We intentionally do NOT return this from the outer effect because
-      // the outer effect has its own cleanup (event listener removal).
-      // Stash on window for hot-reload safety.
-      (window as unknown as { __sgTodayAnalyticsInitTimer?: number }).__sgTodayAnalyticsInitTimer =
-        id;
     }
 
     let returningVisitor = false;
