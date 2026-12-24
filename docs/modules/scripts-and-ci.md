@@ -2,7 +2,7 @@
 
 This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 39 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (39, of which 36 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,472 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (39, of which 36 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,477 lines).
 
 ## Entry points
 
@@ -98,7 +98,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `split-sistic.ts` | Split SISTIC ids into two Phase 2 slices | live, `sg-today-event-audit` | none | 20 | 2026-05-01 |
 | `merge-audit-results.ts` | Merge Phase 2 agent results into `PATHS.merged` | live, `sg-today-event-audit` | none | 73 | 2026-05-01 |
 | `list-retry-candidates.ts` | Write Phase 4 retry candidates | live, `sg-today-event-audit` | none | 54 | 2026-12-24 |
-| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs). The date checks and the verdict are in `src/lib/audit/audit-retry.ts` | live, `sg-today-event-audit` default | none | 505 | 2026-12-24 |
+| `agent-retry-comprehensive.ts` | Phase 4 single-round retry (CDP, SISTIC and Eventbrite APIs). The date checks and the verdict are in `src/lib/audit/audit-retry.ts` | live, `sg-today-event-audit` default | none | 506 | 2026-12-24 |
 | `merge-retry.ts` | Fold `PATHS.retryResult` into `PATHS.merged` | live, `sg-today-event-audit` | none | 56 | 2026-05-01 |
 | `triage-unverified.ts` | Classify unverified rows into `tmp/audit-triage.md` | live, `sg-today-event-audit` | none | 214 | 2026-05-02 |
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
@@ -112,7 +112,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `retire-abandoned-rows.ts` | Report or retire rows the listing dropped | live, `retire:abandoned`, `CLAUDE.md`, `docs/data-pipeline.md` §5 | none | 161 | 2026-11-06 |
 | `retire-non-sg-eventbrite.ts` | Cancel overseas Eventbrite rows, dry run by default | one-off 2026-10-02, `retire:non-sg-eventbrite`, `docs/scraper-workflow.md` | none | 99 | 2026-10-02 |
 | `backfill-category.ts` | Add-only category recompute, dry run by default | on demand, `backfill:category` | none | 143 | 2026-08-17 |
-| `smoke-glm.ts` | Probe the GLM endpoint | one-off 2026-05-05, kept as a re-test tool per its header | none | 183 | 2026-05-05 |
+| `smoke-glm.ts` | Probe the GLM endpoint | nothing runs it, kept on purpose as a re-test tool (#705) | none | 188 | 2026-05-05 |
 
 ### Brand generators (`apps/scraper/scripts/`)
 
