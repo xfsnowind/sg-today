@@ -854,6 +854,17 @@ exceptions: to read more, add what a real text needs to that grammar.
   weekdays hold for those months, within the run. Without such a heading they hold for
   the run, and then the whole text has to be schedule. A date has only the times of its
   own line. A heading without a year ("June Schedule") is not read.
+- *Another line below that schedule* is passed over when it says nothing of when (#797):
+  "Doors open an hour before", "Duration: 90 minutes", "Ages 7 and above". Above the
+  schedule or in it, it can be the heading of the lines below ("Box office"), so the
+  weekdays are left out, and only the dates give shows. The same holds for a line with a
+  weekday, a date, a clock or any other number, and for one that takes shows away ("Closed
+  on Mondays", "Except public holidays", "No show in the rain"). The digest then names the
+  weekdays and that line under Watch.
+- *Hours without a weekday* beside dates are those of every day of the run (#797): "Opening
+  hours: 10am - 6pm" or "Daily: 10am - 6pm" with "Sat, 13 Mar 2027: 10am - 8pm". Times
+  without such a word count on the first line only, because below a date they can be more
+  times of that date. With weekdays or months in the text they are not read.
 - *The run of a sistic event* is that of `event_date`. An end that it does not say with a
   weekday name ("Daily", "1 Jan - 28 Mar 2027") is that of the listing, for every line of
   the notes (#787). A run of more than 14 days gets sessions until it ends, however few days
@@ -866,7 +877,7 @@ exceptions: to read more, add what a real text needs to that grammar.
   The hours of the row are those of the next of these sessions that is in the run. Its day
   is the next one too once the run has begun, and the first day of the listing before that.
   The row goes on to the last day of the run: a range that is over does not end the event.
-  When a line was not read ("Sat: 4pm" beside "Doors open early"), the sessions are those
+  When a line was not read ("Sat: 4pm" beside "Doors open at 2pm"), the sessions are those
   that were read, and the older patterns say when the row starts and ends. In a run of more
   than a year, a range without a year is left to the older patterns.
   A range that names none of its weekdays, or ends before it starts, still gives its first
@@ -875,7 +886,7 @@ exceptions: to read more, add what a real text needs to that grammar.
 - *Dates in brackets without a range* are read like the dates of any other line when the
   whole text is schedule (#764). "Sun (18 Apr 2027): 3pm & 8pm" has both shows, in the year
   that is written, and "Sat: 4pm" beside it holds for the run. The row goes on to the last
-  day of the run here too. With any other text beside it ("Doors open an hour before"), only
+  day of the run here too. Beside a line that is not passed over ("Doors open at 2pm"), only
   the older pattern reads it: the first time alone, and the year that the run gives. In a run
   of more than a year that pattern also reads the dates without a year.
 - **Known limits.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
