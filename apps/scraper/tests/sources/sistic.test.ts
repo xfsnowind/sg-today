@@ -63,19 +63,23 @@ import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { lastSessionDate } from "../../src/lib/occurrences/occurrence-generator.js";
 import {
   scrapeSistic,
-  normalizeOverflowTime,
   fetchDetailTime,
   enrichWithDetailTimes,
-  isScheduleText,
-  hasCalendarDate,
   generateSisticOccurrences,
   formatErrorReason,
 } from "../../src/sources/sistic.js";
+import {
+  hasCalendarDate,
+  isScheduleText,
+  normalizeOverflowTime,
+  sisticNeedsDetailTime,
+} from "../../src/lib/handlers/sistic-detail.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import type { EventInsert } from "@sg-today/types";
+import { sisticRow, sisticRows } from "../helpers/sistic-rows.js";
 
 function makeListResponse(
   events: Record<string, unknown>[],
@@ -901,6 +905,7 @@ describe("scrapeSistic", () => {
     });
     afterEach(() => {
       vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+      resetStructureWarnings();
     });
 
     const scrapeUndated = (
@@ -1035,6 +1040,30 @@ describe("scrapeSistic", () => {
       expect(await scrapeUndated("7.30pm - 9.30pm", undefined, { listed: "" })).toBeUndefined();
       expect(applyDateAutoFix).not.toHaveBeenCalled();
     });
+
+    it("is written on the day that its page names when DeepSeek gives no time", async () => {
+      mockLoadUnendedRowIds.mockImplementation(
+        async (_source: string, ids: string[]) => new Set(ids),
+      );
+      const ev = await scrapeUndated("Doors open one hour before.", undefined, {
+        detailDate: "Fri, 8 Jan & Sat, 9 Jan 2027",
+      });
+      expect(ev).toMatchObject({ start_time: "2027-01-08T00:00:00+08:00" });
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+  });
+
+  it("reads the page of an event whose listing has a time, for its release time", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-04-25",
+      start: "20:00",
+      endDate: null,
+      end: null,
+    });
+    await scrapeOne(sampleEvents[1], {});
+    expect(
+      mockFetch.mock.calls.filter(([url]) => String(url).includes("/api/event-detail")),
+    ).toHaveLength(1);
   });
 
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
@@ -1283,7 +1312,7 @@ describe("fetchDetailTime", () => {
         }),
     }));
 
-    const result = await fetchDetailTime("test-event");
+    const result = await fetchDetailTime(sisticRow("test-event"));
 
     expect(result).not.toBeNull();
     expect(result!.start).toBe("10:00");
@@ -1301,7 +1330,7 @@ describe("fetchDetailTime", () => {
         }),
     }));
 
-    const result = await fetchDetailTime("date-only-event");
+    const result = await fetchDetailTime(sisticRow("date-only-event"));
 
     expect(result).not.toBeNull();
     expect(result!.start).toBe("14:00");
@@ -1315,7 +1344,7 @@ describe("fetchDetailTime", () => {
       status: 500,
     }));
 
-    const result = await fetchDetailTime("error-event");
+    const result = await fetchDetailTime(sisticRow("error-event"));
 
     expect(result).toBeNull();
   });
@@ -1325,7 +1354,7 @@ describe("fetchDetailTime", () => {
       throw new Error("ECONNREFUSED");
     });
 
-    const result = await fetchDetailTime("network-fail-event");
+    const result = await fetchDetailTime(sisticRow("network-fail-event"));
 
     expect(result).toBeNull();
   });
@@ -1353,7 +1382,6 @@ describe("enrichWithDetailTimes", () => {
         source_id: "midnight-show",
       }),
     ];
-    const aliasMap = new Map<string, number>([["midnight-show", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1369,7 +1397,7 @@ describe("enrichWithDetailTimes", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(inserts[0].start_time).toContain("19:30:00+08:00");
     expect(inserts[0].start_time).toContain("2026-05-15");
@@ -1386,7 +1414,6 @@ describe("enrichWithDetailTimes", () => {
         source_id: "seascape-painting",
       }),
     ];
-    const aliasMap = new Map<string, number>([["seascape-painting", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1402,7 +1429,7 @@ describe("enrichWithDetailTimes", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // Should be enriched from 03:00 SGT to 14:00 SGT
     expect(inserts[0].start_time).toContain("14:00:00+08:00");
@@ -1416,7 +1443,6 @@ describe("enrichWithDetailTimes", () => {
         source_id: "has-time",
       }),
     ];
-    const aliasMap = new Map<string, number>([["has-time", 0]]);
 
     mockFetch.mockImplementation(async () => ({
       ok: true,
@@ -1426,7 +1452,7 @@ describe("enrichWithDetailTimes", () => {
         }),
     }));
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // Should remain unchanged — 10:00 SGT is a confident time, not suspicious
     expect(inserts[0].start_time).toBe("2026-05-15T10:00:00+08:00");
@@ -1444,7 +1470,6 @@ describe("enrichWithDetailTimes", () => {
         source_id: "inverted-end",
       }),
     ];
-    const aliasMap = new Map<string, number>([["inverted-end", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1461,13 +1486,28 @@ describe("enrichWithDetailTimes", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start should be enriched to 20:00
     expect(inserts[0].start_time).toContain("20:00:00+08:00");
     // end_time should be cleared because there's no end time from the detail,
     // and the original end (midnight) is before start (8pm)
     expect(inserts[0].end_time).toBeNull();
+  });
+});
+
+describe("sisticNeedsDetailTime", () => {
+  it.each([
+    ["a day without a time, stored as UTC midnight", "2026-05-15T00:00:00.000Z", true],
+    ["midnight in Singapore", "2026-05-15T00:00:00+08:00", true],
+    ["the last minute before 7am", "2026-05-15T06:59:00+08:00", true],
+    ["7am", "2026-05-15T07:00:00+08:00", false],
+    // The same instant as the first row, and a time that a text gave.
+    ["a real 8am", "2026-05-15T08:00:00+08:00", false],
+    ["11.59pm", "2026-05-15T23:59:00+08:00", false],
+    ["no date at all", "soon", true],
+  ])("%s", (_, startTime, needed) => {
+    expect(sisticNeedsDetailTime(startTime)).toBe(needed);
   });
 });
 
@@ -1594,7 +1634,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("complex-schedule-event");
+    const result = await fetchDetailTime(sisticRow("complex-schedule-event"));
 
     expect(result).not.toBeNull();
     expect(result!.date).toBe("2026-04-16");
@@ -1653,7 +1693,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("heritage-cup-event");
+    const result = await fetchDetailTime(sisticRow("heritage-cup-event"));
 
     // Verify DeepSeek request body includes the event date range as context
     const deepseekCall = mockFetch.mock.calls.find((call) =>
@@ -1714,7 +1754,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("low-confidence-event");
+    const result = await fetchDetailTime(sisticRow("low-confidence-event"));
 
     // DeepSeek was called but low confidence — should fall through to simple time from event_date
     expect(result).not.toBeNull();
@@ -1769,7 +1809,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("null-event-date");
+    const result = await fetchDetailTime(sisticRow("null-event-date"));
 
     expect(result).not.toBeNull();
     expect(result!.date).toBe("2026-04-16");
@@ -1806,7 +1846,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("no-deepseek-event");
+    const result = await fetchDetailTime(sisticRow("no-deepseek-event"));
 
     // Should use simple time from event_date (DeepSeek skipped)
     expect(result).not.toBeNull();
@@ -1837,7 +1877,7 @@ describe("fetchDetailTime — DeepSeek for complex schedules", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("non-schedule-notes-event");
+    const result = await fetchDetailTime(sisticRow("non-schedule-notes-event"));
 
     // Should use simple time from event_date (notes are not schedule-like)
     expect(result).not.toBeNull();
@@ -1877,7 +1917,6 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
         source_id: "cats-musical",
       }),
     ];
-    const aliasMap = new Map<string, number>([["cats-musical", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1894,7 +1933,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // Should keep the original 2026-10-29 date (future) but apply 19:30 time
     expect(inserts[0].start_time).toContain("2026-10-29");
@@ -1912,7 +1951,6 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
         source_id: "long-show",
       }),
     ];
-    const aliasMap = new Map<string, number>([["long-show", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1929,7 +1967,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start should be enriched to 20:00 on May 1
     expect(inserts[0].start_time).toContain("2026-05-01");
@@ -1952,7 +1990,6 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
         source_id: "multi-day-fest",
       }),
     ];
-    const aliasMap = new Map<string, number>([["multi-day-fest", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -1970,7 +2007,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start should be enriched to 10:00 on May 10
     expect(inserts[0].start_time).toContain("2026-05-10");
@@ -1991,7 +2028,6 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
         source_id: "inverted-enrichment",
       }),
     ];
-    const aliasMap = new Map<string, number>([["inverted-enrichment", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2008,7 +2044,7 @@ describe("enrichWithDetailTimes — future event date preservation", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start should be enriched to 21:00
     expect(inserts[0].start_time).toContain("21:00:00+08:00");
@@ -2028,7 +2064,7 @@ describe("fetchDetailTime — edge cases", () => {
       }),
     }));
 
-    const result = await fetchDetailTime("no-time-notes-event");
+    const result = await fetchDetailTime(sisticRow("no-time-notes-event"));
 
     // Neither event_date nor event_date_notes have parseable times → null
     expect(result).toBeNull();
@@ -2059,7 +2095,6 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
         source_id: "old-show",
       }),
     ];
-    const aliasMap = new Map<string, number>([["old-show", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2076,7 +2111,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // Should use result.date (2026-04-18) since original start is in the past
     expect(inserts[0].start_time).toContain("2026-04-18");
@@ -2094,7 +2129,6 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
         source_id: "single-day",
       }),
     ];
-    const aliasMap = new Map<string, number>([["single-day", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2111,7 +2145,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start uses result.date since original is in the past
     expect(inserts[0].start_time).toContain("2026-04-18");
@@ -2213,8 +2247,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
 
       // An empty set of known release times: the page is read even when the
       // listing already gave a start time.
-      const ids = new Map([["late-night", 0]]);
-      await enrichWithDetailTimes(inserts, ids, undefined, undefined, new Set());
+      await enrichWithDetailTimes(sisticRows(inserts), new Set());
 
       expect(inserts[0].start_time).toBe(start ?? "2099-12-26T22:00:00+08:00");
       expect(inserts[0].end_time).toBe(end);
@@ -2233,7 +2266,6 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
         source_id: "time-only",
       }),
     ];
-    const aliasMap = new Map<string, number>([["time-only", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2250,7 +2282,7 @@ describe("enrichWithDetailTimes — past event uses result date", () => {
       return { ok: false, status: 404 };
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     // start keeps existing date (2020-06-15) + time from event_date
     expect(inserts[0].start_time).toContain("14:00:00+08:00");
@@ -2285,7 +2317,7 @@ describe("fetchDetailTime — DeepSeek failure handling", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("deepseek-error-event");
+    const result = await fetchDetailTime(sisticRow("deepseek-error-event"));
 
     // Should fall back to simple time from event_date
     expect(result).not.toBeNull();
@@ -2340,7 +2372,7 @@ describe("fetchDetailTime — cached negative answer", () => {
       return { ok: false, status: 404 };
     });
 
-    const result = await fetchDetailTime("cached-negative-event");
+    const result = await fetchDetailTime(sisticRow("cached-negative-event"));
 
     expect(deepseekCalls).toBe(0);
     // Step 3 still lifted 3pm out of `event_date`.
@@ -2389,7 +2421,7 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
       "<p>Sailing Departures: &nbsp;Hourly from 12 pm to 6 pm, Monday to Sunday&nbsp;&nbsp;</p>",
     );
 
-    const result = await fetchDetailTime("Speedboat");
+    const result = await fetchDetailTime(sisticRow("Speedboat"));
 
     expect(calls()).toBe(0);
     expect(mockGetCachedDate).not.toHaveBeenCalled();
@@ -2404,7 +2436,7 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
       "<p>Dinner Cruise (Sunset) – Friday Boarding: 6.15pm Ship Departs: 7pm Sharp</p>",
     );
 
-    await fetchDetailTime("cdinner1920");
+    await fetchDetailTime(sisticRow("cdinner1920"));
 
     expect(calls()).toBe(0);
   });
@@ -2421,7 +2453,7 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
       '<p>Sailing Departures: &nbsp;Hourly from 12 pm to 6 pm, Monday to Sunday&nbsp; (up till 18 October 2026)<br>New Sailing Departures (from 19 October 2026 onwards) : Horly from 10am to 7.15pm, Tuesday to Sunday. (no operation on Monday)<br><br>Click <a href="https://www.tallship.com.sg/SailSchedule/ASA-Combined-Timetable.pdf"><strong><u>here</u></strong></a> for latest Sailing Schedule.</p>',
     );
 
-    const result = await fetchDetailTime("Speedboat");
+    const result = await fetchDetailTime(sisticRow("Speedboat"));
 
     expect(calls()).toBe(0);
     expect(mockGetCachedDate).not.toHaveBeenCalled();
@@ -2443,7 +2475,7 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
       "<p>Non-Peak Hours: 9.30am – 4.30pm (Last entry at 4pm)<br><br>Peak: 5.00pm - 10.00pm (last entry at 9:30pm)<br><br>*From 1 Jan 2027, opening hours will be 9am – 11pm daily.<br><br>The Observation Deck may be closed for private events or commercial commitments at certain times. Please call ahead at +65 6688 8826 to check if the Observation Deck will be open on the day you wish to visit.<br>&nbsp;</p>",
     );
 
-    const result = await fetchDetailTime("cskypark2018");
+    const result = await fetchDetailTime(sisticRow("cskypark2018"));
 
     expect(calls()).toBe(0);
     expect(mockGetCachedDate).not.toHaveBeenCalled();
@@ -2458,7 +2490,7 @@ describe("fetchDetailTime — no calendar date anywhere skips DeepSeek", () => {
       "<p>Shows: Thu &amp; Fri eve 8pm, Sat mat 2.30pm &amp; eve 8pm, Sun mat 1.30pm</p>",
     );
 
-    await fetchDetailTime("dated-range");
+    await fetchDetailTime(sisticRow("dated-range"));
 
     expect(mockGetCachedDate).toHaveBeenCalled();
     expect(calls()).toBeGreaterThan(0);
@@ -2518,7 +2550,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     const calls = serve(75);
 
-    const result = await fetchDetailTime("borderline-event");
+    const result = await fetchDetailTime(sisticRow("borderline-event"));
 
     expect(calls()).toBe(1);
     // Not applied: step 3 still lifts 3pm from event_date, date-less.
@@ -2535,7 +2567,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     serve(75);
 
-    await fetchDetailTime("borderline-event");
+    await fetchDetailTime(sisticRow("borderline-event"));
 
     const { recordCallDetail } = await import("../../src/lib/deepseek/deepseek-stats.js");
     expect(vi.mocked(recordCallDetail).mock.calls[0][0]).toMatchObject({
@@ -2555,7 +2587,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
     });
     const calls = serve(75);
 
-    const result = await fetchDetailTime("borderline-event");
+    const result = await fetchDetailTime(sisticRow("borderline-event"));
 
     expect(calls()).toBe(0);
     expect(result).toEqual({ start: "15:00", end: null, date: null, endDate: null });
@@ -2567,7 +2599,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
     process.env.DEEPSEEK_API_KEY = "test-key";
     serve(85);
 
-    const fresh = await fetchDetailTime("confident-event");
+    const fresh = await fetchDetailTime(sisticRow("confident-event"));
 
     expect(fresh).toEqual({
       start: "10:00",
@@ -2584,7 +2616,7 @@ describe("fetchDetailTime — a below-bar answer is paid for once", () => {
       isRecurring: false,
       occurrenceDates: null,
     });
-    const cached = await fetchDetailTime("confident-event");
+    const cached = await fetchDetailTime(sisticRow("confident-event"));
     expect(cached).toEqual(fresh);
   });
 });
@@ -2645,7 +2677,7 @@ describe("fetchDetailTime — a step-2 date that back-fills the start year", () 
     mockGetCachedDate.mockResolvedValueOnce(CACHED);
     const calls = serve(BATIK);
 
-    const result = await fetchDetailTime("lite_batiktotebag03", BOUNDS);
+    const result = await fetchDetailTime(sisticRow("lite_batiktotebag03", BOUNDS));
 
     expect(calls()).toBe(0);
     expect(result).toEqual({ start: "20:00", end: "21:30", date: null, endDate: null });
@@ -2655,7 +2687,7 @@ describe("fetchDetailTime — a step-2 date that back-fills the start year", () 
     process.env.DEEPSEEK_API_KEY = "test-key";
     const calls = serve(BATIK);
 
-    const result = await fetchDetailTime("lite_batiktotebag03", BOUNDS);
+    const result = await fetchDetailTime(sisticRow("lite_batiktotebag03", BOUNDS));
 
     expect(calls()).toBe(1);
     expect(result).toEqual({ start: "20:00", end: "21:30", date: null, endDate: null });
@@ -2670,7 +2702,7 @@ describe("fetchDetailTime — a step-2 date that back-fills the start year", () 
     mockGetCachedDate.mockResolvedValueOnce(CACHED);
     serve(BATIK);
 
-    const result = await fetchDetailTime("lite_batiktotebag03");
+    const result = await fetchDetailTime(sisticRow("lite_batiktotebag03"));
 
     expect(result?.date).toBe("2027-03-05");
   });
@@ -2687,10 +2719,12 @@ describe("fetchDetailTime — a step-2 date that back-fills the start year", () 
         publish_end_date_time: null,
       });
 
-      const result = await fetchDetailTime("lite_coolcats12", {
-        startDate: "Thu, 04 Dec 2025",
-        endDate: "Sat, 19 Dec 2026",
-      });
+      const result = await fetchDetailTime(
+        sisticRow("lite_coolcats12", {
+          startDate: "Thu, 04 Dec 2025",
+          endDate: "Sat, 19 Dec 2026",
+        }),
+      );
 
       expect(result?.date).toBe("2026-12-04");
       expect(result?.start).toBe("21:00");
@@ -2762,7 +2796,7 @@ describe("fetchDetailTime — cached dated answer is read as an instant", () => 
     });
     serveScheduleDetail();
 
-    const result = await fetchDetailTime("super0826");
+    const result = await fetchDetailTime(sisticRow("super0826"));
 
     expect(result).toEqual({
       start: "10:00",
@@ -2783,7 +2817,7 @@ describe("fetchDetailTime — cached dated answer is read as an instant", () => 
     });
     serveScheduleDetail();
 
-    const result = await fetchDetailTime("late-show");
+    const result = await fetchDetailTime(sisticRow("late-show"));
 
     expect(result).toEqual({ start: "01:00", end: null, date: "2026-10-01", endDate: null });
   });
@@ -2799,7 +2833,7 @@ describe("fetchDetailTime — cached dated answer is read as an instant", () => 
     });
     serveScheduleDetail();
 
-    const result = await fetchDetailTime("sgt-form");
+    const result = await fetchDetailTime(sisticRow("sgt-form"));
 
     expect(result).toEqual({ start: "10:00", end: null, date: "2026-08-29", endDate: null });
   });
@@ -2900,7 +2934,6 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Fri, 10 Apr - Fri, 24 Apr 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["explicit-workshop", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2917,7 +2950,7 @@ describe("generateSisticOccurrences", () => {
       return { ok: false, status: 404 };
     });
 
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBe(true);
     expect(inserts[0].recurrence_pattern).toBeTruthy();
@@ -2947,7 +2980,6 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Sat, 4 Apr - Sat, 25 Apr 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["recurring-show", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -2963,7 +2995,7 @@ describe("generateSisticOccurrences", () => {
       return { ok: false, status: 404 };
     });
 
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBe(true);
     expect(inserts[0].recurrence_pattern).toBeTruthy();
@@ -3004,7 +3036,7 @@ describe("generateSisticOccurrences", () => {
         : { ok: false, status: 404 },
     );
 
-    await generateSisticOccurrences(inserts, new Map([["twice-weekly", 0]]));
+    await generateSisticOccurrences(sisticRows(inserts));
 
     const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
       date: string;
@@ -3037,7 +3069,7 @@ describe("generateSisticOccurrences", () => {
         : { ok: false, status: 404 },
     );
 
-    await generateSisticOccurrences(inserts, new Map([["cross-year-grouped", 0]]));
+    await generateSisticOccurrences(sisticRows(inserts));
 
     const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences as {
       date: string;
@@ -3063,7 +3095,6 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Wed, 1 Apr - Tue, 30 Jun 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["long-exhibition", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -3079,7 +3110,7 @@ describe("generateSisticOccurrences", () => {
       return { ok: false, status: 404 };
     });
 
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBeUndefined();
     const pending = (inserts[0] as Record<string, unknown>)._pendingOccurrences;
@@ -3096,10 +3127,9 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Sat, 20 Apr 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["single-day-event", 0]]);
 
     // Should not even fetch detail API for non-recurring events
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBeUndefined();
     expect((inserts[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
@@ -3117,11 +3147,10 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Wed, 1 Apr - Tue, 30 Jun 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["network-fail", 0]]);
 
     mockFetch.mockRejectedValue(new Error("ECONNREFUSED"));
 
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     // is_recurring stays unset on network failure — without notes we can't
     // materialise occurrences, so persisting recurring=true would yield an
@@ -3141,7 +3170,6 @@ describe("generateSisticOccurrences", () => {
         raw_date_text: "Sun, 5 Apr - Sun, 26 Apr 2026",
       }),
     ];
-    const aliasMap = new Map<string, number>([["grouped-event", 0]]);
 
     mockFetch.mockImplementation(async (url: string) => {
       const urlStr = String(url);
@@ -3157,7 +3185,7 @@ describe("generateSisticOccurrences", () => {
       return { ok: false, status: 404 };
     });
 
-    await generateSisticOccurrences(inserts, aliasMap);
+    await generateSisticOccurrences(sisticRows(inserts));
 
     expect(inserts[0].is_recurring).toBe(true);
 
@@ -3184,12 +3212,9 @@ describe("generateSisticOccurrences", () => {
       makeInsert({ ...saturdays, source_id: "already-fetched" }),
       makeInsert({ ...saturdays, source_id: "not-fetched" }),
     ];
-    const aliasMap = new Map<string, number>([
-      ["already-fetched", 0],
-      ["not-fetched", 1],
-    ]);
     const notes = "<p>Every Saturday, 2PM - 3PM</p>";
-    const details = new Map([["already-fetched", { event_date_notes: notes }]]);
+    const rows = sisticRows(inserts);
+    rows[0].detail = { event_date_notes: notes };
 
     mockFetch.mockImplementation(async (url: string) => {
       if (String(url).includes("code=not-fetched")) {
@@ -3198,7 +3223,7 @@ describe("generateSisticOccurrences", () => {
       return { ok: false, status: 404 };
     });
 
-    await generateSisticOccurrences(inserts, aliasMap, details);
+    await generateSisticOccurrences(rows);
 
     expect(mockFetch.mock.calls.map(([url]) => String(url))).toEqual([
       expect.stringContaining("code=not-fetched"),
@@ -3209,8 +3234,8 @@ describe("generateSisticOccurrences", () => {
   /** "2026-12-26 10:00-13:00" for every session the notes of one event give. */
   async function sessionsOf(eventDate: string, notes: string): Promise<string[]> {
     const ev = makeInsert({ source_id: "one", raw_date_text: eventDate });
-    const details = new Map([["one", { event_date: eventDate, event_date_notes: notes }]]);
-    await generateSisticOccurrences([ev], new Map([["one", 0]]), details);
+    const detail = { event_date: eventDate, event_date_notes: notes };
+    await generateSisticOccurrences([{ ...sisticRows([ev])[0], detail }]);
     return (ev._pendingOccurrences ?? []).map(
       (o) => `${o.date} ${o.start_time}${o.end_time ? `-${o.end_time}` : ""}`,
     );
@@ -3332,7 +3357,6 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
         source_id: "test-concert",
       },
     ];
-    const aliasMap = new Map([["test-concert", 0]]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -3342,7 +3366,7 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
       }),
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(inserts[0].start_time).toContain("19:30");
     expect(inserts[0].end_time).toBeNull();
@@ -3360,7 +3384,6 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
         source_id: "test-mystery",
       },
     ];
-    const aliasMap = new Map([["test-mystery", 0]]);
 
     // Detail response with no event_date / event_date_notes — fetchDetailTime returns null
     mockFetch.mockResolvedValueOnce({
@@ -3372,7 +3395,7 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
       }),
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(inserts[0].end_time).toBeNull();
   });
@@ -3391,7 +3414,6 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
         source_id: "test-single",
       },
     ];
-    const aliasMap = new Map([["test-single", 0]]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -3401,7 +3423,7 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
       }),
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
@@ -3419,7 +3441,6 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
         source_id: "test-range",
       },
     ];
-    const aliasMap = new Map([["test-range", 0]]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -3429,7 +3450,7 @@ describe("enrichWithDetailTimes — does not use publish_end_date_time", () => {
       }),
     });
 
-    await enrichWithDetailTimes(inserts, aliasMap);
+    await enrichWithDetailTimes(sisticRows(inserts));
 
     expect(inserts[0].start_time).toContain("19:30");
     // End must come from event_date range, not publish_end_date_time
@@ -3463,10 +3484,12 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
         }),
     }));
 
-    const result = await fetchDetailTime("asmito2026", {
-      startDate: "Sat, 1 Mar 2025",
-      endDate: "Sat, 28 Feb 2026",
-    });
+    const result = await fetchDetailTime(
+      sisticRow("asmito2026", {
+        startDate: "Sat, 1 Mar 2025",
+        endDate: "Sat, 28 Feb 2026",
+      }),
+    );
 
     expect(result).not.toBeNull();
     // The recurring branch fired but its computed date is OUTSIDE [2025-03-01, 2026-02-28].
@@ -3486,10 +3509,12 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
       json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
     }));
 
-    const result = await fetchDetailTime("catcf0626", {
-      startDate: "Tue, 1 Oct 2025",
-      endDate: "Sun, 31 Oct 2025",
-    });
+    const result = await fetchDetailTime(
+      sisticRow("catcf0626", {
+        startDate: "Tue, 1 Oct 2025",
+        endDate: "Sun, 31 Oct 2025",
+      }),
+    );
 
     expect(result).not.toBeNull();
     expect(result!.date).toBeNull();
@@ -3507,10 +3532,12 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
       json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
     }));
 
-    const result = await fetchDetailTime("ongoing-show", {
-      startDate: "Sun, 1 Mar 2026",
-      endDate: "Thu, 31 Dec 2026",
-    });
+    const result = await fetchDetailTime(
+      sisticRow("ongoing-show", {
+        startDate: "Sun, 1 Mar 2026",
+        endDate: "Thu, 31 Dec 2026",
+      }),
+    );
 
     expect(result).not.toBeNull();
     expect(result!.start).toBe("20:00");
@@ -3525,7 +3552,7 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
       json: async () => makeDetailResponse({ eventDateNotes: "<p>Tue - Sun : 8PM</p>" }),
     }));
 
-    const result = await fetchDetailTime("unbounded");
+    const result = await fetchDetailTime(sisticRow("unbounded"));
 
     expect(result).not.toBeNull();
     expect(result!.date).not.toBeNull(); // legacy: date returned as computed
@@ -3543,10 +3570,12 @@ describe("fetchDetailTime — recurring schedule bounded by structured run", () 
       json: async () => makeDetailResponse({ eventDateNotes: "<p>Every Saturday : 11AM</p>" }),
     }));
 
-    const result = await fetchDetailTime("lite_dodofishballmakingtour2026v", {
-      startDate: "Sat, 18 Apr 2026",
-      endDate: "Sat, 16 May 2026",
-    });
+    const result = await fetchDetailTime(
+      sisticRow("lite_dodofishballmakingtour2026v", {
+        startDate: "Sat, 18 Apr 2026",
+        endDate: "Sat, 16 May 2026",
+      }),
+    );
 
     expect(result).not.toBeNull();
     expect(result!.start).toBe("11:00");

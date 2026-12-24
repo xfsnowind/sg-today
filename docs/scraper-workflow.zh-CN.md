@@ -1721,11 +1721,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - ⚠️ **增量门控（`loadKnownOnSaleIds`）在本源上目前省不下任何
   请求。** listing API 返回的是无时间的日期**范围**
   （`"Mon, 01 Sep - Mon, 28 Sep 2026"`），所以内存里的
-  `start_time` 恒为占位值、`needsTimeEnrichment` 对几乎每个事件
+  `start_time` 恒为占位值、`sisticNeedsDetailTime` 对几乎每个事件
   都为真 —— 时间补全已经选中了全部目录，门控只是它的子集。
   连续两轮都发出 330 次 detail 请求，而其中 319 个开票时间已入库
   （2026-09-03）。保留该门控是因为机制本身正确；要让它真正生效
-  需收窄 `needsTimeEnrichment`，那是对一条已挡住两个真实日期
+  需收窄 `sisticNeedsDetailTime`，那是对一条已挡住两个真实日期
   bug 的规则做 MODIFY —— 作为 #60 的后续项跟踪。读已入库开票时间
   失败时，本轮会抓每个活动的 detail 页，并记一条 `kind: "database"`
   警告（#447）。

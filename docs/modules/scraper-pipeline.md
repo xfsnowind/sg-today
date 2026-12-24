@@ -120,7 +120,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 760 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1613 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 978 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 313 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 508 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 247 |
@@ -184,7 +184,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.
 - Five unreferenced scripts and an uncalled `partitionSources`. PIPE-13.
-- sports-hub, sistic and eventbrite hold most of the parsing. PIPE-14.
+- sports-hub and eventbrite hold most of the parsing. PIPE-14.
 - Five ways to retire a row the listing stopped showing. PIPE-15.
 - `audit.ts` runs a validation pass production removed. PIPE-16.
 - Smaller items: meetup's dead strip loop (PIPE-18), three copies of one free regex (PIPE-19).

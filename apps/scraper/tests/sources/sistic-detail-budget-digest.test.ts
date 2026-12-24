@@ -33,6 +33,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { sisticRows } from "../helpers/sistic-rows.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
 afterEach(() => {
@@ -48,15 +49,16 @@ const TIMED = "2026-04-06T19:30:00+08:00";
 
 /** One listing row per start time, in listing order, with ids `e0`, `e1`, ... */
 function listingRows(starts: string[]) {
-  const inserts = starts.map((start_time, i) => ({
-    title: `Event ${i}`,
-    start_time,
-    category: ["music"],
-    is_free: false,
-    source: "sistic",
-    source_id: `e${i}`,
-  }));
-  return { inserts, aliasMap: new Map(inserts.map((e, i) => [e.source_id, i])) };
+  return sisticRows(
+    starts.map((start_time, i) => ({
+      title: `Event ${i}`,
+      start_time,
+      category: ["music"],
+      is_free: false,
+      source: "sistic",
+      source_id: `e${i}`,
+    })),
+  );
 }
 
 const midnightRows = (n: number) => listingRows(Array<string>(n).fill(NO_TIME));
@@ -89,8 +91,8 @@ describe("SISTIC detail budget", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     drainStructureWarnings();
 
-    const { inserts, aliasMap } = midnightRows(MAX_DETAIL_FETCHES + 7);
-    await enrichWithDetailTimes(inserts as never, aliasMap);
+    const rows = midnightRows(MAX_DETAIL_FETCHES + 7);
+    await enrichWithDetailTimes(rows);
 
     expect(detail).toHaveBeenCalledTimes(MAX_DETAIL_FETCHES);
     const { subject, text } = await renderHealthDigest({
@@ -108,8 +110,8 @@ describe("SISTIC detail budget", () => {
   // parser break, the digest sent the operator to the selectors (#340).
   it("tells the operator to raise the cap, not to fix the parser", async () => {
     stubDetail();
-    const { inserts, aliasMap } = midnightRows(MAX_DETAIL_FETCHES + 7);
-    await enrichWithDetailTimes(inserts as never, aliasMap);
+    const rows = midnightRows(MAX_DETAIL_FETCHES + 7);
+    await enrichWithDetailTimes(rows);
 
     const { subject, text } = await renderRecorded();
     expect(text).toContain("Health:   ⛔ listing truncated by our fetch budget: sistic");
@@ -128,17 +130,17 @@ describe("SISTIC detail budget", () => {
   // A row past the cap that wants no fetch lost nothing (#341).
   it("raises no alarm when every row that wanted a detail got one", async () => {
     const detail = stubDetail();
-    const { inserts, aliasMap } = listingRows([
+    const rows = listingRows([
       ...Array<string>(MAX_DETAIL_FETCHES).fill(NO_TIME),
       ...Array<string>(5).fill(TIMED),
     ]);
-    await enrichWithDetailTimes(inserts as never, aliasMap);
+    await enrichWithDetailTimes(rows);
 
     expect(detail).toHaveBeenCalledTimes(MAX_DETAIL_FETCHES);
-    expect(new Set(inserts.slice(0, MAX_DETAIL_FETCHES).map((e) => e.start_time))).toEqual(
+    expect(new Set(rows.slice(0, MAX_DETAIL_FETCHES).map((r) => r.event.start_time))).toEqual(
       new Set([FROM_DETAIL]),
     );
-    expect(inserts.slice(MAX_DETAIL_FETCHES).map((e) => e.start_time)).toEqual(
+    expect(rows.slice(MAX_DETAIL_FETCHES).map((r) => r.event.start_time)).toEqual(
       Array(5).fill(TIMED),
     );
     const { subject, text } = await renderRecorded();
@@ -148,18 +150,20 @@ describe("SISTIC detail budget", () => {
 
   it("counts only the rows past the cap that wanted a detail, for a start or a release time", async () => {
     const detail = stubDetail();
-    const { inserts, aliasMap } = listingRows([
+    const rows = listingRows([
       ...Array<string>(MAX_DETAIL_FETCHES).fill(NO_TIME),
       ...Array<string>(5).fill(TIMED), // release time stored: nothing to fetch
       ...Array<string>(3).fill(NO_TIME),
       ...Array<string>(2).fill(TIMED), // release time never captured
     ]);
-    const releaseKnown = new Set(inserts.slice(0, MAX_DETAIL_FETCHES + 8).map((e) => e.source_id));
-    await enrichWithDetailTimes(inserts as never, aliasMap, undefined, undefined, releaseKnown);
+    const releaseKnown = new Set(
+      rows.slice(0, MAX_DETAIL_FETCHES + 8).map((r) => r.event.source_id),
+    );
+    await enrichWithDetailTimes(rows, releaseKnown);
 
     expect(detail).toHaveBeenCalledTimes(MAX_DETAIL_FETCHES);
     // The skipped rows are written with the listing's own time.
-    expect(inserts.slice(MAX_DETAIL_FETCHES).map((e) => e.start_time)).toEqual([
+    expect(rows.slice(MAX_DETAIL_FETCHES).map((r) => r.event.start_time)).toEqual([
       ...Array<string>(5).fill(TIMED),
       ...Array<string>(3).fill(NO_TIME),
       ...Array<string>(2).fill(TIMED),
@@ -176,8 +180,8 @@ describe("SISTIC detail budget", () => {
     vi.spyOn(console, "log").mockImplementation(() => {});
     drainStructureWarnings();
 
-    const { inserts, aliasMap } = midnightRows(3);
-    await enrichWithDetailTimes(inserts as never, aliasMap);
+    const rows = midnightRows(3);
+    await enrichWithDetailTimes(rows);
 
     expect(drainStructureWarnings()).toEqual([]);
   });
@@ -188,14 +192,13 @@ describe("SISTIC detail loop", () => {
   // leave rows on their placeholder time under a run that says "success".
   it("fails the run on an error that is not a failed request", async () => {
     stubDetail();
-    const { inserts, aliasMap } = midnightRows(3);
-    const brokenSink = new Map();
-    brokenSink.set = () => {
-      throw new TypeError("a bug in the loop");
-    };
-    await expect(
-      enrichWithDetailTimes(inserts as never, aliasMap, undefined, brokenSink),
-    ).rejects.toThrow("a bug in the loop");
+    const rows = midnightRows(3);
+    Object.defineProperty(rows[1], "reading", {
+      set() {
+        throw new TypeError("a bug in the loop");
+      },
+    });
+    await expect(enrichWithDetailTimes(rows)).rejects.toThrow("a bug in the loop");
   });
 });
 
