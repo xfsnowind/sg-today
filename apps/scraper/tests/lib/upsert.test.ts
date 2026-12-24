@@ -245,6 +245,7 @@ describe("upsertEvents", () => {
       "https://new.example.com/pic.jpg",
       "https://new.example.com/pic.jpg",
     ],
+    ["keeps the stored image_url over an empty one", "", "https://cdn.example.com/old.jpg"],
   ])("%s", async (_, scraped, written) => {
     store({ source_id: "ev-001", image_url: "https://cdn.example.com/old.jpg" });
 
@@ -382,6 +383,25 @@ describe("upsertEvents", () => {
     expect((err as Error).message).toContain("connection reset");
   });
 
+  // The count goes onto the failed scraper_runs row: what the scraper handed
+  // over, repeats included.
+  it.each([
+    ["the stored-row read", "select", "upsertEvents failed reading stored rows: statement timeout"],
+    ["the write", "upsert", "upsertEvents failed: statement timeout"],
+  ])("counts a repeated event among those lost when %s fails", async (_, op, message) => {
+    db.fault = (r) =>
+      r.table === "events" && r.op === op ? DB_ERROR("statement timeout") : undefined;
+
+    const err = await upsertEvents([
+      makeEvent({ source_id: "a" }),
+      makeEvent({ source_id: "a" }),
+      makeEvent({ source_id: "b" }),
+    ]).catch((e: unknown) => e);
+
+    expect(err).toBeInstanceOf(UpsertEventsError);
+    expect(err).toMatchObject({ message, eventsFound: 3, written: { created: 0, updated: 0 } });
+  });
+
   // supabase-js types `data` as nullable, so a null without an error reads as
   // "nothing stored".
   it("treats null data from the stored-row read as no stored rows", async () => {
@@ -463,6 +483,15 @@ describe("upsertEvents", () => {
 
       expect(stored("r-old")).toMatchObject({ is_sold_out: true, is_sold_out_known: true });
       expect(stored("r-new")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+    });
+
+    // A stored state no run has observed is the column default, not a state to keep.
+    it("does not turn a stored default into a known state", async () => {
+      store({ source_id: "s-1", is_sold_out: true, is_sold_out_known: false });
+
+      await upsertEvents([makeEvent({ source_id: "s-1", is_sold_out: false })]);
+
+      expect(stored("s-1")).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
     });
 
     // #404 — the fallback is for a row that did not look. A row that read the
@@ -591,6 +620,119 @@ describe("upsertEvents", () => {
     expect(stored("hsbc-svns-singapore-2027")?.category).toContain("sports");
   });
 
+  // The two are read as one text, so a keyword of two words may start in the label and end in the title.
+  it("reads the label before the title, one space apart", async () => {
+    await upsertEvents([makeEvent({ title: "Boat Mystery Gathering", _categoryHint: " Dragon " })]);
+
+    expect(stored("ev-001")?.category).toEqual(["sports"]);
+  });
+
+  // A label the rules do not know leaves the row as suspicious as its title.
+  it.each(["Something Unnamed", "   ", null])(
+    "still asks DeepSeek about a suspicious title when its _categoryHint is %j",
+    async (_categoryHint) => {
+      await upsertEvents([
+        makeEvent({ source: "nlb", title: "Random Mystery Gathering", _categoryHint }),
+      ]);
+
+      expect(stored("ev-001")?.category).toEqual(["others"]);
+      expect(await askedToClassify()).toEqual(["Random Mystery Gathering"]);
+    },
+  );
+
+  // ---- is_recurring ----
+  it("writes is_recurring false over a stored true for an event that does not say", async () => {
+    store({ source_id: "ev-001", is_recurring: true });
+
+    await upsertEvents([makeEvent({ source_id: "ev-001" })]);
+
+    expect(stored("ev-001")?.is_recurring).toBe(false);
+  });
+
+  // ---- Fee and free ----
+  describe("the fee, its currency and the free flag", () => {
+    // #346, #441 — the source marks a row whose fee it could not read this run.
+    describe.each([
+      ["on", ""],
+      ["off", "0"],
+    ])("a row marked _feeUnread, ON_SALE_COLUMN %s", (_, flag) => {
+      beforeEach(() => vi.stubEnv("ON_SALE_COLUMN", flag));
+
+      it("keeps the stored fee and its currency over what the card says", async () => {
+        store({ source_id: "s-1", price_min: 50, price_max: 80, currency: "USD" });
+
+        await upsertEvents([
+          makeEvent({
+            source_id: "s-1",
+            title: "Jazz Concert",
+            is_free: true,
+            price_min: 0,
+            price_max: 0,
+            currency: "SGD",
+            _feeUnread: true,
+          }),
+        ]);
+
+        expect(stored("s-1")).toMatchObject({
+          is_free: false,
+          price_min: 50,
+          price_max: 80,
+          currency: "USD",
+          category: ["music"],
+        });
+      });
+
+      it.each([
+        ["keeps a stored free", true, false],
+        ["is free when only the card says so", false, true],
+      ])("%s", async (_name, before, scraped) => {
+        store({ source_id: "s-1", is_free: before });
+
+        await upsertEvents([makeEvent({ source_id: "s-1", is_free: scraped, _feeUnread: true })]);
+
+        expect(stored("s-1")?.is_free).toBe(true);
+      });
+
+      it("writes what the card says for an event no run has stored", async () => {
+        await upsertEvents([makeEvent({ source_id: "s-1", is_free: true, _feeUnread: true })]);
+
+        expect(stored("s-1")).toMatchObject({ is_free: true, price_min: null, price_max: null });
+      });
+    });
+
+    it.each([
+      ["a lower bound", { price_min: 12, price_max: null }],
+      ["an upper bound", { price_min: null, price_max: 12 }],
+    ])("is not free with only %s", async (_, prices) => {
+      await upsertEvents([makeEvent({ title: "Jazz Concert", is_free: true, ...prices })]);
+
+      expect(stored("ev-001")).toMatchObject({ is_free: false, category: ["music"], ...prices });
+    });
+
+    it("keeps the zero a free event states", async () => {
+      await upsertEvents([makeEvent({ is_free: true, price_min: 0, price_max: 0 })]);
+
+      expect(stored("ev-001")).toMatchObject({ is_free: true, price_min: 0, price_max: 0 });
+    });
+
+    // A price and its currency are one observation, so SGD replaces the stored
+    // currency exactly when this run says something about the price.
+    it.each<[string, Partial<ScraperEvent>, string]>([
+      ["a lower bound", { price_min: 20 }, "SGD"],
+      ["an upper bound", { price_max: 20 }, "SGD"],
+      ["a null currency", { currency: null as never }, "SGD"],
+      ["free", { is_free: true }, "SGD"],
+      ["its own currency", { price_min: 20, currency: "EUR" }, "EUR"],
+      ["nothing about the price", {}, "USD"],
+    ])("over a stored USD, an event that states %s", async (_, over, currency) => {
+      store({ source_id: "ev-001", price_min: 50, price_max: 50, currency: "USD" });
+
+      await upsertEvents([makeEvent({ source_id: "ev-001", ...over })]);
+
+      expect(stored("ev-001")?.currency).toBe(currency);
+    });
+  });
+
   // ---- Affiliate URL tagging ----
   describe("affiliate URL tagging", () => {
     const params = (url: unknown) => Object.fromEntries(new URL(String(url)).searchParams);
@@ -656,6 +798,16 @@ describe("upsertEvents", () => {
       ]);
 
       expect(await askedToClassify()).toEqual(["Random Mystery Gathering", "Theatre Show"]);
+    });
+
+    it("asks about a suspicious row behind one that its label gave a category", async () => {
+      const row = { source: "nlb", title: "Random Mystery Gathering" };
+      await upsertEvents([
+        makeEvent({ ...row, source_id: "lifted", _categoryHint: "Workshop" }),
+        makeEvent({ ...row, source_id: "plain", title: "Another Mystery Gathering" }),
+      ]);
+
+      expect(await askedToClassify()).toEqual(["Another Mystery Gathering"]);
     });
 
     it("stores each answer on the row it is about, and keeps that row's free tag", async () => {
@@ -748,6 +900,41 @@ describe("upsertEvents", () => {
       expect(cacheHits()).toEqual({});
     });
 
+    it("asks DeepSeek when the cached answer names no category", async () => {
+      cacheAnswer(MYSTERY, []);
+
+      await upsertEvents([makeEvent(MYSTERY)]);
+
+      expect(await askedToClassify()).toEqual([MYSTERY.title]);
+      expect(cacheHits()).toEqual({});
+    });
+
+    it("reads no answer for a row whose bare title already has a category", async () => {
+      const concert = { ...MYSTERY, title: "Jazz Concert", _categoryHint: "Workshop" };
+      cacheAnswer(concert, ["food"]);
+
+      await upsertEvents([makeEvent(concert)]);
+
+      expect(stored("ev-others")?.category).toEqual(["music", "workshops"]);
+      expect(cacheHits()).toEqual({});
+    });
+
+    it("counts no hit for an answer whose write failed, and does not ask again", async () => {
+      cacheAnswer(MYSTERY, ["music"]);
+      db.fault = (r) =>
+        r.table === "events" && r.op === "update" ? DB_ERROR("statement timeout") : undefined;
+
+      await upsertEvents([makeEvent(MYSTERY)]);
+
+      expect(cacheHits()).toEqual({});
+      expect(await askedToClassify()).toEqual([]);
+      expect(vi.mocked(console.warn).mock.calls).toEqual([
+        [
+          "[upsert] deepseek_category_cache hit applied UPDATE failed for meetup/ev-others: statement timeout",
+        ],
+      ]);
+    });
+
     // An answer that also says "others" teaches no keyword (#467), so a later
     // run has only the cache to read it from. eventbrite lists an event again
     // under a new id, onepa with the date in its title.
@@ -780,6 +967,12 @@ describe("upsertEvents", () => {
 
       await upsertEvents([makeEvent(MYSTERY)]);
 
+      expect(vi.mocked(console.warn).mock.calls).toEqual([
+        [
+          "[upsert] deepseek_category_cache read failed:",
+          "deepseek_category_cache select failed: supabase down",
+        ],
+      ]);
       expect(await askedToClassify()).toEqual([MYSTERY.title]);
       expect(cacheHits()).toEqual({});
     });
@@ -936,6 +1129,54 @@ describe("upsertEvents", () => {
       expect(logged.filter((l) => /esplanade.*1 ended/.test(l))).toHaveLength(1);
     });
 
+    it("counts in its log line only the ended events it would have asked about", async () => {
+      const ended = {
+        ...EVERY_SATURDAY,
+        start_time: "2026-01-30T01:30:00.000Z",
+        end_time: "2026-02-15T10:00:00.000Z",
+      };
+
+      await upsertEvents([
+        makeEvent({ ...ended, source_id: "a" }),
+        makeEvent({ ...ended, source_id: "b" }),
+        makeEvent({ ...ended, source_id: "with-sessions", _pendingOccurrences: [DAY] }),
+        makeEvent({ ...ended, source_id: "one-off", is_recurring: false }),
+      ]);
+
+      expect(vi.mocked(console.log).mock.calls).toEqual([
+        [
+          "[esplanade] occurrence backstop skipped for 2 ended event(s) (over 7d past their end; the Past archive shows no occurrences)",
+        ],
+      ]);
+    });
+
+    it("logs no skip when no event has ended", async () => {
+      await upsertEvents([makeEvent({ ...EVERY_SATURDAY, _pendingOccurrences: [DAY] })]);
+
+      expect(vi.mocked(console.log).mock.calls).toEqual([]);
+    });
+
+    it("asks about at most five events at a time, and about more than one", async () => {
+      const answer = vi.mocked(globalThis.fetch).getMockImplementation()!;
+      let open = 0;
+      let most = 0;
+      vi.mocked(globalThis.fetch).mockImplementation(async (...request) => {
+        most = Math.max(most, ++open);
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        open--;
+        return answer(...request);
+      });
+
+      await upsertEvents(
+        Array.from({ length: 12 }, (_, i) =>
+          makeEvent({ ...EVERY_SATURDAY, source_id: `ev-${i}`, raw_date_text: `Every week, ${i}` }),
+        ),
+      );
+
+      expect(asked.occurrence).toHaveLength(12);
+      expect(most).toBe(5);
+    });
+
     it("still asks about a recurring event that ended inside the grace window", async () => {
       await upsertEvents([
         makeEvent({
@@ -995,6 +1236,9 @@ describe("upsertEvents", () => {
       ]);
 
       expect(reads).toBe(2);
+      expect(vi.mocked(console.warn).mock.calls).toEqual([
+        ['[esplanade] occurrence auto-fix failed for "Test Event" (continuing): connection reset'],
+      ]);
       expect(asked.occurrence).toEqual([]);
       expect(result).toEqual({ created: 2, updated: 0 });
       expect(db.rows("events").map((r) => r.source_id)).toEqual(["ev-recurring", "ev-once"]);
@@ -1024,6 +1268,7 @@ describe("upsertEvents", () => {
 
     it.each([
       ["a non-recurring event", { is_recurring: false, recurrence_pattern: null }],
+      ["a non-recurring event with a cadence in its notes", { is_recurring: false }],
       // The parser can't infer a clean Schedule from this one.
       [
         "a cadence it does not recognise",
@@ -1033,6 +1278,22 @@ describe("upsertEvents", () => {
       await upsertEvents([makeEvent({ ...WEDNESDAYS, ...over })]);
 
       expect(stored("ev-001")?.schedule_pattern).toBeNull();
+    });
+
+    it("reads the cadence from raw_date_text for an event without recurrence_pattern", async () => {
+      await upsertEvents([
+        makeEvent({
+          ...WEDNESDAYS,
+          recurrence_pattern: null,
+          raw_date_text: "Every Wednesdays: 7PM to 9PM",
+        }),
+      ]);
+
+      expect(stored("ev-001")?.schedule_pattern).toMatchObject({
+        repeatFrequency: "P1W",
+        byDay: ["WE"],
+        startTime: "19:00",
+      });
     });
 
     it("preserves an explicit schedule_pattern when the scraper already set it", async () => {
@@ -1171,6 +1432,21 @@ describe("upsertEvents", () => {
       expect(stored("now-free")).toMatchObject({ is_free: true, price_min: null, price_max: null });
     });
 
+    // Each request is a round trip, and a batch has one or a few key sets.
+    it("sends rows that carry the same columns together, whatever order they name them in", async () => {
+      store({ source_id: "confirmed", review_status: "confirmed" }, { source_id: "known" });
+      const { title, start_time, ...rest } = makeEvent({ source_id: "reordered" });
+
+      await upsertEvents([
+        makeEvent({ source_id: "confirmed" }),
+        makeEvent({ source_id: "known" }),
+        { ...rest, start_time, title },
+        makeEvent({ source_id: "priced", price_min: 20, price_max: 20 }),
+      ]);
+
+      expect(db.requests.filter((r) => r.table === "events" && r.op === "upsert")).toHaveLength(2);
+    });
+
     describe("when one key set's request fails", () => {
       // The failing group goes out first, so the other one is written only if
       // every group is still sent after a failure.
@@ -1210,6 +1486,23 @@ describe("upsertEvents", () => {
         // Both titles are suspicious; the one never written has no row to fix.
         expect(await askedToClassify()).toEqual(["Random Mystery Gathering"]);
       });
+    });
+
+    it("names every failure, and still runs the caller's step, when no request is written", async () => {
+      let upserts = 0;
+      db.fault = (r) => (r.op === "upsert" ? DB_ERROR(`timeout ${++upserts}`) : undefined);
+      const afterWrite = vi.fn(async () => {});
+
+      const err = await upsertEvents(
+        [
+          makeEvent({ source_id: "a" }),
+          makeEvent({ source_id: "b", review_status: "auto_resolved" }),
+        ],
+        { afterWrite },
+      ).catch((e: unknown) => e);
+
+      expect((err as Error).message).toBe("upsertEvents failed: timeout 1; timeout 2");
+      expect(afterWrite.mock.calls).toEqual([[[]]]);
     });
 
     it("hands every event to afterWrite when all groups are written", async () => {
@@ -1294,6 +1587,14 @@ describe("upsertEvents", () => {
       expect(keywordWrites()).toHaveLength(1);
     });
 
+    it("stamps the keyword of a row whose request failed", async () => {
+      db.fault = (r) => (r.op === "upsert" ? DB_ERROR("statement timeout") : undefined);
+
+      await upsertEvents([exercise]).catch(() => {});
+
+      expect(lastUsed()["morning exercise"]).toBe(NOW);
+    });
+
     it("sends no write when no keyword fired", async () => {
       await upsertEvents([makeEvent({ source: "onepa" })]);
 
@@ -1316,6 +1617,68 @@ describe("upsertEvents", () => {
       expect(keywordWrites()).toEqual([]);
     });
   });
+});
+
+/**
+ * What must come before what: the stored rows before anything is judged, the
+ * backstop's look at the stored sessions before the write, the stamp of the
+ * keywords and the cached answers after the rows they are about, and the
+ * caller's own step last.
+ */
+it("reads, asks, writes and follows up in this order", async () => {
+  store(...Array.from({ length: 50 }, (_, i) => ({ source_id: `ev-${i}`, title: "Jazz Concert" })));
+  db.rows("category_keywords").push({
+    id: "k",
+    keyword: "morning exercise",
+    category: "sports",
+    source: null,
+    match_scope: "both",
+    priority: 5,
+    is_active: true,
+  });
+  db.rows("deepseek_category_cache").push({
+    source: "sistic",
+    source_id: "suspicious",
+    categories: ["music"],
+    created_at: "2026-04-01T00:00:00.000Z",
+    hit_count: 0,
+  });
+  const steps = () => db.requests.map((r) => `${r.op} ${r.table}`);
+  let before: string[] = [];
+
+  await upsertEvents(
+    [
+      ...Array.from({ length: 50 }, (_, i) =>
+        makeEvent({ source_id: `ev-${i}`, title: "Jazz Concert" }),
+      ),
+      makeEvent({ source_id: "exercise", title: "Morning Exercise", price_min: 5 }),
+      makeEvent({ source_id: "suspicious", title: "Random Mystery Gathering" }),
+      makeEvent({
+        source_id: "weekly",
+        title: "Jazz Concert",
+        is_recurring: true,
+        raw_date_text: "Every Saturday",
+      }),
+    ],
+    { afterWrite: async () => void (before = steps()) },
+  );
+
+  expect(before).toEqual([
+    "select events",
+    "select events",
+    "select category_keywords",
+    "select events",
+    "select deepseek_date_cache",
+    "upsert deepseek_date_cache",
+    "upsert events",
+    "upsert events",
+    "upsert events",
+    "update category_keywords",
+    "select deepseek_category_cache",
+    "update deepseek_category_cache",
+    "update events",
+  ]);
+  expect(steps()).toEqual(before);
 });
 
 describe("upsertOccurrences", () => {
