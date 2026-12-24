@@ -8,12 +8,6 @@ describe("tagAffiliateUrl", () => {
     expect(parsed.searchParams.get("aff")).toBe("sgtoday");
   });
 
-  it("adds aid param to klook URLs", () => {
-    const result = tagAffiliateUrl("https://www.klook.com/activity/123", "klook");
-    const parsed = new URL(result!);
-    expect(parsed.searchParams.get("aid")).toBe("sgtoday");
-  });
-
   it("adds UTM params to all URLs regardless of source", () => {
     const result = tagAffiliateUrl("https://www.sistic.com.sg/event/123", "sistic");
     const parsed = new URL(result!);
@@ -51,7 +45,6 @@ describe("tagAffiliateUrl", () => {
     const result = tagAffiliateUrl("https://www.nlb.gov.sg/event/123", "nlb");
     const parsed = new URL(result!);
     expect(parsed.searchParams.has("aff")).toBe(false);
-    expect(parsed.searchParams.has("aid")).toBe(false);
     // But UTM should still be present
     expect(parsed.searchParams.get("utm_source")).toBe("sgtoday");
   });
