@@ -2,7 +2,7 @@
 
 `apps/web` is the Next.js 15 App Router site at sgtoday.sg, plus its admin panel. Public pages are prerendered at build time in English (`/`) and Chinese (`/zh`). Each reads events once through `getEvents()`, and a client component refetches and filters them in the browser. Per-request edge code covers the middleware, the API routes, machine-readable feeds, OG images and the admin panel. The admin panel lets an allow-listed operator review flagged events, manage learned rules and inspect scraper runs.
 
-Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 223 source files and 22,828 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
+Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 222 source files and 22,790 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
 
 ## Entry points
 
