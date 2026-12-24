@@ -1,4 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
@@ -77,7 +78,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
         locale={locale}
       />
       <DatasetJsonLd />
-      <StaticEventsForCrawlers events={prefetched.initialEvents} />
+      <StaticEventsForCrawlers events={firstEventsFirst(prefetched.initialEvents, "today")} />
       <HomeClient
         {...prefetched}
         heroVariant="home"

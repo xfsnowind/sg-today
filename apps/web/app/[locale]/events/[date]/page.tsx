@@ -1,4 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
@@ -75,7 +76,7 @@ export default async function DatePage({
       />
       {/* English on every locale by design (i18n spec, Decision 7.4). */}
       <StaticEventsForCrawlers
-        events={prefetched.initialEvents}
+        events={firstEventsFirst(prefetched.initialEvents, date)}
         heading={`Singapore Events ${DATE_LABELS[date]}`}
       />
       <HomeClient {...prefetched} initialDate={date} heroVariant="date" heroDateLabel={dateLabel} />

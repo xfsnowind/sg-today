@@ -1,5 +1,10 @@
-import { getEvents, type EventFilters, type ViewPart } from "@sg-today/supabase-client";
-import { isEventOver, type Event } from "@sg-today/types";
+import {
+  getDateRange,
+  getEvents,
+  type EventFilters,
+  type ViewPart,
+} from "@sg-today/supabase-client";
+import { isEventOver, type DateFilter, type Event } from "@sg-today/types";
 import { byStartAsc } from "@/lib/concert-rail-rank";
 
 /**
@@ -11,9 +16,34 @@ import { byStartAsc } from "@/lib/concert-rail-rank";
 const MAX_STARTING_READS = 4;
 
 /**
- * The events of a date view that a list of `limit` has room for: first what
- * starts in the window, then what runs already, last what is over. By start time
- * alone, the events that run for months hid all of today's (#753, #760).
+ * The order of a list that is cut: first what starts in the window, then what
+ * runs already, the one that ends first in front, last what is over. By start time
+ * alone, the events that run for months hid all of today's (#753, #760, #772).
+ */
+function inListOrder({ starting, running, over }: Record<ViewPart, Event[]>): Event[] {
+  const endMs = (e: Event) => new Date(e.end_time ?? e.start_time).getTime();
+  return [
+    ...starting.sort(byStartAsc),
+    ...running.sort((a, b) => endMs(a) - endMs(b)),
+    ...over.sort(byStartAsc),
+  ];
+}
+
+/** The events of a date view that a page has read already, in the order of {@link fetchFirstEvents}. */
+export function firstEventsFirst(events: Event[], date: DateFilter): Event[] {
+  const now = new Date();
+  const windowStart = new Date(getDateRange(date, now).start).getTime();
+  const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
+  for (const e of events) {
+    const runs = new Date(e.start_time).getTime() < windowStart;
+    rows[isEventOver(e, now.getTime()) ? "over" : runs ? "running" : "starting"].push(e);
+  }
+  return inListOrder(rows);
+}
+
+/**
+ * The events of a date view that a list of `limit` has room for, in the order of
+ * `inListOrder`.
  *
  * `events` can be longer than `limit`: it has every session of the window.
  * `truncated` says that the window holds more than the list. When that is
@@ -64,10 +94,6 @@ export async function fetchFirstEvents(
     if (room > 0) await readPart(part, room + inSessions.size);
   }
 
-  const events = [
-    ...rows.starting.sort(byStartAsc),
-    ...rows.running,
-    ...rows.over.sort(byStartAsc),
-  ];
+  const events = inListOrder(rows);
   return { events, running: new Set(rows.running), truncated: events.length > limit };
 }

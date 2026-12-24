@@ -81,6 +81,7 @@ export default async function ExhibitionsPage({ params }: { params: Promise<{ lo
       <StaticEventsForCrawlers
         events={exhibitions.slice(0, 30)}
         heading="Exhibitions and attractions in Singapore"
+        allDay
       />
       <ExhibitionsClient events={initialEvents} browseAllSlot={<BrowseAllNav locale={locale} />} />
     </>
