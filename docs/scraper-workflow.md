@@ -2442,9 +2442,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **A day or an hour that does not exist is not stored (#777).** A day
   of the card's `dates[]` that the calendar does not have is left out
   and named under Watch. A card with no real day left gives no row, like
-  one with no dates yet, and its page is not opened. An hour in the text
-  of the page that no clock has (`45PM`, `11.75AM`) is not taken: after
-  "Doors open time" the search ends, elsewhere the next place is asked.
+  one with no dates yet, and its page is not opened. An hour that no
+  clock has (`45PM`, `11.75AM`) is not taken. The Dates panel then has a
+  day and no hour. In the text of the page, the search ends after "Doors
+  open time", and elsewhere the next place is asked.
   Such a start ended the run, or the database refused every row in its
   request.
 - **A run without the AEM blob writes nothing (#293).** Cards on the
