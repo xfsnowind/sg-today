@@ -324,7 +324,6 @@ describe("nparks: a price whose detail page was not read (#346, #441)", () => {
   });
 
   it("takes the amount the card itself shows over the stored one", async () => {
-    // A "Donation of $X" title makes the card free, so its page is read too.
     const donation = (amount: number) =>
       card("tree", `$${amount}.00`, `Donation of $${amount} per tree`);
     serve([donation(300)], () => detail("$300.00 per Number of Tree(s)"));
@@ -335,6 +334,14 @@ describe("nparks: a price whose detail page was not read (#346, #441)", () => {
     await scrapeNParks();
 
     expect(stored()).toMatchObject({ is_free: false, price_min: 350, price_max: 350 });
+  });
+
+  it("asks the donation in the title, though the card and the page say Free (#511)", async () => {
+    serve([card("tree", "Free", "Donation of $300 per tree")], () => detail("Free"));
+    await scrapeNParks();
+
+    expect(stored()).toMatchObject({ is_free: false, price_min: 300, price_max: 300 });
+    expect(stored().category).not.toContain("free");
   });
 
   it("keeps a stored Free for a card that says nothing about the price", async () => {

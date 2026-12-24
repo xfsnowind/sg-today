@@ -30,8 +30,10 @@ const PURE_MODULES = new Set([
   "lib/fetch/html-utils.ts",
   "lib/jsonld/jsonld-event-safe.ts",
   "lib/jsonld/jsonld-extractor.ts",
+  "lib/occurrences/occurrence-classifier.ts",
   "lib/occurrences/occurrence-generator.ts",
   "lib/occurrences/occurrence-text-parser.ts",
+  "lib/occurrences/pending-occurrences.ts",
   "lib/dates/schedule-parser.ts",
   "lib/dates/sgt-time.ts",
   // An in-memory list that the digest reads after the run.

@@ -495,6 +495,16 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
 乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
 
+**写明金额的捐款算收费**（#511，所有者 2026-12-24 的决定）。
+"Donation of $300 per tree" 和 "Free admission. Donation of $10 welcome."
+都是收费活动。`_price-base.ts` 的 `readDonation` 从标题和描述里读出金额，
+源说免费的活动由 `upsertEvents` 把这个金额存成价格，所以对每个源都有效，
+`categorizeEvent` 也不会把它放进 `free` 分类。"Donations are welcome" 没有
+金额，不改变任何东西；献血也不算，别人捐的钱也不算："raised donations of
+$4,000"、"the sponsor makes a donation of $5"、"$2 from every book sold"。
+后面跟着 "for every participant" 的金额，只有写了 minimum、suggested 或
+recommended 才算，否则分不清由谁付。源没有说免费的活动，不会把捐款金额当成票价。
+
 ### 2.5 分类标注
 
 **职责。** 给每个事件分配一个或多个分类标签。
@@ -546,6 +556,8 @@ Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的
    源感知默认值（gbtb/natgallery → arts；sistic/sportshub tour/live
    → music）→
    描述价格检测（`$XX` / `SGD XX` 阻止假 "free"）。
+   收费的活动（`is_free: false`，或价格大于 0）不会进 `free`，不管关键词或学到的
+   规则怎么说：一场 $12 的桌游夜曾因为 "complimentary welcome drink" 进了这个分类（#813）。
 3. 文本规范化剥掉词内标点（`K!DZ` → `KDZ`）。`@` 和 HTML 实体隔开的是两个词，所以换成空格，
    `&rsquo;` 换成撇号（`Yoga@Bishan`、`Children&rsquo;s`）。邮箱地址里的 `@` 仍然剥掉（#468）。
 4. 没匹中任何关键词的事件 → `["others"]`。
@@ -1586,7 +1598,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710）。超过 `MAX_PAGES` = 5 页 = **budget** 截断（#262） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
 | **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
-| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form），每页 9 条，读到翻页器的最后一页，最多 `MAX_PAGES` = 30 页；更多 = **budget** 截断（#262） | 只补价格：卡片写 "Free"、没有金额，或标题是捐款的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 300 个（更多 = **budget** 截断）；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346），遇到 403 或 429 就停止读 detail 页 | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
+| **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form），每页 9 条，读到翻页器的最后一页，最多 `MAX_PAGES` = 30 页；更多 = **budget** 截断（#262） | 只补价格：卡片写 "Free" 或没有金额的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 300 个（更多 = **budget** 截断）；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346），遇到 403 或 429 就停止读 detail 页 | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html` 里的 `cardListing` JSON blob；读不到 blob 的那轮什么都不写（#293） | 每个 detail 页：日期和时间、票价、开票文字 | blob 的 `dates[]` → detail 页的 Dates 面板 → 页面上带标签的时间 | `extractKallangPrice`（锚定"Price"标签）→ `extractKallangPriceTable` | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710）。每个月最多 `MAX_PAGES` = 40 页、每页 20 条；更多 = **budget** 截断（#262）。遇到 403 或 429 后不再请求下个月 | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
@@ -1991,7 +2003,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      `free-roaming`、`free-flow` 不算；"free and ticketed programmes"
      只有一部分免费，也不算（#478）
   3. **负向短路** 当标题或描述显式含 `S$X` / `SGD X` / `$X` →
-     返回 `false`
+     返回 `false`。#511 之前，前面是空格的 `$` 读不到（"Free gift with
+     every $50 ticket"）。"$2 off drinks" 和 "Win $1,000 in prizes" 不算价格
 - **Upsert 价格优先矫正。** DB 中非零价格永远战胜乐观的 free flag。
 
 #### gbtb
@@ -2011,9 +2024,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   前面，其中一条会把最后一天的年份给第一天。
 - **`info` 里没有任何文字（#710）**：活动不入库，已存的行算作 `unwritten`，不算
   abandoned。以前它每次运行都被改到当天。
-- **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
-  kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
-  营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
+- **`info` 里没有日期，也不是下面几种写法**（"Ongoing 9.00am - 9.00pm
+  18 Marina Gardens Drive"，kind `"fallback"`）：`handle()` 把它放在抓取当天
+  的 SGT 日期，带上营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
   只能按当前时钟回答，而答案缓存 60 天会一直重放那一天，第 2 天行
   就又结束了（sistic 的 `hasCalendarDate` 门是同一个教训）。#88 之前
   它被写成 UTC 日期，03:00 SGT 抓取时就已经结束。
@@ -2030,16 +2043,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   文字都由 `WEEK_WORDS` 组成时才这样：星期几、钟点、园区里的地名。旁边还有日期、
   “fortnightly”、“No shows on Mondays” 或新地名时，只留下一场，日报的 Watch 一栏
   会引用这段文字：那个词如果不限制场次，就把它加进去。下面的 "Daily" 也按这条规则。
-  只写 “Ongoing” 和钟点、没有星期几的（Cloud Forest）仍然只在抓取当天。
 - **某段时间改用别的钟点的每周演出**（Borealis：`Every Sat, Sun & Mon
   8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm - 9.20pm`）：
   解析器把这段时间作为起止返回，对所有源都一样，里面每一场都用这段时间的
   钟点。以前这段时间的最后一天被读成唯一的一场（#662）。后面还有别的日期时，
   不算这种写法。
-- **只写 "Daily" 和钟点、没有日期**（Garden Rhapsody，kind `"daily"`）：行从今天
-  开始，没有结束，`showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
+- **只写 "Daily" 或 "Ongoing" 和钟点、没有日期**（Garden Rhapsody；Cloud Forest 的
+  `Ongoing 9.00am - 9.00pm`，kind `"daily"`）：网站上每天都有它，其中 "Ongoing" 是
+  所有者 2026-12-24 的决定。行从今天开始，整个活动没有结束日，
+  `showsAhead()` 给它从今天起 32 天的每一场，和 mandai 一样
   （`OPEN_RUN_DAYS`：首页日期选择器能选到的最远一天，#709），每次抓取
-  重新写。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
+  重新写。文字里写了星期几时，"Ongoing" 不等于每天："Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" 一周六天，和 "Ongoing Wed - Fri: 4.00pm" 一样。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
   网站上消失（#681）。加场本身不存。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。

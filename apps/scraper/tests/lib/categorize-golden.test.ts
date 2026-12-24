@@ -62,9 +62,15 @@ const TABLE: Array<[string, Row, { categories: string[]; fired: string[] }]> = [
     { categories: ["tech"], fired: [] },
   ],
   [
-    "the free keyword table tags free even when isFree is false",
-    { title: "Free Admission Day at the Museum", isFree: false },
+    "the free keyword table tags free beside an amount, when nothing says what a visit costs",
+    { title: "Free Admission Day at the Museum", description: "Parking is $5" },
     { categories: ["arts", "free"], fired: [] },
+  ],
+  [
+    // Until #813 the keyword won, and a game night for $12 was in the list of free events.
+    "the free keyword table does not tag what is not free",
+    { title: "Free Admission Day at the Museum", isFree: false },
+    { categories: ["arts"], fired: [] },
   ],
   [
     "several tables, in table order",

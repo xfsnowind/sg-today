@@ -710,6 +710,66 @@ describe("categorizeEvent", () => {
       });
       expect(cats).not.toContain("free");
     });
+
+    // Owner, 2026-12-24 (#511). The words "free admission" are a keyword of their own.
+    it.each([undefined, true, false])(
+      "does NOT tag as free an event that names a donation, with isFree %s",
+      (isFree) => {
+        const description = "Free admission. Donation of $10 welcome.";
+        expect(categorize("Choir Evening", description, { isFree })).toEqual(["music"]);
+      },
+    );
+
+    // #813: in the list of free events stood a game night for $12, because of its drink.
+    it.each<[string, string, { isFree: boolean; priceMin?: number; priceMax?: number }]>([
+      [
+        "a complimentary drink",
+        "Entry: **$12/pax** Inclusive of a complimentary welcome drink",
+        { isFree: false, priceMin: 12, priceMax: 12 },
+      ],
+      [
+        "free entry for small children",
+        "$8 per person. Free entry for those under 3 years old",
+        { isFree: false, priceMin: 8, priceMax: 8 },
+      ],
+      [
+        "free admission for citizens",
+        "Free admission for Singapore Citizens",
+        { isFree: false, priceMin: 0, priceMax: 4 },
+      ],
+      [
+        "a zone with free entry beside a run that is not free",
+        "This is a paid event, while the outdoor zone is free entry",
+        { isFree: false },
+      ],
+    ])("does NOT tag a paid event as free for %s", (_, description, price) => {
+      expect(categorize("Choir Evening", description, price)).toEqual(["music"]);
+    });
+
+    it("does NOT tag a paid event as free by a learned keyword", () => {
+      const learnedRules = ["free", "arts"].map((category) => ({
+        keyword: "open house",
+        category,
+        source: null,
+        match_scope: "title" as const,
+        priority: 1,
+      }));
+      const paid = { isFree: false, priceMin: 18, priceMax: 18, learnedRules };
+      expect(categorize("Studio Open House", null, paid)).toEqual(["arts"]);
+      expect(categorize("Studio Open House", null, { isFree: true, learnedRules })).toEqual([
+        "free",
+        "arts",
+      ]);
+    });
+
+    it("still tags as free by its text when nothing is known of the price", () => {
+      expect(categorize("Choir Evening", "Free admission. $5 parking.")).toEqual(["music", "free"]);
+    });
+
+    it("still tags as free when the donation has no amount", () => {
+      const description = "Free admission. Donations are welcome.";
+      expect(categorize("Choir Evening", description, { isFree: true })).toEqual(["music", "free"]);
+    });
   });
 
   // --- Fix 2: Source-aware gbtb/natgallery → arts ---
