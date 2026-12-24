@@ -857,6 +857,15 @@ const HOURS = new RegExp(
 const CLOCK =
   /\d\s*[ap]\.?m\b|\b\d{1,2}:\d{2}\b|\b\d{3,4}\s*h(?:ou)?rs?\b|\b(?:noon|midday|midnight)\b/i;
 
+/** The hours of notes that are open every day at one time, "Daily: 10am - 5pm", else null (#844). */
+export function dailyHours(notes: string): { start: string; end: string } | null {
+  const [, daily, opening, times = "", behind] = HOURS.exec(notes) ?? [];
+  const [hours, ...others] = daily || opening || behind ? readTimes(times) : [];
+  return hours?.end_time && others.length === 0
+    ? { start: hours.start_time, end: hours.end_time }
+    : null;
+}
+
 /**
  * One range of four hours or more within a day: an exhibition is open so long, and few shows
  * are. "8pm - 1am" is a night out.

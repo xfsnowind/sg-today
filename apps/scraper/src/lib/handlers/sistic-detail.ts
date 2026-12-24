@@ -20,7 +20,11 @@ import {
   runEndDay,
   scheduleDays,
 } from "../occurrences/occurrence-generator.js";
-import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
+import {
+  dailyHours,
+  parseDatedSchedule,
+  parseOccurrenceText,
+} from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
@@ -380,15 +384,15 @@ export function parseDetailScheduleLocal(
     if (explicit && explicit.firstDate) {
       // Pull a time from event_date (preferred — same string as the date)
       // or from event_date_notes if present.
-      let start = explicit.time ?? null;
-      if (!start && detail.event_date_notes) {
-        start = parseTimeToHHMM(notesText(detail.event_date_notes));
-      }
+      const notes = explicit.time ? "" : notesText(detail.event_date_notes ?? "");
+      const hours = dailyHours(notes);
+      // `extendedRun` says whether a run goes on after the listing's.
+      const { endDate = "9999" } = listedRun(bounds);
       return {
-        start: start ?? "00:00",
-        end: null,
+        start: explicit.time ?? hours?.start ?? parseTimeToHHMM(notes) ?? "00:00",
+        end: hours?.end ?? null,
         date: explicit.firstDate,
-        endDate: explicit.lastDate,
+        endDate: explicit.lastDate && explicit.lastDate > endDate ? endDate : explicit.lastDate,
       };
     }
   }
