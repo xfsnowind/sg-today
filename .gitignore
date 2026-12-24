@@ -18,23 +18,6 @@ dist/
 # NOT throwaway: it is the committed Phase 4 step of the audit skill.
 apps/scraper/scripts/agent-*.ts
 !apps/scraper/scripts/agent-retry-comprehensive.ts
-# Belt-and-suspenders for any legacy code still writing to apps/scraper/ —
-# the current pipeline writes everything to /tmp/ instead.
-audit.db
-apps/scraper/audit-*.json
-apps/scraper/audit-*.mjs
-apps/scraper/audit-result-*.json
-apps/scraper/category-audit-*.json
-apps/scraper/agent[A-Z0-9]-*.json
-apps/scraper/unchecked-*.json
-apps/scraper/retry-*.json
-apps/scraper/retry-*.mjs
-apps/scraper/verify-*.mjs
-apps/scraper/issues-list.json
-apps/scraper/events-data.json
-apps/scraper/salvage-*.ts
-apps/scraper/salvage-*.mjs
-apps/scraper/salvage-*.json
 
 tsconfig.tsbuildinfo
 
