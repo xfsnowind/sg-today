@@ -22,6 +22,7 @@
  */
 
 import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { stripHtmlTags } from "../lib/fetch/html-utils.js";
 import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
@@ -162,13 +163,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const sourceId = slugFromUrl(finalUrl);
   if (!sourceId) return null;
 
-  const description = nd.description
-    ? nd.description
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 500)
-    : null;
+  const description = nd.description ? stripHtmlTags(nd.description).slice(0, 500) : null;
 
   // Prefer the structured tier prices from the blob; fall back to the HTML
   // price table so a page that omits the tabs still gets a price.
