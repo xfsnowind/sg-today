@@ -20,8 +20,8 @@
  * of the helpers below is checked, so moving or splitting a file keeps it
  * guarded, and a new call site is guarded the day it lands. Today that is
  * `lib/store/upsert.ts` (the occurrence backstop, the loop with the largest fan-out),
- * `sources/sistic.ts`, `sports-hub.ts`, `nparks.ts`, `gardens-by-the-bay.ts`,
- * `stb.ts` and `mandai.ts`.
+ * `lib/price/price-enrichment.ts` (visitsg and mandai), `sources/sistic.ts`,
+ * `sports-hub.ts`, `nparks.ts` and `gardens-by-the-bay.ts`.
  *
  * Rename blockers: the helper names in `HELPERS`, `mapWithConcurrency` and
  * `DEEPSEEK_CONCURRENCY`. Renaming one fails this file with a message that says

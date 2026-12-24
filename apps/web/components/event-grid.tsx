@@ -1,4 +1,4 @@
-import type { Event } from "@sg-today/types";
+import type { DateView, Event } from "@sg-today/types";
 import { EventCard } from "./event-card";
 
 export function EventGrid({
@@ -8,7 +8,7 @@ export function EventGrid({
   markEnded = false,
 }: {
   events: Event[];
-  dateFilter?: string;
+  dateFilter?: DateView;
   priorityCount?: number;
   /** Grey + badge cards that are already over — see EventCard's `markEnded`. */
   markEnded?: boolean;

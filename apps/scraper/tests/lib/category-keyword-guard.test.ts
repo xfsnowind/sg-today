@@ -7,12 +7,12 @@
  * boundaries can't help — `"2026"` IS a whole word. Only the reusable rule is
  * withheld; the DeepSeek correction to `events.category` still lands.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
-// category-fix.ts imports supabase, whose module-load init throws without env.
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-
-import { isUsableCategoryKeyword, buildKeywordRules } from "../../src/lib/category/category-fix.js";
+import {
+  isUsableCategoryKeyword,
+  buildKeywordRules,
+} from "../../src/lib/category/category-anchor.js";
 
 describe("isUsableCategoryKeyword", () => {
   it("rejects a bare year — the production rule that mislabelled 3,247 events", () => {

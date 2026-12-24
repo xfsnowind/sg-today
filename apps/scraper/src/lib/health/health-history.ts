@@ -24,7 +24,7 @@
 import { DateTime } from "luxon";
 import type { EventbriteCleanupFailure } from "../store/cleanup-eventbrite.js";
 import { MAX_LISTED_URLS, type FetchFailure } from "./fetch-failure-stats.js";
-import type { RuleFailure, RuleReadFailure } from "../rules/rule-engine.js";
+import type { RuleFailure, RuleReadFailure } from "../rules/learned-rules.js";
 import { SGT } from "../dates/sgt-time.js";
 import type { StructureWarning } from "./structure-warnings.js";
 

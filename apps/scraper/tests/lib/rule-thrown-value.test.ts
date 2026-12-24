@@ -46,7 +46,9 @@ const db = await vi.hoisted(async () => {
 });
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-import { tryRules, drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
+
+import { tryRules } from "../../src/lib/rules/rule-engine.js";
 import {
   tryPricePatterns,
   clearPricePatternCache,

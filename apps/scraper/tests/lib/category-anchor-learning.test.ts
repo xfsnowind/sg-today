@@ -28,12 +28,12 @@ vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
 
+import { buildCategoryPrompt } from "../../src/lib/category/category-batch.js";
 import {
-  buildCategoryPrompt,
   buildKeywordRules,
   chooseAnchor,
   extractCategoryKeyword,
-} from "../../src/lib/category/category-fix.js";
+} from "../../src/lib/category/category-anchor.js";
 
 describe("buildCategoryPrompt asks for an anchor", () => {
   const events = [

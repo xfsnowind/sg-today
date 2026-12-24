@@ -21,9 +21,6 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/category/categorize.js", () => ({
-  categorizeEvent: vi.fn(() => ["family"]),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

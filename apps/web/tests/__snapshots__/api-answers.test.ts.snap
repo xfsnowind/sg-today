@@ -1,5 +1,21 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
+exports[`a reader posts to /api/'contact' > 'a number as the name' 1`] = `
+[
+  {
+    "from": "SG Today Contact <onboarding@resend.dev>",
+    "html": "<p><strong>Issue type:</strong> Data source / takedown request (cease-and-desist) <code>(data-source)</code></p>
+<p><strong>From:</strong> Anonymous &lt;ann@example.com&gt;</p>
+<hr/>
+<div style="white-space:pre-wrap">Take it
+down &amp; out</div>",
+    "reply_to": "ann@example.com",
+    "subject": "[SG Today Contact / data-source] Data source / takedown request (cease-and-desist)",
+    "to": "inbox@example.com",
+  },
+]
+`;
+
 exports[`a reader posts to /api/'contact' > 'every field' 1`] = `
 [
   {
@@ -381,6 +397,22 @@ exports[`a reader posts to /api/'report-event' > 'only the needed fields' 1`] = 
   </div>
 </div>",
     "subject": "[Event Report] Wrong date, Already sold out — Jazz & <b>Blues</b>",
+    "to": "inbox@example.com",
+  },
+]
+`;
+
+exports[`a reader posts to /api/feedback > 'a file as the name' 1`] = `
+[
+  {
+    "from": "SG Today Feedback <onboarding@resend.dev>",
+    "html": "<p><strong>From:</strong> Anonymous &lt;ann@example.com&gt;</p>
+<p><strong>Subject:</strong> The map &amp; more</p>
+<hr/>
+<div style="white-space:pre-wrap">Nice
+site</div>",
+    "reply_to": "ann@example.com",
+    "subject": "[SG Today Feedback] The map & more",
     "to": "inbox@example.com",
   },
 ]

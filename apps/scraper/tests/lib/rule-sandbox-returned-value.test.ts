@@ -24,6 +24,7 @@ import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-sa
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
+const LEARNED_RULES = new URL("../../src/lib/rules/learned-rules.ts", import.meta.url).href;
 const PRICE_RUNNER = new URL("../../src/lib/price/price-runner.ts", import.meta.url).href;
 
 /** Far above the sandbox timeout and a child's start-up, far below the 20 s test timeout. */
@@ -122,7 +123,8 @@ function tryDateRule(body: string): ChildRun {
     is_active: true,
   };
   return runInChild(`
-const { tryRules, drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
+const { tryRules } = await import(${JSON.stringify(RULE_ENGINE)});
+const { drainRuleFailures } = await import(${JSON.stringify(LEARNED_RULES)});
 const out = tryRules([${JSON.stringify(rule)}], ${JSON.stringify(TEXT)});
 say({ out, failures: drainRuleFailures().map((f) => f.error) });
 `);
@@ -142,7 +144,7 @@ function tryPriceRule(body: string): ChildRun {
   return runInChild(`
 globalThis.__rows = { price_patterns: [${JSON.stringify(row)}] };
 const { tryPricePatterns } = await import(${JSON.stringify(PRICE_RUNNER)});
-const { drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
+const { drainRuleFailures } = await import(${JSON.stringify(LEARNED_RULES)});
 const out = await tryPricePatterns("visitsg", ${JSON.stringify(PRICE_TEXT)});
 say({ out, failures: drainRuleFailures().map((f) => f.error) });
 `);

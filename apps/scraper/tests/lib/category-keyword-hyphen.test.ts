@@ -19,16 +19,11 @@
  *
  * The fix requires whitespace on BOTH sides of the separator. The 2,688 titles
  * with a genuine spaced " - Venue" suffix keep being stripped — pinned below and
- * by the pre-existing "Tai Chi Class - Tampines CC" case in category-fix.test.ts.
+ * by the pre-existing "Tai Chi Class - Tampines CC" case in category-anchor.test.ts.
  */
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
-vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
-  clearCategoryKeywordCache: vi.fn(),
-}));
-
-import { extractCategoryKeyword } from "../../src/lib/category/category-fix.js";
+import { extractCategoryKeyword } from "../../src/lib/category/category-anchor.js";
 
 describe("extractCategoryKeyword keeps joint hyphenated words", () => {
   it("keeps a leading compound word instead of collapsing to one letter", () => {

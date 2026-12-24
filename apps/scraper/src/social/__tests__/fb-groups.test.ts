@@ -8,6 +8,7 @@ import {
   groupLink,
   postByError,
   postDate,
+  scopeOf,
   WEEK_LISTS_FROM,
   fridayOfWeek,
   weekDir,
@@ -22,12 +23,12 @@ describe("FB_GROUPS", () => {
     expect(uniq(FB_GROUPS.map((g) => g.slug))).toBe(true);
     expect(uniq(FB_GROUPS.map((g) => g.n))).toBe(true);
     expect(uniq(FB_GROUPS.map((g) => g.url))).toBe(true);
-    expect(uniq(FB_GROUPS.filter((g) => g.utmCampaign).map((g) => g.utmCampaign))).toBe(true);
+    expect(uniq(FB_GROUPS.flatMap((g) => g.link?.campaign ?? []))).toBe(true);
   });
 
-  // A group that allows a link needs a campaign, or its traffic is invisible in GA4.
-  it("gives every link-allowing group a UTM campaign, and no-link groups none", () => {
-    for (const g of FB_GROUPS) expect(Boolean(g.utmCampaign)).toBe(g.links);
+  // An empty or odd campaign makes the group's traffic invisible in GA4.
+  it("gives every link a UTM campaign", () => {
+    for (const g of FB_GROUPS) if (g.link) expect(g.link.campaign, g.slug).toMatch(/^[a-z0-9-]+$/);
   });
 
   // Added 2026-11-02 after the Page joined them; rules read that day.
@@ -129,7 +130,7 @@ describe("FB_GROUPS", () => {
       fitness: ["weekend/sports"],
       food: ["weekend/food"],
     };
-    for (const g of FB_GROUPS) expect(landingFor[g.audience]).toContain(g.landing);
+    for (const g of FB_GROUPS) expect(landingFor[g.audience]).toContain(g.link?.landing);
     expect(groupLink(bySlug("all-about-singapore-arts"), "2026-12-04")).toBe(
       "https://sgtoday.sg/events/weekend/arts?utm_source=facebook&utm_medium=group&utm_campaign=allabout-arts&utm_content=2026-12-w1",
     );
@@ -162,7 +163,6 @@ describe("FB_GROUPS", () => {
   // dropped for it).
   it("lets every group's post link to the site", () => {
     for (const g of FB_GROUPS) {
-      expect(g.links, g.slug).toBe(true);
       expect(groupLink(g, "2026-12-04"), g.slug).toMatch(/^https:\/\/sgtoday\.sg\/events\/weekend/);
       expect(groupLink(g, "2026-12-11"), g.slug).toMatch(
         /^https:\/\/sgtoday\.sg\/events\/(weekend|week)[/?]/,
@@ -186,11 +186,8 @@ describe("FB_GROUPS", () => {
   // post by hand with no fixed wait and needs a 10-day gap, so a Monday list
   // could surface midweek (#9 and #17, which approved posts, were dropped).
   it("posts a week list on Monday or Tuesday, and a weekend list Wednesday to Saturday", () => {
-    for (const g of FB_GROUPS) {
-      expect(g.scope === "week", g.slug).toBe(g.slot.day === "mon" || g.slot.day === "tue");
-      expect(g.landing.split("/")[0], g.slug).toBe(g.scope);
-    }
-    expect(FB_GROUPS.filter((g) => g.scope === "week").map((g) => g.slug)).toEqual([
+    for (const g of FB_GROUPS) expect(g.link?.landing.split("/")[0], g.slug).toBe(scopeOf(g));
+    expect(FB_GROUPS.filter((g) => scopeOf(g) === "week").map((g) => g.slug)).toEqual([
       "sengkang-punggol-neighbours",
       "sg-parents-primary",
       "our-tampines-hub",
@@ -199,7 +196,7 @@ describe("FB_GROUPS", () => {
   });
 
   it("keeps the week list to groups that post at once and have no repost gap", () => {
-    for (const g of FB_GROUPS.filter((x) => x.scope === "week")) {
+    for (const g of FB_GROUPS.filter((x) => scopeOf(x) === "week")) {
       expect(g.repostGapDays, g.slug).toBeNull();
       expect(g.slot.time, g.slug).not.toMatch(/approval/i);
     }
@@ -322,7 +319,7 @@ describe("groupLink", () => {
 
   // No registered group bans links any more; the rule stays for a future one.
   it("is null for a group whose rules ban links", () => {
-    const noLink = { ...bySlug("great-activities-for-kids"), links: false, utmCampaign: null };
+    const noLink = { ...bySlug("great-activities-for-kids"), link: null };
     expect(groupLink(noLink, "2026-10-30")).toBeNull();
   });
 });

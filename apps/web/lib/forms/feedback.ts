@@ -20,10 +20,12 @@ export function writeFeedback(feedback: FeedbackRequest): FormData {
   return form;
 }
 
-/** Trims the texts. A missing one is empty. Throws on a file in place of a text. */
+/** Trims the texts. One that is missing, or a file, is empty. */
 export function readFeedback(form: FormData): FeedbackRequest {
-  const text = (field: Exclude<keyof FeedbackRequest, "files">) =>
-    (form.get(field) as string | null)?.trim() ?? "";
+  const text = (field: Exclude<keyof FeedbackRequest, "files">) => {
+    const value = form.get(field);
+    return typeof value === "string" ? value.trim() : "";
+  };
   return {
     name: text("name"),
     email: text("email"),

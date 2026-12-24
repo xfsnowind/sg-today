@@ -6,7 +6,7 @@
  * promoter may APPEND a presale tier to prose and the same text therefore has
  * to be re-read.
  *
- * 🔴 The filter runs in the QUERY, not in memory. `price-auto-fix.ts:155`
+ * 🔴 The filter runs in the QUERY, not in memory. `runPriceFix`
  * records why in its own comment: "Without this filter the repeat billing just
  * moves out of the scrape and into every audit run." Here the currency is HTTP
  * detail requests rather than DeepSeek tokens, but the shape is identical.
