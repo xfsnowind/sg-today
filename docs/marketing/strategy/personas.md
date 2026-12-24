@@ -45,7 +45,7 @@
 
 - "Free" category filter surfaces all no-cost events across 14 sources in one view
 - Weekend filter shows exactly what is available Saturday and Sunday
-- Verified dates (99.3% accuracy) mean no wasted trips to cancelled or rescheduled events
+- Dates checked against the source pages (94.6% right in the June 2026 audit) mean fewer wasted trips to cancelled or rescheduled events
 - Workshops category helps discover skill-building events from OnePA, NLB, and universities
 
 ---
