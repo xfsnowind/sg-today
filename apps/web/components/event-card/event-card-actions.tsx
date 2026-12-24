@@ -124,7 +124,7 @@ export function EventCardActions({ event }: { event: Event }) {
         </button>
       </div>
 
-      {panel === "report" && <ReportModal event={event} open onClose={closePanel} />}
+      {panel === "report" && <ReportModal event={event} onClose={closePanel} />}
       {panel === "overflow" && (
         <OverflowSheet
           triggerRef={moreButtonRef}
