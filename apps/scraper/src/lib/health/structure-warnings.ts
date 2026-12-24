@@ -62,7 +62,8 @@ export interface StructureWarning {
    * "unwritten": something listed that this run could not write: stored active
    * rows the listing still names (see `reportAbandonedRows`), so the site keeps
    * their old date, a few visitsg cards with no readable start or end date
-   * (#264, #269; more than half is a parse break and has no kind), the price
+   * (#264, #269; more than half is a parse break and has no kind), a few events
+   * that came without an id, a title or a start (#710, same rule), the price
    * of a few nparks events whose page named none (#441, same rule), an event
    * whose `source_id` an earlier, different event of the run has (#451), a
    * session on a day the calendar does not have, "29 Feb 2027" (#269), an

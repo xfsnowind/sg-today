@@ -1,5 +1,6 @@
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { htmlToText } from "../lib/fetch/html-utils.js";
@@ -50,7 +51,6 @@ interface NLBResponse {
 
 /** Append +08:00 to a naive datetime string like "2026-04-04T11:10:00" */
 export function toSGT(dateTimeStr: string): string {
-  if (!dateTimeStr) return new Date().toISOString();
   // If it already has a timezone offset or Z, return as-is
   if (/[Zz]$|[+-]\d{2}:\d{2}$/.test(dateTimeStr)) return dateTimeStr;
   return `${dateTimeStr}+08:00`;
@@ -120,6 +120,7 @@ export function getMonthRange(year: number, month: number): { fromDate: string; 
 async function scrapeMonth(
   fromDate: string,
   toDate: string,
+  listed: NLBResult[],
   seen: Set<string>,
   inserts: ScraperEvent[],
 ): Promise<void> {
@@ -134,9 +135,11 @@ async function scrapeMonth(
     const results = data.Results;
     console.log(`[nlb] offset=${offset}: ${results.length} events (total=${data.Total ?? "?"})`);
 
+    listed.push(...results);
     for (const item of results) {
       const eventId = item.eventId;
-      if (!eventId || !item.title) continue;
+      const start = item.eventDate?.startDateTime;
+      if (!eventId || !item.title || !start) continue; // `reportMissingFields` names it.
       if (seen.has(eventId)) continue;
       seen.add(eventId);
 
@@ -147,10 +150,6 @@ async function scrapeMonth(
         : item.summary
           ? htmlToText(item.summary).slice(0, 500)
           : null;
-
-      const startTime = item.eventDate?.startDateTime
-        ? toSGT(item.eventDate.startDateTime)
-        : new Date().toISOString();
 
       const endTime = item.eventDate?.endDateTime ? toSGT(item.eventDate.endDateTime) : null;
 
@@ -168,7 +167,7 @@ async function scrapeMonth(
       inserts.push({
         title,
         description: venueDesc,
-        start_time: startTime,
+        start_time: toSGT(start),
         end_time: endTime,
         _categoryHint: `${typeHint} ${venueHint}`,
         is_free: item.isFree ?? true,
@@ -176,12 +175,27 @@ async function scrapeMonth(
         ticket_url: sourceUrl,
         image_url: imageUrl,
         source: "nlb",
-        raw_date_text: item.eventDate?.startDateTime ?? null,
+        raw_date_text: start,
         source_id: eventId,
         source_url: sourceUrl,
       } satisfies ScraperEvent);
     }
 
+    const saysMore = data.Total === undefined || data.Total > offset + results.length;
+    if (data.hasNextPage == null && saysMore) {
+      const detail =
+        "a page has no usable hasNextPage, so the run cannot tell whether the month has " +
+        "more and stopped there";
+      const sample = `offset=${offset} of ${data.Total ?? "?"} (${fromDate}–${toDate})`;
+      console.error(`[nlb] ${detail}: ${sample}`);
+      recordStructureWarning({
+        source: "nlb",
+        selector: "hasNextPage",
+        detail,
+        url: API_URL,
+        sample,
+      });
+    }
     if (!data.hasNextPage) break;
   }
 }
@@ -193,6 +207,7 @@ export const scrapeNLB = defineSource({
 });
 
 async function collectNLB(): Promise<PartlyCollected | null> {
+  const listed: NLBResult[] = [];
   const seen = new Set<string>();
   const inserts: ScraperEvent[] = [];
 
@@ -202,15 +217,27 @@ async function collectNLB(): Promise<PartlyCollected | null> {
 
   // Fetch current month
   const current = getMonthRange(currentYear, currentMonth);
-  await scrapeMonth(current.fromDate, current.toDate, seen, inserts);
+  await scrapeMonth(current.fromDate, current.toDate, listed, seen, inserts);
 
   // Fetch next month for coverage
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
   const nextYear = currentMonth === 12 ? currentYear + 1 : currentYear;
   const next = getMonthRange(nextYear, nextMonth);
-  await scrapeMonth(next.fromDate, next.toDate, seen, inserts);
+  await scrapeMonth(next.fromDate, next.toDate, listed, seen, inserts);
 
   console.log(`[nlb] Total unique events collected: ${inserts.length}`);
+  reportMissingFields({
+    source: "nlb",
+    list: "Results",
+    url: API_URL,
+    events: listed,
+    fields: {
+      eventId: (e) => e.eventId,
+      title: (e) => e.title,
+      "eventDate.startDateTime": (e) => e.eventDate?.startDateTime,
+    },
+    nameOf: (e) => e.title ?? e.eventId,
+  });
 
   if (inserts.length === 0) {
     return null;
