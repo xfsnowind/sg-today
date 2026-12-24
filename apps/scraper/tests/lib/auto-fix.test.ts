@@ -80,13 +80,13 @@ describe("processAutoFix", () => {
     expect(saveRule).not.toHaveBeenCalled();
   });
 
-  it("starts and ends at midnight when the answer gives an empty time", async () => {
+  it("starts and ends at midnight when the answer gives no time", async () => {
     vi.mocked(callDeepSeek).mockResolvedValue({
       extracted: {
         start_date: "2026-12-26",
-        start_time: "",
+        start_time: null,
         end_date: "2026-12-27",
-        end_time: "",
+        end_time: null,
       },
       is_reusable: false,
       confidence: 90,

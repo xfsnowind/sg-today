@@ -85,9 +85,8 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
       title: event.title,
       source,
       rawText: event.raw_date_text,
-      // Same number whether or not this run paid for it. It is what the model
-      // wrote, and nothing checks that it is not null.
-      confidence: result.answer.confidence ?? 0,
+      // Same number whether or not this run paid for it.
+      confidence: result.answer.confidence,
     });
   }
   // Skipped or unanswered: no verdict exists, so leave the event untouched and

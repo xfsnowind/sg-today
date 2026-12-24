@@ -117,7 +117,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `retire-abandoned-rows.ts` | Report or retire rows the listing dropped | live, `retire:abandoned`, `CLAUDE.md`, `docs/data-pipeline.md` §5 | none | 161 | 2026-11-06 |
 | `retire-non-sg-eventbrite.ts` | Cancel overseas Eventbrite rows, dry run by default | one-off 2026-10-02, `retire:non-sg-eventbrite`, `docs/scraper-workflow.md` | none | 99 | 2026-10-02 |
 | `backfill-category.ts` | Add-only category recompute, dry run by default | on demand, `backfill:category` | none | 143 | 2026-08-17 |
-| `seed-tech-keywords.ts` | Seed `tech` and repair rows into `category_keywords` | one-off 2026-08-17, `seed:tech-keywords` | none | 157 | 2026-08-17 |
+| `seed-tech-keywords.ts` | Seed `tech` and repair rows into `category_keywords` | one-off 2026-08-17, `seed:tech-keywords` | none | 160 | 2026-08-17 |
 | `migrate-residual-flags.ts` | Drain three deprecated `review_status` values, calls DeepSeek | one-off 2026-05-03, `docs/superpowers/plans/2026-05-03-inline-autofix-removal.md` | `migrateResidualFlags` | 103 | 2026-05-03 |
 | `smoke-glm.ts` | Probe the GLM endpoint | one-off 2026-05-05, kept as a re-test tool per its header | none | 183 | 2026-05-05 |
 

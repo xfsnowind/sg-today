@@ -21,7 +21,7 @@
  * `feeSettings`-based logic prevail.
  */
 
-import { AMOUNT as NUM, MAX_REASONABLE_PRICE, toNumber } from "./_price-base.js";
+import { AMOUNT as NUM, MAX_REASONABLE_PRICE, type PriceOrFree, toNumber } from "./_price-base.js";
 
 // Labels that introduce a ticket price. Sorted longest-first so multi-word
 // phrases match before single-word substrings. The optional trailing
@@ -191,9 +191,7 @@ function collectBareDollarPrices(text: string): RawMatch[] {
   return out;
 }
 
-export function extractMeetupPriceFromText(
-  text: string,
-): { min: number; max: number; currency: string; isFree: boolean } | null {
+export function extractMeetupPriceFromText(text: string): PriceOrFree | null {
   if (!text) return null;
 
   const labelled = collectLabelledPrices(text);
