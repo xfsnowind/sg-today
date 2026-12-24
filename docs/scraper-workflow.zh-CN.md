@@ -536,7 +536,7 @@ upsert，upsert 对 `${hint} ${title}` 分类。#86 之前重算只读裸标题�
 可疑分类（只剩 `"others"`、或者 sistic/sportshub 只剩 `["arts"]`）
 会在 `upsertEvents` 期间被推到 `category-fix-buffer.ts` 的进程级
 buffer。group 末尾，`flushAll()` 把它排到
-`lib/category/category-fix.ts:processBatch()`：
+`lib/category/category-batch.ts:processBatch()`：
 
 1. 按 20 一批分组,并**拆成两条 lane** —— 见下面的 anchor 成本说明。
    `partitionAnchorBatches()` 与 `category-fix-buffer.ts` 共用,所以两条
@@ -736,10 +736,11 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE —— 通用 wrappers（lib/autofix/inline-autofix.ts）。             │
+│ INLINE —— 通用兜底，每种一个模块。                              │
 │ 按"主路径漏掉"的逐行信号触发。                                  │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
+│   所在文件：lib/autofix/date-backstop.ts                     │
 │   被调用方：gbtb, nparks, sportshub, sistic                   │
 │   触发：    extractDateTime 返回 null（gbtb/nparks/            │
 │             sportshub）OR per-run needsAutoFix Set            │
@@ -750,6 +751,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   → 把高置信度规则持久化到 date_format_rules                  │
 │                                                              │
 │  applyPriceAutoFix(event, source, snippet)                   │
+│   所在文件：lib/price/price-backstop.ts                      │
 │   被调用方：stb (visitsg), mandai                             │
 │   触发：    硬编码抽取器 + tryPricePatterns 都漏；             │
 │             snippet 来自 extractPriceProse                    │
@@ -758,6 +760,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │   → 把高置信度规则持久化到 price_patterns                     │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
+│   所在文件：lib/occurrences/occurrence-backstop.ts           │
 │   被调用方：upsertEvents (lib/store/upsert.ts)                      │
 │   触发：    is_recurring=true AND _pendingOccurrences         │
 │             数组为空                                          │
@@ -770,7 +773,7 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category/category-fix.ts:processBatch()                       │
+│   → lib/category/category-batch.ts:processBatch()                     │
 │   → 20 一批 → 每批 1 次 callDeepSeekCategory()                │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -825,7 +828,7 @@ fetchDeepSeekJson(body, apiKey, tag)
 
 #### 有界并行的 autofix 循环
 
-此前每个 inline-autofix 调用点都是 `for await` 循环，因此第 N+1 个事件的
+此前每个兜底调用点都是 `for await` 循环，因此第 N+1 个事件的
 DeepSeek 调用必须等第 N 个返回才开始。在 300s 截止时间 + 超时永不重试的组合下，
 一个含 9 次完全超时的分组会烧掉 **45 分钟**墙钟时间，且期间**没有任何日志输出**
 （2026-08-09 的运行记录）。这些调用按事件彼此独立，串行没有换来任何东西。
@@ -1239,7 +1242,7 @@ upsertEvents recompute → suspicious 行？
     │     ├─ 流水线成功 → review_status = null，跳过 ②
     │     └─ 流水线漏掉 → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/date-backstop.ts)
     │     raw_date_text 为空时短路；否则：
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
@@ -1283,7 +1286,7 @@ upsertEvents recompute → suspicious 行？
 
 #### 进程级 autofix buffer
 
-`lib/autofix/autofix-buffer.ts` —— 进程级的 inline-autofix 输出 buffer，每个
+`lib/autofix/autofix-buffer.ts` —— 进程级的 autofix 输出 buffer，每个
 scraper-group 由 `buildPerGroupDigest()` 排干，让摘要邮件反映该组
 真正发生了什么。每个 helper 在成功时记一笔（`recordDateAutoResolved`、
 `recordDateNeedsReview`、`recordCategoryFix`、`recordPriceFix`、
@@ -2065,9 +2068,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
      记录源发了什么、打了什么日志、报了什么
    - 运行怎么收尾：在 `SOURCES`（`tests/sources/source-wrap-up.test.ts`）里
      加一行
-   - **inline-autofix 覆盖：** 如果你的 scraper 引了
+   - **兜底覆盖：** 如果你的 scraper 引了
      `applyDateAutoFix` / `applyPriceAutoFix`，mock
-     `lib/autofix/inline-autofix.js` 并断言：date / price 流水线漏掉时
+     `lib/autofix/date-backstop.js` / `lib/price/price-backstop.js` 并断言：date / price 流水线漏掉时
      helper **被** 调用、happy path 上 **不** 被调用（参考
      `tests/sources/onepa.test.ts` 和 `tests/sources/sistic.test.ts`）。
 8. 如有新约定就更新 CLAUDE.md → "Code Conventions" 节。
