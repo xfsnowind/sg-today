@@ -152,7 +152,9 @@ export async function putCachedDeepSeekDate(
       raw_text_sample: sample,
       start_time: answer.startTime,
       end_time: answer.endTime,
-      confidence: answer.confidence,
+      // The column is an integer, and Postgres refuses the whole row for "85.5". Down,
+      // not to the nearest: every bar is a whole number, so 79.5 stays below 80.
+      confidence: Math.floor(answer.confidence),
       is_recurring: answer.isRecurring ?? false,
       occurrence_dates: answer.occurrenceDates ?? null,
       // Explicit so a re-answer restarts the TTL clock: the column default only
