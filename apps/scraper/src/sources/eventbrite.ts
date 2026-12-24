@@ -590,6 +590,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
             title: event.title,
             applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
+            // `applyDescribedTimes` takes an end of "26:00" for no end (#551).
+            keepHoursPastMidnight: ["end_time"],
           });
           let enrichedStart: string | null = null;
           let enrichedEnd: string | null = null;

@@ -39,7 +39,10 @@ export interface DatePolicy<D> {
   tag: string;
   /** `deepseek_date_cache.source` for a scraper source. */
   cacheKey: (source: string) => string;
-  /** The least confidence an answer is stored with. */
+  /**
+   * The least confidence an answer is stored with. At 0 every answer is stored,
+   * one in the wrong form (`malformed`) too: as a prompt that was cut off is.
+   */
   cacheFloor: number;
   /** Does the digest count an answer from the cache? */
   countsCacheHits: boolean;
@@ -76,9 +79,8 @@ export const DATE_POLICY: DatePolicy<DateSpan> = {
   fromAnswer: ({ start_date, start_time, end_date, end_time }) =>
     start_date
       ? {
-          // `||`: an answer may give "" for a time it does not know.
-          start: formatSgtIso(start_date, start_time || null),
-          end: end_date ? formatSgtIso(end_date, end_time || null) : null,
+          start: formatSgtIso(start_date, start_time),
+          end: end_date ? formatSgtIso(end_date, end_time) : null,
         }
       : null,
   fromRow: ({ startTime, endTime }) => (startTime ? { start: startTime, end: endTime } : null),
@@ -99,9 +101,7 @@ export const OCCURRENCE_POLICY: DatePolicy<OccurrenceInsert> = {
   countsCacheHits: false,
   sharesRequests: true,
   fromAnswer: ({ start_date, start_time, end_time }) =>
-    start_date
-      ? { date: start_date, start_time: start_time ?? null, end_time: end_time ?? null }
-      : null,
+    start_date ? { date: start_date, start_time, end_time } : null,
   fromRow: ({ startTime, endTime, occurrenceDates }) =>
     occurrenceDates?.[0]
       ? {
@@ -162,7 +162,8 @@ export async function askDate<D>(
     if (policy.countsCacheHits) recordDateCacheHit(source);
     const dates = policy.fromRow(row);
     // A row without a date is an answer too ("this prose names no single day"),
-    // unless it is the marker of a prompt that was cut off at both ceilings.
+    // unless it is the marker of a prompt that was cut off at both ceilings, or
+    // of an answer in the wrong form.
     return dates || row.confidence > TRUNCATED_CONFIDENCE
       ? { kind: "answered", dates, confidence: row.confidence, response: null }
       : { kind: "unanswered" };
@@ -178,7 +179,7 @@ export async function askDate<D>(
   // Stored whether or not the caller goes on to use it: `answerToCache` decides.
   const stored = answerToCache({
     response,
-    failure,
+    failure: failure === "malformed" && policy.cacheFloor === 0 ? "truncated" : failure,
     floor: policy.cacheFloor,
     ...policy.toRow(dates),
   });

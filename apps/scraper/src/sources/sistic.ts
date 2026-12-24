@@ -335,6 +335,8 @@ async function askDetailDeepSeek(
     : await callDeepSeekWithFailure("sistic", contextText, {
         title: alias,
         applyFloor: DETAIL_APPLY_CONFIDENCE,
+        // The times go through `normalizeOverflowTime`.
+        keepHoursPastMidnight: ["start_time", "end_time"],
       });
 
   // The answer as given, whatever its confidence — the cache stores what

@@ -1,5 +1,5 @@
 import type { DeepSeekResponse } from "@sg-today/types";
-import { isWellFormedDateAnswer, LLM_API_URL } from "@sg-today/types";
+import { type DateFieldOptions, LLM_API_URL, parseDateFields } from "@sg-today/types";
 import {
   recordDateCall,
   recordPriceCall,
@@ -105,14 +105,15 @@ const TRANSIENT_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
  *                   permanent 4xx).
  *   - `timeout`     every attempt aborted on the deadline. Billed, no body.
  *   - `network`     fetch itself threw.
- *   - `unparseable` HTTP 200, generation finished, body is not our JSON, or
- *                   a date answer's field is not in the prompt's format —
- *                   prompt/schema drift, not a transport problem.
+ *   - `unparseable` HTTP 200, generation finished, body is not JSON.
+ *   - `malformed`   JSON, but not the answer that the prompt asks for: a field
+ *                   is missing or in another form — prompt/schema drift, not a
+ *                   transport problem.
  *   - `no-content`  HTTP 200 with no `choices[0].message.content` at all.
  *
- * Only `truncated` and `unparseable` say anything about the PROMPT; the rest
- * are transport and must never be cached, or a transient blip would suppress
- * the retry that would have succeeded.
+ * Only `truncated`, `unparseable` and `malformed` say anything about the PROMPT;
+ * the rest are transport and must never be cached, or a transient blip would
+ * suppress the retry that would have succeeded.
  */
 export type DeepSeekFailureKind =
   | "truncated"
@@ -120,6 +121,7 @@ export type DeepSeekFailureKind =
   | "timeout"
   | "network"
   | "unparseable"
+  | "malformed"
   | "no-content";
 
 /**
@@ -570,10 +572,45 @@ Return JSON:
  * omits `extracted` (model/provider drift) would throw a TypeError mid-upsert.
  * Callers treat a failed guard as a miss (return null) instead.
  */
-function hasExtracted(x: unknown): boolean {
+function hasExtracted(
+  x: unknown,
+): x is { extracted: Record<string, unknown>; confidence: unknown; rule?: unknown } {
   if (!x || typeof x !== "object") return false;
   const o = x as Record<string, unknown>;
   return typeof o.extracted === "object" && o.extracted !== null && "confidence" in o;
+}
+
+/** "95" as 95. Anything else as it is, for the check that follows. */
+function readNumber(v: unknown): unknown {
+  return typeof v === "string" && /^-?\d+(\.\d+)?$/.test(v) ? Number(v) : v;
+}
+
+/**
+ * The answer in a reply, or null when a field is not in the prompt's format
+ * (#285, #674). `readFields` reads `extracted`, and the confidence must be a
+ * number: `"high" < 80` is false, so a session of that confidence was applied.
+ *
+ * An answer that fails is no answer: the failure is `malformed`, no caller
+ * applies it, and the call log says `failed`. Checked here because the readers
+ * cannot contain it: Postgres refuses "27:00" or "from 20" together with every
+ * other row of the request.
+ */
+function parseAnswer<A extends { extracted: object }>(
+  parsed: unknown,
+  source: string,
+  readFields: (extracted: Record<string, unknown>) => A["extracted"] | null,
+): A | null {
+  if (!hasExtracted(parsed)) return null;
+  const extracted = readFields(parsed.extracted);
+  const confidence = readNumber(parsed.confidence);
+  if (extracted && Number.isFinite(confidence)) {
+    return { ...parsed, extracted, confidence } as unknown as A;
+  }
+  console.warn(
+    `[deepseek] ${source}: answer not in the prompt's format, treated as no answer: ` +
+      JSON.stringify({ extracted: parsed.extracted, confidence: parsed.confidence }),
+  );
+  return null;
 }
 
 /**
@@ -581,7 +618,7 @@ function hasExtracted(x: unknown): boolean {
  * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
  * keep passing two args; the log then falls back to a raw-text excerpt.
  */
-export interface DeepSeekCallContext {
+export interface DeepSeekCallContext extends Pick<DateFieldOptions, "keepHoursPastMidnight"> {
   /** Event title, used verbatim as the call-log label. */
   title?: string;
   /**
@@ -679,7 +716,7 @@ function learnOutcomeFor(
   return response.rule ? "resolved" : "failed";
 }
 
-interface DateQuestion extends TextQuestion {
+interface DateQuestion extends TextQuestion, Pick<DateFieldOptions, "keepHoursPastMidnight"> {
   applyFloor?: number;
   /** The second question, at DATE_MAX_TOKENS_ESCALATED. */
   escalated?: boolean;
@@ -703,18 +740,10 @@ const DATE_SPEC: DeepSeekCallSpec<DateQuestion, DeepSeekResponse> = {
     warning: `truncated at ${DATE_MAX_TOKENS} tokens, re-asking at ${DATE_MAX_TOKENS_ESCALATED}: ${question.source}`,
     record: { escalated: true },
   }),
-  // `hasExtracted`, plus the four date fields in the prompt's format (#285). An
-  // answer that fails is no answer, so no caller writes or caches it and the
-  // call log says `failed`.
-  parse: ({ parsed }, { source }) => {
-    if (!hasExtracted(parsed)) return null;
-    const answer = parsed as DeepSeekResponse;
-    if (isWellFormedDateAnswer(answer.extracted)) return answer;
-    console.warn(
-      `[deepseek] ${source}: date answer not in the prompt's format, treated as no answer: ${JSON.stringify(answer.extracted)}`,
-    );
-    return null;
-  },
+  parse: ({ parsed }, { source, keepHoursPastMidnight }) =>
+    parseAnswer<DeepSeekResponse>(parsed, source, (extracted) =>
+      parseDateFields(extracted, { keepHoursPastMidnight }),
+    ),
   outcome: (answer, failure, { applyFloor }) => outcomeFor(answer, failure, applyFloor),
   record: textRecord,
 };
@@ -732,7 +761,24 @@ const OCCURRENCE_SPEC: DeepSeekCallSpec<DateQuestion, DeepSeekResponse> = {
   kind: "occurrence",
   thinking: "on",
   count: ({ source }) => recordDateCall(source, "occurrence"),
+  parse: ({ parsed }, { source }) =>
+    parseAnswer<DeepSeekResponse>(parsed, source, (extracted) =>
+      parseDateFields(extracted, { endsOnStartDay: true }),
+    ),
 };
+
+/** No rule, or one whose fields have the types that its checks and `saveRule` read. */
+function isWellFormedRule(rule: unknown): boolean {
+  if (!rule) return true;
+  const { pattern_name, regex_pattern, extract_function, examples } = rule as Record<
+    string,
+    unknown
+  >;
+  return (
+    [pattern_name, regex_pattern, extract_function].every((v) => typeof v === "string") &&
+    Array.isArray(examples)
+  );
+}
 
 /**
  * Phase-2 rule learning: its own kind of work with its own success condition.
@@ -752,10 +798,18 @@ const LEARN_SPEC: DeepSeekCallSpec<TextQuestion, DeepSeekResponse> = {
   // and a second full window is not worth the spend.
   request: { tag: "deepseek-learn", timeoutMs: getLearnTimeoutMs, timeoutRetries: 0 },
   count: ({ source }) => recordDateCall(source, "learn"),
-  // The date fields are not format-checked: only `rule` is read, and a null
-  // learn response is reported nowhere (scraper-workflow.md, "the null return is
-  // overloaded").
-  parse: ({ parsed }) => (hasExtracted(parsed) ? (parsed as DeepSeekResponse) : null),
+  // Only `rule` is read, so the date fields and the confidence are not checked. A
+  // rule without `examples` made the rule validator throw, and that cost the
+  // event the date it was learned from (#674).
+  parse: ({ parsed }, { source }) => {
+    if (!hasExtracted(parsed)) return null;
+    if (isWellFormedRule(parsed.rule)) return parsed as unknown as DeepSeekResponse;
+    console.warn(
+      `[deepseek] ${source}: learned rule not in the prompt's format, treated as no answer: ` +
+        JSON.stringify(parsed.rule).slice(0, 500),
+    );
+    return null;
+  },
   outcome: learnOutcomeFor,
   record: textRecord,
 };
@@ -784,6 +838,7 @@ export async function callDeepSeekWithFailure(
     rawText,
     title: ctx?.title,
     applyFloor: ctx?.applyFloor,
+    keepHoursPastMidnight: ctx?.keepHoursPastMidnight,
   });
 }
 
@@ -876,6 +931,21 @@ Return JSON:
 }`;
 }
 
+/** The price fields when each has its type, or null. No `isFree` means not free. */
+function parsePriceFields(
+  extracted: Record<string, unknown>,
+): DeepSeekPriceResponse["extracted"] | null {
+  const min = readNumber(extracted.min ?? null);
+  const max = readNumber(extracted.max ?? null);
+  const currency = extracted.currency ?? null;
+  const isFree = extracted.isFree ?? false;
+  const ok =
+    [min, max].every((v) => v === null || Number.isFinite(v)) &&
+    (currency === null || typeof currency === "string") &&
+    typeof isFree === "boolean";
+  return ok ? ({ min, max, currency, isFree } as DeepSeekPriceResponse["extracted"]) : null;
+}
+
 const PRICE_SPEC: DeepSeekCallSpec<TextQuestion, DeepSeekPriceResponse> = {
   kind: "price",
   tag: "deepseek-price",
@@ -884,7 +954,8 @@ const PRICE_SPEC: DeepSeekCallSpec<TextQuestion, DeepSeekPriceResponse> = {
   maxTokens: PRICE_MAX_TOKENS,
   thinking: "on",
   count: ({ source }) => recordPriceCall(source),
-  parse: ({ parsed }) => (hasExtracted(parsed) ? (parsed as DeepSeekPriceResponse) : null),
+  parse: ({ parsed }, { source }) =>
+    parseAnswer<DeepSeekPriceResponse>(parsed, source, parsePriceFields),
   outcome: (answer, failure) => outcomeFor(answer, failure),
   record: textRecord,
 };
