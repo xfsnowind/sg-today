@@ -24,37 +24,28 @@ GET https://www.thekallang.com.sg/events?page=2
   user-agent: SGTODAY_UA
   time limit: 15000 ms
 
-GET https://www.thekallang.com.sg/events/old-show
-  accept: */*
-  accept-language: en-US,en;q=0.9
-  user-agent: SGTODAY_UA
-  time limit: 15000 ms
-
 === 200, the page
 GET https://www.thekallang.com.sg/en/things-to-do/events.html
 GET https://www.thekallang.com.sg/events
 GET https://www.thekallang.com.sg/events?page=1
 GET https://www.thekallang.com.sg/events?page=2
-GET https://www.thekallang.com.sg/events/old-show
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 1 event cards
 log: [sportshub] Legacy page 1: 1 event cards
 log: [sportshub] Legacy page 2: 1 event cards
-log: [sportshub] Total events collected: 1
-log: [sportshub] Fetching detail pages for 1 events...
-log: [sportshub] Date corrected for "Old Show" → 2027-03-06T00:00:00.000Z
-digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"a fallback parser supplied 1","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
+error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
+warn: [sportshub] Not written, no stored row: "Old Show"
+digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"cards on a page name 1 shows","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
+digest, structure warning: {"count":1,"detail":"this run updated no show, because the AEM listing could not be read; cards on a page name 1 shows, and 1 of them have no stored row","kind":"unwritten","sample":"Old Show","selector":"event-card","source":"sportshub"}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
-row: {source_id:old-show,start_time:2027-03-06T18:00:00+08:00,end_time:2027-03-06T22:00:00+08:00,price_min:48,price_max:88,source_url:https://www.thekallang.com.sg/events/old-show}
-returns: {"found":1,"created":1,"updated":0}
+returns: {"found":0,"created":0,"updated":0}
 
 === 200, an empty body
 GET https://www.thekallang.com.sg/en/things-to-do/events.html
 GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
 returns: {"found":0,"created":0,"updated":0}
@@ -65,7 +56,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 403 on legacy page 0
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"source":"sportshub","status":403,"urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -77,7 +67,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 404 on legacy page 0
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, structure warning: {"count":1,"detail":"www.thekallang.com.sg/events answered HTTP 404","kind":"listing-404","selector":"listing request","source":"sportshub","url":"https://www.thekallang.com.sg/events"}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -89,7 +78,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 429 on legacy page 0
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"source":"sportshub","status":429,"urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -101,7 +89,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 500 on legacy page 0
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"source":"sportshub","status":500,"urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -113,7 +100,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on legacy page 0: fetch failed
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"error":"fetch failed","source":"sportshub","urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -125,7 +111,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on legacy page 0: The operation was aborted due to timeout
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
@@ -137,7 +122,6 @@ GET https://www.thekallang.com.sg/events
 log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on legacy page 0: The operation was aborted due to timeout
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/events"]}
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}

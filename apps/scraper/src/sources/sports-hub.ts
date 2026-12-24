@@ -3,10 +3,15 @@ import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
-import { stripHtmlTags, resolveUrl as resolveHref, slugFromUrl } from "../lib/fetch/html-utils.js";
+import {
+  decodeEntities,
+  htmlToText,
+  resolveUrl as resolveHref,
+  slugFromUrl,
+  stripHtmlTags,
+} from "../lib/fetch/html-utils.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import {
-  parseDateString,
   extractKallangDate,
   extractKallangJsonLdInstant,
   extractKallangTextCardTime,
@@ -34,10 +39,9 @@ import {
 import { extractOnSale } from "../lib/onsale/onsale-extract.js";
 import { onSaleTiersColumnEnabled } from "../lib/onsale/on-sale-tiers-column.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { ID_CHUNK } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
-import { inChunks } from "@sg-today/supabase-client";
+import { fetchAllPages, readErrorMessage } from "@sg-today/supabase-client";
 import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.thekallang.com.sg";
@@ -49,17 +53,12 @@ const BASE_URL = "https://www.thekallang.com.sg";
  * went unnoticed for 60 days. Exported so a test can pin it.
  */
 export const EVENTS_URL = `${BASE_URL}/en/things-to-do/events.html`;
-/**
- * Legacy Drupal-era listing, retained ONLY as a fallback for
- * `parseEventCards`. See `scrapeSportsHub`.
- */
+/** The listing before the site was rebuilt. See `showsOnCards`. */
 const LEGACY_EVENTS_URL = `${BASE_URL}/events`;
 const MAX_PAGES = 3;
 // Cap how many detail pages we fetch per scraper run (price + time).
 const MAX_DETAIL_FETCHES = 100;
 const DETAIL_CONCURRENCY = 5;
-
-// parseDateString imported from lib/handlers/sportshub.ts
 
 export function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
@@ -87,9 +86,8 @@ function withVenue(text: string, venue: string): string | null {
 /**
  * The Kallang / Sports Hub AEM listing parser (2026-08-24).
  *
- * ADDED as the primary listing path when thekallang.com.sg was rebuilt on
- * Adobe AEM. `parseEventCards` (below) is left untouched as the legacy
- * fallback — see the four-step MODIFY/REMOVE discipline in CLAUDE.md.
+ * The only parser whose events are written, since thekallang.com.sg was
+ * rebuilt on Adobe AEM.
  *
  * AEM's `cardListing` component server-renders the WHOLE event list as an
  * HTML-escaped JSON blob in its `data-props` attribute:
@@ -103,8 +101,7 @@ function withVenue(text: string, venue: string): string | null {
  *  - `cardList` is the authoritative complete list (33 events on capture day).
  *    `featuredCardList` is a 2-row hero duplicate of entries already present
  *    in `cardList`, and is deduped away by `webDetailPath`.
- *  - There is NO pagination — the blob is the whole list. `MAX_PAGES` no
- *    longer applies to this path.
+ *  - There is NO pagination — the blob is the whole list.
  *  - Each row carries `dates: string[]` of YYYY-MM-DD days, so no date text
  *    parsing happens at the listing level at all.
  *  - `dates[]` is PREFERRED over the `displayDate` prose because the two
@@ -158,8 +155,7 @@ export function parseCardListingJson(html: string, unwritten: string[] = []): Sc
     try {
       props = JSON.parse(decodeHtmlEntities(blob[1]));
     } catch {
-      // A malformed blob must not take the run down — the caller falls back
-      // to the legacy card parser and, failing that, logs a real zero.
+      // A malformed blob must not take the run down — the caller reports it.
       continue;
     }
 
@@ -293,147 +289,144 @@ function decodeHtmlEntities(s: string): string {
     .replace(/&amp;/g, "&");
 }
 
-/**
- * Parse all event cards from Kallang/Sports Hub HTML.
- * Card structure:
- *   <div class="event-card col-lg-4">
- *     <div class="event-card__banner">
- *       <span class="tags__item events">Category</span>
- *       <a class="event-card__link" href="/events/slug">
- *         <img class="event-card__img" src="..." alt="...">
- *       </a>
- *     </div>
- *     <div class="event-card__body">
- *       <a class="event-card__title" href="/events/...">TITLE</a>
- *       <div class="event-card__location">Venue</div>
- *       <div class="event-card__time">date range</div>
- *       <div class="event-card__desc">Description</div>
- *     </div>
- *   </div>
- */
-export function parseEventCards(html: string): ScraperEvent[] {
-  const cards: ScraperEvent[] = [];
-
-  // Match each top-level event card div (class="event-card col-lg-4" etc, NOT inner event-card__banner)
-  const cardRegex =
-    /<div[^>]+class="event-card col[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="event-card col|$)/gi;
-  let m: RegExpExecArray | null;
-
-  while ((m = cardRegex.exec(html)) !== null) {
-    const card = m[1];
-
-    // Title and link from event-card__title anchor
-    const titleAnchorMatch = card.match(
-      /<a[^>]+class="[^"]*event-card__title[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i,
-    );
-    // Fallback to event-card__link
-    const linkMatch =
-      titleAnchorMatch ||
-      card.match(/<a[^>]+class="[^"]*event-card__link[^"]*"[^>]+href="([^"]+)"[^>]*>/i);
-
-    const rawHref = linkMatch ? linkMatch[1] : "";
-    const rawTitle = titleAnchorMatch ? stripTags(titleAnchorMatch[2]) : "";
-
-    if (!rawTitle || rawTitle.length < 2) continue;
-
-    // Image — find any img src in the card (usually /sites/default/files/...)
-    const imgMatch = card.match(/src="(\/sites\/[^"]+)"/i) || card.match(/<img[^>]+src="([^"]+)"/i);
-    const rawImg = imgMatch ? imgMatch[1] : "";
-    const imageUrl = rawImg ? resolveUrl(rawImg) : null;
-
-    // Date / time — skip events with no parseable date (don't default to today)
-    const timeMatch = card.match(
-      /<div[^>]+class="[^"]*event-card__time[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
-    );
-    const rawTime = timeMatch ? stripTags(timeMatch[1]) : "";
-    if (!rawTime) continue; // No date text found — skip event
-    const [startTime, endTime] = parseDateString(rawTime);
-    if (!startTime) continue; // Date parse failed — skip event
-
-    // Venue / location
-    const locMatch = card.match(
-      /<div[^>]+class="[^"]*event-card__location[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
-    );
-    const venue = locMatch ? stripTags(locMatch[1]) : "";
-
-    // Description
-    const descMatch = card.match(
-      /<div[^>]+class="[^"]*event-card__desc[^"]*"[^>]*>([\s\S]*?)<\/div>/i,
-    );
-    const rawDesc = descMatch ? stripTags(descMatch[1]) : "";
-    const description = withVenue(rawDesc, venue);
-
-    // Category tag
-    const tagMatch = card.match(/<span[^>]+class="[^"]*tags__item[^"]*"[^>]*>([\s\S]*?)<\/span>/i);
-    const categoryHint = tagMatch ? stripTags(tagMatch[1]) : "";
-
-    const sourceUrl = rawHref ? resolveUrl(rawHref) : null;
-    const sourceId = slugFromHref(rawHref, rawTitle);
-
-    cards.push({
-      title: rawTitle,
-      description,
-      start_time: startTime,
-      end_time: endTime,
-      category: categorizeEvent({
-        title: `${categoryHint} ${rawTitle}`,
-        description,
-        source: "sportshub",
-        isFree: false,
-      }).categories,
-      _categoryHint: categoryHint,
-      is_free: false,
-      is_sold_out: false,
-      ticket_url: sourceUrl,
-      image_url: imageUrl,
-      source: "sportshub",
-      raw_date_text: rawTime || null,
-      source_id: sourceId,
-      source_url: sourceUrl,
-    } satisfies ScraperEvent);
-  }
-
-  return cards;
+async function fetchListing(url: string, label: string): Promise<string | null> {
+  const page = await fetchTextRecorded("sportshub", url, {
+    acceptHtml: true,
+    record: recordListingFailure,
+  });
+  if (page.ok) return page.body;
+  if (page.status) console.warn(`[sportshub] HTTP ${page.status} on ${label}`);
+  else console.error(`[sportshub] Fetch error on ${label}: ${page.error}`);
+  return null;
 }
 
 /**
- * Of the rows a fallback parser read, those that have a stored row. The listing from before
- * the rebuild names a stored show by another id, and a row under a new id would show it on
- * the site twice (#293). The digest names each show that is left out: a new one waits until
- * the blob can be read again. Throws when the ids cannot be read, because written blind it
- * could be a second row.
+ * The shows that a page names in cards, as the listing did before the site was rebuilt:
+ *   <div class="event-card col-lg-4">
+ *     <a class="event-card__link" href="/events/slug"><img src="..."></a>
+ *     <a class="event-card__title" href="/events/slug">TITLE</a>
+ *   </div>
  */
-async function onlyStored(rows: ScraperEvent[]): Promise<ScraperEvent[]> {
-  const ids = rows.map((row) => row.source_id);
-  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
-    const { data, error, status } = await supabase
-      .from("events")
-      .select("source_id")
-      .eq("source", "sportshub")
-      .in("source_id", chunk);
-    if (error) {
-      const reason = error.message || `HTTP ${status}`;
-      throw new Error(`[sportshub] reading the stored ids failed: ${reason}`);
-    }
-    return data;
+function showsOnCards(html: string): LiveListing[] {
+  const cards = html.matchAll(
+    /<div[^>]+class="event-card col[^"]*"[^>]*>([\s\S]*?)(?=<div[^>]+class="event-card col|$)/gi,
+  );
+  return [...cards].flatMap(([, card]) => {
+    const heading = card.match(
+      /<a[^>]+class="[^"]*event-card__title[^"]*"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/i,
+    );
+    const link =
+      heading ?? card.match(/<a[^>]+class="[^"]*event-card__link[^"]*"[^>]+href="([^"]+)"[^>]*>/i);
+    if (!link) return [];
+    const title = htmlToText(heading?.[2] ?? "");
+    const source_id = slugFromHref(link[1], title);
+    return [{ source_id, title: title || source_id }];
   });
-  const stored = new Set(chunks.flat().map((row) => row.source_id));
+}
 
-  for (const { source_id, title, source_url } of rows) {
-    if (stored.has(source_id)) continue;
-    console.warn(`[sportshub] Not written, no stored row has its id: "${title}" (${source_id})`);
+/** The shows on the cards of the listing, or else on those of the listing before the rebuild. */
+async function readCards(aemHtml: string | null): Promise<LiveListing[]> {
+  const shows = showsOnCards(aemHtml ?? "");
+  if (shows.length === 0) {
+    console.warn(`[sportshub] AEM listing yielded 0 events — trying legacy ${LEGACY_EVENTS_URL}`);
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const url = page === 0 ? LEGACY_EVENTS_URL : `${LEGACY_EVENTS_URL}?page=${page}`;
+      const html = await fetchListing(url, `legacy page ${page}`);
+      if (!html) break;
+      const cards = showsOnCards(html);
+      console.log(`[sportshub] Legacy page ${page}: ${cards.length} event cards`);
+      if (cards.length === 0) break;
+      shows.push(...cards);
+    }
+  }
+  return [...new Map(shows.map((show) => [show.source_id, show])).values()];
+}
+
+/** A title without case, punctuation and entities: each listing spells a show in its own way. */
+const titleKey = (title: string): string =>
+  decodeEntities(title)
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+/**
+ * The ids and the titles of the stored shows. A series is stored as a row per match, whose
+ * id is that of the series and the day. A cancelled row is not on the site, so its show
+ * counts as not stored.
+ */
+async function readStoredShows(): Promise<Set<string>> {
+  const { rows } = await fetchAllPages(async (offset, pageSize) => {
+    const { data, count, error, status } = await supabase
+      .from("events")
+      .select("source_id, title", { count: "exact" })
+      .eq("source", "sportshub")
+      .neq("status", "cancelled")
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) {
+      const reason = readErrorMessage(error, status);
+      throw new Error(`[sportshub] reading the stored shows failed: ${reason}`);
+    }
+    return { rows: data, total: count };
+  });
+  return new Set(
+    rows.flatMap(({ source_id, title }) => [
+      source_id,
+      source_id.replace(/-\d{4}-\d{2}-\d{2}(-.+)?$/, ""),
+      titleKey(title),
+    ]),
+  );
+}
+
+/**
+ * A run whose blob holds no event writes nothing. The cards of a page name shows as well,
+ * but a stored show can have another id there, and a card says less than the stored row: it
+ * would become a second row of the show, or take away its hours and its price (#293). So
+ * the digest says how many shows the cards name and which of them have no stored row. They
+ * are written when the blob can be read again.
+ *
+ * The Kallang always has a show coming, so no event is a broken scraper. After the rebuild
+ * this went unnoticed for 60 days.
+ */
+async function withoutBlob(aemHtml: string | null): Promise<Collected | null> {
+  const shows = await readCards(aemHtml);
+  if (aemHtml === null) {
+    // The digest has the failed request already.
+    console.error(`[sportshub] ZERO events: the AEM listing ${EVENTS_URL} could not be fetched.`);
+  } else {
+    console.error(
+      `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
+        `Expected an AEM cardListing data-props blob with a cardList array.`,
+    );
     recordStructureWarning({
       source: "sportshub",
-      selector: `${source_id} from a fallback parser`,
-      detail:
-        "a show was not written, because only a fallback parser read it and no stored row has " +
-        "its id: it is new, or it is stored under another id",
-      sample: `${title} (${source_id})`,
-      url: source_url ?? undefined,
-      kind: "unwritten",
+      selector: "cardListing data-props cardList",
+      // The day count keys on this text, so what the cards say goes in the sample.
+      detail: "the AEM listing answered but its cardListing blob yielded 0 events",
+      sample:
+        shows.length === 0
+          ? "no fallback parser found any either"
+          : `cards on a page name ${shows.length} shows`,
+      url: EVENTS_URL,
     });
   }
-  return rows.filter((row) => stored.has(row.source_id));
+  if (shows.length === 0) return null;
+
+  const stored = await readStoredShows();
+  const isStored = ({ source_id, title }: LiveListing) =>
+    stored.has(source_id) || stored.has(titleKey(title));
+  const missing = shows.filter((show) => !isStored(show)).map(({ title }) => title);
+  for (const title of missing) console.warn(`[sportshub] Not written, no stored row: "${title}"`);
+  recordStructureWarning({
+    source: "sportshub",
+    selector: "event-card",
+    detail:
+      `this run updated no show, because the AEM listing could not be read; cards on a page ` +
+      `name ${shows.length} shows, and ${missing.length} of them have no stored row`,
+    sample: missing.join("; "),
+    kind: "unwritten",
+  });
+  return { events: [], coverage: { read: 0, total: 1, unit: "AEM cardListing blob" } };
 }
 
 export const scrapeSportsHub = defineSource({
@@ -443,109 +436,18 @@ export const scrapeSportsHub = defineSource({
 });
 
 async function collectSportsHub(): Promise<Collected | null> {
-  const inserts: ScraperEvent[] = [];
-  const seen = new Set<string>();
-
-  const fetchListing = async (url: string, label: string): Promise<string | null> => {
-    const page = await fetchTextRecorded("sportshub", url, {
-      acceptHtml: true,
-      record: recordListingFailure,
-    });
-    if (page.ok) return page.body;
-    if (page.status) console.warn(`[sportshub] HTTP ${page.status} on ${label}`);
-    else console.error(`[sportshub] Fetch error on ${label}: ${page.error}`);
-    return null;
-  };
-
-  const collect = (cards: ScraperEvent[]): number => {
-    let added = 0;
-    for (const card of cards) {
-      if (seen.has(card.source_id)) continue;
-      seen.add(card.source_id);
-      inserts.push(card);
-      added++;
-    }
-    return added;
-  };
-
-  // ---- Path A (primary, 2026-08-24): AEM cardListing JSON --------------
-  // One GET is the whole list — the blob is not paginated. See
-  // `parseCardListingJson` for why this replaced the DOM scrape.
-  let fromBlob = 0;
   const unwritten: string[] = [];
   const aemHtml = await fetchListing(EVENTS_URL, "AEM listing");
-  if (aemHtml) {
-    const fromJson = parseCardListingJson(aemHtml, unwritten);
-    console.log(
-      `[sportshub] AEM cardListing: ${fromJson.length} events, ` +
-        `${unwritten.length} listed cards skipped (no dates or no title)`,
-    );
-    fromBlob = collect(fromJson);
+  if (!aemHtml) return withoutBlob(aemHtml);
+  const listed = parseCardListingJson(aemHtml, unwritten);
+  console.log(
+    `[sportshub] AEM cardListing: ${listed.length} events, ` +
+      `${unwritten.length} listed cards skipped (no dates or no title)`,
+  );
+  if (listed.length === 0) return withoutBlob(aemHtml);
 
-    // Belt-and-braces: if the CMS ever re-renders real cards into this page,
-    // pick those up too rather than depending on the blob alone.
-    if (inserts.length === 0) {
-      const domCards = parseEventCards(aemHtml);
-      if (domCards.length > 0) {
-        console.warn(`[sportshub] AEM blob empty; fell back to DOM cards on the AEM page`);
-        collect(domCards);
-      }
-    }
-  }
-
-  // ---- Path B (legacy fallback): the pre-rebuild Drupal card DOM --------
-  // Kept so a partial CMS rollback, a cached edge response, or a
-  // staging/alternate host serving the old template still yields events
-  // instead of a silent zero. Skipped entirely once Path A produced rows, so
-  // the healthy case costs no extra requests.
-  if (inserts.length === 0) {
-    console.warn(`[sportshub] AEM listing yielded 0 events — trying legacy ${LEGACY_EVENTS_URL}`);
-    for (let page = 0; page < MAX_PAGES; page++) {
-      const url = page === 0 ? LEGACY_EVENTS_URL : `${LEGACY_EVENTS_URL}?page=${page}`;
-      const html = await fetchListing(url, `legacy page ${page}`);
-      if (!html) break;
-      const cards = parseEventCards(html);
-      console.log(`[sportshub] Legacy page ${page}: ${cards.length} event cards`);
-      if (cards.length === 0) break;
-      collect(cards);
-    }
-  }
-
-  console.log(`[sportshub] Total events collected: ${inserts.length}`);
-
-  // A zero here is a BROKEN scraper, not an empty venue calendar — The
-  // Kallang always has upcoming concerts. The AEM rebuild produced exactly
-  // this shape (`{found: 0}` + status success) and went unnoticed for 60
-  // days, so say so loudly enough to show up in the digest / run log.
-  // A listing that could not be fetched is already in the digest as a fetch
-  // failure; only a listing that answered and parsed to nothing is a markup
-  // change.
-  if (inserts.length === 0 && aemHtml === null) {
-    console.error(`[sportshub] ZERO events: the AEM listing ${EVENTS_URL} could not be fetched.`);
-  } else if (inserts.length === 0) {
-    console.error(
-      `[sportshub] ZERO events parsed from ${EVENTS_URL} — the listing markup has likely changed again. ` +
-        `Expected an AEM cardListing data-props blob with a cardList array.`,
-    );
-  }
-  // One line for a broken blob, whether or not a fallback saved the run: the
-  // day count keys on the detail, so the fallback outcome goes in the sample.
-  if (aemHtml !== null && fromBlob === 0) {
-    recordStructureWarning({
-      source: "sportshub",
-      selector: "cardListing data-props cardList",
-      detail: "the AEM listing answered but its cardListing blob yielded 0 events",
-      sample:
-        inserts.length === 0
-          ? "no fallback parser found any either"
-          : `a fallback parser supplied ${inserts.length}`,
-      url: EVENTS_URL,
-    });
-  }
-
-  if (inserts.length === 0) {
-    return null;
-  }
+  const seen = new Set<string>();
+  const inserts = listed.filter(({ source_id }) => !seen.has(source_id) && seen.add(source_id));
 
   // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
   // PR 4 of inline-autofix-removal: when the pipeline returns null we hand
@@ -1006,7 +908,7 @@ async function collectSportsHub(): Promise<Collected | null> {
     const expanded = inserts.flatMap((e) => matchSplits.get(e) ?? [e]);
     inserts.length = 0;
     // A derived `<slug>-<date>` id could in principle equal another listing
-    // slug; the first row keeps it, as `collect` does for the listing itself.
+    // slug; the first row keeps it, as in the listing itself.
     const ids = new Set<string>();
     for (const e of expanded) {
       if (ids.has(e.source_id)) continue;
@@ -1014,10 +916,6 @@ async function collectSportsHub(): Promise<Collected | null> {
       inserts.push(e);
     }
   }
-
-  // After the split, so that a match is looked up by its own id.
-  const found = inserts.length;
-  if (fromBlob === 0) inserts.splice(0, found, ...(await onlyStored(inserts)));
 
   // Deferred DeepSeek fallback (audit 2026-06-23). Detail enrichment above is
   // the authoritative time source for sportshub; only events it could NOT
@@ -1123,14 +1021,7 @@ async function collectSportsHub(): Promise<Collected | null> {
   // Generate occurrences for recurring events
   for (const event of inserts) attachPendingOccurrences(event);
 
-  // A run fed by a fallback parser read nothing of the blob, so the abandoned-row
-  // check is skipped: the old listing's ids would name every stored row as a slug change (#242).
-  return {
-    events: inserts,
-    found,
-    unwritten: new Set(unwritten),
-    coverage: { read: fromBlob > 0 ? 1 : 0, total: 1, unit: "AEM cardListing blob" },
-  };
+  return { events: inserts, unwritten: new Set(unwritten) };
 }
 
 /**

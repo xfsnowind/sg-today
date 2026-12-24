@@ -8,10 +8,6 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
           eq: () => ({
             single: () => Promise.resolve({ data: null }),
           }),
-          // These cards reach the source through a fallback parser, which writes only rows
-          // that are stored (#293). Here every one is.
-          in: (_column: string, ids: string[]) =>
-            Promise.resolve({ data: ids.map((source_id) => ({ source_id })), error: null }),
         }),
       }),
     }),
@@ -59,17 +55,11 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
-import {
-  scrapeSportsHub,
-  resolveUrl,
-  slugFromHref,
-  parseEventCards,
-} from "../../src/sources/sports-hub.js";
+import { scrapeSportsHub, resolveUrl, slugFromHref } from "../../src/sources/sports-hub.js";
 
-/**
- * Generates a realistic Sports Hub / Kallang event card HTML.
- * Card structure follows the <div class="event-card col-lg-4"> pattern.
- */
+type Card = Record<string, unknown>;
+
+/** A card of the listing's data blob. Its days run from the first in `date` to the last. */
 function makeSportsHubCard(opts: {
   href: string;
   title: string;
@@ -78,38 +68,29 @@ function makeSportsHubCard(opts: {
   description?: string;
   imageUrl?: string;
   category?: string;
-}): string {
-  const imgTag = opts.imageUrl
-    ? `<a class="event-card__link" href="${opts.href}"><img class="event-card__img" src="${opts.imageUrl}" alt="${opts.title}"></a>`
-    : "";
-  const locTag = opts.location ? `<div class="event-card__location">${opts.location}</div>` : "";
-  const descTag = opts.description ? `<div class="event-card__desc">${opts.description}</div>` : "";
-  const catTag = opts.category ? `<span class="tags__item events">${opts.category}</span>` : "";
-
-  return `
-    <div class="event-card col-lg-4">
-      <div class="event-card__banner">
-        ${catTag}
-        ${imgTag}
-      </div>
-      <div class="event-card__body">
-        <a class="event-card__title" href="${opts.href}">${opts.title}</a>
-        ${locTag}
-        <div class="event-card__time">${opts.date}</div>
-        ${descTag}
-      </div>
-    </div>
-  `;
+}): Card {
+  const named = (opts.date.match(/\d+ [A-Z][a-z]{2} \d{4}/g) ?? []).map((d) =>
+    Date.parse(`${d} UTC`),
+  );
+  const dates: string[] = [];
+  for (let day = named[0]; day <= named[named.length - 1]; day += 24 * 60 * 60 * 1000) {
+    dates.push(new Date(day).toISOString().slice(0, 10));
+  }
+  return {
+    title: opts.title,
+    webDetailPath: opts.href,
+    displayDate: opts.date,
+    dates,
+    venue: opts.location,
+    description: opts.description,
+    image: opts.imageUrl,
+    tag: { name: opts.category },
+  };
 }
 
-function makeSportsHubPage(cards: string[]): string {
-  return `
-    <html><body>
-      <div class="events-listing">
-        ${cards.join("\n")}
-      </div>
-    </body></html>
-  `;
+function makeSportsHubPage(cardList: Card[]): string {
+  const props = JSON.stringify({ cardList }).replaceAll('"', "&quot;");
+  return `<html><body><div data-cmp-is="cardListing" data-props="${props}"></div></body></html>`;
 }
 
 /**
@@ -230,14 +211,14 @@ describe("scrapeSportsHub", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("deduplicates events across pages", async () => {
+  it("takes a card once that the listing names twice", async () => {
     const duplicateCard = makeSportsHubCard({
       href: "/events/dup-event",
       title: "Duplicate Event",
       date: "10 May 2026",
       imageUrl: "/sites/default/files/dup.jpg",
     });
-    const page = makeSportsHubPage([duplicateCard]);
+    const page = makeSportsHubPage([duplicateCard, duplicateCard]);
 
     let callCount = 0;
     mockFetch.mockImplementation(async () => {
@@ -250,7 +231,6 @@ describe("scrapeSportsHub", () => {
 
     const result = await scrapeSportsHub();
 
-    // Should only have 1 event despite appearing on multiple pages
     expect(result.found).toBe(1);
   });
 
@@ -1453,106 +1433,5 @@ describe("slugFromHref", () => {
 
   it("falls back to title-based slug when href is empty", () => {
     expect(slugFromHref("", "My Great Event!")).toBe("my-great-event");
-  });
-});
-
-describe("parseEventCards", () => {
-  it("returns empty array for non-matching HTML", () => {
-    expect(parseEventCards("<html><body><p>No events here</p></body></html>")).toEqual([]);
-  });
-
-  it("parses realistic Sports Hub event card HTML", () => {
-    const html = makeSportsHubPage([
-      makeSportsHubCard({
-        href: "/events/rugby-sevens-2026",
-        title: "HSBC Singapore Rugby Sevens",
-        date: "4 Apr 2026",
-        location: "National Stadium",
-        description: "World class rugby action",
-        imageUrl: "/sites/default/files/rugby.jpg",
-        category: "Sports",
-      }),
-    ]);
-
-    const cards = parseEventCards(html);
-
-    expect(cards).toHaveLength(1);
-    expect(cards[0].title).toBe("HSBC Singapore Rugby Sevens");
-    expect(cards[0].source).toBe("sportshub");
-    expect(cards[0].source_id).toBe("rugby-sevens-2026");
-    expect(cards[0].start_time).toContain("2026-04-04");
-    expect(cards[0].image_url).toBe("https://www.thekallang.com.sg/sites/default/files/rugby.jpg");
-    expect(cards[0].source_url).toBe("https://www.thekallang.com.sg/events/rugby-sevens-2026");
-    expect(cards[0].raw_date_text).toBe("4 Apr 2026");
-    expect(cards[0].description).toContain("World class rugby action");
-    expect(cards[0].description).toContain("National Stadium");
-  });
-
-  it("parses card with no event-card__title but with event-card__link fallback", () => {
-    // Card HTML where the title is NOT in an <a class="event-card__title"> anchor,
-    // but the link is available via <a class="event-card__link">
-    const cardHtml = `
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner">
-          <a class="event-card__link" href="/events/fallback-link-event">
-            <img class="event-card__img" src="/sites/default/files/fallback.jpg" alt="Fallback">
-          </a>
-        </div>
-        <div class="event-card__body">
-          <a class="event-card__title" href="/events/fallback-link-event">Fallback Title Event</a>
-          <div class="event-card__time">10 Jun 2026</div>
-        </div>
-      </div>
-    `;
-    const html = makeSportsHubPage([cardHtml]);
-    const cards = parseEventCards(html);
-
-    expect(cards).toHaveLength(1);
-    expect(cards[0].title).toBe("Fallback Title Event");
-    expect(cards[0].source_url).toContain("fallback-link-event");
-  });
-
-  it("skips card with empty/short title", () => {
-    // Card where title anchor text is too short (< 2 chars)
-    const cardHtml = `
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner">
-          <a class="event-card__link" href="/events/short-title">
-            <img class="event-card__img" src="/sites/default/files/short.jpg" alt="">
-          </a>
-        </div>
-        <div class="event-card__body">
-          <a class="event-card__title" href="/events/short-title">X</a>
-          <div class="event-card__time">10 Jun 2026</div>
-        </div>
-      </div>
-    `;
-    const html = makeSportsHubPage([cardHtml]);
-    const cards = parseEventCards(html);
-
-    expect(cards).toHaveLength(0);
-  });
-
-  it("uses event-card__link fallback when no event-card__title anchor exists", () => {
-    // Card has NO event-card__title anchor, only event-card__link.
-    // Since rawTitle will be empty, the event gets skipped (title < 2 chars).
-    // This test exercises the fallback path at line 61.
-    const cardHtml = `
-      <div class="event-card col-lg-4">
-        <div class="event-card__banner">
-          <a class="event-card__link" href="/events/link-only-event">
-            <img class="event-card__img" src="/sites/default/files/linkonly.jpg" alt="">
-          </a>
-        </div>
-        <div class="event-card__body">
-          <div class="event-card__time">10 Jun 2026</div>
-        </div>
-      </div>
-    `;
-    const html = makeSportsHubPage([cardHtml]);
-    const cards = parseEventCards(html);
-
-    // No title anchor means rawTitle is empty, so card is skipped
-    expect(cards).toHaveLength(0);
   });
 });

@@ -22,7 +22,6 @@ GET https://www.thekallang.com.sg/events
 GET https://www.thekallang.com.sg/en/things-to-do/events.html
 GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
-log: [sportshub] Total events collected: 1
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "Show 1" → 2027-03-06T00:00:00+08:00
 row: {source_id:show-1,start_time:2027-03-06T18:00:00+08:00,end_time:2027-03-06T22:00:00+08:00,price_min:48,price_max:88,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
@@ -33,7 +32,6 @@ GET https://www.thekallang.com.sg/en/things-to-do/events.html
 GET https://www.thekallang.com.sg/events
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
 digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
 returns: {"found":0,"created":0,"updated":0}
@@ -44,7 +42,6 @@ GET https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 403 on AEM listing
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"source":"sportshub","status":403,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}
@@ -55,7 +52,6 @@ GET https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 404 on AEM listing
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, structure warning: {"count":1,"detail":"www.thekallang.com.sg/en/things-to-do/events.html answered HTTP 404","kind":"listing-404","selector":"listing request","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
 returns: {"found":0,"created":0,"updated":0}
@@ -66,7 +62,6 @@ GET https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 429 on AEM listing
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"source":"sportshub","status":429,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}
@@ -77,7 +72,6 @@ GET https://www.thekallang.com.sg/events
 warn: [sportshub] HTTP 500 on AEM listing
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"source":"sportshub","status":500,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}
@@ -88,7 +82,6 @@ GET https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on AEM listing: fetch failed
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"error":"fetch failed","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}
@@ -99,7 +92,6 @@ GET https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on AEM listing: The operation was aborted due to timeout
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}
@@ -110,7 +102,6 @@ GET https://www.thekallang.com.sg/events
 error: [sportshub] Fetch error on AEM listing: The operation was aborted due to timeout
 warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
 log: [sportshub] Legacy page 0: 0 event cards
-log: [sportshub] Total events collected: 0
 error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
 digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
 returns: {"found":0,"created":0,"updated":0}

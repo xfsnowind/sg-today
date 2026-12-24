@@ -72,8 +72,8 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * streak going. A paged listing counts pages, and an empty page before
  * upstream's count is a gap, not the end (PR #194 review). A one-response
  * listing passes it too when part of that response can yield no stored id:
- * visitsg counts the cards whose JSON parsed, sportshub reads 0 of 1 blob when
- * a fallback parser fed the run, whose ids need not be those of the stored rows.
+ * visitsg counts the cards whose JSON parsed, sportshub reads 0 of 1 blob when only
+ * the cards of a page name its shows, whose ids need not be those of the stored rows.
  * Omitted only when every listed id is always read.
  *
  * `unwritten`: the ids in `seenIds` whose listing entry yielded no event this
