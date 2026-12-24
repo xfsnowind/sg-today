@@ -106,7 +106,7 @@ export function lintFbPost(p: FbPost, friday: string): FbFinding[] {
   const g = p.group;
   const errs: FbFinding[] = [];
 
-  if (!g.links) {
+  if (!g.link) {
     if (LINKISH.test(p.body)) errs.push(finding("link-banned", "the group's rules ban links"));
   } else {
     const urls = p.body.match(URL_ANY) ?? [];
