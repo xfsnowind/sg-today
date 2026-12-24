@@ -25,8 +25,14 @@ import {
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
 import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
 import { cursorCheck } from "../lib/fetch/cursor-check.js";
-import { reportChosenLimit, reportCutShort, reportDeadEnd } from "../lib/health/budget-cap.js";
+import {
+  reportChosenLimit,
+  reportCutShort,
+  reportDeadEnd,
+  withinBudget,
+} from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import {
   type FetchFailure,
@@ -41,8 +47,11 @@ const SEARCH_URL = "https://www.eventbriteapi.com/v3/destination/search/";
 const MEDIA_URL = "https://www.eventbriteapi.com/v3/media";
 const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
 
-// Max events to enrich via description API (avoid rate limits)
-const MAX_DESC_FETCHES = 20;
+/**
+ * A guard, not a sample: the runs from 2026-09-25 to 2026-12-24 had at most 18 descriptions to
+ * read (#819). Each costs a request a run, and a DeepSeek call the first time it is read.
+ */
+const MAX_DESC_FETCHES = 50;
 /**
  * Confidence the description-enrichment path needs before it applies a
  * DeepSeek answer. Shared by the apply gate, the cache read (a cached answer
@@ -80,6 +89,10 @@ class EventbriteBodyError extends Error {
     super(message);
   }
 }
+
+/** Whether the API refused the request. It counts what we ask in an hour, and refuses the next one too. */
+const isRefused = (err: unknown): boolean =>
+  err instanceof EventbriteFetchError && isRefusal(err.failure.status);
 
 /** `err`'s text with the API key scrubbed: undici's message for a url it cannot parse quotes the url, token included. */
 function errorText(err: unknown): string {
@@ -422,13 +435,10 @@ async function collectEventbrite(): Promise<PartlyCollected> {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     const sweep = sweeps.price;
     const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, async ({ eb }) => {
-      // The API counts what we ask in an hour, and refuses the next one too.
       if (sweep.refused) return "not asked";
       sweep.requested++;
       return fetchEventbritePrice(String(eb.id)).catch((err: unknown) => {
-        if (err instanceof EventbriteFetchError && isRefusal(err.failure.status)) {
-          sweep.refused = true;
-        }
+        if (isRefused(err)) sweep.refused = true;
         throw err;
       });
     });
@@ -472,11 +482,22 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
   // ── Description-based enrichment ────────────────────────────────────────────
   const candidates = selectDescriptionCandidates(rawEvents);
+  const unreadFrom = (index: number) =>
+    `so the events that start last, from ${sgtDate(candidates[index].event.start_time)} on, ` +
+    "have the times of the listing";
 
   try {
     if (candidates.length > 0) {
+      const toDescribe = withinBudget(candidates, MAX_DESC_FETCHES, (listed) => ({
+        source: "eventbrite",
+        selector: "event descriptions (MAX_DESC_FETCHES)",
+        detail:
+          `read ${MAX_DESC_FETCHES} of ${listed} event descriptions, ` +
+          unreadFrom(MAX_DESC_FETCHES),
+        url: EVENT_URL,
+      }));
       console.log(
-        `[eventbrite] Fetching descriptions for ${Math.min(candidates.length, MAX_DESC_FETCHES)} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
+        `[eventbrite] Fetching descriptions for ${toDescribe.length} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
       );
 
       // `callDeepSeekWithFailure`, not `callDeepSeek`: the reason there is no
@@ -502,13 +523,25 @@ async function collectEventbrite(): Promise<PartlyCollected> {
       const { recordDateAutoResolved, recordDateNeedsReview } =
         await import("../lib/autofix/autofix-buffer.js");
 
-      const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
-      sweeps.description.requested = toDescribe.length;
+      const sweep = sweeps.description;
       for (const { eb, event, reason } of toDescribe) {
+        sweep.requested++;
         const fullDesc = await fetchEventbriteDescription(String(eb.id)).catch((err: unknown) => {
-          recordDetailError(sweeps.description, err);
+          sweep.refused = isRefused(err);
+          recordDetailError(sweep, err);
           return null;
         });
+        if (sweep.refused) {
+          reportCutShort({
+            source: "eventbrite",
+            selector: "event descriptions",
+            detail:
+              `read ${sweep.requested - sweep.failed.length} of ${toDescribe.length} event ` +
+              `descriptions before the API refused one, ${unreadFrom(sweep.requested - 1)}`,
+            url: EVENT_URL,
+          });
+          break;
+        }
         if (!fullDesc || fullDesc.trim().length < 20) {
           // PR 6c — description unfetchable now. The 5 AM cron that previously
           // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
