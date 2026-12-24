@@ -44,6 +44,7 @@ import { sgtDate } from "../lib/dates/sgt-time.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import type { ScraperEvent } from "@sg-today/types";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportBudgetCap } from "../lib/health/budget-cap.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { loadEndedRowIds } from "../lib/store/ended-rows.js";
 
@@ -342,18 +343,15 @@ async function collectEsplanade(): Promise<PartlyCollected | null> {
       `year>=${minYear}, ${skippedEnded} skipped (row ended), ${eventUrls.length} to read`,
   );
   if (eligible > eventUrls.length) {
-    const detail =
-      `listing truncated: ${eligible} detail pages to read (${candidates.length} in the ` +
-      `sitemap, ${skippedEnded} skipped as ended) but the fetch budget is ` +
-      `${MAX_DETAIL_FETCHES} — ${eligible - eventUrls.length} not read this run, ` +
-      "earliest year first";
-    console.error(`[esplanade] ${detail}`);
-    recordStructureWarning({
+    reportBudgetCap({
       source: "esplanade",
       selector: "sitemap event URLs (MAX_DETAIL_FETCHES)",
-      detail,
+      detail:
+        `listing truncated: ${eligible} detail pages to read (${candidates.length} in the ` +
+        `sitemap, ${skippedEnded} skipped as ended) but the fetch budget is ` +
+        `${MAX_DETAIL_FETCHES} — ${eligible - eventUrls.length} not read this run, ` +
+        "earliest year first",
       url: SITEMAP_URL,
-      truncation: "budget",
     });
   }
 
