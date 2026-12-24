@@ -20,7 +20,7 @@
  *     bare statements           37   worked
  * -> 0 of 244 rules could extract a date from their OWN example_input. The whole
  * `date_format_rules` layer was dead, hidden by the silent catch in `tryRules`
- * (see rule-engine-failure-visibility.test.ts).
+ * (see rule-engine.test.ts).
  */
 import { describe, it, expect } from "vitest";
 import { runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
