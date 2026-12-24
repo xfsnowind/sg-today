@@ -626,6 +626,79 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     expect(row.shows.at(-1)).toBe("2027-01-31 14:00 16:30");
   });
 
+  // The listing and the page of 2026-12-25. Of all dates the site had 16 December alone.
+  it.each([
+    ["2026-12-15T03:00", "2026-12-15T11:00:00+08:00"],
+    ["2026-12-16T03:00", "2026-12-16T14:30:00+08:00"],
+    ["2026-12-25T03:00", "2026-12-28T11:00:00+08:00"],
+    ["2027-03-31T03:00", "2027-03-31T11:00:00+08:00"],
+  ])("reads a line that is marked with a star, at %s (#845)", async (now, start) => {
+    const event_date = "Thu, 12 Feb - Wed, 31 Mar 2027";
+    const row = await rowAt(now, {
+      alias: "lite_believermusicvoiceandkeys0101afeb2026",
+      start_date: "Thu, 12 Feb 2026",
+      end_date: "Wed, 31 Mar 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes:
+        "<p><strong><u>December Schedule</u></strong><br>Monday - Wednesday : 11AM - 8PM<br>" +
+        "*Wed, 16 Dec 2026 : 2.30PM - 8PM<br><br><strong><u>January to March 2027 Schedule</u>" +
+        "</strong><br>Mondays to Thursdays : 11AM - 8PM<br>Saturdays : 9AM - 5PM<br>" +
+        "Sundays : 12PM - 5PM<br><br><strong>How will my timeslot be scheduled?</strong><br>" +
+        "We will contact you within 3 working days after booking to confirm your preferred " +
+        "timeslot.</p>",
+    });
+    expect(row).toMatchObject({ start, end: "2027-03-31T20:00:00+08:00" });
+    // Three weekdays of December, and every day but Friday until the end of March.
+    expect(row.shows).toHaveLength(14 + 77);
+    expect(row.shows.filter((show) => show.startsWith("2026-12-1"))).toEqual([
+      "2026-12-14 11:00 20:00",
+      "2026-12-15 11:00 20:00",
+      "2026-12-16 14:30 20:00",
+    ]);
+    expect(row.shows.at(-1)).toBe("2027-03-31 11:00 20:00");
+  });
+
+  // The listing and the page of 2026-12-25. The event began at the hour of its preview, and the
+  // shows of 6pm were missing.
+  describe("a preview before the run of the listing (#845)", () => {
+    const REWRITES = {
+      alias: "lite_rewrites2",
+      start_date: "Sat, 16 Jan 2027",
+      end_date: "Sun, 17 Jan 2027",
+      listed: "Sat, 16 Jan - Sun, 17 Jan 2027",
+      event_date: "Sat, 16 Jan - Sun, 17 Jan 2027",
+      event_date_notes:
+        "<p>Fri, 15 Jan 2027 7.30PM - 9PM (Preview)<br>Sat, 16 Jan 2027 2PM - 3.30PM &amp; " +
+        "6PM - 7.30PM<br>Sun, 17 Jan 2027 2PM - 3.30PM &amp; 6PM - 7.30PM</p>",
+    };
+
+    it.each([
+      ["2026-12-25T03:00", "2027-01-16T14:00:00+08:00"],
+      ["2027-01-15T03:00", "2027-01-16T14:00:00+08:00"],
+      ["2027-01-17T03:00", "2027-01-17T14:00:00+08:00"],
+    ])("has all five shows, and starts with the first of the run, at %s", async (now, start) => {
+      expect(await rowAt(now, REWRITES)).toEqual({
+        start,
+        end: "2027-01-17T19:30:00+08:00",
+        is_recurring: true,
+        shows: [
+          "2027-01-15 19:30 21:00",
+          "2027-01-16 14:00 15:30",
+          "2027-01-16 18:00 19:30",
+          "2027-01-17 14:00 15:30",
+          "2027-01-17 18:00 19:30",
+        ],
+      });
+    });
+
+    it("keeps its hour when all shows are before the run", async () => {
+      const before = { event_date_notes: "<p>Fri, 15 Jan 2027 7.30PM - 9PM (Preview)</p>" };
+      const row = await rowAt("2026-12-25T03:00", { ...REWRITES, ...before });
+      expect(row.start).toBe("2027-01-16T19:30:00+08:00");
+    });
+  });
+
   // One day is no run. Without sessions the site has the event until its end.
   it.each([
     ["Sat, 09 Jan 2027: 2PM - 4PM & 6PM - 8PM", "20:00"],
