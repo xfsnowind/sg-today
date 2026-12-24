@@ -46,7 +46,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
-| `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 90 |
+| `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 89 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
@@ -59,11 +59,11 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `_home/home-empty-state.tsx` | Failed read, no match, nothing here, and their ways out | `emptyStateOf`, `HomeEmptyState` | 187 |
 | `_home/loading-overlay.tsx` | Loading status over the old cards | `LoadingOverlay` | 33 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
-| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 86 |
-| `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 130 |
+| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 84 |
+| `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 128 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 108 |
 | `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 329 |
-| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 88 |
+| `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 95 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 238 |
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
 | `exhibitions/recently-ended.tsx` | Archive `<details>` | `RecentlyEnded` | 32 |
@@ -93,7 +93,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 150 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 50 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 55 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 82 |
 
 ### API routes (`app/api/`)
@@ -174,8 +174,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
 | `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
-| `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 306 |
-| `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
+| `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 323 |
+| `static-events.tsx` | Hidden crawler list of 20 events, in the order they come | `StaticEventsForCrawlers` | 79 |
 | `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 76 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
 | `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
@@ -212,7 +212,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `prefetch-home.ts` | First list and concert rail of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 48 |
 | `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
 | `fetch-home-concerts.ts` | The concert reads of the rail and of `/concerts`: main and headliners, ranked | `fetchHomeConcerts` | 37 |
-| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents` | 73 |
+| `fetch-first-events.ts` | The first events of a date view, for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents`, `firstEventsFirst` | 99 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 55 |
 | `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |
