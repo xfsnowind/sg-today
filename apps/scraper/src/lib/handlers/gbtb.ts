@@ -13,7 +13,7 @@ import {
   ymdOrReport,
 } from "../dates/date-utils.js";
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
-import { addDays, SGT } from "../dates/sgt-time.js";
+import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
 import { generateOccurrences } from "../occurrences/occurrence-generator.js";
 import {
   type OccurrenceTextResult,
@@ -50,7 +50,7 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
- * - "daily": "Daily", its hours and no day, today as start. `everyDay` gives its shows
+ * - "daily": "Daily", its hours and no day, today as start
  * - "fallback": nothing parseable, today as start
  */
 export type GbtbDateKind =
@@ -73,6 +73,11 @@ export interface GbtbDateResult {
    * the scraper leaves them out.
    */
   settled?: boolean;
+  /**
+   * The weekdays of a week without an end, as far as this parser reads them. Unset for
+   * every other text. `showsAhead` gives the shows.
+   */
+  weekdays?: number[];
 }
 
 const DAY = String.raw`(?:[A-Za-z]{2,4},\s*)?\d{1,2}(?:\s+[A-Za-z]{3,9})?(?:\s+\d{4})?`;
@@ -89,11 +94,13 @@ const ADDITIONAL_SHOWS = new RegExp(
 );
 const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
 
-/** "Daily 7.45pm & 8.45pm", up to its first hour, and with no closed day or year beside it. */
-const DAILY = new RegExp(
-  String.raw`^\s*daily[\s,:]+(?=${CLOCK})(?![\s\S]*\b(?:closed|except|excluding|20\d{2})\b)`,
-  "i",
-);
+/** "Daily 7.45pm & 8.45pm", up to its first hour. */
+const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
+/** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
+const ONGOING_WEEK =
+  /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
+/** Beside a week: "closed on 2 Jan", "January 2027", "last week of the month". */
+const LIMITED = /\b(?:closed|except|excluding|month|20\d{2})\b/i;
 
 /** In front of the last day of a range, or of an "Until" date. */
 const BEFORE_END = /(?:[-–]|\b(?:to|until|through|till))(?:\s|&nbsp;)*(?:[A-Za-z]{2,4},\s*)?$/i;
@@ -192,10 +199,12 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
   // Nor does "Every Sat" beside such a day say when the first one is.
   if (unread) return { start: fallback, end: null, kind: "fallback", settled: true };
 
+  const hasNoEnd = !DAY_AND_MONTH.test(text) && !LIMITED.test(text);
+
   // Recurring weekday: "Every Thu", "Every Sat & Sun only", "Every Sat and Sun"
-  const recurringMatch = raw.match(
-    /\bEvery\s+([A-Za-z]+(?:\s*[&,]\s*[A-Za-z]+|\s+and\s+[A-Za-z]+)*)/i,
-  );
+  const recurringMatch = raw
+    .replace(/&amp;/g, "&")
+    .match(/\bEvery\s+([A-Za-z]+(?:\s*[&,]\s*[A-Za-z]+|\s+and\s+[A-Za-z]+)*)/i);
   if (recurringMatch) {
     // Extract all weekday names from the match (e.g., "Sat & Sun" → ["sat", "sun"])
     const parts = recurringMatch[1].split(/\s*[&,]\s*|\s+and\s+/i);
@@ -213,15 +222,22 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
         if (ahead < minAhead) minAhead = ahead;
       }
       const next = new Date(today.getTime() + minAhead * 86400000);
-      return { start: next.toISOString(), end: null, kind: "recurring" };
+      return {
+        start: next.toISOString(),
+        end: null,
+        kind: "recurring",
+        ...(hasNoEnd && { weekdays: targetDays }),
+      };
     }
   }
 
-  if (DAILY.test(text) && !DAY_AND_MONTH.test(text)) {
-    return { start: fallback, end: null, kind: "daily", settled: true };
+  if (hasNoEnd && DAILY.test(text)) {
+    const weekdays = [0, 1, 2, 3, 4, 5, 6];
+    return { start: fallback, end: null, kind: "daily", settled: true, weekdays };
   }
 
-  return { start: fallback, end: null, kind: "fallback" };
+  const isWeek = hasNoEnd && ONGOING_WEEK.test(text);
+  return { start: fallback, end: null, kind: "fallback", ...(isWeek && { weekdays: [] }) };
 }
 
 /** Backward-compatible tuple wrapper. Prefer parseDateRangeDetailed for new callers. */
@@ -262,26 +278,27 @@ export function handle(rawText: string): ScheduleResult | null {
 const DAYS_AHEAD = 30;
 
 /**
- * The shows of a "Daily" text from `today` on. It names no end, so every scrape writes them
- * again. "Daily" becomes a week, whose times `parseOccurrenceText` reads: a card would print
- * the word "Daily" in place of the time of a show.
+ * The shows of a week without an end from today on, or null when no weekday is read. Every
+ * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
+ *
+ * "Daily" becomes a week for that parser: a card would print the word "Daily" in place of
+ * the time of a show.
  */
-export function everyDay(
+export function showsAhead(
   raw: string,
-  today: string,
-): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> {
+  weekdays: number[],
+): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
   const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
   const parsed: OccurrenceTextResult = parseOccurrenceText(week, week, "gbtb") ?? {};
-  return {
-    is_recurring: true,
-    recurrence_pattern: week,
-    _pendingOccurrences: generateOccurrences({
-      startDate: today,
-      endDate: addDays(today, DAYS_AHEAD - 1),
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      startTime: parsed.startTime,
-      endTime: parsed.endTime,
-      slots: parsed.slots,
-    }),
-  };
+  const today = sgtDate(new Date().toISOString());
+  const shows = generateOccurrences({
+    startDate: today,
+    endDate: addDays(today, DAYS_AHEAD - 1),
+    weekdays: [...weekdays, ...(parsed.weekdays ?? [])],
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    slots: parsed.slots,
+  });
+  if (shows.length === 0) return null;
+  return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: shows };
 }

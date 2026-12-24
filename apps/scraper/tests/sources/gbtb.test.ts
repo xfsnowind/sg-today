@@ -984,7 +984,8 @@ describe("scrapeGBTB — occurrence dates", () => {
   // row's start and end. The session is 06:00-07:30 SGT on Sat 4 Apr, which is
   // 22:00-23:30 UTC on Fri 3 Apr: reading the start as a UTC date adds Friday's
   // session, already over, and reading the end as one leaves no session.
-  it("falls back to the SGT dates of the row's start and end", async () => {
+  // The week has no end, so it goes on for 30 days (#689).
+  it("starts a week on the SGT day of its first session", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     // 05:00 SGT on Saturday 4 April: the next session is that morning.
     vi.setSystemTime(new Date("2026-04-03T21:00:00Z"));
@@ -1005,7 +1006,7 @@ describe("scrapeGBTB — occurrence dates", () => {
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect({ start: row.start_time, end: row.end_time, ...occurrenceSummary(row) }).toEqual({
-      count: 1,
+      count: 9,
       end: "2026-04-04T07:30:00+08:00",
       first: {
         date: "2026-04-04",
@@ -1014,7 +1015,7 @@ describe("scrapeGBTB — occurrence dates", () => {
       },
       is_recurring: true,
       last: {
-        date: "2026-04-04",
+        date: "2026-05-02",
         end_time: "07:30",
         start_time: "06:00",
       },
@@ -1025,7 +1026,7 @@ describe("scrapeGBTB — occurrence dates", () => {
 
   // #399: such a row ends at midnight after its last night, the day after it.
   it.each([
-    ["Every Thurs", 1, "2026-04-02"],
+    ["Every Thurs", 5, "2026-04-30"],
     ["27 November 2026 - 3 January 2027", 38, "2027-01-03"],
   ])("gives '%s' open till midnight no session after its last night", async (day, count, last) => {
     vi.useFakeTimers({ toFake: ["Date"] });

@@ -2157,16 +2157,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   year; kind `"fallback"`): `handle()` returns null, so the row goes
   on to the shared parsers and then `applyDateAutoFix`. Until that
   answers, it sits on today's SGT date at SGT midnight with no end.
-- **`is_recurring` for "Every Sat & Sun" schedules**
+- **`is_recurring` for a run whose text says so**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
+- **A week without an end** ("Every Thurs 7.30pm", "Ongoing Wed - Fri: 4.00pm
+  …"): `parseDateRangeDetailed` gives its `weekdays`, and `showsAhead()` its shows
+  in the next 30 days, written again on every run. It had the next show only, so
+  the site had it on no later week (#689). With a date, a year, a closed day or
+  "of the month" beside it, the text takes the step above. "Ongoing" with hours
+  and no weekday (Cloud Forest) stays on the day of the scrape.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
   Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
 - **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
-  row starts today and has no end, and `everyDay()` gives it every show of the next
+  row starts today and has no end, and `showsAhead()` gives it every show of the next
   30 days, today included, as mandai does. Every run writes them again. Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
