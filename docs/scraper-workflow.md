@@ -352,9 +352,8 @@ range with it. A range whose FIRST day does not exist is not read at all:
 its last day is no start. The gbtb and nparks handlers say so with
 `NO_DATE`, a result that holds nothing. After a `null`, Layer 3.5 took
 "Wed, 31 Feb 2027 09:00AM" for every Wednesday, and the last day of such a
-range for its start. `parseDayMonthYear`, `parseDateRangeString` and the
-handlers that no running source reads its dates with (heritage-fest,
-natgallery, onepa) still build the day with `Date.UTC` and roll over.
+range for its start. The heritage-fest handler, whose source is switched
+off, still builds the day with `Date.UTC` and rolls over.
 
 **A range writes its year once (#599).** `readRange` in
 `schedule-parser.ts` reads the "28 Dec - 3 Jan 2027" of gbtb and mandai: the
@@ -417,9 +416,9 @@ read this way (§ eventbrite).
 - `lib/rules/rule-engine.ts` — `loadRules` (caches only a read that worked), `tryRules`, `saveRule`
   (throws on Supabase error).
 - `lib/dates/schedule-parser.ts`, `lib/dates/date-utils.ts` — shared parsers.
-- `lib/handlers/{source}.ts` — per-source parsers (gbtb, nparks,
-  sistic, sportshub, gbtb, onepa, mandai, sentosa, esplanade,
-  natgallery, stb).
+- `lib/handlers/{source}.ts` — per-source parsers. Layer 3 has gbtb,
+  nparks, sistic and sportshub. The mandai, sentosa and visitsg (`stb.ts`)
+  ones are called by their source, outside the chain.
 
 ### 2.4 Price Resolution
 
@@ -2191,9 +2190,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **The price is the API's `MinPrice` / `MaxPrice`.** Both 0 means free.
 - **No DeepSeek call for dates.** `start_time` and `end_time` are the
   API's `StartDate` / `EndDate`. No row is marked recurring, so the
-  occurrence backstop does not run either. The three description
-  parsers in `lib/handlers/onepa-sessions.ts` have no caller since
-  2026-05-20.
+  occurrence backstop does not run either.
 - **`xp.Cancelled` is the only sold-out signal (#404).** A cancelled
   event is written `is_sold_out: true, is_sold_out_known: true`, so
   JSON-LD, the static list and the markdown say "Sold out" like the

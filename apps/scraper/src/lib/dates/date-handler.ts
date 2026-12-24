@@ -30,12 +30,6 @@ const sourceHandlers: Record<string, () => Promise<{ handle: SourceHandler }>> =
   sportshub: () => import("../handlers/sportshub.js"),
   gbtb: () => import("../handlers/gbtb.js"),
   nparks: () => import("../handlers/nparks.js"),
-  onepa: () => import("../handlers/onepa.js"),
-  mandai: () => import("../handlers/mandai.js"),
-  sentosa: () => import("../handlers/sentosa.js"),
-  esplanade: () => import("../handlers/esplanade.js"),
-  "national-gallery": () => import("../handlers/natgallery.js"),
-  stb: () => import("../handlers/stb.js"),
 };
 
 /** Register a lazy-loaded source-specific handler */

@@ -5,7 +5,6 @@
 
 import type { DateTime } from "luxon";
 import { isoEndOrReport, unrealIsoDay, ymdOrReport } from "../dates/date-utils.js";
-import type { ScheduleResult } from "../dates/schedule-parser.js";
 import { fromDate, toUtcIso } from "../dates/sgt-time.js";
 
 /**
@@ -60,11 +59,4 @@ export const isSentosaDay = (raw: string | null | undefined): boolean =>
 /** The same for an end, where "2027-04-31" is 30 April. */
 export function parseSentosaEnd(raw: string, event: string): string | null {
   return parseSentosaDate(isoEndOrReport(raw, `${event}: ${raw}`, "sentosa"));
-}
-
-export function handle(
-  _rawText: string,
-  _context?: Record<string, unknown>,
-): ScheduleResult | null {
-  return null;
 }

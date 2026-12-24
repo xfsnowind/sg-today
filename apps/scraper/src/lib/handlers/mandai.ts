@@ -6,7 +6,7 @@
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
 import { MONTH_MAP, rangeEndOrReport, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
-import { readRange, yearBesideDay, type ScheduleResult } from "../dates/schedule-parser.js";
+import { readRange, yearBesideDay } from "../dates/schedule-parser.js";
 import { fromSGTWallClock, SGT, toUtcIso } from "../dates/sgt-time.js";
 import { OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
 
@@ -269,12 +269,5 @@ export function parseMandaiDateLabels(
     };
   }
 
-  return null;
-}
-
-export function handle(
-  _rawText: string,
-  _context?: Record<string, unknown>,
-): ScheduleResult | null {
   return null;
 }

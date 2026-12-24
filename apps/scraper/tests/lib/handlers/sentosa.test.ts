@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from "vitest";
-import { parseSentosaDate, parseSentosaEnd, handle } from "../../../src/lib/handlers/sentosa.js";
+import { parseSentosaDate, parseSentosaEnd } from "../../../src/lib/handlers/sentosa.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -86,20 +86,6 @@ describe("parseSentosaDate", () => {
     } finally {
       globalThis.Date = OrigDate;
     }
-  });
-});
-
-describe("handle", () => {
-  it("always returns null", () => {
-    expect(handle("any text")).toBeNull();
-  });
-
-  it("returns null with context", () => {
-    expect(handle("some raw text", { key: "value" })).toBeNull();
-  });
-
-  it("returns null for empty string", () => {
-    expect(handle("")).toBeNull();
   });
 });
 
