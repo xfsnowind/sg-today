@@ -90,7 +90,7 @@ describe("structure-warnings", () => {
  * guard exists to stop. A new caller needs that decision written down first;
  * then add it here.
  */
-describe("callers of a truncation that does not escalate", () => {
+describe("callers of each kind of truncation", () => {
   const filesWith = async (pattern: RegExp) => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join, relative } = await import("node:path");
@@ -125,5 +125,16 @@ describe("callers of a truncation that does not escalate", () => {
         "meetup would change what the home page shows first, which the owner decides",
     });
     expect(await filesWith(/truncation:\s*"chosen"/)).toEqual(["lib/health/budget-cap.ts"]);
+  });
+
+  // A cap of ours goes through `withinBudget` or `reportBudgetCap`, which also say it on the
+  // console. Two others stay: the 404 sweep, whose console line has the window of rows that it
+  // checked and whose warning links no page, and sentosa's fallback page, which is no cap of ours.
+  it("no source writes the budget truncation of a cap by hand", async () => {
+    expect(await filesWith(/truncation:\s*"budget"/)).toEqual([
+      "lib/health/budget-cap.ts",
+      "lib/store/cleanup-eventbrite.ts",
+      "sources/sentosa.ts",
+    ]);
   });
 });
