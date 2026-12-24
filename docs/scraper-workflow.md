@@ -641,7 +641,8 @@ category or event type) hands it over as `_categoryHint`; upsert
 categorizes `${hint} ${title}`. Before #86 it read the bare
 title and every such label was lost: the Kallang `Sport` tag never
 reached HSBC SVNS, and the `Entertainment`-at-an-arena rule never wrote
-a row. A venue name alone is not a label: `Esplanade Theatre` matches
+a row. That rule reads the venue at the end of the description, so
+sportshub cuts a long text to make room for it (#259). A venue name alone is not a label: `Esplanade Theatre` matches
 `theatre` and `Expression Workshop` matches `workshop`, so esplanade
 and natgallery pass no hint. A row whose bare title is suspicious but
 whose hint is not still reads `deepseek_category_cache`, and a hit is
