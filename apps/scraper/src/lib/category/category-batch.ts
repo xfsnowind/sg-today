@@ -4,7 +4,7 @@
  * the learned keyword rules, the digest).
  */
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { CATEGORY_IDS } from "@sg-today/types";
+import { CATEGORY_IDS, type CategoryId } from "@sg-today/types";
 import { supabase } from "../store/supabase.js";
 import { askDeepSeek, type DeepSeekCallSpec } from "../deepseek/deepseek-call.js";
 import { CATEGORY_BATCH_SOURCE, recordCategoryCall } from "../deepseek/deepseek-stats.js";
@@ -172,7 +172,7 @@ function categoryMaxTokens(eventCount: number, learnAnchor: boolean): number {
 
 interface CategoryFixResult {
   id: string;
-  category: string[];
+  category: CategoryId[];
   /**
    * Shortest title phrase justifying the category, for reuse as a
    * `category_keywords` anchor. Optional and untrusted — verified as a real
@@ -247,10 +247,16 @@ const CATEGORY_SPEC: DeepSeekCallSpec<CategoryQuestion, CategoryFixResult[]> = {
       : null,
   // DeepSeek may return { results: [...] } or just [...]
   parse: ({ parsed }) => {
-    if (!parsed) return null;
-    return Array.isArray(parsed)
-      ? (parsed as CategoryFixResult[])
-      : ((parsed as { results?: CategoryFixResult[] }).results ?? []);
+    const results = Array.isArray(parsed)
+      ? parsed
+      : (parsed as { results?: unknown } | null)?.results;
+    if (Array.isArray(results)) return results as CategoryFixResult[];
+    if (parsed) {
+      console.warn(
+        `[category-fix] answer without a list of results, treated as no answer: ${JSON.stringify(parsed).slice(0, 500)}`,
+      );
+    }
+    return null;
   },
   // `truncated` is not `failed`: one says the ceiling cut us off (look at the
   // ceiling, or at BATCH_SIZE), the other says the provider or the schema let
@@ -281,7 +287,8 @@ async function callDeepSeekCategory(question: CategoryQuestion): Promise<Categor
 
     const valid = results.filter(
       (r) =>
-        r.id &&
+        // `?.`: a null entry must not cost the other events of the batch theirs.
+        r?.id &&
         Array.isArray(r.category) &&
         r.category.length > 0 &&
         r.category.every((c: string) => (CATEGORY_IDS as readonly string[]).includes(c)),
@@ -410,7 +417,8 @@ export async function processBatch(
     const finalCategory = withOwnFree(newNonFree, original.category);
 
     const confirmsExisting =
-      origNonFree.length === newNonFree.length && origNonFree.every((c) => newNonFree.includes(c));
+      origNonFree.length === newNonFree.length &&
+      origNonFree.every((c) => (newNonFree as string[]).includes(c));
 
     // DeepSeek agrees with what we already have. There is nothing to UPDATE and
     // it is not a "fix" — but the answer was paid for and MUST be cached, or the

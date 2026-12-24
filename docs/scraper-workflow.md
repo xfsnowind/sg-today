@@ -34,7 +34,7 @@
        │                                  learned rules  │
        │                                                 │
        ▼                        ▼                        │
-       └─── Run Report (§2.10) — per-group digest email ─┘
+       └─── Run Report (§2.10) — one digest email ───────┘
                                   + reset stats
                                                          │
                                                          ▼
@@ -65,7 +65,7 @@ redeploy.
 | **LLM Backstop** | Inline DeepSeek call when any resolver misses; throttled, deduped, counted; cross-cron answer caches for date + category memoize prior answers so subsequent scrapes skip the HTTP call | §2.7 |
 | **Rule Learning** | Persist confident LLM answers to DB rule tables (`date_format_rules` / `price_patterns` / `category_keywords`) so next scrape's primary path matches without DeepSeek | §2.8 |
 | **Cross-source Dedup** | Collapse `(title, venue, day)` duplicates across sources | §2.9 |
-| **Run Report** | Per-group digest email — corrections + DeepSeek calls + rule-save failures | §2.10 |
+| **Run Report** | One digest email per scrape — corrections + DeepSeek calls + rule-save failures | §2.10 |
 | **Operator Console** | Admin pages — review queue + rule browsers + per-source manual triggers | §2.11 |
 | **Shadow Audit** | Run the full pipeline against an isolated local Supabase for accuracy measurement | §2.12 |
 
@@ -174,9 +174,9 @@ read as a broken scraper.
 
 ### 1.5 Run cadence summary
 
-- **2 emails/day in production** — fast 00:00 + slow 03:00 SGT. The
-  `dedup` cron is silent. Manual `all` run = 2 emails (slow + fast).
-  Details in §2.10 Run Report.
+- **One digest email a day in production**, sent by the 03:00 SGT
+  scrape. The dedup step after it sends none. Each manual `all` or
+  `scrape` run sends one more. Details in §2.10 Run Report.
 - **No post-scrape cron.** Date / price / category / occurrence
   backstops all run inline during the scrape (§2.7 LLM Backstop).
 - **DeepSeek calls decay over time.** Cross-cron answer caches
@@ -198,15 +198,14 @@ scrapers in this order, then send the digest."
 **Files.**
 - `apps/scraper/src/index.ts` — argv parser; dispatches to one of:
   `--source <name>` (single source, no post-steps), `--mode
-  scrape|dedup` (single orchestrator step, used by GitHub
-  Actions; `fast`/`slow` still accepted as deprecated aliases for
+  all|scrape|dedup` (GitHub Actions runs `all`, which is scrape →
+  dedup; the other two are one step; `fast`/`slow` still accepted as deprecated aliases for
   `scrape`). The `--mode` parsing lives in
   `lib/run/parse-step-mode.ts` as a pure function — index.ts itself can't
   be imported by a test (its top level initialises Supabase and
   registers `cron.schedule`), so the alias behaviour would otherwise
   have had no coverage. Also `--cron` (long-running with internal `node-cron`),
-  default = `once` (scrape → dedup, used by `start:local` and
-  the `all` workflow choice).
+  default = `once` (scrape → dedup, used by `start:local`).
 - `apps/scraper/src/lib/run/orchestrator.ts` — `runScrapers()`, plus the
   `ALL_SOURCES` inventory it hands to `runSources()`
   (`lib/run/run-sources.ts`). That one function holds the run and decides
@@ -246,12 +245,13 @@ scrapers in this order, then send the digest."
   the schedule list against `ALL_SOURCES`.
 - `apps/scraper/src/runner.ts` — `runScraper(name, fn)` wrapper:
   logs, records to `scraper_runs` table, swallows per-source errors so
-  the group still completes.
+  the other sources still run.
 
 **Invariants.**
-- Every scraper-group resets the in-process state (dedup map +
-  DeepSeek stats + autofix buffer) so each digest reflects exactly
-  one group.
+- Every scrape empties the in-process stores (steps 1 and 5 above),
+  so a digest reports its own scrape. The exception is a scrape that
+  threw before its digest: the next digest of that process has what
+  it found.
 - `Promise.allSettled` (not `Promise.all`) — one source's failure
   must not abort the others.
 - Digest goes out even when a scraper errored; `runScraper` records
@@ -497,7 +497,8 @@ read this way (§ eventbrite).
   re-paid. Measured: the same visitsg card was answered at confidence
   90 on **two consecutive slow runs** (2,903 then 2,851 tokens) with
   nothing persisted. Now the stamp AND the snippet are written on any
-  answer received (mutated in place, so the pending `upsertEvents`
+  answer received, also one that was cut off or is in the wrong form
+  (`"from 20"`, #674) (mutated in place, so the pending `upsertEvents`
   carries them). Suppression is finite — `PRICE_ASK_TTL_DAYS` = 30,
   exported from this module so the scrape and audit paths share one
   value — because a venue can reprice; a changed snippet re-asks
@@ -649,7 +650,7 @@ merged with the hint's category rather than overwritten by it.
 **Sticky-learning loop** (LLM Backstop §2.7 → Rule Learning §2.8).
 Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
-per-process buffer during `upsertEvents`. At end of group,
+per-process buffer during `upsertEvents`. When every source has finished,
 `flushAll()` drains it into `processBatch()` from
 `lib/category/category-batch.ts`, which:
 
@@ -933,8 +934,8 @@ post-scrape cron.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ END-OF-GROUP — category fix.                                 │
-│ Runs after all scrapers in the group finish, BEFORE digest.  │
+│ END OF THE SCRAPE — category fix.                            │
+│ Runs once, after all sources finish, BEFORE the digest.      │
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
@@ -1019,10 +1020,11 @@ simultaneous 5-minute AbortController/fetch pairs and re-create the 429 cascade
 the throttle exists to stop (the 2026-05-02 `--with-deepseek` audit stalled that
 way: every batch hit 429 → 7s backoff → next batch repeats).
 
-**Why 25 in-flight is nevertheless safe.** Sources already run under
-`Promise.allSettled`, and 5 slow-group sources have DeepSeek loops, so worst
-case is 5 × 5 = 25 in flight. Those are 25 sockets *waiting*, not 25 RPM of
-pressure: because starts are serialized 1s apart, **effective RPM stays capped
+**Why the worst case is nevertheless safe.** Sources already run under
+`Promise.allSettled`. Each of the 15 can reach a DeepSeek loop, because the
+occurrence backstop is in `upsertEvents`, and a source runs its loops one after
+the other. So the worst case is 15 × 5 = 75 in flight. Those are 75 sockets
+*waiting*, not 75 RPM of pressure: because starts are serialized 1s apart, **effective RPM stays capped
 at 60 by `DEEPSEEK_MIN_INTERVAL_MS` regardless of fan-out**. Steady-state
 in-flight is `min(callers, ceil(fetch / interval))` — measured on a probe
 reproducing the chain, 25 queued callers at a 100ms interval with 500ms calls
@@ -1040,7 +1042,7 @@ the same-tick ordering the in-loop call guaranteed is preserved.
 #### Scrape-session DeepSeek dedup
 
 `lib/run/scrape-session-dedup.ts` dedups in-flight DeepSeek calls within
-one scraper-group. Sistic's `Promise.all(batch=5)` and back-to-back
+one scrape. Sistic's `Promise.all(batch=5)` and back-to-back
 sources both burn duplicate DeepSeek HTTP requests for events that
 share `raw_date_text`. The dedup map is keyed `(source ‖ rawText)`;
 the first caller's promise is shared with all subsequent callers in
@@ -1159,26 +1161,19 @@ and logging free skips would bury the rows that cost money.
 
 **Known limit — the null return is overloaded.** `callDeepSeek` returns
 null for two unrelated situations: no request was issued (the
-short-circuits above), and a request came back but failed the
-`hasExtracted` shape guard. A phase-2 response carrying a valid `rule`
-alongside a malformed or missing `extracted` lands in the second case, and
-because both sites read null as "nothing was spent", such an attempt is
-reported NOWHERE — no `learn_outcomes` row at all, so a call that cost
-5-10k output tokens vanishes from the digest.
+short-circuits above), and a request came back without a usable answer: a
+failed or cut-off call, no `extracted`, or a `rule` that lacks a field or
+has one of the wrong type. Both sites read null as "nothing was spent",
+so the second case gets no `learn_outcomes` row and is missing from the
+"Rule learning: N of M" count. It is not lost: `askDeepSeek` logs every
+call that was made, so its row in the digest's call log says `failed`,
+with its tokens.
 
 That is the lesser of the two errors available: the alternative (reporting
 every null as `no-rule`) puts phantom rejections into
 `tmp/deepseek-stats.json` for `SKIP_DEEPSEEK` audit runs that made zero
-calls, which is a wrong number rather than a missing one. Neither is
-right. Distinguishing them properly needs `callDeepSeek` to separate "not
-called" from "called, unusable response" — a signal it does not currently
-carry, and a change wider than this reporting layer. Not observed in
-practice (a response that satisfies the rule schema but not the far
-simpler `extracted` shape is unlikely), so it is recorded rather than
-fixed. For the same reason the format check on the four `extracted` fields
-(#285, see `docs/data-pipeline.md` §2) skips phase-2 calls: only their
-`rule` is read, and checking the rest would send more paid calls down
-this unreported path.
+calls. The checks on the date fields and the confidence (see
+`docs/data-pipeline.md` §2) skip phase-2 calls: only their `rule` is read.
 
 Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
@@ -1379,7 +1374,7 @@ upsertEvents recompute → suspicious row?
     │     │    └─ UPDATE failed? → "Database step failed" digest line, still skip enqueue
     │     └─ miss / stale / error → enqueueSuspicious as before
     │
-    ▼ end-of-group flushAll → processBatch
+    ▼ end of the scrape: flushAll → processBatch
     │
     ├─ answer CHANGES the categories?
     │     ├─ events.category UPDATE
@@ -1457,8 +1452,10 @@ involved. Three guarantees frame the system:
 
 - `saveRule` throws on Supabase error, so persistence failures
   surface loudly (not silently lost).
-- Low-confidence rules persist with `is_active=false` and surface in
-  the admin UI for manual promotion.
+- A date rule is saved active or not at all (since 2026-08-10): an unsure
+  answer asks for none, and a refused rule is reported in the digest and
+  not stored. Only a price pattern from an unsure or one-off answer
+  persists with `is_active=false`, for promotion in the admin UI.
 - Active-rule counts are exported as an observability metric on
   every digest.
 
@@ -1475,24 +1472,24 @@ source page text
     │     short-circuits when raw_date_text is empty; otherwise:
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
-    │     callDeepSeek(source, raw_date_text)
-    │     ├─ confidence < 70                     → review_status = "needs_review"
-    │     ├─ confidence ≥ 70 + reusable + ≥ 80   → resolve event AND saveRule({ is_active: true })
-    │     ├─ confidence ≥ 70 (one-off OR < 80)   → resolve event AND saveRule({ is_active: false })
-    │     ├─ rule == null (DeepSeek didn't propose one)
-    │     │                                       → resolve event, no rule write
+    │     askDate(DATE_POLICY, source, raw_date_text)
+    │     ├─ no date, or confidence < 70         → review_status = "needs_review"
+    │     ├─ confidence 70-79, or a one-off      → resolve event, ask for no rule
+    │     ├─ confidence ≥ 80 and rule_feasible   → resolve event, then ④
     │     └─ no answer (SKIP_DEEPSEEK, no key, or a failed call)
     │                                            → no-op, review_status stays null
     │
-    ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,
-    │     captured by ③ and surfaced via the digest's
-    │     "⚠️ Rule Save Failures" section
+    ▼  ④ learnDateRule (lib/rules/date-rule-learning.ts)
+    │     a second call, unless an active rule already reads the text
+    │     ├─ the rule passes every gate          → saveRule({ is_active: true })
+    │     ├─ no rule, or a gate refuses it       → nothing stored, "rejected (reason)"
+    │     │                                        in the digest's "Rule learning"
+    │     └─ the call failed, or its rule is malformed
+    │                                            → nothing stored, `failed` in the call log
+    │     A refused rule and a failed save are also listed under
+    │     "⚠️ Rule Save Failures"
     │
-    ▼  ⑤ admin reviews /admin/rules
-    │     amber "needs review" badge for is_active=false rules
-    │     toggle to true to promote
-    │
-    ▼  ⑥ next scrape — extractDateTime Layer 1 hits the new rule
+    ▼  ⑤ next scrape — extractDateTime Layer 1 hits the new rule
     │
     └─ Loop closes. Format is now native to the parser.
 ```
@@ -1519,16 +1516,16 @@ Step 0 hits on next scrape).
 #### Per-process autofix buffer
 
 `lib/autofix/autofix-buffer.ts` — process-wide buffer of autofix
-outputs, drained per scraper-group by `buildPerGroupDigest()` so the
-email reflects what actually happened during the group. Each helper
+outputs, drained once per scrape so the email reflects what actually
+happened during it. Each helper
 records on success (`recordDateAutoResolved`,
 `recordDateNeedsReview`, `recordCategoryFix`, `recordPriceFix`,
-`recordTotalProcessed`); the orchestrator calls `drainAutoFix()`
+`recordTotalProcessed`); `runSources()` calls `drainAutoFix()`
 which atomically snapshots and resets state.
 
 Why a buffer instead of return values: `applyDateAutoFix` /
 `applyPriceAutoFix` / `runCategoryFix` are called from many sites
-(per-source scrapers, `upsertEvents`, end-of-group flush). Threading
+(per-source scrapers, `upsertEvents`, end-of-scrape flush). Threading
 return values through every call site would touch > 10 files; a
 per-process buffer keeps each helper's signature stable.
 
@@ -1544,18 +1541,18 @@ next scrape pays a fresh DeepSeek call to learn the same rule again.
 sources (e.g., a Sistic-listed concert that's also on Eventbrite).
 
 **File.** `apps/scraper/src/dedup.ts` — `dedup()` function called by
-`runDedup()` (the 04:00 SGT cron, separate from per-source dedup
-inside `upsertEvents`).
+`runDedup()` after the scrape, in the same process (separate from
+per-source dedup inside `upsertEvents`).
 
 **Strategy.** Match on `(title, venue, day)` with suffix-aware
 string matching for "Workshop @ Tampines" vs "Workshop @ Novena"
 style cases. Same-source venue-suffix dedup runs inside
-`upsertEvents` already; cross-source collapse is the dedup cron's
+`upsertEvents` already; cross-source collapse is the dedup step's
 job.
 
 ### 2.10 Run Report — email digest
 
-**Responsibility.** One email per scraper-group with: events
+**Responsibility.** One email per scrape with: events
 processed, date/category/price corrections, DeepSeek call breakdown,
 active-rule baseline, rule-save failures.
 
@@ -1581,7 +1578,8 @@ Resend HTTPS POST.
   empties, and (since 2026-12-20) learned date and price rules that threw (#91,
   #130), learned date and price rules and category keywords that could not be read
   (#134, #243, #253), a failed
-  read of the dry-day counts (#238), and the
+  read of the dry-day counts (#238), runs that `scraper_runs` did not
+  record (#156), and the
   Eventbrite cleanup's counts and failed database calls (#116). Since 2026-12-08 every warning line also carries its
   history (`lib/health/health-history.ts`, stored in
   `scrape_health_snapshots`): `NEW since the last run` or `N days
@@ -2194,7 +2192,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   year; kind `"fallback"`): `handle()` returns null, so the row goes
   on to the shared parsers and then `applyDateAutoFix`. Until that
   answers, it sits on today's SGT date at SGT midnight with no end.
-- **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
+- **`is_recurring` for "Every Sat & Sun" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
 - **Weekly shows with other hours for a period** (Borealis: "Every Sat,
@@ -2202,6 +2200,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   9.20pm"): the parser gives the period as the bounds, for every source,
   and its shows have the period's hours. The period's last day was read as
   the only show (#662). With another date behind it the text is not this form.
+- **"Daily" and its hours, without a day** (Garden Rhapsody, kind `"daily"`): the
+  row starts today and has no end, and `everyDay()` gives it every show of the next
+  30 days, today included, as mandai does. Every run writes them again. Dates in
+  front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
+  takes them out of the text before any date is read. The first of them was read as
+  the run, and the show was off the site when it ended (#681). The additional shows
+  are not stored.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 
@@ -2575,8 +2580,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    ```
 5. If `confidence < 70`, the format is genuinely ambiguous.
    Consider adding a per-source handler.
-6. If `confidence ≥ 70` but `is_active=false`, the rule is in the
-   pending-review bucket; check `/admin/rules` to promote.
+6. If the date was resolved but no rule is in `/admin/rules`, the
+   digest's "Rule learning" line says why it was refused. A refused date
+   rule is not stored, so there is nothing to promote.
 7. If the issue is at the input gate (DeepSeek never sees the
    event), verify the scraper's risk-tag wiring matches the
    failure mode.

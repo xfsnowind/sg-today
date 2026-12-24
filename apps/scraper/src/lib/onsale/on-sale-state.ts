@@ -98,5 +98,5 @@ async function readKnownOnSaleIds(source: string): Promise<Set<string>> {
     if (error) throw new Error(readErrorMessage(error, status));
     return { rows: data ?? [], total: count };
   });
-  return new Set(rows.map((row) => row.source_id as string));
+  return new Set(rows.map((row) => row.source_id));
 }

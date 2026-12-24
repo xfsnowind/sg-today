@@ -19,8 +19,8 @@ import { CARD_IMAGE_QUALITY, CARD_IMAGE_SIZES } from "@/lib/image-variants";
  * Why not reuse `ExhibitionCard`'s `variant="rail"`: it hardcodes the literal
  * analytics event name `exhibition_card_click` and runs museum-opening-hours
  * logic that means nothing for a concert. Reusing it would report concert
- * clicks under the exhibitions metric — the same trap `ConcertEndCard`
- * documents. Parameterising it would be a MODIFY of a live component needing
+ * clicks under the exhibitions metric, which is also why `Rail` takes its
+ * `seeAllEvent` from each rail. Parameterising it would be a MODIFY of a live component needing
  * the four-step audit; this is an ADD with no regression surface.
  *
  * Click tracking stays on the rail's wrapper (see `concert-rail.tsx`) so the

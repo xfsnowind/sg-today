@@ -2,7 +2,7 @@
 
 `apps/web` is the Next.js 15 App Router site at sgtoday.sg, plus its admin panel. Public pages are prerendered at build time in English (`/`) and Chinese (`/zh`). Each reads events once through `getEvents()`, and a client component refetches and filters them in the browser. Per-request edge code covers the middleware, the API routes, machine-readable feeds, OG images and the admin panel. The admin panel lets an allow-listed operator review flagged events, manage learned rules and inspect scraper runs.
 
-Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 161 source files and 21,947 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
+Scope of this page: `app/`, `components/`, `lib/`, `i18n/`, `scripts/`, `messages/`, `middleware.ts` and `next.config.ts`. That is 222 source files and 22,790 lines (`git ls-files apps/web/{app,components,lib,i18n,scripts,messages} apps/web/middleware.ts apps/web/next.config.ts | grep -v test | grep -E '\.(ts|tsx|mjs|sh|css|json)$' | xargs cat | wc -l`). Tests (`tests/`, `e2e/`) are documented separately.
 
 ## Entry points
 
@@ -111,15 +111,16 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Auth redirect and admin nav | default | 104 |
 | `login/page.tsx` | Supabase email/password login | default | 83 |
-| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts | default | 323 |
-| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 292 |
+| `review/page.tsx` | Review queue: filters, server paging, dates of recurring events, read-error alerts, saves that failed | default | 356 |
+| `review/event-detail.tsx` | The editor of an opened event: reads it, then the form with Test Rule and Save | `EventDetail` | 295 |
 | `review/[id]/page.tsx` | Standalone editor, no inbound links (WEB-01) | default | 340 |
 | `rules/page.tsx` | `date_format_rules`: the names, tags and card body for `RuleListPage` | default | 28 |
 | `price-patterns/page.tsx` | The same for `price_patterns`, with hit counts and no pager | default | 37 |
 | `category-keywords/page.tsx` | The same for `category_keywords`, where a rule without a source is listed under "(any)" | default | 64 |
-| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 452 |
+| `rule-list-page.tsx` | The learned-rule list of all three pages: one read, filters, counters, on and off, delete with a dialog, and an optional pager slot | `RuleListPage`, `RuleTag`, `LearnedRule` | 438 |
 | `regex-rule-body.tsx` | Card body of a date rule and of a price pattern | `RegexRuleBody` | 31 |
 | `read-error-alert.tsx` | "Couldn't load …" for a failed read | `ReadErrorAlert` | 18 |
+| `action-error-notice.tsx` | A failed change, at the bottom of the window until it is dismissed | `ActionErrorNotice` | 22 |
 | `runs/page.tsx` | Session list by day, day paging, Run Scraper button, load-error banner | default | 308 |
 | `runs/session-row.tsx`, `runs/session-detail.tsx` | A session in the list, and open with its AI audit button | `SessionRow`, `SessionDetail` | 75, 133 |
 | `runs/run-card.tsx` | One source's run in a session, with its AI fix button | `RunCard` | 227 |
@@ -166,13 +167,12 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `event-card/icons.tsx` | Icons of the buttons | `BookmarkIcon`, `FlagIcon`, `CalendarIcon`, 2 more | 72 |
 | `load-more.tsx` | Load-more button | `LoadMore` | 23 |
 | `report-modal.tsx` | Report sheet | `ReportModal` | 317 |
-| `concert-rail.tsx` | Home concert rail | `ConcertRail` | 82 |
+| `concert-rail.tsx` | Home concert rail | `ConcertRail` | 61 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
-| `concert-end-card.tsx` | "+N more" concert card | `ConcertEndCard` | 66 |
-| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 122 |
+| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 100 |
 | `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 159 |
-| `exhibition-end-card.tsx` | "+N more" exhibition card | `ExhibitionEndCard` | 51 |
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
+| `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
 | `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 306 |
 | `static-events.tsx` | Hidden crawler list of events | `StaticEventsForCrawlers` | 85 |
@@ -236,18 +236,18 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `source-utils.ts` | Source labels and URLs | `prettySourceName`, `SOURCE_COUNT` | 62 |
 | `social-links.ts` | Social profile links | `SOCIAL_LINKS` | 16 |
 | `image-loader.ts`, `image-variants.ts` | Image proxy loader and allowed widths | `imageLoader`, `CARD_IMAGE_WIDTHS` | 51, 26 |
-| `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 19, 9, 9 |
+| `supabase.ts`, `supabase-server.ts`, `supabase-admin.ts` | Browser singleton, server anon, service-role clients | `getSupabase`, `getServerSupabase`, `getAdminSupabase` | 20, 10, 10 |
 | `require-admin.ts` | Bearer and allow-list guard | `requireAdmin`, `AdminCheck` | 85 |
 | `admin/admin-route.ts` | Makes an admin handler that runs only for an admin | `adminRoute` | 20 |
 | `admin/contracts.ts` | What each admin route takes and answers, for the route and its page | `ConfirmRequest`, `RuleMutationRequest`, `AiFixResponse`, `SessionAuditResponse`, `RunsResponse`, 8 more | 133 |
-| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 101 |
+| `admin/review-queue.ts` | The two reads of `/admin/review`: a page of events, and the dates of its recurring ones | `readReviewPage`, `readOccurrences`, `REVIEW_FILTERS`, `ReviewEvent`, `ReviewFilter` | 107 |
 | `admin/run-sessions.ts` | The model of `/admin/runs`: runs grouped into sessions and merged by source, one shape for a live or stored AI audit, labels | `groupSessions`, `mergeRunsBySource`, `AuditSummary`, 10 more | 198 |
 | `admin-email.ts` | The 503 and 429 of the three mail routes, and their send with its 502 | `openAdminMailbox`, `sendAdminEmail` | 59 |
 | `api-answers.ts` | What the admin and mail routes answer when done or refusing | `ApiOk`, `ApiError` | 9 |
 | `admin-day-pages.ts` | Days per page of `/admin/runs`, for the page and its route | `DAY_PAGE_SIZE_OPTIONS`, `DEFAULT_DAY_PAGE_SIZE` | 8 |
 | `admin-fetch.ts` | fetch with session token, and the rule change the three rule pages send | `adminFetch`, `mutateRule` | 31 |
 | `read-error.ts` | `readErrorMessage` from `@sg-today/supabase-client`, the type of a `.single()` read, and the headers of a 503 for a failed public read | `readErrorMessage`, `SingleRowRead`, `READ_FAILED_HEADERS` | 11 |
-| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 92 |
+| `admin-deepseek.ts` | DeepSeek date call for `ai-fix` and `session-audit`, with `max_tokens` and a typed "unavailable" reason | `askDateAnswer`, `ADMIN_DATE_MAX_TOKENS`, `UnavailableReason` | 88 |
 | `rule-sandbox.ts` | Runs a learned rule body behind `isRuleBodySafe` in an opaque-origin Worker with a timeout | `runRuleInSandbox`, `SandboxResult` | 80 |
 | `require-env.ts` | Throw on missing env | `requireEnv` | 20 |
 | `root-env.ts` | Load root `.env` for Next | `loadRepoRootEnv` | 119 |
@@ -318,7 +318,6 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Admin routes: `ai-fix` and `session-audit` share `askDateAnswer` but each still builds the SGT ISO pair by hand, as the review page does (WEB-04). Body parsing is inconsistent (WEB-23).
 - Paging: the review occurrence read hand-pages (WEB-06).
 - Markdown twins: those of home and `/events/*` read their events in the route, apart from the pages' `prefetchHome`. `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
-- Components: rail end cards (WEB-19).
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
 - Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).
