@@ -998,7 +998,7 @@ export function runOf(eventDate: string, listed?: DateSpan, source?: string): Da
   };
 }
 
-const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
+export const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
   `${a.date} ${a.start_time}`.localeCompare(`${b.date} ${b.start_time}`);
 
 /**

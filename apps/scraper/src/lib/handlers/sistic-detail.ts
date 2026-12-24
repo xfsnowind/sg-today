@@ -20,11 +20,7 @@ import {
   runEndDay,
   scheduleDays,
 } from "../occurrences/occurrence-generator.js";
-import {
-  parseDatedSchedule,
-  parseOccurrenceText,
-  runOf,
-} from "../occurrences/occurrence-text-parser.js";
+import { parseDatedSchedule, parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
@@ -234,29 +230,27 @@ export function openSince(detail: SisticDetailResponse, bounds: RunBounds): stri
   return dayDiff(startDate, saleDay) > LONGEST_SALE_AHEAD_DAYS ? saleDay : null;
 }
 
+/**
+ * The last day of a run by the listing, or by the page's `event_date` when that is later. The
+ * listing can end a run months too early: khufu2027 on 30 Nov 2026, and the page says
+ * "2 Oct 2026 - 2 Apr 2027".
+ */
+function lastDayOf(detail: SisticDetailResponse, bounds: RunBounds): string | undefined {
+  const { startDate, endDate } = listedRun(bounds);
+  const written = parseEventDateExplicit(detail.event_date, undefined, startDate)?.lastDate;
+  return endDate && written && written > endDate ? written : endDate;
+}
+
 /** A day later than this after a run is nearer to it in the year before. */
 const LONGEST_OVERRUN_DAYS = 183;
 
 /**
  * Whether the year of a show is mistyped (#834). "Wed, 09 Dec 2029" in a run until March 2027 kept
- * its event on the site until then. The listing can end a run months too early (khufu2027), and
- * then the page is right, so the day has to be more than half a year late, by `event_date` too.
+ * its event on the site until then.
  */
 function isInMistypedYear(date: string, detail: SisticDetailResponse, bounds: RunBounds): boolean {
-  const { endDate } = listedRun(bounds);
-  if (!endDate) return false;
-  const written = runOf(detail.event_date ?? "", { endDate }).endDate ?? endDate;
-  return [endDate, written].every((end) => dayDiff(date, end) > LONGEST_OVERRUN_DAYS);
-}
-
-/** The shows without those in a mistyped year, or all when no other is left. */
-function withoutMistypedYears(
-  shows: OccurrenceInsert[],
-  detail: SisticDetailResponse,
-  bounds: RunBounds,
-): OccurrenceInsert[] {
-  const kept = shows.filter(({ date }) => !isInMistypedYear(date, detail, bounds));
-  return kept.length > 0 ? kept : shows;
+  const end = lastDayOf(detail, bounds);
+  return !!end && dayDiff(date, end) > LONGEST_OVERRUN_DAYS;
 }
 
 /** The notes as text. The time-only readers below strip the tags alone. */
@@ -297,7 +291,9 @@ export function parseDetailScheduleLocal(
         undefined, // `detailOccurrences` names them in the digest
         run,
       );
-      const shows = withoutMistypedYears(read?.occurrences ?? [], detail, bounds);
+      const shows = (read?.occurrences ?? []).filter(
+        ({ date }) => !isInMistypedYear(date, detail, bounds),
+      );
       if (shows.length > 0) multiSession = nextListed(shows, sgtDate(new Date().toISOString()));
     }
     if (multiSession) {
@@ -522,21 +518,20 @@ export function detailOccurrences(
 
   if (parsed.occurrences) {
     // EXPLICIT or GROUPED — occurrences are already materialized
-    const shows = withoutMistypedYears(parsed.occurrences, detail, bounds);
-    const left = parsed.occurrences.filter((show) => !shows.includes(show));
+    const left = parsed.occurrences.filter(({ date }) => isInMistypedYear(date, detail, bounds));
     if (left.length > 0) {
       recordStructureWarning({
         source: "sistic",
         selector: "show after the run",
         detail:
           `${event.source_id}: the show of ${left.map(({ date }) => date).join(", ")} is left out, ` +
-          `because its run ends on ${run.endDate} and the year looks mistyped`,
+          `because its run ends on ${lastDayOf(detail, bounds)} and the year looks mistyped`,
         subject: event.source_id,
         url: event.source_url ?? undefined,
         kind: "unwritten",
       });
     }
-    return shows;
+    return parsed.occurrences.filter((show) => !left.includes(show));
   }
   if (parsed.weekdays && parsed.weekdays.length > 0) {
     // The run's first day is not on the calendar, in either field. The row
