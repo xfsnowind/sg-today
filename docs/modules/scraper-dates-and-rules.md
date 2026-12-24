@@ -88,6 +88,7 @@ The slice has 57 files and 13,201 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/jsonld/jsonld-extractor.ts` | First `@type: "Event"` node of an HTML page, or its one node of an Event subtype | `extractEventJsonLd` | 88 |
+| `lib/jsonld/detail-override.ts` | Ask for each event's own page, up to a cap, and take its start and end when they are half an hour or more off the listing's (luma, meetup's online events) | `overrideFromDetailJsonLd` | 100 |
 | `lib/jsonld/jsonld-event-safe.ts` | Placeholder-date predicate, plus a typed parser with no production caller | `looksLikePlaceholderInstant`, `safeParseEvent` | 265 |
 | `lib/jsonld/json-ld-authoritative-sources.ts` | Sources that `src/audit.ts` keeps out of DeepSeek autofix | `JSON_LD_AUTHORITATIVE_SOURCES` | 20 |
 

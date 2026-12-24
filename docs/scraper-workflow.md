@@ -2728,7 +2728,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    sees them, and `ok: false` only leaves the log line and what to do
    next to you. A test fails when a source calls `recordFetchFailure`
    itself. The recorded url is mailed, so a request with a secret in its
-   url (eventbrite's `?token=`) must not go through them.
+   url (eventbrite's `?token=`) must not go through them. When a cap of
+   ours leaves something unread, say so through
+   `lib/health/budget-cap.ts`: `withinBudget` cuts a list,
+   `reportPageCap` ends a walk over pages. For the start and end in the
+   JSON-LD of each event's own page, call `overrideFromDetailJsonLd`
+   (`lib/jsonld/detail-override.ts`), which has its cap, pause and
+   failure report.
 3. **Required fields per `ScraperEvent`:** `title`, `start_time`,
    `is_free`, `source`, `source_id` (unique within the source). Do
    not set `category`: `upsertEvents` computes it from the title, the
