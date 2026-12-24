@@ -23,6 +23,8 @@ interface Case {
   id: string;
   source?: string;
   page?: Page;
+  /** The page's text, read by the script that runs in the page. */
+  text?: string;
   reasons?: string[];
   row?: Record<string, unknown>;
   outcome: Record<string, string>;
@@ -65,6 +67,19 @@ const CASES: Case[] = [
     notes: "JSON-LD subEvent[] session matches DB",
   },
   {
+    id: "jsonld-start-is-no-date",
+    page: { jsonldEvents: [{ startDate: "soon" }] },
+    outcome: unknown,
+    notes: "cdp probed",
+  },
+  {
+    id: "stored-start-is-no-date",
+    page: { bodyText: "Doors open May 30, 2027" },
+    row: { stored_start: "soon" },
+    outcome: unknown,
+    notes: "cdp probed",
+  },
+  {
     id: "festival-range",
     page: { dateRanges: ["28 May - 2 Jun 2027"] },
     outcome: confirmed,
@@ -92,6 +107,18 @@ const CASES: Case[] = [
   {
     id: "inline-other-year",
     page: { inlineDates: ["30 May 2026"] },
+    outcome: unknown,
+    notes: "cdp probed",
+  },
+  {
+    id: "text-day-first",
+    text: "Sat 29 May 2027 and Sun 30 May 2027",
+    outcome: confirmed,
+    notes: `body inline date "30 May 2027" matches DB SGT`,
+  },
+  {
+    id: "text-end-of-a-longer-number",
+    text: "Season 2030 May edition, 2030 May - 2 Jun 2027",
     outcome: unknown,
     notes: "cdp probed",
   },
@@ -210,7 +237,15 @@ const pauses: number[] = [];
 const opened: string[] = [];
 const closed: string[] = [];
 
-async function answer(input: string): Promise<Response> {
+/** What the script sent to the browser returns on a page of this text. */
+function runInPage(script: string, innerText: string): string {
+  return new Function("document", `return (${script});`)({
+    querySelectorAll: () => [],
+    body: { innerText },
+  });
+}
+
+async function answer(input: string, init?: RequestInit): Promise<Response> {
   const url = new URL(input);
   if (url.host === "localhost:3456") {
     const target = url.searchParams.get("target")!;
@@ -222,7 +257,8 @@ async function answer(input: string): Promise<Response> {
       closed.push(target);
       return Response.json({});
     }
-    const page = CASES.find((c) => target.endsWith(`/${c.id}`))!.page;
+    const { page, text } = CASES.find((c) => target.endsWith(`/${c.id}`))!;
+    if (text !== undefined) return Response.json({ value: runInPage(String(init!.body), text) });
     return Response.json({ value: JSON.stringify({ ...EMPTY_PAGE, ...page }) });
   }
   if (url.host === "cms.sistic.com.sg")
@@ -294,11 +330,11 @@ describe("agent-retry-comprehensive", () => {
   });
 
   it("counts what it tried and what came of it", () => {
-    expect(output.total_attempted).toBe(21);
-    expect(output.counts).toEqual({ skipped: 1, sistic: 1, eventbrite: 1, meetup: 1, cdp: 16 });
+    expect(output.total_attempted).toBe(25);
+    expect(output.counts).toEqual({ skipped: 1, sistic: 1, eventbrite: 1, meetup: 1, cdp: 20 });
     expect(output.verdict_counts).toEqual({
-      dt_correct: 11,
-      dt_perm: 7,
+      dt_correct: 12,
+      dt_perm: 10,
       px_correct: 4,
       px_is_free_mismatch: 1,
       px_perm: 2,
@@ -308,8 +344,8 @@ describe("agent-retry-comprehensive", () => {
   });
 
   it("opens and closes one tab per browser candidate and pauses after each, not after an API call", () => {
-    expect(opened).toHaveLength(16);
+    expect(opened).toHaveLength(20);
     expect(closed).toEqual(opened);
-    expect(pauses.filter((ms) => ms === 2500)).toHaveLength(16);
+    expect(pauses.filter((ms) => ms === 2500)).toHaveLength(20);
   });
 });
