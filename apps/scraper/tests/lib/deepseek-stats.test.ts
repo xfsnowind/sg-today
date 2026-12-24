@@ -5,8 +5,12 @@ import { join } from "node:path";
 
 import {
   recordDateCall,
+  recordDateCacheHit,
   recordCategoryCall,
+  recordCategoryCacheHit,
   recordPriceCall,
+  recordOnSaleCall,
+  recordOnSaleCacheHit,
   recordCallDetail,
   getStats,
   resetStats,
@@ -70,6 +74,33 @@ describe("deepseek-stats", () => {
     expect(s.category_batches).toBe(1);
     expect(s.category_events).toBe(40);
     expect(s.total_api_calls).toBe(3);
+  });
+
+  it("counts every kind of call in the total, and no cache hit", () => {
+    recordDateCall("sistic");
+    recordDateCall("sistic", "occurrence");
+    recordDateCall("sistic", "learn");
+    recordPriceCall("sistic");
+    recordOnSaleCall("sistic");
+    recordCategoryCall(20);
+    recordDateCacheHit("sistic");
+    recordCategoryCacheHit("sistic");
+    recordCategoryCacheHit("nlb", true);
+    recordOnSaleCacheHit("sistic");
+
+    expect(getStats()).toMatchObject({
+      date_calls_by_source: { sistic: 1 },
+      occurrence_calls_by_source: { sistic: 1 },
+      learn_calls_by_source: { sistic: 1 },
+      price_calls_by_source: { sistic: 1 },
+      onsale_calls_by_source: { sistic: 1 },
+      category_batches: 1,
+      total_api_calls: 6,
+      date_cache_hits_by_source: { sistic: 1 },
+      category_cache_hits_by_source: { sistic: 1, nlb: 1 },
+      category_cache_title_hits_by_source: { nlb: 1 },
+      onsale_cache_hits_by_source: { sistic: 1 },
+    });
   });
 
   it("resetStats clears counters", () => {
