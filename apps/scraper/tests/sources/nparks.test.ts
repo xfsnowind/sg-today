@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // The real date pipeline runs (`extractDateTime`: DB rules from the fake, then
 // the shared parsers and the nparks handler). DeepSeek stays out: the
-// inline-autofix boundary is mocked, and its behaviour is covered in
+// date-backstop boundary is mocked, and its behaviour is covered in
 // tests/lib/backstops.test.ts.
 const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
@@ -24,6 +24,10 @@ import {
   drainFetchFailures,
   resetFetchFailures,
 } from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
@@ -519,6 +523,51 @@ describe("scrapeNParks at the 03:00 SGT scrape (#271)", () => {
     expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
     const [ev] = upserted();
     expect(ev.start_time).toBe("2026-12-20T09:00:00+08:00");
+  });
+
+  // #598: the shared parser read "Wed, 31 Feb 2027 09:00AM" as every Wednesday,
+  // and the last day of a range as its start.
+  it.each([
+    ["Wed, 31 Feb 2027 09:00AM - 10:00AM", "31 Feb 2027"],
+    ["Tue, 30 Feb 2027 - Fri, 05 Mar 2027 09:00AM - 10:00AM", "30 Feb 2027"],
+  ])("holds '%s' for the backstop too, and names the day", async (date, day) => {
+    resetStructureWarnings();
+    serve({ pages: [winterWalk(date)] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).toHaveBeenCalledTimes(1);
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2026-12-20T09:00:00+08:00");
+    expect(ev.end_time).toBeNull();
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named).toEqual([
+      expect.objectContaining({
+        source: "nparks",
+        kind: "unwritten",
+        detail: `"${day}" is not on the calendar, so no date was read from it`,
+        sample: `Winter Walk: ${date}`,
+        count: 1,
+      }),
+    ]);
+  });
+
+  it("ends a run on the last day of a month that lacks its last day", async () => {
+    resetStructureWarnings();
+    serve({ pages: [winterWalk("Mon, 01 Mar 2027 - Sat, 31 Apr 2027 09:00AM - 06:00PM")] });
+
+    await scrapeNParks();
+
+    expect(applyDateAutoFix).not.toHaveBeenCalled();
+    const [ev] = upserted();
+    expect(ev.start_time).toBe("2027-03-01T09:00:00+08:00");
+    expect(ev.end_time).toBe("2027-04-30T18:00:00+08:00");
+    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    expect(named).toEqual([
+      expect.objectContaining({
+        detail: '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30',
+      }),
+    ]);
   });
 });
 

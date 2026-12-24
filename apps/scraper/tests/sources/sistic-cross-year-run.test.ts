@@ -32,8 +32,11 @@ import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   enrichWithDetailTimes,
   generateSisticOccurrences,
+  isWithinStructuredRun,
   scrapeSistic,
+  structuredRunHasEnded,
 } from "../../src/sources/sistic.js";
+import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 
 // SISTIC writes the year only at the end of a range, so a run that crosses New
 // Year leaves its first day year-less: "Wed, 30 Dec - Sun, 14 Feb 2027" (#267,
@@ -254,4 +257,91 @@ it("SISTIC: a session on a day the calendar does not have is named in the digest
       sample: expect.stringContaining("29 Feb 2027"),
     }),
   ]);
+});
+
+// #598: "31 Feb 2027" was read as 3 March in every field of the listing.
+describe("SISTIC: a listing whose dates are not on the calendar", () => {
+  const TODAY = "2026-12-23";
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(`${TODAY}T04:00:00.000Z`));
+    vi.mocked(upsertEvents).mockClear();
+    resetStructureWarnings();
+  });
+  afterEach(() => vi.useRealTimers());
+
+  async function scrape(
+    [event_date, start_date, end_date]: [string, string, string],
+    notes: string | null = null,
+  ) {
+    mockFetch.mockImplementation(async (url: string) =>
+      Response.json(
+        String(url).includes("/api/event-detail")
+          ? { event_date, event_date_notes: notes }
+          : {
+              total_records: 1,
+              data: [{ title: "Swan Lake", alias: "swan0327", event_date, start_date, end_date }],
+            },
+      ),
+    );
+    await scrapeSistic();
+    const [[row]] = vi.mocked(upsertEvents).mock.calls[0];
+    return { row, named: drainStructureWarnings().map((w) => [w.kind, w.detail]) };
+  }
+
+  it("ends a run on the last day of a month that lacks its last day", async () => {
+    const { row, named } = await scrape(
+      ["Mon, 01 Mar - Sat, 31 Apr 2027", "Mon, 01 Mar 2027", "Sat, 31 Apr 2027"],
+      "<p>Every Saturday : 2PM - 3PM</p>",
+    );
+    expect(sgtDate(row.start_time)).toBe("2027-03-01");
+    expect(sgtDate(row.end_time!)).toBe("2027-04-30");
+    expect(row._pendingOccurrences!.map((o) => o.date).at(-1)).toBe("2027-04-24");
+    expect(named).toEqual([
+      ["unwritten", '"31 Apr 2027" is not on the calendar, so the event ends on 2027-04-30'],
+    ]);
+  });
+
+  // The shared parser behind the handler read the last day as the first.
+  it("does not start a run without a first day on its last, when the text has clock times", async () => {
+    const { row, named } = await scrape([
+      "Wed, 31 Feb 2027, 7.30pm - Tue, 27 Apr 2027, 7.30pm",
+      "Wed, 31 Feb 2027",
+      "Tue, 27 Apr 2027",
+    ]);
+    expect(sgtDate(row.start_time)).toBe(TODAY);
+    expect(named).toEqual([
+      ["unwritten", '"31 Feb 2027" is not on the calendar, so no date was read from it'],
+    ]);
+  });
+
+  // The row waits on today for the backstop. Its Saturdays are not on until March.
+  it("gives a run without a first day no weekly sessions from today", async () => {
+    const { row, named } = await scrape(
+      ["Wed, 31 Feb - Fri, 30 Apr 2027", "Wed, 31 Feb 2027", "Fri, 30 Apr 2027"],
+      "<p>Every Saturday : 2PM - 3PM</p>",
+    );
+    expect(sgtDate(row.start_time)).toBe(TODAY);
+    expect(row._pendingOccurrences).toBeUndefined();
+    expect(named).toEqual([
+      ["unwritten", '"31 Feb 2027" is not on the calendar, so no date was read from it'],
+    ]);
+  });
+});
+
+describe("SISTIC: a run's window with a bound that is not on the calendar", () => {
+  const inRun = (day: string) => isWithinStructuredRun(day, "Fri, 31 Apr 2026", "Wed, 31 Feb 2027");
+
+  it("still leaves out what lies before or after it", () => {
+    expect(inRun("2026-05-01")).toBe(true);
+    expect(inRun("2027-02-28")).toBe(true);
+    expect(inRun("2026-04-29")).toBe(false);
+    expect(inRun("2027-05-01")).toBe(false);
+  });
+
+  it("is over after the last day of that month", () => {
+    const at = (day: string) => Date.parse(`${day}T04:00:00Z`);
+    expect(structuredRunHasEnded("Wed, 31 Feb 2027", at("2027-02-27"))).toBe(false);
+    expect(structuredRunHasEnded("Wed, 31 Feb 2027", at("2027-02-28"))).toBe(true);
+  });
 });

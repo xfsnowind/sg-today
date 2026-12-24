@@ -71,6 +71,7 @@ describe("runPriceFix does not re-ask about events already asked", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllEnvs();
     if (env.key === undefined) delete process.env.DEEPSEEK_API_KEY;
     else process.env.DEEPSEEK_API_KEY = env.key;
     if (env.skip !== undefined) process.env.SKIP_DEEPSEEK = env.skip;
@@ -96,6 +97,19 @@ describe("runPriceFix does not re-ask about events already asked", () => {
     expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c.slice(0, 2))).toEqual([
       ["sistic", "From $30"],
       ["sistic", "From $48"],
+    ]);
+  });
+
+  // PRICE_ASKED_COLUMN=0 is the escape hatch for a database without the column:
+  // a query that named it would fail, so every priceless row is read instead.
+  it("reads a row asked yesterday when PRICE_ASKED_COLUMN=0", async () => {
+    vi.stubEnv("PRICE_ASKED_COLUMN", "0");
+    db.reset({ events: [priceless("asked-yesterday", "From $10", "2026-12-21T00:00:00.000Z")] });
+
+    await runPriceFix();
+
+    expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c.slice(0, 2))).toEqual([
+      ["sistic", "From $10"],
     ]);
   });
 

@@ -264,13 +264,15 @@ describe("scrapeSistic — listing pagination cap", () => {
     expect(subject).toContain("⛔ ACTION REQUIRED");
   });
 
+  // This was pinned with all 40 pages gone, which is a moved API (#601,
+  // sistic-detail-sweep.test.ts). Two withdrawn events are not.
   it("leaves a 404 on a detail page a withdrawn event that needs no action", async () => {
-    stubListing(40, { total_records: 40 }, { detailStatus: 404 });
+    stubListing(2, { total_records: 2 }, { detailStatus: 404 });
 
-    expect((await scrapeSistic()).found).toBe(40);
+    expect((await scrapeSistic()).found).toBe(2);
 
     const { subject, text } = await renderRecorded();
-    expect(text).toContain("sistic: the listing names 40 pages that are not live");
+    expect(text).toContain("sistic: the listing names 2 pages that are not live");
     expect(text).not.toContain("Needs action");
     expect(subject).not.toContain("ACTION REQUIRED");
   });
