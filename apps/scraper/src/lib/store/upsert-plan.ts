@@ -347,8 +347,8 @@ function keepStored(
 /**
  * The most rows of one request. A statement of the database ends after 8 s
  * (`statement_timeout`) and takes its whole request with it. The largest one that
- * is known to have gone through held 964 rows (esplanade, 2026-12-07); onepa's
- * whole listing is ~1,850.
+ * is known to have gone through held 964 rows (esplanade, 2026-12-07); onepa
+ * writes about as many every day.
  */
 const MAX_ROWS_PER_REQUEST = 500;
 
