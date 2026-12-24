@@ -30,6 +30,7 @@ import {
   SENTOSA_API,
   SENTOSA_PAGE,
   sentosaEvent,
+  sentosaRefuses,
   siteWith,
 } from "../helpers/source-pages.js";
 import { visit } from "../helpers/stub-site.js";
@@ -60,15 +61,27 @@ const onceAPage =
   (body) =>
     body.replace(`"${key}":`, `"new${key}":`);
 
+/** An event is written without its end, and not without its id, title or start. */
+const outcome = (field: string) =>
+  field === "endDate" ? "wrote no endDate for them" : "did not write them";
 const renamed = (counted: string, field: string) =>
   `${counted} listed events have no usable ${field}, more than half, so the field was ` +
-  "probably renamed and this run did not write them";
+  `probably renamed and this run ${outcome(field)}`;
 /** The field is there, and its text cannot be read (#736). */
 const reshaped = (counted: string, field: string) =>
   `${counted} listed events have no usable ${field}, more than half, so its format has ` +
-  "probably changed and this run did not write them";
+  `probably changed and this run ${outcome(field)}`;
 const left = (counted: string, field: string) =>
-  `${counted} listed events have no usable ${field}, so this run did not write them`;
+  `${counted} listed events have no usable ${field}, so this run ${outcome(field)}`;
+
+const sentosaPage = (events: object[]) => {
+  const listing = {
+    componentName: "EventListing",
+    fields: { eventsResults: { events, resultCount: events.length } },
+  };
+  const state = { sitecore: { route: { placeholders: { "jss-main": [listing] } } } };
+  return `<script id="__JSS_STATE__">${JSON.stringify(state)}</script>`;
+};
 
 const NLB_LIST = "Results";
 const ONEPA_LIST = "Items";
@@ -239,8 +252,78 @@ describe("the sentosa fallback page, when it is built another way", () => {
   });
 });
 
+/** The page that answers while the API refuses us. `jssStart` and `jssEnd` read its dates. */
+describe("a date of the sentosa fallback page that cannot be read (#736)", () => {
+  const TITLE = "Desperados Shooting Game Challenge";
+  const START = '"startDate":"2026-10-16T16:00:00Z"';
+  const END = '"endDate":"2026-12-31T13:00:00Z"';
+
+  it.each([
+    ['"TBC"', "TBC"],
+    ['["TBC"]', "TBC"],
+    ['"0001-01-01T00:00:00"', "0001-01-01T00:00:00"],
+  ])("startDate %s: names the event with it, and does not write it", async (json, text) => {
+    const usual = await replay("sentosa");
+    const run = await replay("sentosa", (html) => html.replace(START, `"startDate":${json}`));
+
+    expect(run.events).toHaveLength(8);
+    expect(run.events).toEqual(usual.events.filter((e) => e.title !== TITLE));
+    expect(run.warnings).toEqual([
+      expect.objectContaining({
+        source: "sentosa",
+        selector: `${PAGE_LIST} startDate`,
+        detail: left("1 of 9", "startDate"),
+        sample: `${TITLE} ("${text}")`,
+        kind: "unwritten",
+      }),
+    ]);
+  });
+
+  it("endDate: names the event with it, and writes it without an end", async () => {
+    const usual = await replay("sentosa");
+    const run = await replay("sentosa", (html) => html.replace(END, '"endDate":["31 Dec 2026"]'));
+
+    expect(run.events).toEqual(
+      usual.events.map((e) => (e.title === TITLE ? { ...e, end_time: null } : e)),
+    );
+    expect(run.warnings).toEqual([
+      expect.objectContaining({
+        source: "sentosa",
+        selector: `${PAGE_LIST} endDate`,
+        detail: left("1 of 9", "endDate"),
+        sample: `${TITLE} ("31 Dec 2026")`,
+        kind: "unwritten",
+      }),
+    ]);
+  });
+
+  it("gives the text in the shape with fields too, and does not call the field renamed", async () => {
+    const events = numbers(2).map((n) => ({
+      id: `page-${n}`,
+      fields: {
+        eventName: { value: `Beach Party ${n}` },
+        startDate: { value: "TBC" },
+        endDate: { value: "2027-03-06T00:00:00" },
+      },
+    }));
+    const run = await visit(
+      scrapeSentosa,
+      siteWith({ [SENTOSA_API]: sentosaRefuses, [SENTOSA_PAGE]: sentosaPage(events) }),
+    );
+
+    expect(run.rows).toEqual([]);
+    expect(run.warnings).toEqual([
+      expect.objectContaining({
+        selector: `${PAGE_LIST} startDate`,
+        detail: reshaped("2 of 2", "startDate"),
+        sample: 'startDate: "TBC"',
+      }),
+    ]);
+  });
+});
+
 describe("the sentosa API", () => {
-  const events = numbers(3).map((n) => ({
+  const events = numbers(4).map((n) => ({
     ...sentosaEvent,
     id: `sen-${n}`,
     eventName: `Beach Party ${n}`,
@@ -250,27 +333,25 @@ describe("the sentosa API", () => {
   /** Both months answer with these events. The fallback page lists "On the page". */
   const scrape = (edit: Edit = (body) => body, stored: Record<string, unknown>[] = []) => {
     const onPage = { ...events[0], id: "page-1", eventName: "On the page" };
-    const listing = {
-      componentName: "EventListing",
-      fields: { eventsResults: { events: [onPage], resultCount: 1 } },
-    };
-    const state = { sitecore: { route: { placeholders: { "jss-main": [listing] } } } };
     db.reset({ events: stored });
     return visit(
       scrapeSentosa,
       siteWith({
         [SENTOSA_API]: JSON.parse(
-          edit(JSON.stringify({ success: true, data: { resultCount: 3, events } })),
+          edit(JSON.stringify({ success: true, data: { resultCount: events.length, events } })),
         ),
-        [SENTOSA_PAGE]: `<script id="__JSS_STATE__">${JSON.stringify(state)}</script>`,
+        [SENTOSA_PAGE]: sentosaPage([onPage]),
       }),
     );
   };
 
+  const ALL = events.map((e) => e.id);
+  const ALL_BUT_2 = ALL.filter((id) => id !== "sen-2");
+
   it("writes what it lists", async () => {
     const run = await scrape();
 
-    expect(run.rows.map((r) => r.source_id)).toEqual(["sen-1", "sen-2", "sen-3"]);
+    expect(run.rows.map((r) => r.source_id)).toEqual(ALL);
     expect(run.warnings).toEqual([]);
   });
 
@@ -278,6 +359,7 @@ describe("the sentosa API", () => {
     ["id", ["page-1"]],
     ["eventName", []],
     ["startDate", []],
+    ["endDate", ALL],
   ])("names %s when every event has another name for it", async (field, rows) => {
     const run = await scrape(everywhere(field));
 
@@ -286,7 +368,7 @@ describe("the sentosa API", () => {
       expect.objectContaining({
         source: "sentosa",
         selector: `${API_LIST} ${field}`,
-        detail: renamed("6 of 6", field),
+        detail: renamed("8 of 8", field),
         url: SENTOSA_API,
       }),
     ]);
@@ -297,51 +379,78 @@ describe("the sentosa API", () => {
   it.each([["TBC"], ["5 Mar 2027"], ["0001-01-01T00:00:00"]])(
     "names the event whose startDate is %s, and does not write it",
     async (text) => {
-      const row = {
-        id: "row-2",
+      const ended = (source_id: string) => ({
+        id: source_id,
         source: "sentosa",
-        source_id: "sen-2",
+        source_id,
         status: "active",
         start_time: "2026-10-31T16:00:00+00:00",
         end_time: "2026-11-30T16:00:00+00:00",
-      };
-      const run = await scrape((body) => body.replace(events[1].startDate, text), [row]);
+      });
+      const stored = [ended("sen-2"), ended("not-listed")];
+      const run = await scrape((body) => body.replace(events[1].startDate, text), stored);
 
-      expect(run.rows.map((r) => r.source_id)).toEqual(["sen-1", "sen-3"]);
+      expect(run.rows.map((r) => r.source_id)).toEqual(ALL_BUT_2);
       expect(run.warnings).toEqual([
         expect.objectContaining({
           source: "sentosa",
           selector: `${API_LIST} startDate`,
-          detail: left("2 of 6", "startDate"),
+          detail: left("2 of 8", "startDate"),
           sample: `Beach Party 2 ("${text}"); Beach Party 2 ("${text}")`,
           kind: "unwritten",
         }),
       ]);
       // Still listed, so the sweep of ended rows leaves its row alone.
-      expect(db.rows("events").map((r) => r.status)).toEqual(["active"]);
+      expect(db.rows("events").map((r) => [r.id, r.status])).toEqual([
+        ["sen-2", "active"],
+        ["not-listed", "inactive"],
+      ]);
     },
   );
 
-  it("says that the format has changed when no startDate can be read", async () => {
-    const run = await scrape((body) => body.replace(/"2027-03-0(\d)T00:00:00"/g, '"$1 Mar 2027"'));
+  it.each([
+    ["startDate", []],
+    ["endDate", ALL],
+  ])("says that the format has changed when no %s can be read", async (field, rows) => {
+    const day = new RegExp(`("${field}":)"2027-03-0(\\d)T00:00:00"`, "g");
+    const run = await scrape((body) => body.replace(day, '$1"$2 Mar 2027"'));
 
-    expect(run.rows).toEqual([]);
+    expect(run.rows.map((r) => r.source_id)).toEqual(rows);
     expect(run.warnings).toEqual([
       expect.objectContaining({
         source: "sentosa",
-        selector: `${API_LIST} startDate`,
-        detail: reshaped("6 of 6", "startDate"),
-        sample: 'startDate: "1 Mar 2027"',
+        selector: `${API_LIST} ${field}`,
+        detail: reshaped("8 of 8", field),
+        sample: `${field}: "1 Mar 2027"`,
       }),
     ]);
     expect(run.warnings[0].kind).toBeUndefined();
+  });
+
+  // Without a word, an event that has begun was gone from the site: its end alone keeps it there.
+  it("names the event whose endDate cannot be read, and writes it without an end", async () => {
+    const run = await scrape((body) =>
+      body.replace(`"endDate":"${events[1].endDate}"`, '"endDate":"31 Dec 2027"'),
+    );
+
+    expect(run.rows.map((r) => r.source_id)).toEqual(ALL);
+    expect(run.rows.filter((r) => r.end_time === null).map((r) => r.source_id)).toEqual(["sen-2"]);
+    expect(run.warnings).toEqual([
+      expect.objectContaining({
+        source: "sentosa",
+        selector: `${API_LIST} endDate`,
+        detail: left("2 of 8", "endDate"),
+        sample: 'Beach Party 2 ("31 Dec 2027"); Beach Party 2 ("31 Dec 2027")',
+        kind: "unwritten",
+      }),
+    ]);
   });
 
   // `parseSentosaDate` names such a day itself (#598), with the title.
   it("names a startDate that is not on the calendar once", async () => {
     const run = await scrape((body) => body.replace(events[1].startDate, "2027-02-30T00:00:00"));
 
-    expect(run.rows.map((r) => r.source_id)).toEqual(["sen-1", "sen-3"]);
+    expect(run.rows.map((r) => r.source_id)).toEqual(ALL_BUT_2);
     expect(run.warnings.map((w) => w.detail)).toEqual([
       '"30 Feb 2027" is not on the calendar, so "Beach Party 2" was not written',
     ]);
