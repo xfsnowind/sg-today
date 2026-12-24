@@ -16,8 +16,13 @@ vi.mock("../../src/lib/autofix/date-backstop.js", () => ({ applyDateAutoFix: vi.
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 /** Scrapes one event at 03:00 SGT on `day`, and gives its sessions as "Thu 12-24 19:30-20:30". */
 async function scrape(day: string, info: string): Promise<{ row: ScraperEvent; shows: string[] }> {
@@ -44,6 +49,7 @@ async function scrape(day: string, info: string): Promise<{ row: ScraperEvent; s
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   db.reset();
+  resetStructureWarnings();
 });
 afterEach(() => vi.useRealTimers());
 
@@ -122,6 +128,15 @@ describe("a gbtb text that is not such a week", () => {
     ["Every Sat 8.00pm - 9.00pm, last week of the month", ["Sat 12-26 20:00-21:00"]],
     ["Every Sat 8.00pm - 9.00pm. No shows until further notice", ["Sat 12-26 20:00-21:00"]],
     ["Every Sat 8.00pm - 9.00pm (suspended until further notice)", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm (fortnightly)", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm, alternate weeks", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm, every other week", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat from March 8.00pm - 9.00pm", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat till end January 8.00pm - 9.00pm", ["Sat 12-26 20:00-21:00"]],
+    // Words that no rule names.
+    ["Every Sat 8.00pm - 9.00pm Fortnightly Supertree Grove", ["Sat 12-26 20:00-21:00"]],
+    ["Every Sat 8.00pm - 9.00pm in the school holidays", ["Sat 12-26 20:00-21:00"]],
+    ["Daily 7.45pm &amp; 8.45pm during March", []],
     ["Daily 7.45pm &amp; 8.45pm. No show on Mondays", []],
     ["Daily 7.45pm &amp; 8.45pm. Cancelled until further notice", []],
     [
@@ -132,5 +147,41 @@ describe("a gbtb text that is not such a week", () => {
     ["Ongoing 9.00am - 9.00pm Sun Pavilion", []],
   ])("keeps the sessions it had: %s", async (info, expected) => {
     expect((await scrape("2026-12-24", info)).shows).toEqual(expected);
+  });
+
+  // A new place would take the later shows off the site without a word.
+  it.each([
+    "Every Sat 8.00pm - 9.00pm Kingfisher Wetlands",
+    "Daily 7.45pm Kingfisher Wetlands",
+    "Ongoing Wed - Fri: 4.00pm - 10.00pm Kingfisher Wetlands",
+  ])("is named in the digest when it is a week with a word more: %s", async (info) => {
+    await scrape("2026-12-24", info);
+
+    const warnings = drainStructureWarnings();
+    expect(warnings).toEqual([
+      {
+        source: "gbtb",
+        selector: "week without an end: Quick HIIT",
+        detail:
+          "only the next show is on the site, as the text says more than weekdays, hours and " +
+          "a known place",
+        sample: info,
+        kind: "unwritten",
+        count: 1,
+      },
+    ]);
+    const { subject, text } = await renderHealthDigest({ structureWarnings: warnings });
+    expect(subject).not.toContain("ACTION REQUIRED");
+    expect(text).toContain(info);
+  });
+
+  it.each([
+    "Every Thurs 7.30pm - 8.30pm Waterfront Plaza, Active Garden",
+    "Every Sat, Sun &amp; PH 7.30pm West Lawn (next to Bayfront Plaza)",
+    "Ongoing 9.00am - 9.00pm Cloud Forest",
+    "Sat, 26 Dec 2026 8.00pm - 9.00pm Kingfisher Wetlands",
+  ])("is not named there otherwise: %s", async (info) => {
+    await scrape("2026-12-24", info);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
