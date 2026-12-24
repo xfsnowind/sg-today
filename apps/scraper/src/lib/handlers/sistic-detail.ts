@@ -375,6 +375,12 @@ function notesText(html: string): string {
     .replace(/\s+/g, " ");
 }
 
+/** The lines of the notes, without the empty ones. */
+export function textLines(html: string): string[] {
+  const lines = html.split(/<br\s*\/?>|<\/(?:p|li|div)>|\n/i).map((line) => notesText(line).trim());
+  return lines.filter((line) => line !== "");
+}
+
 /**
  * The date and times that our own parsers read of a detail page: steps 1 and 1b of
  * `fetchDetailTime`.
