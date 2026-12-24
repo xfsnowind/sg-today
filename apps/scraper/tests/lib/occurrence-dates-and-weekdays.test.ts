@@ -90,6 +90,128 @@ describe("weekdays under the months they hold for", () => {
   });
 });
 
+// lite_commonTouchsep25, on 2026-12-25. December was on no day of the site.
+describe("a month that is on every day (#833)", () => {
+  const NOVEMBER =
+    "<p><strong><u>November 2026 Sessions</u></strong><br>" +
+    "Every Monday, Thursday, Friday, Saturday &amp; Sunday: 11AM &amp; 3PM<br><br>";
+  const december = (lines: string) => `<strong><u>December 2026 Sessions</u></strong><br>${lines}`;
+  const DAILY = december("Daily: 11AM &amp; 3PM</p>");
+  const RUN = "Mon, 01 Sep - Thu, 31 Dec 2026";
+  const EVERY_DAY = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).flatMap(
+    (day) => [`2026-12-${day} 11:00-null`, `2026-12-${day} 15:00-null`],
+  );
+  const of = (month: string, notes: string) =>
+    sessionsOf(notes, RUN)?.filter((show) => show.startsWith(month));
+
+  it("has both shows of all 31 days beside the weekdays of November", () => {
+    expect(of("2026-11", NOVEMBER + DAILY)).toHaveLength(44);
+    expect(of("2026-12", NOVEMBER + DAILY)).toEqual(EVERY_DAY);
+  });
+
+  it.each([
+    ["beside November", NOVEMBER + DAILY],
+    ["when November is off the page", DAILY],
+  ])("is next today, not on the last day of November, %s", (_, notes) => {
+    expect(parseMultiSessionNotes(notes, RUN)).toMatchObject({
+      date: "2026-12-24",
+      start: "11:00",
+      endDate: "2026-12-31",
+    });
+    expect(of("2026-12", notes)).toEqual(EVERY_DAY);
+  });
+
+  it.each([
+    "Every day: 11AM & 3PM",
+    "Everyday : 11AM & 3PM",
+    "Open daily, 11AM & 3PM",
+    "11AM & 3PM daily",
+  ])("reads '%s' too", (line) => {
+    expect(of("2026-12", NOVEMBER + december(line))).toEqual(EVERY_DAY);
+  });
+
+  it("gives a date below it its own times alone", () => {
+    const notes = NOVEMBER + december("Daily: 11AM & 3PM<br>Fri, 25 Dec 2026: 2PM");
+    expect(of("2026-12-25", notes)).toEqual(["2026-12-25 14:00-null"]);
+    expect(of("2026-12", notes)).toHaveLength(61);
+  });
+
+  it("goes on below it to the next month", () => {
+    const notes = december("Daily: 11AM<br>January 2027 Sessions<br>Saturdays: 3PM");
+    expect(sessionsOf(notes, "Tue, 01 Dec - Sun, 10 Jan 2027")!.slice(-3)).toEqual([
+      "2026-12-31 11:00-null",
+      "2027-01-02 15:00-null",
+      "2027-01-09 15:00-null",
+    ]);
+  });
+
+  // November alone was kept, and the digest said nothing. The older reading has its weekdays in
+  // December too.
+  describe("a month with a clock that cannot be read", () => {
+    const digest = (notes: string) => {
+      const parsed = parseOccurrenceText(notes, RUN, "sistic");
+      return { parsed, warnings: drainStructureWarnings().map(({ detail }) => detail) };
+    };
+
+    it.each([
+      "Most days: 11AM & 3PM",
+      "By appointment, 11AM - 3PM",
+      "Daily except Mondays: 11AM & 3PM",
+      "Daily: 11AM & 3PM (not on 25 Dec)",
+      "Daily at 11 a.m.",
+      "Opening hours: 11AM - 3PM",
+      "Selected days 15:00",
+      "Selected days, 1500 hrs",
+      "Weekdays at noon",
+    ])("does not vanish: '%s'", (line) => {
+      const { parsed, warnings } = digest(NOVEMBER + december(line));
+      expect(parsed?.occurrences).toBeUndefined();
+      expect(parsed?.weekdays).toEqual([0, 1, 4, 5, 6]);
+      expect(warnings).toEqual([
+        `"${line}" cannot be read, so the other lines hold for the whole run`,
+      ]);
+      expect(parseMultiSessionNotes(NOVEMBER + december(line), RUN)?.date).toBe("2026-12-24");
+    });
+
+    it.each(["Most days: 11AM & 3PM", "Daily: 11AM & 3PM"])(
+      "does not vanish below a remark: '%s'",
+      (line) => {
+        const { parsed, warnings } = digest(NOVEMBER + december(`*Closed on PH<br>${line}`));
+        expect(parsed?.occurrences).toBeUndefined();
+        expect(warnings).toEqual([expect.stringContaining('"*Closed on PH" cannot be read')]);
+      },
+    );
+
+    it("is named in the digest when the other months have dates alone", () => {
+      const { parsed, warnings } = digest(
+        "November 2026 Sessions<br>Sat, 28 Nov 2026 1PM - 4PM<br>Sun, 29 Nov 2026 1PM - 4PM<br>" +
+          december("Most days: 11AM & 3PM"),
+      );
+      expect(parsed?.occurrences).toHaveLength(2);
+      expect(warnings).toEqual([
+        'no show was read for "Most days: 11AM & 3PM", which cannot be read',
+      ]);
+    });
+
+    // Below a date they can be the hours of the venue, and beside weekdays either of the two.
+    it.each([
+      ["a date", "Fri, 25 Dec 2026: 2PM<br>Daily: 10AM - 6PM"],
+      ["weekdays", "Daily: 11AM<br>Sat: 11AM & 3PM"],
+    ])("is not on every day when 'Daily' stands beside %s", (_, lines) => {
+      const { parsed, warnings } = digest(NOVEMBER + december(lines));
+      expect(parsed?.occurrences?.length ?? 0).toBeLessThan(2);
+      expect(warnings).toEqual([expect.stringMatching(/"Daily: 1.*cannot be read/)]);
+    });
+  });
+
+  it.each(["No class on public holidays", "Fully booked", "Tickets: SGD 25.50"])(
+    "keeps November when December says no clock: '%s'",
+    (line) => {
+      expect(sessionsOf(NOVEMBER + december(line), RUN)).toHaveLength(44);
+    },
+  );
+});
+
 describe("weekdays and dates of one run", () => {
   it("has every show of the musical, and on its last day only those of that day", () => {
     expect(sessionsOf(MUSICAL, MUSICAL_RUN)).toEqual(
