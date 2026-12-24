@@ -79,7 +79,7 @@ export function EventListJsonLd({
   // Newest event's updated_at acts as the page's freshness signal. When the
   // event list is empty or has no parseable timestamps, OMIT dateModified
   // entirely — falling back to a per-request `new Date()` makes empty cells
-  // emit a fresh dateModified every revalidate cycle, which Google reads as
+  // emit a fresh dateModified on every deploy, which Google reads as
   // a thin-update signal (#109).
   let newest = 0;
   for (const e of events) {

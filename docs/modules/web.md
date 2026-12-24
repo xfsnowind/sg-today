@@ -46,7 +46,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
-| `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 70 |
+| `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `generateMetadata`, default | 70 |
 | `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 229 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
@@ -299,7 +299,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 ## Invariants and traps
 
 - No public page may be edge SSR. A query param is read in the client through `useRenderSearchParams()` or `useUrlState()`, never during the render that hydrates, because one prerendered HTML is served for every query (#241). See `docs/deployment-and-ops.md` → "Prerendered pages".
-- Segment config (`dynamic`, `revalidate`, `generateStaticParams`, `runtime`, image `size`) must be a literal in the route file. Next reads it statically, so a shared helper can return data but cannot export these.
+- Segment config (`dynamic`, `generateStaticParams`, `runtime`, image `size`) must be a literal in the route file. Next reads it statically, so a shared helper can return data but cannot export these.
 - Client components read the clock with `useNow()`/`useRenderClock()` while rendering, never `new Date()`. See "Render clock" in the same section.
 - Filter URLs are written with the History API, never `router.replace()`. See "URL writes" in the same section.
 - Every server next-intl call names its locale. See `docs/deployment-and-ops.md` → "Locale on prerendered pages".
@@ -320,4 +320,4 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Markdown twins: those of home and `/events/*` read their events with `fetchFirstEvents`, apart from the pages' `prefetchHome`, and in another order (#753). The crawler lists of the pages have the twins' order (#810). `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
 - Images: `twitter-image.tsx` copies `opengraph-image.tsx` (WEB-09). The four icons are one drawing (WEB-20).
 - Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
-- Dead weight: inert `revalidate` exports (WEB-21) and unused exports (WEB-22).
+- Dead weight: unused exports (WEB-22).

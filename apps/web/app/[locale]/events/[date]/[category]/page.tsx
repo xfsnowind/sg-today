@@ -27,7 +27,6 @@ import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
 // (no serverless ISR function) that next-on-pages can serve as static assets.
 export const dynamic = "force-static";
-export const revalidate = 1800;
 
 export function generateStaticParams() {
   // Include locale so next-on-pages recognises all [locale]/events/[date]/[category] paths
