@@ -428,10 +428,10 @@ export async function processBatch(
     // next upsertEvents recompute reproduces it instead of clobbering it.
     // The anchor comes from the same call as the classification. It is untrusted:
     // `chooseAnchor` keeps it only if it really occurs in the title, and
-    // `isUsableCategoryKeyword` still vetoes a signal-free anchor even when the
-    // model chose it.
+    // `buildKeywordRules` still vetoes an anchor without a signal, or one that
+    // only names the organiser, even when the model chose it.
     const rules = buildKeywordRules(
-      { title: original.title, source: original.source },
+      original,
       newNonFree,
       // A short mechanical anchor is kept as is, even in a batch that asked for
       // anchors because another event needed one (single batch since 2026-11-14).
