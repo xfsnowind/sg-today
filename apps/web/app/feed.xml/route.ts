@@ -7,7 +7,7 @@ import { READ_FAILED_HEADERS } from "@/lib/read-error";
 
 export const runtime = "edge";
 
-/** One-off events in the feed. The sessions of today come on top, all of them. */
+/** The most one-off events in the feed. The sessions of today are all in it, whatever their number. */
 const MAX_ONE_OFF_EVENTS = 50;
 
 // Today's events in RSS 2.0. Indexed by Bing/Brave/Kagi feed crawlers and
