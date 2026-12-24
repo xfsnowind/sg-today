@@ -34,6 +34,10 @@ These rules must be validated after every scraper change or feature update.
 - Events whose `end_time` has passed (compared to Supabase server time) must NOT appear in Today/Tomorrow/Weekend/Week views
 - Events without `end_time` but with specific `start_time`: auto-expire after start_time + 3 hours
 - Events without specific time (SGT midnight): do NOT auto-expire within the same day
+- **An `end_time` at SGT midnight is the last day of the event, without a time.** "9-10 Dec" is stored with 10 Dec 00:00 as its end, and the event stays in every view through 10 Dec (#182). The markdown pages name that day, and the JSON-LD `endDate` is that date alone (#505, #506)
+- A midnight less than 24 hours after the start is a clock time instead: a party from 8 pm to 12 am is over at midnight. SISTIC is the exception, because its listing has no end time: 30 Dec 8 pm to 31 Dec 00:00 is two nights. The end of a session (`event_occurrences`) is always a clock time
+- Read an end with `eventEndMs()`, `eventLastDay()` or `isEventOver()` from `@sg-today/types`. Do not compare `end_time` with the clock yourself
+- A database filter cannot ask those. One that takes events off the site compares `end_time` with `startOfSgtDay()`, the last midnight, and not with the clock: at the 03:00 run, an event whose last day is today has an end that is three hours past
 - Past events appear in the "Past Events" tab only
 - Expiry check uses Supabase server time (`rpc("now")`), NOT client browser clock
 
@@ -83,6 +87,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
   - `start_time` is **SGT** midnight — long-standing convention. Use `isSGTMidnight()` from `@sg-today/types` (`getUTCHours()`-based checks are wrong: SGT 00:00 = UTC 16:00).
   - `end_time` is null — covers shapes the scraper has nulled out (e.g. NatGallery JSON-LD with year ≥ 2099 or `start === end` at 08:00 SGT, see `looksLikePlaceholderEnd`).
   - Span ≥ 2 days AND not recurring — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00 because the real meaning is "open during museum hours" (the visitsg pattern: Tchang Ju Chi, Peacock Power, GARDEN OF SENSES, Pokémon Day-to-Night).
+- **A `sportshub` or `visitsg` event of one or two days is not all-day**, though it starts at SGT midnight (#261): it is an event of that day whose time nobody gives. It is listed with the day's events, and its card prints the date alone ("Thu, 31 Dec"). On today's page it stands in the part of the day that is now, because "Early Birds" is called ended from noon on; on the page of another day it stands in "Early Birds".
 - **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day.
 - For SISTIC: if start_time is SGT midnight after enrichment, assume no time available → hide time.
 - **Validation**: NatGallery / VisitSG / Sports Hub multi-day exhibitions must NOT appear in time-bucketed sections like "Early Birds". They belong in "Exhibitions & Attractions". (Regression history: commit 5ca44b6 broke this; commits `f55b8dc` + `e2b1f42` restored it.)
@@ -98,6 +103,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
      - `world-class` / `high-class` (any dash, no-break space or run of whitespace between the words) and `top-class` / `first-class` (dash only) are praise, not a class: without the strip, `\bclass\b` filed rugby and concerts under workshops (#260). A spaced "first class" or "top class" stays, because "your first class is free" and "join our top class" are real classes
   5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
   6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
+     - An event with `is_free: false` or a price above 0 never gets "free", also when its text says "complimentary" or "free admission for children" (#813)
   7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`); an `@` or an HTML entity between two words becomes a space or its apostrophe (`Yoga@Bishan`, `Children&rsquo;s`)
 - **DeepSeek category fix** (`category-batch.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
@@ -141,7 +147,7 @@ Run after every scraper change:
 - Esplanade: anchor scan extracts dates only, no specific times
 - National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end; 08:00 or 23:59 SGT on both ends of a run). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
-- Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
+- Visit SG: a card gives days and no time, so its row starts and ends at SGT midnight (#261). Rows last written before that change say 08:00 SGT; the frontend recognises the multi-day ones via `isAllDayEvent` Rule 9. A card of one or two days is an event of that day, not an exhibition (Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
 - Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail

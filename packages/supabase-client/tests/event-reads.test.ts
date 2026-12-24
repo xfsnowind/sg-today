@@ -182,7 +182,7 @@ describe("getEvents, the tomorrow view (#761)", () => {
     put("ends tonight", "2026-06-03T19:00", "2026-06-03T22:00");
     put("run from tonight", "2026-06-03T19:30", "2026-06-13T22:00");
     put("running", "2026-06-01T10:00", "2026-06-10T22:00");
-    // What an end at midnight means is open (#182): listed, as before.
+    // Tomorrow is its last day (#182).
     put("running until midnight", "2026-06-01T10:00", "2026-06-04T00:00");
     put("tomorrow", "2026-06-04T19:00", "2026-06-04T22:00");
   });
@@ -199,6 +199,86 @@ describe("getEvents, the tomorrow view (#761)", () => {
       ]);
     },
   );
+});
+
+describe("getEvents, a last day stored as a midnight (#182)", () => {
+  const ON_TODAY = ["dates until today", "nights until today", "two nights", "today only"];
+  const ids = async (filters: EventFilters) =>
+    (await getEvents(db.client, filters)).data.map((e) => e.id);
+
+  beforeEach(() => {
+    const [row] = db.events;
+    const put = (source: string, id: string, start: string, end: string) =>
+      db.events.push({
+        ...row,
+        id,
+        source,
+        start_time: new Date(`2026-06-${start}:00+08:00`).toISOString(),
+        end_time: new Date(`2026-06-${end}:00+08:00`).toISOString(),
+      });
+    db.events = [];
+    db.occurrences = [];
+    put("sentosa", "dates until yesterday", "01T00:00", "02T00:00");
+    put("sentosa", "dates until today", "01T00:00", "03T00:00");
+    put("sistic", "nights until today", "01T19:30", "03T00:00");
+    // The same two times: SISTIC names two nights, Eventbrite a party until 12 am.
+    put("sistic", "two nights", "02T20:00", "03T00:00");
+    put("eventbrite", "party until last midnight", "02T20:00", "03T00:00");
+    put("visitsg", "today only", "03T00:00", "03T00:00");
+    put("eventbrite", "party tonight", "03T20:00", "04T00:00");
+  });
+
+  it.each(["2026-06-03T00:00:30", "2026-06-03T10:00:00", "2026-06-03T23:59:00"])(
+    "holds the event through that day, at %s SGT",
+    async (clock) => {
+      at(clock);
+      const today = [...ON_TODAY, "party tonight"];
+      expect(await ids({ date: "today" })).toEqual(today);
+      expect(await ids({ date: "week" })).toEqual(today);
+      expect(await ids({ from: "2026-06-03", to: "2026-06-03" })).toEqual(today);
+      expect(await ids({ date: "past" })).toEqual([
+        "party until last midnight",
+        "dates until yesterday",
+      ]);
+    },
+  );
+
+  it("and not on the day after", async () => {
+    at("2026-06-03T10:00:00");
+    expect(await ids({ date: "tomorrow" })).toEqual([]);
+    expect(await ids({ from: "2026-06-04", to: "2026-06-04" })).toEqual([]);
+    at("2026-06-04T00:00:30");
+    expect(await ids({ date: "today" })).toEqual([]);
+    expect(await ids({ date: "week" })).toEqual([]);
+  });
+
+  it("a page with a dropped party says where the next one starts", async () => {
+    at("2026-06-03T10:00:00");
+    const pages: string[][] = [];
+    for (let offset = 0, more = true; more; ) {
+      const page = await getEvents(db.client, { date: "today", offset, limit: 2 });
+      pages.push(page.data.map((e) => e.id));
+      more = page.hasMore;
+      offset = page.nextOffset;
+    }
+    // The party of last night was in the second page. Nothing is read twice or missed.
+    expect(pages).toEqual([
+      ["dates until today", "nights until today"],
+      ["two nights"],
+      ["today only", "party tonight"],
+      [],
+    ]);
+  });
+
+  it("in the part it belongs to", async () => {
+    at("2026-06-03T10:00:00");
+    const part = (name: EventFilters["part"], date: EventFilters["date"] = "today") =>
+      ids({ date, part: name });
+    expect(await part("starting")).toEqual(["today only", "party tonight"]);
+    expect((await part("running")).sort()).toEqual(ON_TODAY.slice(0, 3).sort());
+    expect(await part("over")).toEqual([]);
+    expect(await part("starting", "week")).toEqual([...ON_TODAY, "party tonight"]);
+  });
 });
 
 describe("getEvents, a view read in parts (#753)", () => {
@@ -234,6 +314,20 @@ describe("getEvents, a view read in parts (#753)", () => {
       "exhibition until the 8th",
       "exhibition",
     ]);
+  });
+
+  it("what starts can be read without the sessions, for a caller that has them", async () => {
+    at(CLOCKS[0]);
+    const view = { date: "week", part: "starting", limit: 200 } as const;
+    const { data: whole } = await getEvents(db.client, view);
+    db.sent = [];
+    const { data } = await getEvents(db.client, { ...view, withSessions: false });
+
+    expect(whole.some((e) => e._occurrence_date)).toBe(true);
+    expect(data.map((e) => e.id)).toEqual(
+      whole.filter((e) => !e._occurrence_date).map((e) => e.id),
+    );
+    expect(db.sent.map((r) => r.table)).toEqual(["events"]);
   });
 
   it("rows that are over take no place among those that start", async () => {

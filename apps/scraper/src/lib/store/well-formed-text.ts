@@ -15,6 +15,10 @@ export function truncateWellFormed(text: string, max: number): string {
   return last >= 0xd800 && last <= 0xdbff ? cut.slice(0, -1) : cut;
 }
 
+/** A title or a date text for a log or digest line: on one line, at most 40 characters. */
+export const oneLine = (text: string): string =>
+  truncateWellFormed(text.replace(/\s+/g, " ").trim(), 40);
+
 /** Replace every lone surrogate with U+FFFD (String.prototype.toWellFormed, pre-ES2024). */
 export function toWellFormedText(text: string): string {
   return text.replace(LONE_SURROGATE_RE, "�");

@@ -16,6 +16,7 @@ const db = await vi.hoisted(async () => {
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
+import { isEventOver, isSGTMidnight } from "@sg-today/types";
 import type { StructureWarning } from "../../src/lib/health/structure-warnings.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { VISITSG } from "../helpers/source-pages.js";
@@ -111,10 +112,10 @@ describe("scrapeVisitSG", () => {
       {
         title: "Singapore Food Festival",
         description: "A celebration of local cuisine",
-        // A card's dates are date-only and land on UTC midnight, 08:00 SGT
-        // (#261, open; pinned as it is).
-        start_time: "2027-04-15T00:00:00.000Z",
-        end_time: "2027-04-30T00:00:00.000Z",
+        // A card gives days without a time: SGT midnight of each (#261; it was
+        // UTC midnight, 08:00 SGT).
+        start_time: "2027-04-15T00:00:00+08:00",
+        end_time: "2027-04-30T00:00:00+08:00",
         // #86: upsertEvents computes the category, so the pills have to reach it.
         _categoryHint: "Food & Drink",
         is_free: false,
@@ -129,8 +130,8 @@ describe("scrapeVisitSG", () => {
       {
         title: "Night Festival: Art & Lights",
         description: "An evening of art and lights",
-        start_time: "2027-08-01T00:00:00.000Z",
-        end_time: "2027-08-31T00:00:00.000Z",
+        start_time: "2027-08-01T00:00:00+08:00",
+        end_time: "2027-08-31T00:00:00+08:00",
         _categoryHint: "Arts & Culture Family",
         is_free: false,
         is_sold_out: false,
@@ -207,6 +208,22 @@ describe("scrapeVisitSG", () => {
   });
 });
 
+// #261, #182: the row says "no time" and is on until its last day has passed.
+describe("scrapeVisitSG, how long the event of a card is on", () => {
+  it.each([
+    ["one day", "12-25-2026", "12-25-2026", "2026-12-25", "2026-12-26"],
+    ["two days", "12-31-2026", "01-01-2027", "2027-01-01", "2027-01-02"],
+  ])("a card of %s, %s to %s, is on through %s", async (_, from, to, lastDay, dayAfter) => {
+    const row = await rowOf(card({ eventStartDate: from, eventEndDate: to }));
+    const overAt = (sgt: string) => isEventOver(row, Date.parse(`${sgt}:00+08:00`));
+
+    expect(isSGTMidnight(row.start_time)).toBe(true);
+    const clocks = ["00:01", "08:00", "11:01", "23:59"];
+    expect(clocks.filter((clock) => overAt(`${lastDay}T${clock}`))).toEqual([]);
+    expect(overAt(`${dayAfter}T00:01`)).toBe(true);
+  });
+});
+
 // The page often gives the weeks it features an event, not the run of the event itself.
 describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
   it.each([
@@ -274,8 +291,8 @@ describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
 
     expect(run.rows).toEqual([
       expect.objectContaining({
-        start_time: "2027-04-15T00:00:00.000Z",
-        end_time: "2027-04-30T00:00:00.000Z",
+        start_time: "2027-04-15T00:00:00+08:00",
+        end_time: "2027-04-30T00:00:00+08:00",
       }),
     ]);
     expect(run.failures).toEqual([
@@ -297,8 +314,8 @@ describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
 
     expect(run.rows).toEqual([
       expect.objectContaining({
-        start_time: "2027-04-15T00:00:00.000Z",
-        end_time: "2027-04-30T00:00:00.000Z",
+        start_time: "2027-04-15T00:00:00+08:00",
+        end_time: "2027-04-30T00:00:00+08:00",
       }),
     ]);
     expect(run.warnings.map((w) => [w.source, w.kind, w.detail])).toEqual([
@@ -318,7 +335,7 @@ describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
     );
 
     expect(rows.map((row) => row.start_time)).toEqual([
-      "2027-04-15T00:00:00.000Z",
+      "2027-04-15T00:00:00+08:00",
       "2027-04-16T20:00:00.000+08:00",
     ]);
   });
@@ -326,8 +343,8 @@ describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
   // #448 review: pages whose event is an Event subtype were only read since #448.
   it.each([
     {
-      // The card's end is 08:00 SGT of its day (#261): kept next to a 21:00 start,
-      // it ends the event before it begins.
+      // The card's end is midnight of its day: kept next to a 21:00 start, it
+      // ends the event before it begins.
       what: "no end, when the page gives a start on the card's last day and no end",
       page: { "@type": "SocialEvent", startDate: "2027-04-30T21:00:00+08:00" },
       start: "2027-04-30T21:00:00+08:00",
@@ -348,7 +365,7 @@ describe("scrapeVisitSG, the dates of a card that links to a venue", () => {
         endDate: "2099-12-31T00:00:00+08:00",
       },
       start: "2027-04-20T20:00:00+08:00",
-      end: "2027-04-30T00:00:00.000Z",
+      end: "2027-04-30T00:00:00+08:00",
     },
   ])("have $what", async ({ page: node, start, end }) => {
     const row = await rowOf(card({ ctaUrl: NHB }), says(jsonLd(node)));
@@ -637,6 +654,11 @@ describe("scrapeVisitSG, whether a card is free", () => {
     "The event is ticketed and free to attend",
     "Ticketed and free of charge",
     "This is a free and ticketed event",
+    // An amount that nobody pays to come.
+    "Free admission. $2 off drinks.",
+    "Free admission. S$2 off drinks.",
+    "Free admission. Win $1,000 in prizes!",
+    "Free admission. Win up to $1,000 in vouchers",
   ])("is said by: %s", async (cardDescription_t) => {
     expect(await isFree({ cardDescription_t })).toBe(true);
   });
@@ -651,6 +673,13 @@ describe("scrapeVisitSG, whether a card is free", () => {
     "Free & paid workshops all weekend",
     "Free &amp; paid workshops all weekend",
     "Free shipping with our SGD 50 voucher. <p>Tickets from S$50.</p>",
+    // #511: a "$" with a space or a bracket in front of it was no price.
+    "Free gift with every $50 ticket.",
+    "Kids enter free. Adults: $25.",
+    "Kids enter free ($25 for adults)",
+    "$25, free for children under 7",
+    "Free admission. Donation of $10 welcome.",
+    "Kids enter free. Adults: $25, $5 off for members",
   ])("is not said by: %s", async (cardDescription_t) => {
     expect(await isFree({ cardDescription_t })).toBe(false);
   });
@@ -899,7 +928,7 @@ describe("scrapeVisitSG, a card with no readable start date (#264)", () => {
     );
 
     expect(run.rows.map((r) => [r.title, r.start_time, r.end_time])).toEqual([
-      ["Dated Show", "2027-04-15T00:00:00.000Z", "2027-04-30T00:00:00.000Z"],
+      ["Dated Show", "2027-04-15T00:00:00+08:00", "2027-04-30T00:00:00+08:00"],
       ["Princes of the Night", "2027-06-20T14:00:00+08:00", "2027-06-20T16:30:00+08:00"],
     ]);
     expect(run.warnings).toEqual([]);
@@ -944,10 +973,10 @@ describe("scrapeVisitSG, a card with an unreadable end date (#269)", () => {
     ]);
 
     expect(endsOf(run)).toEqual({
-      "Good Show": "2027-04-30T00:00:00.000Z",
-      "Long Show": "2027-04-30T00:00:00.000Z",
-      "Leap Show": "2027-02-28T00:00:00.000Z",
-      "Fine Show": "2027-06-20T00:00:00.000Z",
+      "Good Show": "2027-04-30T00:00:00+08:00",
+      "Long Show": "2027-04-30T00:00:00+08:00",
+      "Leap Show": "2027-02-28T00:00:00+08:00",
+      "Fine Show": "2027-06-20T00:00:00+08:00",
     });
     const { subject, text } = await digestOf(run);
     expect(text).toContain(
@@ -966,7 +995,7 @@ describe("scrapeVisitSG, a card with an unreadable end date (#269)", () => {
       ending("C", "06-20-2027"),
     ]);
 
-    expect(endsOf(run)).toEqual({ A: null, B: null, C: "2027-06-20T00:00:00.000Z" });
+    expect(endsOf(run)).toEqual({ A: null, B: null, C: "2027-06-20T00:00:00+08:00" });
     const { subject, text } = await digestOf(run);
     expect(text).toContain("2 of 3 cards have no readable eventEndDate");
     expect(subject).toContain("ACTION REQUIRED");

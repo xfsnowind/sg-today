@@ -28,6 +28,7 @@
  * candidate the caller's budget allows — and is reported to the digest.
  */
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
+import { startOfSgtDay } from "@sg-today/types";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import { ENDED_GRACE_DAYS } from "./ended-grace.js";
 import { supabase } from "./supabase.js";
@@ -103,13 +104,16 @@ async function readEndedRowIds(source: string, knownEndOnly: boolean): Promise<S
 export const ID_CHUNK = 50;
 
 /**
- * The PostgREST `or` filter for a one-off row that is not over at `nowIso`:
- * end_time not yet passed, or no end_time and not yet started (`getEvents`'
- * window). It does not hold for a recurring row, which the site lists by its
- * occurrences.
+ * The PostgREST `or` filter for a one-off row that the site can still list on
+ * the SGT day of `now`: an end since the last midnight, or a start since then
+ * and no end (`getEvents`' window of today). Not since `now`, because an event
+ * without a time is stored as midnight of its last day and is on all that day
+ * (`isDateOnlyEnd`, #182). It does not hold for a recurring row, which the site
+ * lists by its occurrences.
  */
-export function notOverFilter(nowIso: string): string {
-  return `end_time.gte.${nowIso},and(end_time.is.null,start_time.gte.${nowIso})`;
+export function notOverFilter(now: Date): string {
+  const midnight = startOfSgtDay(now).toISOString();
+  return `end_time.gte.${midnight},and(end_time.is.null,start_time.gte.${midnight})`;
 }
 
 /**
@@ -127,14 +131,19 @@ export function notOverFilter(nowIso: string): string {
  * caller writes no ended entry this run, which is what it did before. A caller
  * that would write over a row it was not told about passes its ids. The failure goes
  * to the digest as a structure warning.
+ *
+ * `exceptConfirmed`: leave out the rows whose time the operator confirmed. No write
+ * moves that time (`confirmed-row.ts`), so a caller that asks which rows a guessed
+ * date would harm has nothing to fear for them (#401).
  */
 export async function loadUnendedRowIds(
   source: string,
   ids: readonly string[],
   ifUnread: readonly string[] = [],
+  { exceptConfirmed = false } = {},
 ): Promise<Set<string>> {
   try {
-    return await readUnendedRowIds(source, ids);
+    return await readUnendedRowIds(source, ids, exceptConfirmed);
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     console.error(
@@ -154,15 +163,23 @@ export async function loadUnendedRowIds(
   }
 }
 
-async function readUnendedRowIds(source: string, ids: readonly string[]): Promise<Set<string>> {
-  const now = new Date().toISOString();
+async function readUnendedRowIds(
+  source: string,
+  ids: readonly string[],
+  exceptConfirmed: boolean,
+): Promise<Set<string>> {
+  const notOver = notOverFilter(new Date());
   const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
-    const { data, error } = await supabase
+    const listed = supabase
       .from("events")
       .select("source_id")
       .eq("source", source)
       .in("source_id", chunk)
-      .or(notOverFilter(now));
+      .or(notOver);
+    // `neq` alone would also drop the rows without a status: NULL is not unequal.
+    const { data, error } = await (exceptConfirmed
+      ? listed.or("review_status.is.null,review_status.neq.confirmed")
+      : listed);
     if (error) throw new Error(error.message);
     return data ?? [];
   });

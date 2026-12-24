@@ -7,23 +7,8 @@
     "allowJs": true
   },
   "include": ["scripts", "tests"],
-  // agent-*.ts and _* are gitignored scratch, so the tracked agents are listed in
-  // "files" (the .gitignore negations). The last three excludes are frozen files
-  // that do not compile (OPS-01, OPS-03 in docs/refactor/frozen-dead-code.md).
-  // They leave this list when P8 decides their fate.
-  "exclude": [
-    "scripts/agent-*.ts",
-    "scripts/_*",
-    "scripts/audit-prices-html-b.ts",
-    "scripts/generate-ig-final.ts",
-    "scripts/generate-rednote-carousel.ts"
-  ],
-  "files": [
-    "scripts/agent-retry-comprehensive.ts",
-    "scripts/agent-retry.ts",
-    "scripts/agent-retry-cdp.ts",
-    "scripts/agent-retry-cdp-deep.ts",
-    "scripts/agent-retry-cdp-natgallery-visitsg.ts",
-    "scripts/agent-sistic-recheck.ts"
-  ]
+  // agent-*.ts and _* are gitignored scratch, so the tracked agent is listed in
+  // "files" (the .gitignore negation).
+  "exclude": ["scripts/agent-*.ts", "scripts/_*"],
+  "files": ["scripts/agent-retry-comprehensive.ts"]
 }

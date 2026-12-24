@@ -10,7 +10,7 @@
  */
 
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
-import { DEFAULT_EVENT_DURATION_MS, isEventOver } from "@sg-today/types";
+import { DEFAULT_EVENT_DURATION_MS, isEventOver, startOfSgtDay } from "@sg-today/types";
 import { DateTime } from "luxon";
 import { ID_CHUNK } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
@@ -237,8 +237,8 @@ async function markCancelled(id: string): Promise<string | null> {
  * Delete every Eventbrite row whose event is over, whatever its status and also
  * when the owner edited it: §3.1 has no exception for either.
  *
- * Rows with an end and rows without one take two steps, and a failure of one
- * does not stop the other. `deleted` is null when something failed and nothing
+ * The rows a filter can judge and the rows read first take two steps, and a
+ * failure of one does not stop the other. `deleted` is null when something failed and nothing
  * was deleted, so a refused purge never reads as "nothing ended".
  */
 export async function purgePastEventbriteEvents(): Promise<{
@@ -246,10 +246,11 @@ export async function purgePastEventbriteEvents(): Promise<{
   failures: EventbriteCleanupFailure[];
 }> {
   const nowIso = new Date().toISOString();
-  const withEnd = await deleteEndedRows(nowIso);
-  const withoutEnd = await deleteOverRowsWithoutEnd(nowIso);
-  const deleted = withEnd.deleted + withoutEnd.deleted;
-  const errors = [...withEnd.errors, ...withoutEnd.errors];
+  const midnightIso = startOfSgtDay(new Date(nowIso)).toISOString();
+  const ended = await deleteEndedRows(nowIso, midnightIso);
+  const readFirst = await deleteRowsReadFirst(nowIso, midnightIso);
+  const deleted = ended.deleted + readFirst.deleted;
+  const errors = [...ended.errors, ...readFirst.errors];
 
   for (const error of errors) console.error("[eventbrite-cleanup] Error:", error);
   if (deleted > 0 || errors.length === 0) {
@@ -269,49 +270,62 @@ interface Purged {
   errors: string[];
 }
 
-async function deleteEndedRows(nowIso: string): Promise<Purged> {
+async function deleteEndedRows(nowIso: string, midnightIso: string): Promise<Purged> {
   const { data, error } = await supabase
     .from("events")
     .delete({ count: "exact" })
     .eq("source", "eventbrite")
     .lt("end_time", nowIso)
+    .neq("end_time", midnightIso)
     .select("id");
   return error ? { deleted: 0, errors: [error.message] } : { deleted: data.length, errors: [] };
 }
 
-interface RowWithoutEnd {
+interface UndecidedRow {
   id: string;
   start_time: string;
+  end_time: string | null;
   is_recurring: boolean;
   event_occurrences: Array<{ date: string; start_time: string | null; end_time: string | null }>;
 }
 
 /**
- * #580: `end_time < now` never holds for these. They are read first and deleted
- * by id, because `isOverWithoutEnd` is no PostgREST filter. The delete repeats
- * the conditions on the row, which the admin page may have edited since the read.
+ * The rows that no PostgREST filter can judge: without an end, for which
+ * `end_time < now` never holds (#580), and with an end at the last midnight,
+ * which is a last day still on or the moment a party was over (#182). They are
+ * read first and deleted by id. The delete repeats the conditions on the row,
+ * which the admin page may have edited since the read.
  */
-async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
-  const startedBefore = new Date(Date.parse(nowIso) - DEFAULT_EVENT_DURATION_MS).toISOString();
+async function deleteRowsReadFirst(nowIso: string, midnightIso: string): Promise<Purged> {
+  const nowMs = Date.parse(nowIso);
+  const startedBefore = new Date(nowMs - DEFAULT_EVENT_DURATION_MS).toISOString();
+  const undecided = `end_time.eq.${midnightIso},and(end_time.is.null,start_time.lt.${startedBefore})`;
   let over: string[];
   try {
-    const { rows } = await fetchAllPages<RowWithoutEnd>(async (offset, pageSize) => {
+    const { rows } = await fetchAllPages<UndecidedRow>(async (offset, pageSize) => {
       const { data, count, error } = await supabase
         .from("events")
-        .select("id, start_time, is_recurring, event_occurrences(date, start_time, end_time)", {
-          count: "exact",
-        })
+        .select(
+          "id, start_time, end_time, is_recurring, event_occurrences(date, start_time, end_time)",
+          { count: "exact" },
+        )
         .eq("source", "eventbrite")
-        .is("end_time", null)
-        .lt("start_time", startedBefore)
+        .or(undecided)
         .order("id")
         .range(offset, offset + pageSize - 1);
       if (error) throw new Error(error.message);
       return { rows: data ?? [], total: count };
     });
-    over = rows.filter((row) => isOverWithoutEnd(row, Date.parse(nowIso))).map((row) => row.id);
+    const isOver = (row: UndecidedRow) =>
+      row.end_time
+        ? isEventOver({ ...row, source: "eventbrite" }, nowMs)
+        : isOverWithoutEnd(row, nowMs);
+    over = rows.filter(isOver).map((row) => row.id);
   } catch (err) {
-    return { deleted: 0, errors: [`reading the rows without an end: ${errorText(err)}`] };
+    return {
+      deleted: 0,
+      errors: [`reading the rows without an end or until midnight: ${errorText(err)}`],
+    };
   }
 
   const purged: Purged = { deleted: 0, errors: [] };
@@ -320,11 +334,11 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
       .from("events")
       .delete()
       .in("id", ids)
-      .is("end_time", null)
-      .lt("start_time", startedBefore)
+      .or(undecided)
       .select("id");
-    if (error) purged.errors.push(`deleting the rows without an end: ${error.message}`);
-    else purged.deleted += data.length;
+    if (error) {
+      purged.errors.push(`deleting the rows without an end or until midnight: ${error.message}`);
+    } else purged.deleted += data.length;
   });
   return purged;
 }
@@ -339,9 +353,10 @@ async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
  * flag of such a row before the purge, unless that write or the sessions'
  * failed, and it then goes by its start.
  */
-function isOverWithoutEnd(row: RowWithoutEnd, nowMs: number): boolean {
+function isOverWithoutEnd(row: UndecidedRow, nowMs: number): boolean {
   const sessions = row.event_occurrences;
-  if (!isEventOver(row, nowMs) || (row.is_recurring && sessions.length === 0)) return false;
+  const over = isEventOver({ start_time: row.start_time, source: "eventbrite" }, nowMs);
+  if (!over || (row.is_recurring && sessions.length === 0)) return false;
   // The purge runs at 03:00, when a session of last night can still be on: one
   // without an end for the default duration, any other until its end.
   const firstOpenDay = sgtDate(new Date(nowMs - DEFAULT_EVENT_DURATION_MS).toISOString());

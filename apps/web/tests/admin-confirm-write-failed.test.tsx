@@ -14,8 +14,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 
 const db = await vi.hoisted(async () => {
-  const { fakeSupabase } = await import("./helpers/supabase-fake");
-  return fakeSupabase({
+  const { addReplaceOccurrences, fakeSupabase } = await import("./helpers/supabase-fake");
+  const fake = fakeSupabase({
     schema: {
       date_format_rules: {
         unique: [
@@ -25,6 +25,8 @@ const db = await vi.hoisted(async () => {
       },
     },
   });
+  addReplaceOccurrences(fake);
+  return fake;
 });
 // When set, adminFetch answers with this instead of calling the route.
 const network = vi.hoisted(() => ({ answer: null as null | (() => Response) }));
@@ -184,6 +186,49 @@ const editors = [
     closed: () => router.push.mock.calls.some(([to]) => to === "/admin/review"),
   },
 ];
+
+// gbtb's "borealis": DeepSeek had read a later start than the stored one, months ago. The
+// form offered that start, and saving it unchanged cost the event its sessions (#401).
+describe.each(editors)("$page Save of an event with sessions", ({ open, closed }) => {
+  const sessions = ["2026-01-01", "2026-01-03"].map((date) => ({
+    event_id: "e1",
+    date,
+    start_time: "19:00:00",
+    end_time: null,
+  }));
+  const stored = { start_time: "2026-01-01T11:00:00+00:00", is_recurring: true };
+
+  beforeEach(() => {
+    db.reset({ events: [{ ...pendingEvent(), ...stored }], event_occurrences: sessions });
+  });
+
+  it("changes neither its time nor its sessions when nothing was typed", async () => {
+    await open();
+    fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
+    await waitFor(() => expect(closed()).toBe(true));
+
+    expect(event()).toMatchObject({
+      review_status: "confirmed",
+      start_time: "2026-01-01T19:00:00+08:00",
+      is_recurring: true,
+    });
+    expect(db.rows("event_occurrences")).toEqual(sessions);
+  });
+
+  it("does not save a time that costs sessions without asking", async () => {
+    await open();
+    const startDate = screen
+      .getByText("Start Date", { selector: "label" })
+      .parentElement!.querySelector("input")!;
+    fireEvent.change(startDate, { target: { value: "2026-01-03" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save Event Only" }));
+
+    expect(await screen.findByText(/1 of (its )?2 sessions/)).toBeInTheDocument();
+    expect(closed()).toBe(false);
+    expect(event()).toMatchObject({ review_status: "needs_review", ...stored });
+    expect(db.rows("event_occurrences")).toEqual(sessions);
+  });
+});
 
 describe.each(editors)("$page Save when the confirm fails", ({ open, closed }) => {
   it("shows the route's 400 and keeps the editor open", async () => {

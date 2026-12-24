@@ -181,14 +181,16 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
 
   it("files a few failures among many requests of one kind as scattered", async () => {
     // 30 events, each asking for an image and a price. Two of the 30 price
-    // requests are refused, under a tenth of them.
+    // requests fail, under a tenth of them.
     const results = Array.from({ length: 30 }, (_, i) =>
       searchResult(`ev-${i}`, { image: null, image_id: `img-${i}` }),
     );
     serve(results, async (url) => {
       if (url.includes("/media/"))
         return ok({ image_sizes: { large: "https://img.evbuc.com/l.jpg" } });
-      if (url.includes("/events/ev-3/") || url.includes("/events/ev-7/")) return refused();
+      if (url.includes("/events/ev-3/") || url.includes("/events/ev-7/")) {
+        return { ok: false, status: 500 };
+      }
       return ok({ is_free: false, ticket_classes: [{ cost: { value: 2500, currency: "SGD" } }] });
     });
 
@@ -196,7 +198,73 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
 
     const failures = eventbriteFailures();
     expect(failures).toHaveLength(1);
-    expect(failures[0]).toMatchObject({ status: 429, count: 2, scattered: { checked: 30 } });
+    expect(failures[0]).toMatchObject({ status: 500, count: 2, scattered: { checked: 30 } });
+  });
+
+  // The API has an hourly limit, and a run can ask it for 500 prices.
+  it.each([429, 403])("asks for no more prices after an HTTP %d", async (status) => {
+    let asked = 0;
+    serve(
+      Array.from({ length: 100 }, (_, i) => searchResult(`ev-${i}`)),
+      async () =>
+        ++asked > 60
+          ? { ok: false, status }
+          : ok({ is_free: false, ticket_classes: [{ cost: { value: 2500, currency: "SGD" } }] }),
+    );
+
+    await scrapeEventbrite();
+
+    // Five at a time, so up to four more are on their way when the refusal comes.
+    expect(asked).toBeGreaterThan(60);
+    expect(asked).toBeLessThanOrEqual(65);
+    const rows = takeUpserted();
+    expect(rows).toHaveLength(100);
+    expect(rows.filter((r) => r.price_min === 25)).toHaveLength(60);
+    // The others carry no price, so the stored one stays.
+    expect(rows.filter((r) => !("price_min" in r) && !("price_max" in r))).toHaveLength(40);
+
+    const [failure] = eventbriteFailures();
+    expect(failure).toMatchObject({ status });
+    expect(failure.scattered, "a refusal is a block, however late it comes").toBeUndefined();
+    const [warning] = drainStructureWarnings().filter((w) => w.source === "eventbrite");
+    expect(warning).toMatchObject({
+      kind: "unwritten",
+      detail:
+        "read the prices of 60 of 100 events before the API refused one, so the others keep the " +
+        "price that is stored",
+    });
+  });
+
+  it.each([429, 403])("asks for no more descriptions after an HTTP %d", async (status) => {
+    // Free, so the description is all that a run asks for. At 08:00 SGT each needs its own.
+    const event = (day: number) =>
+      searchResult(`ev-${day}`, {
+        is_free: true,
+        start_date: `2027-01-${day}`,
+        start_time: "08:00",
+        end_date: `2027-01-${day}`,
+      });
+    const asked: string[] = [];
+    serve([event(14), event(13), event(12), event(11)], async (url) => {
+      asked.push(url.split("?")[0]);
+      return asked.length > 2 ? { ok: false, status } : ok({ description: { text: "" } });
+    });
+
+    await scrapeEventbrite();
+
+    expect(asked).toEqual([11, 12, 13].map((day) => `${API}/events/ev-${day}/`));
+    expect(takeUpserted()).toHaveLength(4);
+    const [failure] = eventbriteFailures();
+    expect(failure).toMatchObject({ status, count: 1 });
+    expect(failure.scattered, "a refusal is a block, however late it comes").toBeUndefined();
+    expect(drainStructureWarnings().filter((w) => w.source === "eventbrite")).toMatchObject([
+      {
+        kind: "unwritten",
+        detail:
+          "read 2 of 4 event descriptions before the API refused one, so the events that start " +
+          "last, from 2027-01-13 on, have the times of the listing",
+      },
+    ]);
   });
 
   // Each kind is its own sweep (#364 review): one endpoint refused on every

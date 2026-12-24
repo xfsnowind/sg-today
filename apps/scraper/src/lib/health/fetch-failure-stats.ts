@@ -104,6 +104,12 @@ export function recordFetchFailure(f: Omit<FetchFailure, "count">): void {
 }
 
 /**
+ * Whether the site refused us, by a block or a rate limit. More requests make that worse, so the
+ * caller asks for nothing more this run.
+ */
+export const isRefusal = (status: number | undefined): boolean => status === 403 || status === 429;
+
+/**
  * Past this share of the pages requested, a sweep's failures read as a block
  * and escalate the digest. A block fails nearly every request once it starts (a
  * CloudFront wall, a rate limit that kicks in mid-sweep), while network weather
@@ -142,8 +148,8 @@ const pageCount = (failed: Array<Omit<FetchFailure, "count">>): number =>
  * answer say 404: then they are recorded `moved`, which escalates.
  *
  * `fewEscalate`: a few failures escalate like a block, for a caller that loses more
- * than a detail with each page. `answered`: how many pages answered, a 404 included,
- * for a caller that asks a failed page again.
+ * than a detail with each page, or that stopped at a refusal. `answered`: how many
+ * pages answered, a 404 included, for a caller that asks a failed page again.
  */
 export function recordSweepFailures(
   failed: Array<Omit<FetchFailure, "count">>,

@@ -4,7 +4,7 @@ This slice holds the code that the web app and the scraper share, the three Clou
 `packages/types` defines the event row shapes, the category list and the SGT day helpers.
 `packages/supabase-client` is the public read path (`getEvents()`, `getConcerts()`), `packages/rule-safety` gates DeepSeek-learned rule bodies, `packages/analytics` wraps GA4, and `packages/integrations` sends mail through Resend.
 The workers proxy and resize event images (`image-proxy`), publish scheduled Instagram reels (`ig-publisher`, paused since 2026-11-28), and start the daily scrape (`scraper-trigger`).
-`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: the clients of both apps are `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check. Six scripts of the scraper make an untyped client of their own: `scripts/audit-dump-rules.ts`, `audit-seed-rules.ts`, `audit-prices-html-d.ts` and `dump-audit-sidecars.ts`, `src/scripts/export-events.ts` and `delete-all-events.ts`.
+`supabase/migrations/` is the record of the schema. `packages/types/src/database.ts` is what tsc knows of it: the clients of both apps are `SupabaseClient<Database>`, so a read of a column that does not exist fails the type check. Four scripts of the scraper make an untyped client of their own: `scripts/audit-dump-rules.ts`, `audit-seed-rules.ts` and `dump-audit-sidecars.ts`, and `src/scripts/delete-all-events.ts`.
 
 ## Entry points
 
@@ -38,7 +38,7 @@ Read path for the public site.
 1. A page calls `getEvents(client, filters)` in `packages/supabase-client/src/events.ts` with a client from `apps/web/lib/supabase.ts` or `apps/web/lib/supabase-server.ts`.
 2. `getDateRange()` or `getCustomRange()` turns the `DateFilter` or `from`/`to` into an SGT window. `parseDayRange()` and `sgtDayOf()` come from `packages/types/src/time.ts`.
 3. Query 1 reads non-recurring `events` with `venue:venues(*)`, one page (`readPage()`) or the whole window (`readToEnd()`). Query 2 reads `event_occurrences` joined to `events`. Both walks go through `fetchAllPages()`.
-4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`.
+4. Occurrence rows are flattened into `Event` objects with `+08:00` timestamps, merged with Query 1, and filtered by `isEventOver()`. Query 1 also takes the rows that end at today's midnight, because that is how a last day without a time is stored (#182).
 5. Concerts have their own read, `getConcerts(client, query)` in `concerts.ts`, without a date window. It is one query on `events`, with each recurring concert's upcoming occurrences embedded, and `atNextPerformance()` dates the row at the next one (#417). A run stored as one row without clock times counts every day as a performance (#461).
 
 Image path.
@@ -68,13 +68,13 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter`, `Category`, `VenueInsert` | 299 |
-| `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 43 |
+| `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 44 |
 | `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
-| `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 225 |
+| `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `EventTimes`, `isDateOnlyEnd`, `eventEndMs`, `eventLastDay`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 259 |
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 6 |
-| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 357 |
+| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 377 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
@@ -201,7 +201,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - `Database` has one row type per table. A column with a CHECK list is a union of its values, and a `jsonb` column is `unknown`: the reader says what is in it. In a write, tsc checks the type of a known column but not a misspelled one (postgrest-js 2.101).
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
 - `EventInsert` is the upsert payload. `ScraperEvent` is what a source builds: `category` is optional, because `upsertEvents` computes it, and it adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
-- `EventFilters.part` reads one part of a window, for the markdown pages (#753) and `feed.xml` (#760), which list 50 events.
+- `EventFilters.part` reads one part of a window, for the markdown pages (#753), `feed.xml` (#760) and the crawler lists of the pages whose own list is cut (#810), which list 50 events. `withSessions: false` leaves the sessions out, for a caller that has them.
 - `EventFilters.source` is a list, and becomes `.in()` on both of `getEvents()`'s queries. `ConcertQuery.source` is one source.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
@@ -226,7 +226,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - Paged reads with other stop rules (`dedup.ts`, `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`, the review page) do not use `fetchAllPages`: moving them would change what they return (PWD-01).
 - The two admin DeepSeek routes share `askDateAnswer()` in `apps/web/lib/admin/admin-deepseek.ts`, with its own prompt next to the scraper's. Each route still builds the SGT timestamp by hand, as `auto-fix.ts` does (PWD-03).
 - `CATEGORY_GRADIENTS` exists three times, twice in the frozen social templates (PWD-06).
-- Dead shared exports and a dead table: `Category`, `VenueInsert`, `GLM_*`, `categories` (PWD-07).
+- Dead shared exports and a dead table: `Category`, `VenueInsert`, `categories` (PWD-07).
 - The sitemap re-implements the `getEvents()` date windows with different week semantics (PWD-08).
 - Three detectors for the `extract_logic` function shape (PWD-09).
 - `apps/web/lib/admin/scraper-schedule.ts` reaches into the scraper app by relative path (PWD-11).

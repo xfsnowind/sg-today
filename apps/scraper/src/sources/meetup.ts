@@ -1,12 +1,18 @@
 import { politeFetch } from "../lib/fetch/fetch.js";
-import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
-import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
-import { withinBudget } from "../lib/health/budget-cap.js";
-import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
+import {
+  reportChosenLimit,
+  reportCutShort,
+  reportDeadEnd,
+  reportPageFailed,
+} from "../lib/health/budget-cap.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { cursorCheck } from "../lib/fetch/cursor-check.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -17,24 +23,22 @@ import type { ScraperEvent } from "@sg-today/types";
 // over and no rows are orphaned). Its schema differs: Event.going does not
 // exist (use `rsvps`), and requesting it fails validation for the whole query.
 const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
+/**
+ * A limit we chose and reach every day (`CHOSEN_LIMITS`). On 2026-12-24 the listing had 563
+ * events on about 29 pages: 386 in Singapore and 177 online, nearly all of them held abroad. The
+ * first 5 pages held 83 and 15 of these, the first 15 hold 248 and 34. With 15 pages, meetup would
+ * have 45 of the 90 cards that the home page shows first over three days, instead of 21 (#812
+ * review), so the owner decides that.
+ */
 const MAX_PAGES = 5;
+/** The site does not say how many pages there are. */
+const PAGES_COUNTED = "about 29";
 const PAGE_SIZE = 20;
 
 // JSON-LD enrichment cap for online events (timezone correction): detail
 // pages read per run, failed ones included. Meetup detail pages rate-limit
 // aggressively; 50 fetches keeps us well below.
 const ONLINE_TZ_FETCH_LIMIT = 50;
-const ONLINE_TZ_FETCH_TIMEOUT_MS = 10_000;
-// Override start_time / end_time only when JSON-LD differs from the GraphQL
-// value by more than this many minutes — small clock skews (DST boundary,
-// timezone-name vs offset) shouldn't trigger a rewrite.
-const TZ_OVERRIDE_THRESHOLD_MINUTES = 30;
-
-const BROWSER_HEADERS: Record<string, string> = {
-  "User-Agent": SGTODAY_UA,
-  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
-};
 
 const RECOMMENDED_EVENTS_QUERY = `
   query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {
@@ -94,6 +98,13 @@ interface GqlResponse {
   errors?: Array<{ message: string }>;
 }
 
+/** A page of the listing that the site did not give. */
+class MeetupPageError extends Error {
+  constructor(readonly status: number) {
+    super(`Meetup gql-ext fetch error: ${status}`);
+  }
+}
+
 async function fetchPage(
   after: string | null,
 ): Promise<{ nodes: MeetupEventNode[]; pageInfo: PageInfo }> {
@@ -112,7 +123,7 @@ async function fetchPage(
     body,
   });
 
-  if (!res.ok) throw new Error(`Meetup gql-ext fetch error: ${res.status}`);
+  if (!res.ok) throw new MeetupPageError(res.status);
 
   const json: GqlResponse = await res.json();
 
@@ -196,110 +207,99 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
 }
 
 /**
- * Re-fetch the meetup detail page for online events and override
- * start_time / end_time from the schema.org Event JSON-LD when the JSON-LD
- * carries a different timezone offset than the GraphQL value.
+ * Take the times of an online event's own page, whose JSON-LD has the host's
+ * true offset, where they differ from the GraphQL value.
  *
- * Why: the old gql2 `recommendedEvents` feed always stamped `dateTime` with
- * +08:00 (the caller's filter timezone) regardless of where the host
- * actually was. gql-ext (since 2026-11-30) was measured carrying the host's
- * real offset (+07:00 / +05:30 / +10:00 on 9 of 97 events), so this is now a
- * backstop — it only rewrites when JSON-LD disagrees by > 30 min. For non-SG online events (Bangkok +07:00, India +05:30,
- * etc.) this produces a UTC value that's off by `8 - actualOffset` hours.
- * The detail page's JSON-LD includes the host's true offset, so we trust
- * that as the source of truth.
- *
- * Best-effort: a page that fails to load or parse is skipped, so a
- * Cloudflare 403 on one event won't break the whole scrape. A load failure is
- * recorded through `recordSweepFailures`, so a block reaches the digest (#126).
- * Reads at most ONLINE_TZ_FETCH_LIMIT pages per run, failed ones included, and
- * reports the rest as a budget truncation (#236).
+ * The old gql2 `recommendedEvents` feed always stamped `dateTime` with +08:00
+ * (the caller's filter timezone) wherever the host was, so an event in Bangkok
+ * (+07:00) or India (+05:30) was off by `8 - actualOffset` hours. gql-ext
+ * (since 2026-11-30) was measured carrying the host's real offset (+07:00 /
+ * +05:30 / +10:00 on 9 of 97 events), so this is now a backstop.
  */
 export async function enrichOnlineEventTimezones(
   events: ScraperEvent[],
-  fetchFn: typeof fetch = fetch,
+  fetchFn?: typeof fetch,
 ): Promise<number> {
   // _meetupOnline is a transient marker set during normalizeEvent. We can't
   // re-derive eventType from the ScraperEvent shape, so the scrapeMeetup
   // pipeline tags online events on the way in.
-  const candidates = events.flatMap((ev) =>
-    (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline && ev.source_url
-      ? [{ ev, url: ev.source_url }]
-      : [],
+  const online = events.filter(
+    (ev) => (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline,
   );
-  const toRead = withinBudget(candidates, ONLINE_TZ_FETCH_LIMIT, (listed) => ({
-    source: "meetup",
-    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
-    detail:
-      `${listed} online event pages to read but the fetch budget is ` +
-      `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-      "so their timezones are not checked",
-    url: GQL_ENDPOINT,
-  }));
-  let count = 0;
-  const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const { ev, url } of toRead) {
-    const page = await fetchTextRecorded(
-      "meetup",
-      url,
-      {
-        headers: BROWSER_HEADERS,
-        signal: AbortSignal.timeout(ONLINE_TZ_FETCH_TIMEOUT_MS),
-        record: (failure) => failed.push(failure),
-      },
-      fetchFn,
-    );
-    if (!page.ok) continue;
-    try {
-      const ld = extractEventJsonLd(page.body);
-      if (!ld?.startDate) continue;
-
-      const newStart = new Date(String(ld.startDate));
-      if (Number.isNaN(newStart.getTime())) continue;
-      const oldStart = new Date(ev.start_time);
-      if (Number.isNaN(oldStart.getTime())) continue;
-      const deltaMin = Math.abs(newStart.getTime() - oldStart.getTime()) / 60_000;
-
-      if (deltaMin >= TZ_OVERRIDE_THRESHOLD_MINUTES) {
-        ev.start_time = newStart.toISOString();
-        if (ld.endDate) {
-          const newEnd = new Date(String(ld.endDate));
-          if (!Number.isNaN(newEnd.getTime())) {
-            ev.end_time = newEnd.toISOString();
-          }
-        }
-        count++;
-      }
-    } catch {
-      // Best-effort — skip a page whose JSON-LD will not parse.
-    }
-  }
-  recordSweepFailures(failed, new Set(toRead.map(({ url }) => url)).size);
-  if (toRead.length > 0) {
-    const unread = failed.length > 0 ? ` (${failed.length} failed to load)` : "";
+  const { asked, failed, corrected } = await overrideFromDetailJsonLd(
+    online,
+    {
+      source: "meetup",
+      url: GQL_ENDPOINT,
+      cap: ONLINE_TZ_FETCH_LIMIT,
+      overCap: (listed) => ({
+        selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+        detail:
+          `${listed} online event pages to read but the fetch budget is ` +
+          `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+          "so their timezones are not checked",
+      }),
+      cutShort: (read, why) => ({
+        selector: "online event detail pages",
+        detail:
+          `read ${read} online event pages before ${why}, so the timezones of the rest are not ` +
+          "checked this run",
+      }),
+    },
+    fetchFn,
+  );
+  if (asked > 0) {
+    const unread = failed > 0 ? ` (${failed} failed to load)` : "";
     console.log(
-      `[meetup] Re-fetched ${toRead.length} online events${unread}; corrected ${count} timezones`,
+      `[meetup] Re-fetched ${asked} online events${unread}; corrected ${corrected} timezones`,
     );
   }
-  return count;
+  return corrected;
 }
 
-async function fetchAllEvents(): Promise<MeetupEventNode[]> {
+/** The events of the listing, up to `MAX_PAGES`, and whether the site refused one of its pages. */
+async function fetchAllEvents(): Promise<{ nodes: MeetupEventNode[]; refused: boolean }> {
   const allNodes: MeetupEventNode[] = [];
+  const faultOf = cursorCheck();
   let after: string | null = null;
 
-  for (let page = 0; page < MAX_PAGES; page++) {
-    const { nodes, pageInfo } = await fetchPage(after);
+  for (let page = 1; ; page++) {
+    const walk = { source: "meetup" as const, url: GQL_ENDPOINT, read: page, total: null };
+    let listing: Awaited<ReturnType<typeof fetchPage>>;
+    try {
+      listing = await fetchPage(after);
+    } catch (err) {
+      // Without a page there is nothing to keep, and the failed run says it all.
+      if (page === 1) throw err;
+      const status = err instanceof MeetupPageError ? err.status : undefined;
+      const error = err instanceof Error ? err.message : String(err);
+      recordListingFailure({
+        source: "meetup",
+        url: GQL_ENDPOINT,
+        ...(status ? { status } : { error }),
+      });
+      reportPageFailed({ ...walk, read: page - 1 });
+      return { nodes: allNodes, refused: isRefusal(status) };
+    }
+    const { nodes, pageInfo } = listing;
     allNodes.push(...nodes);
     console.log(
-      `[meetup] Page ${page + 1}: fetched ${nodes.length} events (total so far: ${allNodes.length})`,
+      `[meetup] Page ${page}: fetched ${nodes.length} events (total so far: ${allNodes.length})`,
     );
 
-    if (!pageInfo.hasNextPage || !pageInfo.endCursor) break;
-    after = pageInfo.endCursor;
+    const { hasNextPage: hasMore, endCursor: cursor } = pageInfo;
+    const fault = faultOf({ ids: nodes.map((n) => String(n.id)), hasMore, cursor });
+    if (fault) reportDeadEnd(walk, "recommendedEvents.pageInfo", fault);
+    if (fault || !hasMore) break;
+    if (page === MAX_PAGES) {
+      reportChosenLimit({ ...walk, total: PAGES_COUNTED });
+      break;
+    }
+    after = cursor;
+    await pauseBetweenPages();
   }
 
-  return allNodes;
+  return { nodes: allNodes, refused: false };
 }
 
 export const scrapeMeetup = defineSource({
@@ -309,14 +309,25 @@ export const scrapeMeetup = defineSource({
 });
 
 async function collectMeetup(): Promise<PartlyCollected> {
-  const rawNodes = await fetchAllEvents();
+  const { nodes: rawNodes, refused } = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 
   const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
 
   // A backstop for online events with a host outside Singapore: the feed has
   // carried the host's own offset since 2026-11-30, and stamped +08:00 before.
-  await enrichOnlineEventTimezones(allEvents);
+  const online = rawNodes.filter(isOnlineEvent).length;
+  if (!refused) await enrichOnlineEventTimezones(allEvents);
+  else if (online > 0) {
+    reportCutShort({
+      source: "meetup",
+      selector: "online event detail pages",
+      detail:
+        `the site refused a listing page, so none of the ${online} online event pages was asked ` +
+        "for and their timezones are not checked this run",
+      url: GQL_ENDPOINT,
+    });
+  }
 
   // Strip the transient _meetupOnline marker — it's only used to route the
   // enrichment pass and is not a real DB column. (upsertEvents only

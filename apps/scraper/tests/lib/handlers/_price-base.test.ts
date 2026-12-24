@@ -5,6 +5,7 @@ import {
   asNumber,
   extractJsonLdOffers,
   hasFeeContextBefore,
+  readDonation,
   stripPriceHtml,
   toNumber,
 } from "../../../src/lib/handlers/_price-base.js";
@@ -74,6 +75,69 @@ describe("FREE_ADMISSION_RE", () => {
     ["Free Programmes (nav)", "Free Programmes Concerts Festivals About"],
   ])("does NOT match incidental 'free' phrase: %s", (_label, text) => {
     expect(FREE_ADMISSION_RE.test(text)).toBe(false);
+  });
+});
+
+// Owner, 2026-12-24 (#511): an event that names an amount to donate is not free.
+describe("readDonation", () => {
+  it.each([
+    ["Donation of $300 per tree: Plant-A-Tree Programme at Bulim Park", 300],
+    ["Free admission. Donation of $10 welcome.", 10],
+    ["Entry by donation: S$5", 5],
+    ["Suggested donation $10", 10],
+    ["A minimum donation of SGD 20 goes to the shelter", 20],
+    ["Donations start at $12.50", 12.5],
+    ["$10 donation at the door", 10],
+    ["S$15 suggested donation", 15],
+    ["Free, but please donate at least $5", 5],
+    ["$1,200 per tree", 1200],
+    ["免费入场，捐款 $300", 300],
+    ["Suggested donation: from $10", 10],
+    ["Entry is by donation ($10 suggested)", 10],
+    ["donations (min. $5) appreciated", 5],
+    ["We welcome a donation of $10", 10],
+    ["Payment is made at the door, donation $10", 10],
+    ["You make a donation of $10 at the door", 10],
+    // "Minimum" and "suggested" are asked of the visitor, whatever comes behind.
+    ["Admission by a minimum donation of S$10 for every participant", 10],
+    ["Suggested donation: $5 for every adult", 5],
+    ["Donation: minimum $5 from every visitor", 5],
+    // The first amount is not asked of the visitor, the second is.
+    ["The bank will donate $1 for every photo. Suggested donation: $8", 8],
+  ])("reads the amount: %s", (text, amount) => {
+    expect(readDonation(text)).toBe(amount);
+  });
+
+  // The third to the fifth are stored rows of 2026-12-23, and all of them are free.
+  it.each([
+    ["Free admission. Donations are welcome."],
+    ["Instead of a fixed price, simply donate whatever the evening was worth"],
+    ["Each donor will receive a $10 McDonald’s gift voucher after completing the blood donation."],
+    ["Raffles founded the Institution and donated 2000 Spanish dollars for its inception"],
+    ["we don’t involve sales, investments or donations of any kind. $5 for the bus."],
+    ["Blood Donation: $10 voucher for every donor"],
+    ["We will donate $1 for every photo you post"],
+    ["Last year's gala raised a donation of $50,000"],
+    // What somebody else gives, or gave.
+    ["Last year's event raised donations of $4,000 for children in need."],
+    ["For every visitor, the sponsor makes a donation of $5 to the Community Chest."],
+    ["The sponsor will make a donation of $5 to the Community Chest."],
+    ["A donation of S$2 from every book sold goes to the library fund."],
+    ["We'll donate $1 for every photo"],
+    ["We’ll donate $1 to the shelter"],
+    ["The bank pledges to donate $10 for every sign-up"],
+    ["Our sponsors donate $10 to the shelter"],
+    ["Built with a donation of $5 million from the family"],
+    ["Total donations: $3,200"],
+    ["Our sponsor will match every $10 donation"],
+    ["The bank matches each $10 donation"],
+    ["The bank makes a minimum donation of $10 for every sign-up"],
+    // Nothing tells whether the visitor pays it or the organiser gives it.
+    ["A donation of $10 for every participant"],
+    ["Free admission"],
+    [""],
+  ])("finds none: %s", (text) => {
+    expect(readDonation(text)).toBeNull();
   });
 });
 

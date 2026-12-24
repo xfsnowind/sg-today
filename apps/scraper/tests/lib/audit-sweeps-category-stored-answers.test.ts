@@ -100,7 +100,8 @@ describe("runCategoryFix with stored answers", () => {
     expect(asked).toEqual([]);
   });
 
-  it("leaves an event whose category an admin confirmed alone", async () => {
+  // Until #402 it left these alone. The operator confirms a time, never a category.
+  it("treats an event whose time the operator confirmed like any other", async () => {
     db.reset({
       events: [
         event("a", { review_status: "confirmed" }),
@@ -108,9 +109,9 @@ describe("runCategoryFix with stored answers", () => {
       ],
       deepseek_category_cache: [answer("a", ["workshops"])],
     });
-    expect(await runCategoryFix()).toEqual({ fixed: 0, total: 0 });
-    expect(categoryOf("a")).toEqual(["others"]);
-    expect(asked).toEqual([]);
+    expect(await runCategoryFix()).toMatchObject({ total: 2 });
+    expect(categoryOf("a")).toEqual(["workshops"]);
+    expect(asked).toEqual(["Quiet Evening b"]);
   });
 
   it("asks again once the answer is older than the cache keeps it", async () => {

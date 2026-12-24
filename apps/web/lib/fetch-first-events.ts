@@ -48,11 +48,14 @@ export function firstEventsFirst(events: Event[], date: DateFilter): Event[] {
  * `events` can be longer than `limit`: it has every session of the window.
  * `truncated` says that the window holds more than the list. When that is
  * because {@link MAX_STARTING_READS} ran out, the list ends where the reading did.
+ *
+ * `sessions` are those of the window, from a caller that has read them.
  */
 export async function fetchFirstEvents(
   supabase: Parameters<typeof getEvents>[0],
   view: Pick<EventFilters, "date" | "category" | "from" | "to">,
   limit: number,
+  sessions?: readonly Event[],
 ): Promise<{
   /** In the order they are listed. */
   events: Event[];
@@ -65,15 +68,23 @@ export async function fetchFirstEvents(
   const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
   // One-off events that are in the list with their sessions.
   const inSessions = new Set<string>();
-  const readPart = async (part: ViewPart, size: number, offset = 0) => {
-    const page = await getEvents(supabase, { ...view, part, offset, limit: size });
-    for (const e of page.data) {
+  /** Lists the events that are not in the list yet, and says how many those were. */
+  const add = (part: ViewPart, events: readonly Event[]) => {
+    let added = 0;
+    for (const e of events) {
       if (!e._occurrence_date && inSessions.has(e.id)) continue;
       if (e._occurrence_date && !e.is_recurring) inSessions.add(e.id);
       rows[isEventOver(e, nowMs) ? "over" : part].push(e);
+      added++;
     }
-    return page;
+    return added;
   };
+  const withSessions = !sessions;
+  const readPart = async (part: ViewPart, size: number, offset = 0) => {
+    const page = await getEvents(supabase, { ...view, part, offset, limit: size, withSessions });
+    return { ...page, added: add(part, page.data) };
+  };
+  if (sessions) add("starting", sessions);
 
   // The first read brings every session of the window, but only the earliest
   // one-off events. So a row counts once the one-off events are read up to its start.
@@ -89,9 +100,16 @@ export async function fetchFirstEvents(
   }
   // The list ends where the reading did. A later row would hide the gap before it.
   if (unread) return { events: inOrder.sort(byStartAsc), truncated: true };
+  // One read can add fewer rows than it asked for: `getEvents` drops a party that
+  // ended at the window's first midnight, and `readPart` an event listed already.
   for (const part of ["running", "over"] as const) {
-    const room = wanted - rows.starting.length - rows.running.length;
-    if (room > 0) await readPart(part, room + inSessions.size);
+    let room = wanted - rows.starting.length - rows.running.length;
+    for (let offset = 0, more = true; more && room > 0; ) {
+      const page = await readPart(part, room + inSessions.size, offset);
+      room -= page.added;
+      more = page.hasMore;
+      offset = page.nextOffset;
+    }
   }
 
   const events = inListOrder(rows);

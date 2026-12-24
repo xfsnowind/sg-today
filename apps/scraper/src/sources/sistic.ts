@@ -43,7 +43,7 @@ import { loadKnownOnSaleIds } from "../lib/onsale/on-sale-state.js";
 import type { ListingCoverage } from "../lib/store/abandoned-rows.js";
 import { ID_CHUNK, loadUnendedRowIds } from "../lib/store/ended-rows.js";
 import { supabase } from "../lib/store/supabase.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { eventEndMs, type ScraperEvent } from "@sg-today/types";
 
 // Supabase PostgrestErrors are plain objects, not Error instances, so the
 // usual `err instanceof Error ? err.message : String(err)` pattern collapses
@@ -795,17 +795,12 @@ async function listSistic(): Promise<{
   // total_records 346 while 11 × 30 stopped us at 330, so 16 events were
   // dropped every single run with nothing saying so.
   //
-  // Routed through recordStructureWarning (not console) because that is what
-  // reaches the digest email — CLAUDE.md: every failure signal goes in the
-  // digest, and a truncation that reports success is the same class of problem
-  // as the 60-day silent breakage this telemetry was built for.
-  //
   // Only when the walk got there: every `break` above leaves `page` short of
   // MAX_PAGES, and a walk that a failed page ended is not helped by a higher
   // cap (#447).
   const reachable = MAX_PAGES * PAGE_SIZE;
   if (page === MAX_PAGES && (totalRecords === null || totalRecords > reachable)) {
-    recordStructureWarning({
+    reportBudgetCap({
       source: "sistic",
       selector: "listingPagination",
       detail:
@@ -816,7 +811,6 @@ async function listSistic(): Promise<{
           : `MAX_PAGES stops the listing walk at ${reachable} of ${totalRecords} events — ` +
             `${totalRecords - reachable} never reached. Raise MAX_PAGES.`,
       url: API_URL,
-      truncation: "budget",
     });
   }
 
@@ -892,10 +886,10 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
     rows.filter((row) => row.overBudget).map((row) => row.event),
   );
 
-  // Filter out expired events (end_time in the past)
+  // Filter out expired events (end_time in the past). A run is written on its last
+  // day too: its end is stored as that day's midnight (#182).
   const nowMs = Date.now();
-  const isLive = ({ event }: SisticRow) =>
-    !event.end_time || new Date(event.end_time).getTime() > nowMs;
+  const isLive = ({ event }: SisticRow) => !event.end_time || eventEndMs(event) > nowMs;
   const live = rows.filter(isLive);
   const expired = rows.filter((row) => !isLive(row));
   // An expired entry never becomes a new row (f91f0718), but one whose stored
@@ -952,11 +946,12 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   });
   // The placeholder day may start a new row, for review. Over a row the site
   // still lists it would take the show off the site (#443), so none is written
-  // when the stored rows cannot be read.
+  // when the stored rows cannot be read. A row the operator confirmed keeps its time,
+  // and is written for its price and tickets.
   const undatedIds = undated.map((e) => e.source_id);
   const heldBack =
     undated.length > 0
-      ? await loadUnendedRowIds("sistic", undatedIds, undatedIds)
+      ? await loadUnendedRowIds("sistic", undatedIds, undatedIds, { exceptConfirmed: true })
       : new Set<string>();
   for (const e of undated) {
     if (!heldBack.has(e.source_id)) continue;

@@ -6,7 +6,9 @@
  * A call that brings back no answer leaves the event alone and is reported as
  * unavailable, with its reason. A failed event write is reported as
  * write_failed, with its error, and counted apart. An event deleted since the
- * run (the write matched no row) is reported as gone and counted apart too.
+ * run (the write matched no row) is reported as gone and counted apart too, and
+ * so is an event that the operator has confirmed: nothing is asked about it and
+ * it is reported as skipped_confirmed (#124).
  * Without DEEPSEEK_API_KEY it does not run (503).
  */
 
@@ -17,6 +19,7 @@ import { adminRoute } from "@/lib/admin/admin-route";
 import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
 import { readErrorMessage } from "@/lib/read-error";
 import { askDateAnswer } from "@/lib/admin/admin-deepseek";
+import { readConfirmedIds, updateUnlessConfirmed } from "@/lib/admin/unconfirmed-events";
 
 export const runtime = "edge";
 
@@ -67,15 +70,27 @@ export const POST = adminRoute<AiFixResponse>(async (request) => {
     return NextResponse.json({ processed: 0, resolved: 0, message: "No actionable events" });
   }
 
+  const confirmed = await readConfirmedIds(
+    supabase,
+    toProcess.map((ev) => ev.id),
+  );
+  if ("error" in confirmed) return NextResponse.json(confirmed, { status: 500 });
+
   let resolved = 0;
   let unavailable = 0;
   let writeFailed = 0;
   let gone = 0;
+  let skippedConfirmed = 0;
   const results: AiFixRow[] = [];
 
   for (const ev of toProcess) {
     if (!ev.raw_date_text) {
       results.push({ id: ev.id, status: "skipped" });
+      continue;
+    }
+    if (confirmed.has(ev.id)) {
+      skippedConfirmed++;
+      results.push({ id: ev.id, status: "skipped_confirmed" });
       continue;
     }
 
@@ -85,69 +100,44 @@ export const POST = adminRoute<AiFixResponse>(async (request) => {
       results.push({ id: ev.id, status: "unavailable", reason: extracted.unavailable });
       continue;
     }
-    // A write that fails leaves the event as it was, so the row is reported
-    // as write_failed with the error, never as resolved or sent to review (#287).
-    // The ids come from the run's report, and the event may have been deleted
-    // since: a write that matched no row is reported as gone (#362).
-    if (extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
-      const write = await supabase
-        .from("events")
-        .update({ review_status: "needs_review" })
-        .eq("id", ev.id)
-        .select("id");
-      if (write.error) {
-        writeFailed++;
-        results.push({
-          id: ev.id,
-          status: "write_failed",
-          error: readErrorMessage(write.error, write.status),
-        });
-      } else if (!write.data?.length) {
-        gone++;
-        results.push({ id: ev.id, status: "gone" });
-      } else {
-        results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
-      }
-      continue;
-    }
-
-    const startTime = extracted.start_time
-      ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
-      : `${extracted.start_date}T00:00:00+08:00`;
-    const endTime =
-      extracted.end_date && extracted.end_time
-        ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-        : extracted.end_date
-          ? `${extracted.end_date}T00:00:00+08:00`
-          : null;
-
-    const write = await supabase
-      .from("events")
-      .update({
+    const resolves = extracted.confidence >= CONFIDENCE_THRESHOLD && !!extracted.start_date;
+    let update: Record<string, unknown> = { review_status: "needs_review" };
+    if (resolves) {
+      const startTime = extracted.start_time
+        ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
+        : `${extracted.start_date}T00:00:00+08:00`;
+      const endTime =
+        extracted.end_date && extracted.end_time
+          ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
+          : extracted.end_date
+            ? `${extracted.end_date}T00:00:00+08:00`
+            : null;
+      update = {
         start_time: startTime,
         ...(endTime ? { end_time: endTime } : {}),
         review_status: "auto_resolved",
         deepseek_response: { extracted, confidence: extracted.confidence },
-      })
-      .eq("id", ev.id)
-      .select("id");
-    if (write.error) {
-      writeFailed++;
-      results.push({
-        id: ev.id,
-        status: "write_failed",
-        error: readErrorMessage(write.error, write.status),
-      });
-      continue;
-    }
-    if (!write.data?.length) {
-      gone++;
-      results.push({ id: ev.id, status: "gone" });
-      continue;
+      };
     }
 
-    resolved++;
-    results.push({ id: ev.id, status: "resolved", confidence: extracted.confidence });
+    // An event that was not written is as it was, so its row says why instead of
+    // resolved or failed (#287).
+    const write = await updateUnlessConfirmed(supabase, ev.id, update);
+    if (write.status === "write_failed") {
+      writeFailed++;
+      results.push({ id: ev.id, status: write.status, error: write.error });
+    } else if (write.status !== "written") {
+      if (write.status === "gone") gone++;
+      else skippedConfirmed++;
+      results.push({ id: ev.id, status: write.status });
+    } else {
+      if (resolves) resolved++;
+      results.push({
+        id: ev.id,
+        status: resolves ? "resolved" : "failed",
+        confidence: extracted.confidence,
+      });
+    }
   }
 
   return NextResponse.json({
@@ -156,6 +146,7 @@ export const POST = adminRoute<AiFixResponse>(async (request) => {
     unavailable,
     write_failed: writeFailed,
     gone,
+    skipped_confirmed: skippedConfirmed,
     results,
   });
 });

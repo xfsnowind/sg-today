@@ -1,25 +1,28 @@
 import { describe, it, expect } from "vitest";
 import { parseDate, handle } from "../../../src/lib/handlers/stb.js";
 
+// A card gives a day and no time, so parseDate returns that day's SGT midnight.
+// Deliberately changed (#261): it was UTC midnight, "2026-04-15T00:00:00.000Z",
+// which is 08:00 SGT, and the site showed "8:00 am" for a time nobody published.
 describe("parseDate", () => {
   it("parses a valid MM-DD-YYYY date", () => {
     const result = parseDate("04-15-2026");
-    expect(result).toBe("2026-04-15T00:00:00.000Z");
+    expect(result).toBe("2026-04-15T00:00:00+08:00");
   });
 
   it("parses January 1st correctly", () => {
     const result = parseDate("01-01-2026");
-    expect(result).toBe("2026-01-01T00:00:00.000Z");
+    expect(result).toBe("2026-01-01T00:00:00+08:00");
   });
 
   it("parses December 31st correctly", () => {
     const result = parseDate("12-31-2026");
-    expect(result).toBe("2026-12-31T00:00:00.000Z");
+    expect(result).toBe("2026-12-31T00:00:00+08:00");
   });
 
   it("parses leap year date Feb 29", () => {
     const result = parseDate("02-29-2024");
-    expect(result).toBe("2024-02-29T00:00:00.000Z");
+    expect(result).toBe("2024-02-29T00:00:00+08:00");
   });
 
   // Deliberately changed (#269): a DD-MM-YYYY "15-04-2026" fits the MM-DD-YYYY
@@ -41,7 +44,7 @@ describe("parseDate", () => {
   });
 
   it("still parses 29 Feb of a leap year", () => {
-    expect(parseDate("02-29-2028")).toBe("2028-02-29T00:00:00.000Z");
+    expect(parseDate("02-29-2028")).toBe("2028-02-29T00:00:00+08:00");
   });
 
   it("returns null for YYYY-MM-DD format", () => {

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin/admin-fetch";
+import { timeFields } from "@/lib/admin/confirmed-sessions";
 import { normalizeExtractLogic } from "@/lib/admin/extract-logic";
 import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 import { readErrorMessage, type SingleRowRead } from "@/lib/read-error";
@@ -42,15 +43,14 @@ export default function EventReviewDetail() {
         }
         if (!data) return;
         setEvent(data);
-        // Pre-fill from DeepSeek attempt
+        // The stored time, not the one of the DeepSeek attempt, which can be months old:
+        // saved unchanged, it replaced a time that was right (#401).
+        const times = timeFields(data as { start_time: string; end_time: string | null });
+        setStartDate(times.startDate);
+        setStartTime(times.startTime);
+        setEndDate(times.endDate);
+        setEndTime(times.endTime);
         const ds = data.deepseek_response as Record<string, unknown> | null;
-        if (ds?.extracted) {
-          const ext = ds.extracted as Record<string, string | null>;
-          setStartDate(ext.start_date ?? "");
-          setStartTime(ext.start_time ?? "");
-          setEndDate(ext.end_date ?? "");
-          setEndTime(ext.end_time ?? "");
-        }
         if (ds?.rule) {
           const rule = ds.rule as Record<string, unknown>;
           setRuleName(String(rule.pattern_name ?? ""));

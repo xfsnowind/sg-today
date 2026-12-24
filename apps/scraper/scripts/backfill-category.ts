@@ -7,7 +7,7 @@
  * Adding `tech` left 0 of 1,497 live events tagged.
  *
  * ADD-ONLY. Existing categories are never removed, so DeepSeek corrections and
- * admin edits survive; `review_status='confirmed'` rows are skipped outright.
+ * edits by hand survive.
  *
  * DRY-RUN BY DEFAULT — writes require `--apply`.
  *
@@ -47,7 +47,7 @@ const { rows } = await fetchAllPages(
   async (offset, pageSize) => {
     let q = supabase
       .from("events")
-      .select("id,title,description,source,category,is_free,price_min,price_max,review_status", {
+      .select("id,title,description,source,category,is_free,price_min,price_max", {
         count: "exact",
       })
       .eq("status", "active");

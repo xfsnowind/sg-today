@@ -42,8 +42,7 @@ const VENUE_PATTERNS: Array<{ id: VenueId; re: RegExp }> = [
   // in readVenuePage — no per-venue parser needed). Adding them here
   // unblocks visitsg events whose ctaUrl is a ticket page on either platform:
   // STB's list-API gives a date-only event_start_date, the venue page has the
-  // real time. Without enrichment those rows store midnight UTC and the audit
-  // flags them as wrong_time even though the visitsg scraper "did its job".
+  // real time. Without enrichment those rows have a date and no time.
   { id: "eventbrite", re: /^https?:\/\/(www\.)?eventbrite\.(sg|com)\//i },
   { id: "sistic", re: /^https?:\/\/(www\.)?sistic\.com\.sg\//i },
   // NHB venues (Asian Civilisations Museum, Peranakan Museum, etc.) — pages
@@ -468,8 +467,8 @@ export function applyVenuePatch(ev: ScraperEvent, patch: VenuePatch): boolean {
   if (end_time) {
     ev.end_time = end_time;
   } else if (start_time && endsBefore(ev.end_time, start_time)) {
-    // The card's end is UTC midnight of its date (08:00 SGT, #261): kept
-    // next to the page's 21:00 start it ends the event before it begins.
+    // The card's end is midnight of its date: kept next to the page's 21:00
+    // start, it ends the event before it begins.
     ev.end_time = null;
   }
   if (price) {

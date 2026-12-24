@@ -24,30 +24,17 @@ const run = {
   },
 };
 
-// The route's two queries: select the run `.eq()` id `.maybeSingle()`, update an event `.eq()` id
-// `.select()`, which brings back the row it matched (#362).
-const updates: { table: string; patch: Record<string, unknown> }[] = [];
-function chain(table: string) {
-  return {
-    select: () => ({
-      eq: () => ({ maybeSingle: () => Promise.resolve({ data: run, error: null }) }),
-    }),
-    update: (patch: Record<string, unknown>) => {
-      updates.push({ table, patch });
-      return {
-        eq: (_col: string, id: string) => ({
-          select: () => Promise.resolve({ data: [{ id }], error: null }),
-        }),
-      };
-    },
-  };
-}
-vi.mock("@/lib/admin/supabase-admin", () => ({
-  getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
-}));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("./helpers/supabase-fake");
+  return fakeSupabase();
+});
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
 vi.mock("@/lib/admin/require-admin", () => ({
   requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
+
+/** The tables written to, one entry a request. */
+const writes = () => db.requests.filter((r) => r.op !== "select").map((r) => r.table);
 
 const reply = (content: string, finish_reason = "stop") =>
   new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] }), {
@@ -78,7 +65,13 @@ async function fix() {
 }
 
 beforeEach(() => {
-  updates.length = 0;
+  db.reset({
+    scraper_runs: [run],
+    events: [
+      { id: "e1", review_status: null },
+      { id: "e2", review_status: null },
+    ],
+  });
   vi.stubEnv("DEEPSEEK_API_KEY", "test-key-not-real");
 });
 afterEach(() => {
@@ -147,7 +140,7 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
       { id: "e2", status: "unavailable", reason },
     ]);
     expect(body).toMatchObject({ processed: 2, resolved: 0, unavailable: 2 });
-    expect(updates).toEqual([]);
+    expect(writes()).toEqual([]);
   });
 
   it("still sends a low-confidence answer to review beside a row that got no answer", async () => {
@@ -166,7 +159,11 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
       { id: "e2", status: "failed", confidence: 30 },
     ]);
     expect(body.unavailable).toBe(1);
-    expect(updates).toEqual([{ table: "events", patch: { review_status: "needs_review" } }]);
+    expect(writes()).toEqual(["events"]);
+    expect(db.rows("events")).toEqual([
+      { id: "e1", review_status: null },
+      { id: "e2", review_status: "needs_review" },
+    ]);
   });
 
   it("refuses to run without a key, before asking DeepSeek or writing anything", async () => {
@@ -179,6 +176,6 @@ describe("ai-fix when DeepSeek brings back no answer", () => {
     expect(status).toBe(503);
     expect(body.error).toMatch(/DEEPSEEK_API_KEY/);
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(updates).toEqual([]);
+    expect(writes()).toEqual([]);
   });
 });
