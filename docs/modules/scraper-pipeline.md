@@ -130,7 +130,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 567 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 622 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 255 |
-| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1130 |
+| `sources/sports-hub.ts` | sportshub | AEM JSON blob, legacy DOM fallback, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | two listing parsers, four time strategies, on-sale extraction | 1137 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 364 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 220 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 394 |
