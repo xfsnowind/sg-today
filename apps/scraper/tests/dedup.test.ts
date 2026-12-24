@@ -218,12 +218,9 @@ describe("dedup", () => {
     void updateMock;
   });
 
-  // Canonical-URL matching must NOT be fenced by the start-date bucket.
-  // Real-world case (2026-07-07): mandai stores all-day starts at SGT
-  // midnight (= previous day 16:00 UTC) while visitsg stores UTC midnight,
-  // so the same SGT opening day lands in two adjacent UTC dateKey buckets
-  // and the pairwise comparison never ran — "Meet Our Pango-pup!" showed
-  // twice on /exhibitions despite identical canonical URLs.
+  // Canonical-URL matching must NOT be fenced by the start-date bucket: two
+  // sources often disagree on the day a long run opens. "Meet Our Pango-pup!"
+  // showed twice on /exhibitions (2026-07-07) despite identical canonical URLs.
   it("marks same-canonical-URL duplicates even when start dates differ (Pango-pup case)", async () => {
     const capturedIds: string[] = [];
     mockFrom.mockImplementation((table: string) => {
@@ -246,7 +243,7 @@ describe("dedup", () => {
                     id: "visitsg-1",
                     title: "Meet Our Pango-pup! at Night Safari",
                     source: "visitsg",
-                    start_time: "2026-04-01T00:00:00.000Z", // UTC midnight 1 Apr
+                    start_time: "2026-04-02T00:00:00.000Z", // the SGT day after
                     source_url:
                       "https://www.mandai.com/en/discover-mandai/events/night-safari/meet-our-pango-pup.html?utm_source=sgtoday&utm_medium=event_card&utm_campaign=visitsg",
                   }),
@@ -263,7 +260,7 @@ describe("dedup", () => {
     await dedup();
 
     // mandai outranks visitsg → the syndicated visitsg row gets marked,
-    // even though dateKey(start_time) differs (2026-03-31 vs 2026-04-01).
+    // even though dateKey(start_time) differs (2026-04-01 vs 2026-04-02).
     expect(capturedIds).toEqual(["visitsg-1"]);
   });
 
@@ -1435,5 +1432,68 @@ describe("events that share a title and not a place (#728)", () => {
     expect(lines).toContainEqual(
       expect.stringMatching(/different places.*AltitudeX.*\(sentosa\).*Mandai Reserve.*\(mandai\)/),
     );
+  });
+});
+
+// A day without a clock is stored as SGT midnight, which is 16:00 UTC the day before.
+describe("dedup compares the rows of one SGT day (#183)", () => {
+  const pair = (dateOnly: string, show: string) => [
+    makeEvent({ id: "date-only", source: "sportshub", title: "SING Live 2026", ...at(dateOnly) }),
+    makeEvent({ id: "show", source: "sistic", title: "SING Live 2026", ...at(show) }),
+  ];
+  const at = (start_time: string) => ({ start_time });
+
+  it("joins a date-only row with the evening show of its day", async () => {
+    const table = eventsTable(pair("2026-08-19T16:00:00+00:00", "2026-08-20T12:00:00+00:00"));
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "date-only": "duplicate", show: "active" });
+  });
+
+  it("does not join a date-only row with the evening show of the day before", async () => {
+    const table = eventsTable(pair("2026-08-19T16:00:00+00:00", "2026-08-19T12:00:00+00:00"));
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "date-only": "active", show: "active" });
+  });
+
+  // One source's rows with one title are its sessions: the UTC day joins some of them,
+  // and an SGT day would hide more (a 5am and a 9am screening are two matches).
+  it("leaves the rows of one source in the days they had", async () => {
+    const screening = (id: string, title: string, start_time: string) =>
+      makeEvent({ id, title, start_time, source: "onepa" });
+    const table = eventsTable([
+      screening("5am", "World Cup Screening 2026 @ Leng Kee CC - 5AM", "2026-07-11T20:00:00+00:00"),
+      screening("9am", "World Cup Screening 2026 @ Leng Kee CC - 9AM", "2026-07-12T00:00:00+00:00"),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ "5am": "active", "9am": "active" });
+  });
+
+  it("does not hide another source's listing behind a session that is hidden itself", async () => {
+    const workshop = (id: string, source: string, place: string, start_time: string) =>
+      makeEvent({ id, source, title: `Weekend Pottery Workshop @ ${place}`, start_time });
+    const table = eventsTable([
+      workshop("tampines", "eventbrite", "Tampines", "2026-08-20T02:00:00+00:00"),
+      workshop("novena", "eventbrite", "Novena", "2026-08-20T06:00:00+00:00"),
+      workshop("meetup", "meetup", "Novena", "2026-08-20T06:00:00+00:00"),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({
+      tampines: "active",
+      novena: "duplicate",
+      meetup: "active",
+    });
+  });
+
+  it("names the SGT day of an instant", () => {
+    expect(dateKey("2026-08-19T16:00:00+00:00")).toBe("2026-08-20");
+    expect(dateKey("2026-08-20T15:59:59+00:00")).toBe("2026-08-20");
   });
 });
