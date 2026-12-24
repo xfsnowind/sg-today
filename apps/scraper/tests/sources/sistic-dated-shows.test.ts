@@ -659,6 +659,61 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     expect(row.shows.at(-1)).toBe("2027-03-31 11:00 20:00");
   });
 
+  // The listing and the page of 2026-12-25. Each day had one session of three or four, and at the
+  // weekend of November not even that at its hour.
+  describe("weekdays on one line and their times on the next (#845)", () => {
+    const LAYERS = {
+      alias: "lite_buildyourown3dworld",
+      start_date: "Thu, 12 Nov 2026",
+      end_date: "Thu, 31 Dec 2026",
+      listed: "Thu, 12 Nov - Thu, 31 Dec 2026",
+      event_date: "Thu, 12 Nov - Thu, 31 Dec 2026",
+      event_date_notes:
+        "<p><strong><u>November Sessions</u></strong><br><strong>Thursdays and Fridays&nbsp;" +
+        "</strong><br>12PM - 1.30PM, 2PM - 3.30PM &amp; 4PM - 5.30PM<br><strong>Saturdays and " +
+        "Sundays</strong><br>11AM - 12.30PM, 1PM - 2.30PM, 3PM - 4.30PM &amp; 5PM - 6.30PM<br><br>" +
+        "<strong><u>December Sessions</u></strong><br><strong>Thursdays and Fridays&nbsp;</strong>" +
+        "<br>12PM - 1.30PM, 2PM - 3.30PM &amp; 4PM - 5.30PM<br><strong>Saturdays and Sundays" +
+        "</strong><br>12PM - 1.30PM, 2PM - 3.30PM &amp; 4PM - 5.30PM</p>",
+    };
+
+    it.each([
+      ["2026-11-14T03:00", "2026-11-14T11:00:00+08:00"],
+      ["2026-12-25T03:00", "2026-12-25T12:00:00+08:00"],
+      ["2026-12-28T03:00", "2026-12-31T12:00:00+08:00"],
+    ])("has every session under its month, at %s", async (now, start) => {
+      const row = await rowAt(now, LAYERS);
+      expect(row).toMatchObject({ start, end: "2026-12-31T17:30:00+08:00" });
+      expect(row.shows).toHaveLength(6 * 3 + 6 * 4 + 9 * 3 + 8 * 3);
+      const on = (day: string) =>
+        row.shows.filter((show) => show.startsWith(day)).map((show) => show.slice(11));
+      const three = ["12:00 13:30", "14:00 15:30", "16:00 17:30"];
+      expect(on("2026-11-12")).toEqual(three);
+      expect(on("2026-11-15")).toEqual([
+        "11:00 12:30",
+        "13:00 14:30",
+        "15:00 16:30",
+        "17:00 18:30",
+      ]);
+      expect(on("2026-12-26")).toEqual(three);
+      expect(on("2026-12-28")).toEqual([]);
+    });
+
+    it("has every session without a month", async () => {
+      const event_date_notes =
+        "<p>Thursdays and Fridays:<br>12PM - 1.30PM &amp; 2PM - 3.30PM<br>Saturdays<br>11AM</p>";
+      const row = await rowAt("2026-12-26T03:00", { ...LAYERS, event_date_notes });
+      expect(row.start).toBe("2026-12-26T11:00:00+08:00");
+      expect(row.shows.slice(0, 5)).toEqual([
+        "2026-11-12 12:00 13:30",
+        "2026-11-12 14:00 15:30",
+        "2026-11-13 12:00 13:30",
+        "2026-11-13 14:00 15:30",
+        "2026-11-14 11:00",
+      ]);
+    });
+  });
+
   // The listing and the page of 2026-12-25. The event began at the hour of its preview, and the
   // shows of 6pm were missing.
   describe("a preview before the run of the listing (#845)", () => {
