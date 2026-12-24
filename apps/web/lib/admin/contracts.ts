@@ -48,12 +48,13 @@ export type AiFixResponse =
       unavailable: number;
       write_failed: number;
       gone: number;
+      skipped_confirmed: number;
       results: AiFixRow[];
     };
 
 export type AiFixRow =
   | { id: string; status: "resolved" | "failed"; confidence: number }
-  | { id: string; status: "skipped" | "gone" }
+  | { id: string; status: "skipped" | "gone" | "skipped_confirmed" }
   | { id: string; status: "unavailable"; reason: UnavailableReason }
   | { id: string; status: "write_failed"; error: string };
 
@@ -73,6 +74,7 @@ export interface SessionAuditResponse {
   ai_unavailable: number;
   ai_write_failed: number;
   ai_gone: number;
+  ai_skipped_confirmed: number;
   /** Failed events left out because the call reached its cap. */
   skipped: number;
   by_source: {
@@ -101,6 +103,7 @@ export type AuditRow = {
   | { ai_result: "resolved" }
   | { ai_result: "failed" }
   | { ai_result: "gone" }
+  | { ai_result: "skipped_confirmed" }
   | { ai_result: "unavailable"; unavailable_reason: UnavailableReason }
   | { ai_result: "write_failed"; write_error: string }
 );
