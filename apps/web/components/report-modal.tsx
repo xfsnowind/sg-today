@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { createPortal } from "react-dom";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatTime } from "@/lib/event-utils";
+import { formatTime } from "@/lib/events/display";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 import { useNow } from "@/lib/render-clock";
 import { useScrollLock } from "@/lib/use-scroll-lock";

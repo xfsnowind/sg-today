@@ -48,7 +48,7 @@ const SAMPLE_LIMIT = 25;
 const TOLERANCE_MS = 30 * 60 * 1000; // 30 minutes
 
 /**
- * Shape of the rule a DeepSeek response carries — what `auto-fix.ts` passes to
+ * Shape of the rule a DeepSeek response carries — what `learnDateRule` passes to
  * `saveRule()`. Subset of `DateFormatRule` (no DB id / source / timestamps yet).
  */
 export interface CandidateRule {

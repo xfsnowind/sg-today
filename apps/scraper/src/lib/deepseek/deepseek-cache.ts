@@ -6,17 +6,17 @@
  * (start_time, end_time, confidence, is_recurring, occurrence_dates).
  *
  * Used by:
- *   - lib/autofix/auto-fix.ts:processAutoFix (gbtb/nparks/sportshub/sistic via
- *     applyDateAutoFix)
+ *   - lib/deepseek/date-answer.ts:askDate (gbtb/nparks/sportshub/sistic via
+ *     applyDateAutoFix, every source's recurring events via
+ *     applyOccurrenceAutoFix)
  *   - sources/eventbrite.ts (per-event description fetch)
  *   - sources/sistic.ts:fetchDetailTime
  *
  * TTL: rows older than CACHE_TTL_DAYS read as miss so the next scrape
  * refreshes them. Physical purge is a separate cleanup job.
  *
- * Errors: get/put both throw on Supabase error so callers decide whether to
- * swallow (scraper sites fall back to a fresh DeepSeek call) or surface
- * (auto-fix.ts surfaces via the digest's rule-save-failures section).
+ * Errors: get/put both throw on Supabase error. Every caller logs it and goes on:
+ * a failed read costs a fresh DeepSeek call, a failed write costs the next run one.
  */
 import { createHash } from "node:crypto";
 import { supabase } from "../store/supabase.js";

@@ -218,7 +218,7 @@ test.describe("/concerts — structure, chrome, crawler surfaces", () => {
 
     // MusicEvent (not plain Event) is what makes the list eligible for
     // music-specific rich results. An entry is a MusicEvent exactly when it
-    // names a performer (`buildEventJsonLd` in lib/event-utils.ts).
+    // names a performer (`buildEventSchema` in lib/seo/event-schema.ts).
     //
     // Read the ItemList out of the CollectionPage's mainEntity ONLY.
     // StaticBreadcrumbJsonLd also emits `itemListElement`, but its `item` is a
