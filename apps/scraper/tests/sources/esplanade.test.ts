@@ -637,6 +637,23 @@ describe("scrapeEsplanade, a day that is not on the calendar", () => {
     ]);
   });
 
+  // 31 April 02:00 becomes 30 April 02:00, which is before the show.
+  it.each([
+    [
+      "the page's sessions",
+      nextData({ startDateTime: "2027-04-30T12:00:00Z", endDateTime: "2027-04-31T02:00:00+08:00" }),
+    ],
+    [
+      "the page's Event block",
+      '<script type="application/ld+json">{"@type":"Event","name":"SOLO",' +
+        '"startDate":"4/30/2027 8:00:00 PM +08:00","endDate":"4/31/2027 2:00:00 AM +08:00"}</script>',
+    ],
+  ])("stores no end before the start, from %s", async (_name, page) => {
+    const { rows } = await scrape(page);
+    expect(Date.parse(rows[0].start_time)).toBe(Date.parse("2027-04-30T12:00:00Z"));
+    expect(rows[0].end_time ?? null).toBeNull();
+  });
+
   // It used to escalate as a changed page, or to be written in March.
   it.each([
     ["the page's sessions", nextData(show("2027-02-30"))],

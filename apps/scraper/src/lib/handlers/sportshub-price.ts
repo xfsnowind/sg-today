@@ -25,12 +25,12 @@
  */
 
 import {
+  AMOUNT as NUM,
   hasFeeContextBefore as sharedHasFeeContextBefore,
   stripPriceHtml,
   toNumber,
 } from "./_price-base.js";
 
-const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const DASH = String.raw`[-–—]`;
 const TO = String.raw`(?:to|${DASH})`;
 

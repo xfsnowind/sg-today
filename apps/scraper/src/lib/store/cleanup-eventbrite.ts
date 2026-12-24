@@ -6,10 +6,13 @@
  *    store any Site Content relating to events that have occurred in the past"
  *
  * Runs after each Eventbrite scrape and deletes any source=eventbrite row whose
- * end_time has passed; the cascade FK clears dependent event_occurrences rows.
+ * event is over; the cascade FK clears dependent event_occurrences rows.
  */
 
+import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
+import { DEFAULT_EVENT_DURATION_MS, isEventOver } from "@sg-today/types";
 import { DateTime } from "luxon";
+import { ID_CHUNK } from "./ended-rows.js";
 import { supabase } from "./supabase.js";
 import { politeFetch } from "../fetch/fetch.js";
 import { mapWithConcurrency } from "../fetch/map-with-concurrency.js";
@@ -18,7 +21,7 @@ import {
   pagesMoved,
   recordSweepFailures,
 } from "../health/fetch-failure-stats.js";
-import { sgtDate } from "../dates/sgt-time.js";
+import { fromSGTWallClock, sgtDate, sgtInstant } from "../dates/sgt-time.js";
 import {
   EVENTBRITE_SWEEP_BUDGET_SELECTOR,
   recordStructureWarning,
@@ -33,7 +36,7 @@ const PRUNE_FETCH_TIMEOUT_MS = 8_000;
  * A cleanup step whose database call failed (#116). Both steps used to log the
  * error and return a count of 0, so a ToS purge the database refused read the
  * same as one with nothing to delete, and the digest never heard of either.
- * `count` is the writes that failed (cancel), else 1; `error` is the first one.
+ * `count` is the calls that failed; `error` is the first one (cancel) or all of them.
  */
 export interface EventbriteCleanupFailure {
   step: "purge" | "sweep-read" | "cancel";
@@ -41,7 +44,7 @@ export interface EventbriteCleanupFailure {
   count: number;
 }
 
-/** One run's purge and 404 sweep, as the digest reports them: null = that step's DB call failed. */
+/** One run's purge and 404 sweep, as the digest reports them: null = its DB call failed and did nothing. */
 export interface EventbriteCleanup {
   deleted: number | null;
   checked: number | null;
@@ -230,26 +233,125 @@ async function markCancelled(id: string): Promise<string | null> {
   return message;
 }
 
-/** `deleted` is null when the delete failed, so a refused purge never reads as "nothing ended". */
+/**
+ * Delete every Eventbrite row whose event is over, whatever its status and also
+ * when the owner edited it: §3.1 has no exception for either.
+ *
+ * Rows with an end and rows without one take two steps, and a failure of one
+ * does not stop the other. `deleted` is null when something failed and nothing
+ * was deleted, so a refused purge never reads as "nothing ended".
+ */
 export async function purgePastEventbriteEvents(): Promise<{
   deleted: number | null;
   failures: EventbriteCleanupFailure[];
 }> {
   const nowIso = new Date().toISOString();
+  const withEnd = await deleteEndedRows(nowIso);
+  const withoutEnd = await deleteOverRowsWithoutEnd(nowIso);
+  const deleted = withEnd.deleted + withoutEnd.deleted;
+  const errors = [...withEnd.errors, ...withoutEnd.errors];
 
+  for (const error of errors) console.error("[eventbrite-cleanup] Error:", error);
+  if (deleted > 0 || errors.length === 0) {
+    console.log(
+      `[eventbrite-cleanup] Deleted ${deleted} past Eventbrite events (per API ToS §3.1)`,
+    );
+  }
+  if (errors.length === 0) return { deleted, failures: [] };
+  return {
+    deleted: deleted || null,
+    failures: [{ step: "purge", error: [...new Set(errors)].join("; "), count: errors.length }],
+  };
+}
+
+interface Purged {
+  deleted: number;
+  errors: string[];
+}
+
+async function deleteEndedRows(nowIso: string): Promise<Purged> {
   const { data, error } = await supabase
     .from("events")
     .delete({ count: "exact" })
     .eq("source", "eventbrite")
     .lt("end_time", nowIso)
     .select("id");
+  return error ? { deleted: 0, errors: [error.message] } : { deleted: data.length, errors: [] };
+}
 
-  if (error) {
-    console.error("[eventbrite-cleanup] Error:", error.message);
-    return { deleted: null, failures: [{ step: "purge", error: error.message, count: 1 }] };
+interface RowWithoutEnd {
+  id: string;
+  start_time: string;
+  is_recurring: boolean;
+  event_occurrences: Array<{ date: string; start_time: string | null; end_time: string | null }>;
+}
+
+/**
+ * #580: `end_time < now` never holds for these. They are read first and deleted
+ * by id, because `isOverWithoutEnd` is no PostgREST filter. The delete repeats
+ * the conditions on the row, which the admin page may have edited since the read.
+ */
+async function deleteOverRowsWithoutEnd(nowIso: string): Promise<Purged> {
+  const startedBefore = new Date(Date.parse(nowIso) - DEFAULT_EVENT_DURATION_MS).toISOString();
+  let over: string[];
+  try {
+    const { rows } = await fetchAllPages<RowWithoutEnd>(async (offset, pageSize) => {
+      const { data, count, error } = await supabase
+        .from("events")
+        .select("id, start_time, is_recurring, event_occurrences(date, start_time, end_time)", {
+          count: "exact",
+        })
+        .eq("source", "eventbrite")
+        .is("end_time", null)
+        .lt("start_time", startedBefore)
+        .order("id")
+        .range(offset, offset + pageSize - 1);
+      if (error) throw new Error(error.message);
+      return { rows: data ?? [], total: count };
+    });
+    over = rows.filter((row) => isOverWithoutEnd(row, Date.parse(nowIso))).map((row) => row.id);
+  } catch (err) {
+    return { deleted: 0, errors: [`reading the rows without an end: ${errorText(err)}`] };
   }
 
-  const deleted = data?.length ?? 0;
-  console.log(`[eventbrite-cleanup] Deleted ${deleted} past Eventbrite events (per API ToS §3.1)`);
-  return { deleted, failures: [] };
+  const purged: Purged = { deleted: 0, errors: [] };
+  await inChunks(over, ID_CHUNK, async (ids) => {
+    const { data, error } = await supabase
+      .from("events")
+      .delete()
+      .in("id", ids)
+      .is("end_time", null)
+      .lt("start_time", startedBefore)
+      .select("id");
+    if (error) purged.errors.push(`deleting the rows without an end: ${error.message}`);
+    else purged.deleted += data.length;
+  });
+  return purged;
+}
+
+/**
+ * Over by the site's rule for a row without an end (`isEventOver`), and with
+ * every session over too: `start_time` can be the first of many, and nothing
+ * moves it on once the search stops returning the event. The stored sessions
+ * decide, not `is_recurring`, which `demoteOrphanRecurring` clears on rows that
+ * have some. A row that still has the flag and no session is kept, since
+ * nothing says when its last session is. There are few: the same run clears the
+ * flag of such a row before the purge, unless that write or the sessions'
+ * failed, and it then goes by its start.
+ */
+function isOverWithoutEnd(row: RowWithoutEnd, nowMs: number): boolean {
+  const sessions = row.event_occurrences;
+  if (!isEventOver(row, nowMs) || (row.is_recurring && sessions.length === 0)) return false;
+  // The purge runs at 03:00, when a session of last night can still be on: one
+  // without an end for the default duration, any other until its end.
+  const firstOpenDay = sgtDate(new Date(nowMs - DEFAULT_EVENT_DURATION_MS).toISOString());
+  return sessions.every(({ date, start_time, end_time }) => {
+    if (date >= firstOpenDay) return false;
+    if (!end_time) return true;
+    const start = start_time ?? sgtInstant(row.start_time).toFormat("HH:mm");
+    // Any end before the start is the next day's, a camp's 10:00 too, which
+    // `sessionEndIso` puts on the day itself: a wrong guess here deletes the row.
+    const days = end_time < start ? 1 : 0;
+    return fromSGTWallClock(`${date}T${end_time}`).plus({ days }).toMillis() < nowMs;
+  });
 }

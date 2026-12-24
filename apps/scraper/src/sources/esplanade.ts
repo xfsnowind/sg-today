@@ -245,7 +245,10 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   if (!sourceId) return reportNoEvent(url, fetched.body, `no source id from ${finalUrl}`);
 
   const title = ev.name.trim();
-  const endTime = parseEsplanadeDate(ev.endDate, { end: true, source: "esplanade", event: title });
+  const end = parseEsplanadeDate(ev.endDate, { end: true, source: "esplanade", event: title });
+  // An end on "31 Apr" is moved to the 30th, which can be before a start that evening.
+  const isMoved = end !== parseEsplanadeDate(ev.endDate);
+  const endTime = isMoved && end && Date.parse(end) < Date.parse(startTime) ? null : end;
   const description = ev.description
     ? ev.description.trim().replace(/\r\n/g, "\n").slice(0, 500)
     : null;
