@@ -82,9 +82,7 @@ describe("fetchUpcomingReleases", () => {
       { title: "Bruno Mars", source: "sportshub", on_sale_at: soon, on_sale_tiers: null },
     ]);
 
-    const rows = await fetchUpcomingReleases(NOW);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].title).toBe("Bruno Mars");
+    expect(await fetchUpcomingReleases(NOW)).toMatchObject([{ title: "Bruno Mars" }]);
     // Soonest first: the operator reads the top of the list and acts.
     expect(order.mock.calls[0][0]).toBe("on_sale_at");
     expect(order.mock.calls[0][1]).toEqual({ ascending: true });
