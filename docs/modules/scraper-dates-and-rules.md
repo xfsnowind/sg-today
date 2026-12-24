@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,131 lines.
+The slice has 54 files and 12,132 lines.
 
 ### Chain and shared parsers
 
@@ -107,7 +107,7 @@ The slice has 54 files and 12,131 lines.
 | `handlers/gbtb.ts` | Range, until, from, single, "Daily" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 341 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 271 |
-| `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 279 |
+| `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels`, stub `handle` | 280 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 439 |
 | `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 144 |
