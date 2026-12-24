@@ -35,7 +35,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - evidence: read each. The two ig-publisher `formatSgt` bodies are the same function with the arrays hoisted in one (knip flags queue-view's export as unused). scraper-trigger renders the same `Tue 8 Dec 03:00` string. `zero-streaks.ts` `sgtDay` is `sgtDayOf` from `packages/types`. `sgtMidnight` and `startOfSgtDay` are the same function in two web files. `extractSGTTime` and `extractTimeFromISO` differ only in returning seconds.
 - target shape: Add `sgtParts(epochMs)`, `formatSgtShort(epochMs)` and `startOfSgtDay(instant)` to `packages/types/src/time.ts`, which is already dependency-free and safe for Workers. Workers add `@sg-today/types` as a dependency. Delete the local copies. Leave the extract-time pair for last, because the two callers want different precision.
 - size: about 75 lines removed / 9 files
-- risk: low for the workers and web (pure functions, rendering tests in apps/scraper/tests/ig-publisher/alert.test.ts, queue-view.test.ts, apps/scraper/tests/scraper-trigger/alert.test.ts, apps/web/tests/lib/sitemap-cells.test.ts). Medium for `occurrence-generator.ts`, which is scraper parsing and needs the four-step audit.
+- risk: low for the workers and web (pure functions, rendering tests in workers/ig-publisher/tests/alert.test.ts, queue-view.test.ts, workers/scraper-trigger/tests/alert.test.ts, apps/web/tests/lib/sitemap-cells.test.ts). Medium for `occurrence-generator.ts`, which is scraper parsing and needs the four-step audit.
 - verdict: do for the workers and the two web helpers. The `zero-streaks.ts` `sgtDay` belongs to PIPE-11 (see B16a). Replacing the internal +8h in `extractTimeFromISO` with the `sgt-time.ts` form belongs to DATE-05 (required). maybe for merging it with `extractSGTTime` into one function.
 
 ### PWD-05 Six hand-written Resend sends
@@ -44,7 +44,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 - evidence: `rg -n api.resend.com apps workers` returns these 6. jscpd reports the two worker `sendAlert` bodies as a 16-line clone (ig-publisher 195-210, scraper-trigger 200-215). The copies have drifted: the three web routes set no `AbortSignal.timeout`, the workers and the digest set 10 s, and only scraper-trigger accepts an injected `fetch`.
 - target shape: One `sendResendEmail({ apiKey, from, to, subject, text, html, replyTo, attachments, timeoutMs }, fetchImpl)` returning `{ ok, status, detail }`, in a small leaf package both workers and both apps can import. The caller passes the timeout: the workers and the digest keep 10 s, and the three web routes keep none. Giving the web routes a timeout would turn a slow Resend request from a wait into an error, which would change existing behaviour and is not done (D10 in #69). Each caller keeps its own logging and its own response mapping. The three web routes reach it through WEB-12's `sendAdminEmail`, which wraps it.
 - size: about 60 lines removed / 7 files (plus one new package)
-- risk: low. Tests mock fetch in apps/scraper/tests/ig-publisher/alert.test.ts and apps/scraper/tests/scraper-trigger/alert.test.ts. Web route tests not opened.
+- risk: low. Tests mock fetch in workers/ig-publisher/tests/alert.test.ts and workers/scraper-trigger/tests/alert.test.ts. Web route tests not opened.
 - verdict: do. WEB-12 wraps its `sendResendEmail`. The worker pair merges once PWD-04 gives workers a package dependency.
 
 ### PWD-06 Category id list in four TypeScript places plus one CHECK, gradients in three

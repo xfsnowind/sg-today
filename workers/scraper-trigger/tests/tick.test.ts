@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { runTick, type TickDeps } from "../../../../workers/scraper-trigger/src/tick.js";
-import type { WorkflowRun } from "../../../../workers/scraper-trigger/src/plan.js";
-import type { Alert } from "../../../../workers/scraper-trigger/src/alert.js";
+import { runTick, type TickDeps } from "../src/tick.js";
+import type { WorkflowRun } from "../src/plan.js";
+import type { Alert } from "../src/alert.js";
 
 // The orchestration around planTick: what each tick does when GitHub answers,
 // refuses, or is unreachable. The one rule throughout is the CLAUDE.md one — a

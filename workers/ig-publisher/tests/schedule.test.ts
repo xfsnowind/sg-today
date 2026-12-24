@@ -17,8 +17,8 @@ import {
   STALE_AFTER_MS,
   matchesSlot,
   type ScheduledPost,
-} from "../../../../workers/ig-publisher/src/schedule.js";
-import { publishAtFor } from "../../../../workers/ig-publisher/src/slots.js";
+} from "../src/schedule.js";
+import { publishAtFor } from "../src/slots.js";
 
 // Fixed "current time" for these tests: Tue 2026-09-01 00:00 UTC. Pinned rather
 // than Date.now() so the suite cannot start failing tomorrow — but kept near the

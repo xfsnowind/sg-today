@@ -7,7 +7,7 @@ import {
   TRIGGER_CRON,
   WATCHDOG_CRON,
   type WorkflowRun,
-} from "../../../../workers/scraper-trigger/src/plan.js";
+} from "../src/plan.js";
 
 // 2026-12-08: GitHub Actions never fired the 19:00 UTC schedule (an Actions
 // incident 19:29–20:09 UTC), so no source was scraped, no digest went out, and

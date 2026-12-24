@@ -20,7 +20,7 @@ The workers proxy and resize event images (`image-proxy`), publish scheduled Ins
 | Schema changes | `supabase db push` or the owner's SQL editor | `supabase/migrations/*.sql` |
 | One-off data repairs | Run by hand, never by `db push` | `supabase/maintenance/*.sql` |
 
-Worker tests live in `apps/scraper/tests/ig-publisher/` and `apps/scraper/tests/scraper-trigger/`, except `image-proxy`, which has its own `workers/image-proxy/tests/`.
+Each worker has its own `tests/` and `vitest.config.ts`. Three tests that pin scraper data against a worker stay in the scraper: `apps/scraper/tests/ig-publisher/repost-slots.test.ts`, `apps/scraper/tests/scraper-trigger/config-parity.test.ts` and `apps/scraper/tests/lib/image-proxy-hosts.test.ts`.
 
 ## How it works
 
@@ -61,7 +61,7 @@ Instagram publish.
 
 ## File map
 
-Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 88 files.
+Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E '(\.test\.|/tests?/)' | xargs wc -l`. 90 files.
 
 ### packages
 
@@ -110,7 +110,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `src/queue-view.ts` | Text rendering of `/status` | `renderQueue`, `StatusPayload`, `QueuePost` | 213 |
 | `src/caption.ts` | Strip markdown emphasis and links | `captionForInstagram` | 35 |
 | `scripts/ig-queue.ts` | CLI shell for `pnpm ig:queue` | none | 83 |
-| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 22, 16 |
+| `README.md`, `wrangler.toml`, `package.json`, `tsconfig.json`, `vitest.config.ts` | Operator notes, DO binding, crons, `PUBLISH_ENABLED`, `IG_USER_ID` | none | 140, 46, 25, 16, 8 |
 
 ### workers/scraper-trigger
 
@@ -121,7 +121,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `src/tick.ts` | One tick with injected deps | `runTick`, `TickDeps` | 126 |
 | `src/github.ts` | List runs, dispatch `scraper.yml` | `listRunsSince`, `dispatchScrape`, `GitHubOptions` | 94 |
 | `src/alert.ts` | Missed, queued, backup-only, unverified alerts, Resend send | `renderMissedAlert`, `renderQueuedAlert`, `renderBackupOnlyAlert`, `renderUnverifiedAlert`, `sendAlert` | 210 |
-| `wrangler.toml`, `package.json`, `tsconfig.json` | Crons, `GITHUB_REPO`, secrets list | none | 36, 20, 16 |
+| `wrangler.toml`, `package.json`, `tsconfig.json`, `vitest.config.ts` | Crons, `GITHUB_REPO`, secrets list | none | 36, 23, 16, 8 |
 
 ### supabase and root
 

@@ -65,15 +65,15 @@ apps/scraper/tests/fixtures/_helpers/load.ts	0	KEEP	high	Shared fixture loader u
 apps/scraper/tests/fixtures/mandai-events-2026-05-01.html	0	KEEP-TIDY	high	Only real capture feeding scrapeMandai, but sits outside fixtures/mandai/ and is loaded by a hand-rolled readFileSync	move to fixtures/mandai/ and load with loadFixture
 apps/scraper/tests/fixtures/mandai-keeper-talks-2026-05-01.html	0	DELETE	high	179 KB fixture referenced by no test (rg 'keeper-talks-2026' over tests/ finds only this file)	delete the file
 apps/scraper/tests/handlers/heritage-fest-date.test.ts	12	MERGE	high	Same subject as tests/lib/handlers/heritage-fest-date.test.ts; looksLikeHeritagePlaceholder block duplicates its :186-205 and the 24 Apr-24 May range case its :103; :89 title says 'still parses' but asserts null	merge into tests/lib/handlers/heritage-fest-date.test.ts (drop dup placeholder and range cases, keep comma-list, roll-over, 1-year cap, null cases); retitle :89
-apps/scraper/tests/ig-publisher/alert.test.ts	15	KEEP	high	Pins SGT formatting, which failure/stuck shapes email and which must stay silent, and that sendAlert never throws	none
-apps/scraper/tests/ig-publisher/caption-for-ig.test.ts	9	KEEP	high	Pure input/output table for markdown stripping, anchored to the 2026-08-25 literal-asterisks post	none
-apps/scraper/tests/ig-publisher/graph.test.ts	21	KEEP	high	Retriable vs permanent split, graph.instagram.com host and refresh endpoint asserted at the fetch boundary	none
-apps/scraper/tests/ig-publisher/queue-view.test.ts	23	KEEP	high	Asserts the rendered table text a human reads (OVERDUE, DRY RUN, none armed, detail filter)	none (cosmetic: nested describe("renderQueue") at line 256 repeats the outer name)
+workers/ig-publisher/tests/alert.test.ts	15	KEEP	high	Pins SGT formatting, which failure/stuck shapes email and which must stay silent, and that sendAlert never throws	none
+workers/ig-publisher/tests/caption-for-ig.test.ts	9	KEEP	high	Pure input/output table for markdown stripping, anchored to the 2026-08-25 literal-asterisks post	none
+workers/ig-publisher/tests/graph.test.ts	21	KEEP	high	Retriable vs permanent split, graph.instagram.com host and refresh endpoint asserted at the fetch boundary	none
+workers/ig-publisher/tests/queue-view.test.ts	23	KEEP	high	Asserts the rendered table text a human reads (OVERDUE, DRY RUN, none armed, detail filter)	none (cosmetic: nested describe("renderQueue") at line 256 repeats the outer name)
 apps/scraper/tests/ig-publisher/repost-slots.test.ts	2	KEEP	high	Cross-module contract: apps/scraper/src/social/repost.ts REPOSTS must match the worker REPEAT_SLOTS	none
-apps/scraper/tests/ig-publisher/schedule.test.ts	28	KEEP	high	nextAlarmAt overdue regression (2026-08-31), staleness window, validation and slot cross-check; constant pins for STALE_AFTER_MS and MAX_ATTEMPTS are deliberate policy guards	none
-apps/scraper/tests/ig-publisher/slots.test.ts	18	KEEP	high	Owner's timetable and SGT->UTC epoch conversion, weekday rejection, repeat slots	none
-apps/scraper/tests/ig-publisher/stuck-publishing.test.ts	11	KEEP	high	Drives the real IgScheduler alarm() and fetch() over copy-on-read storage with fetch stubbed; asserts the post state, the alert email, the re-armed alarm and that the Graph API is never called for an interrupted publish (#106).	none
-apps/scraper/tests/ig-publisher/token-store.test.ts	9	KEEP	high	Seed-vs-stored token precedence and refresh window edges	none
+workers/ig-publisher/tests/schedule.test.ts	28	KEEP	high	nextAlarmAt overdue regression (2026-08-31), staleness window, validation and slot cross-check; constant pins for STALE_AFTER_MS and MAX_ATTEMPTS are deliberate policy guards	none
+workers/ig-publisher/tests/slots.test.ts	18	KEEP	high	Owner's timetable and SGT->UTC epoch conversion, weekday rejection, repeat slots	none
+workers/ig-publisher/tests/stuck-publishing.test.ts	11	KEEP	high	Drives the real IgScheduler alarm() and fetch() over copy-on-read storage with fetch stubbed; asserts the post state, the alert email, the re-armed alarm and that the Graph API is never called for an interrupted publish (#106).	none
+workers/ig-publisher/tests/token-store.test.ts	9	KEEP	high	Seed-vs-stored token precedence and refresh window edges	none
 apps/scraper/tests/lib/abandoned-rows-retire.test.ts	14	KEEP	high	Drives find/pair/retire through the public API; asserts the soft-cancel patch and ids written, the empty-listing guard and the paired-only rule.	none (share the supabase chain fake with abandoned-rows.test.ts once one exists)
 apps/scraper/tests/lib/abandoned-rows.test.ts	23	KEEP	high	Runs over the in-memory database, so the future-only and source filters are tested by rows that must stay out	none
 apps/scraper/tests/lib/active-rules.test.ts	3	KEEP	high	Return-value tests plus the table name; title claims an is_active filter it never asserts.	optional: assert eq("is_active", true)
@@ -251,11 +251,11 @@ apps/scraper/tests/lib/zero-streaks.test.ts	9	KEEP	high	Pure streak arithmetic p
 apps/scraper/tests/run-daily.test.ts	11	KEEP	high	Pins ordering + failure isolation of scrape→dedup through the public result object	none
 apps/scraper/tests/runner.test.ts	14	KEEP-TIDY	medium	Behaviour is right (scraper_runs rows, failed summary, events_found on upsert failure) but reads writes by positional supabase.from mock.results[1]	replace positional mock.results with a fake that records rows per table, then assert on the final scraper_runs row
 apps/scraper/tests/scraper-schedule.test.ts	19	KEEP	high	Workflow/schedule parity guards and the disabled-heritage pin are deliberate	none
-apps/scraper/tests/scraper-trigger/alert.test.ts	9	KEEP	high	Each alert body names the day, the run URL and the remedy; sendAlert fail-closed and never throws	none
+workers/scraper-trigger/tests/alert.test.ts	9	KEEP	high	Each alert body names the day, the run URL and the remedy; sendAlert fail-closed and never throws	none
 apps/scraper/tests/scraper-trigger/config-parity.test.ts	5	KEEP	high	Pins wrangler.toml crons = SCHEDULE_GROUPS.daily.cronUtc and worker slotStart = scripts/scraper-run-guard.mjs slotStart	none
-apps/scraper/tests/scraper-trigger/github.test.ts	7	KEEP	high	GitHub API request shape (path, created>=, headers, dispatch body) and the bare-fetch Workers rule, asserted at the HTTP boundary	none
-apps/scraper/tests/scraper-trigger/plan.test.ts	21	KEEP	high	Pure decision table for trigger/watchdog ticks including the 2026-12-08 missed-day and backup-only shapes	none
-apps/scraper/tests/scraper-trigger/tick.test.ts	12	KEEP	high	Orchestration through injected deps; dispatch/listRuns/sendAlert are the outside systems, so spies on them are effect assertions	none
+workers/scraper-trigger/tests/github.test.ts	7	KEEP	high	GitHub API request shape (path, created>=, headers, dispatch body) and the bare-fetch Workers rule, asserted at the HTTP boundary	none
+workers/scraper-trigger/tests/plan.test.ts	21	KEEP	high	Pure decision table for trigger/watchdog ticks including the 2026-12-08 missed-day and backup-only shapes	none
+workers/scraper-trigger/tests/tick.test.ts	12	KEEP	high	Orchestration through injected deps; dispatch/listRuns/sendAlert are the outside systems, so spies on them are effect assertions	none
 apps/scraper/tests/scripts/audit-phase4-occurrence.test.ts	3	KEEP	medium	Runs the four Phase 4 audit scripts end to end over an in-memory tmp/ (fs mocked, network offline); asserts the retry outcomes and the report's occurrence table (#87). Reads the report by splitting on its headings.	none
 apps/scraper/tests/lib/price-verify-eventbrite.test.ts	7	KEEP	medium	Pins the audit verifier's cost-only ticket_classes rule (P0a); outputs asserted	none (note: src/lib/audit/price-verify.ts reimplements eventbrite price logic; merging them would let one test set cover both)
 apps/scraper/tests/lib/price-verify-generic.test.ts	10	KEEP	medium	Fee-context and free-keyword regressions for the audit verifier, named after real pages	none

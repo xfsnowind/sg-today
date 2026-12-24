@@ -9,8 +9,8 @@
  * `stuck-publishing.test.ts` covers the interrupted and stuck paths.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { IgScheduler, type Env } from "../../../../workers/ig-publisher/src/index.js";
-import type { ScheduledPost } from "../../../../workers/ig-publisher/src/schedule.js";
+import { IgScheduler, type Env } from "../src/index.js";
+import type { ScheduledPost } from "../src/schedule.js";
 
 // Mon 2026-08-31 08:00 SGT; the alarm fires a minute later.
 const SLOT = 1_788_134_400_000;
