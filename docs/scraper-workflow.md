@@ -208,11 +208,13 @@ scrapers in this order, then send the digest."
   default = `once` (scrape → dedup, used by `start:local` and
   the `all` workflow choice).
 - `apps/scraper/src/lib/run/orchestrator.ts` — `runScrapers()`, plus the
-  `ALL_SOURCES` inventory it iterates. In order:
-  1. `clearScrapeSessionDedup()` — reset the DeepSeek call dedup map
-     for the session (closes R7).
-  2. `Promise.allSettled(...)` over every `runScraper(name, fn)` in
-     `ALL_SOURCES`.
+  `ALL_SOURCES` inventory it hands to `runSources()`
+  (`lib/run/run-sources.ts`). That one function holds the run and decides
+  when each in-process store is emptied. In order:
+  1. Empty what served only the last run: the DeepSeek call dedup map
+     (`clearScrapeSessionDedup()`, closes R7), the occurrence-fallback
+     counter and the caches of the three learned-rule tables.
+  2. `Promise.allSettled(...)` over every `runScraper(name, fn)`.
   3. `runPostScrape()` (`lib/run/post-scrape.ts`) —
      `purgePastEventbriteEvents()`, then
      `pruneCancelledEventbriteEvents()`: Eventbrite ToS §3.1 + soft
@@ -222,10 +224,18 @@ scrapers in this order, then send the digest."
   4. `flushAll()` from `category-fix-buffer.ts` — drain residual
      suspicious-category events to DeepSeek (batch < 20 leftovers);
      see Category Tagging §2.5 for the buffer protocol.
-  5. `sendScrapeDigest(buildScrapeDigest(), ...)` — send email
+  5. Empty the failure and autofix stores into one `RunSignals` value,
+     then `sendScrapeDigest(buildScrapeDigest(...), ...)` — send email
      (Run Report §2.10) + `resetStats()` for DeepSeek counters. One
      email per scrape, and its DeepSeek stats now cover the whole run
      rather than being split into two half-views by `resetStats()`.
+
+  `--source` and `src/audit.ts` call `runSources()` with
+  `report: null`, which leaves only step 2: no store is emptied, nothing
+  is purged or sent. `--source` also runs its sources one after the
+  other (`inTurn`). A new store needs its line in `run-sources.ts`:
+  `tests/lib/run-lifecycle.test.ts` fails on a file with module state
+  that `run-sources.ts` does not import.
 
   `ALL_SOURCES` is exported so `lib/run/scraper-schedule.ts` (the inventory
   behind /admin/scrapers) and `src/audit.ts` can both read from it
@@ -830,9 +840,18 @@ exceptions: to read more, add what a real text needs to that grammar.
   between its ends are not named. Two days that can be one night give none either:
   the end is after midnight, the start is 9pm or later or before 6am, or it is New
   Year's Eve.
+- *Days in a row on a line of a list* are a show on each: "27 - 29 Jan 2027, 8pm" above
+  "30 Jan 2027, 3pm & 8pm" (#669). The lines together say which days have a show. They
+  can begin with "- ". Not when another line has a date in that run, or the text says
+  "every", "weekly" or "Saturdays": the line can then be the whole run.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
+- *Weekdays and dates in one text* give `occurrences` for both (#667). Under a heading
+  with months and a year ("January 2027 Schedule", "January to March 2027 Schedule") the
+  weekdays hold for those months, within the run. Without such a heading they hold for
+  the run, and then the whole text has to be schedule. A date has only the times of its
+  own line. A heading without a year ("June Schedule") is not read.
 - **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session.
 
@@ -841,13 +860,17 @@ exceptions: to read more, add what a real text needs to that grammar.
   unified parser).
 - `lib/occurrences/occurrence-classifier.ts` — `shouldGenerateOccurrences`.
 - `lib/occurrences/pending-occurrences.ts` — `attachPendingOccurrences` (the
-  pipeline above up to `generateOccurrences`, for luma, meetup, esplanade and
-  sportshub) and `buildPendingOccurrences` (its last step: the row's own days
-  and times stand in for what the text leaves out).
+  pipeline above up to `generateOccurrences`, for luma, meetup, esplanade,
+  sportshub and eventbrite) and `buildPendingOccurrences` (its last step: the
+  row's own days and times stand in for what the text leaves out). An eventbrite
+  event whose description lists its sessions has them already and skips the
+  pipeline.
 - `lib/occurrences/occurrence-generator.ts` — `generateOccurrences` (expands a
   schedule descriptor to dated rows). At most 366 days of them: a longer
   run gets the days from today on, not its first 366, or a run that began
   last December has no session ahead and is nowhere on the site (#267).
+  `scheduleDays` gives it the first and last day, for sistic too: its rows write
+  a day without a time as 00:00 UTC, so it reads their times itself.
 
 ### 2.7 LLM Backstop — DeepSeek subsystem
 
@@ -1098,8 +1121,8 @@ Three coupled parts:
    `unsafe-regex` means generated JS or a regex tried to escape its
    sandbox. A combined counter buries the second among the first.
 
-**Both learn call sites report, and that matters.** `auto-fix.ts`
-(`processAutoFix`, reached via `applyDateAutoFix`) and
+**Both learn call sites report, and that matters.** `learnDateRule`
+(`lib/rules/date-rule-learning.ts`, reached via `applyDateAutoFix`) and
 `learnRuleFromInlineCall` map their gates onto the SAME `reason`
 vocabulary; two spellings for one rejection would defeat grouping them.
 Reporting only one of them left the digest contradicting itself, because
@@ -1111,14 +1134,14 @@ same run.
 
 As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
 "Where phase 2 may run" below), so in practice every reported outcome
-comes from `auto-fix.ts`. The parity above is kept rather than removed
+comes from `learnDateRule`. The parity above is kept rather than removed
 because it is what makes the two counts agree, and the helper remains the
 adoption path for a future source whose inline stream is reachable.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
 `audit-local.sh` default) or a missing API key, so neither site may report
-a verdict for it — `auto-fix.ts` keeps the response object instead of
+a verdict for it — `learnDateRule` checks the response before its rule instead of
 collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
 would seed `tmp/deepseek-stats.json` with rejections for a deterministic
 audit run that made zero calls. A call that WAS spent and produced nothing
@@ -1259,7 +1282,7 @@ fast scrapes 3h apart logged identical 19-call breakdowns
 Mechanism:
 
 ```
-caller (2 bypass sites + processAutoFix)
+caller (2 bypass sites + askDate, which serves both backstops)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1458,7 +1481,7 @@ source page text
     │     ├─ confidence ≥ 70 (one-off OR < 80)   → resolve event AND saveRule({ is_active: false })
     │     ├─ rule == null (DeepSeek didn't propose one)
     │     │                                       → resolve event, no rule write
-    │     └─ deepseekResponse === null (SKIP_DEEPSEEK or no key)
+    │     └─ no answer (SKIP_DEEPSEEK, no key, or a failed call)
     │                                            → no-op, review_status stays null
     │
     ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,

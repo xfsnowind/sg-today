@@ -76,7 +76,7 @@ These rules must be validated after every scraper change or feature update.
 
 ## Rule 9: All-Day / Placeholder Time Handling
 
-The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/event-utils.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
+The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/events/classify.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
 
 - **NO_TIME_SOURCES**: `esplanade`, `natgallery`, `sportshub`, `visitsg`, `onepa` (plus `sistic` for the all-day check).
 - **Placeholder shapes recognised** (any one is enough to be considered all-day):
