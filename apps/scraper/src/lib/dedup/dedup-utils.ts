@@ -96,26 +96,44 @@ export interface Listing {
 }
 
 /**
- * Where a source's own listings take place, by the names a title elsewhere may
- * call it: a venue's own site, or for onePA some community centre. A source
- * that lists any place is not here. `venue_id` is NULL in every row, so this
- * and the end of a title are all that says where an event is. A name that is
- * missing here shows a pair twice; it never hides an event.
+ * Where a venue's own site has its events, by the names a title elsewhere may
+ * call it. A source that lists any place is not here. `venue_id` is NULL in
+ * every row, so dedup knows a place from this table and from the end of a title.
+ * It does not read `description`, where most sources write the place (#742). A
+ * name that is missing here shows a pair twice; it never hides an event.
  */
-const SOURCE_PLACE: Record<string, string[]> = {
+const VENUE_PLACE: Record<string, string[]> = {
   esplanade: ["Esplanade"],
-  gbtb: ["Gardens by the Bay", "Flower Dome", "Cloud Forest", "Supertree"],
+  gbtb: ["Gardens by the Bay", "GBTB", "Flower Dome", "Cloud Forest", "Supertree", "The Meadow"],
   mandai: ["Mandai", "Singapore Zoo", "Night Safari", "River Wonders", "Bird Paradise"],
-  natgallery: ["National Gallery"],
-  sentosa: ["Sentosa", "Siloso", "Palawan", "Universal Studios", "Adventure Cove", "Oceanarium"],
-  sportshub: ["Kallang", "Sports Hub", "National Stadium", "Indoor Stadium"],
-  onepa: ["CC", "RN", "Community Club", "Community Centre", "Residents Network"],
+  natgallery: ["National Gallery", "NGS"],
+  sentosa: [
+    "Sentosa",
+    "RWS",
+    "Siloso",
+    "Palawan",
+    "Universal Studios",
+    "Adventure Cove",
+    "Oceanarium",
+  ],
+  sportshub: ["Kallang", "Sports Hub", "National Stadium", "Indoor Stadium", "OCBC Arena"],
 };
 
-/** The known names of the place of a listing, each as its words. Empty when nothing names it. */
-function placeNames({ title, source }: Listing): Set<string>[] {
+/**
+ * Where onePA's events are, compared with a venue's own: a community centre is
+ * no part of any venue above. A library or a park does host them, so against
+ * any other source the start alone decides.
+ */
+const COMMUNITY_PLACE = ["CC", "RN", "Community Club", "Community Centre", "Residents Network"];
+
+/**
+ * The known names of the place of a listing, each as its words, for a comparison
+ * with a row of `other`. Empty when nothing names it.
+ */
+function placeNames({ title, source }: Listing, other: string): Set<string>[] {
   const suffix = title.trim().slice(stripVenueSuffix(title).length);
-  return [suffix, ...(SOURCE_PLACE[source] ?? [])]
+  const own = source === "onepa" && VENUE_PLACE[other] ? COMMUNITY_PLACE : VENUE_PLACE[source];
+  return [suffix, ...(own ?? [])]
     .map((name) => wordSet(normalise(name)))
     .filter((words) => words.size > 0);
 }
@@ -138,7 +156,7 @@ function samePlace(a: Set<string>, b: Set<string>): boolean {
  *   only when both start at the same moment.
  */
 export function whyApart(a: Listing, b: Listing): string | null {
-  const [placesA, placesB] = [placeNames(a), placeNames(b)];
+  const [placesA, placesB] = [placeNames(a, b.source), placeNames(b, a.source)];
   const known = placesA.length > 0 && placesB.length > 0;
   if (known && !placesA.some((x) => placesB.some((y) => samePlace(x, y)))) {
     return "different places";
