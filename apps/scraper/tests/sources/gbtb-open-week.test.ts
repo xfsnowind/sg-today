@@ -55,7 +55,7 @@ afterEach(() => vi.useRealTimers());
 
 // The texts stored on 2026-12-23, in the spans of the listing.
 describe("a gbtb week without an end", () => {
-  it("has a show on every one of its weekdays in the next 30 days", async () => {
+  it("has a show on every one of its weekdays in the next 32 days", async () => {
     const { shows } = await scrape(
       "2026-12-24",
       '<span class="gbb-event">Every Thurs</span> <span class="gbb-hours">7.30pm - 8.30pm&nbsp;</span> <span class="gbb-location">Waterfront Plaza, Active Garden</span>',
@@ -86,7 +86,7 @@ describe("a gbtb week without an end", () => {
       "Thu 12-31 16:00-22:00",
       "Fri 01-01 16:00-22:00",
     ]);
-    expect(shows.at(-1)).toBe("Fri 01-22 16:00-22:00");
+    expect(shows.at(-1)).toBe("Sun 01-24 08:00-22:00");
     expect(row.start_time).toBe("2026-12-24T16:00:00+08:00");
   });
 
