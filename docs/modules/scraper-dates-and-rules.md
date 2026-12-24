@@ -79,7 +79,7 @@ The slice has 57 files and 13,201 lines.
 | `lib/autofix/auto-fix.ts` | One raw date text to the dates to apply and the rule learned from it | `processAutoFix`, `AutoFixResult` | 60 |
 | `lib/autofix/date-backstop.ts` | Mutate an event from the date answer. The price and occurrence backstops are in `lib/price/` and `lib/occurrences/` | `applyDateAutoFix` | 114 |
 | `lib/inline-rule-learning.ts` | Phase-2 learning for inline call sites. No production caller | `learnRuleFromInlineCall` | 127 |
-| `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `drainAutoFix` | 104 |
+| `lib/autofix/autofix-buffer.ts` | Per-process buffer of autofix outcomes for the digest | `recordDateAutoResolved`, `recordDateNeedsReview`, `withdrawDateReview`, `drainAutoFix` | 124 |
 
 `lib/rules/rule-safety.ts` re-exports `isRuleBodySafe` from `packages/rule-safety`. `learned-rules.ts` and `inline-rule-learning.ts` import `isRegexPatternSafe` from that package directly.
 
