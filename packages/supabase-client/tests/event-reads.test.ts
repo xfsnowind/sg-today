@@ -1,3 +1,4 @@
+import { startOfSgtDay, type Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getEvents, type EventFilters } from "../src/events";
 import { CLOCKS, rowLines, seedJune2026 } from "./helpers/event-rows";
@@ -98,6 +99,20 @@ describe("getEvents, recorded", () => {
     ]);
   });
 
+  it("a view in parts", async () => {
+    at(CLOCKS[0]);
+    await golden("parts", [
+      { date: "today", part: "starting", limit: 51 },
+      { date: "today", part: "running", limit: 51 },
+      { date: "today", part: "over", limit: 51 },
+      { date: "tomorrow", part: "running", limit: 51 },
+      { date: "week", category: "music", part: "starting", limit: 2 },
+      { date: "week", category: "music", part: "starting", limit: 2, offset: 2 },
+      { date: "week", part: "over", limit: 51 },
+      { from: "2026-06-06", part: "running", limit: 51 },
+    ]);
+  });
+
   // Nights up to 22 June are in the June rows, so a walk needs its own.
   it("a window longer than one response", async () => {
     at(CLOCKS[0]);
@@ -145,5 +160,73 @@ describe("getEvents, recorded", () => {
       hasMore: true,
       nextOffset: 400,
     });
+  });
+});
+
+describe("getEvents, a view read in parts (#753)", () => {
+  const VIEWS: EventFilters[] = [
+    { date: "today" },
+    { date: "tomorrow" },
+    { date: "weekend" },
+    { date: "week" },
+    { date: "next-week" },
+    { from: "2026-06-06", to: "2026-06-08" },
+    { from: "2026-06-06" },
+    { to: "2026-06-08" },
+  ];
+  const read = async (view: EventFilters, part?: EventFilters["part"]) =>
+    (await getEvents(db.client, { ...view, part, limit: 200 })).data;
+  const ids = (rows: Event[]) => rows.map((e) => `${e.id} at ${e.start_time}`);
+
+  it.each(CLOCKS)("the parts together are the view, at %s SGT", async (clock) => {
+    at(clock);
+    const tomorrow = startOfSgtDay(new Date(Date.now() + 86_400_000));
+    for (const view of VIEWS) {
+      const parts = [
+        ...(await read(view, "starting")),
+        ...(await read(view, "running")),
+        ...(await read(view, "over")),
+      ];
+      // `tomorrow` also holds what runs now and ends before tomorrow. That is in no part.
+      const whole = (await read(view)).filter(
+        (e) => view.date !== "tomorrow" || new Date(e.end_time ?? e.start_time) >= tomorrow,
+      );
+      expect(ids(parts).sort(), JSON.stringify(view)).toEqual(ids(whole).sort());
+    }
+  });
+
+  it("the rows that already run come with the one that ends first in front", async () => {
+    at(CLOCKS[0]);
+    expect((await read({ date: "today" }, "running")).map((e) => e.id)).toEqual([
+      "exhibition until the 8th",
+      "exhibition",
+    ]);
+  });
+
+  it("rows that are over take no place among those that start", async () => {
+    at("2026-06-07T10:00:00");
+    const { data } = await getEvents(db.client, { date: "week", part: "starting", limit: 3 });
+    const oneOff = data.filter((e) => !e.is_recurring);
+    expect(oneOff.map((e) => e.id)).toEqual([
+      // No time of day is known, so it is never over (`isEventOver`).
+      "2026-06-02T00:00",
+      "2026-06-03T00:00",
+      "2026-06-04T00:00",
+    ]);
+  });
+
+  it("what ends before tomorrow is not running tomorrow", async () => {
+    at("2026-06-03T23:59:30");
+    db.events.push({
+      ...db.events[0],
+      id: "tonight",
+      start_time: "2026-06-03T12:00:00+00:00",
+      end_time: "2026-06-03T15:59:59+00:00",
+    });
+    expect((await read({ date: "tomorrow" }, "running")).map((e) => e.id)).toEqual([
+      "2026-06-03T23:59",
+      "exhibition until the 8th",
+      "exhibition",
+    ]);
   });
 });

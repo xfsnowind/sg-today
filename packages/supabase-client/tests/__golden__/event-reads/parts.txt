@@ -1,0 +1,142 @@
+## {"date":"today","part":"starting","limit":51}
+GET event_occurrences (count=exact)
+  select=date,start_time,end_time,event:events!inner(*,venue:venues(*))
+  date=gte.2026-06-03
+  date=lt.2026-06-04
+  event.status=eq.active
+  order=date.asc,id.asc
+  offset=0
+  limit=1000
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=gte.2026-06-02T16:00:00.000Z
+  or=(end_time.gte.2026-06-03T02:00:00.000Z,end_time.is.null)
+  offset=0
+  limit=51
+=> 3 rows {"dbMatchCount":3,"hasMore":false,"nextOffset":51}
+  2026-06-03T00:00: 2026-06-02T16:00:00+00:00 to null
+  2026-06-03T23:59: 2026-06-03T15:59:00+00:00 to 2026-06-03T16:30:00+00:00
+  daily show: 2026-06-03T20:00:00+08:00 to 2026-06-03T22:00:00+08:00 | on 2026-06-03 of 2026-06-01T12:00:00+00:00 to 2026-06-30T14:00:00+00:00
+
+## {"date":"today","part":"running","limit":51}
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=end_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=lt.2026-06-02T16:00:00.000Z
+  end_time=gte.2026-06-03T02:00:00.000Z
+  offset=0
+  limit=51
+=> 2 rows {"dbMatchCount":2,"hasMore":false,"nextOffset":51}
+  exhibition until the 8th: 2026-05-01T02:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  exhibition: 2026-05-01T02:00:00+00:00 to 2026-08-31T11:00:00+00:00
+
+## {"date":"today","part":"over","limit":51}
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-02T16:00:00.000Z,start_time.lt.2026-06-03T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=gte.2026-06-02T16:00:00.000Z
+  end_time=lt.2026-06-03T02:00:00.000Z
+  offset=0
+  limit=51
+=> 1 rows {"dbMatchCount":1,"hasMore":false,"nextOffset":51}
+  2026-06-03T00:01: 2026-06-02T16:01:00+00:00 to 2026-06-02T17:00:00+00:00
+
+## {"date":"tomorrow","part":"running","limit":51}
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=end_time.asc,id.asc
+  or=(and(start_time.gte.2026-06-03T16:00:00.000Z,start_time.lt.2026-06-04T16:00:00.000Z),and(start_time.lt.2026-06-03T02:00:00.000Z,end_time.gt.2026-06-03T02:00:00.000Z))
+  start_time=lt.2026-06-03T16:00:00.000Z
+  end_time=gte.2026-06-03T16:00:00.000Z
+  offset=0
+  limit=51
+=> 2 rows {"dbMatchCount":2,"hasMore":false,"nextOffset":51}
+  exhibition until the 8th: 2026-05-01T02:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  exhibition: 2026-05-01T02:00:00+00:00 to 2026-08-31T11:00:00+00:00
+
+## {"date":"week","category":"music","part":"starting","limit":2}
+GET event_occurrences (count=exact)
+  select=date,start_time,end_time,event:events!inner(*,venue:venues(*))
+  date=gte.2026-06-01
+  date=lt.2026-06-08
+  event.status=eq.active
+  order=date.asc,id.asc
+  event.category=cs.{music}
+  offset=0
+  limit=1000
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  start_time=lt.2026-06-07T16:00:00.000Z
+  or=(end_time.gte.2026-05-31T16:00:00.000Z,and(end_time.is.null,start_time.gte.2026-05-31T16:00:00.000Z))
+  start_time=gte.2026-05-31T16:00:00.000Z
+  or=(end_time.gte.2026-06-03T02:00:00.000Z,end_time.is.null)
+  category=cs.{music}
+  offset=0
+  limit=2
+=> 5 rows {"dbMatchCount":8,"hasMore":true,"nextOffset":2}
+  2026-06-04T00:01: 2026-06-03T16:01:00+00:00 to 2026-06-03T17:00:00+00:00
+  2026-06-05T00:01: 2026-06-04T16:01:00+00:00 to 2026-06-04T17:00:00+00:00
+  late show: 2026-06-06T23:59:00+08:00 to 2026-06-07T00:30:00+08:00 | on 2026-06-06 of 2026-06-06T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  late show: 2026-06-07T23:59:00+08:00 to 2026-06-08T00:30:00+08:00 | on 2026-06-07 of 2026-06-06T15:59:00+00:00 to 2026-06-07T16:30:00+00:00
+  stadium run: 2026-06-07T19:00:00+08:00 to 2026-06-07T22:00:00+08:00 | on 2026-06-07 of 2026-06-07T11:00:00+00:00 to 2026-06-09T14:00:00+00:00
+
+## {"date":"week","category":"music","part":"starting","limit":2,"offset":2}
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=start_time.asc,id.asc
+  start_time=lt.2026-06-07T16:00:00.000Z
+  or=(end_time.gte.2026-05-31T16:00:00.000Z,and(end_time.is.null,start_time.gte.2026-05-31T16:00:00.000Z))
+  start_time=gte.2026-05-31T16:00:00.000Z
+  or=(end_time.gte.2026-06-03T02:00:00.000Z,end_time.is.null)
+  category=cs.{music}
+  offset=2
+  limit=2
+HEAD event_occurrences (count=exact)
+  select=date,start_time,end_time,event:events!inner(*,venue:venues(*))
+  date=gte.2026-06-01
+  date=lt.2026-06-08
+  event.status=eq.active
+  order=date.asc,id.asc
+  event.category=cs.{music}
+=> 2 rows {"dbMatchCount":8,"hasMore":true,"nextOffset":4}
+  three days without a clock: 2026-06-05T16:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  2026-06-06T00:01: 2026-06-05T16:01:00+00:00 to 2026-06-05T17:00:00+00:00
+
+## {"date":"week","part":"over","limit":51}
+
+=> 0 rows {"dbMatchCount":0,"hasMore":false,"nextOffset":0}
+
+
+## {"from":"2026-06-06","part":"running","limit":51}
+GET events (count=exact)
+  select=*,venue:venues(*)
+  status=eq.active
+  is_recurring=eq.false
+  order=end_time.asc,id.asc
+  start_time=lt.2026-07-06T16:00:00.000Z
+  or=(end_time.gte.2026-06-05T16:00:00.000Z,and(end_time.is.null,start_time.gte.2026-06-05T16:00:00.000Z))
+  start_time=lt.2026-06-05T16:00:00.000Z
+  end_time=gte.2026-06-05T16:00:00.000Z
+  offset=0
+  limit=51
+=> 3 rows {"dbMatchCount":3,"hasMore":false,"nextOffset":51}
+  2026-06-05T23:59: 2026-06-05T15:59:00+00:00 to 2026-06-05T16:30:00+00:00
+  exhibition until the 8th: 2026-05-01T02:00:00+00:00 to 2026-06-07T16:00:00+00:00
+  exhibition: 2026-05-01T02:00:00+00:00 to 2026-08-31T11:00:00+00:00
