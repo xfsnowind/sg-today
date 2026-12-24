@@ -50,7 +50,7 @@ exports[`a run card > open: eventbrite 1`] = `
 </div>
 <div class="text-xs text-red-600 font-mono bg-red-50 rounded p-2 whitespace-pre-wrap">HTTP 403
   at fetchListing</div>
-<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report — run predates the reporting feature.</p>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
 </div>
 </div>"
 `;
@@ -74,7 +74,7 @@ exports[`a run card > open: gbtb 1`] = `
 <span class="text-green-600">Created: 0</span>
 <span class="text-blue-600">Updated: 0</span>
 </div>
-<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report — run predates the reporting feature.</p>
+<p class="text-xs text-[var(--color-text-muted)] border-t border-[var(--color-border)] pt-3">No extraction report for this run.</p>
 </div>
 </div>"
 `;
