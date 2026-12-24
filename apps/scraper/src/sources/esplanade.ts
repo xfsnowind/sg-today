@@ -32,6 +32,7 @@ import {
   parseEsplanadeDate,
   extractEsplanadeNextData,
 } from "../lib/handlers/esplanade-event.js";
+import { FREE_WORD_RE } from "../lib/handlers/_price-base.js";
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
@@ -178,9 +179,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const isFree =
     blobIsFree ||
     tablePrice?.isFree === true ||
-    (!hasBlobPrice &&
-      tablePrice === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${nd.title} ${description ?? ""}`));
+    (!hasBlobPrice && tablePrice === null && FREE_WORD_RE.test(`${nd.title} ${description ?? ""}`));
 
   const paidTable = tablePrice && !tablePrice.isFree ? tablePrice : null;
   const priceFields =
@@ -258,8 +257,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   //     the only marker).
   const isFree =
     price?.isFree === true ||
-    (price === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`));
+    (price === null && FREE_WORD_RE.test(`${title} ${description ?? ""}`));
 
   // Only forward numeric tier prices to the DB; the isFree=true case carries
   // 0/0 amounts which we don't want to persist as price_min/max.
