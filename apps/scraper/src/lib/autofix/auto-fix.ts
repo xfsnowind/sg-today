@@ -25,7 +25,7 @@ export interface AutoFixResult {
  * Two calls, not one. The first asks for the date alone and decides whether the
  * event gets one, so it must stay cheap and fast. With the rule in the same
  * request it timed out at 30s and lost the date too; see the header of
- * tests/lib/auto-fix-two-phase.test.ts for the measured before/after.
+ * tests/lib/auto-fix.test.ts for the measured before/after.
  */
 export async function processAutoFix(
   source: string,
