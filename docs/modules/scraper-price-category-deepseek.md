@@ -2,7 +2,7 @@
 
 This module gives each scraped event its price, its category list, and its ticket release times. It also owns every HTTP call the scraper makes to DeepSeek, the three answer caches in front of those calls, and the per-run call ledger that the digest email prints. Hand-written parsers run first. DeepSeek is the fallback for text the parsers cannot read, and a cache row or a learned rule makes sure the same text is not paid for twice. All code lives in the `deepseek/`, `category/`, `price/`, `onsale/`, `digest/` and `handlers/` directories of `apps/scraper/src/lib/`.
 
-Total size: 36 tracked files, 7,215 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
+Total size: 38 tracked files, 7,109 lines. Regenerate with `cd apps/scraper/src/lib && git ls-files <the files in the map below> | xargs cat | wc -l`.
 
 ## Entry points
 
@@ -14,14 +14,14 @@ Nothing here runs on its own. Callers start it.
 | End of scrape session | `lib/run/orchestrator.ts` imports `flushAll` as `flushCategoryBuffer` | drains `category-fix-buffer.ts` into `processBatch` |
 | Digest build | `lib/run/orchestrator.ts` | `fetchUpcomingReleases`, `getStats` |
 | Per-source scrapers in `src/sources/` | e.g. `sources/esplanade.ts`, `sources/sistic.ts`, `sources/meetup.ts` | the `handlers/*-price.ts` extractors |
-| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/autofix/inline-autofix.ts` |
+| `sources/stb.ts`, `sources/mandai.ts` | price prose path | `extractPriceProse`, `hydratePriceAskState`, then `applyPriceAutoFix` in `lib/price/price-backstop.ts` |
 | `sources/sports-hub.ts` | release ladders | `extractOnSale`, `onSaleTiersColumnEnabled` |
 | `sources/sistic.ts`, `sources/eventbrite.ts` | release time columns | `loadKnownOnSaleIds`, `onSaleColumnEnabled`, `callDeepSeekWithFailure` |
-| Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix`, `dumpStats` |
+| Audit pipeline, `src/audit.ts` | after the audit scrape | `runCategoryFix`, `runPriceFix` (`lib/audit/audit-sweeps.ts`), `dumpStats` |
 | `cd apps/scraper && pnpm backfill:category` | `scripts/backfill-category.ts` | `computeCategoryDelta`, `filterDeltasByCategory` |
 | `cd apps/scraper && pnpm seed:tech-keywords` | `scripts/seed-tech-keywords.ts` | `buildTechSeedRules`, `buildRepairRules` |
 
-The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
+The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/date-backstop.ts`, `lib/inline-rule-learning.ts`) belongs to the date slice. It calls `callDeepSeek` and `callDeepSeekWithFailure` here.
 
 ## How it works
 
@@ -37,7 +37,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 | `OCCURRENCE_SPEC` | same function, `kind: "occurrence"` | `deepseek.ts` | as `DATE_SPEC` | on |
 | `LEARN_SPEC` | same function, `learnRule: true` | `deepseek.ts` | `LEARN_MAX_TOKENS` | on |
 | `PRICE_SPEC` | `callDeepSeekPrice` | `deepseek.ts` | `PRICE_MAX_TOKENS` (4,000), no second question | on |
-| `CATEGORY_SPEC` | `callDeepSeekCategory` | `category-fix.ts` | `categoryMaxTokens`, a cut-off anchor batch is asked once more without anchors | off |
+| `CATEGORY_SPEC` | `callDeepSeekCategory` | `category-batch.ts` | `categoryMaxTokens`, a cut-off anchor batch is asked once more without anchors | off |
 | `ONSALE_SPEC` | `extractOnSale` | `onsale-extract.ts` | `ONSALE_MAX_TOKENS` | on |
 
 `askDeepSeek` records two things per call in `deepseek-stats.ts`. A counter (`recordDateCall`, `recordPriceCall`, `recordCategoryCall`, `recordOnSaleCall`) feeds `total_api_calls`. A `recordCallDetail` row feeds the digest's per-call list and the token buckets. `addUsage` in `reasoning-usage.ts` is the one place that adds token usage up. `sanitizeUntrusted` and `UNTRUSTED_NOTE` wrap scraped text in every prompt.
@@ -56,7 +56,7 @@ The date path (`lib/autofix/auto-fix.ts`, `lib/autofix/inline-autofix.ts`, `lib/
 
 1. `upsertEvents` loads every active `category_keywords` row once per batch with `loadCategoryKeywords` (paged, cached for the run through `ruleTableReads` in `rule-engine.ts`). A failed read, or a failed later page, rejects and is recorded for the digest as a `category` rule-read failure. That batch is then categorised with the built-in tables alone, and the next batch reads again, up to `MAX_RULE_READS` failed reads per run.
 2. `categorizeEvent` in `categorize.ts` tries the learned rules first (Step 0). If any fires, the hardcoded tables are skipped. Otherwise it applies `CATEGORY_KEYWORDS`, `TITLE_ONLY_KEYWORDS`, `EXTRA_PATTERNS` and the source rules (`ARTS_SOURCES`, `MUSIC_SOURCES`, `ARENA_VENUES`). It adds `free` and falls back to `others`.
-3. `isSuspiciousCategory` in `category-fix.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
+3. `isSuspiciousCategory` in `categorize.ts` flags `["others"]`, and `["arts"]` on sistic and sportshub.
 4. A suspicious event is checked against `getCachedDeepSeekCategory`. On a miss it goes to `enqueueSuspicious`, which flushes a batch of 20 to `processBatch` in the background.
 5. `processBatch` calls `callDeepSeekCategory`, writes changed categories to `events`, caches every answer with `putCachedDeepSeekCategory`, and learns `category_keywords` rows with `buildKeywordRules`. It then calls `clearCategoryKeywordCache`.
 6. `touchCategoryKeywords` stamps `last_used_at` on the learned rules that fired.
@@ -70,8 +70,8 @@ The visitsg and mandai prose path:
 1. `tryPricePatterns` in `price-runner.ts` runs learned `price_patterns` rows in the `rule-safety.ts` sandbox. A rule that throws is recorded with `recordRuleFailure("price", ...)` from `rule-engine.ts` and reaches the digest's Needs action. The rows come from `loadPricePatterns`, which reads through the same `ruleTableReads` as the date rules: cached per source for the run, and a failed read is recorded as a `price` rule-read failure, answers null for that event, and is read again on the next call, up to `MAX_RULE_READS` per source.
 2. On a miss, `extractPriceProse` in `price-prose.ts` cuts a 200-character snippet around the first price token.
 3. `hydratePriceAskState` in `price-ask-state.ts` copies `price_asked_at` and `raw_price_text` from the database onto the fresh events.
-4. `applyPriceAutoFix` in `inline-autofix.ts` (date slice) skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
-5. `runPriceFix` is the audit-time sweep over the same events. It reads every page of its candidates before it writes, stops and returns the read error when a page fails, and counts a failed price write as failed, not fixed; the audit prints either failure in its closing summary (#284).
+4. `applyPriceAutoFix` in `price-backstop.ts` skips a snippet asked within `PRICE_ASK_TTL_DAYS`. Otherwise it calls `processPriceAutoFix` in `price-auto-fix.ts`, which calls `callDeepSeekPrice`, applies a price at confidence 70, and saves a learned rule with `savePricePattern`. An answer that overran `PRICE_MAX_TOKENS` comes back `truncated` and still stamps `price_asked_at`, so the same snippet is not re-asked every run. `savePricePattern` reads the source's stored patterns first: a stored row with the same regex gets the new body and keeps its `is_active`, a taken `pattern_name` gets a hash suffix, and a unique violation after the read re-reads once.
+5. `runPriceFix` (`audit/audit-sweeps.ts`) is the audit-time sweep over the same events. It reads every page of its candidates before it writes, stops and returns the read error when a page fails, and counts a failed price write as failed, not fixed; the audit prints either failure in its closing summary (#284).
 
 SISTIC is different. `sources/sistic.ts` takes the listing API's `min_price` and lets four passes in `handlers/sistic-price.ts` raise the floor (`publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`).
 
@@ -109,8 +109,9 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules | `categorizeEvent`, `CategoryKeywordRule` | 619 |
-| `category/category-fix.ts` | Suspicious check, category prompt and call, apply, cache and learn | `isSuspiciousCategory`, `processBatch`, `runCategoryFix`, `buildKeywordRules`, `extractCategoryKeyword`, `isUsableCategoryKeyword`, `chunkCategoryBatches` | 796 |
+| `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which results are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `CategoryKeywordRule` | 646 |
+| `category/category-anchor.ts` | Pure: the anchor of a learned keyword rule, cut from a title or proposed by the model, and the rows it makes | `extractCategoryKeyword`, `isUsableCategoryKeyword`, `needsAnchorSuggestion`, `chooseAnchor`, `buildKeywordRules` | 151 |
+| `category/category-batch.ts` | One category call for a batch: prompt, call, apply, cache and learn | `processBatch`, `chunkCategoryBatches`, `buildCategoryPrompt` | 515 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
 | `category/category-keyword-cache.ts` | Paged load of `category_keywords` through `ruleTableReads`, `last_used_at` stamp | `loadCategoryKeywords`, `clearCategoryKeywordCache`, `touchCategoryKeywords` | 85 |
 | `category/category-title-key.ts` | Title normaliser for the category cache fallback key | `categoryTitleKey` | 78 |
@@ -122,14 +123,15 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `price/price-runner.ts` | Load (through `ruleTableReads`) and run learned `price_patterns` (throws recorded as rule failures), save a new one or update the one with the same regex | `tryPricePatterns`, `savePricePattern`, `loadPricePatterns`, `clearPricePatternCache` | 201 |
-| `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag. Audit sweep | `processPriceAutoFix`, `runPriceFix`, `PRICE_ASK_TTL_DAYS` | 267 |
-| `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events | `hydratePriceAskState` | 78 |
+| `price/price-backstop.ts` | Mutate an event from the price answer, unless its snippet was asked about recently | `applyPriceAutoFix` | 111 |
+| `price/price-auto-fix.ts` | DeepSeek price answer to applied price and saved rule, `truncated` flag | `processPriceAutoFix`, `PRICE_ASK_TTL_DAYS` | 131 |
+| `price/price-ask-state.ts` | Read `price_asked_at` back onto fresh events. Whether the column is on | `hydratePriceAskState`, `priceAskedColumnEnabled` | 85 |
 | `price/price-prose.ts` | Cut a price snippet out of a description | `extractPriceProse` | 26 |
 | `handlers/_price-base.ts` | Shared fee and free vocabulary, page text, numbers and price ceiling, JSON-LD offer reader | `FEE_CONTEXT_RE`, `FREE_ADMISSION_RE`, `hasFeeContextBefore`, `stripPriceHtml`, `toNumber`, `asNumber`, `MAX_REASONABLE_PRICE`, `extractJsonLdOffers` | 224 |
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 178 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 52 |
-| `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 168 |
-| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 232 |
+| `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
+| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText` | 233 |
 | `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 114 |
 | `handlers/onepa-price.ts` | Inline `minPrice`/`maxPrice` JSON. No production caller (PCD-07) | `extractOnepaInlinePrices` | 38 |
 | `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor | `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 226 |
@@ -155,8 +157,8 @@ Types:
 - `DeepSeekResponse` (`packages/types`) is the date answer. `DeepSeekPriceResponse` (`deepseek.ts`) is the price answer. Both carry `extracted`, `is_reusable`, `confidence`, `rule`.
 - `DeepSeekTokenUsage`, `DeepSeekCallRecord`, `DeepSeekStats`, `DeepSeekCallKind`, `DeepSeekCallOutcome` in `deepseek-stats.ts`. `DeepSeekFailureKind` in `deepseek.ts`.
 - `OnSaleTier` (`packages/types`): `label`, `startsAt`, `endsAt`, `showDate`.
-- `SuspiciousCategoryEvent` in `category-fix.ts` is one queued event.
-- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-fix.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
+- `SuspiciousCategoryEvent` in `category-batch.ts` is one queued event.
+- `CategoryKeywordRule` in `categorize.ts` is a `category_keywords` row. `BuiltKeywordRule` in `category-anchor.ts` extends it. The frozen `seed-tech-keywords.ts` keeps its own copy.
 - `PricePattern` and `PriceResult` in `price-runner.ts`.
 
 Tables read and written:
@@ -165,7 +167,7 @@ Tables read and written:
 | --- | --- | --- |
 | `events.category` | `upsertEvents`, `processBatch` | `runCategoryFix` |
 | `events.price_min`, `price_max`, `currency`, `is_free` | sources, `runPriceFix` | `runPriceFix` |
-| `events.raw_price_text`, `price_asked_at` | `applyPriceAutoFix` (date slice) | `hydratePriceAskState`, `runPriceFix` |
+| `events.raw_price_text`, `price_asked_at` | `applyPriceAutoFix` | `hydratePriceAskState`, `runPriceFix` |
 | `events.on_sale_at`, `on_sale_tiers`, `is_sold_out_known` | sistic, eventbrite, sports-hub sources | `loadKnownOnSaleIds`, `fetchUpcomingReleases`, web |
 | `category_keywords` | `processBatch`, seed script, admin UI | `loadCategoryKeywords` |
 | `price_patterns` | `savePricePattern` (insert, or update of the row with the same regex), admin UI | `loadPricePatterns`, `savePricePattern` |
@@ -181,7 +183,7 @@ Tables read and written:
 - A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side. See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
 - A new category needs a migration first. The full checklist is in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - New fee or free phrases go in `_price-base.ts` so the audit's price verifier (`lib/audit/price-verify.ts`) stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
-- `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/price-auto-fix.test.ts`.
+- `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/audit-sweeps-price.test.ts`.
 - `upcoming-releases.ts` and `reasoning-usage.ts` must not import `supabase.ts` or `deepseek-stats.ts`. The reasons are in each file header.
 - Any change to a regex, keyword table, allow-list or handler here is MODIFY/REMOVE and needs the four-step audit in `CLAUDE.md`.
 - DeepSeek call accounting and the call-site map are in [`docs/scraper-workflow.md` §2.7](../scraper-workflow.md#27-llm-backstop--deepseek-subsystem).

@@ -99,10 +99,11 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Cross-source and same-source duplicate marking, status-guarded diff writes | `dedup`, `sourcePriority`, `staleOfPair`, `dateKey` | 317 |
 | `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL | `areDuplicates`, `canonicalUrl`, `stripVenueSuffix` | 124 |
-| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 339 |
+| `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 338 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
+| `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction` | 100 |
-| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 534 |
+| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 536 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 408 |
@@ -116,10 +117,10 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor | throws | zone conversion, title date range, ~240-line DeepSeek description block | 1000 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1553 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | schedule-text tests, on-sale parse, DeepSeek detail-time block, occurrences | 1552 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 316 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, JSON-LD start override | 510 |
-| `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1039 |
+| `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | brace-walking card extractor, entity decode, ids checked against the stored rows, venue JSON-LD and body price | 1048 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | free-by-title list, occurrence variant, per-card DB read | 382 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | records, throws on sitemap | free detection, placeholder start and end, "When:" prose | 402 |
 | `sources/sentosa.ts` | sentosa | APIM POST per month, JSS fallback | records, APIM `success: false` included | JSS walker, HTML strip, free regex, stale-row sweep (a failed UPDATE is a database structure warning) | 630 |
@@ -173,10 +174,10 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 
 - The recurring-occurrence block is pasted into six sources. PIPE-02.
 - Each source re-implements the tail (upsert, occurrences, abandoned rows). Seven report abandoned rows, six of them with a listing-coverage gate. PIPE-03.
-- Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `category-fix.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
+- Five paged reads keep a loop of their own (`dedup.ts`, two in `audit.ts`, `zero-streaks.ts`, `audit-sweeps.ts`): without a count they stop after one page, or they stop at the first short page, unlike `fetchAllPages`. PIPE-05.
 - visitsg and mandai carry the same price-pattern fallback. PIPE-06.
 - luma and meetup carry the same detail-page JSON-LD override, stb a third variant. meetup, stb and nparks ask for the page through `fetchTextRecorded` and collect the failures with `record`; luma's loop waits for #280. PIPE-07.
-- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/inline-autofix.ts` also implements. PIPE-09.
+- eventbrite and sistic each own a DeepSeek cache-call-apply flow that `lib/autofix/date-backstop.ts` also implements. PIPE-09.
 - About fifteen HTML strip and entity decode variants. PIPE-10.
 - Hand-built SGT strings and zone math beside `lib/dates/sgt-time.ts`. PIPE-11.
 - Six copies of 12-hour clock conversion in sources. PIPE-12.

@@ -613,7 +613,7 @@ Suspicious categorizations (only `"others"`, or sistic/sportshub
 with only `["arts"]`) get pushed into the `category-fix-buffer.ts`
 per-process buffer during `upsertEvents`. At end of group,
 `flushAll()` drains it into `processBatch()` from
-`lib/category/category-fix.ts`, which:
+`lib/category/category-batch.ts`, which:
 
 1. Batches in groups of 20, **partitioned into two lanes** — see the
    anchor-cost note below. `partitionAnchorBatches()` is shared with
@@ -842,10 +842,11 @@ post-scrape cron.
 └──────────────────────────────────────────────────────────────┘
 
 ┌──────────────────────────────────────────────────────────────┐
-│ INLINE — generic wrappers (lib/autofix/inline-autofix.ts).           │
+│ INLINE — generic backstops, one module each.                 │
 │ Triggered on a per-row "primary path missed" signal.         │
 │                                                              │
 │  applyDateAutoFix(event, source)                             │
+│   in:         lib/autofix/date-backstop.ts                   │
 │   called by:  gbtb, nparks, sportshub, sistic                │
 │   trigger:    extractDateTime returned null (gbtb/nparks/    │
 │               sportshub) OR per-run needsAutoFix Set         │
@@ -856,6 +857,7 @@ post-scrape cron.
 │   → persists confident rules to date_format_rules            │
 │                                                              │
 │  applyPriceAutoFix(event, source, snippet)                   │
+│   in:         lib/price/price-backstop.ts                    │
 │   called by:  stb (visitsg), mandai                          │
 │   trigger:    hardcoded extractor + tryPricePatterns both    │
 │               miss; snippet from extractPriceProse           │
@@ -864,6 +866,7 @@ post-scrape cron.
 │   → persists confident rules to price_patterns               │
 │                                                              │
 │  applyOccurrenceAutoFix(event, source)                       │
+│   in:          lib/occurrences/occurrence-backstop.ts        │
 │   called from: upsertEvents (lib/store/upsert.ts)                  │
 │   trigger:     is_recurring=true AND _pendingOccurrences     │
 │                array is empty                                │
@@ -876,7 +879,7 @@ post-scrape cron.
 │                                                              │
 │  lib/category/category-fix-buffer.ts:flushAll()                       │
 │   ← runScrapers                                              │
-│   → lib/category/category-fix.ts:processBatch()                       │
+│   → lib/category/category-batch.ts:processBatch()                     │
 │   → batches of 20 → 1 callDeepSeekCategory() per batch       │
 └──────────────────────────────────────────────────────────────┘
 ```
@@ -933,7 +936,7 @@ makes the bounded-parallel autofix loops below both possible and safe.
 
 #### Bounded-parallel autofix loops
 
-Every inline-autofix call site used to be a `for await` loop, so event N+1's
+Every backstop call site used to be a `for await` loop, so event N+1's
 DeepSeek call did not start until event N's returned. With a 300s deadline and
 timeouts never retried, a group with 9 fully-timed-out calls burned **45
 minutes** of wall clock and emitted **no log output** meanwhile (2026-08-09
@@ -1409,7 +1412,7 @@ source page text
     │     ├─ pipeline succeeds → review_status = null, skip ②
     │     └─ pipeline misses   → ② applyDateAutoFix
     │
-    ▼  ② applyDateAutoFix (lib/autofix/inline-autofix.ts)
+    ▼  ② applyDateAutoFix (lib/autofix/date-backstop.ts)
     │     short-circuits when raw_date_text is empty; otherwise:
     │
     ▼  ③ processAutoFix (lib/autofix/auto-fix.ts)
@@ -1456,7 +1459,7 @@ Step 0 hits on next scrape).
 
 #### Per-process autofix buffer
 
-`lib/autofix/autofix-buffer.ts` — process-wide buffer of inline-autofix
+`lib/autofix/autofix-buffer.ts` — process-wide buffer of autofix
 outputs, drained per scraper-group by `buildPerGroupDigest()` so the
 email reflects what actually happened during the group. Each helper
 records on success (`recordDateAutoResolved`,
@@ -2409,9 +2412,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      and a cut body, and records what the source sends, logs and reports
    - How the run ends: a row in `SOURCES`
      (`tests/sources/source-wrap-up.test.ts`)
-   - **Inline-autofix coverage:** if your scraper imports
+   - **Backstop coverage:** if your scraper imports
      `applyDateAutoFix` / `applyPriceAutoFix`, mock
-     `lib/autofix/inline-autofix.js` and assert the helper IS called when
+     `lib/autofix/date-backstop.js` / `lib/price/price-backstop.js` and assert the helper IS called when
      the date / price pipeline misses, and is NOT called on the
      happy path (see `tests/sources/onepa.test.ts` and
      `tests/sources/sistic.test.ts` for reference patterns).
