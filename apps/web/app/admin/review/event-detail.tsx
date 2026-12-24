@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatSgtIso } from "@sg-today/types";
 import { getSupabase } from "@/lib/supabase";
 import { adminFetch } from "@/lib/admin/admin-fetch";
@@ -88,6 +88,7 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone })
   const [saveError, setSaveError] = useState<string | null>(null);
   /** The question of a save that costs sessions, and how to go on with it. */
   const [ask, setAsk] = useState<(ConfirmAsk & { goOn: () => void }) | null>(null);
+  const pressedSave = useRef<HTMLButtonElement>(null);
   const edit = (change: Partial<Draft>) => setDraft((d) => ({ ...d, ...change }));
 
   async function handleTestRule() {
@@ -300,7 +301,10 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone })
 
       <div className="flex gap-3">
         <button
-          onClick={() => handleSave(false)}
+          onClick={(e) => {
+            pressedSave.current = e.currentTarget;
+            handleSave(false);
+          }}
           disabled={saving}
           className="px-4 py-2 rounded-lg bg-white border border-[var(--color-border)] text-sm font-medium hover:bg-gray-50 disabled:opacity-50 cursor-pointer"
         >
@@ -308,7 +312,10 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone })
         </button>
         {draft.saveRule && (
           <button
-            onClick={() => handleSave(true)}
+            onClick={(e) => {
+              pressedSave.current = e.currentTarget;
+              handleSave(true);
+            }}
             disabled={saving}
             className="px-4 py-2 rounded-lg bg-[var(--color-orange)] text-white text-sm font-medium hover:bg-[var(--color-orange-light)] disabled:opacity-50 cursor-pointer"
           >
@@ -326,12 +333,13 @@ function ReviewEditor({ event, onDone }: { event: ReviewEvent; onDone: OnDone })
       )}
       <ConfirmDialog
         open={ask !== null}
-        title={`Remove ${ask?.sessionsToRemove} of ${ask?.sessions} sessions?`}
+        title={`Remove ${ask?.sessionsToRemove} of ${ask?.sessions} session${ask?.sessions === 1 ? "" : "s"}?`}
         body="They do not fit the days you entered. This cannot be undone."
         confirmLabel="Remove and save"
         cancelLabel="Keep editing"
         onConfirm={() => ask?.goOn()}
         onCancel={() => setAsk(null)}
+        returnFocusTo={pressedSave}
       />
     </div>
   );

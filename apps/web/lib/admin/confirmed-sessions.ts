@@ -59,8 +59,9 @@ export function timeFields({ start_time, end_time }: Omit<StoredTime, "schedule_
  * - another end day drops the sessions after it;
  * - another clock drops none. It moves the sessions that had the old clock.
  *
- * The pattern sums up the sessions and changes with them. Without a stored session it has
- * only the confirmed time to agree with, changed or not.
+ * The pattern sums up the sessions and changes with them, or goes when only some of them
+ * take a new clock. Without a stored session it has only the confirmed time to agree with,
+ * changed or not.
  */
 export function fitSeries(
   stored: StoredTime,
@@ -113,12 +114,17 @@ export function fitSeries(
   });
 
   const alone = sessions.length === 0;
-  const pattern = fitPattern(stored.schedule_pattern, {
+  const fitted = fitPattern(stored.schedule_pattern, {
     weekday: newDay || alone ? WEEKDAYS[sgtParts(new Date(start).getTime()).weekday] : null,
     startClock: alone ? to.clock : startClock,
     endClock: alone ? last.clock : endClock,
     unlisted: !alone && kept.length === 0,
   });
+  const saysOf = (clock: string | null, said?: string) => !clock || !said || hhmm(clock) === said;
+  const trueOfAll = moved.every(
+    (s) => saysOf(s.start_time, fitted?.startTime) && saysOf(s.end_time, fitted?.endTime),
+  );
+  const pattern = (startClock || endClock) && !trueOfAll ? null : fitted;
   return {
     sessions: moved,
     removed: sessions.length - kept.length,

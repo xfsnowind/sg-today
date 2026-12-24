@@ -336,7 +336,8 @@ sessions that had the old one. Another start day leaves out the sessions
 before it, or all of them when none is on it. Another end day leaves out
 those after it. The form names how many go, and nothing is saved until the
 operator agrees to that number. The weekly pattern takes the new clock,
-and goes when its weekdays no longer fit. A time saved unchanged leaves
+and goes when its weekdays no longer fit or when only some sessions took
+the new clock. A time saved unchanged leaves
 the sessions and their pattern as they are; a pattern without sessions has
 to agree with it all the same. An end before the start is refused.
 

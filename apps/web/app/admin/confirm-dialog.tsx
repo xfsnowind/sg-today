@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
 import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 
 /**
@@ -29,6 +29,7 @@ export function ConfirmDialog({
   variant = "danger",
   onConfirm,
   onCancel,
+  returnFocusTo,
 }: {
   open: boolean;
   title: string;
@@ -39,6 +40,8 @@ export function ConfirmDialog({
   variant?: "danger" | "default";
   onConfirm: () => void;
   onCancel: () => void;
+  /** For a trigger that was disabled while its action ran, and so lost the focus before the dialog opened. */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -51,13 +54,13 @@ export function ConfirmDialog({
   // Remember the trigger and hand focus to Cancel — NOT the destructive button.
   useEffect(() => {
     if (!open) return;
-    restoreRef.current = document.activeElement;
+    restoreRef.current = returnFocusTo?.current ?? document.activeElement;
     cancelRef.current?.focus();
     const restore = restoreRef.current;
     return () => {
       if (restore instanceof HTMLElement) restore.focus();
     };
-  }, [open]);
+  }, [open, returnFocusTo]);
 
   const onEscape = (e: KeyboardEvent) => {
     e.preventDefault();
