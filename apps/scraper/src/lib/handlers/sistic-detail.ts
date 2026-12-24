@@ -277,7 +277,7 @@ function boundsOf(startDate: string, endDate: string): RunBounds {
  * | --- | --- | --- |
  * | one day | `Daily`, on sale for more than two years before that day | since the sale began (#826) |
  * | one day | `Daily`, up for years, and its newest picture is years old | from today on (#849) |
- * | one day | `Daily` | from that day on, for `LONGEST_EXHIBITION_DAYS` or while it is up for years |
+ * | one day | `Daily` | from that day on, for `LONGEST_EXHIBITION_DAYS`, and while the page is up |
  * | one day | one run with that day in it, or at most `LONGEST_GAP_DAYS` from it | the page's (#849) |
  * | several days | one run that has a day of it and ends later | until the end of the page (#844) |
  * | any | a list of dates, and its notes have the shows until the last one | as one run |
@@ -352,13 +352,17 @@ function dailyRun(
   const today = sgtDate(new Date().toISOString());
   const first =
     day < today || (isAttraction && isYearsAfter(day, newestPicture(detail))) ? today : day;
-  const end = isAttraction ? upUntil : addDays(day, LONGEST_EXHIBITION_DAYS);
-  if (first > end) {
+  const longest = isAttraction ? upUntil : addDays(day, LONGEST_EXHIBITION_DAYS);
+  if (upUntil && upUntil < first) {
+    report(`The listing stands, because its page was up until ${upUntil}`);
+    return null;
+  }
+  if (longest < first) {
     report(`The listing stands, because that is ${dayDiff(today, day)} days ago`);
     return null;
   }
-  const last = [addDays(first, OPEN_RUN_DAYS - 1), end, ...(upUntil >= first ? [upUntil] : [])];
-  return { kind: "ahead", bounds: boundsOf(first, last.sort()[0]), dateText: "Daily" };
+  const [last] = [addDays(first, OPEN_RUN_DAYS - 1), longest, upUntil || longest].sort();
+  return { kind: "ahead", bounds: boundsOf(first, last), dateText: "Daily" };
 }
 
 /** The first day of the month in which the newest picture of the page was uploaded. */
