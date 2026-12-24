@@ -2045,8 +2045,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   实测有 9 行（BTS 已 71 天未更新，日期还与实时列表差一天），且是
   **偶然发现**的，没有任何告警提到过。现在每轮行来自 AEM blob 的
   sportshub 抓取结束都会由 `reportAbandonedRows` 报进 digest；行来自
-  兜底解析器的那轮跳过检查并记一条 Watch 行，因为兜底解析器从 href
-  取的 id 和库里的 blob id 永远对不上（#242）。修复用
+  兜底解析器的那轮跳过检查并记一条 Watch 行，因为旧列表页的 id
+  不是库里的 blob id（#242）。修复用
   `pnpm --filter @sg-today/scraper retire:abandoned -- --source
   sportshub`。完整机理、安全属性、以及为什么这个修复不能写成
   maintenance SQL：`docs/data-pipeline.md` §5。
@@ -2063,6 +2063,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   `parseCardListingJson`（AEM，主路径）返回 0 时才跑。**请保持互斥**
   —— 两个都跑会让每个事件以两种 slug 拼法各插一行，那正是上面那个
   故障，只是会变成永久性的。
+- **兜底解析器供数的那一轮不新增行（#293）。** 同样的原因，它只写 id
+  已在库里的演出（`onlyStored()`）。其余每场演出各记一条 Watch 行，
+  因为它可能是新演出；下一轮能读到 blob 时就会写入。
 - **多场次系列赛按场次各存一行（2026-11-06）。** 当 detail 页的价格表
   每个已标日期的场次占一列（Mizuho Blue Challenge：
   `Singapore VS Paraguay | Japan VS Brazil | …`）时，

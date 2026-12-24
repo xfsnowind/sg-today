@@ -8,6 +8,10 @@ vi.mock("../../src/lib/store/supabase.js", () => ({
           eq: () => ({
             single: () => Promise.resolve({ data: null }),
           }),
+          // These cards reach the source through a fallback parser, which writes only rows
+          // that are stored (#293). Here every one is.
+          in: (_column: string, ids: string[]) =>
+            Promise.resolve({ data: ids.map((source_id) => ({ source_id })), error: null }),
         }),
       }),
     }),
