@@ -20,7 +20,7 @@ const EVENT = makeEvent({
 });
 
 function openModal() {
-  render(<ReportModal event={EVENT} open onClose={() => {}} />);
+  render(<ReportModal event={EVENT} onClose={() => {}} />);
 }
 
 /**
@@ -122,7 +122,7 @@ describe("ReportModal Escape", () => {
 
   it("closes and reports a report that was not sent", () => {
     const onClose = vi.fn();
-    render(<ReportModal event={EVENT} open onClose={onClose} />);
+    render(<ReportModal event={EVENT} onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: /Wrong date/ }));
     fireEvent.keyDown(document.activeElement!, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -132,7 +132,7 @@ describe("ReportModal Escape", () => {
   it("reports a sent one as submitted", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: true }));
     const onClose = vi.fn();
-    render(<ReportModal event={EVENT} open onClose={onClose} />);
+    render(<ReportModal event={EVENT} onClose={onClose} />);
     fireEvent.click(screen.getByRole("button", { name: /Wrong date/ }));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     await screen.findByText("Thanks — we got it.");
