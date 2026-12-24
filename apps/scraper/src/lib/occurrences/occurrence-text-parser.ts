@@ -522,6 +522,7 @@ const dateWith = (month: string) => String.raw`(?:(?:${DAYS}),?\s+)?\d{1,2}${mon
 const DATE = dateWith(String.raw`\s+${MONTH}\b`);
 /** The month can be left to a later date of the list: "8, 22 & 28 Apr". */
 const EARLIER_DATE = dateWith(String.raw`(?:\s+${MONTH}\b)?`);
+const DATES = `(?:${EARLIER_DATE}${JOIN})*${DATE}`;
 
 /** "Every 1st and 3rd Thu 1.30pm", "Fri–Sun & PH: 10.00am - 8.00pm". */
 export const WEEKLY = new RegExp(
@@ -530,10 +531,7 @@ export const WEEKLY = new RegExp(
   "gi",
 );
 /** "8 Apr, 22 Apr & 28 Apr: 7.30pm", "Sun, 24 Jan 2027 10AM - 1PM & 2.30PM - 5.30PM". */
-export const DATED = new RegExp(
-  String.raw`\b((?:${EARLIER_DATE}${JOIN})*${DATE})\s*[,:]?\s*(${TIMES})`,
-  "gi",
-);
+export const DATED = new RegExp(String.raw`\b(${DATES})\s*[,:]?\s*(${TIMES})`, "gi");
 /** What can stand before a schedule: the run, or its dates on a line of their own. */
 export const RUN = new RegExp(
   String.raw`^\s*(?:ongoing|${DATE}${DASH}${DATE}|${listOf(DATE)}(?=\s*\n))`,
@@ -913,7 +911,7 @@ const hasSchedule = (text: string) =>
 const BEGINS_WITH_WHEN = new RegExp(
   String.raw`^[\s*•●–-]*(?:every\s+)?(?:(?:${listOf("[1-4](?:st|nd|rd|th)")}\s+)?(?:${DAYS})\b` +
     String.raw`|${EVERY_DAY}|week(?:day|end)s?\b|public\s+holidays?\b|PH\b` +
-    String.raw`|(?:${EARLIER_DATE}${JOIN})*${DATE}|${TIME_TOKEN}|\d{1,2}:\d{2}\b)`,
+    String.raw`|${DATES}|${TIME_TOKEN}|\d{1,2}:\d{2}\b)`,
   "i",
 );
 /**
@@ -924,6 +922,55 @@ const isAboutShows = (line: string) =>
   MONTH_LINE.test(line) ||
   (RUN.test(line) && !SAYS_MORE.test(line.replace(RUN, ""))) ||
   (BEGINS_WITH_WHEN.test(line) && CLOCK.test(line));
+
+const NO_SHOW = String.raw`(?:closed|cancell?ed|except|excluding|no\s+(?:sessions?|class(?:es)?|shows?|lessons?|workshops?|performances?))`;
+/** "Mondays: Closed", with its words in the order of `DAYS_OFF`. */
+const OFF_LAST = new RegExp(String.raw`^\W*(.*\w)\W+(${NO_SHOW})\W*$`, "i");
+/** "Closed on Mondays", "No sessions on 25 Dec 2026", "Cancelled Fri, 25 Dec 2026, 3PM". */
+const DAYS_OFF = new RegExp(
+  String.raw`^\W*${NO_SHOW}\s*(?:on\b|:)?\s*(?:every\s+)?` +
+    String.raw`(?:(${DAYS})|(${DATES})(?:\s*[,:]?\s*(${TIMES}))?)\W*$`,
+  "i",
+);
+/** What a note can say of the shows above it: a time, a day, or that there is none. */
+const MAY_MOVE_SHOWS = new RegExp(
+  String.raw`${CLOCK.source}|\b(?:${DAY_NAME_RE}|${NO_SHOW}|public\s+holidays?|PH)\b|\d\s*${WHOLE_MONTH}`,
+  "i",
+);
+
+interface DaysOff {
+  isOff: (show: OccurrenceInsert) => boolean;
+  /** A show with a date of its own is on all the same. */
+  ofWeek: boolean;
+}
+
+/**
+ * The days that a line of `DAYS_OFF` takes out: its weekdays in the month above it, or its dates.
+ * A date without a year is that day of every year, because a run can be longer than one.
+ */
+function readDaysOff(
+  line: string,
+  month: DateSpan,
+  yearOf: (month: number, day: number) => number,
+): DaysOff | null {
+  const match = DAYS_OFF.exec(shortMonths(line).replace(OFF_LAST, "$2 $1"));
+  if (!match) return null;
+  const [, days, dates, times] = match;
+  if (days) {
+    const weekdays = extractWeekdaysFromDaysPart(days);
+    const { startDate = "", endDate = "9999" } = month;
+    const isOff = ({ date }: OccurrenceInsert) =>
+      date >= startDate && date <= endDate && weekdays.includes(weekdayOf(date));
+    return { isOff, ofWeek: true };
+  }
+  const { sessions } = readPureDates(`${dates}: ${times ?? "12am"}`, yearOf);
+  const from = /\d{4}/.test(dates) ? 0 : "YYYY-".length;
+  const isOff = ({ date, start_time }: OccurrenceInsert) =>
+    sessions.some(
+      (s) => date.endsWith(s.date.slice(from)) && (!times || s.start_time === start_time),
+    );
+  return { isOff, ofWeek: false };
+}
 
 /** The days of a span that are in `run`. The start is after the end when none is. */
 function within({ startDate, endDate }: Required<DateSpan>, run: DateSpan): Required<DateSpan> {
@@ -959,8 +1006,8 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  * months ("January 2027 Schedule", then "Saturdays & Sundays : 9AM - 12PM") the weekdays
  * hold for these months, and else for `run`. A date has the times of its own line alone.
  *
- * A text with months begins with one. Below the shows of a month a line can be a note, and the
- * digest has it when it names a clock. Without months the text is dates and weekdays, and below
+ * A text with months begins with one. Below the shows of a month a line can take days out
+ * ("Closed on Mondays") or be a note, which the digest has when it names a day or a time. Without months the text is dates and weekdays, and below
  * them only `REMARKS`. Any other text gives null, so that no show of it is lost here.
  *
  * `ranged` are the sessions of lines that are not in `text`, each with a date.
@@ -981,7 +1028,9 @@ export function readWeekdaysAndDates(
   const dated = [...ranged];
   const weekly: OccurrenceInsert[] = [];
   const notes: string[] = [];
+  const daysOff: DaysOff[] = [];
   for (const [i, line] of lines.entries()) {
+    const off = inMonths && readDaysOff(line, span, yearOf);
     const heading = MONTHS_HEADING.exec(line);
     const dates = readPureLines(line, DATED, DATED_REMARK);
     const week = readPureLines(line, WEEKLY, WEEKLY_REMARK);
@@ -997,6 +1046,8 @@ export function readWeekdaysAndDates(
       const slots = week.found.flatMap(slotsOf);
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
       isMonthRead = true;
+    } else if (off) {
+      daysOff.push(off);
     } else if (inMonths && !(isMonthRead ? isAboutShows(line) : hasSchedule(ofMonth(lines, i)))) {
       notes.push(line);
     } else {
@@ -1006,7 +1057,10 @@ export function readWeekdaysAndDates(
   if (weekly.length === 0 || !(inMonths || dated.length > 0)) return null;
   reportNotes(notes, source);
   const days = new Set(dated.map((o) => o.date));
-  return [...dated, ...weekly.filter((o) => !days.has(o.date))].sort(byTime);
+  return [
+    ...dated.filter((o) => !daysOff.some(({ isOff, ofWeek }) => !ofWeek && isOff(o))),
+    ...weekly.filter((o) => !days.has(o.date) && !daysOff.some(({ isOff }) => isOff(o))),
+  ].sort(byTime);
 }
 
 /** The lines from `i` on, up to the next month. */
@@ -1015,9 +1069,9 @@ function ofMonth(lines: string[], i: number): string {
   return lines.slice(i, next < 0 ? undefined : next).join("\n");
 }
 
-/** The digest line for the notes that name a clock: one of them can be about the shows. */
+/** The digest line for the notes that can be about the shows. */
 function reportNotes(notes: string[], source?: string): void {
-  const unsure = notes.filter((note) => CLOCK.test(note));
+  const unsure = notes.filter((note) => MAY_MOVE_SHOWS.test(note));
   if (!source || unsure.length === 0) return;
   recordStructureWarning({
     source,
