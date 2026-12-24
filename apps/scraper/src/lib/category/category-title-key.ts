@@ -44,11 +44,20 @@ const MONTH = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec";
 const MIN_KEY_CHARS = 6;
 
 /**
+ * The words of a key: Latin letters and digits, or letters of another script
+ * with their marks (Tamil vowels). Without the second kind, every
+ * "… | Read Chinese" of the National Library had one key and one answer (#785).
+ * An accented Latin letter is in neither: "café" is stored as "caf", and a key
+ * that changes shape finds no stored row.
+ */
+const WORDS = /[a-z0-9]+|(?:(?![\p{Script=Latin}\p{Script=Inherited}])[\p{L}\p{M}])+/gu;
+
+/**
  * Reduce a title to a reuse key, or null when too little survives.
  *
  * Strips, in order: bracketed/parenthesised asides (where the date stamps
  * live), numeric dates, `<day> <month>` and `<month> <day>` pairs, 4-digit
- * years, then all non-alphanumerics.
+ * years, then everything that is not in `WORDS`.
  *
  * Note a bare month WORD is deliberately not stripped on its own — only when
  * adjacent to a day number — so "Mayfair Gardens" keeps its name.
@@ -68,8 +77,8 @@ export function categoryTitleKey(title: string | null | undefined): string | nul
     .replace(new RegExp(`\\b(?:${MONTH})[a-z]*\\s+\\d{1,2}\\b`, "g"), " ")
     // Standalone years.
     .replace(/\b20\d{2}\b/g, " ")
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
+    .match(WORDS)
+    ?.join(" ");
 
   if (!key) return null;
   // Count real signal, not separators.

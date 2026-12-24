@@ -197,6 +197,10 @@ describe("an answer goes to its own title only (#785)", () => {
 
     const title = "Deepa Oli 2026 (One Community Fiesta @Pioneer)";
     expect(await getCachedDeepSeekCategory("onepa", "PA-2", title)).toBeNull();
+
+    // An unread title is a failed read for the digest, not an answer.
+    db.fault = ({ table }) => (table === "events" ? { error: { message: "timeout" } } : undefined);
+    await expect(getCachedDeepSeekCategory("onepa", "PA-2", title)).rejects.toThrow(/timeout/);
   });
 
   it("a row still answers for the title it was stored under after its event got a new title", async () => {
