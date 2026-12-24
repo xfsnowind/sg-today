@@ -138,6 +138,45 @@ describe("another text is read as before", () => {
     expect(sessionsOf(notes, eventDate)).toEqual(sessions);
   });
 
+  // The weeks below the line were on no day: more is lost than with one week for the whole
+  // run, which is the reading of before.
+  describe("a schedule that goes on below a line that is no schedule", () => {
+    const run = "Sat, 12 Dec - Sun, 28 Feb 2027";
+    const JANUARY = "January 2027 Schedule\nSaturdays : 9AM - 12PM";
+
+    it.each([
+      [
+        "a remark",
+        `${JANUARY}\n*No class on public holidays\nFebruary 2027 Schedule\nSundays : 1PM - 4PM`,
+      ],
+      ["a remark on the line itself", `${JANUARY}\nSundays : 1PM - 4PM (except 10 Jan)`],
+      ["a month without a year", `${JANUARY}\nFebruary Schedule\nSundays : 1PM - 4PM`],
+      ["a month of classes", `${JANUARY}\nFebruary 2027 Classes\nSundays : 1PM - 4PM`],
+    ])("%s", (_, notes) => {
+      const parsed = parseOccurrenceText(notes, run)!;
+      expect(parsed.occurrences).toBeUndefined();
+      expect(parsed.weekdays).toEqual([0, 6]);
+    });
+
+    it("dates", () => {
+      const notes = `${JANUARY}\n*No class on public holidays\nSat, 06 Feb 2027 1PM - 4PM`;
+      expect(sessionsOf(notes, run)).toEqual(["2027-02-06 13:00-16:00"]);
+    });
+  });
+
+  // Each period holds for the weekdays under it. They were taken for the whole run.
+  it("weekdays under periods of their own", () => {
+    const notes =
+      "Fri, 1 Jan - Sun, 10 Jan 2027\nFri & Sat: 8pm\nMon, 11 Jan - Sun, 24 Jan 2027\nSun: 3pm\n" +
+      "Sat, 30 Jan 2027: 2pm";
+    expect(sessionsOf(notes, "Fri, 01 Jan - Sat, 30 Jan 2027")).toEqual(["2027-01-30 14:00-null"]);
+  });
+
+  it("weekdays under a period in a month", () => {
+    const notes = "January 2027 Schedule\n1 Jan - 10 Jan 2027\nSaturdays : 9AM - 12PM";
+    expect(sessionsOf(notes, "Fri, 01 Jan - Sun, 31 Jan 2027")).toBeUndefined();
+  });
+
   // lite_botanicalblueprintws0126: no year on the month, and weekdays that stand before it.
   it("weekdays before a month without a year", () => {
     const parsed = parseOccurrenceText(
