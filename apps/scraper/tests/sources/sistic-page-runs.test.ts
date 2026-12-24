@@ -326,6 +326,33 @@ describe("SISTIC: a festival beside its shows (#849)", () => {
     expect(daysOf(row)).toEqual(["02-26", "02-27", "02-28"]);
   });
 
+  // Its own page does not say on which weekends the shows are.
+  it("keeps its stored row when the page of one show was not read", async () => {
+    const row = { id: "id-1", source: "sistic", source_id: festival.alias, status: "active" };
+    db.reset({
+      events: [
+        {
+          ...row,
+          start_time: "2027-01-22T16:30:00+08:00",
+          end_time: "2027-02-28T00:00:00+08:00",
+          is_recurring: true,
+        },
+      ],
+      event_occurrences: [{ id: "show-1", event_id: "id-1", date: "2027-01-22" }],
+    });
+    const down = () => new Response("", { status: 503 });
+    const rows = await scrape(
+      "2026-12-25T03:00",
+      festival,
+      ...shows.map((show) => (show.alias.endsWith("c") ? { ...show, answer: down } : show)),
+    );
+    expect(rows.has(festival.alias)).toBe(false);
+    expect(rows.has("kidsfest0227a")).toBe(true);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ sample: festival.alias, kind: "unwritten" }),
+    ]);
+  });
+
   // jason0527 and jason0527a are two evenings of one comedian.
   it("is not made of another event whose id is longer by a letter", async () => {
     const evening = (alias: string, listed: string, title: string): Page => ({
@@ -459,9 +486,12 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
       );
     });
 
+    const UP_FOR_YEARS = { ...MORE_THAN_HUMAN, publish_end_date_time: "2029-12-31T23:59:00" };
     it.each([
       [MORE_THAN_HUMAN, "2027-05-04", 184],
       [INSECTS, "2026-12-25", 254],
+      [UP_FOR_YEARS, "2027-05-04", 184],
+      [UP_FOR_YEARS, "2029-10-01", 1065],
     ])("$alias is not on any more on %s, and the digest names it", async (page, today, days) => {
       expect(await rowAt(`${today}T03:00`, page)).toBeUndefined();
       expect(drainStructureWarnings()).toEqual([
@@ -473,6 +503,14 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
       ]);
     });
   });
+
+  it.each(["10am - 7pm<br>Closed on Tuesdays", "Opens 15 Mar 2027<br>Daily: 9am-6pm"])(
+    "the digest names a page that says Daily, and in its notes: %s",
+    async (event_date_notes) => {
+      expect(await rowAt("2026-12-25T03:00", { ...ES_DEVLIN, event_date_notes })).toBeDefined();
+      expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*closed or opens/)]);
+    },
+  );
 
   describe("an attraction that has been open for years", () => {
     it.each(["2026-12-25", "2027-02-25", "2027-02-26", "2030-06-01"])(
@@ -593,7 +631,7 @@ describe("SISTIC: a page that could not be read", () => {
   };
   const storeKhufu = () => store(KHUFU, "2026-10-02T10:00:00+08:00", "2027-04-02T17:00:00+08:00");
 
-  // That the page is gone is an answer: nothing says that the run goes on.
+  // When the listing has it over too, that the page is gone is an answer.
   it.each([
     ["with a 404", gone],
     ["that it has no such event", noSuchEvent],
@@ -621,18 +659,34 @@ describe("SISTIC: a page that could not be read", () => {
   ] as [string, Page, string, () => void][])(
     "leaves the stored row of an event %s alone, and the digest names it",
     async (_, page, now, storeIt) => {
-      storeIt();
-      expect(await rowAt(now, { ...page, answer: down })).toBeUndefined();
-      expect(drainStructureWarnings()).toEqual([
-        expect.objectContaining({
-          source: "sistic",
-          detail: expect.stringMatching(/^1 event was not written/),
-          sample: page.alias,
-          kind: "unwritten",
-        }),
-      ]);
+      for (const answer of [down, gone, noSuchEvent]) {
+        storeIt();
+        expect(await rowAt(now, { ...page, answer })).toBeUndefined();
+        expect(drainStructureWarnings()).toEqual([
+          expect.objectContaining({
+            source: "sistic",
+            detail: expect.stringMatching(/^1 event was not written/),
+            sample: page.alias,
+            kind: "unwritten",
+          }),
+        ]);
+      }
     },
   );
+
+  // A run by the listing is asked for a second time.
+  it("writes an event whose page answers the second time", async () => {
+    storeKhufu();
+    const answers = [down];
+    const answer = () => answers.shift()?.() ?? Response.json(page);
+    const page = { ...KHUFU, event_date_notes: "Daily: 10am - 5pm" };
+    const row = await rowAt("2026-11-30T03:00", { ...page, answer });
+    expect(row).toMatchObject({
+      start: "2026-10-02T10:00:00+08:00",
+      end: "2027-04-02T17:00:00+08:00",
+    });
+    expect(digest()).toEqual([]);
+  });
 
   it("leaves every row alone when the stored rows cannot be read either", async () => {
     db.fault = ({ table }) => (table === "events" ? { error: { message: "timeout" } } : undefined);
@@ -643,11 +697,5 @@ describe("SISTIC: a page that could not be read", () => {
     const row = await rowAt("2026-12-25T03:00", { ...MOULIN, answer: down });
     expect(row).toMatchObject({ start: "2027-04-04T00:00:00+08:00", is_recurring: false });
     expect(digest()).toEqual([]);
-  });
-
-  it("writes an event whose page is gone as the listing has it", async () => {
-    store(MOULIN, "2027-02-16T20:00:00+08:00", "2027-03-28T00:00:00+08:00", "2027-02-16");
-    const row = await rowAt("2026-12-25T03:00", { ...MOULIN, answer: gone });
-    expect(row!.start).toContain("2027-04-04");
   });
 });
