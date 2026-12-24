@@ -26,6 +26,7 @@ import { scrapeNLB } from "../../src/sources/nlb.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeOnePA } from "../../src/sources/onepa.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
+import { scrapeSistic } from "../../src/sources/sistic.js";
 import { EVENTS_URL as KALLANG_LISTING, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import {
@@ -39,6 +40,7 @@ import {
   NPARKS,
   ONEPA,
   SENTOSA_API,
+  SISTIC,
   VISITSG,
   day,
   esplanadePage,
@@ -59,6 +61,8 @@ import {
   onepaList,
   sentosaEvent,
   siteWith,
+  sisticDetail,
+  sisticEvent,
   sitemap,
   visitsgCard,
   type Body,
@@ -200,6 +204,28 @@ const CAPS: Cap[] = [
       (month) =>
         `month ${month} lists 92 events but the fetch budget is 10 pages of 9 — 2 not read this run`,
     ),
+  },
+  {
+    // 40 pages of 30.
+    name: "sistic",
+    run: scrapeSistic,
+    most: 1200,
+    site: (listed) => ({
+      [`${SISTIC}/events`]: (url) => {
+        const first = Number(new URL(url).searchParams.get("first"));
+        const data = numbers(listed)
+          .slice(first, first + 30)
+          .map(sisticEvent);
+        return page({ total_records: listed, data }, url);
+      },
+      [`${SISTIC}/event-detail`]: sisticDetail,
+    }),
+    read: (asked) => asked.filter((a) => a.includes(`${SISTIC}/events`)).length * 30,
+    selector: "listingPagination",
+    url: `${SISTIC}/events`,
+    details: [
+      "MAX_PAGES stops the listing walk at 1200 of 1202 events — 2 never reached. Raise MAX_PAGES.",
+    ],
   },
   {
     // About 29 pages on 2026-12-24, counted once: the site never says how many.
