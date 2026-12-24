@@ -18,7 +18,8 @@ interface Listing {
   title: string;
   /** Singapore time, "2026-10-11 08:00". */
   from: string;
-  to: string;
+  /** Null when the source does not say when it is over. */
+  to: string | null;
   source?: string;
   /** The community that runs a onePA event: its description ends with the name. */
   by?: string;
@@ -47,7 +48,7 @@ async function shown(...listings: Listing[]) {
         source,
         description: description ?? (by ? `Come and join us! (${by})` : null),
         start_time: utc(from),
-        end_time: utc(to),
+        end_time: to && utc(to),
         status: "active",
         is_sold_out: soldOut ?? false,
         source_url: null,
@@ -935,4 +936,65 @@ it("leaves every status as it was when the descriptions cannot be read", async (
     n === 2 && table === "events" ? { error: READ_TIMEOUT } : undefined;
   await expect(dedup()).rejects.toThrow(READ_TIMEOUT.message);
   expect(visible()).toHaveLength(2);
+});
+
+// SISTIC sells each exhibition of ArtScience Museum, and tickets for several of them. A page that
+// says "Daily" starts on the day that it is read (#849). The rows are those of 2026-12-24.
+describe("the tickets of ArtScience Museum", () => {
+  const MUSEUM = "ArtScience Museum at Marina Bay Sands ®";
+  const ticket = (names: string, from: string, to: string | null): Listing => ({
+    title: `${MUSEUM} ${names}`,
+    ...at(from, to!, "sistic"),
+  });
+  const HUMAN = "More than Human: Making With the Living World";
+  const DEVLIN = "Es Devlin: A Memory Palace";
+  const today = "2026-12-24 09:00";
+  const futureWorld = ticket("teamLab Future World", "2021-06-07 09:00", "2030-12-31 18:00");
+  const flesh = ticket(
+    "Flesh and Bones: The Art of Anatomy",
+    "2026-12-24 10:00",
+    "2026-12-31 21:00",
+  );
+  const human = ticket(`- ${HUMAN}`, today, null);
+  const devlin = ticket(`- ${DEVLIN}`, "2027-02-28 09:00", null);
+  const two = ticket(`- teamLab Future World + ${HUMAN}`, today, null);
+  const three = ticket(`- teamLab Future World + ${HUMAN} + ${DEVLIN}`, "2027-02-26 09:00", null);
+  const humanByVisitSg: Listing = {
+    title: HUMAN,
+    ...at("2026-11-28 00:00", "2027-05-16 00:00", "visitsg"),
+  };
+  const titles = (...listings: Listing[]) => listings.map(({ title }) => title);
+
+  it("shows every exhibition, also when two of them start on one day", async () => {
+    const all = [futureWorld, flesh, human, devlin];
+    expect(await shown(...all)).toEqual(titles(...all));
+  });
+
+  it("shows no ticket for several of them when each has a card", async () => {
+    const all = [futureWorld, human, devlin];
+    expect(await shown(two, three, ...all)).toEqual(titles(...all));
+  });
+
+  it("shows a ticket for several of them when one has no card", async () => {
+    expect(await shown(three, futureWorld, human)).toEqual(titles(three, futureWorld, human));
+  });
+
+  // It has the first and the last day of the exhibition, and the ticket page has neither.
+  it("shows the card of VisitSG and not the ticket page", async () => {
+    const rows = [two, human, futureWorld, humanByVisitSg];
+    expect(await shown(...rows)).toEqual(titles(futureWorld, humanByVisitSg));
+  });
+
+  it("shows the ticket page when VisitSG has the exhibition closed", async () => {
+    const name = "Into the Ocean: Journey Beneath";
+    const ocean = ticket(name, "2026-05-26 09:00", "2026-12-31 18:00");
+    const closed = { title: name, ...at("2026-06-06 00:00", "2026-11-01 00:00", "visitsg") };
+    expect(await shown(ocean, closed)).toEqual(titles(ocean, closed));
+  });
+
+  // A trip there of a residents' network is a day of its own, and has its own card.
+  it("shows the ticket page beside an event of another source that has its name", async () => {
+    const trip = { title: HUMAN, ...at("2027-01-09 15:00", "2027-01-09 18:00", "onepa") };
+    expect(await shown(human, trip)).toEqual(titles(human, trip));
+  });
 });
