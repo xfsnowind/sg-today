@@ -157,7 +157,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-range-picker/range-calendar.tsx` | One month of days with the range's band | `RangeCalendar` | 134 |
 | `date-range-picker/range-preview.tsx` | The line under the calendar: the range, or why it cannot be applied | `RangePreview` | 71 |
 | `date-range-picker/picker-footer.tsx` | Clear, Cancel, Apply | `PickerFooter` | 54 |
-| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 373 |
+| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections`, `isSectionEnded`, `getRangeStartDateKey` | 365 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
 | `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 212 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
@@ -204,7 +204,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-time.ts` | Exhibition lifecycle state | `getTimeDisplay`, `TimeDisplay` | 56 |
 | `exhibition-types.ts` | Exhibition type classifier and metadata, and the sections of the page and its markdown twin | `classify`, `groupByExhibitionType`, `EXHIBITION_TYPE_META` | 152 |
 | `exhibition-filters.ts` | Exhibition filters as one table of key and rule, chip counts, visit dates, search | `EXHIBITION_FILTER_KEYS`, `matchesExhibitionFilter`, `exhibitionFilterCounts`, `visitWindowMs`, `overlapsVisit` | 66 |
-| `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 118 |
+| `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 117 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
 | `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
@@ -287,7 +287,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 
 ## Data shapes
 
-- `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `parseDayRange` and its `DayRange`: `packages/types/src/event.ts` and `time.ts`.
+- `Event`, `Venue`, `CATEGORIES`, `isEventOver`, `sgtDayOf`, `parseDayRange` and its `DayRange`: `packages/types/src/event.ts`, `categories.ts` and `time.ts`.
 - `getEvents(supabase, EventFilters)` and `getConcerts(supabase, ConcertQuery)` return `{ data, dbMatchCount, hasMore, nextOffset }`. Recurring rows carry `_occurrence_date` and `_parent_*`. Read `docs/web-architecture.md` section 2 before using `dbMatchCount`.
 - Local types: `DateParam`/`CategoryParam` (`lib/ssg-constants.ts`), `DateRange` (`lib/date-range.ts`), `RenderClock` (`lib/render-clock.tsx`), `TimeDisplay` (`lib/exhibition-time.ts`), `ExhibitionClassification` (`lib/exhibition-types.ts`), `ConcertFilterKey`/`ConcertScope` (`lib/concert-filters.ts`), `OccurrenceSummary` (`lib/admin/occurrence-summary.ts`), `FaqSection` (`faq-data.en.tsx`).
 - Tables read: `events`, `event_occurrences`, `venues` (through `getEvents` and `getConcerts`), `scraper_runs`, `date_format_rules`, `price_patterns`, `category_keywords`.
