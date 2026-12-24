@@ -4,6 +4,7 @@
  */
 
 import { DateTime } from "luxon";
+import { isoEndOrReport, unrealIsoDay, ymdOrReport } from "../dates/date-utils.js";
 import type { ScheduleResult } from "../dates/schedule-parser.js";
 import { fromDate, SGT, toUtcIso } from "../dates/sgt-time.js";
 
@@ -26,13 +27,19 @@ import { fromDate, SGT, toUtcIso } from "../dates/sgt-time.js";
  * treated as SGT (+08:00). The old code unconditionally appended "+08:00",
  * turning a Z-suffixed input into "...Z+08:00" → Invalid Date → silent fallback
  * to the scrape wall-clock (every Sentosa card showing the same "4:06 am").
+ *
+ * Null for a day the calendar does not have, which `Date` rolls over: "2027-02-30"
+ * is 2 March to it. No backstop reads this field again, so the event is not
+ * written: `event` is the title under which the digest says so (#598).
  */
 const HAS_TZ = /[Zz]$|[+-]\d{2}:?\d{2}$/;
 
 /** The SGT midnight that starts the day of `at`, as ISO (= prev-day 16:00:00Z). */
 const sgtMidnight = (at: DateTime) => toUtcIso(at.startOf("day"));
 
-export function parseSentosaDate(raw: string): string {
+export function parseSentosaDate(raw: string, event?: string): string | null {
+  const unreal = unrealIsoDay(raw);
+  if (unreal) return ymdOrReport(...unreal, raw, event && "sentosa", event);
   if (raw) {
     try {
       const at = fromDate(new Date(HAS_TZ.test(raw) ? raw : `${raw}+08:00`));
@@ -43,6 +50,11 @@ export function parseSentosaDate(raw: string): string {
     }
   }
   return sgtMidnight(DateTime.now().setZone(SGT));
+}
+
+/** The same for an end, where "2027-04-31" is 30 April. */
+export function parseSentosaEnd(raw: string, event: string): string | null {
+  return parseSentosaDate(isoEndOrReport(raw, `${event}: ${raw}`, "sentosa"));
 }
 
 export function handle(
