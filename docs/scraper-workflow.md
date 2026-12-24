@@ -1569,7 +1569,8 @@ reasons (#728):
 When both have other letters as well, such as Chinese or Tamil, those must
 agree too (#781): `Read Chinese` can be all that two book talks of the
 National Library share. A title in English only is still one event with a
-title in both languages.
+title in both languages. One event whose Chinese is written in two ways,
+such as simplified and traditional, stays on the site twice.
 
 The log has one line for every pair it decides: `Duplicate` with the row
 that is hidden, or `Kept both` with the reason. A pair with a row that

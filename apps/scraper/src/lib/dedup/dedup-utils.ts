@@ -20,7 +20,7 @@ const NOT_LATIN =
 
 /** The words of a title that `normalise` drops. Chinese has no spaces, so each character is one. */
 function wordsNotInLatin(title: string): Set<string> {
-  return new Set(title.match(NOT_LATIN));
+  return new Set(title.normalize("NFC").match(NOT_LATIN));
 }
 
 /** One of the two has every word of the other: "Novena Square" and "Velocity Novena Square". */

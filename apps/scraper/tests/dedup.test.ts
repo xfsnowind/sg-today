@@ -827,6 +827,16 @@ describe("events with a title in Chinese (#781)", () => {
       ),
     ).toEqual({ a: "active", b: "active" });
   });
+
+  it("hides the second of two titles that differ only in how their letters are encoded", async () => {
+    const title = "Anime Music Live ガンダム";
+    expect(
+      await statusesAfterDedup(
+        makeEvent({ id: "a", source: "sistic", title }),
+        makeEvent({ id: "b", source: "visitsg", title: title.normalize("NFD") }),
+      ),
+    ).toEqual({ a: "active", b: "duplicate" });
+  });
 });
 
 describe("dedup compares two sources' rows by SGT day, one source's by UTC day (#183)", () => {
