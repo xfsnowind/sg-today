@@ -2,7 +2,7 @@ import { DateTime } from "luxon";
 import { inChunks } from "@sg-today/supabase-client";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
-import { reportPageCap } from "../lib/health/budget-cap.js";
+import { reportPageCap, withinBudget } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -250,7 +250,15 @@ async function resolveTimes(
  * that fails to load goes to the digest through `recordSweepFailures` (#574).
  */
 async function addPrices(events: ScraperEvent[]): Promise<void> {
-  const toEnrich = events.filter((e) => !e.is_free && e.source_url).slice(0, MAX_DETAIL_FETCHES);
+  const unpriced = events.filter((e) => !e.is_free && e.source_url);
+  const toEnrich = withinBudget(unpriced, MAX_DETAIL_FETCHES, (listed) => ({
+    source: "gbtb",
+    selector: "event pages (MAX_DETAIL_FETCHES)",
+    detail:
+      `read ${MAX_DETAIL_FETCHES} of ${listed} event pages, so the prices of the other ` +
+      `${listed - MAX_DETAIL_FETCHES} are not checked this run`,
+    url: pageUrl(1),
+  }));
   if (toEnrich.length === 0) return;
   console.log(`[gbtb] Fetching detail pages for ${toEnrich.length} events for price...`);
   const failed: Array<Omit<FetchFailure, "count">> = [];
