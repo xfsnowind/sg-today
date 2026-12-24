@@ -1345,3 +1345,84 @@ describe("dateKey", () => {
     expect(dateKey("2026-01-01T00:00:00.000Z")).toBe("2026-01-01");
   });
 });
+
+// The rows are those of the 2026-12 catalogue that a listing elsewhere hid.
+describe("events that share a title and not a place (#728)", () => {
+  it("shows a venue's own event next to one with its title at another place", async () => {
+    const table = eventsTable([
+      makeEvent({
+        id: "esplanade",
+        source: "esplanade",
+        title: "Countdown to 2027",
+        status: "duplicate",
+        start_time: "2026-12-31T09:30:00+00:00",
+      }),
+      makeEvent({
+        id: "changi",
+        source: "eventbrite",
+        title: "Countdown to 2027 at Canopy Changi Village!",
+        start_time: "2026-12-31T13:00:00+00:00",
+      }),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ esplanade: "active", changi: "active" });
+  });
+
+  it("shows the neighbourhood parties of a festival that has a page of its own", async () => {
+    const party = (id: string, title: string, start_time: string) =>
+      makeEvent({ id, title, start_time, source: "onepa", status: "duplicate" });
+    const table = eventsTable([
+      makeEvent({
+        id: "festival",
+        source: "visitsg",
+        title: "Mid Autumn Festival",
+        start_time: "2026-09-25T00:00:00+00:00",
+      }),
+      party("z5", "Z5 Mid Autumn Festival 2026", "2026-09-25T10:30:00+00:00"),
+      party("plain", "Mid-Autumn Festival", "2026-09-25T11:00:00+00:00"),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ festival: "active", z5: "active", plain: "active" });
+  });
+
+  it("hides a listing that names the venue its other source is", async () => {
+    const table = eventsTable([
+      makeEvent({
+        id: "gallery",
+        source: "natgallery",
+        title: "When Art Meets Nature",
+        start_time: "2026-10-01T02:00:00+00:00",
+      }),
+      makeEvent({
+        id: "visitsg",
+        source: "visitsg",
+        title: "When Art Meets Nature at National Gallery",
+        start_time: "2026-10-01T00:00:00+00:00",
+      }),
+    ]);
+
+    await dedup();
+
+    expect(table.statuses()).toEqual({ gallery: "active", visitsg: "duplicate" });
+  });
+
+  it("logs a pair that it keeps apart, with the reason", async () => {
+    eventsTable([
+      makeEvent({ id: "a", source: "sentosa", title: "BTS THE CITY ARIRANG @ AltitudeX" }),
+      makeEvent({ id: "b", source: "mandai", title: "BTS THE CITY ARIRANG at the Mandai Reserve" }),
+    ]);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await dedup();
+    const lines = log.mock.calls.map(([line]) => String(line));
+    log.mockRestore();
+
+    expect(lines).toContainEqual(
+      expect.stringMatching(/different places.*AltitudeX.*\(sentosa\).*Mandai Reserve.*\(mandai\)/),
+    );
+  });
+});
