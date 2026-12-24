@@ -41,7 +41,8 @@ export interface StructureWarning {
    *     run, never escalated — there is nothing to act on.
    *   - "budget": our own fetch cap cut the list, so we drop events we could
    *     fetch. Escalates: raise the cap or narrow the candidates.
-   *   - "chosen": our own limit too, but one we decided on and reach every day (onepa).
+   *   - "chosen": our own limit too, but one we decided on and reach every day
+   *     (`CHOSEN_LIMITS`).
    *     Reported every run, never escalated. Only through `reportChosenLimit`.
    * Absent = a parser structure break.
    */
