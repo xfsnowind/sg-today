@@ -17,7 +17,13 @@
  * only "Free" with no $ amount.
  */
 
-import { AMOUNT, MAX_REASONABLE_PRICE, stripPriceHtml, toNumber } from "./_price-base.js";
+import {
+  AMOUNT,
+  MAX_REASONABLE_PRICE,
+  type PriceRange,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
 
 // Anchored fee labels. Audit round 2026-05-01 added: "Activity Fee:",
 // "Admission From", "Adult/Child" tier labels, bare "From" preceding a $.
@@ -29,9 +35,7 @@ const DOLLAR_RE = new RegExp(String.raw`(?:S\$|\$)\s*(${AMOUNT})`, "g");
 
 const WINDOW = 150;
 
-export function extractGbtbPrice(
-  html: string,
-): { min: number; max: number; currency: string } | null {
+export function extractGbtbPrice(html: string): PriceRange | null {
   if (!html) return null;
   const text = stripPriceHtml(html);
   if (!text || !text.includes("$")) return null;

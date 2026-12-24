@@ -27,6 +27,7 @@
 import {
   AMOUNT as NUM,
   hasFeeContextBefore as sharedHasFeeContextBefore,
+  type PriceRange,
   stripPriceHtml,
   toNumber,
 } from "./_price-base.js";
@@ -109,9 +110,7 @@ function collectSingle(text: string, re: RegExp, mins: number[], maxs: number[])
   }
 }
 
-export function extractKallangPrice(
-  html: string,
-): { min: number; max: number; currency: string } | null {
+export function extractKallangPrice(html: string): PriceRange | null {
   if (!html) return null;
   const text = stripPriceHtml(html);
   if (!text) return null;
