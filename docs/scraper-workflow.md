@@ -643,10 +643,11 @@ per-process buffer during `upsertEvents`. At end of group,
 `flushAll()` drains it into `processBatch()` from
 `lib/category/category-batch.ts`, which:
 
-1. Batches in groups of 20, **partitioned into two lanes** — see the
-   anchor-cost note below. `partitionAnchorBatches()` is shared with
-   `category-fix-buffer.ts` so neither batching path can drift into
-   sending a mixed batch.
+1. Batches in groups of 20, in arrival order (`chunkCategoryBatches()`,
+   shared with `category-fix-buffer.ts`). A batch asks for anchors when
+   any of its events needs one, and a batch where none does omits the
+   anchor task. Until 2026-11-14 the two kinds went out as separate
+   lanes — see the anchor-cost note below.
 2. Calls `callDeepSeekCategory()` (one HTTP call per batch).
 3. Updates `events.category[]`.
 4. `buildKeywordRules()` picks the anchor via `chooseAnchor()` and
@@ -659,7 +660,7 @@ per-process buffer during `upsertEvents`. At end of group,
    justifying the category, excluding dates/venues/names, or `null` for
    a one-off. The mechanical `extractCategoryKeyword()` (strip
    `@ Venue` / ` - Venue` / `(May 2026)`, lowercase) remains the fallback
-   and the short-lane anchor, but it had no way to judge WHICH words
+   and the anchor of a short title, but it had no way to judge WHICH words
    carry the signal, so measured over 1,506 production rows 671 (44.6%)
    were 6+ words — effectively a whole title — and 945 anchors (73.2%)
    matched exactly one event, i.e. saved nothing on the next scrape.
@@ -674,21 +675,21 @@ per-process buffer during `upsertEvents`. At end of group,
    likewise why a bare baseline swings 2,555–4,939 run to run, so single-run
    comparisons here are noise.
 
-   **Why two lanes rather than a per-event flag.** The cost is per-CALL, so
-   a mixed batch pays the full reasoning bill for all 20 events even if one
-   needs an anchor — and 0 of 30 production batches are homogeneous by
-   luck. Asking inside one prompt for a subset (`"only these ids need an
-   anchor"`) measured **worse** than asking for all of them (+120%/+75% vs
-   +53%/+88%) and returned FEWER anchors (12-13 vs 16-17): the exemption
-   list is one more thing to reason about. Only a batch that never mentions
-   anchors avoids the cost. So `needsAnchorSuggestion()` routes events whose
-   mechanical anchor is already ≤ `ANCHOR_WORD_LIMIT` (3) words into a short
-   lane whose prompt omits the anchor task **and** the schema field
-   entirely, `learnAnchor` defaulting to false. 27.7% of the 581 suspicious
-   production events qualify. Verified: a short-lane batch costs **26.6% /
-   46.7% less** than the previous always-ask code paid for the same 20
-   events (reasoning 6,234 → 3,930 and 6,895 → 2,711). Softening the
-   wording is not an alternative — merely mentioning anchors triggers the
+   **Why there were two lanes until 2026-11-14.** With thinking on, the
+   cost was per-CALL, so a mixed batch paid the full reasoning bill for all
+   20 events even if one needed an anchor — and 0 of 30 production batches
+   were homogeneous by luck. Asking inside one prompt for a subset (`"only
+   these ids need an anchor"`) measured **worse** than asking for all of
+   them (+120%/+75% vs +53%/+88%) and returned FEWER anchors (12-13 vs
+   16-17): the exemption list was one more thing to reason about. Only a
+   batch that never mentioned anchors avoided the cost. So events whose
+   mechanical anchor was already ≤ `ANCHOR_WORD_LIMIT` (3) words
+   (`needsAnchorSuggestion()`) went into a short lane whose prompt omitted
+   the anchor task **and** the schema field entirely. 27.7% of the 581
+   suspicious production events qualified. Verified: a short-lane batch cost
+   **26.6% / 46.7% less** than the always-ask code before it paid for the
+   same 20 events (reasoning 6,234 → 3,930 and 6,895 → 2,711). Softening the
+   wording was not an alternative — merely mentioning anchors triggered the
    reasoning.
 
    🚨 **The date path routes thinking per TEXT SHAPE (2026-09-06).** Category
@@ -723,9 +724,11 @@ per-process buffer during `upsertEvents`. At end of group,
 
    What this changes above: the "+40% / ~95% reasoning" figures and the
    ±40% run-to-run variance are now HISTORY, and the lane gap is ~1.6×
-   rather than ~4.5×. **The two lanes still stand** — the anchor task does
-   still cost more, and short-anchor events genuinely need nothing from the
-   model. `reasoning_effort: "low"` is not a substitute (DeepSeek maps
+   rather than ~4.5×, about 12 tokens per event. **So the split went on
+   2026-11-14** (owner's call): it only added calls, such as a 1-event batch
+   next to a 14-event one. An event with a short anchor keeps its mechanical
+   one inside a mixed batch, so what is learned did not change.
+   `reasoning_effort: "low"` is not a substitute (DeepSeek maps
    `low → low`; measured 699 out/event against a 700 baseline, and it
    cannot combine with disabled thinking). `temperature: 0.1` was inert
    while thinking was on and starts taking effect now.
@@ -765,9 +768,10 @@ per-process buffer during `upsertEvents`. At end of group,
    `isUsableCategoryKeyword` as under 4 alphanumerics, so the event learns
    **nothing at all** despite a paid-for correction. `@` keeps optional
    whitespace (never part of a word); the 2,688 titles with a genuine
-   spaced `" - Venue"` suffix are unaffected. This also changes lane
-   routing for the better — `"Off-the-Beaten-Track Hike"` is now a 2-word
-   anchor because it is genuinely specific, not because it was cut.
+   spaced `" - Venue"` suffix are unaffected. This also changes which
+   events need an anchor for the better — `"Off-the-Beaten-Track Hike"`
+   is now a 2-word anchor because it is genuinely specific, not because it
+   was cut.
 5. `clearCategoryKeywordCache()` so the new rules are picked up
    immediately by any in-flight scrapers in the same process.
 
