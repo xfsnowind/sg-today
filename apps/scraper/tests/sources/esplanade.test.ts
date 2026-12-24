@@ -675,6 +675,37 @@ describe("scrapeEsplanade, a day that is not on the calendar", () => {
   });
 });
 
+describe("scrapeEsplanade — a page without a price", () => {
+  const jsonLdPage = (name: string, description: string) =>
+    detailHtml({ ...pixarEvent, name, description });
+  const blobPage = (EventTitle: string, Description: string) =>
+    nextDataPage({
+      EventTitle,
+      Description,
+      DateAndTimeItems: [],
+      DateScheduleByDays: { "2026-08-28": [{ startDateTime: "2026-08-28T12:00:00Z" }] },
+    });
+
+  describe.each([
+    ["with JSON-LD", jsonLdPage],
+    ["with a __NEXT_DATA__ blob", blobPage],
+  ])("%s", (_name, page) => {
+    it.each([
+      ["Free Concourse Show", "Songs at sunset.", true],
+      ["Songs at Sunset", "Bring a mat. FREE for all.", true],
+      ["Songs at Sunset", "A complimentary drink for everyone.", true],
+      ["Songs at Sunset", "Join us at no charge.", true],
+      ["Songs of Freedom", "A carefree evening.", false],
+      ["Songs at Sunset", "There is no surcharge.", false],
+    ])("%s: %s → is_free %s", async (title, description, isFree) => {
+      route({ "https://www.esplanade.com/whats-on/2026/songs": page(title, description) });
+      await scrapeEsplanade();
+      const [e] = vi.mocked(upsertEvents).mock.calls[0][0];
+      expect(e.is_free).toBe(isFree);
+    });
+  });
+});
+
 describe("scrapeEsplanade — a loaded page that yields no event", () => {
   it("is reported as a structure warning naming the url and the step that missed", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
