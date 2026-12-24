@@ -176,7 +176,7 @@
       "currency": "SGD",
       "description": "Guided Tour | Recurring",
       "end_time": "2027-01-09T11:00:00+08:00",
-      "image_url": "https://www.nparks.gov.sg/images/default-source/events/btnr/children&#39;s-programmes/coco-photo_card.jpg",
+      "image_url": "https://www.nparks.gov.sg/images/default-source/events/btnr/children's-programmes/coco-photo_card.jpg",
       "is_free": false,
       "is_sold_out": false,
       "price_max": 9.17,
@@ -187,7 +187,7 @@
       "source_url": "https://www.nparks.gov.sg/visit/events/event-detail/CC27_01/4321_Coco-Friends-Programme",
       "start_time": "2027-01-09T10:00:00+08:00",
       "ticket_url": "https://www.nparks.gov.sg/visit/events/event-detail/CC27_01/4321_Coco-Friends-Programme",
-      "title": "Coco &amp; Friends Programme"
+      "title": "Coco & Friends Programme"
     }
   ],
   "fetchFailures": [],
