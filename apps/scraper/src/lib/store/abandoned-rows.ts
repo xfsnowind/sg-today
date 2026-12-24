@@ -215,7 +215,7 @@ function readFailure(error: { message: string; code?: string }, status: number):
  * starts at its first session.
  */
 async function findStoredRows(source: string, ids: Set<string>): Promise<AbandonedRow[]> {
-  const notOver = `${notOverFilter(new Date().toISOString())},is_recurring.is.true`;
+  const notOver = `${notOverFilter(new Date())},is_recurring.is.true`;
   const chunks = await inChunks([...ids], ID_CHUNK, async (chunk) => {
     const { data, error, status } = await supabase
       .from("events")
