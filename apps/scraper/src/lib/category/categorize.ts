@@ -665,12 +665,11 @@ export function isSuspiciousCategory(category: string[], source: string): boolea
 /**
  * Whether the answer DeepSeek gave about a row on an earlier run may replace
  * its category. `lifted`: the bare title is suspicious and only the source's
- * hint is not. An admin's `confirmed` always wins over a cached answer.
+ * hint is not.
  */
 export function takesCachedAnswer(
-  row: { source: string; category: string[] | null; review_status: string | null },
+  row: { source: string; category: string[] | null },
   lifted: boolean,
 ): boolean {
-  if (row.review_status === "confirmed") return false;
   return lifted || isSuspiciousCategory(row.category ?? [], row.source);
 }
