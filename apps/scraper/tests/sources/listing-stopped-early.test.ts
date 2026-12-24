@@ -205,6 +205,62 @@ describe("onepa's limit of 20 pages", () => {
     expect(text.slice(text.indexOf("Listing truncated"))).toContain(line);
   });
 
+  // It is right only while what closes later stands on the later pages.
+  describe("needs the order of TicketEndDate", () => {
+    /** 39 pages of two events, each event as `ofPage` gives it. */
+    const inOrderOf = (ofPage: (page: number, n: number) => { ID: string; closes?: string }) =>
+      siteWith({
+        [ONEPA]: { access_token: "t" },
+        [onepaList]: (url) => {
+          const Items = [1, 2].map((n) => {
+            const { ID, closes } = ofPage(Number(url.split("page=")[1]), n);
+            return { ...onepaItem, ID, xp: { ...onepaItem.xp, TicketEndDate: closes } };
+          });
+          return page({ Meta: { TotalPages: 39 }, Items }, url);
+        },
+      });
+    const january = (n: number) => `2027-01-${String(n).padStart(2, "0")}T12:00:00+00:00`;
+
+    it.each<[string, Answer, string]>([
+      [
+        "it runs backwards",
+        inOrderOf((p, n) => ({ ID: `${p}-${n}`, closes: january(30 - p) })),
+        `"Durian Tour" on page 2 closes on ${january(28)}, before the one in front of it, ` +
+          `${january(29)}`,
+      ],
+      [
+        "the field is gone",
+        inOrderOf((p, n) => ({ ID: `${p}-${n}` })),
+        '"Durian Tour" on page 1 has no TicketEndDate',
+      ],
+      [
+        "every page is the first one",
+        inOrderOf((_, n) => ({ ID: `${n}`, closes: january(5) })),
+        "page 2 has only events of the pages before it",
+      ],
+    ])("%s: the limit is a budget cap, and escalates", async (_name, site, seen) => {
+      const { subject, text } = await digestOf(await visit(scrapeOnePA, site));
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        "read 20 of 39 listing pages, so the events on the rest are not read this run. They may " +
+          `never come into reach: ${seen}`,
+      );
+      expect(text).not.toContain("by choice");
+    });
+
+    it("takes no event for a break that a later page only repeats", async () => {
+      // Two events came in while the run was between two pages, so page 2 starts with page 1.
+      const site = inOrderOf((p, n) =>
+        p === 2 && n === 1
+          ? { ID: "1-1", closes: january(1) }
+          : { ID: `${p}-${n}`, closes: january(p + n) },
+      );
+      const { subject, text } = await digestOf(await visit(scrapeOnePA, site));
+      expect(subject).not.toContain("ACTION REQUIRED");
+      expect(text).toContain("onepa: read 20 of 39 listing pages, by choice");
+    });
+  });
+
   it("does not cover a TotalPages that is too small", async () => {
     const last: Answer = (url) =>
       page({ Meta: { TotalPages: 2 }, Items: [{ ...onepaItem, ID: "last" }] }, url);
