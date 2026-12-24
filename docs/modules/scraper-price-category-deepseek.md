@@ -112,8 +112,8 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `category/categorize.ts` | Pure classifier: learned rules, then keyword tables and source rules. Which of its answers are suspicious | `categorizeEvent`, `isSuspiciousCategory`, `takesCachedAnswer`, `withOwnFree`, `mergeCachedCategory`, `CategoryKeywordRule` | 676 |
-| `category/category-anchor.ts` | Pure: the anchor of a learned keyword rule, cut from a title or proposed by the model, and the rows it makes | `extractCategoryKeyword`, `isUsableCategoryKeyword`, `needsAnchorSuggestion`, `chooseAnchor`, `buildKeywordRules` | 153 |
-| `category/category-batch.ts` | One category call for a batch: prompt, call, apply, cache and learn | `processBatch`, `chunkCategoryBatches`, `buildCategoryPrompt` | 495 |
+| `category/category-anchor.ts` | Pure: the anchor of a learned keyword rule, cut from a title or proposed by the model, and the rows it makes | `extractCategoryKeyword`, `isUsableCategoryKeyword`, `needsAnchorSuggestion`, `chooseAnchor`, `buildKeywordRules`, `refusedOrganiser` | 216 |
+| `category/category-batch.ts` | One category call for a batch: prompt, call, apply, cache and learn | `processBatch`, `chunkCategoryBatches`, `buildCategoryPrompt` | 501 |
 | `category/category-answer.ts` | Pure: the answer to that call, read into one correction per event | `parseCategoryAnswer`, `CategoryFixResult` | 45 |
 | `category/route-suspicious.ts` | A written row with a suspicious category: apply the cached answer, or queue the question | `routeSuspiciousCategories`, `WrittenRow` | 113 |
 | `category/category-fix-buffer.ts` | In-process queue that batches suspicious events by 20 | `enqueueSuspicious`, `flushAll` | 96 |
@@ -186,7 +186,7 @@ Tables read and written:
 - Moving `DATE_MAX_TOKENS` requires deleting the stale truncation rows. The SQL is in the `TRUNCATED_CONFIDENCE` comment and in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - Each cache upsert writes `created_at` explicitly, and confirming answers are cached. All three caches do both today. The category confirmation write is `cacheAnswer` in `processBatch`. The date write gate is `answerToCache`.
 - An empty on-sale signature is never a cache key. `getCachedOnSale` and `putCachedOnSale` both refuse it.
-- A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side. See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
+- A Step 0 hit in `categorizeEvent` replaces the hardcoded answer. A junk learned anchor is therefore harmful, which is why `isUsableCategoryKeyword` and `chooseAnchor` guard the write side, and `buildKeywordRules` saves no rule for an anchor that is only the organiser of a onePA event (#796). See [`docs/scraper-workflow.md` §2.5](../scraper-workflow.md#25-category-tagging).
 - A new category needs a migration first. The full checklist is in [`docs/data-pipeline.md` §3](../data-pipeline.md#3-database--tables-caches-invariants).
 - New fee or free phrases go in `_price-base.ts` so the audit's price verifier (`lib/audit/price-verify.ts`) stays aligned. See [`docs/scraper-workflow.md` §2.4](../scraper-workflow.md#24-price-resolution).
 - `hydratePriceAskState` must run before `applyPriceAutoFix`, and `runPriceFix` must filter `price_asked_at` in the query. Pinned by `tests/lib/price-enrich-hydrates.test.ts` and `tests/lib/audit-sweeps-price.test.ts`.
