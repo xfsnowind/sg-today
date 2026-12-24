@@ -101,7 +101,6 @@ beforeEach(() => {
   db.sent = [];
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-06-03T09:00:00+08:00")); // a Wednesday
-  vi.spyOn(console, "error").mockImplementation(() => {}); // the home page's scraper_runs read
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -124,7 +123,7 @@ describe("the hidden list for crawlers (#772)", () => {
         "tonight",
         ...Array.from({ length: 19 }, (_, i) => `running ${i}`),
       ]);
-      expect(transcript(db.sent.filter((r) => r.table !== "scraper_runs"))).toBe(reads);
+      expect(transcript(db.sent)).toBe(reads);
     },
   );
 

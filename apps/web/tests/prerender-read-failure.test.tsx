@@ -70,17 +70,13 @@ afterEach(() => {
 
 const inTheDeployBuild = () => vi.stubEnv("PRERENDER_READS_MUST_SUCCEED", "1");
 
-/** Only the "Updated NN min ago" of the home page: it goes, and the events stay. */
-const TIME_OF_LAST_SCRAPE = "scraper_runs";
-
 describe.each(PAGES)("$route", ({ open }) => {
-  it("stops the deploy build, whichever of its reads of events fails", async () => {
+  it("stops the deploy build, whichever of its reads fails", async () => {
     inTheDeployBuild();
     await open();
     const all = reads;
     expect(all).toContain("events");
     for (const [i, table] of all.entries()) {
-      if (table === TIME_OF_LAST_SCRAPE) continue;
       reads = [];
       answer = (nth) => (nth === i + 1 ? timedOut() : noRows());
       await expect(open(), `read ${i + 1} of ${all.length}, ${table}`).rejects.toThrow(
@@ -98,13 +94,6 @@ describe.each(PAGES)("$route", ({ open }) => {
     answer = timedOut;
     expect(renderToStaticMarkup(await open())).toContain('"numberOfItems":0,');
   });
-});
-
-it("builds the home page when only the time of the last scrape cannot be read", async () => {
-  inTheDeployBuild();
-  answer = (nth) => (reads[nth - 1] === TIME_OF_LAST_SCRAPE ? timedOut() : noRows());
-  await expect(PAGES[0].open()).resolves.toBeTruthy();
-  expect(reads).toContain(TIME_OF_LAST_SCRAPE);
 });
 
 // The log of a deploy is public, and what a driver adds to an error names hosts.
