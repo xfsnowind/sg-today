@@ -87,6 +87,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
   - `start_time` is **SGT** midnight — long-standing convention. Use `isSGTMidnight()` from `@sg-today/types` (`getUTCHours()`-based checks are wrong: SGT 00:00 = UTC 16:00).
   - `end_time` is null — covers shapes the scraper has nulled out (e.g. NatGallery JSON-LD with year ≥ 2099 or `start === end` at 08:00 SGT, see `looksLikePlaceholderEnd`).
   - Span ≥ 2 days AND not recurring — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00 because the real meaning is "open during museum hours" (the visitsg pattern: Tchang Ju Chi, Peacock Power, GARDEN OF SENSES, Pokémon Day-to-Night).
+- **A `sportshub` or `visitsg` event of one or two days is not all-day**, though it starts at SGT midnight (#261): it is an event of that day whose time nobody gives. It is listed with the day's events, and its card prints the date alone ("Thu, 31 Dec"). On today's page it stands in the part of the day that is now, because "Early Birds" is called ended from noon on; on the page of another day it stands in "Early Birds".
 - **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day.
 - For SISTIC: if start_time is SGT midnight after enrichment, assume no time available → hide time.
 - **Validation**: NatGallery / VisitSG / Sports Hub multi-day exhibitions must NOT appear in time-bucketed sections like "Early Birds". They belong in "Exhibitions & Attractions". (Regression history: commit 5ca44b6 broke this; commits `f55b8dc` + `e2b1f42` restored it.)
@@ -145,7 +146,7 @@ Run after every scraper change:
 - Esplanade: anchor scan extracts dates only, no specific times
 - National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end; 08:00 or 23:59 SGT on both ends of a run). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
-- Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
+- Visit SG: a card gives days and no time, so its row starts and ends at SGT midnight (#261). Rows last written before that change say 08:00 SGT; the frontend recognises the multi-day ones via `isAllDayEvent` Rule 9. A card of one or two days is an event of that day, not an exhibition (Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
 - Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail
