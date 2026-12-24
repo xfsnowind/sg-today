@@ -2046,6 +2046,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`ENRICH_FETCH_LIMIT = 50`** venue pages read per run, failed
   pages included, with 10s timeout; failures silently skipped. Pages
   past the cap reach the digest as a `budget` truncation (#96).
+- **The description is HTML inside an attribute (#636).** The page's own
+  entities are decoded to read the card JSON; `htmlToText` then drops the
+  description's tags and decodes its entities, once.
 - **A page with no readable card throws (#120).** The all-happenings
   page always lists events, so a 200 that yields no `"cardTitle_t":`
   card (a redesign, an empty shell, or every card unreadable) fails
@@ -2214,7 +2217,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 
 - Standard JSON-LD or API-driven sources. Rarely problematic.
 - nlb: form-encoded POST API; gives canonical `eventStartDate` +
-  `eventCharges`.
+  `eventCharges`. Its descriptions are HTML: `htmlToText` drops the tags
+  and decodes the entities before the cut at 500 characters (#636).
 - esplanade: `__NEXT_DATA__` event node on each detail page (JSON-LD
   Event as fallback), enriched on demand from STB's `ctaUrl` allow-list
   when STB cards point here. The run skips pages whose row ended and
@@ -2238,6 +2242,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Date + time are card-level only**: both come from the
   `event-card-particular` block. A card whose day is not on the calendar
   is held on today for `applyDateAutoFix`, as one that can't be read (#598).
+- **A card's attributes are HTML (#636).** The title and the image address
+  are read from attributes, so their entities are decoded, once
+  (`decodeEntities`). Before, the site showed "Coco &amp; Friends
+  Programme", and the `#` of a `&#39;` in an image address cut the url. The
+  `source_id` of a card without a path is made from the title as the page
+  writes it, so no stored id changes.
 - **The detail page corrects the price.** A card's "Free" is sometimes
   wrong ("June School Holiday Programmes", $60-$72), so the scraper
   reads the detail page of every card that says "Free" or shows no
