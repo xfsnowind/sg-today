@@ -1,6 +1,7 @@
 import { DateTime } from "luxon";
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { reportPageCap } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -21,6 +22,7 @@ import type { ScraperEvent } from "@sg-today/types";
 
 const BASE_URL = "https://www.gardensbythebay.com.sg";
 const API_URL = `${BASE_URL}/en/things-to-do/calendar-of-events/_jcr_content/root/container/container_633597714/container/row_listing_multi.model.tag.ZjE=.ZjI=.ZjM=.page.p{PAGE}.op.and.json?limit=20`;
+/** A guard, not a sample: the calendar had 2 pages on 2026-12-20. */
 const MAX_PAGES = 5;
 // Detail-page enrichment for price extraction. The list API doesn't expose
 // price; the prose ("Admission From $12", "Activity Fee $15") only lives on
@@ -288,6 +290,10 @@ async function collectGBTB(): Promise<Collected | null> {
         });
       }
       break;
+    }
+    if (page === MAX_PAGES) {
+      const firstPage = API_URL.replace("{PAGE}", "1");
+      reportPageCap({ source: "gbtb", url: firstPage, read: page, total: totalPages });
     }
   }
 
