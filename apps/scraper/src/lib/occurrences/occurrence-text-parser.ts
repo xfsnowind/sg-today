@@ -810,64 +810,77 @@ const MONTH_LINE = new RegExp(
 /** "Preview (Wed, 14 Apr 2027): 8pm". */
 const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
 
-const NUMBERS = String.raw`\d{1,3}(?:\.\d)?(?:(?:${DASH}|\s*(?:&|and)\s*)\d{1,3})?`;
-const UNIT = String.raw`[\s-]*(?:min(?:ute)?|h(?:ou)?r|y(?:ea)?r|month)s?`;
-/** The numbers of a remark that are no day and no clock: a price, a length, an age, a rating. */
-const AMOUNT = new RegExp(
-  String.raw`\$\s*\d[\d.,]*|\b${NUMBERS}${UNIT}\b` +
-    String.raw`|\b(?:age[sd]?|under|below|above|over)\s+${NUMBERS}(?:${UNIT})?\b` +
-    String.raw`|\b\d{1,2}\s*(?:&|and|or)\s*(?:under|below|above|over|older|younger)\b` +
-    String.raw`|\b(?:PG|NC|M|R|advisory)[\s-]?\d{2}\b`,
+const LENGTH =
+  String.raw`(?:(?:half\s+)?an?|\d{1,3}(?:\.\d)?(?:${DASH}\d{1,3})?)[\s-]*(?:hours?|hrs?|minutes?|mins?)\b` +
+  String.raw`(?:\s+(?:and\s+)?\d{1,2}\s*min(?:ute)?s?\b)?`;
+const AGE =
+  String.raw`\d{1,2}\b(?:${DASH}\d{1,2}\b)?(?:\s*y(?:ea)?rs?\b(?:\s+old\b)?)?` +
+  String.raw`(?:\s*\+|\s+(?:and|&)\s+(?:above|below|over|under)\b)?`;
+const PRICE = String.raw`S?\$\s?\d{1,4}(?:\.\d{2})?\b`;
+const LANGUAGES = listOf("English|Mandarin|Cantonese|Chinese|Malay|Tamil|Hindi|Japanese|Korean");
+/**
+ * Remarks that never take a show away or move one (#797). Words outside of these make a line
+ * unread. A list of the words that do take one away is never whole: "Excluding CNY" was missing.
+ */
+const REMARKS = new RegExp(
+  [
+    String.raw`(?:doors?\s+(?:will\s+)?open|please\s+(?:arrive|be\s+seated))\s+(?:early|(?:at\s+least\s+)?${LENGTH}\s+(?:early|before))\b` +
+      String.raw`(?:\s+the\s+(?:show|performance|concert)\b(?:\s+(?:starts|begins)\b)?)?`,
+    String.raw`(?:duration|running\s+time)\b\s*:?\s*(?:(?:about|approx\b\.?|approximately)\s*)?${LENGTH}`,
+    String.raw`(?:(?:no|with|without|including)\s+)?(?:an?\s+)?(?:${LENGTH}\s+)?(?:intermission|interval)\b`,
+    String.raw`(?:(?:(?:recommended|suitable)\s+)?for\s+)?(?:ages?|(?:no\s+admission\s+for\s+)?children\s+(?:aged|under|below))\s*:?\s+${AGE}`,
+    String.raw`(?:(?:rated|rating|advisory)\b\s*:?\s*)?(?:PG-?13|NC-?16|M-?18|R-?21)\b`,
+    String.raw`(?:rated|rating|advisory)\b\s*:?\s*(?:G|PG|16|18)\b|some\s+mature\s+content\b`,
+    String.raw`latecomers\s+(?:may|will)\s+not\s+be\s+admitted\b|no\s+re-?entry\b`,
+    String.raw`free\s+(?:seating|admission)\b|admission\s+is\s+free\b`,
+    String.raw`tickets?\s*:?\s*(?:from\s+)?${listOf(PRICE)}|(?:strictly\s+)?no\s+refunds?(?:\s+or\s+exchanges?)?\b`,
+    String.raw`(?:(?:performed|presented|conducted)\s+in|language\s*:)\s+${LANGUAGES}\b(?:\s+with\s+${LANGUAGES}\s+(?:sur|sub)titles\b)?`,
+    String.raw`no\s+${listOf(String.raw`photography|videography|(?:video\s+|audio\s+)?recording`)}\b`,
+  ].join("|"),
   "gi",
 );
-/**
- * What says on which days or at what time, or takes shows away: "Closed on Mondays", "Doors open
- * at 2pm", "Except public holidays". A number that is no `AMOUNT` can be a day.
- */
-const SAYS_WHEN = new RegExp(
-  String.raw`\d|\b(?:${DAY_NAME_RE}|${WHOLE_MONTH}|noon|midnight` +
-    "|every|daily|(?:night|week|month|fortnight)ly|alternate|week(?:day|end)?s?|months?|days|dates" +
-    "|(?:morning|afternoon|evening|night)s" +
-    "|except|excluded|closed|closure|cancell?ed|black-?out|postponed|suspended" +
-    "|holidays?|PH|christmas|new year|hari raya|deepavali|vesak|(?:national|labour) day|eve" +
-    String.raw`|no (?:\w+ )?(?:show|performance|session|class|concert|screening|tour|workshop|lesson|operation)(?:e?s)?` +
-    String.raw`|not (?:be )?(?:open|held|running|operating|available))\b`,
-  "i",
-);
-/** A line in another script can say anything. */
-const OTHER_SCRIPT = /(?!\p{Script=Latin})\p{L}/u;
-
-/** Whether a line has no part in the schedule above it: "Doors open an hour before". */
-const saysNothingOfWhen = (line: string) =>
-  !SAYS_WHEN.test(line.replace(AMOUNT, " ").replace(/\bmay\b/g, " ")) && !OTHER_SCRIPT.test(line);
+/** What can stand around and between remarks: "* Duration: 2 hours (no intermission)." */
+const NO_WORD = /^[\s,;.:()*•–-]*$/;
 
 const EVERY_DAY = String.raw`(?:open\s+)?(?:daily|every\s?day)\b`;
 const OPENING_HOURS = String.raw`(?:daily\s+)?(?:opening|operating)\s+hours\b`;
-/** "Opening hours: 10am - 6pm", "Daily: 10am - 6pm", "10am - 6pm daily", "10am - 6pm". */
+/** Times without a date: "Opening hours: 10am - 6pm", "Daily: 8pm", "10am - 6pm daily", "8pm". */
 const HOURS = new RegExp(
-  String.raw`^\s*(${EVERY_DAY}|${OPENING_HOURS})?` +
-    String.raw`\s*[,:]?\s*(${TIMES})\s*,?\s*(${EVERY_DAY})?\s*$`,
+  String.raw`^\s*(?!.*\d\s*${WHOLE_MONTH})(${EVERY_DAY}|${OPENING_HOURS})?\s*[,:]?\s*` +
+    String.raw`(${TIMES})(\s*,?\s*${EVERY_DAY})?`,
   "i",
 );
 
 /**
- * The lines of a schedule, without those below it that say nothing of when (#797). Above it or
- * in it such a line stays, because it can be the heading of the lines below: "Box office".
+ * One range of four hours or more within a day: an exhibition is open so long, and few shows
+ * are. "8pm - 1am" is a night out.
+ */
+function areOpeningHours(list: string): boolean {
+  const [range, ...others] = readTimes(list);
+  if (!range?.end_time || others.length > 0) return false;
+  const minutes = (time: string) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+  return minutes(range.end_time) - minutes(range.start_time) >= 4 * 60;
+}
+
+/**
+ * The lines of a schedule, without the remarks below it (#797). Above it or in it a remark stays,
+ * because it can be the heading of the lines below: "Free admission".
  *
- * The hours of every day, beside dates alone, are written as those of "Mon - Sun". Without a word
- * for it they have to be the first line: below another they can be the times of that one.
+ * Hours of every day on the first line, beside dates alone, are written as those of "Mon - Sun".
+ * Below a date they are often those of the venue. "8pm" can be the time of the dates below it.
  */
 function scheduleLines(text: string): string[] {
   const schedule = text.split("\n");
-  while (schedule.length > 0 && saysNothingOfWhen(schedule.at(-1)!)) schedule.pop();
-  if (schedule.some((line) => line.search(WEEKLY) >= 0 || MONTHS_HEADING.test(line))) {
-    return schedule;
-  }
+  while (schedule.length > 0 && NO_WORD.test(schedule.at(-1)!.replace(REMARKS, ""))) schedule.pop();
+  if (schedule.some((line) => line.search(WEEKLY) >= 0)) return schedule;
   const first = schedule.findIndex((line) => SAYS_MORE.test(line));
-  return schedule.map((line, i) => {
-    const [, before, times, behind] = HOURS.exec(line) ?? [];
-    return times && (before || behind || i === first) ? `Mon - Sun: ${times}` : line;
-  });
+  return schedule.map((line, i) =>
+    i !== first
+      ? line
+      : line.replace(HOURS, (written, before?: string, times = "", behind?: string) =>
+          before || behind || areOpeningHours(times) ? `Mon - Sun: ${times}` : written,
+        ),
+  );
 }
 
 /** Whether another reading would find shows in `text`. */
@@ -912,8 +925,7 @@ const byTime = (a: OccurrenceInsert, b: OccurrenceInsert) =>
  *
  * The text begins with its months, and is read up to the first line that is no schedule,
  * when nothing below that line is. Without months it is dates and weekdays, and below them
- * only lines that say nothing of when. Any other text gives null, so that no show of it is
- * lost here.
+ * only `REMARKS`. Any other text gives null, so that no show of it is lost here.
  *
  * `ranged` are the sessions of lines that are not in `text`, each with a date.
  */
@@ -1068,8 +1080,8 @@ function sessionsInRange(
  * when only schedule stands above it: "Box office" can be its heading.
  *
  * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Below
- * them can be lines that say nothing of when (#797). Then, and beside a range, a line of
- * weekdays alone holds for the run, as in `readWeekdaysAndDates`.
+ * them can be `REMARKS`. Then, and beside a range, a line of weekdays alone holds for the run, as
+ * in `readWeekdaysAndDates`.
  * In a text with other lines too, the older patterns read what is no range.
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
@@ -1158,7 +1170,8 @@ export function readDatesInBrackets(
 /** Weekdays or hours with a time and without a date: "Sundays (Beginner) : 1PM - 4PM". */
 const NAMES_WEEKDAYS = new RegExp(
   String.raw`^\s*(?:(?:every\s+)?${DAYS}\b|${EVERY_DAY}|${OPENING_HOURS})` +
-    String.raw`(?!.*\d\s*${WHOLE_MONTH}).*?${TIME_TOKEN}`,
+    String.raw`(?!.*\d\s*${WHOLE_MONTH}).*?${TIME_TOKEN}` +
+    String.raw`|^\s*(?:${TIMES})\s*,?\s*${EVERY_DAY}`,
   "i",
 );
 
@@ -1173,8 +1186,13 @@ function reportWeekdaysNotRead(text: string, source?: string): void {
   );
   const has = (line: string, grammar: RegExp, remark: RegExp) =>
     readPureLines(line, grammar, remark).found.length > 0;
+  const first = lines.findIndex((line) => SAYS_MORE.test(line));
+  // Times alone below a date are most often its own.
   const weekly = lines.findIndex(
-    (line) => has(line, WEEKLY, WEEKLY_REMARK) || NAMES_WEEKDAYS.test(line),
+    (line, i) =>
+      has(line, WEEKLY, WEEKLY_REMARK) ||
+      NAMES_WEEKDAYS.test(line) ||
+      (i === first && HOURS.test(line)),
   );
   if (!source || weekly < 0) return;
   const unread = lines.findIndex(
