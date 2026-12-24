@@ -61,12 +61,7 @@ export async function hydratePriceAskState(
 
     if (error) throw new Error(readErrorMessage(error, status));
 
-    const stored = new Map(
-      (data ?? []).map((row) => [
-        row.source_id as string,
-        row as { price_asked_at: string | null; raw_price_text: string | null },
-      ]),
-    );
+    const stored = new Map((data ?? []).map((row) => [row.source_id, row]));
 
     for (const ev of events) {
       const row = ev.source_id ? stored.get(ev.source_id) : undefined;

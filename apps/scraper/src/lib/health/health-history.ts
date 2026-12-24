@@ -401,7 +401,7 @@ export async function loadHealthHistory(
       .select("created_at,signals")
       .gte("created_at", since);
     if (error || !data) return { error: error?.message ?? "no data" };
-    const snapshots = (data as Array<{ created_at: string; signals: unknown }>)
+    const snapshots = data
       .filter((row) => Array.isArray(row.signals))
       .map((row) => ({ createdAt: row.created_at, signals: row.signals as HealthSignal[] }));
     return { snapshots };

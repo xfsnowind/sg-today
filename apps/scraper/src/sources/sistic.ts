@@ -30,6 +30,7 @@ import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.j
 import { endDayFor, type ScheduleResult } from "../lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { reportBudgetCap } from "../lib/health/budget-cap.js";
 import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
@@ -470,18 +471,13 @@ export async function enrichWithDetailTimes(
   // ceiling, so this should not fire — which is exactly why it must say so
   // loudly if it ever does.
   if (skippedForBudget > 0) {
-    const detail =
-      `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
-      `${skippedForBudget} events skipped this run`;
-    console.error(`[sistic] ${detail}`);
-    // Same reason as the listing cap: a ceiling that reports success has
-    // to reach the digest, not just stdout.
-    recordStructureWarning({
+    reportBudgetCap({
       source: "sistic",
       selector: "detailFetchBudget",
-      detail,
+      detail:
+        `detail budget exhausted at ${MAX_DETAIL_FETCHES} — ` +
+        `${skippedForBudget} events skipped this run`,
       url: DETAIL_API_URL,
-      truncation: "budget",
     });
   }
 
@@ -590,7 +586,7 @@ async function keepStoredRecurring(
       for (const id of ids) unread.add(id);
       continue;
     }
-    for (const row of data ?? []) kept.add(row.source_id as string);
+    for (const row of data ?? []) kept.add(row.source_id);
   }
   for (const ev of skipped) if (kept.has(ev.source_id)) ev.is_recurring = true;
   return { kept, unread };
