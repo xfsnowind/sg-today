@@ -193,5 +193,5 @@ export async function getConcerts(
   const data = rows.flatMap((row) => atNextPerformance(row, now.getTime()) ?? []);
   // The database sorted a run by the start of its series.
   if (orderBy === "start_time") data.sort(byStart);
-  return { data, count: count ?? rows.length, hasMore, nextOffset };
+  return { data, dbMatchCount: count ?? rows.length, hasMore, nextOffset };
 }

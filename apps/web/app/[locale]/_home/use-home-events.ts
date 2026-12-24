@@ -32,7 +32,7 @@ async function readHome(view: HomeView, offset: number) {
   return {
     list,
     concerts: mergeConcertReads(concerts.data, headliners.data),
-    concertCount: concerts.count,
+    concertCount: concerts.dbMatchCount,
   };
 }
 

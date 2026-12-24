@@ -730,6 +730,10 @@ parseOccurrenceText(raw_date_text)  ← 统一解析器，所有源共用
 - `lib/occurrences/occurrence-text-parser.ts` —— `parseOccurrenceText`（统一
   解析器）。
 - `lib/occurrences/occurrence-classifier.ts` —— `shouldGenerateOccurrences`。
+- `lib/occurrences/pending-occurrences.ts` —— `attachPendingOccurrences`（上面
+  流水线到 `generateOccurrences` 为止的部分，供 luma、meetup、esplanade 和
+  sportshub 使用）和 `buildPendingOccurrences`（它的最后一步：文本没写的日期和
+  时间用这一行自己的）。
 - `lib/occurrences/occurrence-generator.ts` —— `generateOccurrences`（把
   schedule 描述符展开成有日期的行）。最多展开 366 天：更长的演期取从今天起的
   日子，而不是最前面的 366 天；否则去年 12 月开始的演期今后一个场次都没有，
@@ -1766,6 +1770,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   3. 标 "Date:" 散文仅作最后兜底
 - **`ENRICH_FETCH_LIMIT = 50`** 每次运行最多读 50 个场馆页（失败的也算），
   10s 超时；失败静默跳过。超出上限的页以 `budget` truncation 进 digest（#96）。
+- **描述是放在属性里的 HTML（#636）。** 先还原页面的实体、读出卡片 JSON，
+  再由 `htmlToText` 去掉描述里的标签，并把描述自己的实体还原一次。
 - **页面一张卡片都读不出就抛错（#120）。** all-happenings 页总会列出活动，
   所以 200 却读不出任何 `"cardTitle_t":` 卡片（改版、空壳页，或所有卡片都解析失败）
   时，本次运行以 `0 of N cards read from a B-byte listing` 失败，不再静默返回
@@ -1901,6 +1907,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 
 - 标准 JSON-LD 或 API 驱动源。少有问题。
 - nlb：表单编码 POST API；给出权威 `eventStartDate` + `eventCharges`。
+  描述是 HTML：先由 `htmlToText` 去掉标签、还原实体，再截到 500 字（#636）。
 - esplanade：每个 detail 页读 `__NEXT_DATA__` 活动节点（JSON-LD Event
   兜底），按需从 STB 的 `ctaUrl` allow-list（指向 Esplanade 时）触发
   enrichment。每次 run 跳过已结束的行、年份新的优先；旧的 200 页上限为什么
@@ -1918,6 +1925,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。
 - **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。日子在日历上不存在的
   卡片和读不出的一样，留在今天等 `applyDateAutoFix`（#598）。
+- **卡片的属性是 HTML（#636）。** 标题和图片地址都取自属性，所以要把其中的
+  实体还原一次（`decodeEntities`）。以前网站显示 "Coco &amp; Friends
+  Programme"，图片地址里 `&#39;` 的 `#` 会把网址截断。没有路径的卡片用标题
+  生成 `source_id`，仍用页面上的原文，所以已存的 id 不变。
 - **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
   Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
   活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。

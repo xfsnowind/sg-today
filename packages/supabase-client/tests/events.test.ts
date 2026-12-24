@@ -482,7 +482,7 @@ describe("getEvents", () => {
       const result = await getEvents(client as never, { date: "today" });
 
       // Both fully returned this page → count == data length here.
-      expect(result.count).toBe(2);
+      expect(result.dbMatchCount).toBe(2);
       expect(result.data.length).toBe(2);
     });
 
@@ -509,8 +509,8 @@ describe("getEvents", () => {
 
       const result = await getEvents(client as never, { date: "today", offset: 0, limit: 30 });
 
-      expect(result.count).toBe(50);
-      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.dbMatchCount).toBe(50);
+      expect(result.dbMatchCount).toBeGreaterThan(result.data.length);
     });
 
     it("does not re-fetch recurring occurrences on load-more (offset>0), avoiding duplicates (H4)", async () => {
@@ -559,7 +559,7 @@ describe("getEvents", () => {
         | undefined;
       expect(selectOpts?.head).toBe(true);
       // Total still counts the recurring occurrences (stable across pages).
-      expect(result.count).toBe(60);
+      expect(result.dbMatchCount).toBe(60);
     });
 
     it("hasMore is false when Query 1 returns a short page, even if count over-counts (M4)", async () => {
@@ -588,8 +588,8 @@ describe("getEvents", () => {
 
       // count (50 DB total) still exceeds the single displayed row — the old
       // `events.length < totalCount` gate would show "Load more" forever.
-      expect(result.count).toBe(50);
-      expect(result.count).toBeGreaterThan(result.data.length);
+      expect(result.dbMatchCount).toBe(50);
+      expect(result.dbMatchCount).toBeGreaterThan(result.data.length);
       expect(result.hasMore).toBe(false); // but load-more stops at the true end
     });
 
@@ -1169,7 +1169,7 @@ describe("getEvents", () => {
   // /?date=weekend&category=tech&search=ai: the hero read "5 events" and the
   // list rendered 2. All five matched the DB window; the three missing ones had
   // ENDED earlier that same Saturday, so `isEventOver` stripped them from
-  // `data` while `count` — the pre-filter DB total (see the `total` note at the
+  // `data` while `dbMatchCount` — the pre-filter DB total (see the `total` note at the
   // end of getEvents) — still counted them. Hiding a named thing the user
   // explicitly asked for is the wrong answer to "where is my event": the search
   // path now KEEPS ended rows and the card greys them with an "Ended" badge, so
@@ -1207,7 +1207,7 @@ describe("getEvents", () => {
 
       expect(result.data.map((e) => e.id)).toEqual(["evt-ended", "evt-live"]);
       // The whole point: the hero stat no longer over-reports the list.
-      expect(result.count).toBe(result.data.length);
+      expect(result.dbMatchCount).toBe(result.data.length);
     });
 
     it("still drops the same ended row when no search is active", async () => {
@@ -1354,7 +1354,7 @@ describe("getEvents", () => {
       const result = await getEvents(client as never, { date: "today", fetchAll: true });
 
       expect(result.data.map((e) => e.id)).toEqual(["evt-0", "evt-1", "evt-2", "evt-3", "evt-4"]);
-      expect(result.count).toBe(5);
+      expect(result.dbMatchCount).toBe(5);
       expect(result.hasMore).toBe(false);
       expect(result.nextOffset).toBe(5);
       // Offsets advance by rows actually collected (2+2+1), not page stride.
@@ -1407,7 +1407,7 @@ describe("getEvents", () => {
 
       expect(result.data.filter((e) => !e._occurrence_date)).toHaveLength(3);
       expect(result.data.find((e) => e.id === "evt-rec-1")?._occurrence_date).toBe("2026-04-18");
-      expect(result.count).toBe(4);
+      expect(result.dbMatchCount).toBe(4);
     });
 
     it("ignores fetchAll for the past filter — the archive keeps offset/limit pagination", async () => {
@@ -1632,9 +1632,9 @@ describe("getConcerts (#60)", () => {
       occurrencesCount: 47,
     });
 
-    const { data, count } = await getConcerts(client as never);
+    const { data, dbMatchCount } = await getConcerts(client as never);
 
-    expect(count).toBe(data.length);
+    expect(dbMatchCount).toBe(data.length);
     expect(occurrencesQuery.select).not.toHaveBeenCalled();
   });
 
