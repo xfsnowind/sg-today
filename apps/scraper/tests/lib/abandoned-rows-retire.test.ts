@@ -268,21 +268,27 @@ describe("pairAbandonedRows", () => {
     expect(pairs[0].liveId).toBe(`${series}-2026-11-13`);
   });
 
-  // #758: without its short words a title can be left with words that any show has, so
-  // two shows are the same one only when they start together. All titles are stored ones.
+  const pairOf = (stored: Pick<Row, "title" | "start_time">, live: LiveListing) =>
+    pairAbandonedRows(
+      [{ source_id: "old", updated_at: "2026-06-24T00:00:00.000Z", ...stored }],
+      [live],
+    )[0].liveId;
   const MIZUHO = "Mizuho Blue Challenge - The Kallang Football Series Singapore";
+
+  // #758: without its short words a title can be left with words that any show has.
+  // All titles but the last are stored ones.
   it.each([
     [
       "Sam Lee「One Day」World Tour - Singapore",
       "2026-09-05T12:00:00+00:00",
       "IVE WORLD TOUR <SHOW WHAT I AM> IN SINGAPORE",
-      "2026-05-09T11:00:00+00:00",
+      "2026-05-09T00:00:00+08:00",
     ],
     [
       "Super 24 2026",
       "2026-08-27T16:00:00+00:00",
       "YOASOBI 11-CITY ASIA-OCEANIA TOUR 2026-2027 超惑星 “SUPER PLANET” in Singapore",
-      "2027-02-20T11:00:00+00:00",
+      "2027-02-20T00:00:00+08:00",
     ],
     [
       `${MIZUHO}: Singapore vs Paraguay`,
@@ -290,40 +296,56 @@ describe("pairAbandonedRows", () => {
       `${MIZUHO}: Singapore vs Brazil & Japan vs Paraguay`,
       "2026-11-17T09:00:00+00:00",
     ],
-  ])("does not pair %s with a show of another day", (title, start_time, other, otherStart) => {
-    const [pair] = pairAbandonedRows(
-      [{ source_id: "old", title, start_time, updated_at: "2026-06-24T00:00:00.000Z" }],
-      [listed("other", other, otherStart)],
-    );
+    [
+      "周杰倫 World Tour Singapore",
+      "2026-11-13T12:00:00+00:00",
+      "張惠妹 World Tour Singapore",
+      "2026-12-04T00:00:00+08:00",
+    ],
+  ])(
+    "does not pair %s with another show that has its long words",
+    (title, start_time, ...other) => {
+      expect(pairOf({ title, start_time }, listed("other", ...other))).toBeNull();
+    },
+  );
 
-    expect(pair.liveId).toBeNull();
-  });
-
-  // The BTS row was a day off the listing when its slug changed.
+  // A card's date is wrong at times, and the scrape corrects it from the show's page. A show
+  // of many days starts later each time the listing drops the days that are over.
   it.each([
-    ["the day before", "2026-10-12T12:00:00+00:00", "new"],
-    ["the day after", "2026-10-14T12:00:00+00:00", "new"],
-    ["two days before", "2026-10-11T12:00:00+00:00", null],
-    // 13 October in Singapore, although its instant is on the 12th in UTC.
-    ["the same day, with no clock", "2026-10-12T16:00:00+00:00", "new"],
-  ])("a row stored for %s", (_, start_time, liveId) => {
-    const title = "Avenged Sevenfold Asia Tour 2026";
-    const [pair] = pairAbandonedRows(
-      [{ source_id: "old", title, start_time, updated_at: "2026-06-24T00:00:00.000Z" }],
-      [listed("new", title, "2026-10-13T12:00:00+00:00")],
-    );
-
-    expect(pair.liveId).toBe(liveId);
+    [
+      "Power Station “Life Goes On” World Tour – Singapore",
+      "2026-08-22T11:00:00+00:00",
+      "Power Station “Life Goes On” World Tour - Singapore",
+      "2026-08-20T00:00:00+08:00",
+    ],
+    [
+      "Fan Swap Zone at Kallang Wave Mall",
+      "2026-10-03T03:00:00+00:00",
+      "Fan Swap Zone at Kallang Wave Mall",
+      "2026-11-28T00:00:00+08:00",
+    ],
+    [
+      "BIGBANG 2026-2027 WORLD TOUR &lt; XX : COSMOS &gt; In Singapore",
+      "2026-10-17T11:00:00+00:00",
+      "BIGBANG 2026-2027 World Tour < XX : COSMOS > in Singapore",
+      "2027-02-20T00:00:00+08:00",
+    ],
+  ])("pairs %s with the show of the same title on another day", (title, start_time, ...same) => {
+    expect(pairOf({ title, start_time }, listed("new", ...same))).toBe("new");
   });
 
-  it("looks past a namesake of another day for the show itself", () => {
-    const title = "Avenged Sevenfold Asia Tour 2026";
-    const [pair] = pairAbandonedRows(
-      [row("old", title)],
-      [listed("last-year", title, "2025-12-17T12:00:00.000Z"), listed("new", title)],
-    );
-
-    expect(pair.liveId).toBe("new");
+  it.each([
+    ["the same day", "2026-11-13T12:00:00+00:00", "new"],
+    ["the same day, with no clock", "2026-11-12T16:00:00+00:00", "new"],
+    ["the day before", "2026-11-12T12:00:00+00:00", "new"],
+    ["the day after", "2026-11-14T12:00:00+00:00", "new"],
+    ["two days before", "2026-11-11T12:00:00+00:00", null],
+    ["two days after", "2026-11-15T12:00:00+00:00", null],
+    ["a day that cannot be read", "2026-02-30T00:00:00+08:00", null],
+  ])("a title with more words belongs to the show when it starts %s", (_, start, liveId) => {
+    const match = listed("new", `${MIZUHO}: Singapore vs Paraguay`, start);
+    const series = { title: MIZUHO, start_time: "2026-11-13T12:00:00+00:00" };
+    expect(pairOf(series, match)).toBe(liveId);
   });
 });
 
