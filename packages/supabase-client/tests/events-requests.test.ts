@@ -201,6 +201,13 @@ describe("getEvents when a read fails", () => {
     expect(page).toBe(2);
   });
 
+  it("throws when a later page cannot count the sessions", async () => {
+    // The count is a HEAD request, whose answer has no body to read an error from.
+    fail = (t) => (t === "event_occurrences" ? new Response(null, { status: 500 }) : null);
+    await expect(getEvents(client, { date: "week", offset: 30 })).rejects.toBeDefined();
+    expect(sent.find((r) => r.table === "event_occurrences")?.method).toBe("HEAD");
+  });
+
   it("throws when the request never reaches the database", async () => {
     fail = () => new TypeError("fetch failed");
     await expect(getEvents(client, { date: "week" })).rejects.toMatchObject({
