@@ -605,6 +605,49 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     ]);
   });
 
+  // The page and the listing of 2026-12-25.
+  it.each([
+    ["2026-12-25T03:00", "2026-12-26T10:00:00+08:00"],
+    ["2027-01-31T03:00", "2027-01-31T09:30:00+08:00"],
+  ])("ends with the last session of its last day, at %s (#845)", async (now, start) => {
+    const event_date = "Sat, 09 May - Sun, 31 Jan 2027";
+    const row = await rowAt(now, {
+      alias: "lite_chinesepenjing01",
+      start_date: "Sat, 09 May 2026",
+      end_date: "Sun, 31 Jan 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes:
+        "<p><strong><u>December 2026 Sessions</u></strong><br>Saturday and Sunday : 10AM - " +
+        "12.30PM, 2PM - 4.30PM or 6PM - 8.30PM<br><br><strong><u>January 2027 Sessions</u>" +
+        "</strong><br>Saturday and Sunday : 9.30AM - 12PM &amp; 2PM - 4.30PM</p>",
+    });
+    expect(row).toMatchObject({ start, end: "2027-01-31T16:30:00+08:00" });
+    expect(row.shows.at(-1)).toBe("2027-01-31 14:00 16:30");
+  });
+
+  // One day is no run. Without sessions the site has the event until its end.
+  it.each([
+    ["Sat, 09 Jan 2027: 2PM - 4PM & 6PM - 8PM", "20:00"],
+    ["Sat, 09 Jan 2027 2PM - 4PM & 6PM - 8PM", "20:00"],
+    ["Sat, 09 Jan 2027: 2PM - 4PM (doors open at 1.30PM)", "16:00"],
+  ])("is on until the last session of its only day: '%s' (#845)", async (notes, end) => {
+    const row = await rowAt("2026-12-25T03:00", {
+      alias: "title0127",
+      start_date: "Sat, 09 Jan 2027",
+      end_date: "Sat, 09 Jan 2027",
+      listed: "Sat, 09 Jan - Sat, 09 Jan 2027",
+      event_date: "Sat, 9 Jan 2027",
+      event_date_notes: `<p>${notes}</p>`,
+    });
+    expect(row).toEqual({
+      start: "2027-01-09T14:00:00+08:00",
+      end: `2027-01-09T${end}:00+08:00`,
+      is_recurring: false,
+      shows: [],
+    });
+  });
+
   // The page and the listing of 2026-12-25: 9 Dec 2029 is a Sunday. The site had the course on
   // until then.
   describe("a show in a mistyped year (#834)", () => {
