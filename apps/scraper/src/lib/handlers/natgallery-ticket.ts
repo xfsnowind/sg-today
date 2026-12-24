@@ -22,7 +22,7 @@
  * snippet `parseTicketPrice` can resolve, normalising identically across
  * strategies so `parseTicketPrice` sees a consistent shape.
  */
-import { AMOUNT, MAX_REASONABLE_PRICE, toNumber } from "./_price-base.js";
+import { AMOUNT, MAX_REASONABLE_PRICE, type PriceRange, toNumber } from "./_price-base.js";
 
 const LABEL_RE = /Ticket\s+Information|Admission|Programme\s+Fees?|Workshop\s+Fees?/i;
 const LABEL_SOURCE = "(?:Ticket\\s+Information|Admission|Programme\\s+Fees?|Workshop\\s+Fees?)";
@@ -106,12 +106,6 @@ function extractTierAnchoredPrices(html: string): string | null {
   return matches.join(" | ");
 }
 
-export interface TicketPrice {
-  min: number;
-  max: number;
-  currency: string;
-}
-
 /** Where a ticket text has an amount. */
 const AMOUNT_RES = [
   // "$5", "S$5"
@@ -133,7 +127,7 @@ const AMOUNT_RES = [
  *   S$5 / SGD 5 / 5 SGD       — Singapore-dollar prefixed/suffixed amounts
  * Returns null when no numeric amount is present (e.g. "Free admission").
  */
-export function parseTicketPrice(prose: string): TicketPrice | null {
+export function parseTicketPrice(prose: string): PriceRange | null {
   if (!prose) return null;
 
   const numbers = AMOUNT_RES.flatMap((re) =>

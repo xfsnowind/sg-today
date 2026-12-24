@@ -17,6 +17,7 @@ import {
   sessionEndIso,
 } from "../lib/occurrences/occurrence-generator.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
+import type { PriceOrFree } from "../lib/handlers/_price-base.js";
 import {
   appendDescriptionExcerpt,
   applyDescribedTimes,
@@ -29,7 +30,6 @@ import {
   selectDescriptionCandidates,
   startsAfterRun,
   toUtc,
-  type EventbritePrice,
   type EventbriteResult,
   type ListedRun,
 } from "../lib/handlers/eventbrite.js";
@@ -192,7 +192,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * true}` when the API explicitly marks the event free. Rejects as
  * `fetchDetail` does.
  */
-export async function fetchEventbritePrice(id: string): Promise<EventbritePrice | null> {
+export async function fetchEventbritePrice(id: string): Promise<PriceOrFree | null> {
   if (!API_KEY) return null;
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
