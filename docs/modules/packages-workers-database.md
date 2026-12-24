@@ -74,7 +74,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/llm-config.ts` | LLM endpoint and model names | `LLM_API_URL`, `LLM_MODEL`, `GLM_API_URL`, `GLM_MODEL` | 35 |
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 6 |
-| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 362 |
+| `packages/supabase-client/src/events.ts` | The events of a date window, or one part of it: non-recurring rows and occurrences, merged | `getEvents`, `EventFilters`, `ViewPart` | 377 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
