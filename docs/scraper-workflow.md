@@ -317,8 +317,27 @@ operator confirms the event again, and the digest says so under Watch,
 with its count of days: one line for each event whose listing has
 another date text than before, and one line per source for the events
 that we read otherwise from the same text, or from a source that gives
-no date text. None of them escalates. The rules are in
+no date text. None of them escalates. A line ends once this run reads the
+confirmed time, and an event that is over gets none. The rules are in
 `lib/store/confirmed-row.ts`.
+
+The stored rows are read after every wait for DeepSeek, so an event
+confirmed during one counts as confirmed. A few seconds are left between
+that read and the write, because PostgREST puts no condition on an
+upsert. An event confirmed in them goes back to `needs_review`, with a
+Watch line that asks to confirm it again: its time is ours by then, and
+must not pass for the operator's.
+
+**What a confirm does to the sessions.** The site lists a recurring event
+by its sessions, and its card and JSON-LD go by `schedule_pattern`, so
+both have to agree with the confirmed time
+(`apps/web/lib/admin/confirmed-sessions.ts`). A corrected clock moves the
+sessions that had the old one. Another start day leaves out the sessions
+before it, or all of them when none is on it. Another end day leaves out
+those after it. The form names how many go, and nothing is saved until the
+operator agrees to that number. The weekly pattern takes the new clock,
+and goes when its weekdays no longer fit. A time saved unchanged changes
+none of them. An end before the start is refused.
 
 ### 2.3 Date Resolution
 
@@ -1730,7 +1749,7 @@ Read-only browsers + manual triggers in `apps/web/app/admin/`:
 | `/admin/rules` | `date_format_rules` browser — split counts, status filter, "needs review" badge for `is_active=false` |
 | `/admin/category-keywords` | `category_keywords` browser — same shape; shows `source_event_count` + `created_at` + `last_used_at` (or an explicit "never used") per row |
 | `/admin/price-patterns` | `price_patterns` browser — same shape; shows `match_count` + `last_matched_at` per row |
-| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually. Saving a time also removes the stored sessions that do not go with it |
+| `/admin/review` | Events flagged `needs_review` — promote to `confirmed` or fix manually. The form starts from the stored time; "Use these times" takes the ones DeepSeek read. A time that costs stored sessions asks first (§2.2) |
 
 ### 2.12 Shadow Audit — isolated local Supabase
 

@@ -282,8 +282,22 @@ F. reportAbandonedRows           → 只对 complete 的列表：列表不再提
 库里的场次也保留，除非这次读到的就是确认过的时间。所以来源真的改期时，
 要运营者再确认一次，网站才会变。digest 会在 Watch 下说明，并写明已经持续
 几天：列表上的日期文字和以前不同的，每个活动一行；文字没变但我们读出来的时间
-不同，或者来源不给日期文字的，每个来源一行。这些都不升级标题。规则在
+不同，或者来源不给日期文字的，每个来源一行。这些都不升级标题。抓取读到的
+时间和确认的一致后，那一行就消失；已经结束的活动没有这一行。规则在
 `lib/store/confirmed-row.ts`。
+
+库里的行在所有等 DeepSeek 的步骤之后才读，所以等待期间确认的活动也算已
+确认。从读到写还剩几秒的间隙，因为 PostgREST 不能给 upsert 加条件。
+在这几秒里确认的活动会退回 `needs_review`，并在 Watch 下记一行，请运营者
+再确认一次：这时库里的时间已经是抓取写的，不能当成运营者确认过的。
+
+**确认时场次怎么变。** 网站按场次列出重复活动，卡片和 JSON-LD 以
+`schedule_pattern` 为准，所以两者都要和确认的时间一致
+（`apps/web/lib/admin/confirmed-sessions.ts`）。只改几点开始或结束时，原来
+在那个钟点的场次跟着改。换了开始日期时，去掉它之前的场次；那天没有场次时，
+全部去掉。换了结束日期时，去掉它之后的场次。表单会先写明要去掉几场，
+运营者同意这个数目之后才保存。每周规律换成新的钟点；星期几对不上时，规律去掉。
+原样保存的时间不改动它们。结束早于开始时，拒绝保存。
 
 ### 2.3 日期解析
 
@@ -1508,7 +1522,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | `/admin/rules` | `date_format_rules` 浏览器 —— 拆分计数、状态过滤、`is_active=false` 的"needs review"徽章 |
 | `/admin/category-keywords` | `category_keywords` 浏览器 —— 同样形状；按行展示 `source_event_count` + `created_at` + `last_used_at`（未命中则显示 "never used"） |
 | `/admin/price-patterns` | `price_patterns` 浏览器 —— 同样形状；按行展示 `match_count` + `last_matched_at` |
-| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复。保存时间时，也会删掉库里和它对不上的场次 |
+| `/admin/review` | 标 `needs_review` 的事件 —— 提升到 `confirmed` 或人工修复。表单一开始填的是库里的时间，点 "Use these times" 才换成 DeepSeek 读到的。会去掉场次的时间，保存前先问（§2.2） |
 
 ### 2.12 影子环境审计 —— 隔离的本地 Supabase
 
