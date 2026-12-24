@@ -391,7 +391,7 @@ describe("gbtb", () => {
       expect.objectContaining({
         selector: "items info",
         detail: left("1 of 3", "info"),
-        sample: "Flower Show 2",
+        sample: 'Flower Show 2 ("<span></span>")',
         kind: "unwritten",
       }),
       expect.objectContaining({
