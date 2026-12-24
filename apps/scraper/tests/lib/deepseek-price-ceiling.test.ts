@@ -124,7 +124,7 @@ describe("a truncated price answer is not bought again on the next run", () => {
   /** One scrape process: fresh modules, so nothing is memoized across runs. */
   async function scrapeRun(event: ScraperEvent): Promise<void> {
     vi.resetModules();
-    const { applyPriceAutoFix } = await import("../../src/lib/autofix/inline-autofix.js");
+    const { applyPriceAutoFix } = await import("../../src/lib/price/price-backstop.js");
     await applyPriceAutoFix(event, "visitsg", SNIPPET);
   }
 

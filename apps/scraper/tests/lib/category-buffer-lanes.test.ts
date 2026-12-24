@@ -26,7 +26,7 @@ const { mockProcessBatch } = vi.hoisted(() => ({
   mockProcessBatch: vi.fn().mockResolvedValue({ fixed: 0, keywordsLearned: 0 }),
 }));
 
-vi.mock("../../src/lib/category/category-fix.js", async (importOriginal) => {
+vi.mock("../../src/lib/category/category-batch.js", async (importOriginal) => {
   const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, processBatch: mockProcessBatch };
 });

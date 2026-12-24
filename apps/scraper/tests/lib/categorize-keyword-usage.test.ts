@@ -13,8 +13,8 @@
  *
  * `categorizeEvent` is a PURE function (its doc comment says so — the rule shape
  * is re-declared inline specifically to avoid a supabase dependency), so it must
- * not do the write itself. It reports via an optional collector and the caller
- * (`upsert.ts`, the only call site that passes dbKeywords) persists in one batch.
+ * not do the write itself. It returns them as `fired`, and the caller
+ * (`upsert.ts`) persists in one batch.
  */
 import { describe, it, expect } from "vitest";
 import { categorizeEvent, type CategoryKeywordRule } from "../../src/lib/category/categorize.js";
@@ -32,71 +32,81 @@ function rule(over: Partial<CategoryKeywordRule> = {}): CategoryKeywordRule {
 
 describe("categorizeEvent keyword-usage reporting", () => {
   it("reports the keyword that fired", () => {
-    const fired = new Set<string>();
-    const cats = categorizeEvent(
-      "20260811 Morning Exercise at Rainbow Ville",
-      null,
-      false,
-      "onepa",
-      null,
-      null,
-      [rule()],
-      fired,
-    );
+    const { categories, fired } = categorizeEvent({
+      title: "20260811 Morning Exercise at Rainbow Ville",
+      isFree: false,
+      source: "onepa",
+      learnedRules: [rule()],
+    });
 
-    expect(cats).toContain("sports");
-    expect([...fired]).toEqual(["morning exercise"]);
+    expect(categories).toContain("sports");
+    expect(fired).toEqual(["morning exercise"]);
   });
 
   it("reports every keyword that fired, not just the first", () => {
-    const fired = new Set<string>();
-    categorizeEvent(
-      "Kids Craft Workshop",
-      null,
-      false,
-      "nlb",
-      null,
-      null,
-      [
+    const { fired } = categorizeEvent({
+      title: "Kids Craft Workshop",
+      isFree: false,
+      source: "nlb",
+      learnedRules: [
         rule({ keyword: "kids craft", category: "family", source: "nlb" }),
         rule({ keyword: "workshop", category: "workshops", source: "nlb" }),
       ],
-      fired,
-    );
+    });
 
     expect([...fired].sort()).toEqual(["kids craft", "workshop"]);
   });
 
+  it("reports a keyword once when it has a rule for each of two categories", () => {
+    const { categories, fired } = categorizeEvent({
+      title: "Morning Exercise",
+      isFree: false,
+      source: "onepa",
+      learnedRules: [rule(), rule({ category: "family" })],
+    });
+
+    expect(categories).toEqual(["sports", "family"]);
+    expect(fired).toEqual(["morning exercise"]);
+  });
+
   it("does NOT report a rule that was skipped for a source mismatch", () => {
-    const fired = new Set<string>();
-    categorizeEvent("Morning Exercise", null, false, "nlb", null, null, [rule()], fired);
-    expect(fired.size).toBe(0);
+    const { fired } = categorizeEvent({
+      title: "Morning Exercise",
+      isFree: false,
+      source: "nlb",
+      learnedRules: [rule()],
+    });
+    expect(fired).toEqual([]);
   });
 
   it("does NOT report a rule whose keyword is absent from the haystack", () => {
-    const fired = new Set<string>();
-    categorizeEvent("Durian Party", null, false, "onepa", null, null, [rule()], fired);
-    expect(fired.size).toBe(0);
+    const { fired } = categorizeEvent({
+      title: "Durian Party",
+      isFree: false,
+      source: "onepa",
+      learnedRules: [rule()],
+    });
+    expect(fired).toEqual([]);
   });
 
   it("reports the STORED keyword casing, not the lowercased match form", () => {
     // The write-back keys on `keyword`, so a case-folded value would fail to
     // match the row it came from.
-    const fired = new Set<string>();
-    categorizeEvent(
-      "Coldplay World Tour 2026",
-      null,
-      false,
-      "sistic",
-      null,
-      null,
-      [rule({ keyword: "Coldplay World Tour", category: "music", source: "sistic" })],
-      fired,
-    );
-    expect([...fired]).toEqual(["Coldplay World Tour"]);
+    const { fired } = categorizeEvent({
+      title: "Coldplay World Tour 2026",
+      isFree: false,
+      source: "sistic",
+      learnedRules: [rule({ keyword: "Coldplay World Tour", category: "music", source: "sistic" })],
+    });
+    expect(fired).toEqual(["Coldplay World Tour"]);
   });
 
-  it("works with the collector omitted — the 19 other call sites pass no dbKeywords", () => {
-    expect(() => categorizeEvent("Morning Exercise", null, false, "onepa")).not.toThrow();
+  it("reports nothing when no learned rules are given", () => {
+    const { fired } = categorizeEvent({
+      title: "Morning Exercise",
+      isFree: false,
+      source: "onepa",
+    });
+    expect(fired).toEqual([]);
   });
 });

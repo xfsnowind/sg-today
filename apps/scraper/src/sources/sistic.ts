@@ -1,5 +1,4 @@
 import { readErrorMessage } from "@sg-today/supabase-client";
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { asNumber } from "../lib/handlers/_price-base.js";
 import {
   floorWhenListingOmitsMin,
@@ -35,7 +34,7 @@ import {
 import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 import { recordSweepFailures, type FetchFailure } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
-import { applyDateAutoFix } from "../lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../lib/autofix/date-backstop.js";
 import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
 import {
   fromISO,
@@ -1271,7 +1270,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       seen.add(sourceId);
 
       // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
-      // Pass structured start_date / end_date as context so the SISTIC handler
+      // Pass structured start_date / end_date as hints so the SISTIC handler
       // can prefer them over event_date's end-anchored inferred year (audit
       // 2026-06-21: 19 rows landed with year+1 because the structured fields
       // were ignored).
@@ -1283,7 +1282,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
         : null;
       // A pipeline date OUTSIDE the structured run window is wrong by the same
       // rule parseDateField applies to event_date endpoints (P1a-Fix-2). Layer 1
-      // DB rules ignore the structured context: on 2026-10-11 the learned rule
+      // DB rules ignore the structured hints: on 2026-10-11 the learned rule
       // `multi_day_date_range_with_weekdays` put "Fri, 15 May - Sat, 27 Feb 2027"
       // at 2027-05-15 — after its own end — on 22 live events. Discard it and
       // let parseDateField (structured year) decide.
@@ -1341,7 +1340,6 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
         description,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(title, genre),
         _categoryHint: genre,
         price_min: priceMin,
         price_max: priceMax,

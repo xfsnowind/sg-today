@@ -1,10 +1,6 @@
 {
   "events": [
     {
-      "category": [
-        "music",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Mandai Wildlife Reserve transforms into a unique destination where fandom can gather, connect and create unforgettable memories together. Journey through Exploria: A World in Connection, where music, nature and technology come together in an immersive BTS The City ARIRANG experience.",
       "end_time": "2027-01-02T16:00:00.000Z",
@@ -39,10 +35,6 @@
         {
           "date": "2027-01-10"
         }
-      ],
-      "category": [
-        "others",
-        "free"
       ],
       "currency": "SGD",
       "description": "Celebrate the start of a brand-new year at River Wonders with Yaffa, the red panda! From up-close encounters and photo-worthy moments to themed treats and exclusive merchandise, there's something for everyone to enjoy. Don't forget to write down your RED-ZOO-lutions for the year ahead and redeem the cutest reward!",
@@ -154,10 +146,6 @@
           "date": "2027-01-20"
         }
       ],
-      "category": [
-        "family",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Get ready for an adventure like no other! Each Ranger Buddies Quest Mission Booklet features four animals to discover through exciting activities that inspire kids to explore, learn, and protect the wild. Designed for children aged 4 to 10, complete the missions to redeem exclusive reward badges.",
       "end_time": null,
@@ -176,10 +164,6 @@
       "title": "Ranger Buddies Quest"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Become a Zoolympian! Take on 10 immersive wildlife-inspired challenges based on the remarkable abilities of the Stars of Mandai. Swing, climb, balance and race your way through the games, collect stamps, earn your Zoolympian medal and continue the adventure by meeting the real animal stars across Mandai Wildlife Reserve.",
       "end_time": "2027-01-02T16:00:00.000Z",

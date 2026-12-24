@@ -4,7 +4,7 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 // processAutoFix asks via `callDeepSeekWithFailure` (it needs the failure kind
 // to decide whether a no-answer is cacheable). Delegate it to the SAME spy so
 // every existing `vi.mocked(callDeepSeek)` setup and call-index assertion in
-// this file keeps its meaning — same adapter trick as category-fix-cache.test.ts.
+// this file keeps its meaning — same adapter trick as category-batch-cache.test.ts.
 vi.mock("../../src/lib/deepseek/deepseek.js", () => {
   const callDeepSeek = vi.fn();
   return {

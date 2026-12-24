@@ -54,12 +54,12 @@ vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/autofix/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { EVENTS_URL, parseCardListingJson, scrapeSportsHub } from "../../src/sources/sports-hub.js";
-import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
+import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { extractKallangTextCardTime } from "../../src/lib/handlers/sportshub.js";
 import { extractKallangPrice } from "../../src/lib/handlers/sportshub-price.js";
@@ -276,7 +276,7 @@ describe("scrapeSportsHub against the AEM pages", () => {
 
     const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
     const { upsertEvents } = await import("../../src/lib/store/upsert.js");
-    const { applyDateAutoFix } = await import("../../src/lib/autofix/inline-autofix.js");
+    const { applyDateAutoFix } = await import("../../src/lib/autofix/date-backstop.js");
     vi.mocked(upsertEvents).mockClear();
     vi.mocked(applyDateAutoFix).mockClear();
     vi.stubGlobal(

@@ -18,7 +18,7 @@ const db = await vi.hoisted(async () => {
 vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
 import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
-import { processBatch } from "../../src/lib/category/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
 
 const EVENT = {
   id: "e1",

@@ -1,4 +1,3 @@
-import { categorizeEvent } from "../lib/category/categorize.js";
 import { fetchJsonRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -160,10 +159,8 @@ async function scrapeMonth(
       const imageUrl = item.bannerImageUrl || null;
       const sourceUrl = item.link || null;
 
-      // Build categorization context from event type, branch, and title
       const typeHint = item.nlbEventType?.name ?? "";
       const venueHint = item.branchName ?? item.location?.venue ?? "";
-      const categoryContext = `${typeHint} ${venueHint} ${title}`;
 
       // Prepend venue info to description so it shows on the card
       const venueDesc = venueHint
@@ -175,7 +172,6 @@ async function scrapeMonth(
         description: venueDesc,
         start_time: startTime,
         end_time: endTime,
-        category: categorizeEvent(categoryContext, rawDescription, item.isFree),
         _categoryHint: `${typeHint} ${venueHint}`,
         is_free: item.isFree ?? true,
         is_sold_out: false,
