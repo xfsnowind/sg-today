@@ -51,7 +51,7 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
- * - "daily": "Daily" or "Ongoing", its hours and no day, today as start
+ * - "daily": "Daily" or "Ongoing" and its hours, today as start
  * - "fallback": nothing parseable, today as start
  */
 export type GbtbDateKind =
@@ -97,6 +97,13 @@ const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " 
 
 /** "Daily 7.45pm & 8.45pm" or "Ongoing 9.00am - 9.00pm", up to its first hour. */
 const DAILY = new RegExp(String.raw`^\s*(?:daily|ongoing)[\s,:]+(?=${CLOCK})`, "i");
+const WEEKDAY_NAME = new RegExp(String.raw`\b(?:${Object.keys(WEEKDAY_MAP).join("|")})s?\b`, "i");
+/**
+ * "Daily" says so. "Ongoing" says only that it is on, and that is every day where no weekday
+ * follows: "Ongoing 10.00am - 5.00pm Tue - Sun" is closed on Mondays.
+ */
+const isEveryDay = (text: string) =>
+  DAILY.test(text) && (/^\s*daily/i.test(text) || !WEEKDAY_NAME.test(text));
 /** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
 const ONGOING_WEEK =
   /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
@@ -262,13 +269,14 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
     }
   }
 
-  const isDaily = DAILY.test(text);
+  const isDaily = isEveryDay(text);
   if (isDaily && isWholeWeek) {
     const weekdays = [0, 1, 2, 3, 4, 5, 6];
     return { start: fallback, end: null, kind: "daily", settled: true, weekdays };
   }
 
-  const isWeek = ONGOING_WEEK.test(text);
+  // Its hours can also stand in front of the weekdays: "Ongoing 10.00am - 5.00pm Tue - Sun".
+  const isWeek = ONGOING_WEEK.test(text) || (isWholeWeek && !isDaily && DAILY.test(text));
   if (isDaily || isWeek) reportPartWeek();
   return {
     start: fallback,
@@ -323,7 +331,8 @@ export function showsAhead(
   raw: string,
   weekdays: number[],
 ): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
-  const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
+  const text = withoutAdditionalShows(raw);
+  const week = isEveryDay(text) ? text.replace(DAILY, "Mon - Sun ") : text;
   // That parser reads a list of times only from a line that says nothing else.
   const lines = week.replace(SHOW_TIMES, "$&\n");
   const parsed: OccurrenceTextResult = parseOccurrenceText(lines, lines, "gbtb") ?? {};
