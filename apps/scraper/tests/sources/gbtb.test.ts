@@ -671,6 +671,28 @@ describe("scrapeGBTB occurrence integration", () => {
     });
   });
 
+  // An ordinal is the one weekday that the parser reads without a time.
+  it("gives an ordinal weekday with no hours its days of the run, without hours", async () => {
+    const item = {
+      title: "Nature Walk",
+      info: '<span class="gbb-event">Sat, 2 May - Sun, 31 May 2026</span> every last Saturday of the month',
+      url: "/en/things-to-do/calendar-of-events/nature-walk.html",
+    };
+    mockFetch.mockResolvedValue({ ok: true, json: async () => makeGBTBResponse([item]) });
+
+    await scrapeGBTB();
+
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(row.is_recurring).toBe(true);
+    expect(row._pendingOccurrences).toEqual(
+      ["02", "09", "16", "23", "30"].map((day) => ({
+        date: `2026-05-${day}`,
+        start_time: null,
+        end_time: null,
+      })),
+    );
+  });
+
   it("does not set is_recurring for a single evening", async () => {
     const singleItem = {
       title: "One Night Concert",

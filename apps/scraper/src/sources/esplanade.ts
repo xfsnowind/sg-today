@@ -33,14 +33,7 @@ import {
   extractEsplanadeNextData,
 } from "../lib/handlers/esplanade-event.js";
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
-import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrences/occurrence-generator.js";
-import { sgtDate } from "../lib/dates/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
@@ -366,37 +359,7 @@ async function collectEsplanade(): Promise<PartlyCollected | null> {
   // Generate occurrences for events whose schedule looks recurring
   for (const event of unique) {
     if (event._pendingOccurrences) continue; // the page listed its shows
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = parseOccurrenceText(scheduleText, scheduleText, "esplanade");
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-          slots: parsed.slots,
-        });
-        if (occs.length > 0) event._pendingOccurrences = occs;
-      }
-    }
+    attachPendingOccurrences(event);
   }
 
   return { events: unique };
