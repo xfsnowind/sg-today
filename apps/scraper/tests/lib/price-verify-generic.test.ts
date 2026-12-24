@@ -137,8 +137,20 @@ describe("observeGenericHtml — free-keyword tightening (P1a Guns N' Roses fix)
     expect(observeGenericHtml(html)?.isFree).toBe(true);
   });
 
-  it("reads no price from a page whose only amount is a gift card's", () => {
-    const result = observeGenericHtml(`<p>Buy a gift card for $50</p>`);
+  it.each([
+    "Buy a gift card for $50",
+    "Pass $20. Minimum spending of $50 at the bar",
+    "Minimum order $30 at the bar",
+    "Free shipping on orders over $50",
+    "Festival pass USD $80",
+    "A US$ card is accepted. Pass $20",
+    "Win up to S$10000. Pass $20",
+    "A prize purse of $500",
+    // The STB scraper reads a price in these two (`stb.test.ts`).
+    "A prize pool of $500",
+    "PLUS$ card accepted. Pass $20",
+  ])("reads no price from a page that says: %s", (text) => {
+    const result = observeGenericHtml(`<p>${text}</p>`);
     expect(result).toMatchObject({ priceMin: null, priceMax: null, isFree: null });
   });
 
