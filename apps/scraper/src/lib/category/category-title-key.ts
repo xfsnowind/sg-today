@@ -20,9 +20,13 @@
  * does disagree within some groups (karaoke rows carry both `sports` and
  * `music`), but that is the hardcoded classifier being inconsistent, which is
  * precisely what this cache exists to override. The question that matters is
- * whether DEEPSEEK's answer is stable per group, and it is: joining every
- * cached answer to its event title yields 88 groups with **0** disagreements.
- * So the fallback serves the same answer DeepSeek would have returned.
+ * whether DEEPSEEK's answer is stable per group, and mostly it is: of 101 titles
+ * with more than one stored answer (copy of 2026-12-23), 12 disagree, 1 of them
+ * between two answers from after 2026-08-24.
+ *
+ * An answer for an event without a description is a guess (#790). The title alone
+ * may not say what the event is, and the guess is shared like any other answer:
+ * a karaoke session became `sports`, and so did the nine after it.
  *
  * This is a FALLBACK, never a replacement: the exact `(source, source_id)`
  * lookup runs first and wins, so an event with a stable id keeps its own
