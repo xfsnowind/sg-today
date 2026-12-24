@@ -4,8 +4,9 @@ import {
   parseDayRange,
   sgtDayOf,
   type Database,
+  type DateFilter,
   type Event,
-  type EventFilters,
+  type IsoDay,
 } from "@sg-today/types";
 import { getCustomRange, getDateRange } from "./date-window";
 import { occurrenceRow, type OccurrenceTimes } from "./occurrence-row";
@@ -44,6 +45,39 @@ const RECURRING_MAX_PAGES = 10;
  */
 function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
+}
+
+export interface EventFilters {
+  category?: string;
+  date?: DateFilter;
+  /**
+   * Arbitrary date-range lower bound (YYYY-MM-DD, SGT day). When either
+   * `from` or `to` is set, the range takes precedence over `date`.
+   * Missing `from` defaults to today (SGT).
+   */
+  from?: IsoDay;
+  /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
+  to?: IsoDay;
+  search?: string;
+  offset?: number;
+  limit?: number;
+  /**
+   * Fetch the WHOLE window instead of a single `limit`-sized page: Query 1
+   * (non-recurring) pages internally until the exact match count is reached,
+   * so the result is complete regardless of the PostgREST db-max-rows clamp.
+   * Ignored for `date: "past"` (the archive has no lower bound — a whole-
+   * window walk would pull the full history) — past keeps offset/limit
+   * pagination. Bounded server surfaces (SSR/SSG/feed/markdown) should NOT
+   * set this: the payload is embedded in the rendered output.
+   */
+  fetchAll?: boolean;
+  /**
+   * Restrict to these scraper sources. /exhibitions reads only the sources
+   * that can list an exhibition (#79).
+   */
+  source?: readonly string[];
+  /** Dev-only: the time to read at instead of now (YYYY-MM-DDTHH:mm:ss, SGT). */
+  mockDate?: string;
 }
 
 export async function getEvents(
