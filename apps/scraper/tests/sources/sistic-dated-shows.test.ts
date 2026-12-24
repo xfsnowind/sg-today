@@ -194,6 +194,23 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     expect(row.shows).toEqual(expect.arrayContaining(["2027-04-15 20:00", "2027-04-16 20:00"]));
   });
 
+  // It took "Sat," for every Saturday, and the event stayed on the 17th.
+  it("goes on to the show in brackets when the dated one is over (#764)", async () => {
+    const event_date = "Sat, 17 Apr - Sun, 18 Apr 2027";
+    const row = await rowAt("2027-04-18T03:00", {
+      alias: "title0427",
+      start_date: "Sat, 17 Apr 2027",
+      end_date: "Sun, 18 Apr 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes: "<p>Sat, 17 Apr 2027: 8pm<br>Sun (18 Apr 2027): 3pm</p>",
+    });
+    expect(row).toMatchObject({
+      start: "2027-04-18T15:00:00+08:00",
+      shows: ["2027-04-17 20:00", "2027-04-18 15:00"],
+    });
+  });
+
   it("takes no show from event_date when the notes say more than it", async () => {
     const event_date_notes = "<p>Matinee at 3pm on the second day</p>";
     expect(await rowAt("2026-12-24T03:00", { ...MARK_LEE, event_date_notes })).toMatchObject({

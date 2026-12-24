@@ -28,7 +28,7 @@ import {
   nameEachDay,
   readPureDates,
   readPureLines,
-  readRangesInBrackets,
+  readDatesInBrackets,
   readWeekdaysAndDates,
 } from "../occurrences/occurrence-text-parser.js";
 import { SGT, dayDiff, sgtDate, weekdayOf } from "./sgt-time.js";
@@ -424,7 +424,7 @@ export function parseMultiSessionNotes(
   // Ahead of it too: to it "Thu & Fri (16 Apr - 17 Apr 2026)" is every week (#751).
   const inBrackets = isDescription(source)
     ? null
-    : readRangesInBrackets(html, eventDate ?? "", source, listed);
+    : readDatesInBrackets(html, eventDate ?? "", source, listed);
   if (inBrackets) return nextListed(inBrackets.ofRun, todayYmd);
 
   // The readings below take the weekday of a date for "every Sunday", and the last date
