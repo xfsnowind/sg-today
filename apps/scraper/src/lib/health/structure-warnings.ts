@@ -49,7 +49,8 @@ export interface StructureWarning {
    *     fetch. Escalates: raise the cap or narrow the candidates.
    *   - "chosen": our own limit too, but one we decided on and reach every day
    *     (`CHOSEN_LIMITS`).
-   *     Reported every run, never escalated. Only through `reportChosenLimit`.
+   *     Reported every run, never escalated. Only through `reportChosenLimit`
+   *     and `withinChosenLimit`.
    * Absent = a parser structure break.
    */
   truncation?: "upstream" | "budget" | "chosen";

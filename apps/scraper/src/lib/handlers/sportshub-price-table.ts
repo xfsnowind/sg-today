@@ -25,7 +25,7 @@
  * `CAT 7 (Restricted View)`, `Adults`, `Multi - Generation`. Matching them
  * would be an unwinnable enumeration; matching `<td>…S$NNN…</td>` is stable.
  */
-import type { PriceRange } from "./_price-base.js";
+import { type PriceRange, stripPriceHtml } from "./_price-base.js";
 
 /** `S$1,288` / `$288` inside a table cell, with the label cell before it. */
 const PRICE_ROW = new RegExp(
@@ -79,4 +79,13 @@ export function extractKallangPriceTable(html: string): PriceRange | null {
   if (values.length === 0) return null;
 
   return { min: Math.min(...values), max: Math.max(...values), currency: "SGD" };
+}
+
+/**
+ * Whether amounts follow the heading "Ticket Prices". They can stand in markup that no
+ * reader knows. The booking fees below them, also on a page with "Ticket Prices: To be
+ * announced", do not count.
+ */
+export function namesTicketPrices(html: string): boolean {
+  return /Ticket Prices(?:(?!NOTE|Booking Fee).){0,300}?\$\s*\d/i.test(stripPriceHtml(html));
 }

@@ -20,7 +20,10 @@
  * same html already fetched for date enrichment.
  */
 import { describe, it, expect } from "vitest";
-import { extractKallangPriceTable } from "../../../src/lib/handlers/sportshub-price-table.js";
+import {
+  extractKallangPriceTable,
+  namesTicketPrices,
+} from "../../../src/lib/handlers/sportshub-price-table.js";
 import { loadFixture } from "../../fixtures/_helpers/load.js";
 
 const fx = (name: string) => loadFixture("kallang", `${name}-detail.html`);
@@ -105,5 +108,21 @@ describe("extractKallangPriceTable", () => {
     const html = `<table><tr><td><p>VIP</p></td><td><p>S$1,288</p></td></tr>
       <tr><td><p>CAT 1</p></td><td><p>S$288</p></td></tr></table>`;
     expect(extractKallangPriceTable(html)).toEqual({ min: 288, max: 1288, currency: "SGD" });
+  });
+});
+
+describe("namesTicketPrices", () => {
+  it("finds an amount below the heading, in whatever markup", () => {
+    expect(namesTicketPrices(`<h2>Ticket Prices</h2><div>CAT 1</div><div>S$398</div>`)).toBe(true);
+  });
+
+  // The note of The Kallang Waterfront (2026-12-25), and the one of the concerts.
+  it.each([
+    "Note: Tables are assigned on a best-effort basis. Ticket prices exclude booking fees, as " +
+      "follows: S$6 booking fee per ticket for tickets above S$60",
+    "NOTE: Booking Fee $4 booking fee per ticket for tickets $40 and below",
+  ])("does not count the booking fees of a page without prices: '%s'", (note) => {
+    const html = `<h2>Ticket Prices</h2><p>To be announced</p><p>${note}</p>`;
+    expect(namesTicketPrices(html)).toBe(false);
   });
 });

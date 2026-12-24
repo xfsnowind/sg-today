@@ -82,10 +82,14 @@ function relativeDays(iso: string, now: Date): string {
  * members-only presale is a different event from a general sale, and telling
  * an operator "tickets open Thursday" without saying which is half the fact.
  * Matched on the instant rather than by position, since the ladder is stored
- * in the order upstream printed it, not sorted.
+ * in the order upstream printed it, not sorted. The two texts of one instant
+ * differ: the column is read as "+00:00", the ladder holds ".000Z" (#846).
  */
 function openingTier(row: UpcomingRelease): string | null {
-  const match = (row.on_sale_tiers ?? []).find((t) => t.startsAt === row.on_sale_at);
+  const opens = Date.parse(row.on_sale_at);
+  const match = (row.on_sale_tiers ?? []).find(
+    (t) => t.startsAt && Date.parse(t.startsAt) === opens,
+  );
   return match?.label ?? null;
 }
 

@@ -9,6 +9,7 @@ import {
   reportCutShort,
   reportDeadEnd,
   reportPageFailed,
+  withinBudget,
 } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { cursorCheck } from "../lib/fetch/cursor-check.js";
@@ -231,14 +232,16 @@ export async function enrichOnlineEventTimezones(
     {
       source: "meetup",
       url: GQL_ENDPOINT,
-      cap: ONLINE_TZ_FETCH_LIMIT,
-      overCap: (listed) => ({
-        selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
-        detail:
-          `${listed} online event pages to read but the fetch budget is ` +
-          `${ONLINE_TZ_FETCH_LIMIT} — ${listed - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-          "so their timezones are not checked",
-      }),
+      within: (listed) =>
+        withinBudget(listed, ONLINE_TZ_FETCH_LIMIT, (count) => ({
+          source: "meetup",
+          selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+          detail:
+            `${count} online event pages to read but the fetch budget is ` +
+            `${ONLINE_TZ_FETCH_LIMIT} — ${count - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
+            "so their timezones are not checked",
+          url: GQL_ENDPOINT,
+        })),
       cutShort: (read, why) => ({
         selector: "online event detail pages",
         detail:

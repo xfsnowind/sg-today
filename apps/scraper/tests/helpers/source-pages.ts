@@ -122,6 +122,11 @@ export const kallangCard = `
     <a class="event-card__title" href="/events/old-show">Old Show</a>
     <div class="event-card__time">5 Mar 2027</div>
   </div>`;
+/** The end of every event page: cards of other events, here with ENHYPEN's price and hour (#836). */
+export const kallangOthers = `
+  <div class="cardcarousel panelcontainer">
+    <p>Another show will be held at National Stadium at 7pm! Tickets are priced from $168 to $388.</p>
+  </div>`;
 export const kallangPage = `
   <div class="tkg-detail-card__group-info">
     <p class="group-label">Date</p>
@@ -130,7 +135,7 @@ export const kallangPage = `
       <li><i class="icon icon-clock"></i><span>6PM - 10PM</span></li>
     </ul>
   </div>
-  <p>Price S$48 - S$88</p>`;
+  <p>Price S$48 - S$88</p>${kallangOthers}`;
 
 export const NLB_API = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
 export const nlbList = {
