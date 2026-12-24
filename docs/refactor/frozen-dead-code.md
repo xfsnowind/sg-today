@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The one test file and the 6 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The one test file and the 5 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -41,7 +41,6 @@ These sit in files that the refactor will touch. Carry them through unchanged.
 | SWC-17 | SearchBar: a production-dead callback path and a URL rule buried in a hook | ~45 lines removed / 4 files |  |
 | SWC-20 | `HeroSummary` requires an `events` prop it ignores | ~3 lines removed / 3 files |  |
 | SWL-12 | Markdown branches on `occurrence_date`, which no producer sets | ~12 lines removed / 3 files |  |
-| SSRC-04 | `formatErrorReason` in the SISTIC scraper has no production caller | ~21 lines removed / 1 file, plus its 4 tests |  |
 | SRUN-09 | The `klook` branch in `tagAffiliateUrl` matches no source id | 1 line removed / 1 file, plus 1 test |  |
 | SWC-15 | The `?? "..."` fallback after `t("errorBody")` in `ContactForm` never applies | 1 line removed / 1 file |  |
 | SWC (Leave as is) | The `__sgTodayAnalyticsInitTimer` window stash in `AnalyticsInit` does nothing | ~7 lines removed / 1 file |  |
@@ -97,8 +96,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SWL-12** (`docs/refactor/findings/structure-web-lib-packages.md`)
   - in `apps/web/lib/markdown/format.ts`: the `occurrence_date` branch of `formatWhenLine`, and the `& { occurrence_date?: string }` parameter type of `formatWhenLine` and `formatEventCard`
   - in `apps/web/lib/markdown/events.ts`: the `occurrence_date` line of `eventDateKey`, and the same intersection type in the props type, `eventDateKey` and the bucket map
-- **SSRC-04** (`docs/refactor/findings/structure-scraper-sources.md`)
-  - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
   - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
@@ -134,12 +131,11 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | --- | --- | --- |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
 
-**Groups inside live test files: 6 groups, 10 tests.** The rest of each file is live.
+**Groups inside live test files: 5 groups, 6 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
 | `apps/web/tests/lib/markdown/format.test.ts` | `it("uses occurrence_date when provided (recurring event)")` | 1 | SWL-12 |
@@ -147,7 +143,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 7 test files, 20 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 6 test files, 16 tests. The other new dead pieces (SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 

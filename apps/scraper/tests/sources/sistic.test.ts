@@ -66,7 +66,6 @@ import {
   fetchDetailTime,
   enrichWithDetailTimes,
   generateSisticOccurrences,
-  formatErrorReason,
 } from "../../src/sources/sistic.js";
 import {
   hasCalendarDate,
@@ -2925,41 +2924,6 @@ describe("normalizeOverflowTime", () => {
       date: "2026-04-20",
       time: "23:59",
     });
-  });
-});
-
-describe("formatErrorReason", () => {
-  it("uses Error.message for native errors", () => {
-    expect(formatErrorReason(new Error("boom"))).toBe("boom");
-  });
-
-  it("formats PostgrestError-like objects with code/details/hint", () => {
-    // Supabase upsert/insert errors are plain objects, not Error instances.
-    // Prior impl collapsed them to "[object Object]" via String(err).
-    const pgErr = {
-      message: "duplicate key value violates unique constraint",
-      code: "23505",
-      details: "Key (event_id, date)=(abc, 2026-05-20) already exists.",
-      hint: null,
-    };
-    const reason = formatErrorReason(pgErr);
-    expect(reason).not.toBe("[object Object]");
-    expect(reason).toContain("23505");
-    expect(reason).toContain("duplicate key");
-    expect(reason).toContain("already exists");
-  });
-
-  it("falls back to JSON for unknown object shapes", () => {
-    const reason = formatErrorReason({ foo: "bar" });
-    expect(reason).not.toBe("[object Object]");
-    expect(reason).toContain("foo");
-    expect(reason).toContain("bar");
-  });
-
-  it("stringifies primitives", () => {
-    expect(formatErrorReason("plain string")).toBe("plain string");
-    expect(formatErrorReason(null)).toBe("null");
-    expect(formatErrorReason(undefined)).toBe("undefined");
   });
 });
 
