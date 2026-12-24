@@ -4,6 +4,10 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parseMultiSessionNotes } from "../../src/lib/dates/schedule-parser.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 
 const sessionsOf = (notes: string, eventDate: string) =>
@@ -42,6 +46,35 @@ describe("days in a row on a line of a list of dates", () => {
       start: "20:00",
       endDate: "2027-02-04",
     });
+  });
+
+  // The run was not named day by day, and the first show was on its last (review of #842).
+  it("reads the months in full as well", () => {
+    const [long, short] = ["March", "Mar"].map(
+      (month) => `27 - 29 ${month} 2027, 8pm\n31 ${month} 2027, 3pm`,
+    );
+    const run = "Sat, 27 Mar - Wed, 31 Mar 2027";
+    vi.useFakeTimers({ now: new Date("2026-12-25T03:00:00+08:00"), toFake: ["Date"] });
+    expect(sessionsOf(long, run)).toEqual([
+      "2027-03-27 20:00",
+      "2027-03-28 20:00",
+      "2027-03-29 20:00",
+      "2027-03-31 15:00",
+    ]);
+    expect(parseMultiSessionNotes(long, run)).toMatchObject({
+      date: "2027-03-27",
+      endDate: "2027-03-31",
+    });
+    expect(parseMultiSessionNotes(long, run)).toEqual(parseMultiSessionNotes(short, run));
+  });
+
+  it.each(["Nov", "November"])("names a day that %s does not have in the digest", (month) => {
+    resetStructureWarnings();
+    const notes = `29 - 31 ${month} 2027, 8pm\n3 Dec 2027, 8pm`;
+    parseOccurrenceText(notes, "Mon, 29 Nov - Fri, 03 Dec 2027", "sistic");
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ detail: expect.stringContaining("31 Nov"), count: 1 }),
+    ]);
   });
 
   // Gardens by the Bay, "Nobel Laureates Portrait Exhibition". Its last line is the place.
