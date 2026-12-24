@@ -27,6 +27,22 @@ describe("formatTime — a midnight placeholder shows the date, not 12:00 am", (
     expect(out!.trim().endsWith("·")).toBe(false);
   });
 
+  // On its own day too: without a time, the date is all the line has (#261).
+  it.each([
+    ["the day before", "2026-12-30T10:00:00+08:00"],
+    ["its first day", "2026-12-31T15:00:00+08:00"],
+    ["its second day", "2027-01-01T15:00:00+08:00"],
+  ])("prints the first day of a two-day visitsg card on %s", (_, now) => {
+    const card = {
+      source: "visitsg",
+      start_time: "2026-12-31T00:00:00+08:00",
+      end_time: "2027-01-01T00:00:00+08:00",
+      is_recurring: false,
+    };
+    const line = formatTime(card, { dateFilter: "today", locale: "en", now: new Date(now) });
+    expect(line).toBe("Thu, 31 Dec");
+  });
+
   it("still shows a real clock time", () => {
     const out = show("2026-11-25T12:00:00+00:00");
     expect(out).toMatch(/8:00\s*pm/i);

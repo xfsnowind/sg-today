@@ -1465,6 +1465,46 @@ describe("TimeSections", () => {
       expect(screen.getByText("Ended")).toBeInTheDocument();
     });
 
+    // #261, #182: without a clock an event is on all day. In "Early Birds" it was called
+    // ended from noon on.
+    describe("an event without a clock", () => {
+      const noClock = (title: string, from: string, to: string | null, source = "visitsg") =>
+        makeEvent({
+          id: title,
+          title,
+          source,
+          start_time: `${from}T00:00:00+08:00`,
+          end_time: to && `${to}T00:00:00+08:00`,
+        });
+      const titlesIn = (label: string) =>
+        within(screen.getByLabelText(label))
+          .getAllByRole("heading", { level: 3 })
+          .map((heading) => heading.textContent);
+
+      it.each([
+        ["2026-04-15T09:00:00+08:00", "Early Birds"],
+        ["2026-04-15T14:00:00+08:00", "Afternoon Plans"],
+        ["2026-04-15T23:59:00+08:00", "After Dark"],
+      ])("at %s stands in %s, which is not over", (now, section) => {
+        vi.setSystemTime(new Date(now));
+        const events = [
+          noClock("One Day", "2026-04-15", "2026-04-15"),
+          noClock("Second Day", "2026-04-14", "2026-04-15"),
+          noClock("Arena Show", "2026-04-15", null, "sportshub"),
+        ];
+        render(<TimeSections events={events} dateFilter="today" />);
+
+        expect(titlesIn(section).sort()).toEqual(["Arena Show", "One Day", "Second Day"]);
+        expect(screen.queryByText("Ended")).not.toBeInTheDocument();
+      });
+
+      it("stands in the first section of another day", () => {
+        const events = [noClock("Tomorrow", "2026-04-16", "2026-04-16")];
+        render(<TimeSections events={events} dateFilter="tomorrow" />);
+        expect(titlesIn("Early Birds")).toEqual(["Tomorrow"]);
+      });
+    });
+
     it("does NOT show 'Ended' badge for tomorrow filter", () => {
       const events = [
         makeMorningEvent({ title: "Tomorrow Morning" }),
