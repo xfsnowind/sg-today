@@ -92,6 +92,12 @@ describe("weekdays with a range of dates in brackets", () => {
       "Sat & Sun (17 Apr - 18 Apr 2027): 10am - 7pm (last admission: 6pm)",
       ["2027-04-17 10:00 19:00", "2027-04-18 10:00 19:00"],
     ],
+    // The 20th is a Tuesday, and no Sunday follows before the 23rd.
+    [
+      "weekdays that go on after the range",
+      "Tue - Sun (20 Apr - 23 Apr 2027): 8pm",
+      april("20:00", 20, 21, 22, 23),
+    ],
     // The 15th is a Thursday: the first day of the range is no show.
     ["a first day without a show", "Fri & Sat (15 Apr - 17 Apr 2027): 8pm", april("20:00", 16, 17)],
   ])("reads %s", (_, notes, shows) => {
@@ -115,6 +121,10 @@ describe("weekdays with a range of dates in brackets", () => {
     const shows = showsOf("Sat (5 Sep - 27 Mar 2027): 2pm", "Sat, 5 Sep - Sat, 27 Mar 2027")!;
     expect(shows).toHaveLength(30);
     expect([shows[0], shows.at(-1)]).toEqual(["2026-09-05 14:00", "2027-03-27 14:00"]);
+  });
+
+  it("has the weekdays of the range that the run leaves", () => {
+    expectShows("Tue - Fri (13 Apr - 16 Apr 2027): 8pm", RUN, april("20:00", 14, 15, 16));
   });
 
   it("has no show outside the run", () => {
@@ -181,6 +191,32 @@ describe("the lines beside a range in brackets", () => {
     const notes = `${RANGE}\nBox office opens on Thu, 15 April 2027: 10am`;
     expectShows(notes, RUN, april("20:00", 16, 17));
   });
+});
+
+// The 15th is a Thursday, and the 20th a Tuesday.
+describe("a weekday that the range does not have", () => {
+  it.each<[string, string[]]>([
+    ["Wed & Fri (15 Apr - 16 Apr 2027): 8pm", april("20:00", 16)],
+    ["Mon & Tue (15 Apr - 16 Apr 2027): 8pm", april("20:00", 15)],
+  ])("goes to the digest: %s", (notes, shows) => {
+    const read = parseOccurrenceText(notes, RUN, "sistic")!;
+    expect(read.occurrences!.map((o) => `${o.date} ${o.start_time}`)).toEqual(shows);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        source: "sistic",
+        detail: `"${notes}" names a weekday that its dates do not have, so no show was read for it`,
+        kind: "unwritten",
+      }),
+    ]);
+  });
+
+  it.each(["Tue - Sun (20 Apr - 23 Apr 2027): 8pm", "Fri & Sat (15 Apr - 17 Apr 2027): 8pm"])(
+    "is no slip when the others fill the range: %s",
+    (notes) => {
+      parseOccurrenceText(notes, RUN, "sistic");
+      expect(drainStructureWarnings()).toEqual([]);
+    },
+  );
 });
 
 describe("a day of the range that the calendar does not have", () => {

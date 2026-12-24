@@ -425,7 +425,7 @@ export function parseMultiSessionNotes(
   const inBrackets = isDescription(source)
     ? null
     : readRangesInBrackets(html, eventDate ?? "", source, listed);
-  if (inBrackets) return nextListed(inBrackets, todayYmd);
+  if (inBrackets) return nextListed(inBrackets.ofRun, todayYmd);
 
   // The readings below take the weekday of a date for "every Sunday", and the last date
   // of a run or a list for the only one. Where they read a text that is dates and

@@ -16,7 +16,8 @@ import {
   yearBesideDay,
   yearOfFirstDay,
 } from "../dates/schedule-parser.js";
-import { dayDiff, sgtDate } from "../dates/sgt-time.js";
+import { dayDiff, sgtDate, weekdayOf } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 export interface OccurrenceTextResult {
   occurrences?: OccurrenceInsert[];
@@ -973,7 +974,20 @@ function sessionsInRange(
   // September to March, and then its run does too.
   const isSlip = !year1 && firstYear < year && dayDiff(endDate, startDate) > 183;
   if (isSlip && !(run.startDate && run.startDate <= startDate)) return [];
-  const slots = extractWeekdaysFromDaysPart(days).flatMap((weekday) =>
+  const weekdays = extractWeekdaysFromDaysPart(days);
+  const daysAfterStart = weekdays.map((day) => (day - weekdayOf(startDate) + 7) % 7);
+  const isInRange = (after: number) => after <= dayDiff(endDate, startDate);
+  // "Wed & Fri (15 Apr - 16 Apr 2027)" from a Thursday has a slip in it, and a show is missing.
+  // "Tue - Sun (20 Apr - 23 Apr 2027)" from a Tuesday has none.
+  if (source && !daysAfterStart.includes(0) && !daysAfterStart.every(isInRange)) {
+    recordStructureWarning({
+      source,
+      selector: "weekdays with a range of dates",
+      detail: `"${written}" names a weekday that its dates do not have, so no show was read for it`,
+      kind: "unwritten",
+    });
+  }
+  const slots = weekdays.flatMap((weekday) =>
     readTimes(times).map((time) => ({ weekday, ...time })),
   );
   return generateOccurrences({ ...within({ startDate, endDate }, run), slots });
@@ -986,13 +1000,16 @@ function sessionsInRange(
  * Such a line is read when only schedule stands above it: "Box office" can be its heading.
  * A line of weekdays alone holds for the run, when all lines are schedule, as in
  * `readWeekdaysAndDates`. The other lines have the sessions that the older patterns give.
+ *
+ * A date of another line can be outside the run, such as a preview or the hours of the box
+ * office. `ofRun` is the sessions without those, or all when the run has none of them.
  */
 export function readRangesInBrackets(
   notes: string,
   eventDate: string,
   source?: string,
   listed?: string,
-): OccurrenceInsert[] | null {
+): { sessions: OccurrenceInsert[]; ofRun: OccurrenceInsert[] } | null {
   const text = plainLines(notes);
   // A source can write its run and its hours in one text. A range of the hours is not the run.
   const dates = eventDate || text;
@@ -1023,12 +1040,15 @@ export function readRangesInBrackets(
   // Another spelling counts only when the whole text is schedule, as in `readPureDates`.
   const rest = isSchedule ? shortMonths(others.join("\n")) : others.join("\n");
   const opened = rest.replace(DATES_IN_BRACKETS, "$1");
-  const sessions = [
+  const read = [
     ...(readWeekdaysAndDates(opened, runText, yearOf, listed, ranged) ?? ranged),
     ...readPureDates(opened, yearOf, source).sessions,
     ...(readDatedPatterns(rest, runText, yearOf, [], source) ?? []),
   ].sort(byTime);
-  return sessions.filter((o, i) => i === 0 || byTime(sessions[i - 1], o) !== 0);
+  const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
+  const { startDate = "", endDate = "9999" } = run;
+  const ofRun = sessions.filter(({ date }) => date >= startDate && date <= endDate);
+  return { sessions, ofRun: ofRun.length > 0 ? ofRun : sessions };
 }
 
 /**
@@ -1068,7 +1088,7 @@ export function parseOccurrenceText(
   if (plain.length === 0) return null;
 
   const inBrackets = readRangesInBrackets(notes, eventDate, source, listed);
-  if (inBrackets) return { occurrences: inBrackets };
+  if (inBrackets) return { occurrences: inBrackets.sessions };
 
   const dropped: string[] = [];
   const yearOf = groupedSessionYear(eventDate, sgtDate(new Date().toISOString()));
