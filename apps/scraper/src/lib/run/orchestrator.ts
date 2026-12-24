@@ -273,7 +273,7 @@ export const ALL_SOURCES: readonly { source: string; fn: Source }[] = [
  *
  * See the module header for why this is one function rather than the former
  * fast/slow pair, and for the two constraints the merge preserves (meetup's
- * once-daily cadence, dedup's separate slot).
+ * once-daily cadence, dedup as a step of its own).
  */
 export async function runScrapers(): Promise<{ failedSources: string[] }> {
   console.log("\n[scheduler] Running scrapers...");
