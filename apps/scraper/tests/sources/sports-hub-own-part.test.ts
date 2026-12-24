@@ -127,6 +127,19 @@ describe("the price of a sportshub event", () => {
     expect(writtenOver(row)).not.toHaveProperty("price_max");
   });
 
+  // The site has answered 200 with a shell before: for 60 days, at the old listing address.
+  it.each([
+    ["is a shell", "<html><body><main>The Kallang</main></body></html>"],
+    ["is empty", ""],
+  ])("stays as stored when its page %s, and the digest says so", async (_what, event) => {
+    const { row, warnings } = await scrape(bruno, event);
+
+    expect(writtenOver(row)).not.toHaveProperty("price_min");
+    expect(warnings).toContainEqual(
+      expect.objectContaining({ source: "sportshub", selector: "div.cardcarousel" }),
+    );
+  });
+
   it("stays as stored when its page has prices that we cannot read, and the digest says so", async () => {
     const rebuilt = recorded("price-table").replaceAll(/<(\/?)td\b/g, "<$1div");
 

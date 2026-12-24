@@ -52,6 +52,13 @@ export function detailToText(html: string): string {
  * Remove promo carousels — other events' cards injected into this page's DOM
  * (#61).
  *
+ * EVERY reader of an event page takes what this leaves, not only the release text. Until
+ * #836 the price and the hours were read from the whole page. On 2026-12-25 one of the
+ * three cards was ENHYPEN's ("priced from $168 to $388", "at 7pm"), and all 23 listed
+ * events were stored at S$168 to S$388. All 58 pages recorded since the rebuild have one
+ * carousel, so a page without one is not an event page as we know it: it comes back as it
+ * is, and the digest says so.
+ *
  * 🚨 THE HIGHEST-RISK DEFECT IN THIS FEATURE, because it writes wrong data
  * rather than leaving a field empty. Measured on all 8 captured fixtures:
  * LANY's release prose appears on 8 of 8, including a Pokémon fun run, a
@@ -88,8 +95,7 @@ export function detailToText(html: string): string {
  * it is completely inert. And do NOT "fix" a future bleed by deleting the word
  * LANY: that treats the symptom, and the next promoted event breaks it again.
  */
-export function dropPromoCarousels(html: string): string {
-  if (!html) return "";
+export function dropPromoCarousels(html: string, url?: string): string {
   const out: string[] = [];
   let pos = 0;
   const opener = /<div[^>]*class="[^"]*\bcardcarousel\b[^"]*"/g;
@@ -116,6 +122,16 @@ export function dropPromoCarousels(html: string): string {
     out.push(html.slice(pos, start));
     pos = endIdx;
     opener.lastIndex = pos;
+  }
+  if (pos === 0) {
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "div.cardcarousel",
+      detail:
+        "the cards of other events were not found on an event page, so a price or an hour " +
+        "of theirs can be stored for this event",
+      url,
+    });
   }
   out.push(html.slice(pos));
   return out.join("");
