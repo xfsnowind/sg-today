@@ -147,10 +147,11 @@ function reportUnrealDay(
 ): void {
   if (!source) return;
   const monthName = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ")[month];
+  const written = monthName ? `${day} ${monthName} ${year}` : ymd(year, month, day);
   recordStructureWarning({
     source,
     selector: "a day on the calendar",
-    detail: `"${day} ${monthName} ${year}" is not on the calendar, so ${outcome}`,
+    detail: `"${written}" is not on the calendar, so ${outcome}`,
     sample: text.slice(0, 160),
     kind: "unwritten",
   });

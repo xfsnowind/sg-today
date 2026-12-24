@@ -116,6 +116,19 @@ describe("extractKallangDatesPanel", () => {
     expect(drainStructureWarnings()[0].detail).toMatch(/no date/i);
   });
 
+  it.each([
+    ["15 May 2026, 7:75pm", null],
+    ["15 May 2026, from 7:60pm", null],
+    ["15 May 2026, 12pm to 7:75pm", "12:00"],
+  ])("keeps the day and takes no hour that a clock does not have: %s", (line, startTime) => {
+    const panel = extractKallangDatesPanel(
+      `<div class="tkg-detail-card__group-info"><ul><li><i class="icon icon-calendar"></i>
+         <span><p>${line}</p></span></li></ul></div>`,
+    );
+
+    expect(panel).toMatchObject({ dates: ["2026-05-15"], startTime, endTime: null });
+  });
+
   it("records nothing on a healthy page", () => {
     extractKallangDatesPanel(fixture("detail-panel-multidate-2026-08-26.html"));
     expect(drainStructureWarnings()).toEqual([]);

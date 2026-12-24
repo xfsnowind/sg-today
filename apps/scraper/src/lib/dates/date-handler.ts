@@ -204,8 +204,8 @@ export function scheduleToISO(result: ScheduleResult): [string, string | null] |
  *
  * The SGT-offset literal is deliberately preserved rather than `Z`-converted:
  * existing tests assert the exact `+08:00` form, and downstream consumers like
- * SportsHub's `sgtDateComponents` read that suffix to skip the
- * date-shift-back-by-one path.
+ * SportsHub's `mergeDateWithTime` read that suffix to keep a bare day at
+ * SGT midnight.
  */
 function sgtIsoIfReal(dateYmd: string, hhmm: string | null): string | null {
   const at = fromSGTWallClock(`${dateYmd}T${hhmm ?? "00:00"}`);

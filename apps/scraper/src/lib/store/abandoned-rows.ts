@@ -72,8 +72,8 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * streak going. A paged listing counts pages, and an empty page before
  * upstream's count is a gap, not the end (PR #194 review). A one-response
  * listing passes it too when part of that response can yield no stored id:
- * visitsg counts the cards whose JSON parsed, sportshub reads 0 of 1 blob when
- * a fallback parser, whose href ids never match the stored rows, fed the run.
+ * visitsg counts the cards whose JSON parsed, sportshub reads 0 of 1 blob when only
+ * the cards of a page name its shows, whose ids need not be those of the stored rows.
  * Omitted only when every listed id is always read.
  *
  * `unwritten`: the ids in `seenIds` whose listing entry yielded no event this
@@ -344,7 +344,7 @@ export async function retireAbandonedRows(
 }
 
 /** Minimal shape of a live listing entry — whatever the source's parser produced. */
-export type LiveListing = { source_id: string; title: string };
+export type LiveListing = { source_id: string; title: string; start_time: string };
 
 /**
  * What a listing reader for `scripts/retire-abandoned-rows.ts` saw upstream.
@@ -362,7 +362,7 @@ export type AbandonedPair = AbandonedRow & {
   liveId: string | null;
 };
 
-/** Entities first (stored titles carry `&#039;`, `&lt;`), then punctuation. */
+/** Entities first (stored titles carry `&#039;`, `&lt;`), then accents and punctuation. */
 function normaliseTitle(t: string): string {
   return t
     .replace(/&#0?39;|&apos;/g, "'")
@@ -370,7 +370,9 @@ function normaliseTitle(t: string): string {
     .replace(/&gt;/g, ">")
     .replace(/&amp;/g, "&")
     .replace(/&quot;/g, '"')
-    .replace(/[^a-z0-9]+/gi, " ")
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
@@ -383,6 +385,7 @@ function normaliseTitle(t: string): string {
  */
 const MIN_TOKEN_LEN = 4;
 const MIN_TOKENS = 2;
+const MAX_APART_MS = 2 * DAY_MS;
 
 function tokens(title: string): string[] {
   return normaliseTitle(title)
@@ -403,16 +406,32 @@ function tokens(title: string): string[] {
  * Matching is on the TITLE, not the slug, because the slug is precisely what
  * changed. Titles differ too — the stored ones carry HTML entities where the
  * live listing has real punctuation — so both sides are normalised first.
+ *
+ * A live title that only holds the words of the stored one can be another show (#758).
+ * "Sam Lee「One Day」World Tour - Singapore" is left with "world", "tour" and "singapore",
+ * which IVE's title has too. So these two must also start less than two days apart. The same
+ * title needs no date: a card's date can be wrong, and a run starts later once its first
+ * days are over.
  */
 export function pairAbandonedRows(abandoned: AbandonedRow[], live: LiveListing[]): AbandonedPair[] {
-  const liveTokens = live.map((l) => ({ id: l.source_id, tokens: new Set(tokens(l.title)) }));
+  const listed = live.map((l) => ({
+    ...l,
+    key: normaliseTitle(l.title),
+    tokens: new Set(tokens(l.title)),
+  }));
 
   return abandoned.map((row) => {
     const want = tokens(row.title);
     // Too few distinctive words to identify anything — refuse to guess.
     if (want.length < MIN_TOKENS) return { ...row, liveId: null };
 
-    const hit = liveTokens.find((l) => want.every((w) => l.tokens.has(w)));
-    return { ...row, liveId: hit?.id ?? null };
+    const key = normaliseTitle(row.title);
+    // False for a day that cannot be read.
+    const isNear = (start: string) =>
+      Math.abs(Date.parse(start) - Date.parse(row.start_time)) < MAX_APART_MS;
+    const hit =
+      listed.find((l) => l.key === key) ??
+      listed.find((l) => want.every((w) => l.tokens.has(w)) && isNear(l.start_time));
+    return { ...row, liveId: hit?.source_id ?? null };
   });
 }
