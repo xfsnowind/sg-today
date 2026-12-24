@@ -77,6 +77,20 @@ function mockCacheMiss() {
   return upsert;
 }
 
+/** A cache that answers `error` to a read, a write or both. */
+function mockCacheDown({ read = false, write = false }) {
+  const error = { message: "canceling statement due to statement timeout" };
+  mockFrom.mockReturnValue({
+    select: () => ({
+      eq: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: null, error: read ? error : null }) }),
+      }),
+    }),
+    upsert: async () => ({ error: write ? error : null }),
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+}
+
 /** Cache hit carrying `row`. */
 function mockCacheHit(row: Record<string, unknown>) {
   mockFrom.mockReturnValue({
@@ -455,6 +469,29 @@ describe("extractOnSale", () => {
     expect(stats.total_api_calls).toBe(1);
     expect(stats.token_usage_by_source?.sportshub?.onsale?.total).toBe(900);
     expect(stats.calls?.[0].kind).toBe("onsale");
+  });
+
+  it("keeps the answer it paid for when the cache cannot store it", async () => {
+    mockCacheDown({ write: true });
+    modelReturns([
+      { label: "General Sale", start: { year: 2026, month: 9, day: 14, hour: 10, minute: 0 } },
+    ]);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "Bruno Mars" });
+
+    expect(r.tiers.map((t) => t.startsAt)).toEqual(["2026-09-14T02:00:00.000Z"]);
+    expect(r.onSaleAt).toBe("2026-09-14T02:00:00.000Z");
+  });
+
+  // The answer may be in the cache that cannot be read, and the stored row keeps
+  // its release time, so the question waits for the next run.
+  it("does not pay for a page again while the cache cannot be read", async () => {
+    mockCacheDown({ read: true });
+
+    const r = await extractOnSale("sportshub", SIG, { title: "Bruno Mars" });
+
+    expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+    expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
   });
 
   it("wraps the scraped text as untrusted input", async () => {

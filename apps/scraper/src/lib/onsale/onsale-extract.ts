@@ -36,7 +36,9 @@ import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
 import {
   getCachedOnSale,
   putCachedOnSale,
+  type CachedOnSale,
   type OnSaleTier,
+  type PutCachedOnSaleInput,
 } from "../deepseek/deepseek-onsale-cache.js";
 import {
   recordCallDetail,
@@ -46,6 +48,7 @@ import {
 import { parseOnSaleAnswer, type OnSaleAnswer } from "./onsale-answer.js";
 import { minimalOnSaleText, parseOnSaleTiers } from "./onsale-parse.js";
 import { SGT } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 /**
  * Bounded output — an uncapped call here is an uncapped bill, and one event
@@ -211,6 +214,35 @@ export interface ExtractOnSaleResult {
 
 const EMPTY: ExtractOnSaleResult = { onSaleAt: null, tiers: [], cached: false };
 
+/** A cache step failed: log it and put it in the digest, one line per step with a count. */
+function reportCacheFailure(source: string, step: "read" | "write", err: unknown): void {
+  const message = err instanceof Error ? err.message : String(err);
+  console.warn(`[onsale] deepseek_onsale_cache ${step} failed for ${source}, continuing:`, message);
+  recordStructureWarning({
+    source,
+    selector: `on-sale answer cache ${step}`,
+    detail:
+      step === "read"
+        ? "stored release times not read — a page that only DeepSeek can read gets none this run"
+        : "release times not cached — a later run reads the page again, and may pay DeepSeek again",
+    sample: message,
+    kind: "database",
+  });
+}
+
+/** Store an answer for the next run. This run has its release times either way. */
+async function store(
+  source: string,
+  signature: string,
+  answer: PutCachedOnSaleInput,
+): Promise<void> {
+  try {
+    await putCachedOnSale(source, signature, answer);
+  } catch (err) {
+    reportCacheFailure(source, "write", err);
+  }
+}
+
 /**
  * Extract the release ladder for one event, cache-first.
  *
@@ -229,8 +261,9 @@ const EMPTY: ExtractOnSaleResult = { onSaleAt: null, tiers: [], cached: false };
  * A FAILED call is billed in the digest but NOT cached: caching a failure
  * would freeze it for the full 365-day TTL.
  *
- * Never throws. A release time we could not read is a missing badge; an
- * exception here would abort the scrape and lose the whole batch.
+ * A cache that fails costs no release time that the code can read (#708). It is
+ * in the digest. While it cannot be read, DeepSeek is not asked: the answer may
+ * be in it, and `planUpsert` keeps the release time that the row already has.
  */
 export async function extractOnSale(
   source: string,
@@ -239,7 +272,14 @@ export async function extractOnSale(
 ): Promise<ExtractOnSaleResult> {
   if (!signature.trim()) return EMPTY;
 
-  const cached = await getCachedOnSale(source, signature);
+  let cached: CachedOnSale | null = null;
+  let isUnread = false;
+  try {
+    cached = await getCachedOnSale(source, signature);
+  } catch (err) {
+    isUnread = true;
+    reportCacheFailure(source, "read", err);
+  }
   if (cached) {
     // Only DeepSeek's answers saved a call. The cache also holds what the code
     // below reads for free, about nine rows in ten.
@@ -254,7 +294,7 @@ export async function extractOnSale(
   const parsed_tiers = parseOnSaleTiers(signature);
   if (parsed_tiers.length > 0) {
     const onSaleAt = releaseInstant(parsed_tiers);
-    await putCachedOnSale(source, signature, {
+    await store(source, signature, {
       onSaleAt,
       tiers: parsed_tiers,
       // Structural extraction, not a judgement — there is no model estimate to
@@ -270,9 +310,10 @@ export async function extractOnSale(
   if (!minimal) {
     // Nothing with a date in it, so there is no question to ask. Still a real
     // answer — "checked, nothing extractable" — so it is cached (hard rule 2).
-    await putCachedOnSale(source, signature, { onSaleAt: null, tiers: [], confidence: 100 });
+    await store(source, signature, { onSaleAt: null, tiers: [], confidence: 100 });
     return EMPTY;
   }
+  if (isUnread) return EMPTY;
 
   const question = { source, title: event.title, text: minimal };
   const { response: answer } = await askDeepSeek(ONSALE_SPEC, question).catch((err: unknown) => {
@@ -304,7 +345,7 @@ export async function extractOnSale(
   // signature means we DID read release wording, so "nothing upcoming in it"
   // is a real answer worth remembering (hard rule 2). Only an EMPTY signature
   // — handled at the top — is treated as a suspected read failure.
-  await putCachedOnSale(source, signature, { onSaleAt, tiers, confidence });
+  await store(source, signature, { onSaleAt, tiers, confidence });
 
   return { onSaleAt, tiers, cached: false };
 }
