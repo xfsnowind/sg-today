@@ -658,11 +658,13 @@ function readTimes(list: string): { start_time: string; end_time: string | null 
 /**
  * The sessions of the dated lines. A date without a month or a year has those of the
  * date after it. In a list without any year it is `yearOf`, as in `tryParseGrouped`.
+ * `isAlone` says that no pattern above reads the text too.
  */
 export function readPureDates(
   asWritten: string,
   yearOf: (month: number, day: number) => number,
   source?: string,
+  isAlone = false,
 ): { sessions: OccurrenceInsert[]; isSchedule: boolean } {
   const text = nameEachDay(asWritten);
   // Another spelling counts only when the whole text is schedule.
@@ -692,7 +694,7 @@ export function readPureDates(
     dates.forEach(({ year, month, day }, i) => {
       // The patterns above report a last date that does not exist, unless it was spelled
       // in a way that they do not read.
-      const reported = !dates[i + 1] && spelling === text;
+      const reported = !isAlone && !dates[i + 1] && spelling === text;
       const date = ymdOrReport(year, month, day, text, reported ? undefined : source);
       if (date) sessions.push(...times.map((time) => ({ date, ...time })));
     });
@@ -1000,7 +1002,7 @@ function sessionsInRange(
  *
  * Without a range all lines have to be schedule (#764): "Sun (19 Apr 2026): 3pm & 8pm". Then,
  * and beside a range, a line of weekdays alone holds for the run, as in `readWeekdaysAndDates`.
- * The other lines have the sessions that the older patterns give.
+ * In a text with other lines too, the older patterns read what is no range.
  *
  * A date of another line can be outside the run, such as a preview or the hours of the box
  * office. `ofRun` is the sessions without those, or all when the run has none of them.
@@ -1045,7 +1047,8 @@ export function readDatesInBrackets(
   const dated = isSchedule
     ? opened.split("\n").filter((line) => readPureLines(line, DATED, DATED_REMARK).whole)
     : [opened];
-  const readDated = (from?: string) => readPureDates(dated.join("\n"), yearOf, from).sessions;
+  const readDated = (from?: string) =>
+    readPureDates(dated.join("\n"), yearOf, from, isSchedule).sessions;
   const hasDates = isSchedule && opened !== rest && readDated().length > 0;
   if (ranged.length === 0 && !hasDates) return null;
 
@@ -1053,8 +1056,9 @@ export function readDatesInBrackets(
   const read = [
     ...(readWeekdaysAndDates(opened, runText, yearOf, listed, ranged) ?? ranged),
     ...readDated(source),
-    ...older(rest),
     ...older(slips.join("\n")),
+    // `tryParseGrouped` does not see the year in brackets, so it reads only what is left (#764).
+    ...(isSchedule ? [] : older(rest)),
   ].sort(byTime);
   const sessions = read.filter((o, i) => i === 0 || byTime(read[i - 1], o) !== 0);
   const { startDate = "", endDate = "9999" } = run;
