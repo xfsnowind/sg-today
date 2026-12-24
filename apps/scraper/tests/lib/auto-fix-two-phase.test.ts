@@ -110,7 +110,7 @@ describe("processAutoFix: two-phase", () => {
 
     expect(callDeepSeek).toHaveBeenCalledTimes(2);
     expect(callDeepSeek.mock.calls[1][2].learnRule).toBe(true);
-    expect(r.ruleSaved).toBe(true);
+    expect(r.learned?.saved).toBe(true);
     expect(saveRule).toHaveBeenCalled();
   });
 
@@ -127,7 +127,7 @@ describe("processAutoFix: two-phase", () => {
     expect(r.resolved).toBe(true);
     expect(r.startTime).toBe("2026-09-05T10:00:00+08:00");
     // Rule simply wasn't learned this round.
-    expect(r.ruleSaved).toBe(false);
+    expect(r.learned).toBeNull();
     expect(saveRule).not.toHaveBeenCalled();
   });
 

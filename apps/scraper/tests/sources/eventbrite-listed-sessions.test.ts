@@ -22,13 +22,13 @@ vi.stubGlobal("fetch", mockFetch);
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
 
-/** What is stored for an event listed from `first` to `last` with this description, read at `now`. */
-async function stored(
+/** The row of an event listed from `first` to `last` with this description, read at `now`. */
+async function written(
   now: string,
   first: string,
   last: string,
   description: string,
-  listed: { name?: string; summary?: string; end_time?: string } = {},
+  listed: { name?: string; summary?: string; start_time?: string; end_time?: string } = {},
 ) {
   vi.useRealTimers();
   vi.useFakeTimers({ now: new Date(`${now}+08:00`), toFake: ["Date"] });
@@ -56,7 +56,12 @@ async function stored(
     return { ok: true, status: 200, json: async () => body };
   });
   await scrapeEventbrite();
-  const [row] = takeUpserted();
+  return takeUpserted()[0];
+}
+
+/** What is stored of that row. */
+async function stored(...listing: Parameters<typeof written>) {
+  const row = await written(...listing);
   const sgt = (iso: string | null | undefined) =>
     iso && new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 16);
   return {
@@ -119,6 +124,22 @@ describe("eventbrite: a description that opens with the dates of its sessions", 
     const row = await stored("2027-01-05T03:00", "2026-12-05", "2027-01-30", `${list}\n${more}`);
     expect(row.start).toBe("2027-01-09T10:00");
     expect(row.sessions?.map((s) => s.date)).toEqual(days.split(" "));
+  });
+
+  it("has the text it stores for a pattern, which is not the whole list", async () => {
+    const list = `${LISTED}\n${"Bring an apron. ".repeat(10)}`;
+    const row = await written("2026-07-20T10:00", "2026-08-01", "2026-08-15", list);
+    const excerpt = list.slice(0, 120).replaceAll("\n", " ");
+    expect(row.raw_date_text).toBe(`2026-08-01 08:00 | desc: ${excerpt}`.trim());
+    expect(row.recurrence_pattern).toBe(row.raw_date_text);
+  });
+
+  // The daily purge deletes a row by its end (#612).
+  it("has no end when neither its dates nor the API give a time for one", async () => {
+    const notes = "Sat, 1 Aug 2026: 3pm\nSat, 15 Aug 2026: 3pm";
+    const days = { start_time: "00:00", end_time: "00:00" };
+    const row = await stored("2026-07-20T10:00", "2026-08-01", "2026-08-15", notes, days);
+    expect(row).toMatchObject({ start: "2026-08-01T15:00", end: null, recurring: true });
   });
 
   it("has both sessions of a day", async () => {

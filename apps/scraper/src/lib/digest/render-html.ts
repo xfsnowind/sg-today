@@ -595,7 +595,7 @@ const EVENT: Col<{ title: string }> = {
  * Render a timestamp for the digest, in SGT.
  *
  * Was a regex slice of the ISO digits, which is only correct when the string
- * happens to be written in SGT. It is not always: `auto-fix.ts` builds
+ * happens to be written in SGT. It is not always: `date-answer.ts` builds
  * `"...T00:00:00+08:00"` for a fresh answer, while the same answer replayed
  * from `deepseek_date_cache` (a `timestamptz` column) comes back as
  * `"2026-09-20T16:00:00+00:00"`. Slicing that printed SGT midnight as

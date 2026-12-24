@@ -3,6 +3,7 @@ import {
   formatSgtDayShort,
   formatSgtIso,
   formatSgtShort,
+  isSGTMidnight,
   isValidIsoDay,
   parseDayRange,
   sgtParts,
@@ -10,7 +11,7 @@ import {
 } from "@sg-today/types";
 
 // packages/types has no test run of its own. The rest of time.ts is covered by
-// lib/event-utils.test.ts and the callers' tests.
+// the callers' tests.
 
 const ms = (iso: string) => Date.parse(iso);
 
@@ -115,5 +116,82 @@ describe("parseDayRange", () => {
 
   it("drops an inverted pair whole", () => {
     expect(parseDayRange("2026-12-26", "2026-12-24")).toEqual({ from: null, to: null });
+  });
+});
+
+describe("isSGTMidnight", () => {
+  describe("returns true for SGT midnight", () => {
+    it("explicit +08:00 offset at 00:00 (NatGallery placeholder shape)", () => {
+      // 2025-04-02T00:00:00.000+08:00 — the exact shape NatGallery JSON-LD uses
+      expect(isSGTMidnight("2025-04-02T00:00:00.000+08:00")).toBe(true);
+    });
+
+    it("16:00 UTC = 00:00 SGT next day", () => {
+      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
+    });
+
+    it("date-only string (parsed as UTC midnight = 08:00 SGT) is NOT SGT midnight", () => {
+      // 2026-04-13 = 2026-04-13T00:00:00Z = 2026-04-13T08:00:00 SGT
+      expect(isSGTMidnight("2026-04-13")).toBe(false);
+    });
+  });
+
+  describe("returns false for non-midnight SGT", () => {
+    it("UTC midnight is 08:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T00:00:00Z")).toBe(false);
+    });
+
+    it("noon UTC is 20:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T12:00:00Z")).toBe(false);
+    });
+
+    it("01:00 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T01:00:00+08:00")).toBe(false);
+    });
+
+    it("23:59 SGT", () => {
+      expect(isSGTMidnight("2026-04-13T23:59:00+08:00")).toBe(false);
+    });
+
+    it("11:33 SGT (OUTBOUND placeholder shape)", () => {
+      expect(isSGTMidnight("2025-05-26T11:33:00.000+08:00")).toBe(false);
+    });
+
+    it("00:01 SGT (one minute past midnight)", () => {
+      expect(isSGTMidnight("2026-04-13T00:01:00+08:00")).toBe(false);
+    });
+  });
+
+  describe("equivalent representations of the same SGT instant", () => {
+    it("0000 SGT == 1600 UTC previous day == 1100 EST same day", () => {
+      // All three represent 2026-04-13T00:00 SGT
+      expect(isSGTMidnight("2026-04-13T00:00:00+08:00")).toBe(true);
+      expect(isSGTMidnight("2026-04-12T16:00:00Z")).toBe(true);
+      expect(isSGTMidnight("2026-04-12T11:00:00-05:00")).toBe(true);
+    });
+  });
+
+  describe("edge cases", () => {
+    it("returns false for null/undefined/empty", () => {
+      expect(isSGTMidnight(null)).toBe(false);
+      expect(isSGTMidnight(undefined)).toBe(false);
+      expect(isSGTMidnight("")).toBe(false);
+    });
+
+    it("returns false for malformed strings", () => {
+      expect(isSGTMidnight("not-a-date")).toBe(false);
+    });
+
+    it("non-zero seconds at SGT midnight is NOT midnight (we require :00:00)", () => {
+      expect(isSGTMidnight("2026-04-13T00:00:30+08:00")).toBe(false);
+    });
+
+    it("year boundary SGT midnight", () => {
+      expect(isSGTMidnight("2026-01-01T00:00:00+08:00")).toBe(true);
+    });
+
+    it("leap-year SGT midnight", () => {
+      expect(isSGTMidnight("2024-02-29T00:00:00+08:00")).toBe(true);
+    });
   });
 });
