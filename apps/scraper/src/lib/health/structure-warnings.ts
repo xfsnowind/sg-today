@@ -70,7 +70,8 @@ export interface StructureWarning {
    * session on a day the calendar does not have, "29 Feb 2027" (#269), an
    * event whose own start or end is on such a day (#598), the run's own rows in
    * `scraper_runs` (#156), the later shows of a gbtb week whose text says more
-   * than the parser knows (#689), or the shows that cards name while the data blob of
+   * than the parser knows (#689), the weekly shows of notes that also have dates and a
+   * line that cannot be read (#797), or the shows that cards name while the data blob of
    * sportshub's listing cannot be read (#293). Filed under Watch and never escalates: a show
    * postponed to "To be announced" can stay so for weeks (PR #327 review).
    *

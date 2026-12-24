@@ -316,7 +316,7 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     });
 
     it.each([
-      ["a line that is no schedule", `${PLAY.event_date_notes}<br>Doors open early`],
+      ["a line that is not read", `${PLAY.event_date_notes}<br>Doors open at 7pm`],
       ["days of the run that no line names", "Thu & Fri (15 Apr - 16 Apr 2027): 3pm - 5pm"],
     ])("keeps the row after them beside %s", async (_, event_date_notes) => {
       const event_date = "Wed, 14 Apr - Sat, 24 Apr 2027";
@@ -484,6 +484,66 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
         });
       },
     );
+  });
+
+  // The page has one more line, and the shows on Saturdays and Sundays were on no day of the site.
+  describe("a line below the schedule that says nothing of when (#797)", () => {
+    const event = (event_date: string, event_date_notes: string) => ({
+      alias: "winter0127",
+      start_date: "Fri, 01 Jan 2027",
+      end_date: "Sun, 28 Mar 2027",
+      listed: event_date,
+      event_date,
+      event_date_notes,
+    });
+    const RUNS = ["Fri, 1 Jan - Sun, 28 Mar 2027", "1 Jan - 28 Mar 2027"];
+    const REMARK = "Doors open an hour before";
+
+    it.each(
+      RUNS.flatMap((run) => [
+        [run, "2027-01-05", "2027-01-09T15:00:00+08:00"],
+        [run, "2027-03-22", "2027-03-27T15:00:00+08:00"],
+      ]),
+    )("has the 26 shows of '%s', on %s", async (run, today, start) => {
+      const notes = `Sat & Sun: 3pm - 5pm<br>Sun, 21 Mar 2027: 3pm - 5pm<br>${REMARK}`;
+      const row = await rowAt(`${today}T03:00`, event(run, notes));
+      expect(row).toMatchObject({ start, is_recurring: true });
+      expect(row.end).toBe("2027-03-28T17:00:00+08:00");
+      expect(row.shows).toHaveLength(26);
+    });
+
+    it.each([
+      ["a date", "Sun (21 Mar 2027): 11am"],
+      ["a range", "Sun (21 Mar - 21 Mar 2027): 11am"],
+    ])("has the weekdays beside %s in brackets", async (_, line) => {
+      const notes = `Sat & Sun: 3pm - 5pm<br>${line}<br>${REMARK}`;
+      const row = await rowAt("2027-03-20T03:00", event(RUNS[0], notes));
+      expect(row.start).toBe("2027-03-20T15:00:00+08:00");
+      expect(row.shows).toHaveLength(26);
+      expect(row.shows.slice(-4)).toEqual([
+        "2027-03-20 15:00 17:00",
+        "2027-03-21 11:00",
+        "2027-03-27 15:00 17:00",
+        "2027-03-28 15:00 17:00",
+      ]);
+    });
+
+    // On the 20th the 13th was over, and the site had the event on no day.
+    it.each(
+      RUNS.flatMap((run) => [
+        [run, "2027-02-01"],
+        [run, "2027-03-20"],
+      ]),
+    )("is open every day of '%s' beside one date, on %s", async (run, today) => {
+      const notes = "Opening hours: 10am - 6pm<br>Sat, 13 Mar 2027: 10am - 8pm";
+      const row = await rowAt(`${today}T03:00`, event(run, notes));
+      expect(row).toMatchObject({ start: `${today}T10:00:00+08:00`, is_recurring: true });
+      expect(row.end).toBe("2027-03-28T18:00:00+08:00");
+      expect(row.shows).toHaveLength(87);
+      expect(row.shows.filter((show) => show.startsWith("2027-03-13"))).toEqual([
+        "2027-03-13 10:00 20:00",
+      ]);
+    });
   });
 
   it("takes no show from event_date when the notes say more than it", async () => {
