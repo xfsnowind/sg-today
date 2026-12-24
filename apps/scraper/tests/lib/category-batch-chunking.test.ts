@@ -5,7 +5,7 @@
  * CHANGED 2026-11-14: it replaces `partitionAnchorBatches`, which split events
  * into homogeneous short / long anchor lanes. With thinking disabled on the
  * category call the anchor task costs ~12 output tokens per event, so the split
- * only added calls. See `category-buffer-lanes.test.ts` for the history.
+ * only added calls. See `category-fix-buffer.test.ts` for the history.
  */
 import { describe, it, expect, vi } from "vitest";
 

@@ -82,7 +82,7 @@ describe("processBatch → DeepSeek call log", () => {
     // toMatchObject, not toEqual: this test owns the "one row, labelled with the
     // batch size" contract. The row also carries the batch's member titles for
     // the digest's bottom section (pinned by email-category-batch-detail.test.ts
-    // and category-batch-records-titles.test.ts); asserting exact shape here
+    // and by the title case below); asserting exact shape here
     // would make every additive field a failure in an unrelated test.
     expect(s.calls[0]).toMatchObject({
       source: "category-batch",
@@ -136,5 +136,58 @@ describe("processBatch → DeepSeek call log", () => {
     expect(getStats().calls).toHaveLength(0);
     expect(mockFetchWithUsage).not.toHaveBeenCalled();
     delete process.env.SKIP_DEEPSEEK;
+  });
+
+  // The renderer is pinned by email-category-batch-detail.test.ts, but a working
+  // renderer over a field nobody fills shows an empty section forever and no test
+  // would fail, like the `last_used_at` column that had no writer for months.
+  it("records every event title and source in the batch", async () => {
+    mockFetchWithUsage.mockResolvedValueOnce({
+      parsed: { results: [] },
+      usage: { prompt: 575, completion: 322, total: 897 },
+      attempts: 1,
+      timedOut: false,
+    });
+
+    await processBatch(
+      [
+        {
+          id: "1",
+          source_id: "a",
+          title: "Chinatown Heritage Night Walk",
+          description: null,
+          source: "visitsg",
+          category: ["others"],
+        },
+        {
+          id: "2",
+          source_id: "b",
+          title: "Toastmasters Public Speaking",
+          description: null,
+          source: "meetup",
+          category: ["others"],
+        },
+      ],
+      { learnAnchor: false },
+    );
+
+    const { calls } = getStats();
+    expect(calls).toHaveLength(1);
+    const [rec] = calls;
+    expect(rec.source).toBe("category-batch");
+    // The compact one-line label is unchanged — the detail is additive.
+    expect(rec.title).toBe("2 events");
+    expect(rec.batch_titles).toEqual([
+      "Chinatown Heritage Night Walk",
+      "Toastmasters Public Speaking",
+    ]);
+    expect(rec.batch_sources).toEqual(["visitsg", "meetup"]);
+    // (source, source_id) is the identity the deepseek_category_cache is keyed
+    // on, so it is the only thing that can distinguish "this event was re-sent
+    // because its answer never got cached" from "this is a genuinely new
+    // listing that happens to share a title with yesterday's". Eventbrite
+    // republishes recurring promo listings under a fresh source_id daily, which
+    // makes titles alone actively misleading.
+    expect(rec.batch_source_ids).toEqual(["a", "b"]);
   });
 });
