@@ -27,7 +27,11 @@ import { parseSisticRunEnd } from "./sistic.js";
 export interface SisticDetailResponse {
   event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
   event_date_notes?: string | null; // HTML with detailed schedule
-  publish_end_date_time?: string | null; // always 23:59, NOT event time
+  /**
+   * When the page is taken down, SGT: at the end of the last show, or at 23:59 of a later day.
+   * No time of an event.
+   */
+  publish_end_date_time?: string | null;
   /**
    * Ticket release moment, SGT wall-clock with NO offset
    * (`"2026-07-20T15:00:00"`). Present on 100% of upcoming concert details
@@ -239,6 +243,43 @@ function lastDayOf(detail: SisticDetailResponse, bounds: RunBounds): string | un
   const { startDate, endDate } = listedRun(bounds);
   const written = parseEventDateExplicit(detail.event_date, undefined, startDate)?.lastDate;
   return endDate && written && written > endDate ? written : endDate;
+}
+
+/**
+ * The bounds and the date text of a run that is longer on its page than in the listing (#844), or
+ * null when the listing's hold. khufu2027 was extended until April, and SISTIC still listed it
+ * until November: the site had it on no day in between.
+ *
+ * An end can be mistyped too. So the listing's own days have to be among those of the page, and
+ * the page has to be up until its last one. Any other later end goes to the digest.
+ */
+export function extendedRun(
+  event: ScraperEvent,
+  detail: SisticDetailResponse,
+  bounds: RunBounds,
+): { bounds: RunBounds; dateText: string } | null {
+  const { startDate, endDate } = listedRun(bounds);
+  const lastDay = lastDayOf(detail, bounds);
+  if (!detail.event_date || !endDate || !lastDay || lastDay === endDate) return null;
+  const firstDay = parseEventDateExplicit(detail.event_date, undefined, startDate)!.firstDate;
+  const dateText = notesText(detail.event_date).trim();
+  const isUp = (detail.publish_end_date_time ?? "").slice(0, 10) >= lastDay;
+  if (firstDay <= endDate && isUp) {
+    const written = sgtInstant(`${lastDay}T00:00:00+08:00`).toFormat("d MMM yyyy");
+    return { bounds: { ...bounds, endDate: written }, dateText };
+  }
+  recordStructureWarning({
+    source: "sistic",
+    selector: "run after the listing's",
+    detail:
+      `${event.source_id}: the page says "${dateText}", until ${lastDay}, and the listing ends on ` +
+      `${endDate}. The end of the listing stands, because ` +
+      (isUp ? "its days are not in the run of the page" : "the page is not up for that long"),
+    subject: event.source_id,
+    url: event.source_url ?? undefined,
+    kind: "unwritten",
+  });
+  return null;
 }
 
 /** A day later than this after a run is nearer to it in the year before. */
