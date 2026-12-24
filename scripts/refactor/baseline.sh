@@ -13,7 +13,7 @@ TESTS=(apps/scraper/tests apps/scraper/src/social/__tests__ apps/web/tests apps/
 SRC_IGNORE="**/__tests__/**,**/*.test.*,**/*.spec.*,**/tests/**,**/scripts/refactor/**"
 
 # jscpd reads .gitignore but not its `!` negations, so it skips the tracked
-# apps/scraper/scripts/agent-retry*.ts files. Copy the tracked files to a clean
+# apps/scraper/scripts/agent-retry-comprehensive.ts. Copy the tracked files to a clean
 # tree and scan that with --no-gitignore instead.
 TREE="$(mktemp -d)"
 trap 'rm -rf "$TREE"' EXIT
