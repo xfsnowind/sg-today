@@ -160,7 +160,7 @@ ledger total_http_requests 1
 
 ## a date in another format
 +0s POST https://api.deepseek.com/chat/completions {"Content-Type":"application/json","Authorization":"Bearer <key>"} body 1
-+65s console.warn [deepseek] heritage-fest: date answer not in the prompt's format, treated as no answer: {"start_date":"2026-09-05","start_time":"10am","end_date":null,"end_time":"12:00"}
++65s console.warn [deepseek] heritage-fest: answer not in the prompt's format, treated as no answer: {"extracted":{"start_date":"2026-09-05","start_time":"10am","end_date":null,"end_time":"12:00"},"confidence":92}
 returned {"failure":"unparseable","response":null}
 ledger date_calls_by_source {"heritage-fest":1}
 ledger total_api_calls 1

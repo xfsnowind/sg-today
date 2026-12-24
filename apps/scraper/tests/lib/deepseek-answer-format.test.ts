@@ -137,11 +137,14 @@ describe("#285 callDeepSeekWithFailure: the four fields are checked at the bound
 
   // sistic reads an hour past 23 as the next day on purpose (normalizeOverflowTime,
   // 391dacf1: "some SISTIC/DeepSeek responses use entertainment-industry
-  // midnight-rollover notation"), so the check is on the shape, not the range.
+  // midnight-rollover notation"), so its detail call asks for those hours to pass.
   it('keeps an hour past 23 ("27:00"), which sistic normalizes to the next day', async () => {
     answer({ ...WELL_FORMED, start_time: "27:00" });
 
-    const out = await callDeepSeekWithFailure("sistic", "Late show", { title: "Late show" });
+    const out = await callDeepSeekWithFailure("sistic", "Late show", {
+      title: "Late show",
+      keepHoursPastMidnight: ["start_time"],
+    });
 
     expect(out.response?.extracted.start_time).toBe("27:00");
   });

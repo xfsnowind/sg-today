@@ -72,7 +72,8 @@ export async function processPriceAutoFix(
   let ruleSavedActive = false;
   let ruleSaveError: string | null = null;
   if (rule && confident) {
-    const shouldBeActive = is_reusable && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
+    // `=== true`: an answer can leave it out, and `savePricePattern` takes undefined as active.
+    const shouldBeActive = is_reusable === true && confidence >= CONFIDENCE_THRESHOLD_ACTIVATE;
     // Widening WHEN a rule is saved must not widen WHAT is accepted.
     const unsafe = checkRuleCandidate(rule);
     if (unsafe) {
