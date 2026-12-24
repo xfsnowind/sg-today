@@ -28,6 +28,7 @@ import { isRegexPatternSafe, isRuleBodySafe } from "@sg-today/rule-safety";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RULE_ENGINE = new URL("../../src/lib/rules/rule-engine.ts", import.meta.url).href;
+const LEARNED_RULES = new URL("../../src/lib/rules/learned-rules.ts", import.meta.url).href;
 const EMAIL = new URL("../../src/lib/digest/send.ts", import.meta.url).href;
 
 /** A bound for the child, below the 20 s test timeout. No case loops; this only caps a runaway. */
@@ -53,7 +54,8 @@ register(${JSON.stringify("data:text/javascript," + encodeURIComponent(RESOLVE_H
 const say = (o) => writeSync(1, JSON.stringify(o) + "\\n");
 console.warn = () => {};
 console.log = () => {};
-const { tryRules, drainRuleFailures } = await import(${JSON.stringify(RULE_ENGINE)});
+const { tryRules } = await import(${JSON.stringify(RULE_ENGINE)});
+const { drainRuleFailures } = await import(${JSON.stringify(LEARNED_RULES)});
 const ruleOf = (body) => ({ id: "r1", source: "sistic", pattern_name: "huge-text",
   regex_pattern: ${JSON.stringify("Dec \\d{4}")}, extract_logic: body, priority: 5, is_active: true });
 const TEXT = "Sat, 12 Dec 2026";

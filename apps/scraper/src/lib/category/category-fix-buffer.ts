@@ -18,7 +18,7 @@ import {
   chunkCategoryBatches,
   processBatch,
   type SuspiciousCategoryEvent,
-} from "./category-fix.js";
+} from "./category-batch.js";
 
 export type BufferedSuspiciousEvent = SuspiciousCategoryEvent;
 

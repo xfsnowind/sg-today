@@ -106,7 +106,7 @@ For future fixture work, follow what the first cut did:
    `extractCards` directly when possible — they're synchronous, take a
    single string, and need no mocks.
 2. **Mock only when the source file transitively imports supabase / upsert
-   / inline-autofix.** Three lines of `vi.mock(...)` at the top of the
+   / an autofix backstop.** Three lines of `vi.mock(...)` at the top of the
    test file are enough; never wrap the parser in a runner.
 3. **Frozen `Date` for time-dependent parsers** (e.g. `parseHeritageFestDate`).
    The "year inference" path drifts with the system clock; pass a frozen

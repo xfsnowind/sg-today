@@ -88,6 +88,8 @@ const written = (suffix: string) => {
 const ids = (name: string) =>
   (JSON.parse(written(`${name}.json`)) as Array<{ id: string }>).map((r) => r.id);
 
+const printed: string[] = [];
+
 beforeAll(async () => {
   vi.stubGlobal(
     "fetch",
@@ -95,7 +97,9 @@ beforeAll(async () => {
       throw new Error("offline");
     }),
   );
-  vi.spyOn(console, "log").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation((line: string) => {
+    printed.push(...line.split("\n"));
+  });
   process.argv = ["node", "social-fb-pool.ts", "--weekend", "2026-12-18"];
   await import("../../scripts/social-fb-pool.ts");
   vi.unstubAllGlobals();
@@ -123,6 +127,25 @@ describe("social:fb-pool: each pool is cut at its own groups' first post", () =>
   it("drops a Tuesday deadline from the weekend pool and keeps it in the week pool", () => {
     expect(ids("_pool")).not.toContain("closes-tue");
     expect(ids("_pool-week")).toContain("closes-tue");
+  });
+});
+
+describe("social:fb-pool: the printed post dates", () => {
+  const linesOf = (group: string) => {
+    const i = printed.findIndex((l) => l.includes(group));
+    return printed.slice(i, i + 2).map((l) => l.trim());
+  };
+  const utm = "utm_source=facebook&utm_medium=group";
+
+  it("names a group's list, its day and hour, and the link to paste", () => {
+    expect(linesOf("Sengkang & Punggol Neighbours")).toEqual([
+      "3 Sengkang & Punggol Neighbours [week list]: 2026-12-15, 10am (group's best: 8–9am)",
+      `link: https://sgtoday.sg/events/week?${utm}&utm_campaign=sk-pg-neighbours&utm_content=2026-12-w3`,
+    ]);
+    expect(linesOf("Great Activities For Kids")).toEqual([
+      "5 Great Activities For Kids in Singapore [weekend list]: 2026-12-17, 5pm (group's best: 8–9pm)",
+      `link: https://sgtoday.sg/events/weekend/family?${utm}&utm_campaign=kiddygreat&utm_content=2026-12-w3`,
+    ]);
   });
 });
 

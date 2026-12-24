@@ -6,6 +6,7 @@
  */
 
 import { MONTH_MAP, rangeEndOrReport, ymdOrReport } from "../dates/date-utils.js";
+import type { DateHints } from "../dates/date-handler.js";
 import { NO_DATE, yearOfFirstDay, type ScheduleResult } from "../dates/schedule-parser.js";
 
 function writtenDay(raw: string): { year: number; month: number; day: number } | null {
@@ -152,15 +153,14 @@ function preferStructured(eventDerived: string | null, structured: string | null
  * Source handler — date range from raw_date_text. Time is absent there (it
  * comes from the SISTIC detail API), so start/end times are null.
  *
- * Optional context fields carry the SISTIC API's explicit-year strings:
+ * The hints carry the SISTIC API's explicit-year strings:
  * `startDate` (e.g. "Sun, 28 Sep 2025") and `endDate` ("Sun, 21 Jun 2026").
  * When present the structured year wins over event_date's end-anchored
  * inferred year — see `preferStructured` above.
  */
-export function handle(rawText: string, context?: Record<string, unknown>): ScheduleResult | null {
-  const startDate = (context?.startDate as string | undefined) ?? null;
-  const endDate = (context?.endDate as string | undefined) ?? null;
-  const [startISO, endISO] = parseDateField(rawText, startDate, endDate);
+export function handle(rawText: string, hints?: DateHints): ScheduleResult | null {
+  const startDate = hints?.startDate;
+  const [startISO, endISO] = parseDateField(rawText, startDate, hints?.endDate);
   // A first day that is not on the calendar. After a null the shared parser takes
   // the last day of the run for its start.
   if (!startISO) return startDate && writtenDay(startDate) ? NO_DATE : null;

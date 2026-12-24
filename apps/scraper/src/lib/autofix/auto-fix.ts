@@ -20,8 +20,7 @@ import {
 } from "../deepseek/deepseek-stats.js";
 import { isCoveredByActiveRule, saveRule } from "../rules/rule-engine.js";
 import { validateRuleBeforePersist } from "../rules/rule-validator.js";
-import { isRuleBodySafe } from "../rules/rule-safety.js";
-import { isRegexPatternSafe } from "@sg-today/rule-safety";
+import { checkRuleCandidate } from "../rules/learned-rules.js";
 import { formatSgtIso, type DeepSeekResponse } from "@sg-today/types";
 
 // Issue #8 — tiered confidence thresholds.
@@ -178,7 +177,7 @@ export async function processAutoFix(
     // validateRuleBeforePersist. Both outcomes spend the call first.
     //
     // This is the ONLY gate that can decline before the money is gone: every other
-    // one (isRuleBodySafe, isRegexPatternSafe, validateRuleBeforePersist) runs on a
+    // one (checkRuleCandidate, validateRuleBeforePersist) runs on a
     // response we have already paid for. It is the model's own optimistic
     // self-assessment, so it reduces waste rather than eliminating it — the three
     // post-call safety gates stay mandatory and unchanged, because a learned
@@ -268,19 +267,10 @@ export async function processAutoFix(
       // Phase 2 only runs when both conditions held, so an accepted rule is
       // always active — kept as a named value for the saveRule call below.
       const shouldBeActive = true;
-      // SECURITY: reject bodies that reference host-escape tokens (process,
-      // require, fetch, Function, …) before they ever reach the DB, since the
-      // executor (rule-engine.tryRules) will run them on every scrape. The
-      // vm sandbox is the runtime backstop; this stops persistence up front.
-      if (!isRuleBodySafe(rule.extract_function)) {
-        ruleSaveError = "rule rejected by isRuleBodySafe (unsafe extract_logic body)";
-        reportLearn(false, { reason: "unsafe-body" });
-      } else if (!isRegexPatternSafe(rule.regex_pattern)) {
-        // Gate the regex on WRITE too, not just at execute time (H3): a
-        // ReDoS-prone pattern that slips past a future read-side change would
-        // otherwise persist and hang `regex.test()` on the scraper main thread.
-        ruleSaveError = "rule rejected by isRegexPatternSafe (ReDoS-prone regex_pattern)";
-        reportLearn(false, { reason: "unsafe-regex" });
+      const unsafe = checkRuleCandidate(rule);
+      if (unsafe) {
+        ruleSaveError = unsafe.message;
+        reportLearn(false, { reason: unsafe.reason });
       } else {
         const passesValidation = await validateRuleBeforePersist(source, rule);
         if (!passesValidation) {

@@ -2,7 +2,7 @@
  * The venue pages that visitsg cards link to: which sites we read, and the dates
  * and price a page gives for its event.
  */
-import type { EventInsert } from "@sg-today/types";
+import type { ScraperEvent } from "@sg-today/types";
 import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
 import { extractEventJsonLd } from "../jsonld/jsonld-extractor.js";
 import { AMOUNT, asNumber, MAX_REASONABLE_PRICE, PRICE_NOISE_RE, toNumber } from "./_price-base.js";
@@ -460,7 +460,7 @@ export function readVenuePage(html: string, venue: VenueId, title: string): Venu
  * Write what the venue page says onto the event: its dates replace the card's,
  * its price only fills an empty one. True when it wrote anything.
  */
-export function applyVenuePatch(ev: EventInsert, patch: VenuePatch): boolean {
+export function applyVenuePatch(ev: ScraperEvent, patch: VenuePatch): boolean {
   const { start_time, end_time } = patch;
   const price = ev.price_min == null ? patch.price : null;
 

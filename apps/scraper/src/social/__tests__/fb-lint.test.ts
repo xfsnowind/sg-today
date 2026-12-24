@@ -31,8 +31,7 @@ const rules = (slug: string, body: string) =>
 const strict: FbGroup = {
   ...g("great-activities-for-kids"),
   slug: "strict-fixture",
-  links: false,
-  utmCampaign: null,
+  link: null,
   hashtags: false,
   englishOnly: true,
   capsAudienceLine: true,

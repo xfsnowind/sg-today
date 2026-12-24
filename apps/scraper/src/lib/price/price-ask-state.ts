@@ -24,11 +24,18 @@ import { supabase } from "../store/supabase.js";
 import type { EventInsert } from "@sg-today/types";
 
 /**
- * Whether `events.price_asked_at` exists in the deployed schema. Selecting an
- * unknown column fails the WHOLE request rather than degrading (verified on
- * production), so the pre-migration escape hatch has to gate the read too.
+ * Whether `events.price_asked_at` exists in the deployed schema.
+ *
+ * VERIFIED against production 2026-08-11: an upsert carrying an unknown column
+ * does NOT degrade gracefully — PostgREST rejects the whole request ("Could not
+ * find the 'price_asked_at' column of 'events' in the schema cache") and
+ * `upsertEvents` throws on that error, losing the ENTIRE batch. So this code must
+ * ship able to run against the pre-migration schema: set
+ * `PRICE_ASKED_COLUMN=0` until `20260811000000_add_price_asked_at.sql` is
+ * applied. Defaults to ON, because the steady state is "migration applied" and a
+ * silent default-off would quietly restore the repeat billing.
  */
-function priceAskedColumnEnabled(): boolean {
+export function priceAskedColumnEnabled(): boolean {
   const flag = process.env.PRICE_ASKED_COLUMN;
   return flag !== "0" && flag !== "false";
 }

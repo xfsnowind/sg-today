@@ -1,4 +1,4 @@
-import type { DateFilter } from "@sg-today/types";
+import type { DateFilter, DateView } from "@sg-today/types";
 import { isRangeActive, parseRangeParams, type DateRange } from "@/lib/date-range";
 
 /**
@@ -73,8 +73,6 @@ export function homeQueryString(filters: HomeFilters, search: string, mockDate?:
  * range is its own view: reported as "today", it polluted the Today funnel
  * (review F8).
  */
-export type DateView = DateFilter | "range";
-
 export function dateViewOf(when: DateSelection): DateView {
   return when.kind === "range" ? "range" : when.date;
 }
