@@ -840,9 +840,18 @@ exceptions: to read more, add what a real text needs to that grammar.
   between its ends are not named. Two days that can be one night give none either:
   the end is after midnight, the start is 9pm or later or before 6am, or it is New
   Year's Eve.
+- *Days in a row on a line of a list* are a show on each: "27 - 29 Jan 2027, 8pm" above
+  "30 Jan 2027, 3pm & 8pm" (#669). The lines together say which days have a show. They
+  can begin with "- ". Not when another line has a date in that run, or the text says
+  "every", "weekly" or "Saturdays": the line can then be the whole run.
 - *A closed day* closes nothing here (#334). A line with "closed" is not schedule
   alone, so only the patterns read it: "Closed Mon, Tue - Sun: 10am - 6pm" opens
   Monday too.
+- *Weekdays and dates in one text* give `occurrences` for both (#667). Under a heading
+  with months and a year ("January 2027 Schedule", "January to March 2027 Schedule") the
+  weekdays hold for those months, within the run. Without such a heading they hold for
+  the run, and then the whole text has to be schedule. A date has only the times of its
+  own line. A heading without a year ("June Schedule") is not read.
 - **Known limit.** A time whose label stands on the line below it ("Sat: 8pm, 7pm",
   then "doors open") is a session.
 
@@ -1108,8 +1117,8 @@ Three coupled parts:
    `unsafe-regex` means generated JS or a regex tried to escape its
    sandbox. A combined counter buries the second among the first.
 
-**Both learn call sites report, and that matters.** `auto-fix.ts`
-(`processAutoFix`, reached via `applyDateAutoFix`) and
+**Both learn call sites report, and that matters.** `learnDateRule`
+(`lib/rules/date-rule-learning.ts`, reached via `applyDateAutoFix`) and
 `learnRuleFromInlineCall` map their gates onto the SAME `reason`
 vocabulary; two spellings for one rejection would defeat grouping them.
 Reporting only one of them left the digest contradicting itself, because
@@ -1121,14 +1130,14 @@ same run.
 
 As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
 "Where phase 2 may run" below), so in practice every reported outcome
-comes from `auto-fix.ts`. The parity above is kept rather than removed
+comes from `learnDateRule`. The parity above is kept rather than removed
 because it is what makes the two counts agree, and the helper remains the
 adoption path for a future source whose inline stream is reachable.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
 `audit-local.sh` default) or a missing API key, so neither site may report
-a verdict for it — `auto-fix.ts` keeps the response object instead of
+a verdict for it — `learnDateRule` checks the response before its rule instead of
 collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
 would seed `tmp/deepseek-stats.json` with rejections for a deterministic
 audit run that made zero calls. A call that WAS spent and produced nothing
@@ -1269,7 +1278,7 @@ fast scrapes 3h apart logged identical 19-call breakdowns
 Mechanism:
 
 ```
-caller (2 bypass sites + processAutoFix)
+caller (2 bypass sites + askDate, which serves both backstops)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1468,7 +1477,7 @@ source page text
     │     ├─ confidence ≥ 70 (one-off OR < 80)   → resolve event AND saveRule({ is_active: false })
     │     ├─ rule == null (DeepSeek didn't propose one)
     │     │                                       → resolve event, no rule write
-    │     └─ deepseekResponse === null (SKIP_DEEPSEEK or no key)
+    │     └─ no answer (SKIP_DEEPSEEK, no key, or a failed call)
     │                                            → no-op, review_status stays null
     │
     ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,
@@ -2170,6 +2179,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **`is_recurring` for "Every Sat & Sun" / "Daily" schedules**
   generates occurrences via `shouldGenerateOccurrences` →
   `parseOccurrenceText` → `generateOccurrences`.
+- **Weekly shows with other hours for a period** (Borealis: "Every Sat,
+  Sun & Mon 8.00pm - 8.30pm From 27 Nov 2026 - 3 Jan 2027: 9.05pm -
+  9.20pm"): the parser gives the period as the bounds, for every source,
+  and its shows have the period's hours. The period's last day was read as
+  the only show (#662). With another date behind it the text is not this form.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 

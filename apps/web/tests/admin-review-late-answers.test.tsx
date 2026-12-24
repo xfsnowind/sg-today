@@ -6,6 +6,12 @@
  *   - Slow dates of page 1 replaced those of page 2, whose recurring events
  *     then said "recurring, no occurrences yet".
  *   - Every recurring event said so until its dates were read.
+ * Issue #672, the same page while it reads:
+ *   - The answer to a save closed whatever editor was open, and what was typed
+ *     in it was lost.
+ *   - The total and the alerts of the filter before stayed until the new list
+ *     came.
+ *   - A read from before a save, answered last, replaced the one after it.
  * Supabase is the in-memory fake and fetch a stand-in, so nothing leaves the
  * process.
  */
@@ -91,9 +97,20 @@ const press = async (name: string | RegExp) => {
   fireEvent.click(screen.getAllByRole("button", { name })[0]);
   await settle();
 };
-const titles = () => screen.queryAllByRole("heading", { level: 3 }).map((h) => h.textContent);
+const titles = () => screen.queryAllByText(/^Event /, { selector: "h3" }).map((h) => h.textContent);
+/** Opens the row of an event, or closes it. */
+const click = async (title: string) => {
+  fireEvent.click(screen.getByText(title));
+  await settle();
+};
+/** The first field of the open editor. Its label is not tied to it. */
+const startDate = () =>
+  screen
+    .queryByText("Start Date", { selector: "label" })
+    ?.parentElement!.querySelector<HTMLInputElement>("input");
 
 let saved: (response: Response) => void;
+const answerSave = () => act(async () => saved(Response.json({ ok: true })));
 
 beforeEach(() => {
   held.clear();
@@ -156,10 +173,151 @@ describe("/admin/review, a list that comes after another filter was chosen", () 
     expect(titles()).toEqual(["Event c"]);
 
     db.rows("events")[0].review_status = "confirmed";
-    await act(async () => saved(Response.json({ ok: true })));
+    await answerSave();
 
     expect(titles()).toEqual(["Event a", "Event c"]);
     expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("keeps the list read after a save when one from before it is answered last", async () => {
+    render(<AdminReviewPage />);
+    await settle();
+    await click("Event a");
+    await press("Save Event Only");
+    const answerFirst = answerLate("events");
+    await press("confirmed");
+
+    db.rows("events")[0].review_status = "confirmed";
+    await answerSave();
+    expect(titles()).toEqual(["Event a", "Event c"]);
+
+    await answerFirst();
+    expect(titles()).toEqual(["Event a", "Event c"]);
+    expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("shows no total before the first list is there", async () => {
+    const answerFirst = answerLate("events");
+    render(<AdminReviewPage />);
+    await settle();
+    expect(document.body.textContent).not.toMatch(/\d+ total/);
+    await answerFirst();
+    expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("does not show the total of the filter before while the chosen one is read", async () => {
+    render(<AdminReviewPage />);
+    expect(await screen.findByText("2 total")).toBeInTheDocument();
+    const answerSecond = answerLate("events");
+    await press("confirmed");
+    expect(document.body.textContent).not.toMatch(/\d+ total/);
+    await answerSecond();
+    expect(screen.getByText("1 total")).toBeInTheDocument();
+  });
+
+  it.each(["events", "event_occurrences"])(
+    "does not keep the alert of a failed %s read for the chosen filter",
+    async (table) => {
+      db.rows("events")[0].is_recurring = true;
+      db.fault = (request) => (request.table === table ? FAILED : undefined);
+      render(<AdminReviewPage />);
+      expect(await screen.findByRole("alert")).toBeInTheDocument();
+      db.fault = undefined;
+
+      const answerSecond = answerLate("events");
+      await press("confirmed");
+      expect(screen.queryByRole("alert")).toBeNull();
+      await answerSecond();
+      expect(titles()).toEqual(["Event c"]);
+      expect(screen.queryByRole("alert")).toBeNull();
+    },
+  );
+});
+
+describe("/admin/review, a save answered while another editor is open", () => {
+  /** Saves event "a", then types a date for "b" before the save is answered. */
+  async function saveAndGoOn(turnPage = false) {
+    render(<AdminReviewPage />);
+    await settle();
+    await click("Event a");
+    await press("Save Event Only");
+    if (turnPage) await press("Next page");
+    await click("Event b");
+    fireEvent.change(startDate()!, { target: { value: "2026-10-09" } });
+    db.rows("events")[0].review_status = "confirmed";
+  }
+  /** 49 events for the places after `age`. With two more, the list has a second page. */
+  const plain = (age: number) =>
+    Array.from({ length: 49 }, (_, i) => event(`plain-${i}`, age + 1 + i));
+  beforeEach(() => db.reset({ events: [event("a", 0), event("b", 1), event("c", 2)] }));
+
+  it("keeps what was typed while the list is read again, and after", async () => {
+    await saveAndGoOn();
+    const answerList = answerLate("events");
+    await answerSave();
+    expect(startDate()?.value).toBe("2026-10-09");
+
+    await answerList();
+    expect(startDate()?.value).toBe("2026-10-09");
+    expect(titles()).toEqual(["Event b", "Event c"]);
+    expect(screen.getByText("2 total")).toBeInTheDocument();
+  });
+
+  it("keeps the open event when it is no longer on the page that is read again", async () => {
+    // Without "a", the first event of page 2 is the last of page 1.
+    db.reset({ events: [event("a", 0), ...plain(0), event("b", 50), event("c", 51)] });
+    await saveAndGoOn(true);
+    await answerSave();
+    expect(startDate()?.value).toBe("2026-10-09");
+    expect(titles()).toEqual(["Event b", "Event c"]);
+
+    await click("Event b");
+    expect(titles()).toEqual(["Event c"]);
+  });
+
+  it("keeps only the open event when the list cannot be read again", async () => {
+    db.reset({ events: [event("a", 0), event("b", 1), ...plain(1)] });
+    await saveAndGoOn();
+    expect(screen.getAllByRole("navigation", { name: "Pagination" })).toHaveLength(2);
+    db.fault = () => FAILED;
+    await answerSave();
+    expect(screen.getByRole("alert").textContent).toBe(
+      `Couldn't load events: ${FAILED.error.message}`,
+    );
+    expect(startDate()?.value).toBe("2026-10-09");
+    expect(titles()).toEqual(["Event b"]);
+    expect(screen.queryByRole("navigation", { name: "Pagination" })).toBeNull();
+
+    await click("Event b");
+    expect(titles()).toEqual([]);
+    expect(screen.getByRole("alert")).toBeInTheDocument();
+  });
+
+  it("keeps the editor of the saved event when it was opened again before the answer", async () => {
+    render(<AdminReviewPage />);
+    await settle();
+    await click("Event a");
+    await press("Save Event Only");
+    await click("Event a");
+    await click("Event a");
+    fireEvent.change(startDate()!, { target: { value: "2026-10-09" } });
+    db.rows("events")[0].review_status = "confirmed";
+    await answerSave();
+    expect(startDate()?.value).toBe("2026-10-09");
+  });
+
+  it("leaves the open editor with its list, and only for another filter", async () => {
+    await saveAndGoOn();
+    await press("needs review");
+    expect(startDate()?.value).toBe("2026-10-09");
+
+    const answerList = answerLate("events");
+    await press("all");
+    expect(screen.getByText("Loading...")).toBeInTheDocument();
+    expect(titles()).toEqual([]);
+    await answerList();
+    expect(titles()).toEqual(["Event a", "Event b", "Event c"]);
+    expect(startDate()).toBeUndefined();
   });
 });
 
@@ -223,6 +381,28 @@ describe("/admin/review, the dates of recurring events", () => {
 
     await answerSecond();
     expect(screen.getByText("3 dates")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["an answer", undefined],
+    ["a failure", FAILED],
+  ])("keeps the dates read after a save for %s from before it", async (_, fault) => {
+    const answerFirst = answerLate("event_occurrences");
+    db.fault = (request) => (request.table === "event_occurrences" ? fault : undefined);
+    render(<AdminReviewPage />);
+    await settle();
+    db.fault = undefined;
+
+    await click("Event plain-0");
+    await press("Save Event Only");
+    db.rows("events")[1].review_status = "confirmed";
+    await answerSave();
+    // "second" has moved up to page 1, so the read from before the save did not ask for its dates.
+    expect(screen.getByText("3 dates")).toBeInTheDocument();
+    const shown = document.body.textContent;
+
+    await answerFirst();
+    expect(document.body.textContent).toBe(shown);
   });
 
   it("asks once for each list and once for its dates", async () => {

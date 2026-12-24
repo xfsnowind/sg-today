@@ -15,12 +15,12 @@
  * This is the failure CLAUDE.md already names for the category cache
  * ("confirming answers must be cached, not just corrections"), one table over.
  *
- * The trap, and why `answered` exists: `AutoFixResult.deepseekResponse === null`
- * means "no call happened" to `applyDateAutoFix`, which uses it to decide
- * whether to queue the event for review. Serving a negative answer FROM CACHE
- * hits that same null and would silently stop queueing the event — the digest's
+ * The trap, and why `DateAnswer` has the kind `answered`: `applyDateAutoFix`
+ * once read "there is no response" as "no call happened", to decide whether to
+ * queue the event for review. A negative answer FROM CACHE has no response
+ * either, so serving one would silently stop queueing the event — the digest's
  * "Needs review" count would fall to 0 while /admin/review still held the row.
- * So the caching fix is only safe together with a flag that says an answer
+ * So the caching fix is only safe together with a result that says an answer
  * exists, whatever its provenance. That is pinned in
  * `date-backstop-cached-negative.test.ts`.
  */
@@ -83,8 +83,7 @@ describe("caching a negative date answer", () => {
     expect(result.resolved).toBe(false);
     expect(result.startTime).toBeNull();
     // ...but an answer DOES exist, which is what keeps it in the queue.
-    expect(result.answered).toBe(true);
-    expect(result.confidence).toBe(95);
+    expect(result.answer).toMatchObject({ kind: "answered", dates: null, confidence: 95 });
   });
 
   it("serves the cached negative without spending a call", async () => {
@@ -100,8 +99,7 @@ describe("caching a negative date answer", () => {
 
     expect(callDeepSeekWithFailure).not.toHaveBeenCalled();
     expect(result.resolved).toBe(false);
-    expect(result.answered).toBe(true);
-    expect(result.confidence).toBe(95);
+    expect(result.answer).toMatchObject({ kind: "answered", dates: null, confidence: 95 });
   });
 
   it("does NOT cache a borderline (70-79) negative", async () => {
@@ -134,7 +132,7 @@ describe("caching a negative date answer", () => {
       { startTime: null, endTime: null, confidence: 0 },
     );
     expect(result.resolved).toBe(false);
-    expect(result.answered).toBe(false);
+    expect(result.answer).toEqual({ kind: "unanswered" });
   });
 
   it("never caches a transport failure", async () => {
