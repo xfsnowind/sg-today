@@ -75,7 +75,7 @@ const MAX_DESCRIPTION = 500;
  * the end, and a long text is cut to make room for it (#259).
  */
 function withVenue(text: string, venue: string): string | null {
-  if (!text) return venue || null;
+  if (!text) return truncateWellFormed(venue, MAX_DESCRIPTION) || null;
   const place = venue ? truncateWellFormed(` (${venue})`, MAX_DESCRIPTION) : "";
   return truncateWellFormed(text, MAX_DESCRIPTION - place.length) + place;
 }
