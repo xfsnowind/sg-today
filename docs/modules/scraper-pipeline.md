@@ -105,7 +105,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Read the events, print and write what the plan decides, status-guarded | `dedup` | 110 |
 | `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `DedupRow` | 262 |
-| `src/lib/dedup/dedup-utils.ts` | Title normalise, Jaccard, canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 202 |
+| `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 225 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix`, `partitionSources` (re-export) | 349 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 254 |

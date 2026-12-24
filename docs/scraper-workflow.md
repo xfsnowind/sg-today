@@ -1575,6 +1575,13 @@ reasons (#728):
    parties and bus trips to other people's festivals. A onePA row is
    another source's event only when both start at the same moment.
 
+`areDuplicates` compares the Latin letters of two titles, without accents.
+When both have other letters as well, such as Chinese or Tamil, those must
+agree too (#781): `Read Chinese` can be all that two book talks of the
+National Library share. A title in English only is still one event with a
+title in both languages. One event whose Chinese is written in two ways,
+such as simplified and traditional, stays on the site twice.
+
 The log has one line for every pair it decides: `Duplicate` with the row
 that is hidden, or `Kept both` with the reason. A pair with a row that
 another pair has hidden already is skipped without a line. The digest
