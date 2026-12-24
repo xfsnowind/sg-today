@@ -175,6 +175,58 @@ describe("buildEventSchema schedule_pattern handling (I4)", () => {
   });
 });
 
+describe("buildEventSchema, the end of an event", () => {
+  const dates = (event: Parameters<typeof makeEvent>[0]) => {
+    const { startDate, endDate } = buildEventSchema(makeEvent(event));
+    return { startDate, endDate };
+  };
+  const midnight = (day: string) => `${day}T00:00:00+08:00`;
+
+  it("is the last day alone when the end has no clock (#182)", () => {
+    expect(
+      dates({
+        source: "sentosa",
+        start_time: midnight("2026-12-04"),
+        end_time: midnight("2026-12-31"),
+      }),
+    ).toEqual({ startDate: midnight("2026-12-04"), endDate: "2026-12-31" });
+    const run = { start_time: "2026-12-23T18:00:00+08:00", end_time: midnight("2026-12-30") };
+    expect(dates({ source: "sistic", ...run }).endDate).toBe("2026-12-30");
+  });
+
+  it("is the midnight itself for a party until 12 am", () => {
+    const party = { start_time: "2026-12-31T20:00:00+08:00", end_time: midnight("2027-01-01") };
+    expect(dates({ source: "eventbrite", ...party }).endDate).toBe(midnight("2027-01-01"));
+  });
+
+  it("is the last day of a run of /concerts without a clock (#506)", () => {
+    const days = ["2027-01-08", "2027-01-09", "2027-01-10"].map((day) => ({
+      start_time: midnight(day),
+      end_time: null,
+    }));
+    expect(dates({ source: "sportshub", ...days[0], _upcoming_performances: days })).toEqual({
+      startDate: midnight("2027-01-08"),
+      endDate: "2027-01-10",
+    });
+    expect(dates({ source: "sportshub", ...days[2] }).endDate).toBeUndefined();
+  });
+
+  it("is the end of the next night of a run with a clock, never one span over all nights", () => {
+    const nights = ["16", "17"].map((day) => ({
+      start_time: `2027-01-${day}T19:30:00+08:00`,
+      end_time: `2027-01-${day}T22:00:00+08:00`,
+    }));
+    expect(dates({ source: "sistic", ...nights[0], _upcoming_performances: nights })).toEqual({
+      startDate: nights[0].start_time,
+      endDate: nights[0].end_time,
+    });
+    const open = nights.map((night) => ({ ...night, end_time: null }));
+    expect(
+      dates({ source: "sistic", ...open[0], _upcoming_performances: open }).endDate,
+    ).toBeUndefined();
+  });
+});
+
 describe("buildEventSchema — MusicEvent for concerts", () => {
   // schema.org/MusicEvent is a subtype of Event, so this is strictly more
   // specific markup, not a different contract — and it is what lets a concert
