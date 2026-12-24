@@ -12,6 +12,9 @@
  * the scrape until the job's 90-minute timeout, with no digest. Every body below
  * passes the static gate and returns a correct date.
  *
+ * #418: a promise a rule left rejected ended the whole scrape with exit code 1,
+ * past any try/catch. So rule code can no longer make a promise at all.
+ *
  * Each case runs in a child process with a hard timeout that SIGKILLs only that
  * child, so a hang fails the test instead of the runner. The child prints one
  * line when the sandbox call ends and one from a host timer 200 ms later; a
@@ -19,12 +22,13 @@
  */
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { describe, it, expect } from "vitest";
+import vm from "node:vm";
+import { describe, it, expect, vi } from "vitest";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rule-safety.js";
+import { isRuleBodySafe, runExtractSandboxed } from "../../src/lib/rules/rule-safety.js";
 
 const SCRAPER_DIR = fileURLToPath(new URL("../..", import.meta.url));
-const RULE_SAFETY = new URL("../../src/lib/rule-safety.ts", import.meta.url).href;
+const RULE_SAFETY = new URL("../../src/lib/rules/rule-safety.ts", import.meta.url).href;
 
 /** Far above the sandbox timeout and a child's start-up, far below the 20 s test timeout. */
 const CHILD_TIMEOUT_MS = 8000;
@@ -62,7 +66,28 @@ const QUEUED = [
   ],
 ] as const;
 
+const REJECTED = [
+  ["Array.fromAsync(null)", `Array.fromAsync(null); ${PARSE_DATE}`],
+  [
+    "a .then callback that throws",
+    `Array.fromAsync([0]).then(function () { throw new RangeError("bad date"); }); ${PARSE_DATE}`,
+  ],
+  [
+    "a thrown value's toString",
+    `throw { toString: function () { Array.fromAsync(null); return "bad"; } };`,
+  ],
+  [
+    "an AsyncDisposableStack",
+    `var s = new AsyncDisposableStack(); s.defer(function () { throw new Error("bad"); }); s.disposeAsync(); ${PARSE_DATE}`,
+  ],
+  [
+    "an async function compiled from a string",
+    `var k = "constr" + "uctor", o = []; o[k][k]("return (as" + "ync function () { throw 1; })()")(); ${PARSE_DATE}`,
+  ],
+] as const;
+
 interface ChildRun {
+  status: number | null;
   signal: NodeJS.Signals | null;
   lines: Array<Record<string, unknown>>;
   stderr: string;
@@ -99,7 +124,7 @@ setTimeout(() => say({ step: "host free" }), 200);
     .split("\n")
     .filter((l) => l.trim() !== "")
     .map((l) => JSON.parse(l) as Record<string, unknown>);
-  return { signal: r.signal, lines, stderr: r.stderr ?? "" };
+  return { status: r.status, signal: r.signal, lines, stderr: r.stderr ?? "" };
 }
 
 describe("work a learned rule queues on the host (#329)", () => {
@@ -116,19 +141,62 @@ describe("work a learned rule queues on the host (#329)", () => {
     expect(r.lines[1]).toEqual({ step: "host free" });
   });
 
-  it("bounds a callback the body queues by the sandbox timeout, so it fails visibly", () => {
-    const r = runInChild(`Array.fromAsync([0]).then(${LOOP}); ${PARSE_DATE}`);
+  it("fails visibly when the body asks for a promise", () => {
+    expect(() => runExtractSandboxed(`Array.fromAsync([0]).then(${LOOP});`, TEXT)).toThrow(
+      "Array.fromAsync is not a function",
+    );
+  });
+});
 
-    expect(r.lines, r.stderr).toEqual([
-      { step: "threw", error: "Error: Script execution timed out after 50ms" },
-      { step: "host free" },
-    ]);
+describe("a promise a learned rule leaves rejected (#418)", () => {
+  it.each(REJECTED)("passes the static gate that guards persist: %s", (_, body) => {
+    expect(isRuleBodySafe(body)).toBe(true);
   });
 
-  it("runs a finite callback the body queues before the call returns", () => {
-    const body =
-      "var r = { date: null }; Array.fromAsync([0]).then(function () { r.date = '2026-12-12'; }); return r;";
+  it.each(REJECTED)("does not end the scrape process: %s", (_, body) => {
+    const r = runInChild(body);
 
-    expect(runExtractSandboxed<{ date: string | null }>(body, TEXT).date).toBe("2026-12-12");
+    expect({ status: r.status, last: r.lines.at(-1) }, r.stderr).toEqual({
+      status: 0,
+      last: { step: "host free" },
+    });
+  });
+
+  // By name only: one a newer Node adds as `fetchAsync` fails this, one named
+  // like `WebAssembly.compile` passes.
+  it("leaves no built-in within reach whose name says it makes one", () => {
+    const walk = `
+      var seen = new Set(), found = [], queue = [["", this]];
+      while (queue.length) {
+        var next = queue.shift(), path = next[0], value = next[1];
+        if (value === null || (typeof value !== "object" && typeof value !== "function")) continue;
+        if (seen.has(value)) continue;
+        seen.add(value);
+        Reflect.ownKeys(value).forEach(function (key) {
+          var d = Object.getOwnPropertyDescriptor(value, key), name = path + "." + String(key);
+          if (typeof key === "string" && /async|promise|wait/i.test(key)) found.push(name);
+          queue.push([name, d.value], [name, d.get], [name, d.set]);
+        });
+        queue.push([path + ".__proto", Object.getPrototypeOf(value)]);
+      }
+      return { walked: seen.size > 500, found: found.join(" ") };`;
+
+    // The walk is longer than any rule. A busy CI machine did not get through it in
+    // the 50 ms that a rule has (2026-12-24).
+    const run = vm.runInContext;
+    const slow = vi
+      .spyOn(vm, "runInContext")
+      .mockImplementation((code, context, options) =>
+        run(code, context, typeof options === "object" ? { ...options, timeout: 5000 } : options),
+      );
+    try {
+      expect(runExtractSandboxed(walk, TEXT)).toEqual({
+        walked: true,
+        // The two symbols' keys: they name a method and make nothing.
+        found: ".Symbol.asyncIterator .Symbol.asyncDispose",
+      });
+    } finally {
+      slow.mockRestore();
+    }
   });
 });

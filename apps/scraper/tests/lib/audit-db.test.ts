@@ -10,7 +10,7 @@ import {
   getVerificationResults,
   type AuditEvent,
   type VerificationResult,
-} from "../../src/lib/audit-db.js";
+} from "../../src/lib/audit/audit-db.js";
 
 function makeEvent(overrides: Partial<AuditEvent> = {}): AuditEvent {
   return {

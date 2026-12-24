@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { openWithCard, recordTabs, sharedData, stubShare } from "./fixtures/events";
+import { dialogLayer, openWithCard, recordTabs, sharedData, stubShare } from "./fixtures/events";
 
 /**
  * Event card actions on mobile, where share, calendar and report sit in the
@@ -49,6 +49,54 @@ test("E2E-14 More actions sheet: report hand-off, Cancel, Escape", async ({ page
   });
 
   expect(tabs).toEqual([]);
+});
+
+// #410: the sheet covers the screen, and the list behind it used to scroll away
+// under it.
+test("E2E-14 the page does not scroll behind the open sheet", async ({ page }) => {
+  const card = await openWithCard(page);
+  // The one-card list is shorter than the screen; make the page scrollable.
+  await page.evaluate(() => {
+    document.body.style.minHeight = "5000px";
+  });
+  const sheet = page.getByRole("dialog", { name: "Event actions" });
+  const wheel = async () => {
+    const before = await page.evaluate(() => window.scrollY);
+    await page.mouse.move(195, 200);
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(300);
+    return (await page.evaluate(() => window.scrollY)) - before;
+  };
+
+  await card.getByRole("button", { name: "More actions" }).tap();
+  await expect(sheet).toBeVisible();
+  expect(await wheel()).toBe(0);
+
+  await page.keyboard.press("Escape");
+  await expect(sheet).toHaveCount(0);
+  expect(await wheel()).toBeGreaterThan(0);
+});
+
+// #290: a sold-out card carries `opacity-70 grayscale-[30%]`, and the sheet and
+// the report modal opened from it must still cover the viewport, undimmed.
+test("E2E-14 sold-out card: sheet and report modal cover the viewport, not dimmed", async ({
+  page,
+}) => {
+  const card = await openWithCard(page, { is_sold_out: true, is_sold_out_known: true });
+  const sheet = page.getByRole("dialog", { name: "Event actions" });
+  const report = page.getByRole("dialog", { name: "Report an issue" });
+  const fullViewport = { box: { x: 0, y: 0, ...page.viewportSize()! }, dimmedBy: [] };
+  await expect(card).toHaveCSS("opacity", "0.7");
+
+  await card.getByRole("button", { name: "More actions" }).tap();
+  await expect(sheet).toBeVisible();
+  expect(await dialogLayer(sheet)).toEqual(fullViewport);
+
+  await sheet.getByRole("button", { name: "Report event issue" }).tap();
+  await expect(report).toBeVisible();
+  expect(await dialogLayer(report)).toEqual(fullViewport);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────

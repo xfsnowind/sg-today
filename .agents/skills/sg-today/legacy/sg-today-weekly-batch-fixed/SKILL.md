@@ -73,7 +73,7 @@ Verify   (main thread)            Check all 28 caption files + 14 image sets exi
 
 **Why this split — the design rationale (DO NOT change without re-reading this).**
 
-- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/query.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the theme's publish date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 14 sub-agents started selection in parallel, all 14 would see an empty dedup set → all 14 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
+- *Why serial Phase A:* `loadRecentSelectedUrls` (in `apps/scraper/src/social/post-history.ts`) reads `apps/scraper/output/social/{date}/{platform}/{theme}/post.json` from the theme's publish date + 6 prior days. The −5 score penalty in `scoreEvent` only fires if those post.json files exist when `queryEvents` runs. If 14 sub-agents started selection in parallel, all 14 would see an empty dedup set → all 14 would reselect the same marquee event. Serial in the main thread guarantees each theme's post.json is on disk before the next theme picks.
 - *Why parallel Phase B:* Once Phase A has locked the event list per post, slide rendering + caption writing have ZERO data dependency between posts. Each sub-agent does an independent ~15-25 min job (download 6-17 raw images, write the `_slides.json` plan, render it through `social:render-ps`, write caption.md, read back the flagged slides). 14 in parallel finishes in ~the same wall-clock as 1.
 - *Why FB+Threads stay in the main thread:* They reuse IG's image set — no rendering work, just ~250 words of caption per platform per theme. 14 caption files of ~250 words each is light writing, faster in the main thread than dispatched.
 - *Why a separate Phase D independent audit:* the Phase B renderer audits its OWN output (Step 5) — and self-audits over-claim (a renderer has motive to declare done). A fresh independent adversarial auditor that did not produce the image has none. The audit is mandatory, not optional — the run is NOT complete until every post passes an independent pass, not just its own.
@@ -152,7 +152,7 @@ publish_dates = {
 
 ## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
 
-`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/query.ts` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
+`loadRecentSelectedUrls(publish_date, platform)` in `apps/scraper/src/social/post-history.ts` scans `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*/post.json` for `publish_date` AND the 6 prior calendar days, collects every `events[].source_url`, returns them as `Set<string>`. `queryEvents` passes the set to `scoreEvent` which applies `-5` for each match.
 
 For weekly-batch the dedup chain works out as:
 
@@ -249,7 +249,7 @@ pnpm social:phase-a -- --themes tech,live-music
 The script derives its 14 jobs from `BATCH_THEMES` + `eventTarget()` in
 `src/social/types.ts`, so **adding or removing a theme needs no change here** —
 edit `types.ts` and the next run picks it up. Selection logic lives in
-`src/social/phase-a.ts` and is unit-tested (`__tests__/phase-a.test.ts`); the
+`src/social/phase-a.ts` and is unit-tested (`tests/social/phase-a.test.ts`); the
 script is just the IO shell. It runs the jobs serially for the dedup reason
 above, and prints an `⚠ UNDER FLOOR` line plus an end-of-run summary for any
 post whose pool could not fill its floor — **surface those to the user; never
@@ -288,7 +288,7 @@ output/social/2026-10-02/{rednote,instagram}/friday-night/post.json        (plac
 output/social/2026-10-02/{rednote,instagram}/weekend-essentials/post.json  (placeholder)
 ```
 
-**Local cluster cap walk + filters that Phase A applies on top of the query.ts scoring:**
+**Local cluster cap walk + filters that Phase A applies on top of the score.ts scoring:**
 
 `narrowCandidates()` drops these BEFORE the cluster cap walk:
 - `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title
@@ -316,7 +316,7 @@ Both narrow the pool with `categoryFilter` before any scoring happens, so the us
 - **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of what the other themes reach — that is why both its target and its floor are 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
 - **`live-music`** (`categoryFilter: "music"`, `dateFilter: "weekend-lookahead"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
 
-**Assign a cover C-template per theme — Phase A's job, NOT the renderer's, and `social:phase-a` does it.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so left to them they converge on one template. The script runs the catalog's signal-driven selector as code (`rankCoverTemplates` / `assignCoverTemplates` in `src/social/ps/covers.ts`) on proxies of the signals it can compute before any photo is downloaded (`src/social/cover-signals.ts`: one poster source = one look, key art = its own look; a marquee hero is key art or a music / festival / exhibition / cinema pick at the top; low appeal is under three photos or posters dominating with ≤ 3 looks; a count headline is ≥ 8 picks on a count theme), then **de-collides in feed order** per platform — no two consecutive themes share a template — and writes `cover_template` into `/tmp/{platform}-{theme}.json` and the placeholder `post.json`. Each job prints its line:
+**Assign a cover C-template per theme — Phase A's job, NOT the renderer's, and `social:phase-a` does it.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so left to them they converge on one template. The script runs the catalog's signal-driven selector as code (`rankCoverTemplates` in `src/social/cover-signals.ts`) on proxies of the signals it can compute before any photo is downloaded (`src/social/cover-signals.ts`: one poster source = one look, key art = its own look; a marquee hero is key art or a music / festival / exhibition / cinema pick at the top; low appeal is under three photos or posters dominating with ≤ 3 looks; a count headline is ≥ 8 picks on a count theme), then **de-collides in feed order** per platform — no two consecutive themes share a template — and writes `cover_template` into `/tmp/{platform}-{theme}.json` and the placeholder `post.json`. Each job prints its line:
 
 ```
   cover: C07-swiss-color-block  (distinct 4, similar 2, hero no, ok photo appeal, no count headline; C06-photo-grid-stacked bumped — C06-photo-grid-stacked is the previous day)
@@ -832,10 +832,10 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 
 - Theme set + cadence: `docs/marketing/strategy/overview.md` §2 Social Media Strategy "Content schedule" table.
 - Persona + tag rules per platform: `docs/marketing/strategy/overview.md` §2.
-- Cross-post dedup mechanism: `apps/scraper/src/social/query.ts` — `loadRecentSelectedUrls` + the `-5` branch in `scoreEvent`. Tests in `apps/scraper/src/social/__tests__/query-window-dedup.test.ts`.
+- Cross-post dedup mechanism: `apps/scraper/src/social/post-history.ts` — `loadRecentSelectedUrls`, and the `-5` branch of `scoreEvent` in `score.ts`. Tests in `apps/scraper/tests/social/query-window-dedup.test.ts`.
 - Event selection floors (future-only, cluster cap, image quality): rednote + instagram SKILL.md "Workflow" sections.
 - Shared measurement for renderers: `apps/scraper/src/social/text-metrics.ts` (exact width, per-stack calibration) + `render-kit.ts` (type floors; its `visualLen`/`textWidth` are the superseded estimators) + `contrast.ts` (colour) + `glyph-raster.ts` (the librsvg ground-truth instrument). Tests: `__tests__/text-metrics.test.ts`, `__tests__/render-kit.test.ts`, `__tests__/contrast.test.ts`.
-- Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `__tests__/event-facts.test.ts`.
+- Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `tests/social/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
 - Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.

@@ -7,7 +7,8 @@
  * table: 80% of that day's tokens were in the rows it did not print.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import type { DeepSeekStats } from "../../src/lib/deepseek-stats.js";
+import type { DeepSeekStats } from "../../src/lib/deepseek/deepseek-stats.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 const { mockFetch } = vi.hoisted(() => ({ mockFetch: vi.fn() }));
 vi.stubGlobal("fetch", mockFetch);
@@ -22,7 +23,7 @@ beforeEach(() => {
 
 /** The live 2026-09-05 shape. */
 function stats(): DeepSeekStats {
-  return {
+  return deepseekStats({
     date_calls_by_source: { eventbrite: 2, sportshub: 1, sistic: 1 },
     occurrence_calls_by_source: { gbtb: 1 },
     learn_calls_by_source: {},
@@ -33,12 +34,12 @@ function stats(): DeepSeekStats {
     category_cache_hits_by_source: {},
     category_cache_title_hits_by_source: {},
     total_api_calls: 7,
-  };
+  });
 }
 
 describe("calls-by-source table", () => {
   it("prints every kind, including the category batches", async () => {
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest({
       totalProcessed: 1752,
       date: {

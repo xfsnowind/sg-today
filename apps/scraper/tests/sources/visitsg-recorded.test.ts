@@ -9,24 +9,29 @@ import { expect, it, vi } from "vitest";
  * reaches `applyPriceAutoFix` and stays priceless. `__golden__/visitsg.json` is
  * the whole output.
  *
- * A date-only card starts and ends at SGT midnight (#261; it was UTC midnight,
- * 08:00 SGT). Only Lai Foong Moi gets a time, from its National Gallery page.
+ * NYE at Canopy Changi Village has the start, end and ticket price of its
+ * Eventbrite page, whose JSON-LD event is a `SocialEvent` (#448).
  *
- * Open defects this output shows, pinned as they are:
- * - #263: Christmas Wonderland and D23 Asia link to bare home pages, so both get
- *   source_id "" and upsert's batch dedupe keeps only the first.
- * - #260: "world-class rugby" puts HSBC SVNS in workshops.
- * - Bach Collegium Japan's SGD 1-17 is not a price: the SISTIC page shows none,
- *   and `extractBodyPrice` reads the RSC references "$1" and "$17" in the
- *   page's inline scripts as one (no ticket yet).
+ * A card without a time starts and ends at SGT midnight (#261; it was UTC
+ * midnight, 08:00 SGT).
+ *
+ * Christmas Wonderland and D23 Asia link to bare home pages, so their ids name
+ * the site (#263).
+ *
+ * Bach Collegium Japan has no price: the SISTIC page shows none, only the RSC
+ * references "$1" and "$17" in its inline scripts (#345).
+ *
+ * Open defect this output shows: Lai Foong Moi: Crossings is 0 although
+ * the National Gallery page sells a ticket. The page names no amount to read
+ * instead, so #449 stays open for it.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { replayRecording, stableJson } from "../helpers/recorded-pages.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";

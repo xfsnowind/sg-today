@@ -40,7 +40,7 @@ The real fix is **P2 (parse the "When:" prose)** — it recovers the data the pa
 ### P5 — Fix `isMidnightUtc` to judge SGT, not UTC
 
 - New `packages/types/src/time.ts` exporting `isSGTMidnight(iso): boolean`, computed in `Asia/Singapore`.
-- Replace at: `apps/web/lib/event-utils.ts:9`, `packages/supabase-client/src/events.ts:117`, `apps/scraper/src/lib/occurrence-classifier.ts:3`.
+- Replace at: `apps/web/lib/event-utils.ts:9`, `packages/supabase-client/src/events.ts:117`, `apps/scraper/src/lib/occurrences/occurrence-classifier.ts:3`.
 - Test: `2025-04-02T00:00:00.000+08:00` → true; `2025-04-02T00:00:00Z` → false.
 - Acceptance: web cards no longer render "12:00 am" for NatGallery placeholder events.
 

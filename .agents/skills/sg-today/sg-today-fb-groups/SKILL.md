@@ -28,7 +28,7 @@ the format and so this week does not repeat it.
 
 ## When
 
-Each group's `scope` says what its post lists (owner, 2026-12-01; from the week
+`scopeOf(g)` says what a group's post lists (owner, 2026-12-01; from the week
 of Mon 7 Dec, `WEEK_LISTS_FROM`):
 
 - **`week`** — groups 3, 10, 11, 13: the whole week, Mon–Sun, posted **Monday
@@ -107,13 +107,13 @@ Theme audiences (`nightlife`, `arts`, `fitness`, `food`, since 2026-11-30): the 
 tags are noisy (onePA karaoke is tagged `music`, a gym pass `sports`), so pick
 by what the event is, not by its tag. **Fewer than 4 real picks after the
 fact-check → skip that group this week and say so**; a thin themed list reads
-as filler. A theme group links to its category page (`landing`), and its list
+as filler. A theme group links to its category page (`link.landing`), and its list
 must not lead with the item #1 leads with (`sharesMembersWith`). Groups 14–16
 are the All About Singapore network, the same admins as #1: "the group name is
 the rule", and a ban there is a ban in #1 too, so an arts post carries only
 arts, a food post only food events.
 
-**Week lists** (`scope: "week"`): order the items by day, Monday first, and
+**Week lists** (`week` groups): order the items by day, Monday first, and
 use the weekdays where the pool has them — evening talks and shows, library
 programmes, and in the school holidays (late Nov – Dec, June) daytime kids'
 sessions. The weekend can still carry most of the list; a neighbourhood
@@ -199,7 +199,7 @@ Post text:
   on what it is or what to know (registration, age limit, bring ID). Times as
   `7.30pm`, prices as `$20–30` (SGD).
 - Links: exactly the one `groupLink(g, FRIDAY)` prints (Step 1 lists them) —
-  none where `links` is false, and then not even a bare `sgtoday.sg`. No
+  none where `link` is null, and then not even a bare `sgtoday.sg`. No
   hashtags where `hashtags` is false.
 - **English only, in every group** (owner, 2026-11-03: not everyone in a
   group reads Chinese). No Chinese characters, even in groups where members
@@ -315,7 +315,8 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
   8 minutes inside the gap (since 2026-12-15 a network post is never dated
   Saturday; the same-day move still applies on Wednesday or Thursday). Editing
   `_schedule.json` by hand skips this check — re-arm instead.
-- A post edited after arming is skipped (re-arm).
+- A post edited after arming is skipped (re-arm). "FB post not sent" says so, at
+  most hourly.
 - A post whose group moved to `DROPPED_FB_GROUPS` (or out of `FB_GROUPS`)
   after arming is never posted: once due it is recorded `skipped` with the
   reason, shows that way in `--status`, notifies "FB post skipped" once, and
@@ -345,6 +346,54 @@ minutes (and on login / wake) and posts **at most one** post per run, at least
 - A failure is never retried automatically; if Post was clicked, the result
   says the post MAY be up — look before re-posting. `_failed-{n}.png` is the
   screenshot.
+- **A post goes up once** (#527, #529, #530). Just before each click on Post
+  the run adds a line to `output/social/fb-groups/.fb-publish-clicks.txt`: the
+  time, the post's hash and `{week}/{file}`. A post with a line there is never
+  clicked again, even when `_published.json` has no result for it: the Mac went
+  down at the click, an editor saved an old copy of the file over the result, or
+  the week folder was copied. The next run records such a post as `failed`, "it
+  MAY be up", also when it was disarmed or taken out of the week, and as
+  `skipped` when the click came from another folder. Never delete the whole file.
+- **To send a post again**, look in the group first. If the post is not there,
+  edit two files, one after the other:
+  1. Wait until `output/social/fb-groups/.fb-publish.lock` is gone. While it is
+     there, a run may be posting.
+  2. Open `.fb-publish-clicks.txt`, delete every line that names that post, and
+     save at once.
+  3. Only then open that week's `_published.json`, delete that post's entry, and
+     save at once.
+
+  The next run sends it if it is still armed and its catch-up has not ended.
+  Never keep the two files open: when a run posts meanwhile, two old copies saved
+  over its line and its result send that post twice.
+- **Changes during a run** (#527): right before the click the run reads the week
+  again. It does not click a post that was disarmed, moved, edited or armed with
+  another text since the run began, or whose catch-up ended while the Mac slept.
+  The log and "FB post not sent" say why, and the next run takes the post as it
+  stands then.
+- You can add a result to `_published.json` by hand at any time, also during a
+  run:
+  `"5-great-activities-for-kids.md": { "status": "published", "at": "2026-12-16T02:07:00Z" }`.
+  The key is the post's full file name. `at` is UTC, Singapore time minus 8
+  hours: 10.07am is `02:07:00Z`. A time in the future is reported once, "FB
+  result in the future", and one more than 15 minutes ahead does not hold back
+  the next post. A post you put up by hand is on record only there, so save the
+  file with the results that are in it now.
+- **Broken week** (#528, #529): when a week's `_schedule.json` or
+  `_published.json` cannot be read, an entry of `_schedule.json` has no file,
+  time or hash, or a folder with a due post is not named by a Monday (a copy,
+  `2026-12-14 copy`), nothing of it goes up, the other weeks go on, and "FB week
+  broken" notifies at most hourly. When you repair `_published.json`, keep the
+  entry of every post that was put up by hand: a post without one goes up. Never
+  delete the file or empty it. In a copy, delete the `_schedule.json`, and do
+  not rename it.
+- **"FB publisher stopped"**: `.fb-publish-clicks.txt` cannot be read, so no week
+  goes up. Repair the file or its permissions, and keep every line.
+- **"FB result not saved"**: `_published.json` could not be written, for
+  example in a read-only week folder. The posts still go up, once each. Once the
+  cause is fixed, a post that went up meanwhile is recorded as `failed`, "it MAY
+  be up". When the click itself cannot be put on record (disk full), the post is
+  held.
 - Results go to `_published.json`, macOS notifications and
   `~/Library/Logs/sgtoday-fb-publish.log`.
 

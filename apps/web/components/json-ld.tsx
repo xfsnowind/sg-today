@@ -1,8 +1,8 @@
 import type { Event } from "@sg-today/types";
-import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/event-utils";
+import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/seo/event-schema";
 import type { Locale } from "@/i18n/routing";
 import { localeToBCP47 } from "@/lib/format-date";
-import { absoluteUrl } from "@/lib/page-metadata";
+import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
 
 // JSON-LD helpers for Google Rich Results structured data.
 // Content is server-generated from our own data (not user input) — no XSS risk.
@@ -34,15 +34,36 @@ export function WebsiteJsonLd({
         "@context": "https://schema.org",
         "@type": "WebSite",
         name: "SG Today",
-        url: "https://sgtoday.sg",
+        url: SITE_URL,
         inLanguage,
         description,
-        publisher: { "@id": "https://sgtoday.sg/#organization" },
+        publisher: { "@id": `${SITE_URL}/#organization` },
       }}
     />
   );
 }
 
+const MAX_LISTED_EVENTS = 50;
+
+/** The first {@link MAX_LISTED_EVENTS} of `events`, in the order they come. */
+function eventItems(events: Event[]) {
+  const items: ReturnType<typeof buildEventSchema>[] = [];
+  const inSchedule = new Set<string>();
+  for (const event of events) {
+    if (items.length === MAX_LISTED_EVENTS) break;
+    const item = buildEventSchema(event);
+    // A schedule stands for every session of its series, so each session would
+    // be the same item again (#783).
+    if (item.eventSchedule) {
+      if (inSchedule.has(event.id)) continue;
+      inSchedule.add(event.id);
+    }
+    items.push(item);
+  }
+  return items;
+}
+
+/** Date pages and /exhibitions pass `events` through `firstEventsFirst`, because the list is cut (#783). */
 export function EventListJsonLd({
   events,
   pageTitle,
@@ -52,7 +73,7 @@ export function EventListJsonLd({
   pageTitle: string;
   locale?: Locale;
 }) {
-  const items = events.slice(0, 50);
+  const items = eventItems(events);
   // Newest event's updated_at acts as the page's freshness signal. When the
   // event list is empty or has no parseable timestamps, OMIT dateModified
   // entirely — falling back to a per-request `new Date()` makes empty cells
@@ -72,7 +93,7 @@ export function EventListJsonLd({
     "@type": "CollectionPage",
     name: pageTitle,
     inLanguage: pageInLanguage,
-    about: { "@id": "https://sgtoday.sg/#organization" },
+    about: { "@id": `${SITE_URL}/#organization` },
     speakable: {
       "@type": "SpeakableSpecification",
       cssSelector: ["h1", "p[data-speakable]"],
@@ -82,11 +103,7 @@ export function EventListJsonLd({
       name: pageTitle,
       numberOfItems: items.length,
       itemListOrder: "https://schema.org/ItemListOrderAscending",
-      itemListElement: items.map((event, i) => ({
-        "@type": "ListItem",
-        position: i + 1,
-        item: buildEventSchema(event),
-      })),
+      itemListElement: items.map((item, i) => ({ "@type": "ListItem", position: i + 1, item })),
     },
   };
   if (newest > 0) schema.dateModified = new Date(newest).toISOString();
@@ -128,17 +145,17 @@ export function OrganizationJsonLd() {
       schema={{
         "@context": "https://schema.org",
         "@type": "Organization",
-        "@id": "https://sgtoday.sg/#organization",
+        "@id": `${SITE_URL}/#organization`,
         name: "SG Today",
-        url: "https://sgtoday.sg",
+        url: SITE_URL,
         logo: {
           "@type": "ImageObject",
-          url: "https://sgtoday.sg/apple-icon",
+          url: `${SITE_URL}/apple-icon`,
         },
         description:
           "Non-commercial Singapore event aggregator. Daily-fresh listings of concerts, exhibitions, workshops, family activities and free events from 20+ official sources.",
         foundingDate: "2026-04",
-        founder: { "@id": "https://sgtoday.sg/#founder" },
+        founder: { "@id": `${SITE_URL}/#founder` },
         email: "ops@sgtoday.sg",
         knowsAbout: [
           "Singapore events",
@@ -175,10 +192,10 @@ export function PersonJsonLd() {
       schema={{
         "@context": "https://schema.org",
         "@type": "Person",
-        "@id": "https://sgtoday.sg/#founder",
+        "@id": `${SITE_URL}/#founder`,
         name: "SG Today Team",
-        url: "https://sgtoday.sg/about",
-        worksFor: { "@id": "https://sgtoday.sg/#organization" },
+        url: `${SITE_URL}/about`,
+        worksFor: { "@id": `${SITE_URL}/#organization` },
         knowsAbout: [
           "Singapore events",
           "event aggregation",
@@ -201,12 +218,12 @@ export function DatasetJsonLd() {
       schema={{
         "@context": "https://schema.org",
         "@type": "Dataset",
-        "@id": "https://sgtoday.sg/#dataset",
+        "@id": `${SITE_URL}/#dataset`,
         name: "SG Today — Singapore Events Dataset",
         description:
           "Aggregated factual metadata (title, date, venue, category, price) for public events happening in Singapore. Refreshed daily from 20+ official sources including Eventbrite, SISTIC, NParks, NLB, OnePA, Esplanade, National Gallery and Gardens by the Bay.",
-        url: "https://sgtoday.sg",
-        license: "https://sgtoday.sg/about",
+        url: SITE_URL,
+        license: `${SITE_URL}/about`,
         isAccessibleForFree: true,
         keywords: [
           "Singapore events",
@@ -216,21 +233,21 @@ export function DatasetJsonLd() {
           "free events Singapore",
           "family activities Singapore",
         ],
-        creator: { "@id": "https://sgtoday.sg/#organization" },
-        publisher: { "@id": "https://sgtoday.sg/#organization" },
+        creator: { "@id": `${SITE_URL}/#organization` },
+        publisher: { "@id": `${SITE_URL}/#organization` },
         spatialCoverage: { "@type": "Place", name: "Singapore" },
         temporalCoverage: "rolling",
         distribution: [
           {
             "@type": "DataDownload",
             encodingFormat: "application/rss+xml",
-            contentUrl: "https://sgtoday.sg/feed.xml",
+            contentUrl: `${SITE_URL}/feed.xml`,
             name: "RSS feed of latest events",
           },
           {
             "@type": "DataDownload",
             encodingFormat: "text/plain",
-            contentUrl: "https://sgtoday.sg/data-sources.txt",
+            contentUrl: `${SITE_URL}/data-sources.txt`,
             name: "Source manifest (flat-text scraper inventory)",
           },
         ],
@@ -254,7 +271,7 @@ export function FAQPageJsonLd({
         "@type": "FAQPage",
         "@id": `${page}#faq`,
         inLanguage: localeToBCP47(locale),
-        about: { "@id": "https://sgtoday.sg/#organization" },
+        about: { "@id": `${SITE_URL}/#organization` },
         mainEntity: items.map((i) => ({
           "@type": "Question",
           ...(i.id ? { "@id": `${page}#${i.id}` } : {}),
@@ -292,7 +309,7 @@ export function CollectionPageJsonLd({
         name,
         description,
         inLanguage: localeToBCP47(locale),
-        isPartOf: { "@type": "WebSite", url: "https://sgtoday.sg", name: "SG Today" },
+        isPartOf: { "@type": "WebSite", url: SITE_URL, name: "SG Today" },
         // Speakable schema flags H1 + visible lede paragraph for voice
         // assistants and AI overviews (#102).
         speakable: {

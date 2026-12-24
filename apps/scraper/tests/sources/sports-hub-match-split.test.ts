@@ -16,25 +16,25 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import type { ScraperEvent } from "@sg-today/types";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/abandoned-rows.js", () => ({
+vi.mock("../../src/lib/store/abandoned-rows.js", () => ({
   reportAbandonedRows: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/onsale-extract.js", () => ({
+vi.mock("../../src/lib/onsale/onsale-extract.js", () => ({
   extractOnSale: vi.fn().mockResolvedValue({ onSaleAt: null, tiers: [] }),
 }));
 
@@ -88,7 +88,7 @@ function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
       if (u === EVENTS_URL) {
         return { ok: true, status: 200, text: async () => listingHtml(opts.listing) };
       }
-      if (u.includes(SERIES_ID)) {
+      if (u.endsWith(`${SERIES_ID}.html`)) {
         const status = opts.mizuhoStatus ?? 200;
         return {
           ok: status === 200,
@@ -104,7 +104,7 @@ function stubFetch(opts: { mizuhoStatus?: number; listing?: Listing } = {}) {
 async function runScrape(listing?: Listing) {
   stubFetch({ listing });
   const { scrapeSportsHub } = await import("../../src/sources/sports-hub.js");
-  const { upsertEvents } = await import("../../src/lib/upsert.js");
+  const { upsertEvents } = await import("../../src/lib/store/upsert.js");
   vi.mocked(upsertEvents).mockClear();
   const result = await scrapeSportsHub();
   return { result, rows: vi.mocked(upsertEvents).mock.calls.at(-1)![0] };
@@ -165,7 +165,7 @@ describe("sportshub scrape — per-match split", () => {
 
   it("reports the series id as no longer produced, so the stale row is flagged", async () => {
     const { result } = await runScrape();
-    const { reportAbandonedRows } = await import("../../src/lib/abandoned-rows.js");
+    const { reportAbandonedRows } = await import("../../src/lib/store/abandoned-rows.js");
     const seen = vi.mocked(reportAbandonedRows).mock.calls.at(-1)![1];
     expect(seen.has(SERIES_ID)).toBe(false);
     expect([...seen].sort()).toEqual(
@@ -177,6 +177,19 @@ describe("sportshub scrape — per-match split", () => {
       ].sort(),
     );
     expect(result.found).toBe(4);
+  });
+
+  it("writes one row when a later card has the id of a match, that of the match", async () => {
+    const twin = {
+      title: "Football Night",
+      dates: ["2026-11-13"],
+      webDetailPath: `${PATH}${SERIES_ID}-2026-11-13.html`,
+    };
+    const { rows } = await runScrape({ cardList: [twin] });
+    const night = rows.filter((r) => r.source_id === `${SERIES_ID}-2026-11-13`);
+    expect(night.map((r) => r.title)).toEqual([
+      "Mizuho Blue Challenge - The Kallang Football Series Singapore: Singapore vs Paraguay",
+    ]);
   });
 });
 
@@ -250,7 +263,7 @@ describe("a listed card without dates", () => {
 
   it("counts as seen by the scrape, and the split series still does not", async () => {
     const { result } = await runScrape(listing);
-    const { reportAbandonedRows } = await import("../../src/lib/abandoned-rows.js");
+    const { reportAbandonedRows } = await import("../../src/lib/store/abandoned-rows.js");
     const seen = vi.mocked(reportAbandonedRows).mock.calls.at(-1)![1];
     expect([...seen].sort()).toEqual(expectedIds);
     expect(result.found).toBe(4);

@@ -1,0 +1,70 @@
+=== sends
+
+GET https://www.esplanade.com/sitemap.xml
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+GET https://www.esplanade.com/whats-on/2027/show-1
+  accept: text/html,application/xml;q=0.9
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  redirect: follow
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.esplanade.com/sitemap.xml
+GET https://www.esplanade.com/whats-on/2027/show-1
+log: [esplanade] Sitemap: 1 total URLs, 1 event URLs year>=2026, 0 skipped (row ended), 1 to read
+log: [esplanade] Parsed 1 events from 1 pages
+row: {source_id:2027-show-1,start_time:2027-03-01T19:30:00.000+08:00,end_time:2027-03-01T21:30:00.000+08:00,source_url:https://www.esplanade.com/whats-on/2027/show-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.esplanade.com/sitemap.xml
+throws: Error: [esplanade] no event page in the sitemap, expected <loc> addresses like https://www.esplanade.com/whats-on/<year>/<name>; 0-byte sitemap, 0 addresses
+
+=== HTTP 403
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"source":"esplanade","status":403,"urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, structure warning: {"count":1,"detail":"www.esplanade.com/sitemap.xml answered HTTP 404","kind":"listing-404","selector":"listing request","source":"esplanade","url":"https://www.esplanade.com/sitemap.xml"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"source":"esplanade","status":429,"urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"source":"esplanade","status":500,"urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"esplanade","urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"esplanade","urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+GET https://www.esplanade.com/sitemap.xml
+warn: [esplanade] Could not fetch sitemap
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"esplanade","urls":["https://www.esplanade.com/sitemap.xml"]}
+returns: {"found":0,"created":0,"updated":0}
+

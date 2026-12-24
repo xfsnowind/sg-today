@@ -5,49 +5,35 @@
  */
 
 import { NextResponse } from "next/server";
-import { isValidIssueCategory, labelForCategory } from "@/app/[locale]/contact/issue-categories";
-import { clientIp, rateLimit } from "@/lib/rate-limit";
+import {
+  isValidIssueCategory,
+  labelForCategory,
+  type ContactRequest,
+} from "@/app/[locale]/contact/issue-categories";
+import { openAdminMailbox, sendAdminEmail } from "@/lib/admin-email";
 import { isValidEmail } from "@/lib/email-validation";
 import { escapeHtml } from "@/lib/escape-html";
+import type { ApiError, ApiOk } from "@/lib/api-answers";
 
 export const runtime = "edge";
 
-// Default sender; overridable via RESEND_FROM so a deploy can send from its
-// verified domain instead of the Resend sandbox (round-5 DOC-1). Read at
-// request time (below), not module load, so it picks up per-env config.
-const FROM_EMAIL = "SG Today Contact <onboarding@resend.dev>";
+export async function POST(request: Request): Promise<NextResponse<ApiOk | ApiError>> {
+  const mailbox = openAdminMailbox(request, "contact", 3);
+  if (mailbox instanceof NextResponse) return mailbox;
 
-interface ContactPayload {
-  name?: string;
-  email?: string;
-  category?: string;
-  message?: string;
-}
-
-export async function POST(request: Request) {
-  const apiKey = process.env.RESEND_API_KEY;
-  const adminEmail = process.env.ADMIN_EMAIL;
-  if (!apiKey || !adminEmail) {
-    // Fail-closed (I1): no hardcoded personal fallback recipient.
-    return NextResponse.json({ error: "Email service not configured" }, { status: 503 });
-  }
-
-  // H3: cap public submissions per IP to blunt Resend quota abuse / inbox flooding.
-  if (!rateLimit(`contact:${clientIp(request)}`, 3, 60_000)) {
-    return NextResponse.json({ error: "too many requests" }, { status: 429 });
-  }
-
-  let body: ContactPayload;
+  let body: Partial<Record<keyof ContactRequest, unknown>>;
   try {
-    body = (await request.json()) as ContactPayload;
+    body = (await request.json()) ?? {};
   } catch {
     return NextResponse.json({ error: "Invalid JSON body" }, { status: 400 });
   }
 
-  const email = body.email?.trim() ?? "";
-  const message = body.message?.trim() ?? "";
-  const category = body.category ?? "";
-  const name = body.name?.trim() ?? "";
+  // A field that is no text counts as not filled in.
+  const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+  const email = text(body.email);
+  const message = text(body.message);
+  const category = typeof body.category === "string" ? body.category : "";
+  const name = text(body.name);
 
   if (!email) return NextResponse.json({ error: "email is required" }, { status: 400 });
   if (!isValidEmail(email)) return NextResponse.json({ error: "invalid email" }, { status: 400 });
@@ -70,28 +56,10 @@ export async function POST(request: Request) {
 <div style="white-space:pre-wrap">${escapeHtml(message)}</div>
 `.trim();
 
-  const payload = {
-    from: process.env.RESEND_FROM ?? FROM_EMAIL,
-    to: adminEmail,
-    reply_to: email,
+  return sendAdminEmail(mailbox, {
+    from: "SG Today Contact <onboarding@resend.dev>",
+    replyTo: email,
     subject: `[SG Today Contact / ${category}] ${categoryLabel}`,
     html,
-  };
-
-  const res = await fetch("https://api.resend.com/emails", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${apiKey}`,
-    },
-    body: JSON.stringify(payload),
   });
-
-  if (!res.ok) {
-    const err = (await res.text()).slice(0, 200);
-    console.error(`[contact] Resend error ${res.status}: ${err}`);
-    return NextResponse.json({ error: "Failed to send email" }, { status: 502 });
-  }
-
-  return NextResponse.json({ ok: true });
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn().mockReturnValue({
       select: vi.fn().mockReturnThis(),
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
   },
 }));
 
-import { callDeepSeek, sanitizeUntrusted } from "../../src/lib/deepseek.js";
+import { callDeepSeek, sanitizeUntrusted } from "../../src/lib/deepseek/deepseek.js";
 
 // M5 (round-3): scraped raw text is wrapped in <untrusted_data>...</untrusted_data>
 // so the model treats it as data. But the raw text was embedded verbatim, so
@@ -428,7 +428,7 @@ describe("callDeepSeek", () => {
     // truncated at exactly 800 and needed 2,172 / 1,799 tokens on the escalated
     // re-ask. A ceiling must bound the runaway above without binding on answers
     // already seen to succeed — see the DATE_MAX_TOKENS comment and
-    // `deepseek-date-ceiling-calibration.test.ts`.
+    // `deepseek-truncation-escalation.test.ts`.
     expect(body.max_tokens).toBe(2400);
     expect(body.messages).toHaveLength(2);
     expect(body.messages[0].role).toBe("system");
@@ -449,7 +449,7 @@ describe("callDeepSeek call-log + token accounting", () => {
     vi.clearAllMocks();
     process.env.DEEPSEEK_API_KEY = "test-key";
     process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
-    const { resetStats } = await import("../../src/lib/deepseek-stats.js");
+    const { resetStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
     resetStats();
   });
 
@@ -482,20 +482,20 @@ describe("callDeepSeek call-log + token accounting", () => {
       mockOk(RESOLVED, { prompt_tokens: 1000, completion_tokens: 240, total_tokens: 1240 }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "10 Apr 2026, 8pm", { title: "Wicked The Musical" });
 
     const s = getStats();
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0]).toMatchObject({
+    expect(s.calls?.[0]).toMatchObject({
       source: "sistic",
       kind: "date",
       title: "Wicked The Musical",
       usage: { prompt: 1000, completion: 240, total: 1240 },
     });
-    expect(s.total_tokens.total).toBe(1240);
+    expect(s.total_tokens?.total).toBe(1240);
   });
 
   it("marks a low-confidence answer as outcome 'low-confidence'", async () => {
@@ -507,12 +507,12 @@ describe("callDeepSeek call-log + token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "vague", { title: "Fuzzy Event" });
 
-    expect(getStats().calls[0].outcome).toBe("low-confidence");
+    expect(getStats().calls?.[0].outcome).toBe("low-confidence");
   });
 
   // The 70 floor assumes the call site's accept/reject decision shows up in the
@@ -528,12 +528,12 @@ describe("callDeepSeek call-log + token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "Daily 9.30am", { title: "cskypark2018", applyFloor: 80 });
 
-    expect(getStats().calls[0].outcome).toBe("low-confidence");
+    expect(getStats().calls?.[0].outcome).toBe("low-confidence");
   });
 
   it("keeps the shared 70 floor when no applyFloor is given (old behaviour)", async () => {
@@ -545,51 +545,51 @@ describe("callDeepSeek call-log + token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("gbtb", "Various Timings", { title: "Borderline Event" });
 
-    expect(getStats().calls[0].outcome).toBe("resolved");
+    expect(getStats().calls?.[0].outcome).toBe("resolved");
   });
 
   it("marks an HTTP failure as outcome 'failed' and still logs the call", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ ok: false, status: 401 }));
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "boom", { title: "Dead Event" });
 
     const s = getStats();
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0]).toMatchObject({ source: "sistic", kind: "date", outcome: "failed" });
-    expect(s.calls[0].usage).toBeUndefined();
+    expect(s.calls?.[0]).toMatchObject({ source: "sistic", kind: "date", outcome: "failed" });
+    expect(s.calls![0].usage).toBeUndefined();
   });
 
   it("falls back to the raw text excerpt when no title is supplied", async () => {
     vi.stubGlobal("fetch", mockOk(RESOLVED, { total_tokens: 100 }));
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("gbtb", "Every Thursday 9pm at the Meadow");
 
-    expect(getStats().calls[0].title).toContain("Every Thursday 9pm");
+    expect(getStats().calls?.[0].title).toContain("Every Thursday 9pm");
   });
 
   it("tolerates a response with no usage block (usage omitted, call still logged)", async () => {
     vi.stubGlobal("fetch", mockOk(RESOLVED));
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "10 Apr", { title: "No Usage Event" });
 
     const s = getStats();
     expect(s.calls).toHaveLength(1);
-    expect(s.calls[0].usage).toBeUndefined();
-    expect(s.total_tokens.total).toBe(0);
+    expect(s.calls![0].usage).toBeUndefined();
+    expect(s.total_tokens?.total).toBe(0);
   });
 
   it("records price calls under kind 'price'", async () => {
@@ -604,30 +604,30 @@ describe("callDeepSeek call-log + token accounting", () => {
       mockOk(pricePayload, { prompt_tokens: 500, completion_tokens: 110, total_tokens: 610 }),
     );
 
-    const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeekPrice } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", {
       title: "Night Safari Trail",
     });
 
     const s = getStats();
-    expect(s.calls[0]).toMatchObject({
+    expect(s.calls?.[0]).toMatchObject({
       source: "visitsg",
       kind: "price",
       title: "Night Safari Trail",
       outcome: "resolved",
       usage: { prompt: 500, completion: 110, total: 610 },
     });
-    expect(s.token_usage_by_source.visitsg.price.total).toBe(610);
+    expect(s.token_usage_by_source?.visitsg.price?.total).toBe(610);
   });
 
   it("does not log a call when SKIP_DEEPSEEK short-circuits before the HTTP request", async () => {
     process.env.SKIP_DEEPSEEK = "1";
     vi.stubGlobal("fetch", mockOk(RESOLVED));
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    const { getStats } = await import("../../src/lib/deepseek-stats.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const { getStats } = await import("../../src/lib/deepseek/deepseek-stats.js");
 
     await callDeepSeek("sistic", "10 Apr", { title: "Skipped" });
 

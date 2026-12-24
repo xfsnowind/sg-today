@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 28 test files and the 15 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 29 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -33,7 +33,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
 | SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
 | SOC-12 | 7,601 lines at the top level serve only the `-fixed` path | delete ~7,550 lines + ~3,500 test lines / ~40 files, or move 15 files | The `-fixed` skills are a documented fallback. Last local use 2026-09-30. |
-| DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, the OnePA block at `source-parsers.test.ts:138-205`, the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
+| DATE-01 | Unreachable date handlers and helpers | about 860 source lines and about 700 test lines removed / 13 files (4 deleted, 4 edited, plus tests `tests/lib/handlers/onepa.test.ts`, `onepa-sessions.test.ts`, `esplanade.test.ts`, `natgallery.test.ts`, `source-parsers.test.ts` (only its OnePA block is left), the stub cases in `stb.test.ts`, `sentosa.test.ts`, and the 14 `parseDateRangeString`/`parseDayMonthYear` cases in `date-utils.test.ts`) |  |
 | DATE-03 | `safeParseEvent` has never had a production caller | about 180 source lines and about 200 test lines removed / 5 files (source, test, package.json, lockfile, sportshub.ts header) |  |
 | DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
 | PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
@@ -114,26 +114,26 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `apps/scraper/src/social/ps/contract.ts`, `ps/slide-data.ts`, `ps/type-helpers.ts` (whole files)
   - `apps/scraper/src/social/render-harness.ts`, `render-kit.ts`, `slide-lint.ts`, `placement.ts`, `text-metrics.ts`, `glyph-raster.ts`, `contrast.ts` (whole files)
   - `apps/scraper/src/social/layouts/types.ts`, `palettes.ts`, `auto-color.ts`, `register-fonts.ts` (whole files)
-  - everything in `apps/scraper/src/social/ps/covers.ts` above the cover selector: `CoverListing`, `CoverData`, `CoverTemplate`, the private drawing helpers, the six `c0N` templates, `COVERS` and `renderCover`. The selector types itself against the keys of `COVERS`, so `COVERS` keeps its keys. `pickCoverTemplate` and `assignCoverTemplates`, below the selector, are frozen under SOC-08.
+  - all of `apps/scraper/src/social/ps/covers.ts`: `CoverListing`, `CoverData`, `CoverTemplate`, the private drawing helpers, the six `c0N` templates, `COVERS` and `renderCover`. `cover-signals.test.ts` keeps the keys of `COVERS` equal to the live `COVER_TEMPLATES`. `pickCoverTemplate` and `assignCoverTemplates`, at the end of the file, are frozen under SOC-08.
   - the `social:check-combos`, `social:render-ps` and `social:verify-docs` scripts in `apps/scraper/package.json`
-  - Live code imports `ps/covers.ts` only for the selector. The other files above are reached only through the frozen part of `ps/covers.ts`, through `legacy/`, or through other frozen files.
+  - No live code imports `ps/covers.ts`: SOC-08 moved the selector to `cover-signals.ts`. The files above are reached only through `legacy/` or through other frozen files.
 - **DATE-01** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `apps/scraper/src/lib/handlers/onepa-sessions.ts`, `onepa.ts`, `esplanade.ts`, `natgallery.ts` (whole files)
-  - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/date-utils.ts`
+  - `parseDayMonthYear` and `parseDateRangeString` in `apps/scraper/src/lib/dates/date-utils.ts`
   - the stub `handle` export in `apps/scraper/src/lib/handlers/stb.ts`, `sentosa.ts` and `mandai.ts`
-  - the six dead entries of `sourceHandlers` in `apps/scraper/src/lib/date-handler.ts`: `onepa`, `mandai`, `sentosa`, `esplanade`, `national-gallery`, `stb`. `extractDateTime` is called only with the four live keys.
+  - the six dead entries of `sourceHandlers` in `apps/scraper/src/lib/dates/date-handler.ts`: `onepa`, `mandai`, `sentosa`, `esplanade`, `national-gallery`, `stb`. `extractDateTime` is called only with the four live keys.
 - **DATE-03** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/jsonld-event-safe.ts`: `SupportedEventType`, `AnyEvent`, `PlaceholderFlags`, `ParsedOffers`, `ParsedEvent`, `SUPPORTED_TYPES`, `pickSupportedType`, `parseOffers`, `parseNode`, `safeParseEvent`, and the `schema-dts` type import
+  - in `apps/scraper/src/lib/jsonld/jsonld-event-safe.ts`: `SupportedEventType`, `AnyEvent`, `PlaceholderFlags`, `ParsedOffers`, `ParsedEvent`, `SUPPORTED_TYPES`, `pickSupportedType`, `parseOffers`, `parseNode`, `safeParseEvent`, and the `schema-dts` type import
   - the `schema-dts` dependency in `apps/scraper/package.json`
 - **DATE-04** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `learnRuleFromInlineCall` in `apps/scraper/src/lib/inline-rule-learning.ts` (whole file)
 - **PCD-07** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
-  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek.ts`
-  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek-category-cache.ts`
-  - the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/upcoming-releases.ts`. The constant is live inside its file.
+  - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
+  - `invalidateCachedDeepSeekCategory` in `apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`
+  - no longer: the `export` keyword on `UPCOMING_RELEASES_HEADING` in `apps/scraper/src/lib/digest/upcoming-releases.ts`. `render-html.ts` imports it since #157.
 - **WEB-01** (`docs/refactor/findings/web.md`)
-  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/page.tsx`.
+  - `apps/web/app/admin/review/[id]/page.tsx` (whole file). Its Test Rule runs the body through `runRuleInSandbox` (#74), and a failed event read shows as an alert through `readErrorMessage` (#256), and a failed or refused Save shows as an alert and stays on the page (#286), like the live editor in `admin/review/event-detail.tsx`.
 - **WEB-09** (`docs/refactor/findings/web.md`)
   - `apps/web/app/twitter-image.tsx` (whole file)
 
@@ -145,20 +145,20 @@ A symbol entry freezes that symbol only. The rest of its file is live.
   - `getInboundAttribution` in `apps/web/lib/attribution.ts`
   - the `@supabase/ssr` dependency in `apps/web/package.json`
   - the `export` keyword on `hasRange` in `apps/web/app/admin/date-range-filter.tsx`. The function is live inside its file.
-  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. It goes with PWD-01 (rule "Host code replaced").
+  - the `export` keyword on `ADMIN_PAGE_SIZE` in `apps/web/lib/fetch-all-rows.ts`. PWD-01 removed the rest of the file, so the file goes with this constant.
   - `findFaqItem` in `apps/web/app/[locale]/faq/faq-data.zh.tsx`. It goes with WEB-16 (rule "Host code replaced").
 - **PWD-07** (`docs/refactor/findings/packages-workers-database.md`)
   - `Category` and `VenueInsert` in `packages/types/src/event.ts`
   - `GLM_API_URL`, `GLM_MODEL` and their comment in `packages/types/src/llm-config.ts`. Only the frozen `smoke-glm.ts` imports them.
   - the database table `categories` and its seed rows. No code reads it.
 - **DATE-11** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - in `apps/scraper/src/lib/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
+  - in `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`: `NO_TIME_SOURCES`, the branch of `shouldGenerateOccurrences` that reads it, and the `isSGTMidnight` import that only that branch uses
 - **DATE-14** (`docs/refactor/findings/scraper-dates-and-rules.md`)
   - `parseDateRange` in `apps/scraper/src/lib/handlers/gbtb.ts` (the tuple wrapper around `parseDateRangeDetailed`). The `parseDateRange` in `apps/scraper/src/sources/nparks.ts` is a different function and is live.
 - **PIPE-18** (`docs/refactor/findings/scraper-pipeline.md`)
   - the loop in `scrapeMeetup` (`apps/scraper/src/sources/meetup.ts`) that deletes `_meetupOnline`, with its comment
 - **SWC-16** (`docs/refactor/findings/structure-web-components.md`)
-  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the four `if (!open) return;` guards and `open` in those effects' dependency arrays, and `if (!open) return null`
+  - in `ReportModal` (`apps/web/components/report-modal.tsx`): the `open` prop (type and destructure), the reset effect keyed on `open`, the `if (!open) return;` guards and `open` in those effects' dependency arrays, the `open` argument of `useFocusTrap` (it was the fourth guard), and `if (!open) return null`
 - **SWC-17** (`docs/refactor/findings/structure-web-components.md`)
   - in `Nav` (`apps/web/components/nav.tsx`): the `onSearch` and `initialSearch` props, their comment, and their pass-through to `SearchBar`
   - in `SearchBar` (`apps/web/components/search-bar.tsx`): the `onSearch` and `initialValue` props, the two `initialValue ??` fallbacks, the `if (onSearch) return;` guard and `onSearch` dependency of the URL-sync effect, and the `onSearch ??` choice in `emit`
@@ -170,21 +170,21 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **SSRC-04** (`docs/refactor/findings/structure-scraper-sources.md`)
   - `formatErrorReason` in `apps/scraper/src/sources/sistic.ts`. Only `tests/sources/sistic.test.ts` calls it.
 - **SRUN-09** (`docs/refactor/findings/structure-scraper-run.md`)
-  - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/affiliate.ts`. No source has the id `klook`.
+  - the `klook` branch of `tagAffiliateUrl` in `apps/scraper/src/lib/store/affiliate.ts`. No source has the id `klook`.
 - **SOC-06** (`docs/refactor/findings/scraper-social.md`)
   - `resolveBestImagesForEvents` in `apps/scraper/src/social/image-enricher.ts`. `query.ts` writes the same `Promise.all` inline. `resolveBestImage` is live.
 - **SOC-08** (`docs/refactor/findings/scraper-social.md`)
-  - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, and SOC-08 moves them.
+  - `pickCoverTemplate` and `assignCoverTemplates` in `apps/scraper/src/social/ps/covers.ts`. Only tests call them. `CoverSignals` and `rankCoverTemplates` are live, in `cover-signals.ts`.
 - **SOC-14** (`docs/refactor/findings/scraper-social.md`)
-  - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. The type is used inside the file.
+  - the `export` keyword on the `ValueBias` copy in `apps/scraper/src/social/query.ts`. Nothing imports it from there. Since SSOC-04 moved the scoring to `score.ts`, nothing in the file uses the type either.
 - **PCD-05** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
-  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
+  - in `getCachedDeepSeekCategory` (`apps/scraper/src/lib/deepseek/deepseek-category-cache.ts`): the second TTL check (`createdAt`, `ageMs`, `if (ageMs > ttlMs) return null`). The check above it already returned for an expired row.
 - **SWC-15** (`docs/refactor/findings/structure-web-components.md`)
   - the `?? "Something didn't go through. ..."` fallback after `t("errorBody")` in `ContactForm` (`apps/web/app/[locale]/contact/contact-form.tsx`). `t` always returns a string.
 - **SWC, "Leave as is"** (`docs/refactor/findings/structure-web-components.md`)
   - the `__sgTodayAnalyticsInitTimer` window stash and its comment in `AnalyticsInit` (`apps/web/components/analytics-init.tsx`). Nothing reads it.
 - **SWL-13** (`docs/refactor/findings/structure-web-lib-packages.md`)
-  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/event-utils.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
+  - `if (isSGTMidnight(startStr) && source === "sistic") return null;` in `formatTime` (`apps/web/lib/events/display.ts`). `isAllDayEvent` already returns true for an SGT-midnight sistic row, so `formatTime` returns before it.
 
 ### Cited in findings but not frozen
 
@@ -193,21 +193,21 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
 | OPS-02 | the five `.gitignore` negations, the event-audit `SKILL.md` lines, the five agents in the `files` list of `apps/scraper/tsconfig.scripts.json` (left there, `tsc -p` fails with TS6053) | Edited when the agents go |
-| SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it (SOC-06 moves it) |
+| SOC-01 | `downloadImage` in `image.ts` | Live: `scripts/social-fb-photos.ts` calls it. It requests the photo through `fetchPhoto` (SOC-06) |
 | SOC-01 | the `zod@4` override in `pnpm-workspace.yaml`, the lockfile, the docs | Edited when the SDK goes |
-| SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates` in `ps/covers.ts` | Live: Phase A and `social:select` call the ranker (SOC-08 moves it) |
+| SOC-08, SOC-12 | `CoverSignals` and `rankCoverTemplates`, now in `cover-signals.ts` | Live: Phase A and `social:select` call the ranker |
 | SOC-06 | `resolveBestImage` in `image-enricher.ts` | Live |
-| SOC-14 | the use of the `ValueBias` copy inside `query.ts` | Live inside the file |
+| SOC-01 | the `toSelectedEvent` re-export in `query.ts` | Goes with `generate.ts`, its only importer |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
 | DATE-01 | the `sistic`, `sportshub`, `gbtb`, `nparks` keys and the rest of `date-handler.ts` | Live: `extractDateTime` |
 | DATE-01 | the OnePA section of both `docs/scraper-workflow*.md` | Edited when the handlers go |
 | DATE-03 | `looksLikePlaceholderInstant`; the header comments of `jsonld-event-safe.ts` and `handlers/sportshub.ts` | Live code and live comments |
-| DATE-04 | the gate chain in `processAutoFix` and its threshold in `auto-fix.ts`; the two `80` literals in `inline-autofix.ts` | Live: every date backstop runs `processAutoFix` |
-| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek.ts` | Edited when the script goes |
-| PIPE-18 | `toEventInsert` in `upsert.ts` | Live: it is why the meetup loop does nothing |
+| DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
+| PIPE-13 | the comment that names `audit-rules.ts` in `lib/deepseek/deepseek.ts` | Edited when the script goes |
+| PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
-| WEB-01 | `EventDetail` in `apps/web/app/admin/review/page.tsx` | Live: the editor that replaced the dead route |
+| WEB-01 | `EventDetail` in `apps/web/app/admin/review/event-detail.tsx` | Live: the editor that replaced the dead route |
 | WEB-09 | `apps/web/app/opengraph-image.tsx` | Live: the original that `twitter-image.tsx` copies |
 | SWC-16 | the `ReportModal` mount in `event-card.tsx`, the rest of the modal's effects, the `<style>` keyframes | Live. The mount's `open` argument goes with the prop. |
 | SWC-17 | route search, debounce, collapse and shortcut code in `search-bar.tsx` | Live |
@@ -217,12 +217,13 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 28 files, 459 tests.**
+**Whole files: 29 files, 470 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
 | `apps/scraper/tests/lib/handlers/onepa.test.ts` | 70 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-sessions.test.ts` | 29 | DATE-01 |
+| `apps/scraper/tests/lib/handlers/source-parsers.test.ts` | 11 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/natgallery.test.ts` | 13 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/esplanade.test.ts` | 6 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
@@ -238,20 +239,19 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
-**Groups inside live test files: 15 groups, 61 tests.** The rest of each file is live.
+**Groups inside live test files: 14 groups, 50 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
-| `apps/scraper/tests/lib/handlers/source-parsers.test.ts` | `describe("OnePA parsers")` and its import | 11 | DATE-01 |
 | `apps/scraper/tests/lib/date-utils.test.ts` | `describe("parseDayMonthYear")`, `describe("parseDateRangeString")` | 14 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/stb.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
 | `apps/scraper/tests/audit.test.ts` | `describe("partitionSources")` | 3 | PIPE-13 |
-| `apps/scraper/src/social/__tests__/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
-| `apps/scraper/src/social/__tests__/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
-| `apps/scraper/src/social/__tests__/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
+| `apps/scraper/tests/social/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
+| `apps/scraper/tests/social/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
+| `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
 | `apps/scraper/tests/sources/sistic.test.ts` | `describe("formatErrorReason")` | 4 | SSRC-04 |
 | `apps/scraper/tests/lib/affiliate.test.ts` | `it("adds aid param to klook URLs")` | 1 | SRUN-09 |
 | `apps/web/tests/home-page.test.tsx` | `it("calls onSearch with debounced value")` in `describe("Nav")` | 1 | SWC-17 |
@@ -268,8 +268,8 @@ These files have no production caller because a source is switched off on purpos
 
 | Path | Reason | Tests |
 | --- | --- | --- |
-| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts`, `tests/handlers/heritage-fest-date.test.ts` (45 tests) |
-| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |
+| `apps/scraper/src/sources/heritage.ts`, `apps/scraper/src/lib/handlers/heritage-fest-date.ts` | heritage.sg CloudFront 403s datacenter IPs. `heritage-museum` and `heritage-fest` are `group: "disabled"` in `lib/run/scraper-schedule.ts`, which says to keep the source and its tests until an SG egress path exists. | `tests/sources/heritage.test.ts`, `tests/sources/heritage-fest-fixture.test.ts`, `tests/lib/handlers/heritage-fest-date.test.ts`, `tests/handlers/heritage-fest-date.test.ts` (45 tests) |
+| `apps/scraper/src/sources/reddit.ts` | `reddit` is `group: "disabled"` in `lib/run/scraper-schedule.ts` ("Temporarily disabled, low content quality"), and its line in `lib/run/orchestrator.ts` is commented out. | `tests/sources/reddit.test.ts` (8 tests) |
 
 ## Kept on purpose
 

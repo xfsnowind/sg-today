@@ -1,0 +1,2350 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`'/admin/category-keywords' > deletes a rule after asking > agreed, no answer yet 1`] = `
+
+<body style="">
+  = as before: div "Category Keywords5 total…"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/category-keywords' > deletes a rule after asking > asking 1`] = `
+
+<body style="overflow: hidden;">
+  <div>
+    <div>
+      = as before: div "Category Keywords5 total…", div "meetup (2)name-a→ musicP…"
+      <div class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/40 motion-safe:animate-[picker-fade_120ms_ease-out]" data-testid="confirm-backdrop"> ""
+        <div aria-labelledby aria-modal="true" class="relative w-full max-w-[400px] bg-white rounded-2xl shadow-2xl outline-none p-5 motion-safe:animate-[picker-pop_140ms_ease-out]" role="dialog" tabindex="-1">
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg leading-snug" id> "Delete this keyword rule?"
+          <p class="mt-2 text-sm text-[var(--color-text-muted)] break-words font-mono"> "name-c"
+          <div class="mt-5 flex justify-end gap-2">
+            <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+            <button class="text-sm px-3 py-1.5 rounded-lg font-medium text-white cursor-pointer bg-red-600 hover:bg-red-700" data-variant="danger" type="button"> "Delete"
+focus: <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+
+`;
+
+exports[`'/admin/category-keywords' > deletes a rule after asking > declined 1`] = `
+
+<body style="">
+  = as before: div "Category Keywords5 total…"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/category-keywords' > deletes a rule after asking > deleted 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "4 total · 1 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          = as before: div "meetup (2)name-a→ musicP…", div "stb (1)name-e→ musicP5bo…"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "(any) "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-d
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > deletes a rule after asking > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"category_keywords","action":"delete","id":"c"}",
+]
+`;
+
+exports[`'/admin/category-keywords' > fails to read > the database answers with an error 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3" role="alert"> "Couldn't load category keywords: canceling statement due to timeout"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > filters > active only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-a
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "(any) "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-c
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > filters > active only, from stb: nothing left 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="(any)"> "(any)"
+            <option value="meetup"> "meetup"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No category keywords match the filters"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > filters > from the source of name-c and name-d 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: (any))
+            <option value="all"> "All sources"
+            <option value="(any)"> "(any)"
+            <option value="meetup"> "meetup"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          = as before: div "(any) (2)name-c→ musicP5…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > filters > inactive only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–3 of 3 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-b
+          = as before: div "stb (1)name-e→ musicP5bo…"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "(any) "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-d
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–3 of 3 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > filters > inactive only, from stb 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="(any)"> "(any)"
+            <option value="meetup"> "meetup"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–1 of 1 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          = as before: div "stb (1)name-e→ musicP5bo…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–1 of 1 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > has no connection 1`] = `"Couldn't load category keywords: TypeError: fetch failed"`;
+
+exports[`'/admin/category-keywords' > has no rows 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No category keywords yet"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > loads > loading 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "Loading..."
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > loads > requests 1`] = `
+[
+  "GET db/category_keywords?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/category-keywords' > loads > rows 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="(any)"> "(any)"
+            <option value="meetup"> "meetup"
+            <option value="stb"> "stb"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-a"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P10"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "title"
+                    <p class="text-xs text-[var(--color-text-muted)]">
+                      "1 event backed · added [local date of 2026-04-15T08:00:00.000Z] · "
+                      <span class="text-amber-700"> "never used"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+              <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200" data-rule-keyword="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "description"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                    <p class="text-xs text-[var(--color-text-muted)]">
+                      "0 events backed · added [local date of 2026-04-15T08:00:00.000Z] · "
+                      <span class="text-amber-700"> "never used"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "stb "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200" data-rule-keyword="name-e">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-e"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                    <p class="text-xs text-[var(--color-text-muted)]">
+                      "2 events backed · added [local date of 2026-04-15T08:00:00.000Z] · "
+                      <span class="text-amber-700"> "never used"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "(any) "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-c">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-c"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <p class="text-xs text-[var(--color-text-muted)]"> "3 events backed · added [local date of 2026-04-15T08:00:00.000Z] · last used [local date of 2026-05-02T10:00:00.000Z]"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-keyword="name-d">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-d"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P0"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    <p class="text-xs text-[var(--color-text-muted)]"> "1 event backed · added [local date of 2026-04-15T08:00:00.000Z] · last used [local date of 2026-05-02T10:00:00.000Z]"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > reads a table larger than one answer, and warns when it gives up > requests for five rows, three to an answer 1`] = `
+[
+  "GET db/category_keywords?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+  "GET db/category_keywords?select=*&order=source.asc,priority.desc,id.asc&offset=3&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/category-keywords' > reads a table larger than one answer, and warns when it gives up > warnings 1`] = `
+[
+  [
+    "[admin/category-keywords] hit the page-walk safety cap; list may be partial",
+  ],
+]
+`;
+
+exports[`'/admin/category-keywords' > says when a change fails, until the notice is dismissed > the delete failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Category Keywords5 total…", div "meetup (2)name-a→ musicP…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the keyword rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-a
+
+`;
+
+exports[`'/admin/category-keywords' > says when a change fails, until the notice is dismissed > the next switch worked 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 1 active · 4 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "meetup (2)…"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-keyword="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-a→ musicP10title1 e…", div "DisabledDelete…"
+              = as before: name-b
+          = as before: div "stb (1)name-e→ musicP5bo…", div "(any) (2)name-c→ musicP5…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the keyword rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled" of name-a
+
+`;
+
+exports[`'/admin/category-keywords' > says when a change fails, until the notice is dismissed > the switch failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Category Keywords5 total…", div "meetup (2)name-a→ musicP…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to update the keyword rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-a
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > 50 to a page again 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: meetup)
+            <option value="all"> "All sources"
+            <option value="meetup"> "meetup"
+          = as before: label "Per page:50100200…"
+      = as before: div "Showing 1–50 of 52 · Pag…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > loaded 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="meetup"> "meetup"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 52 · Page 1 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(50)"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-25, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 52 · Page 1 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > page 2 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Category Keywords52 tota…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 51–52 of 52 · Page 2 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Last »"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    = as before: p "1 event backed · added […"
+                  = as before: div "ActiveDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-keyword="name-51">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-51"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    = as before: p "1 event backed · added […"
+                  = as before: div "DisabledDelete…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 51–52 of 52 · Page 2 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Last »"
+focus: <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > page 2, then 100 to a page 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: meetup)
+            <option value="all"> "All sources"
+            <option value="meetup"> "meetup"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Keywords per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 100)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "meetup "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(52)"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-25, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    = as before: p "1 event backed · added […"
+                  = as before: div "ActiveDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-keyword="name-51">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-51"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    = as before: p "1 event backed · added […"
+                  = as before: div "DisabledDelete…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > page 2, then active only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcesmeetup…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 50 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "meetup (50)…"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "both"
+                    = as before: p "1 event backed · added […"
+                  = as before: div "ActiveDelete…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 50 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > page 2, then from the one source 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: meetup)
+            <option value="all"> "All sources"
+            <option value="meetup"> "meetup"
+          = as before: label "Per page:50100200…"
+      = as before: div "Showing 1–50 of 52 · Pag…"
+focus: <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+
+`;
+
+exports[`'/admin/category-keywords' > shows a long list with a pager > page 2, then its rows deleted 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "50 total · 49 active · 1 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: meetup)
+            <option value="all"> "All sources"
+            <option value="meetup"> "meetup"
+          = as before: label "Per page:50100200…"
+      <div>
+        = as before: div "meetup (50)name-0→ music…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > switches a rule on and off > approved 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "meetup (2)…"
+            <div class="space-y-2">
+              = as before: name-a
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "description"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    = as before: p "0 events backed · added …"
+                  = as before: div "ActiveDelete…"
+          = as before: div "stb (1)name-e→ musicP5bo…", div "(any) (2)name-c→ musicP5…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/category-keywords' > switches a rule on and off > approved, no answer yet 1`] = `
+
+<body style="">
+  = as before: div "Category Keywords5 total…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve" of name-b
+
+`;
+
+exports[`'/admin/category-keywords' > switches a rule on and off > name-a off, name-d on 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Category Keywords"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sources(any)meetupst…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "meetup (2)…"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-keyword="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-a→ musicP10title1 e…", div "DisabledDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-700"> "→ music"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "description"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    = as before: p "0 events backed · added …"
+                  = as before: div "ActiveDelete…"
+          = as before: div "stb (1)name-e→ musicP5bo…"
+          <div>
+            = as before: h2 "(any) (2)…"
+            <div class="space-y-2">
+              = as before: name-c
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-keyword="name-d">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-d→ musicP0both1 eve…", div "ActiveDelete…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-d
+
+`;
+
+exports[`'/admin/category-keywords' > switches a rule on and off > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"category_keywords","action":"setActive","id":"b","active":true}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"category_keywords","action":"setActive","id":"a","active":false}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"category_keywords","action":"setActive","id":"d","active":true}",
+]
+`;
+
+exports[`'/admin/price-patterns' > deletes a rule after asking > agreed, no answer yet 1`] = `
+
+<body style="">
+  = as before: div "Price Patterns5 total · …"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/price-patterns' > deletes a rule after asking > asking 1`] = `
+
+<body style="overflow: hidden;">
+  <div>
+    <div>
+      = as before: div "Price Patterns5 total · …", div "mandai (2)name-aP10\\d{4}…"
+      <div class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/40 motion-safe:animate-[picker-fade_120ms_ease-out]" data-testid="confirm-backdrop"> ""
+        <div aria-labelledby aria-modal="true" class="relative w-full max-w-[400px] bg-white rounded-2xl shadow-2xl outline-none p-5 motion-safe:animate-[picker-pop_140ms_ease-out]" role="dialog" tabindex="-1">
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg leading-snug" id> "Delete this price pattern?"
+          <p class="mt-2 text-sm text-[var(--color-text-muted)] break-words font-mono"> "name-c"
+          <div class="mt-5 flex justify-end gap-2">
+            <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+            <button class="text-sm px-3 py-1.5 rounded-lg font-medium text-white cursor-pointer bg-red-600 hover:bg-red-700" data-variant="danger" type="button"> "Delete"
+focus: <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+
+`;
+
+exports[`'/admin/price-patterns' > deletes a rule after asking > declined 1`] = `
+
+<body style="">
+  = as before: div "Price Patterns5 total · …"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/price-patterns' > deletes a rule after asking > deleted 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "4 total · 1 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        = as before: div "mandai (2)name-aP10\\d{4}…"
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "sistic "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            = as before: name-d
+        = as before: div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > deletes a rule after asking > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"price_patterns","action":"delete","id":"c"}",
+]
+`;
+
+exports[`'/admin/price-patterns' > fails to read > the database answers with an error 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+      <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3" role="alert"> "Couldn't load price patterns: canceling statement due to timeout"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > filters > active only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "mandai "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            = as before: name-a
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "sistic "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            = as before: name-c
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > filters > active only, from stb: nothing left 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="mandai"> "mandai"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No price patterns match the filters"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > filters > from the source of name-c and name-d 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="mandai"> "mandai"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+      <div class="space-y-8">
+        = as before: div "sistic (2)name-cP5auto\\d…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > filters > inactive only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "mandai "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            = as before: name-b
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "sistic "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            = as before: name-d
+        = as before: div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > filters > inactive only, from stb 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="mandai"> "mandai"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+      <div class="space-y-8">
+        = as before: div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > has no connection 1`] = `"Couldn't load price patterns: TypeError: fetch failed"`;
+
+exports[`'/admin/price-patterns' > has no rows 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No price patterns yet"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > keeps a preview result when its rule is switched off 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 1 active · 4 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "3 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        = as before: div "mandai (2)name-aP10\\d{4}…"
+        <div>
+          = as before: h2 "sistic (2)…"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-c"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: in 2026"
+                  <p class="text-xs mt-1 flex items-start gap-1">
+                    <span class="text-[var(--color-text-muted)] shrink-0"> "Result:"
+                    <span class="text-green-700 font-mono break-all"> "{\\"year\\":\\"2026\\"}"
+                  = as before: p "1 hits · last fired [loc…"
+                = as before: div "ApproveDisabledDelete…"
+            = as before: name-d
+        = as before: div "stb (1)name-eP5autoneeds…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled" of name-c
+
+`;
+
+exports[`'/admin/price-patterns' > loads > loading 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "Loading..."
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > loads > requests 1`] = `
+[
+  "GET db/price_patterns?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/price-patterns' > loads > rows 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="mandai"> "mandai"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+      <div class="space-y-8">
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "mandai "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-a"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P10"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: From $2026"
+                  <p class="text-xs mt-1 flex items-start gap-1">
+                    <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1">
+                    "12 hits"
+                    <span> " · last fired [local date of 2026-05-02T10:00:00.000Z]"
+                <div class="flex items-center gap-2 shrink-0">
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                  <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+            <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-b"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                  <p class="text-xs mt-1 flex items-start gap-1">
+                    <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "0 hits"
+                <div class="flex items-center gap-2 shrink-0">
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                  <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "sistic "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-c"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: in 2026"
+                  <p class="text-xs mt-1 flex items-start gap-1">
+                    <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1">
+                    "1 hits"
+                    <span> " · last fired [local date of 2026-05-02T10:00:00.000Z]"
+                <div class="flex items-center gap-2 shrink-0">
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                  <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-d"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P0"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "0 hits"
+                <div class="flex items-center gap-2 shrink-0">
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                  <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "stb "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-e"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "0 hits"
+                <div class="flex items-center gap-2 shrink-0">
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                  <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                  <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > reads a table larger than one answer, and warns when it gives up > requests for five rows, three to an answer 1`] = `
+[
+  "GET db/price_patterns?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+  "GET db/price_patterns?select=*&order=source.asc,priority.desc,id.asc&offset=3&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/price-patterns' > reads a table larger than one answer, and warns when it gives up > warnings 1`] = `
+[
+  [
+    "[admin/price-patterns] hit the page-walk safety cap; list may be partial",
+  ],
+]
+`;
+
+exports[`'/admin/price-patterns' > says when a change fails, until the notice is dismissed > the delete failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Price Patterns5 total · …", div "mandai (2)name-aP10\\d{4}…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the price pattern. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-a
+
+`;
+
+exports[`'/admin/price-patterns' > says when a change fails, until the notice is dismissed > the next switch worked 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 1 active · 4 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        <div>
+          = as before: h2 "mandai (2)…"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50">
+              <div class="flex items-start justify-between gap-4">
+                = as before: div "name-aP10\\d{4}Example: F…", div "DisabledDelete…"
+            = as before: name-b
+        = as before: div "sistic (2)name-cP5auto\\d…", div "stb (1)name-eP5autoneeds…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the price pattern. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled" of name-a
+
+`;
+
+exports[`'/admin/price-patterns' > says when a change fails, until the notice is dismissed > the switch failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Price Patterns5 total · …", div "mandai (2)name-aP10\\d{4}…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to update the price pattern. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-a
+
+`;
+
+exports[`'/admin/price-patterns' > shows a long list without a pager > loaded 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+      <div class="space-y-8">
+        <div>
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+            "sistic "
+            <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(52)"
+          <div class="space-y-2">
+            = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-25, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49, name-50, name-51
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > switches a rule on and off > approved 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        <div>
+          = as before: h2 "mandai (2)…"
+          <div class="space-y-2">
+            = as before: name-a
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-b"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                  = as before: p "Run preview…"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "0 hits"
+                = as before: div "ActiveDelete…"
+        = as before: div "sistic (2)name-cP5auto\\d…", div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/price-patterns' > switches a rule on and off > approved, no answer yet 1`] = `
+
+<body style="">
+  = as before: div "Price Patterns5 total · …"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve" of name-b
+
+`;
+
+exports[`'/admin/price-patterns' > switches a rule on and off > name-a off, name-d on 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Price Patterns"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesmandaisistics…"
+      <div class="space-y-8">
+        <div>
+          = as before: h2 "mandai (2)…"
+          <div class="space-y-2">
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50">
+              <div class="flex items-start justify-between gap-4">
+                = as before: div "name-aP10\\d{4}Example: F…", div "DisabledDelete…"
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]">
+              <div class="flex items-start justify-between gap-4">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2 mb-1 flex-wrap">
+                    <span class="font-medium text-sm"> "name-b"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                  <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                  = as before: p "Run preview…"
+                  <p class="text-xs text-[var(--color-text-muted)] mt-1"> "0 hits"
+                = as before: div "ActiveDelete…"
+        <div>
+          = as before: h2 "sistic (2)…"
+          <div class="space-y-2">
+            = as before: name-c
+            <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]">
+              <div class="flex items-start justify-between gap-4">
+                = as before: div "name-dP0\\d{4}0 hits…", div "ActiveDelete…"
+        = as before: div "stb (1)name-eP5autoneeds…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-d
+
+`;
+
+exports[`'/admin/price-patterns' > switches a rule on and off > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"price_patterns","action":"setActive","id":"b","active":true}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"price_patterns","action":"setActive","id":"a","active":false}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"price_patterns","action":"setActive","id":"d","active":true}",
+]
+`;
+
+exports[`'/admin/rules' > deletes a rule after asking > agreed, no answer yet 1`] = `
+
+<body style="">
+  = as before: div "Extraction Rules5 total …"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/rules' > deletes a rule after asking > asking 1`] = `
+
+<body style="overflow: hidden;">
+  <div>
+    <div>
+      = as before: div "Extraction Rules5 total …", div "esplanade (2)name-aP10\\d…"
+      <div class="fixed inset-0 z-[100] flex items-center justify-center p-4">
+        <div class="absolute inset-0 bg-black/40 motion-safe:animate-[picker-fade_120ms_ease-out]" data-testid="confirm-backdrop"> ""
+        <div aria-labelledby aria-modal="true" class="relative w-full max-w-[400px] bg-white rounded-2xl shadow-2xl outline-none p-5 motion-safe:animate-[picker-pop_140ms_ease-out]" role="dialog" tabindex="-1">
+          <h2 class="font-[family-name:var(--font-display)] font-bold text-lg leading-snug" id> "Delete this rule?"
+          <p class="mt-2 text-sm text-[var(--color-text-muted)] break-words font-mono"> "name-c"
+          <div class="mt-5 flex justify-end gap-2">
+            <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+            <button class="text-sm px-3 py-1.5 rounded-lg font-medium text-white cursor-pointer bg-red-600 hover:bg-red-700" data-variant="danger" type="button"> "Delete"
+focus: <button class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white hover:bg-[var(--color-surface)] cursor-pointer" type="button"> "Cancel"
+
+`;
+
+exports[`'/admin/rules' > deletes a rule after asking > declined 1`] = `
+
+<body style="">
+  = as before: div "Extraction Rules5 total …"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-c
+
+`;
+
+exports[`'/admin/rules' > deletes a rule after asking > deleted 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "4 total · 1 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          = as before: div "esplanade (2)name-aP10\\d…"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-d
+          = as before: div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > deletes a rule after asking > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"date_format_rules","action":"delete","id":"c"}",
+]
+`;
+
+exports[`'/admin/rules' > fails to read > the database answers with an error 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2 mb-3" role="alert"> "Couldn't load rules: canceling statement due to timeout"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > filters > active only 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "esplanade "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-a
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-c
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > filters > active only, from stb: nothing left 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="esplanade"> "esplanade"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No rules match the filters"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > filters > from the source of name-c and name-d 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="esplanade"> "esplanade"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          = as before: div "sistic (2)name-cP5auto\\d…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–2 of 2 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > filters > inactive only 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–3 of 3 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "esplanade "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-b
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              = as before: name-d
+          = as before: div "stb (1)name-eP5autoneeds…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–3 of 3 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > filters > inactive only, from stb 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: inactive)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: stb)
+            <option value="all"> "All sources"
+            <option value="esplanade"> "esplanade"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+          = as before: label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–1 of 1 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          = as before: div "stb (1)name-eP5autoneeds…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–1 of 1 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > has no connection 1`] = `"Couldn't load rules: TypeError: fetch failed"`;
+
+exports[`'/admin/rules' > has no rows 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "No rules yet"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > keeps a preview result when its rule is switched off 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 1 active · 4 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "3 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          = as before: div "esplanade (2)name-aP10\\d…"
+          <div>
+            = as before: h2 "sistic (2)…"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200" data-rule-name="name-c">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-c"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: in 2026"
+                    <p class="text-xs mt-1 flex items-start gap-1">
+                      <span class="text-[var(--color-text-muted)] shrink-0"> "Result:"
+                      <span class="text-green-700 font-mono break-all"> "{\\"year\\":\\"2026\\"}"
+                  = as before: div "ApproveDisabledDelete…"
+              = as before: name-d
+          = as before: div "stb (1)name-eP5autoneeds…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled" of name-c
+
+`;
+
+exports[`'/admin/rules' > loads > loading 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "0 total · 0 active · 0 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <p class="text-[var(--color-text-muted)] py-12 text-center"> "Loading..."
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > loads > requests 1`] = `
+[
+  "GET db/date_format_rules?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/rules' > loads > rows 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 2 active · 3 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="esplanade"> "esplanade"
+            <option value="sistic"> "sistic"
+            <option value="stb"> "stb"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "esplanade "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-a"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P10"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: 3 Feb 2026"
+                    <p class="text-xs mt-1 flex items-start gap-1">
+                      <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+              <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200" data-rule-name="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                    <p class="text-xs mt-1 flex items-start gap-1">
+                      <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-c">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-c"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: in 2026"
+                    <p class="text-xs mt-1 flex items-start gap-1">
+                      <button class="text-[var(--color-accent)] underline decoration-dotted hover:opacity-80" type="button"> "Run preview"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-name="name-d">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-d"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P0"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "stb "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(1)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-amber-300 ring-1 ring-amber-200" data-rule-name="name-e">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-e"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 font-medium"> "needs review"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  <div class="flex items-center gap-2 shrink-0">
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve"
+                    <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled"
+                    <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > reads a table larger than one answer, and warns when it gives up > requests for five rows, three to an answer 1`] = `
+[
+  "GET db/date_format_rules?select=*&order=source.asc,priority.desc,id.asc&offset=0&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+  "GET db/date_format_rules?select=*&order=source.asc,priority.desc,id.asc&offset=3&limit=1000 | authorization: Bearer admin-token | prefer: count=exact",
+]
+`;
+
+exports[`'/admin/rules' > reads a table larger than one answer, and warns when it gives up > warnings 1`] = `
+[
+  [
+    "[admin/rules] hit the page-walk safety cap; list may be partial",
+  ],
+]
+`;
+
+exports[`'/admin/rules' > says when a change fails, until the notice is dismissed > the delete failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Extraction Rules5 total …", div "esplanade (2)name-aP10\\d…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded bg-red-50 text-red-600 hover:bg-red-100 cursor-pointer"> "Delete" of name-a
+
+`;
+
+exports[`'/admin/rules' > says when a change fails, until the notice is dismissed > the next switch worked 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 1 active · 4 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "2 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "esplanade (2)…"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-name="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-aP10\\d{4}Example: 3…", div "DisabledDelete…"
+              = as before: name-b
+          = as before: div "sistic (2)name-cP5auto\\d…", div "stb (1)name-eP5autoneeds…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to delete the rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-gray-100 text-gray-500"> "Disabled" of name-a
+
+`;
+
+exports[`'/admin/rules' > says when a change fails, until the notice is dismissed > the switch failed 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Extraction Rules5 total …", div "esplanade (2)name-aP10\\d…"
+      <div class="fixed bottom-4 left-1/2 -translate-x-1/2 z-[110] px-4 py-2 rounded-lg bg-red-600 text-white text-sm shadow-lg flex items-center gap-3" role="alert">
+        "Failed to update the rule. Please retry."
+        <button class="underline cursor-pointer" type="button"> "Dismiss"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-a
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > 50 to a page again 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+          = as before: label "Per page:50100200…"
+      = as before: div "Showing 1–50 of 52 · Pag…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > loaded 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: all)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 50)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 52 · Page 1 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(50)"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-25, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 52 · Page 1 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > page 2 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      = as before: div "Extraction Rules52 total…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 51–52 of 52 · Page 2 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Last »"
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(2)"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  = as before: div "ActiveDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-name="name-51">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-51"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  = as before: div "DisabledDelete…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 51–52 of 52 · Page 2 of 2"
+          <div class="flex items-center gap-1.5">
+            <button aria-label="First page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "« First"
+            <button aria-label="Previous page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "‹ Prev"
+            <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+            <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Last »"
+focus: <button aria-label="Next page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" disabled="" type="button"> "Next ›"
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > page 2, then 100 to a page 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Per page:"
+            <select aria-label="Rules per page" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: 100)
+              <option value="50"> "50"
+              <option value="100"> "100"
+              <option value="200"> "200"
+      <div>
+        <div class="space-y-8">
+          <div>
+            <h2 class="font-[family-name:var(--font-display)] font-bold text-lg mb-3 text-[var(--color-text-secondary)]">
+              "sistic "
+              <span class="text-sm font-normal text-[var(--color-text-muted)]"> "(52)"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-25, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  = as before: div "ActiveDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-name="name-51">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-51"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  = as before: div "DisabledDelete…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > page 2, then active only 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          <label class="text-xs text-[var(--color-text-muted)] flex items-center gap-1">
+            "Status:"
+            <select aria-label="Status filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: active)
+              <option value="all"> "All"
+              <option value="active"> "Active only"
+              <option value="inactive"> "Inactive only (pending review)"
+          = as before: select "All sourcessistic…", label "Per page:50100200…"
+      <div>
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mb-4">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 50 filtered · Page 1 of 1"
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "sistic (50)…"
+            <div class="space-y-2">
+              = as before: name-0, name-1, name-2, name-3, name-4, name-5, name-6, name-7, name-8, name-9, name-10, name-11, name-12, name-13, name-14, name-15, name-16, name-17, name-18, name-19, name-20, name-21, name-22, name-23, name-24, name-26, name-27, name-28, name-29, name-30, name-31, name-32, name-33, name-34, name-35, name-36, name-37, name-38, name-39, name-40, name-41, name-42, name-43, name-44, name-45, name-46, name-47, name-48, name-49
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-50">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-50"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                  = as before: div "ActiveDelete…"
+        <nav aria-label="Pagination" class="flex items-center justify-between gap-3 flex-wrap mt-6">
+          <span class="text-xs text-[var(--color-text-muted)]"> "Showing 1–50 of 50 filtered · Page 1 of 1"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > page 2, then from the one source 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "52 total · 50 active · 2 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+          = as before: label "Per page:50100200…"
+      = as before: div "Showing 1–50 of 52 · Pag…"
+focus: <button aria-label="Last page" class="text-xs px-2.5 py-1.5 rounded-lg border border-[var(--color-border)] bg-white cursor-pointer hover:bg-[var(--color-surface)] disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-white" type="button"> "Last »"
+
+`;
+
+exports[`'/admin/rules' > shows a long list with a pager > page 2, then its rows deleted 1`] = `
+
+<body style="">
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "50 total · 49 active · 1 inactive"
+          = as before: label "Status:AllActive onlyIna…"
+          <select aria-label="Source filter" class="text-sm px-3 py-1.5 rounded-lg border border-[var(--color-border)] bg-white"> (value: sistic)
+            <option value="all"> "All sources"
+            <option value="sistic"> "sistic"
+          = as before: label "Per page:50100200…"
+      <div>
+        = as before: div "sistic (50)name-0P5\\d{4}…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > switches a rule on and off > approved 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "esplanade (2)…"
+            <div class="space-y-2">
+              = as before: name-a
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                    = as before: p "Run preview…"
+                  = as before: div "ActiveDelete…"
+          = as before: div "sistic (2)name-cP5auto\\d…", div "stb (1)name-eP5autoneeds…"
+focus: nowhere
+
+`;
+
+exports[`'/admin/rules' > switches a rule on and off > approved, no answer yet 1`] = `
+
+<body>
+  = as before: div "Extraction Rules5 total …"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-600 text-white hover:bg-green-700 font-medium"> "Approve" of name-b
+
+`;
+
+exports[`'/admin/rules' > switches a rule on and off > name-a off, name-d on 1`] = `
+
+<body>
+  <div>
+    <div>
+      <div class="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <h1 class="font-[family-name:var(--font-display)] font-bold text-2xl"> "Extraction Rules"
+        <div class="flex items-center gap-2 flex-wrap">
+          <span class="text-xs text-[var(--color-text-muted)]"> "5 total · 3 active · 2 inactive"
+          <span class="text-xs px-2 py-1 rounded bg-amber-50 text-amber-700 font-medium"> "1 pending review"
+          = as before: label "Status:AllActive onlyIna…", select "All sourcesesplanadesist…", label "Per page:50100200…"
+      <div>
+        <div class="space-y-8">
+          <div>
+            = as before: h2 "esplanade (2)…"
+            <div class="space-y-2">
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)] opacity-50" data-rule-name="name-a">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-aP10\\d{4}Example: 3…", div "DisabledDelete…"
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-b">
+                <div class="flex items-start justify-between gap-4">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-2 mb-1 flex-wrap">
+                      <span class="font-medium text-sm"> "name-b"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-[var(--color-surface)] text-[var(--color-text-muted)]"> "P5"
+                      <span class="text-xs px-1.5 py-0.5 rounded bg-blue-50 text-blue-600"> "auto"
+                    <p class="text-xs font-mono text-[var(--color-text-muted)] truncate"> "\\\\d{4}"
+                    <p class="text-xs text-[var(--color-text-muted)] mt-1"> "Example: Every Saturday until the very last day of the season, the very last day of the s"
+                    = as before: p "Run preview…"
+                  = as before: div "ActiveDelete…"
+          <div>
+            = as before: h2 "sistic (2)…"
+            <div class="space-y-2">
+              = as before: name-c
+              <div class="bg-white rounded-xl border p-4 border-[var(--color-border)]" data-rule-name="name-d">
+                <div class="flex items-start justify-between gap-4">
+                  = as before: div "name-dP0\\d{4}…", div "ActiveDelete…"
+          = as before: div "stb (1)name-eP5autoneeds…"
+focus: <button class="text-xs px-2 py-1 rounded cursor-pointer bg-green-50 text-green-700"> "Active" of name-d
+
+`;
+
+exports[`'/admin/rules' > switches a rule on and off > requests 1`] = `
+[
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"date_format_rules","action":"setActive","id":"b","active":true}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"date_format_rules","action":"setActive","id":"a","active":false}",
+  "POST /admin/api/rule-mutation | authorization: Bearer admin-token | content-type: application/json | {"table":"date_format_rules","action":"setActive","id":"d","active":true}",
+]
+`;

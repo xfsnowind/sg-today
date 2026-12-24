@@ -17,6 +17,9 @@ Every script must:
 - run inside `BEGIN; … COMMIT;`
 - snapshot the affected rows into a `*_backup_YYYYMMDD_*` table before changing
   them — only the affected rows, not the whole table
+- `ALTER TABLE … ENABLE ROW LEVEL SECURITY` on that table right after creating
+  it, with no policy: without it anyone with the site's public key can read,
+  change and delete the snapshot
 - gate on the expected row count with a `DO $$ … RAISE EXCEPTION … $$` block, so
   a set that drifted since the script was written aborts instead of guessing
 - end with verification `SELECT`s and a commented rollback statement
@@ -35,7 +38,7 @@ only hardcode today's ids, making it single-use, and these faults recur.
 The existing example is `scripts/retire-abandoned-rows.ts` (`pnpm --filter
 @sg-today/scraper retire:abandoned -- --source <name>`), which retires rows an
 upstream listing has stopped mentioning after an id/slug change. It shares its
-predicate with the digest detector (`lib/abandoned-rows.ts`) so the reported
+predicate with the digest detector (`lib/store/abandoned-rows.ts`) so the reported
 count and the repaired count can never disagree.
 
 ## Applied
@@ -45,5 +48,9 @@ knows whether it is still pending.
 
 | Script | Applied | Notes |
 | ------ | ------- | ----- |
-| `20260810-backfill-date-cache-created-at.sql` | pending | Revives DeepSeek date-cache rows whose `created_at` was frozen by an upsert that omitted it. Live rows 13 → 27. |
-| `20260810-deactivate-redundant-date-rules.sql` | pending | 244 active `date_format_rules` → 45. The rest were regex-spelling clones of one another (esplanade held 27 rules for a single format) or produced wrong dates. |
+| `20260810-backfill-date-cache-created-at.sql` | pending | Revives DeepSeek date-cache rows whose `created_at` was frozen by an upsert that omitted it. Live rows 13 → 27. On a copy of production from 2026-12-23 its row gate aborts (189 rows, about 99 expected): measure again before running it. |
+| `20260810-deactivate-redundant-date-rules.sql` | pending | 244 active `date_format_rules` → 45. The rest were regex-spelling clones of one another (esplanade held 27 rules for a single format) or produced wrong dates. On the same copy its gate aborts too (8 rules left to deactivate, 199 expected). |
+| `20261223-visitsg-home-page-source-ids.sql` | pending | #263. **Run it between the old code's last scrape and the fixed code's first one**, at the merge of `refactor/integration` into `main`. Renames 2 visitsg rows; without it both events show twice. |
+| `20261223-switch-off-category-rules.sql` | pending | #406. Run it at the merge of `refactor/integration` into `main`, before the next scrape. Switches off 6 learned category rules that start to fire with the fix and are wrong; without it 27 rows get a worse category. |
+| `20261224-karaoke-category-answer.sql` | pending | #790. Any time. A karaoke session listed without a description was guessed as `sports`, and the answer is shared by title until 2027-11-07: it becomes `music`. Also deletes one stray answer without an event (`x0`). |
+| `20261224-organiser-category-rules.sql` | pending | #796. Run it at the merge of `refactor/integration` into `main`, before the next scrape. **Two steps:** the first one lists the rules learned since 2026-12-23, to add to the list. The second switches off 118 learned category rules that are only the name of a onePA organiser (`nee soon` → `workshops`); without it 57 events still to come keep a wrong category. |

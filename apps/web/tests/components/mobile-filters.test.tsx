@@ -1,7 +1,9 @@
 import type { ComponentProps } from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
+import { parseDayRange } from "@sg-today/types";
 import { MobileFilters } from "@/components/mobile-filters";
+import { RenderClockOverride } from "@/lib/render-clock";
 
 const trackEventMock = vi.fn();
 vi.mock("@sg-today/analytics", () => ({
@@ -15,23 +17,24 @@ const FAKE_NOW = new Date("2026-04-15T06:00:00Z");
 
 function renderFilters(props: Partial<ComponentProps<typeof MobileFilters>> = {}) {
   return render(
-    <MobileFilters
-      date="today"
-      category="all"
-      onDateChange={() => {}}
-      onCategoryChange={() => {}}
-      mockNow={FAKE_NOW}
-      {...props}
-    />,
+    <RenderClockOverride now={FAKE_NOW}>
+      <MobileFilters
+        date="today"
+        category="all"
+        onDateChange={() => {}}
+        onCategoryChange={() => {}}
+        {...props}
+      />
+    </RenderClockOverride>,
   );
 }
 
 // Audit #120's cue that a filter is applied: a dot drawn inside the pill whose
 // native <select> carries `label`. It is decorative (aria-hidden), so there is
-// no role or name to find it by; it is the one aria-hidden element a pill has.
+// no role or name to find it by; it is the one empty aria-hidden element a pill has.
 function hasActiveDot(label: string): boolean {
   const pill = screen.getByLabelText(label).parentElement!;
-  return pill.querySelector('[aria-hidden="true"]') !== null;
+  return pill.querySelector('[aria-hidden="true"]:empty') !== null;
 }
 
 beforeEach(() => {
@@ -85,7 +88,7 @@ describe("<MobileFilters>", () => {
   // render "no selection") and picking any real preset hands control back to
   // onDateChange, whose caller clears the range.
   describe("date range (issue #45)", () => {
-    const range = { from: "2026-04-18", to: "2026-04-19" };
+    const range = parseDayRange("2026-04-18", "2026-04-19");
     const noRange = { from: null, to: null };
 
     it("renders the range-picker trigger when onRangeChange is provided", () => {
@@ -95,9 +98,7 @@ describe("<MobileFilters>", () => {
 
     it("shows the Custom dates sentinel as the selected date option while a range is active", () => {
       renderFilters({ range, onRangeChange: () => {} });
-      const dateSelect = screen.getByLabelText("Date filter") as HTMLSelectElement;
-      expect(dateSelect.value).toBe("custom-range");
-      expect(screen.getByRole("option", { name: "Custom dates" })).toBeInTheDocument();
+      expect(screen.getByLabelText("Date filter")).toHaveDisplayValue("Custom dates");
     });
 
     it("omits the sentinel option when no range is active", () => {

@@ -1,0 +1,358 @@
+SG Today Scraper Report
+========================
+Total processed: 1482
+
+  AT A GLANCE
+  ▸ 1,482 events processed
+  ▸ Date:     3 auto-resolved · 2 need review  ⚠️ REVIEW
+  ▸ Category: 2 reclassified · 2 rules saved
+  ▸ Price:    3 corrected
+  ▸ DeepSeek: 13 calls · 36,916 tok · 72 cache hits saved
+  ▸ Health:   ⛔ FAILED: heritage, reddit
+
+⚠️  Scraper Health ⚠️
+════════════════════
+⛔ Needs action (36):
+  - sentosa: the site failed with a server error (HTTP 503 ×2), so those pages were not read. 90+ days running.
+    → Usually transient; check the site if it persists.
+  - esplanade: 0 events for 56 days running. The scraper finds nothing on its listing — the markup has probably changed.
+    → Re-read the live listing and update the scraper.
+  - sportshub: the page loaded, but the parser could not read it (no date parsed from the calendar row) ×13. Saw "10 April 2027, 8pm". 6 days running.
+    → Re-read a live page and update the parser; do not loosen it.
+  - onepa: 0 events for 5 days running. Its requests are being refused (see its fetch line).
+  - nparks: 7 learned date rules threw an error instead of parsing (×28 in all), so those dates fell back to the other parsers, or to DeepSeek where those fail. 5 days running; 1 new since the last run.
+    → Fix or deactivate them in /admin/rules.
+  - mandai: 0 events for 4 days running. Its site could not be reached (see its fetch line).
+  - natgallery: 11 of 14 pages checked answered 404, so those pages were not read. 4 days running.
+    → Open one of the urls in the details; the site has probably changed its page addresses.
+  - gbtb: 0 events for 3 days running. Most of its pages answer 404 (see its fetch line).
+  - onepa: the site failed with a server error (HTTP 502), so those pages were not read. 3 days running; RECURRING: reported on 20 of the last 30 days, last before this streak on 2026-12-13.
+    → Usually transient; check the site if it persists.
+  - sistic: the learned date rule "sistic_range" threw an error instead of parsing (boom in sistic_range), so those dates fell back to the other parsers, or to DeepSeek where those fail. 3 days running.
+    → Fix or deactivate it in /admin/rules.
+  - eventbrite: the site refused our requests (HTTP 403 ×9), so those pages were not read. 2 days running.
+    → Check whether we are blocked or rate-limited; the urls are in the details.
+  - dedup-read: a database step failed (could not read the stored rows) ×2. Saw "canceling statement due to statement timeout". 2 days running.
+    → Check Supabase for the failed query; the next run tries it again.
+  - sistic: its learned date rules could not be read from date_format_rules (statement timeout) ×2, so those dates fell back to the other parsers, or to DeepSeek where those fail. 2 days running.
+    → Check Supabase for the failed read. The run read the table again on later dates, up to a cap, then parsed the rest of the source's dates without the rules.
+  - eventbrite: the ToS purge could not delete ended events (permission denied), so ended Eventbrite rows stay in the database, which Eventbrite's API terms (§3.1) forbid. 2 days running.
+    → Check Supabase for the failed delete; the next run tries it again.
+  - onepa: the site refused our requests (HTTP 429), so those pages were not read. RECURRING: reported on 18 of the last 30 days, last before today on 2026-12-13.
+    → Check whether we are blocked or rate-limited; the urls are in the details.
+  - visitsg: 1 of 8 pages checked answered 404, so those pages were not read. NEW since the last run.
+    → Open one of the urls in the details; the site has probably changed its page addresses.
+  - gbtb: the page loaded, but the parser could not read it (no detail panel). NEW since the last run.
+    → Re-read a live page and update the parser; do not loosen it.
+  - esplanade: our own fetch cap stopped the read early (detail-page cap reached (1200)). RECURRING: reported on 18 of the last 30 days, last before today on 2026-12-13.
+    → Raise the cap or narrow the candidates.
+  - all sources: the learned category rules could not be read from category_keywords (fetch failed) ×3, so those events were categorised by the built-in keywords alone, or by DeepSeek where those look wrong, over any category a learned rule gave them. NEW since the last run.
+    → Check Supabase for the failed read. The run read the table again for later batches, up to a cap, then categorised the rest of its events without the rules.
+  - heritage: the scraper threw an error, so this run added no events from it.
+    → Read the run log for the error.
+  - reddit: the scraper threw an error, so this run added no events from it.
+    → Read the run log for the error.
+  - mandai: could not reach the site (TimeoutError: no answer in 15 s ×3), so those pages were not read.
+    → Check whether the site is down or timing out.
+  - nlb: could not reach the site (unknown error), so those pages were not read.
+    → Check whether the site is down or timing out.
+  - gbtb: 6 of 9 pages checked answered 404, so those pages were not read.
+    → Open one of the urls in the details; the site has probably changed its page addresses.
+  - gbtb: the page loaded, but the parser could not read it (no price row).
+    → Re-read a live page and update the parser; do not loosen it.
+  - sentosa: the page loaded, but the parser could not read it (date line changed). Saw "From the first weekend after the school holidays, the first weekend after the s…".
+    → Re-read a live page and update the parser; do not loosen it.
+  - sentosa: a database step failed (write failed).
+    → Check Supabase for the failed query; the next run tries it again.
+  - sistic: a page of the listing is missing (page 3 of the listing).
+    → Open the url in the details and check whether the listing has moved.
+  - meetup: a page of the listing is missing (the listing).
+    → Open the url in the details and check whether the listing has moved.
+  - sistic: the page loaded, but the parser could not read it (no cards in the second listing).
+    → Re-read a live page and update the parser; do not loosen it.
+  - gbtb: 2 learned date rules threw an error instead of parsing (×3 in all), so those dates fell back to the other parsers, or to DeepSeek where those fail. NEW since the last run.
+    → Fix or deactivate them in /admin/rules.
+  - meetup: the learned price rule "per_person" threw an error instead of parsing (x is undefined) ×4, so those prices fell back to DeepSeek, or stayed empty.
+    → Fix or deactivate it in /admin/price-patterns.
+  - meetup: its learned price rules could not be read from price_patterns (fetch failed), so those prices fell back to DeepSeek, or stayed empty.
+    → Check Supabase for the failed read. The run read the table again on later prices, up to a cap, then parsed the rest of the source's prices without the rules.
+  - eventbrite: the 404 sweep could not read its rows (fetch failed), so no Eventbrite page was checked for deletion this run.
+    → Check Supabase for the failed read.
+  - eventbrite: 3 rows whose Eventbrite page now 404s could not be marked cancelled (fetch failed), so they stay on the site with a dead link.
+    → Check Supabase for the failed update; the next sweep finds them again.
+  - eventbrite: 1 row whose Eventbrite page now 404s could not be marked cancelled (statement timeout), so it stays on the site with a dead link.
+    → Check Supabase for the failed update; the next sweep finds them again.
+
+⚠️ Watch (12):
+  - natgallery: 0 events this run (2 days so far). Most of its pages answer 404 (see its fetch line).
+  - sistic: 0 events this run (1 day so far). One of its listing addresses answered 404 and another could not be read (see those lines).
+  - luma: 0 events this run (1 day so far) — may be a quiet day; needs action at 3 days.
+  - nlb: 0 events this run. Its site could not be reached (see its fetch line).
+  - meetup: 0 events this run. Its listing answered 404 (see its listing line).
+  - sistic: ECONNRESET ×2 on 2 of 120 pages checked, too few to be a block; those pages are checked again next run. also in today's earlier run.
+  - meetup: HTTP 500 ×4 on 4 of 200 pages checked, too few to be a block; those pages are checked again next run.
+  - gbtb: unknown error on 1 of 60 pages checked, too few to be a block; those pages are checked again next run.
+  - sportshub: 2 stored rows the listing still names have no date: Harbour Regatta; Night Cycle. 11 days running.
+  - visitsg: 1 card has no readable date.
+  - onepa: the abandoned-row check was skipped (partial read), so rows the listing no longer names go unreported this run.
+  - database: Occurrence RPC fallback hits: 7 — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).
+
+✅ No action needed (8):
+  - luma: 3 listings are capped by the source itself; we deliberately read no further. 8+ days running; 1 new since the last run.
+  - meetup: a listing is capped by the source itself; we deliberately read no further.
+  - esplanade: the listing names 3 pages that are not live (HTTP 404: withdrawn, or not published yet); re-requested every run. 6 days running; 1 new since the last run.
+  - sportshub: the listing names 1 page that is not live (HTTP 404: withdrawn, or not published yet); re-requested every run. 2 days running.
+  - luma: the listing names 2 pages that are not live (HTTP 404: withdrawn, or not published yet); re-requested every run. NEW since the last run.
+  - thekallang: the listing names 1 page that is not live (HTTP 404: withdrawn, or not published yet); re-requested every run.
+  - eventbrite: the ToS purge deleted 1 ended row; the 404 sweep checked 500 rows and cancelled 0.
+  - Expected empty (known, not a break): activesg, heritage-fest
+
+✅ Cleared since the last run (reported then, not now):
+  - esplanade: HTTP 404
+  - nlb: no price row
+
+Details (the evidence behind the lines above):
+Parser structure changed (page loaded fine, but an extractor stopped matching):
+  - sportshub: no date parsed from the calendar row ×13 — 6 days running
+      expected: calendar row date text
+      saw: 10 April
+   2027, 8pm
+  - gbtb: no detail panel — NEW since the last run
+      expected: .detail-panel
+      saw: <p class="detail-label">Opening hours</p>
+      at: https://example.org/gbtb/1
+  - gbtb: no price row
+      expected: .price
+      saw:    
+  - sentosa: date line changed
+      expected: date line
+      saw: From the first weekend after the school holidays, the first weekend after the school holidays, the first weekend after the school holidays, 
+  - sistic: no cards in the second listing
+      expected: second listing
+  → Re-read a live page and UPDATE the selectors; do not loosen them. A selector that matches the wrong panel is worse than one that reports honestly.
+
+Database step failed (the page parsed fine; a Supabase read or write did not):
+  - dedup-read: could not read the stored rows ×2 — 2 days running
+      step: events select (status)
+      error: canceling statement due to statement timeout
+  - sentosa: write failed
+      step: upsert
+  → Check Supabase (query logs, statement timeouts, RLS) for the failed query; the parser is fine. The next run tries the step again.
+
+Listing page missing (HTTP 404, so nothing after it was read):
+  - sistic: page 3 of the listing
+      expected: listing page
+      at: https://example.org/listing?page=3
+  - meetup: the listing
+      expected: listing page
+
+Listing truncated (extractor matched; the listing holds more than we read):
+  - esplanade: detail-page cap reached (1200) — RECURRING: reported on 18 of the last 30 days, last before today on 2026-12-13
+      expected: detail-page cap
+  - luma: popular page holds only its first 25 events — 7+ days running
+      expected: popular __NEXT_DATA__
+      at: https://example.org/luma/popular
+  - luma: tech page holds only its first 25 events — 8+ days running
+      expected: tech __NEXT_DATA__
+      at: https://example.org/luma/tech
+  - luma: arts page holds only its first 25 events — NEW since the last run
+      expected: arts __NEXT_DATA__
+      at: https://example.org/luma/arts
+  - meetup: 50 results at most
+      expected: results
+  → Our own fetch budget cut the list: raise the cap or narrow the candidates.
+  → Upstream ceiling: the source shows only this many and we do not go past it. Reported every run; no action.
+
+Fetch failures (upstream rejected the request, NOT an empty listing):
+  - eventbrite: HTTP 403 ×9 — 2 days running; 2 new, 1 gone since the last run
+      https://example.org/refused/7 [new]
+      https://example.org/refused/8 [new]
+      https://example.org/refused/1
+      https://example.org/refused/2
+      https://example.org/refused/3
+      … +3 more
+  - onepa: HTTP 429 — RECURRING: reported on 18 of the last 30 days, last before today on 2026-12-13 (https://example.org/token)
+
+Fetch failures (the site failed with a server error, NOT an empty listing):
+  - onepa: HTTP 502 — 3 days running; RECURRING: reported on 20 of the last 30 days, last before this streak on 2026-12-13
+  - sentosa: HTTP 503 ×2 — 90+ days running (https://example.org/sentosa/1)
+
+Fetch failures (could not reach the site: a network error or timeout, NOT an empty listing):
+  - mandai: TimeoutError: no answer in 15 s ×3
+      https://example.org/m/1
+      https://example.org/m/2
+  - nlb: unknown error
+
+Fetch failures (most pages answered 404: their address has probably changed):
+  - natgallery: HTTP 404 ×12 — 4 days running; same urls as the last run
+      https://example.org/moved/1
+      https://example.org/moved/2
+      https://example.org/moved/3
+      https://example.org/moved/4
+      https://example.org/moved/5
+      … +6 more
+  - gbtb: HTTP 404 ×6
+  - visitsg: HTTP 404 — NEW since the last run
+
+Fetch failures, scattered (too few to be a block among the pages checked; those pages are checked again next run):
+  - sistic: ECONNRESET ×2 — also in today's earlier run
+      https://example.org/scattered/1
+      https://example.org/scattered/2
+  - meetup: HTTP 500 ×4
+  - gbtb: unknown error
+
+Dead upstream links (404 — the listing or sitemap names a page that is not live: withdrawn, or not published yet; re-requested every run, no action needed):
+  - esplanade: HTTP 404 ×3 — 6 days running; 1 new, 0 gone since the last run
+      https://example.org/gone/3 [new]
+      https://example.org/gone/1
+      https://example.org/gone/2
+  - sportshub: HTTP 404 — 2 days running (https://example.org/one/1)
+  - luma: HTTP 404 ×2 — NEW since the last run
+  - thekallang: HTTP 404
+
+Learned date rules that threw (date_format_rules; each throw parsed nothing):
+  - sistic / sistic_range: boom in sistic_range — 3 days running
+  - nparks / nparks_a: boom in nparks_a — 5 days running
+  - nparks / nparks_b ×2: boom in nparks_b — NEW since the last run
+  - nparks / nparks_c ×3: boom in nparks_c
+  - nparks / nparks_d ×4: boom in nparks_d
+  - nparks / nparks_e ×5: boom in nparks_e
+      … +2 more nparks rules
+  - gbtb / gbtb_new ×2: boom in gbtb_new — NEW since the last run
+  - gbtb / gbtb_back: boom in gbtb_back
+
+Learned price rules that threw (price_patterns; each throw extracted no price):
+  - meetup / per_person ×4: x is undefined
+
+Learned date rules that could not be read (date_format_rules; each failed read was a date parsed without them):
+  - sistic ×2: statement timeout — 2 days running
+
+Learned price rules that could not be read (price_patterns; each failed read was a price parsed without them):
+  - meetup: fetch failed
+
+Learned category rules that could not be read (category_keywords; each failed read was a batch of events categorised without them):
+  - all sources ×3: fetch failed — NEW since the last run
+
+──── 🎟 Ticket releases in the next 7 days ────
+• Harbour Sessions (thekallang)
+  22 Dec, 12:00 SGT · today
+• Bay Lights (sistic)
+  Members presale — 23 Dec, 10:00 SGT · tomorrow
+• Quiet Hall (sistic)
+  28 Dec, 10:00 SGT · in 6 days
+
+──── Date / Time ────
+Auto-resolved: 3
+Needs review:  2
+Rules saved:   1
+Active rules in DB: 41 across 9 sources
+
+Auto-Resolved:
+- "Orchid Lantern Walk" (gbtb) -> 2027-01-08T19:30:00+08:00 [rule saved]
+- "Silent Night" (sistic) -> 2027-02-20T16:00:00+00:00 [one-off]
+- "Tide Pool Tour" (nparks) -> next full moon [one-off]
+
+Needs Manual Review:
+- "Fern Talk" (gbtb) confidence 55, raw="every other Sunday until the ferns are gone, or until the ha"
+- "Open Hour" (onepa) confidence 0, raw="tbc"
+
+Review at: https://preview.example.org/admin/review
+
+──── Category ────
+Events reclassified: 2
+Rules saved:         2
+
+- "Board Games" (meetup) [others] -> [community, family]
+- "Ramen Night" (luma) [] -> [food]
+
+──── Price ────
+Events corrected: 3
+Rules saved:      0
+
+- "Night Run" (meetup) free -> SGD 12-12
+- "Pottery" (onepa) $?-$40 -> SGD 35.5-40
+- "Gala" (sistic) $80-$? -> USD 80-380
+
+──── DeepSeek API ────
+Total API calls: 13
+HTTP requests billed: 19 (2 from ceiling escalations, 4 from retries)
+Fully timed out: 2 calls (5 requests billed, no answer)
+Total tokens: 36,916 (in 9,800 / out 27,116, 20,044 reasoning)
+
+Calls by event (11):
+- gbtb              "Orchid Lantern Walk"                           date        → resolved        612 tok
+- sistic            "The Extremely Long Winded Tale of a Very Sm…"  date        → low-confidence  1,200 tok  ×3
+- sistic            "Two Ceilings"                                  date        → truncated       1,600 tok  ↑escalated
+- sistic            "Silent Night"                                  date        → failed          ? tok  ×3 (timeout, no response)
+- sistic            "Silent Night"                                  learn       → resolved        ? tok
+- gbtb              "Weekend Tram"                                  occurrence  → resolved        ? tok
+- sportshub         "Mars Live"                                     onsale      → resolved        ? tok
+- nparks            "Mangrove Kayak"                                price       → resolved        ? tok
+- a-source-name-past-the-cap  "Quiz"                                          price       → resolved        ? tok  ↑escalated
+- category-batch    "3 events"                                      category    → resolved        24,000 tok  [anchor] (re-asked without anchors)
+- category-batch    "1 event"                                       category    → failed          8,300 tok
+
+⚠️  Paid calls with no reported outcome: 2
+    (excludes category + occurrence + onsale calls, which have no per-event row)
+- nparks  Mangrove Kayak  price → resolved
+- a-source-name-past-the-cap  Quiz  price → resolved
+    Each of these was billed and claimed success while showing nothing.
+    Usually a resolve path that does not feed autofix-buffer.
+
+Tokens by source:
+- category-batch  category     2 calls  32,300 (in 6,300 / out 26,000)
+- sistic          date        12 calls   2,800 (in 2,000 / out 800)
+- gbtb            occurrence   1 call    1,204 (in 1,000 / out 204)
+- gbtb            date         1 call      612 (in 500 / out 112)
+  TOTAL  36,916 (in 9,800 / out 27,116)
+
+Date cache hits (saved): 13 — sistic: 11 · gbtb: 2
+
+Date (4 calls) by source:
+- sistic: 3
+- gbtb: 1
+
+Occurrence (1 calls) by source:
+- gbtb: 1
+
+Rule learning (2 calls) by source:
+- sistic: 2
+
+Price (3 calls) by source:
+- meetup: 2
+- nparks: 1
+
+On-sale cache hits (saved): 8 — sportshub: 6 · sistic: 2
+
+On-sale (1 calls) by source:
+- sportshub: 1
+
+Category (2 batches, 4 events) — billed per batch, mixed sources
+
+Rule learning: 2 of 4 saved
+- sistic  "Silent Night"  → saved "sistic_day_month"
+- sistic  "Two Ceilings"  → saved "?"
+- gbtb  "Weekend Tram"  → rejected (unsafe-body)
+- gbtb  "Fern Talk"  → rejected (undefined)
+
+Category cache hits (saved): 51 — luma: 40 · meetup: 11
+  of which via normalised title: 5 — meetup: 4 · gbtb: 1
+
+Category:
+- Batches: 2
+- Events:  4 (avg 2.0/batch)
+
+Events in category batches (2):
+  batch 1 — 3 events, resolved:
+    - meetup            Board Games  [mt-1]
+    - a-source-name-past-the-cap  Ramen Night
+    - Night Run  [ev-3]
+  batch 2 — 1 event, failed:
+    - Open Studio
+
+──── ⚠️ Rule Save Failures (2) ────
+- gbtb / Orchid Lantern Walk / date
+  Error: duplicate key
+  Details: Key (source, pattern_name) exists.
+- meetup / Night Run / price
+  Error: permission denied

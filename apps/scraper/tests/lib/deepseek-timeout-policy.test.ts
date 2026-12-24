@@ -22,15 +22,7 @@
  *   - phase 2 (rule learning) gets a long deadline but NO timeout retry: it is
  *     best-effort, and one 5-minute window is already an expensive bet
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCallDetail: vi.fn(),
-  recordDateCall: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-}));
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function abortError(): Error {
   const e = new Error("aborted");
@@ -58,7 +50,7 @@ describe("timeout retry policy", () => {
     // Full budget available — the point is that TIMEOUTS ignore it.
     process.env.DEEPSEEK_MAX_RETRIES = "2";
     delete process.env.SKIP_DEEPSEEK;
-    const mod = await import("../../src/lib/deepseek.js");
+    const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
   });
 
@@ -68,7 +60,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
     // BEHAVIOUR CHANGE (2026-08-10): was 2 (one initial + one timeout retry),
@@ -93,11 +85,12 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
-    await callDeepSeek("sistic", "raw");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
+    const out = await callDeepSeek("sistic", "raw");
 
     // 5xx is genuinely transient — keep retrying up to the budget.
     expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(out?.confidence).toBe(90);
   });
 
   it("still uses the full retry budget for network errors", async () => {
@@ -109,7 +102,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw");
 
     expect(mockFetch).toHaveBeenCalledTimes(3);
@@ -130,7 +123,7 @@ describe("timeout retry policy", () => {
     });
     vi.stubGlobal("fetch", mockFetch);
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     const out = await callDeepSeek("sistic", "raw");
 
     expect(mockFetch).toHaveBeenCalledTimes(1);
@@ -156,7 +149,7 @@ describe("timeout retry policy", () => {
     process.env.DEEPSEEK_TIMEOUT_MS = "40";
     process.env.DEEPSEEK_LEARN_TIMEOUT_MS = "160";
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("nparks", "raw", { learnRule: true });
 
     // Rule learning: ONE attempt, no timeout retry — a 5-minute window is
@@ -170,7 +163,55 @@ describe("timeout retry policy", () => {
   });
 
   it("defaults the rule-learning deadline to 5 minutes", async () => {
-    const { getLearnTimeoutMs } = await import("../../src/lib/deepseek.js");
+    const { getLearnTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
     expect(getLearnTimeoutMs()).toBe(300_000);
+  });
+});
+
+/**
+ * Extraction deadline raised 30s -> 5min (2026-08-10).
+ *
+ * Motivation: heritage-fest prose ("9, 16, 23 May • 03:30pm") timed out even
+ * with rule generation OFF, so the event got no date at all. Extraction is the
+ * call that DECIDES whether an event is dated, so a deadline that cuts it off
+ * is strictly worse than waiting.
+ *
+ * The catch: every DeepSeek call is serialized through
+ * acquireThrottleSlot, and the GitHub Actions job is capped at
+ * `timeout-minutes: 90`. Under the previous policy (30s deadline x 2 attempts) a
+ * fully-hung call cost 60s. Naively raising the deadline to 300s while KEEPING
+ * the timeout retry would cost 600s per hung call — and the 2026-08-09 run had 9
+ * fully-timed-out groups, which at 10 min each would blow the entire job budget
+ * and kill the run mid-scrape, losing every source that had not run yet.
+ *
+ * So the extra time is bought by dropping the timeout RETRY rather than by
+ * adding to the total: ONE 300s attempt, worst case 300s instead of 60s (not
+ * 600s). The retry was already known to be a bad bet — a timeout retry re-sends
+ * a byte-identical request, and Actions logs showed it rescuing 2 of 9 calls
+ * while burning 14 extra billed requests.
+ */
+describe("DeepSeek extraction deadline", () => {
+  beforeEach(() => {
+    vi.resetModules();
+    process.env.DEEPSEEK_API_KEY = "test-key";
+    // Disable the inter-request throttle so these tests don't wait on it.
+    process.env.DEEPSEEK_MIN_INTERVAL_MS = "0";
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete process.env.DEEPSEEK_TIMEOUT_MS;
+    delete process.env.DEEPSEEK_MIN_INTERVAL_MS;
+  });
+
+  it("defaults the extraction deadline to 5 minutes", async () => {
+    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
+    expect(getExtractTimeoutMs()).toBe(300_000);
+  });
+
+  it("still honours DEEPSEEK_TIMEOUT_MS as an override", async () => {
+    process.env.DEEPSEEK_TIMEOUT_MS = "1234";
+    const { getExtractTimeoutMs } = await import("../../src/lib/deepseek/deepseek.js");
+    expect(getExtractTimeoutMs()).toBe(1234);
   });
 });

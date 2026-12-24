@@ -15,6 +15,11 @@
  * not "Tickets from $X" prose.
  */
 
+import type { OccurrenceInsert } from "@sg-today/types";
+import { extractTimeFromISO } from "../occurrences/occurrence-generator.js";
+import { isoEndOrReport, unrealIsoDay, ymdOrReport } from "../dates/date-utils.js";
+import { sgtDate, sgtInstant, toUtcIso } from "../dates/sgt-time.js";
+
 const URL_RE =
   /^https:\/\/www\.esplanade\.com\/whats-on\/(?:festivals-and-series\/[^/]+\/)?\d{4}\/[a-z0-9-]+\/?$/i;
 
@@ -43,8 +48,15 @@ export function filterEsplanadeEventUrls(urls: string[], minYear: number): strin
  *
  *   "6/25/2026 12:00:00 AM +08:00"  → "2026-06-25T00:00:00.000+08:00"
  *   "12/3/2026 7:30:00 PM +08:00"   → "2026-12-03T19:30:00.000+08:00"
+ *
+ * Null for a day the calendar does not have, "2/30/2027"; as an `end` it is the
+ * last day of its month (#598). `source` and `event`, the event's title, are for
+ * the digest line about it. Without a `source` there is none.
  */
-export function parseEsplanadeDate(raw: string | null | undefined): string | null {
+export function parseEsplanadeDate(
+  raw: string | null | undefined,
+  { end = false, source, event }: { end?: boolean; source?: string; event?: string } = {},
+): string | null {
   if (!raw) return null;
   const m = raw
     .trim()
@@ -81,11 +93,14 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
 
   const sign = tzHours.startsWith("-") ? "-" : "+";
   const absH = tzHours.replace(/[+-]/, "").padStart(2, "0");
-  return (
+  const iso =
     `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}` +
     `T${String(hour).padStart(2, "0")}:${String(minute).padStart(2, "0")}:` +
-    `${String(second).padStart(2, "0")}.000${sign}${absH}:${tzMinutes}`
-  );
+    `${String(second).padStart(2, "0")}.000${sign}${absH}:${tzMinutes}`;
+  const unreal = unrealIsoDay(iso);
+  if (!unreal) return iso;
+  const sample = `${event}: ${raw}`;
+  return end ? isoEndOrReport(iso, sample, source) : ymdOrReport(...unreal, sample, source);
 }
 
 // ---------------------------------------------------------------------------
@@ -115,14 +130,50 @@ export function parseEsplanadeDate(raw: string | null | undefined): string | nul
 // old date parser stays as the fallback for any page still serving the old
 // shape. The new path simply wins ahead of it.
 
+/** Two UTC instants. */
+interface Show {
+  start: string;
+  end: string | null;
+}
+
+/** A session longer than this is an exhibition's opening hours, not a show. */
+const MAX_SHOW_MS = 6 * 60 * 60 * 1000;
+
+/**
+ * Every show the page lists, in order. As one row a run of nights left /concerts
+ * when its first one began (#503). Empty for an exhibition: it lists its days in
+ * the same shape, all day or by opening hours, and stays one row.
+ */
+function showsOf(sessions: EsplanadeSession[]): Show[] {
+  const shows: Show[] = [];
+  for (const s of sessions) {
+    const start = parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate);
+    const allDay = s.isAllDay || s.isAllDayWithTime || s.isAllDayNoTime;
+    if (!start || !extractTimeFromISO(start) || allDay) return [];
+    // UTC midnight is a blank end: the 00:30 countdown set "ends" at 08:00.
+    const written = parseEsplanadeIsoInstant(s.endDateTime);
+    const end = written?.endsWith("T00:00:00.000Z") ? null : written;
+    if (end && Date.parse(end) - Date.parse(start) > MAX_SHOW_MS) return [];
+    shows.push({ start, end });
+  }
+  return shows.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+/** The SGT midnight an instant's day begins with. */
+function startOfDay(iso: string): string {
+  return toUtcIso(sgtInstant(iso).startOf("day"));
+}
+
 /** A day's single session as it appears in `DateScheduleByDays`. */
 interface EsplanadeSession {
   startDateTime?: string;
   endDateTime?: string;
   startDate?: string;
   time?: string;
-  venue?: string;
+  /** The pages of August 2026. Since then the two below. */
   isAllDay?: boolean;
+  isAllDayWithTime?: boolean;
+  isAllDayNoTime?: boolean;
 }
 
 export interface EsplanadeNextDataEvent {
@@ -132,11 +183,12 @@ export interface EsplanadeNextDataEvent {
   endTime: string | null;
   priceMin: number | null;
   priceMax: number | null;
-  venue: string | null;
   /** True when the CMS marks the run as finished — caller may skip these. */
   eventOver: boolean;
-  /** Distinct session days, ascending — feeds occurrence generation. */
-  sessionDays: string[];
+  /** Shows on two days or more. */
+  isRun: boolean;
+  /** One session per show, none for an exhibition (`showsOf`). */
+  shows: OccurrenceInsert[];
 }
 
 /**
@@ -153,6 +205,7 @@ export function parseEsplanadeIsoInstant(raw: string | null | undefined): string
   const year = Number.parseInt(trimmed.slice(0, 4), 10);
   // Placeholder sentinels seen across NHB/Sitecore CMSes.
   if (year <= 1 || year >= 2099) return null;
+  if (unrealIsoDay(trimmed)) return null; // `Date` reads "2027-02-30" as 2 March (#598).
   const ms = Date.parse(trimmed);
   if (!Number.isFinite(ms)) return null;
   return new Date(ms).toISOString();
@@ -215,6 +268,8 @@ export interface EsplanadeMiss {
   title: string | null;
   /** The page marks the show withdrawn — a legitimate "no event", not a break. */
   cancelled: boolean;
+  /** The page has a start, on a day the calendar does not have (#598). */
+  unrealStart: boolean;
 }
 
 /** Esplanade's own prefix on a withdrawn show: "[CANCELLED] Beetlejuice The Musical". */
@@ -233,7 +288,12 @@ const WITHDRAWN_TITLE = /^\s*\[(?:cancell?ed|postponed)\]/i;
  * behaviour (see the Beetlejuice case in the tests).
  */
 export function explainEsplanadeMiss(html: string): EsplanadeMiss {
-  const none = (reason: string): EsplanadeMiss => ({ reason, title: null, cancelled: false });
+  const none = (reason: string): EsplanadeMiss => ({
+    reason,
+    title: null,
+    cancelled: false,
+    unrealStart: false,
+  });
   const m = /<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/i.exec(html ?? "");
   if (!m) return none("no __NEXT_DATA__ blob");
   let parsed: unknown;
@@ -248,11 +308,44 @@ export function explainEsplanadeMiss(html: string): EsplanadeMiss {
   if (!content) return none("no fields.content node carrying DateAndTimeItems");
   const title = typeof content.EventTitle === "string" ? content.EventTitle.trim() : "";
   if (!title) return none("content node has no EventTitle");
+  const unreal = [...sessionsOf(content).map(startOf), ...dayStartsOf(content)].find(isUnreal);
   return {
-    reason: "no session or day start date",
+    reason: unreal ? `its start ${unreal} is not on the calendar` : "no session or day start date",
     title,
     cancelled: WITHDRAWN_TITLE.test(title),
+    unrealStart: unreal !== undefined,
   };
+}
+
+/** Every session of every day. */
+function sessionsOf(content: Record<string, unknown>): EsplanadeSession[] {
+  const schedule = content.DateScheduleByDays;
+  if (!schedule || typeof schedule !== "object") return [];
+  return Object.values(schedule as Record<string, unknown>).flatMap((rows) =>
+    Array.isArray(rows) ? (rows as EsplanadeSession[]) : [],
+  );
+}
+
+const startOf = (s: EsplanadeSession) => s.startDateTime ?? s.startDate;
+
+/** The starts of the day-level list, for a page whose sessions have none. */
+function dayStartsOf(content: Record<string, unknown>): Array<string | undefined> {
+  if (!Array.isArray(content.DateAndTimeItems)) return [];
+  return (content.DateAndTimeItems as Array<Record<string, unknown>>).map(
+    (d) => d.startDate as string | undefined,
+  );
+}
+
+const isUnreal = (raw: string | undefined) => Boolean(raw && unrealIsoDay(raw.trim()));
+
+/** The session with its end on the last day of that month, when it names a later one. */
+function withRealEnd(s: EsplanadeSession): EsplanadeSession {
+  if (!s.endDateTime || !isUnreal(s.endDateTime)) return s;
+  const end = isoEndOrReport(s.endDateTime.trim(), "", undefined);
+  const start = parseEsplanadeIsoInstant(startOf(s));
+  // Unless it begins only later on that day.
+  const isBefore = start !== null && Date.parse(end) < Date.parse(start);
+  return { ...s, endDateTime: isBefore ? undefined : end };
 }
 
 export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent | null {
@@ -276,54 +369,71 @@ export function extractEsplanadeNextData(html: string): EsplanadeNextDataEvent |
   if (!title) return null;
 
   // Flatten every session across every day, then take the outer bounds.
-  const schedule = content.DateScheduleByDays;
-  const sessions: EsplanadeSession[] = [];
-  const sessionDays: string[] = [];
-  if (schedule && typeof schedule === "object") {
-    for (const [day, rows] of Object.entries(schedule as Record<string, unknown>)) {
-      if (!Array.isArray(rows)) continue;
-      sessionDays.push(day);
-      for (const r of rows) sessions.push(r as EsplanadeSession);
-    }
-  }
-  sessionDays.sort();
+  // A session on a day the calendar does not have is left out here: `showsOf`
+  // would take a run with one for an exhibition.
+  const listed = sessionsOf(content);
+  const sessions = listed.filter((s) => !isUnreal(startOf(s))).map(withRealEnd);
 
   const starts = sessions
-    .map((s) => parseEsplanadeIsoInstant(s.startDateTime ?? s.startDate))
+    .map((s) => parseEsplanadeIsoInstant(startOf(s)))
     .filter((x): x is string => x !== null)
     .sort();
-  const ends = sessions
-    .map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  const shows = showsOf(sessions);
+  const isRun = new Set(shows.map((show) => sgtDate(show.start))).size > 1;
+  const ends = (
+    shows.length > 0
+      ? shows.map((show) => show.end)
+      : sessions.map((s) => parseEsplanadeIsoInstant(s.endDateTime))
+  )
     .filter((x): x is string => x !== null)
     .sort();
+  // The site gives a session without an end the clock of the row's end. So a run
+  // with such a show ends on its last day without a clock: SGT midnight.
+  const endTime =
+    isRun && shows.some((show) => !show.end)
+      ? startOfDay(shows[shows.length - 1].start)
+      : (ends[ends.length - 1] ?? null);
 
   // Fall back to the day-level list when no session carries a clock time.
   let startTime = starts[0] ?? null;
-  if (!startTime && Array.isArray(content.DateAndTimeItems)) {
-    const dayStarts = (content.DateAndTimeItems as Array<Record<string, unknown>>)
-      .map((d) => parseEsplanadeIsoInstant(d.startDate as string | undefined))
+  const readsDays = !startTime;
+  if (!startTime) {
+    const dayStarts = dayStartsOf(content)
+      .map(parseEsplanadeIsoInstant)
       .filter((x): x is string => x !== null)
       .sort();
     startTime = dayStarts[0] ?? null;
   }
   if (!startTime) return null;
 
+  // Named only now: a page without any start has its own line (`EsplanadeMiss`).
+  for (const raw of [...listed.map(startOf), ...(readsDays ? dayStartsOf(content) : [])]) {
+    const day = raw && unrealIsoDay(raw.trim());
+    if (day) ymdOrReport(...day, `${title}: ${raw}`, "esplanade");
+  }
+  for (const { endDateTime } of listed.filter((s) => !isUnreal(startOf(s)))) {
+    if (endDateTime) isoEndOrReport(endDateTime.trim(), `${title}: ${endDateTime}`, "esplanade");
+  }
+
   const prices = collectPrices(content);
   const description =
     typeof content.Description === "string" && content.Description.trim()
       ? content.Description.trim()
       : null;
-  const venue = sessions.find((s) => s.venue)?.venue ?? null;
 
   return {
     title,
     description,
     startTime,
-    endTime: ends.length > 0 ? ends[ends.length - 1] : null,
+    endTime,
     priceMin: prices.length > 0 ? Math.min(...prices) : null,
     priceMax: prices.length > 0 ? Math.max(...prices) : null,
-    venue,
     eventOver: content.EventOver === true,
-    sessionDays,
+    isRun,
+    shows: shows.map(({ start, end }) => ({
+      date: sgtDate(start),
+      start_time: extractTimeFromISO(start),
+      end_time: extractTimeFromISO(end),
+    })),
   };
 }

@@ -4,9 +4,23 @@
  */
 
 import { DateTime } from "luxon";
-import { MONTH_MAP, parseTimeToHHMM, parseTimeRange } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
-import { SGT } from "../sgt-time.js";
+import {
+  MONTH_MAP,
+  parseTimeToHHMM,
+  parseTimeRange,
+  rangeEndOrReport,
+  ymd,
+  ymdOrReport,
+} from "../dates/date-utils.js";
+import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
+import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
+import { generateOccurrences, OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
+import {
+  type OccurrenceTextResult,
+  parseOccurrenceText,
+} from "../occurrences/occurrence-text-parser.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -37,90 +51,190 @@ const WEEKDAY_MAP: Record<string, number> = {
  * - "from": only start-edge parsed ("From 13 Feb 2026") — end is null
  * - "single": a single bare date — start only
  * - "recurring": every-weekday phrase
+ * - "daily": "Daily", its hours and no day, today as start
  * - "fallback": nothing parseable, today as start
  */
-export type GbtbDateKind = "range" | "until" | "from" | "single" | "recurring" | "fallback";
+export type GbtbDateKind =
+  | "range"
+  | "until"
+  | "from"
+  | "single"
+  | "recurring"
+  | "daily"
+  | "fallback";
 
 export interface GbtbDateResult {
   start: string;
   end: string | null;
   kind: GbtbDateKind;
+  /**
+   * True when a day in the text is not on the calendar, the first day of a range
+   * is in the year before the only one written, or the text says "Daily". The
+   * rules learned for gbtb run ahead of this parser and know none of these, so
+   * the scraper leaves them out.
+   */
+  settled?: boolean;
+  /**
+   * The weekdays of a week without an end, as far as this parser reads them. Unset for
+   * every other text. `showsAhead` gives the shows.
+   */
+  weekdays?: number[];
 }
 
-export function parseDateRangeDetailed(raw: string): GbtbDateResult {
+const DAY = String.raw`(?:[A-Za-z]{2,4},\s*)?\d{1,2}(?:\s+[A-Za-z]{3,9})?(?:\s+\d{4})?`;
+const CLOCK = String.raw`\d{1,2}(?:[.:]\d{2})?\s*[ap]m`;
+const AND = String.raw`\s*(?:[-–,&]|&amp;|\bto\b|\band\b)\s*`;
+/**
+ * "27 Nov - 11 Dec 2026, 28 - 30 Dec: Additional show at 9.35pm": days on which an event
+ * has more shows. They are not its run, and the hours are not those of its other days (#681).
+ */
+const ADDITIONAL_SHOWS = new RegExp(
+  String.raw`\b${DAY}(?:${AND}${DAY})*\s*:\s*additional\s+shows?\b` +
+    String.raw`(?:\s+at\s+${CLOCK}(?:${AND}${CLOCK})*)?`,
+  "gi",
+);
+const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
+
+/** "Daily 7.45pm & 8.45pm", up to its first hour. */
+const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
+/** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
+const ONGOING_WEEK =
+  /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
+/** The words of the places in the gardens, as gbtb writes them. */
+const PLACE = [
+  String.raw`active|american|australian|baobabs|bay|bayfront|canopy|cloud|colonnade|ficus|floral`,
+  String.raw`flower|golden|imba|mediterranean|mrt|sg50|silver|south|supertree|ubs|waterfront`,
+  String.raw`waterview|west|cent(?:re|er)|counter|court|dome|entrance|fantasy|field|forest|foyer`,
+  String.raw`gardens?|grove|hall|lattice|lawn|meadow|plaza|room|theatre|ticketing`,
+  String.raw`the|by|at|in|beside|between|outside|towards|next\s+to`,
+].join("|");
+/**
+ * What a text may say and still be on in every week. A word that is not here can limit it:
+ * "fortnightly", "from March", "No shows on Mondays".
+ */
+const WEEK_WORDS = new RegExp(
+  String.raw`${CLOCK}|&(?:amp|nbsp);|[-–—,&:@()\s]|\b(?:every|daily|ongoing|only|ph|to|and|` +
+    String.raw`(?:${Object.keys(WEEKDAY_MAP).join("|")})s?|various|timings?|locations?|${PLACE})\b`,
+  "gi",
+);
+/** "7.45pm & 8.45pm Supertree Grove", up to the place. */
+const SHOW_TIMES = new RegExp(String.raw`${CLOCK}(?:${AND}${CLOCK})+(?=[ \t]+[A-Z])`, "g");
+
+/** In front of the last day of a range, or of an "Until" date. */
+const BEFORE_END = /(?:[-–]|\b(?:to|until|through|till))(?:\s|&nbsp;)*(?:[A-Za-z]{2,4},\s*)?$/i;
+
+/**
+ * `event` is the title that the digest shows beside a day the calendar does not
+ * have. Without it no day is named: the caller reads the text a second time.
+ */
+export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateResult {
   // The SGT date, held as UTC midnight like every date below. At the 03:00 SGT
   // scrape the UTC date is still yesterday, so "Every Sat" on a Sunday gave the
   // Saturday that had just ended (#121).
   const today = new Date(`${DateTime.now().setZone(SGT).toISODate()}T00:00:00.000Z`);
   const fallback = today.toISOString();
+  const midnight = (day: string) => `${day}T00:00:00.000Z`;
+
+  // A date with a day that is not on the calendar is not read, and is taken out:
+  // the event keeps another date that the text gives (#598).
+  let text = withoutAdditionalShows(raw);
+  let unread = false;
+  const takeOut = (match: RegExpMatchArray) => {
+    text = text.replace(match[0], "|");
+    unread = true;
+  };
+  const source = event && "gbtb";
+  const sample = `${event}: ${raw}`;
 
   // Two-edge range: hyphen, en-dash, or "to" separator. Every grammar below
   // also reads a spelled-out month ("31 March"): left unread, the pipeline's
   // shared parser takes the end date as the start.
-  const rangeMatch = raw.match(
-    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/,
-  );
-  if (rangeMatch) {
-    const [, sDay, sMon, sYearRaw, eDay, eMon, eYear] = rangeMatch;
-    const sYear = sYearRaw ?? eYear;
+  const RANGE =
+    /(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})(?:\s+(\d{4}))?\s*(?:[-–]|\s+to\s+)\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/;
+  for (let match = text.match(RANGE); match; match = text.match(RANGE)) {
+    const [, sDay, sMon, sYear, eDay, eMon, eYear] = match;
     const sMi = MONTH_MAP[sMon.slice(0, 3).toLowerCase()];
     const eMi = MONTH_MAP[eMon.slice(0, 3).toLowerCase()];
-    if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return { start: start.toISOString(), end: end.toISOString(), kind: "range" };
-      }
+    if (sMi === undefined || eMi === undefined) break;
+    const first = { year: sYear ? Number(sYear) : null, month: sMi, day: Number(sDay) };
+    const last = { year: Number(eYear), month: eMi, day: Number(eDay) };
+    const range = readRange(first, last, sample, source);
+    if (range) {
+      const asWritten =
+        range.start === ymd(first.year ?? last.year, first.month, first.day) &&
+        range.end === ymd(last.year, last.month, last.day);
+      return {
+        start: midnight(range.start),
+        end: midnight(range.end),
+        kind: "range",
+        settled: unread || !asWritten,
+      };
     }
+    takeOut(match);
   }
 
   // Single-edge "Until/Through/Till <DD Mon YYYY>" — only end is known.
   // GBTB renders long-running exhibitions this way once they've started.
-  const untilMatch = raw.match(
+  const untilMatch = text.match(
     /\b(?:Until|Through|Till)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (untilMatch) {
     const [, day, mon, year] = untilMatch;
     const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) {
-        return { start: fallback, end: d.toISOString(), kind: "until" };
-      }
+      const end = rangeEndOrReport(Number(year), mi, Number(day), sample, source);
+      if (end) return { start: fallback, end: midnight(end), kind: "until" };
+      takeOut(untilMatch);
     }
   }
 
   // Single-edge "From/Starts <DD Mon YYYY>" — only start is known.
-  const fromMatch = raw.match(
+  const fromMatch = text.match(
     /\b(?:From|Starts|Starting)\b\s*(?:[A-Za-z]{2,4},\s*)?(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/i,
   );
   if (fromMatch) {
     const [, day, mon, year] = fromMatch;
     const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
     if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) {
-        return { start: d.toISOString(), end: null, kind: "from" };
-      }
+      const start = ymdOrReport(Number(year), mi, Number(day), sample, source);
+      if (start) return { start: midnight(start), end: null, kind: "from", settled: unread };
+      takeOut(fromMatch);
     }
   }
 
-  const singleMatch = raw.match(/(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/);
-  if (singleMatch) {
-    const [, day, mon, year] = singleMatch;
+  const SINGLE = /(\d{1,2})\s+([A-Za-z]{3,9})\s+(\d{4})/;
+  for (let match = text.match(SINGLE); match; match = text.match(SINGLE)) {
+    const [, day, mon, year] = match;
     const mi = MONTH_MAP[mon.slice(0, 3).toLowerCase()];
-    if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) {
-        return { start: d.toISOString(), end: null, kind: "single" };
-      }
-    }
+    if (mi === undefined) break;
+    // The end of a range whose first day was taken out is not the start.
+    const isEnd = unread && BEFORE_END.test(text.slice(0, match.index));
+    const start = isEnd ? null : ymdOrReport(Number(year), mi, Number(day), sample, source);
+    if (start) return { start: midnight(start), end: null, kind: "single", settled: unread };
+    takeOut(match);
   }
+
+  // Nor does "Every Sat" beside such a day say when the first one is.
+  if (unread) return { start: fallback, end: null, kind: "fallback", settled: true };
+
+  const isWholeWeek = text.replace(WEEK_WORDS, "") === "";
+  const reportPartWeek = () => {
+    if (isWholeWeek || !source) return;
+    recordStructureWarning({
+      source,
+      selector: `week without an end: ${event}`,
+      detail:
+        "only the next show is on the site, as the text says more than weekdays, hours and " +
+        "a known place",
+      sample: raw,
+      kind: "unwritten",
+    });
+  };
 
   // Recurring weekday: "Every Thu", "Every Sat & Sun only", "Every Sat and Sun"
-  const recurringMatch = raw.match(
-    /\bEvery\s+([A-Za-z]+(?:\s*[&,]\s*[A-Za-z]+|\s+and\s+[A-Za-z]+)*)/i,
-  );
+  const recurringMatch = raw
+    .replace(/&amp;/g, "&")
+    .match(/\bEvery\s+([A-Za-z]+(?:\s*[&,]\s*[A-Za-z]+|\s+and\s+[A-Za-z]+)*)/i);
   if (recurringMatch) {
     // Extract all weekday names from the match (e.g., "Sat & Sun" → ["sat", "sun"])
     const parts = recurringMatch[1].split(/\s*[&,]\s*|\s+and\s+/i);
@@ -138,11 +252,30 @@ export function parseDateRangeDetailed(raw: string): GbtbDateResult {
         if (ahead < minAhead) minAhead = ahead;
       }
       const next = new Date(today.getTime() + minAhead * 86400000);
-      return { start: next.toISOString(), end: null, kind: "recurring" };
+      reportPartWeek();
+      return {
+        start: next.toISOString(),
+        end: null,
+        kind: "recurring",
+        ...(isWholeWeek && { weekdays: targetDays }),
+      };
     }
   }
 
-  return { start: fallback, end: null, kind: "fallback" };
+  const isDaily = DAILY.test(text);
+  if (isDaily && isWholeWeek) {
+    const weekdays = [0, 1, 2, 3, 4, 5, 6];
+    return { start: fallback, end: null, kind: "daily", settled: true, weekdays };
+  }
+
+  const isWeek = ONGOING_WEEK.test(text);
+  if (isDaily || isWeek) reportPartWeek();
+  return {
+    start: fallback,
+    end: null,
+    kind: "fallback",
+    ...(isWeek && isWholeWeek && { weekdays: [] }),
+  };
 }
 
 /** Backward-compatible tuple wrapper. Prefer parseDateRangeDetailed for new callers. */
@@ -156,8 +289,9 @@ export function parseDateRange(raw: string): [string, string | null] {
 const DAY_AND_MONTH =
   /\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const { start: startISO, end: endISO, kind } = parseDateRangeDetailed(rawText);
+export function handle(rawText: string): ScheduleResult | null {
+  const { start: startISO, end: endISO, kind, settled } = parseDateRangeDetailed(rawText);
+  if (kind === "fallback" && settled) return NO_DATE;
   // A day this parser cannot read goes on to the pipeline's later layers and
   // the DeepSeek backstop, which can answer it.
   if (kind === "fallback" && DAY_AND_MONTH.test(rawText)) return null;
@@ -168,11 +302,40 @@ export function handle(rawText: string, _context?: Record<string, unknown>): Sch
   const date = startISO.slice(0, 10);
   const endDate = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
 
-  const range = parseTimeRange(rawText);
+  const text = withoutAdditionalShows(rawText);
+  const range = parseTimeRange(text);
   if (range) return { date, start: range.start, endDate: endDate ?? date, end: range.end };
 
-  const single = parseTimeToHHMM(rawText);
+  const single = parseTimeToHHMM(text);
   if (single) return { date, start: single, endDate, end: null };
 
   return { date, start: null, endDate, end: null };
+}
+
+/**
+ * The shows of a week without an end from today on, or null when no weekday is read. Every
+ * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
+ *
+ * "Daily" becomes a week for that parser: a card would print the word "Daily" in place of
+ * the time of a show.
+ */
+export function showsAhead(
+  raw: string,
+  weekdays: number[],
+): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
+  const week = withoutAdditionalShows(raw).replace(DAILY, "Mon - Sun ");
+  // That parser reads a list of times only from a line that says nothing else.
+  const lines = week.replace(SHOW_TIMES, "$&\n");
+  const parsed: OccurrenceTextResult = parseOccurrenceText(lines, lines, "gbtb") ?? {};
+  const today = sgtDate(new Date().toISOString());
+  const shows = generateOccurrences({
+    startDate: today,
+    endDate: addDays(today, OPEN_RUN_DAYS - 1),
+    weekdays: [...weekdays, ...(parsed.weekdays ?? [])],
+    startTime: parsed.startTime,
+    endTime: parsed.endTime,
+    slots: parsed.slots,
+  });
+  if (shows.length === 0) return null;
+  return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: shows };
 }

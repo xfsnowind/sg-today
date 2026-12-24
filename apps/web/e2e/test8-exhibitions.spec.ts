@@ -322,7 +322,7 @@ test.describe("/exhibitions page — chip filters", () => {
     });
 
     // Active chip must NOT collapse to a flat grid; type sections stay
-    // (empty buckets self-hide via TypeSection).
+    // (`groupByExhibitionType` leaves out the empty ones).
     await test.step("type sections survive an active filter", async () => {
       const m = /·\s*(\d+)$/.exec((await otherChip.textContent()) ?? "");
       const filteredCount = m ? Number(m[1]) : 0;
@@ -361,11 +361,11 @@ test.describe("/exhibitions page — Last chance & Recently ended visibility", (
     await openPage(page, "/exhibitions?from=2099-09-01&to=2099-09-30");
 
     const lastChance = page.locator("section[aria-label*='Last chance']");
-    expect(await lastChance.count()).toBe(0);
+    await expect(lastChance).toHaveCount(0);
 
     // RecentlyEnded uses <details>; identify by the "Recently ended" summary text.
     const recentlyEndedSummary = page.getByText(/^Recently ended\s*\(\d+\)$/);
-    expect(await recentlyEndedSummary.count()).toBe(0);
+    await expect(recentlyEndedSummary).toHaveCount(0);
   });
 
   // ?to=<today + 7 SGT> ("any time up to a week from now") overlaps today's

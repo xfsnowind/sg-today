@@ -21,32 +21,27 @@
  *   6. Lift the visible "Tickets from $XX" price label from body prose
  */
 
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseSitemapXml } from "../lib/sitemap-parser.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
+import { fetchTextRecorded, type RecordFailure } from "../lib/fetch/fetch-recorded.js";
+import { stripHtmlTags } from "../lib/fetch/html-utils.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
+import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import {
   explainEsplanadeMiss,
   filterEsplanadeEventUrls,
+  isEsplanadeEventUrl,
   parseEsplanadeDate,
   extractEsplanadeNextData,
 } from "../lib/handlers/esplanade-event.js";
+import { FREE_WORD_RE } from "../lib/handlers/_price-base.js";
 import { extractEsplanadePrice } from "../lib/handlers/esplanade-price.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import type { ScraperEvent } from "@sg-today/types";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { loadEndedRowIds } from "../lib/ended-rows.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportBudgetCap } from "../lib/health/budget-cap.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { loadEndedRowIds } from "../lib/store/ended-rows.js";
 
 const BASE_URL = "https://www.esplanade.com";
 const SITEMAP_URL = `${BASE_URL}/sitemap.xml`;
@@ -81,29 +76,13 @@ export function slugFromUrl(url: string): string {
   }
 }
 
-async function fetchText(url: string): Promise<{ text: string; finalUrl: string } | null> {
-  try {
-    const res = await politeFetch(url, {
-      headers: { "User-Agent": SGTODAY_UA, Accept: "text/html,application/xml;q=0.9" },
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      // Recorded, not swallowed: an upstream rejection and an empty listing
-      // both yield 0 events, and they need opposite fixes.
-      recordFetchFailure({ source: "esplanade", url, status: res.status });
-      return null;
-    }
-    return { text: await res.text(), finalUrl: res.url || url };
-  } catch (err) {
-    recordFetchFailure({
-      source: "esplanade",
-      url,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return null;
-  }
-}
+const fetchText = (url: string, record?: RecordFailure) =>
+  fetchTextRecorded("esplanade", url, {
+    headers: { Accept: "text/html,application/xml;q=0.9" },
+    redirect: "follow",
+    timeoutMs: FETCH_TIMEOUT_MS,
+    record,
+  });
 
 /** The `<year>` segment of either event-URL shape; 0 when absent. */
 function urlYear(url: string): number {
@@ -146,7 +125,7 @@ export function selectDetailUrls(
  * (declining them is pinned behaviour); anything else is a structure warning —
  * the miss used to vanish without a word (1 of 200 pages on 2026-12-06).
  */
-function reportNoEvent(url: string, html: string, jsonLd: string): null {
+function reportNoEvent(url: string, html: string, jsonLd: string, unrealStart = false): null {
   const why = explainEsplanadeMiss(html);
   if (why.cancelled) {
     console.log(`[esplanade] "${why.title}" is withdrawn and has no dates — skipped (${url})`);
@@ -164,6 +143,8 @@ function reportNoEvent(url: string, html: string, jsonLd: string): null {
     detail,
     url,
     sample: why.title ?? (typeof html === "string" ? html.slice(0, 300) : undefined),
+    // The page's own mistake (#598), so there is no selector to repair.
+    ...((why.unrealStart || unrealStart) && { kind: "unwritten" as const }),
   });
   return null;
 }
@@ -183,14 +164,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const sourceId = slugFromUrl(finalUrl);
   if (!sourceId) return null;
 
-  const description = nd.description
-    ? nd.description
-        .replace(/<[^>]+>/g, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, 500)
-    : null;
-  const categoryHint = `${nd.title} ${nd.venue ?? ""}`;
+  const description = nd.description ? stripHtmlTags(nd.description).slice(0, 500) : null;
 
   // Prefer the structured tier prices from the blob; fall back to the HTML
   // price table so a page that omits the tabs still gets a price.
@@ -201,9 +175,7 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
   const isFree =
     blobIsFree ||
     tablePrice?.isFree === true ||
-    (!hasBlobPrice &&
-      tablePrice === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${nd.title} ${description ?? ""}`));
+    (!hasBlobPrice && tablePrice === null && FREE_WORD_RE.test(`${nd.title} ${description ?? ""}`));
 
   const paidTable = tablePrice && !tablePrice.isFree ? tablePrice : null;
   const priceFields =
@@ -218,7 +190,6 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
     description,
     start_time: nd.startTime,
     end_time: nd.endTime,
-    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: finalUrl,
@@ -230,32 +201,40 @@ function buildFromNextData(html: string, finalUrl: string): ScraperEvent | null 
     source_id: sourceId,
     source_url: finalUrl,
     ...priceFields,
+    // One day is no series, but its shows are written all the same: that takes the
+    // nights off the site that a cancellation left behind.
+    is_recurring: nd.isRun,
+    ...(nd.shows.length > 0 && { _pendingOccurrences: nd.shows }),
   };
 }
 
 async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   const fetched = await fetchText(url);
-  if (!fetched) return null;
+  if (!fetched.ok) return null;
 
   // New shape first (2026-08-24 rebuild), legacy JSON-LD as fallback.
-  const fromNextData = buildFromNextData(fetched.text, fetched.finalUrl);
+  const fromNextData = buildFromNextData(fetched.body, fetched.finalUrl);
   if (fromNextData) return fromNextData;
 
-  const ev = extractEventJsonLd(fetched.text);
-  if (!ev || !ev.name) return reportNoEvent(url, fetched.text, "no Event block");
+  const ev = extractEventJsonLd(fetched.body);
+  if (!ev || !ev.name) return reportNoEvent(url, fetched.body, "no Event block");
 
   const startTime = parseEsplanadeDate(ev.startDate);
   if (!startTime) {
-    return reportNoEvent(url, fetched.text, `Event startDate unparseable (${ev.startDate})`);
+    const unrealStart = parseEsplanadeDate(ev.startDate, { end: true }) !== null;
+    const why = `Event startDate unparseable (${ev.startDate})`;
+    return reportNoEvent(url, fetched.body, why, unrealStart);
   }
-
-  const endTime = parseEsplanadeDate(ev.endDate);
 
   const finalUrl = fetched.finalUrl;
   const sourceId = slugFromUrl(finalUrl);
-  if (!sourceId) return reportNoEvent(url, fetched.text, `no source id from ${finalUrl}`);
+  if (!sourceId) return reportNoEvent(url, fetched.body, `no source id from ${finalUrl}`);
 
   const title = ev.name.trim();
+  const end = parseEsplanadeDate(ev.endDate, { end: true, source: "esplanade", event: title });
+  // An end on "31 Apr" is moved to the 30th, which can be before a start that evening.
+  const isMoved = end !== parseEsplanadeDate(ev.endDate);
+  const endTime = isMoved && end && Date.parse(end) < Date.parse(startTime) ? null : end;
   const description = ev.description
     ? ev.description.trim().replace(/\r\n/g, "\n").slice(0, 500)
     : null;
@@ -263,13 +242,8 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     Array.isArray(ev.image) && ev.image.length > 0 && ev.image[0].startsWith("http")
       ? ev.image[0]
       : null;
-  const venueLabel =
-    typeof ev.location === "object" && ev.location !== null
-      ? ((ev.location as { name?: string }).name?.trim() ?? null)
-      : null;
-  const categoryHint = `${title} ${venueLabel ?? ""}`;
 
-  const price = extractEsplanadePrice(fetched.text);
+  const price = extractEsplanadePrice(fetched.body);
 
   // is_free signal:
   //   - explicit free-admission detection from extractEsplanadePrice (signal 4),
@@ -279,8 +253,7 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
   //     the only marker).
   const isFree =
     price?.isFree === true ||
-    (price === null &&
-      /\bfree\b|\bcomplimentary\b|\bno charge\b/i.test(`${title} ${description ?? ""}`));
+    (price === null && FREE_WORD_RE.test(`${title} ${description ?? ""}`));
 
   // Only forward numeric tier prices to the DB; the isFree=true case carries
   // 0/0 amounts which we don't want to persist as price_min/max.
@@ -291,7 +264,6 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
     description,
     start_time: startTime,
     end_time: endTime,
-    category: categorizeEvent(categoryHint, description, isFree, "esplanade"),
     is_free: isFree,
     is_sold_out: false,
     ticket_url: finalUrl,
@@ -307,41 +279,44 @@ async function fetchAndExtract(url: string): Promise<ScraperEvent | null> {
 }
 
 async function processBatch(urls: string[]): Promise<ScraperEvent[]> {
-  const results: ScraperEvent[] = [];
-  for (let i = 0; i < urls.length; i += FETCH_CONCURRENCY) {
-    const batch = urls.slice(i, i + FETCH_CONCURRENCY);
-    const settled = await Promise.allSettled(batch.map((u) => fetchAndExtract(u)));
-    settled.forEach((s, i) => {
-      if (s.status === "fulfilled") {
-        if (s.value) results.push(s.value);
-        return;
-      }
-      // A rejected page used to be skipped without a word.
-      const message = s.reason instanceof Error ? s.reason.message : String(s.reason);
-      console.error(`[esplanade] detail handler threw: ${message} (${batch[i]})`);
-      recordStructureWarning({
-        source: "esplanade",
-        selector: "fetchAndExtract",
-        detail: `detail page handler threw: ${message}`,
-        url: batch[i],
-      });
+  const pages = await mapWithConcurrency(urls, FETCH_CONCURRENCY, fetchAndExtract);
+  return pages.flatMap((page, i) => {
+    if (!(page instanceof Error)) return page ?? [];
+    // A page that threw used to be skipped without a word.
+    console.error(`[esplanade] detail handler threw: ${page.message} (${urls[i]})`);
+    recordStructureWarning({
+      source: "esplanade",
+      selector: "fetchAndExtract",
+      detail: `detail page handler threw: ${page.message}`,
+      url: urls[i],
     });
-  }
-  return results;
+    return [];
+  });
 }
 
-export async function scrapeEsplanade(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
-  const sitemap = await fetchText(SITEMAP_URL);
-  if (!sitemap) {
+export const scrapeEsplanade = defineSource({
+  source: "esplanade",
+  listing: "partial",
+  collect: collectEsplanade,
+});
+
+async function collectEsplanade(): Promise<PartlyCollected | null> {
+  const sitemap = await fetchText(SITEMAP_URL, recordListingFailure);
+  if (!sitemap.ok) {
     console.warn("[esplanade] Could not fetch sitemap");
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
-  const allUrls = parseSitemapXml(sitemap.text);
+  const allUrls = parseSitemapXml(sitemap.body);
+  // The sitemap names event pages of past years too. Without any it is another page, or
+  // the site has moved its events: no quiet day (#734).
+  if (!allUrls.some(isEsplanadeEventUrl)) {
+    throw new Error(
+      `[esplanade] no event page in the sitemap, expected <loc> addresses like ` +
+        `${BASE_URL}/whats-on/<year>/<name>; ${sitemap.body.length}-byte sitemap, ` +
+        `${allUrls.length} addresses`,
+    );
+  }
   const minYear = new Date().getUTCFullYear();
   const candidates = filterEsplanadeEventUrls(allUrls, minYear);
   const ended = await loadEndedRowIds("esplanade");
@@ -355,22 +330,19 @@ export async function scrapeEsplanade(): Promise<{
       `year>=${minYear}, ${skippedEnded} skipped (row ended), ${eventUrls.length} to read`,
   );
   if (eligible > eventUrls.length) {
-    const detail =
-      `listing truncated: ${eligible} detail pages to read (${candidates.length} in the ` +
-      `sitemap, ${skippedEnded} skipped as ended) but the fetch budget is ` +
-      `${MAX_DETAIL_FETCHES} — ${eligible - eventUrls.length} not read this run, ` +
-      "earliest year first";
-    console.error(`[esplanade] ${detail}`);
-    recordStructureWarning({
+    reportBudgetCap({
       source: "esplanade",
       selector: "sitemap event URLs (MAX_DETAIL_FETCHES)",
-      detail,
+      detail:
+        `listing truncated: ${eligible} detail pages to read (${candidates.length} in the ` +
+        `sitemap, ${skippedEnded} skipped as ended) but the fetch budget is ` +
+        `${MAX_DETAIL_FETCHES} — ${eligible - eventUrls.length} not read this run, ` +
+        "earliest year first",
       url: SITEMAP_URL,
-      truncation: "budget",
     });
   }
 
-  if (eventUrls.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (eventUrls.length === 0) return null;
 
   const events = await processBatch(eventUrls);
   console.log(`[esplanade] Parsed ${events.length} events from ${eventUrls.length} pages`);
@@ -383,46 +355,13 @@ export async function scrapeEsplanade(): Promise<{
     return true;
   });
 
-  if (unique.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (unique.length === 0) return null;
 
   // Generate occurrences for events whose schedule looks recurring
   for (const event of unique) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-        });
-        if (occs.length > 0) event._pendingOccurrences = occs;
-      }
-    }
+    if (event._pendingOccurrences) continue; // the page listed its shows
+    attachPendingOccurrences(event);
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(unique, {
-    afterWrite: (written) => persistPendingOccurrences("esplanade", written),
-  });
-
-  return { found: unique.length, created, updated };
+  return { events: unique };
 }

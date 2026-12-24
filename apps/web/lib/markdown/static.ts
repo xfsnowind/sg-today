@@ -1,13 +1,12 @@
-import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data.en";
 import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 import { SOURCE_COUNT } from "@/lib/source-utils";
-
-const BASE_URL = "https://sgtoday.sg";
+import { SITE_URL } from "@/lib/page-metadata";
 
 export function renderAboutMarkdown(): string {
   return `# About SG Today
 
-SG Today is a **non-commercial events aggregator** for Singapore. We pull public listings from official venues, ticketing platforms, and statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and ${SOURCE_COUNT - 6}+ more — the [FAQ](${BASE_URL}/faq) has the full list) and surface them on a single mobile-friendly page so locals and visitors can see what's on today. Built and maintained by an independent Singapore-based team.
+SG Today is a **non-commercial events aggregator** for Singapore. We pull public listings from official venues, ticketing platforms, and statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and ${SOURCE_COUNT - 6}+ more — the [FAQ](${SITE_URL}/faq) has the full list) and surface them on a single mobile-friendly page so locals and visitors can see what's on today. Built and maintained by an independent Singapore-based team.
 
 ## What we do
 
@@ -26,11 +25,11 @@ SG Today is a **non-commercial events aggregator** for Singapore. We pull public
 
 ## Common questions
 
-How we collect data, takedown / cease-and-desist procedure, partnership inquiries, and the full list of data sources are covered in the [FAQ](${BASE_URL}/faq).
+How we collect data, takedown / cease-and-desist procedure, partnership inquiries, and the full list of data sources are covered in the [FAQ](${SITE_URL}/faq).
 
 ## Get in touch
 
-For data source / takedown requests, partnerships, or press, use the [contact page](${BASE_URL}/contact). We reply within 48 hours on weekdays.
+For data source / takedown requests, partnerships, or press, use the [contact page](${SITE_URL}/contact). We reply within 48 hours on weekdays.
 
 Follow us on [Instagram](https://www.instagram.com/sgtodaysg/), [Facebook](https://www.facebook.com/profile.php?id=61589266501043) and [小红书](https://www.xiaohongshu.com/user/profile/6990235d000000002101375b) for weekly highlights and weekend picks.
 `;
@@ -40,7 +39,7 @@ export function renderFaqMarkdown(): string {
   const lines: string[] = [
     "# Frequently asked questions",
     "",
-    `Public FAQ for [SG Today](${BASE_URL}). Each item is anchor-linkable — e.g. [\`/faq#takedown\`](${BASE_URL}/faq#takedown).`,
+    `Public FAQ for [SG Today](${SITE_URL}). Each item is anchor-linkable — e.g. [\`/faq#takedown\`](${SITE_URL}/faq#takedown).`,
     "",
   ];
 
@@ -57,7 +56,7 @@ export function renderFaqMarkdown(): string {
       lines.push("");
       lines.push(item.plainAnswer);
       lines.push("");
-      lines.push(`Anchor: [${BASE_URL}/faq#${item.id}](${BASE_URL}/faq#${item.id})`);
+      lines.push(`Anchor: [${SITE_URL}/faq#${item.id}](${SITE_URL}/faq#${item.id})`);
       lines.push("");
     }
   }
@@ -69,7 +68,7 @@ export function renderContactMarkdown(): string {
   const lines: string[] = [
     "# Contact",
     "",
-    `Reach SG Today via [the contact form](${BASE_URL}/contact) or by emailing [ops@sgtoday.sg](mailto:ops@sgtoday.sg). We reply within 48 hours on weekdays.`,
+    `Reach SG Today via [the contact form](${SITE_URL}/contact) or by emailing [ops@sgtoday.sg](mailto:ops@sgtoday.sg). We reply within 48 hours on weekdays.`,
     "",
     "## Pick the right category",
     "",
@@ -79,7 +78,7 @@ export function renderContactMarkdown(): string {
 
   for (const cat of ISSUE_CATEGORIES) {
     lines.push(
-      `- **${cat.label}** — preselect via [\`/contact?category=${cat.value}\`](${BASE_URL}/contact?category=${cat.value})`,
+      `- **${cat.label}** — preselect via [\`/contact?category=${cat.value}\`](${SITE_URL}/contact?category=${cat.value})`,
     );
   }
 
@@ -94,7 +93,7 @@ export function renderContactMarkdown(): string {
   lines.push("");
   lines.push(
     "We aim to respond within **48 hours on weekdays**. Data-source / takedown requests are reviewed on the same SLA — see [the FAQ entry](" +
-      BASE_URL +
+      SITE_URL +
       "/faq#takedown) for what we'll do once we receive one.",
   );
 
@@ -130,10 +129,10 @@ Under Singapore PDPA, you can ask us to access, correct, or delete any personal 
 
 ## Manage cookies
 
-If you've previously dismissed the cookie notice, you can reset that choice on the [HTML privacy page](${BASE_URL}/privacy) (look for the "Manage cookies" button). Resetting clears the cookie-notice dismissal stored on this device and tells GA4 to stop using analytics cookies.
+If you've previously dismissed the cookie notice, you can reset that choice on the [HTML privacy page](${SITE_URL}/privacy) (look for the "Manage cookies" button). Resetting clears the cookie-notice dismissal stored on this device and tells GA4 to stop using analytics cookies.
 
 ## Updates
 
-If anything material changes we'll revise this page — fetch [${BASE_URL}/privacy](${BASE_URL}/privacy) for the current version.
+If anything material changes we'll revise this page — fetch [${SITE_URL}/privacy](${SITE_URL}/privacy) for the current version.
 `;
 }

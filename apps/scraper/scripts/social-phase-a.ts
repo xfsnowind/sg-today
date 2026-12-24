@@ -15,35 +15,22 @@
  * themes whose files already exist. Running these in parallel gives every
  * theme an empty dedup set and they all pick the same marquee event.
  *
- * Selection logic and the job list live in `src/social/phase-a.ts` (tested);
- * this file is the IO shell.
+ * One post is selected by `selectPost` in `src/social/phase-a-io.ts`, which
+ * social:select runs too. The job list and the dates are in `phase-a.ts`.
  */
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { coverSignalsFor } from "../src/social/cover-signals.js";
-import { rankCoverTemplates } from "../src/social/ps/covers.js";
-import { VARIETY_WINDOW_DAYS, planVariety } from "../src/social/variety.js";
-import { loadPostRecords } from "../src/social/variety-io.js";
 import { join } from "node:path";
 import {
   buildJobs,
-  computePublishDates,
-  dropStartedBeforeSlot,
-  narrowCandidates,
-  slotCutoff,
-  availabilityOpts,
-  resolveBatchAnchor,
   clusterOf,
-  isSunday,
+  computePublishDates,
+  resolveBatchAnchor,
   SUNDAY_NEXT_WEEK_CUTOFF,
 } from "../src/social/phase-a.js";
-import { dateRangeOf, queryEvents, toSelectedEvent } from "../src/social/query.js";
-import { priceFact, localizeVenueZh } from "../src/social/event-facts.js";
-import { liveMusicPool } from "../src/social/live-music-io.js";
-import { availablePool } from "../src/social/availability-io.js";
-import { eventFloor, type Platform } from "../src/social/types.js";
+import { selectPost, writePhaseAList } from "../src/social/phase-a-io.js";
 import { REPOSTS, repostDate } from "../src/social/repost.js";
-import { THEMES } from "../src/social/types.js";
+import { eventFloor, type Platform } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);
@@ -70,30 +57,14 @@ async function main() {
   const explicitDate = arg("date");
   const today = sgtToday();
   const now = sgtNowHHMM();
-  let anchor: string;
-  let skipNextWeek: boolean;
-  if (explicitDate) {
-    if (!isSunday(explicitDate)) {
-      console.error(
-        `✗ --date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
-          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
-      );
-      process.exit(1);
-    }
-    if (explicitDate < today) {
-      console.error(`✗ --date ${explicitDate} is in the past (today is ${today} SGT).`);
-      process.exit(1);
-    }
-    anchor = explicitDate;
-    skipNextWeek = explicitDate === today && now > SUNDAY_NEXT_WEEK_CUTOFF;
-  } else {
-    try {
-      ({ anchor, skipNextWeek } = resolveBatchAnchor(today, now));
-    } catch (err) {
-      console.error(`⚠ ${err instanceof Error ? err.message : err}`);
-      process.exit(1);
-    }
+  let batch: { anchor: string; skipNextWeek: boolean };
+  try {
+    batch = resolveBatchAnchor(today, now, explicitDate);
+  } catch (err) {
+    console.error(`${explicitDate ? "✗" : "⚠"} ${err instanceof Error ? err.message : err}`);
+    process.exit(1);
   }
+  const { anchor, skipNextWeek } = batch;
   if (skipNextWeek) {
     console.log(
       `· next-week skipped: it is ${now} SGT on its Sunday (${anchor}), past the ` +
@@ -107,7 +78,7 @@ async function main() {
   try {
     jobs = buildJobs(
       themesArg ? themesArg.split(",").map((t) => t.trim()) : undefined,
-      platformArg as never,
+      platformArg,
     ).filter((j) => !(skipNextWeek && j.theme === "next-week"));
   } catch (err) {
     console.error(`✗ ${err instanceof Error ? err.message : err}`);
@@ -160,30 +131,9 @@ async function main() {
 
     console.log(`=== ${label} (pub ${pub}, audience=${job.audience}, floor=${job.max}) ===`);
 
-    // max * 3 candidates so the floor survives the local filters + cluster cap.
-    const { events: candidates } = await queryEvents(THEMES[job.theme], job.max * 3, job.audience, {
-      releaseDate: pub,
-      platform: job.platform,
-    });
-
-    // live-music is the category narrowed to actual music; see src/social/live-music.ts.
-    const musicPool = job.theme === "live-music" ? await liveMusicPool(candidates) : candidates;
-    // Full / sold-out / taken-down events never reach a slide; see src/social/availability.ts.
-    // Family: NLB programmes whose audience lists no child tier are dropped;
-    // friday-night: NLB programmes listing only child and parent tiers are.
-    const available = await availablePool(musicPool, console.log, availabilityOpts(job.theme, pub));
-    // RedNote weekend-essentials publishes Sat 09:00 but its window opens at
-    // 00:00: a 07:30 walk has started before anyone sees the post. Dropped from
-    // the pool, before narrowing, so the slot backfills.
-    const cutoff = slotCutoff(job.theme, job.platform, pub);
-    const { kept: pool, dropped: early } =
-      cutoff === null ? { kept: available, dropped: [] } : dropStartedBeforeSlot(available, cutoff);
-    for (const e of early)
-      console.log(`  · starts before 10:00 (09:00 slot + 1h lead), dropped: ${e.title}`);
-    const picked = narrowCandidates(pool, job.max);
-    // The range of what the post shows, not of the 3x candidate pool.
-    const dateRange = dateRangeOf(picked);
-    console.log(`  ${picked.length}/${job.max} selected from ${candidates.length} candidates`);
+    const post = await selectPost(job, pub);
+    const { candidates, picked, dateRange, events, coverSignals: signals, variety } = post;
+    console.log(`  ${picked.length}/${job.max} selected from ${candidates} candidates`);
     console.log(`  window: ${dateRange}`);
     picked.forEach((e, i) =>
       console.log(`    ${String(i + 1).padStart(2)}. [${clusterOf(e)}] ${e.title.slice(0, 58)}`),
@@ -202,59 +152,11 @@ async function main() {
       underTarget.push(`${label}: ${picked.length}/${job.max}`);
     }
 
-    // queryEvents already resolved a best image per pick (enrichImages defaults
-    // to true), so no second enrichment pass is needed here.
-    // Resolve the two fact classes that a renderer must NOT derive for itself.
-    // Twelve parallel renderers deriving them twelve times is how a stadium
-    // tour got a 免费 pill (price "Free" vs is_free false) and how Geylang East
-    // shipped as 加冷东. One answer, computed once, read by all of them.
-    const events = picked.map((e) => {
-      const sel = toSelectedEvent(e);
-      const pf = priceFact(sel);
-      return {
-        ...sel,
-        description: e.description ?? "",
-        source: e.source,
-        source_url: e.source_url,
-        /**
-         * AUTHORITATIVE price. kind "unknown" means the source's own fields
-         * disagree or quote no amount — print 详情见官网 / "See Official Page".
-         * Never re-derive a free claim from `price` or `is_free` alone.
-         */
-        price_fact: pf,
-        /**
-         * AUTHORITATIVE Chinese venue name (rednote). Unknown tokens are left
-         * in English on purpose — that is correct output; an invented
-         * translation is not. Do not translate the venue by hand.
-         */
-        venue_zh: localizeVenueZh(sel.venue),
-      };
-    });
-
-    // The variety plan (src/social/variety.ts): cover, slide-template pool and
-    // (RN) title / body / hook styles, rotated least-recently-used against the
-    // platform's posts within ±14 days on disk — including the placeholders
-    // this run already wrote, which is why the jobs stay serial. A run-level
-    // decision, made here where the whole fortnight is visible: the parallel
-    // Phase B designers cannot see each other and converged on one template
-    // set, which is what Xiaohongshu's 2026-10-18 warning named.
-    // The cover candidates are the catalog's signal-driven ranking on proxies
-    // of the signals (src/social/cover-signals.ts).
-    const signals = coverSignalsFor(picked, job.theme);
-    const ranked = rankCoverTemplates(signals);
-    const variety = planVariety({
-      date: pub,
-      platform: job.platform,
-      theme: job.theme,
-      eventCount: picked.length,
-      coverRanked: ranked,
-      history: loadPostRecords("./output/social", job.platform, pub, VARIETY_WINDOW_DAYS),
-    });
     const coverTemplate = variety.cover_template;
     console.log(
       `  cover: ${coverTemplate}  (distinct ${signals.nDistinct}, similar ${signals.nSimilar}, hero ${signals.hasMarqueeHero ? "marquee" : "no"}, ` +
         `${signals.lowPhotoAppeal ? "low" : "ok"} photo appeal, ${signals.countHeadline ? "count" : "no count"} headline` +
-        `${ranked[0] !== coverTemplate ? `; ${ranked[0]} rotated out — used nearby` : ""})`,
+        `${post.coverRanked[0] !== coverTemplate ? `; ${post.coverRanked[0]} rotated out — used nearby` : ""})`,
     );
     console.log(
       `  variety: pool ${variety.template_pool.join(" ")}` +
@@ -264,16 +166,8 @@ async function main() {
         `, hook ${variety.hook_style}`,
     );
 
-    const tmpPath = `/tmp/${job.platform}-${job.theme}.json`;
-    writeFileSync(
-      tmpPath,
-      JSON.stringify(
-        { events, dateRange, releaseDate: pub, cover_template: coverTemplate, variety },
-        null,
-        2,
-      ),
-    );
-    console.log(`  ✓ ${tmpPath}`);
+    const listPath = writePhaseAList(job, pub, post);
+    console.log(`  ✓ ${listPath}`);
 
     // The placeholder must land before the next theme's queryEvents runs — that
     // is what makes the -5 cross-post dedup penalty fire.

@@ -48,7 +48,7 @@ const run = {
 
 let fixReply: { ok: boolean; status: number; body: unknown };
 
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: (url: string) =>
     Promise.resolve(
       url.startsWith("/admin/api/ai-fix")
@@ -82,6 +82,14 @@ describe("/admin/runs Run AI Fix when DeepSeek brings back no answer", () => {
     expect(
       await screen.findByText("AI fix: Processed 2 — 0 resolved, 2 unavailable (http_503)"),
     ).toBeTruthy();
+  });
+
+  it("shows the route's message when the run has nothing to ask about", async () => {
+    fixReply.body = { processed: 0, resolved: 0, message: "No actionable events" };
+    render(<AdminRunsPage />);
+    fireEvent.click(await screen.findByRole("button", { name: "Run AI Fix" }));
+
+    expect(await screen.findByText("AI fix: No actionable events")).toBeTruthy();
   });
 
   it("shows the route's error when it refuses to run", async () => {

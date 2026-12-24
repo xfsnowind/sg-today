@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { SCHEDULE_GROUPS } from "../../src/lib/scraper-schedule.js";
+import { SCHEDULE_GROUPS } from "../../src/lib/run/scraper-schedule.js";
 import {
   slotStart,
   TRIGGER_CRON,

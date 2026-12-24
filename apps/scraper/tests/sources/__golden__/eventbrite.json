@@ -1,10 +1,6 @@
 {
   "events": [
     {
-      "category": [
-        "workshops",
-        "free"
-      ],
       "currency": "SGD",
       "description": "3-day mindfulness course to help individuals understand and work through the emotional impact of trauma, loss, and deeply held pain.",
       "end_time": "2026-12-25T09:30:00.000Z",
@@ -23,10 +19,6 @@
       "title": "25-27 Dec Trauma & Deep Pain Healing by Dr David Treleaven &  A/ Prof Angie"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Draw your cards, roll the dice, and have some fun with fellow improvisers!",
       "end_time": "2026-12-26T15:00:00.000Z",
@@ -45,10 +37,6 @@
       "title": "LIT Board Games Day! (Q4 2026)"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Would you like to find out more about SOSD and the happenings within its shelter?",
       "end_time": "2026-12-27T06:30:00.000Z",
@@ -67,11 +55,6 @@
       "title": "SOSD Shelter Tour Dec 2026"
     },
     {
-      "category": [
-        "sports",
-        "workshops",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Follow us on Instagram @wearefitxpo for more information! (-:",
       "end_time": "2027-01-10T08:00:00.000Z",
@@ -90,10 +73,6 @@
       "title": "FitXpo Bootcamp Registration - Jan'27"
     },
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Visual facilitation is the process of identifying, expressing, moving ideas and conversations forward using visual tools, models, and method",
       "end_time": "2027-01-09T09:30:00.000Z",
@@ -112,10 +91,6 @@
       "title": "Art of Awakening Visual Facilitation Lab - Singapore Jan 2027"
     },
     {
-      "category": [
-        "workshops",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Join us for seminar on An Introduction to Trusts in Singapore Tax Law",
       "end_time": "2027-01-06T09:30:00.000Z",
@@ -134,10 +109,6 @@
       "title": "An Introduction to Trusts in Singapore Tax Law"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "MBCT blends mindfulness & cognitive therapy to break negative thought patterns, reduce relapse in depression, and boost emotional resilience",
       "end_time": "2027-03-02T13:30:00.000Z",
@@ -156,10 +127,6 @@
       "title": "8-Week Mindfulness Based Cognitive Therapy by A/Prof Angie Chew"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Легендарный актёр Юрий Стоянов впервые на сцене Сингапура! Искромётный юмор, душевные истории, музыка и живое общение со зрителями.",
       "end_time": "2027-01-29T14:00:00.000Z",
@@ -178,10 +145,6 @@
       "title": "Юрий Стоянов -  Творческий вечер в Сингапуре. Yuri Stoyanov Live Singapore"
     },
     {
-      "category": [
-        "arts",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Usher in 2027, MONTI style! Dance under the stars, sip on cocktails and witness spectacular Marina Bay fireworks from our rooftop or pier.",
       "end_time": "2026-12-31T19:00:00.000Z",
@@ -200,12 +163,6 @@
       "title": "MONTI'S NEW YEARS EVE PARTY!"
     },
     {
-      "category": [
-        "arts",
-        "food",
-        "workshops",
-        "free"
-      ],
       "currency": "SGD",
       "description": "Taste different types of  bananas and craft your own unique Singapore banana pie in this hands-on workshop experience.",
       "end_time": "2027-01-09T05:00:00.000Z",

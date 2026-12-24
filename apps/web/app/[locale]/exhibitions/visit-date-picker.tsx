@@ -1,8 +1,7 @@
 "use client";
 
-import { DateRangePicker, type DateRange } from "@/components/date-range-picker";
-
-export type VisitRange = DateRange;
+import { DateRangePicker } from "@/components/date-range-picker";
+import type { DateRange } from "@/lib/date-range";
 
 /**
  * Exhibitions visit-date picker — thin wrapper around the shared
@@ -25,8 +24,8 @@ export function VisitDatePicker({
   value,
   onChange,
 }: {
-  value: VisitRange;
-  onChange: (r: VisitRange) => void;
+  value: DateRange;
+  onChange: (r: DateRange) => void;
 }) {
   return (
     <DateRangePicker

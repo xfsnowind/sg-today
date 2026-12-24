@@ -1,20 +1,11 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const db = await vi.hoisted(async () => {
-  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
-  return fakeSupabase();
-});
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({ callDeepSeekPrice: vi.fn() }));
+vi.mock("../../src/lib/price/price-runner.js", () => ({ savePricePattern: vi.fn() }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeekPrice: vi.fn() }));
-vi.mock("../../src/lib/price-runner.js", () => ({
-  savePricePattern: vi.fn(),
-  clearPricePatternCache: vi.fn(),
-}));
-
-import { processPriceAutoFix, runPriceFix } from "../../src/lib/price-auto-fix.js";
-import { callDeepSeekPrice } from "../../src/lib/deepseek.js";
-import { savePricePattern } from "../../src/lib/price-runner.js";
+import { processPriceAutoFix } from "../../src/lib/price/price-auto-fix.js";
+import { callDeepSeekPrice } from "../../src/lib/deepseek/deepseek.js";
+import { savePricePattern } from "../../src/lib/price/price-runner.js";
 
 /** The call came back with this answer (null: no call was made). */
 function answerWith(response: Awaited<ReturnType<typeof callDeepSeekPrice>>["response"]) {
@@ -165,98 +156,156 @@ describe("processPriceAutoFix", () => {
 });
 
 /**
- * `runPriceFix` (the audit-time fixer) must respect `price_asked_at`.
+ * A learned price pattern must be saved on its own merits, not gated on whether
+ * THIS answer's price was usable.
  *
- * This is the interaction that makes reusing `raw_price_text` viable at all. That
- * function selects exactly
+ * Why (measured on production 2026-08-11): `processPriceAutoFix` computed
+ * `usable = min != null && max != null` and put BOTH the price application and
+ * the rule save inside `if (confidence >= 70 && (usable || isFree))`. A one-sided
+ * answer therefore discarded everything. The real call, replayed:
  *
- *   is_free = false AND price_min IS NULL AND raw_price_text IS NOT NULL
+ *   prose      "…all priced below S$15,000."
+ *   confidence 90
+ *   is_reusable true
+ *   extracted  { min: null, max: 15000, currency: "SGD", isFree: false }
+ *   rule       { pattern_name: "priced_below_amount", regex_pattern: …, … }
  *
- * which, now that `applyPriceAutoFix` writes the snippet back, is PRECISELY the
- * set of events we just recorded as unanswerable. Without this filter the repeat
- * billing simply moves out of the scrape and into every audit run — the events
- * would be re-sent to DeepSeek there instead.
+ * `min` is null, so `usable` was false and the rule was thrown away — which is
+ * why `price_patterns` held 0 rows after months of scrapes. The rule's value does
+ * not depend on this event's price being complete: `priced_below_amount` is a
+ * reusable regex either way, and once it lands `tryPricePatterns` intercepts the
+ * prose BEFORE DeepSeek, which is what actually stops the repeat billing.
+ *
+ * The price application stays gated (a one-sided price is a separate decision,
+ * deliberately not changed here — for these two production snippets writing
+ * `price_max` would record a WRONG ticket price: "priced below S$15,000" is the
+ * artwork price and "$10 minimum spend" is an F&B condition).
  */
-describe("runPriceFix does not re-ask about events already asked", () => {
-  // The re-ask cutoff is now minus PRICE_ASK_TTL_DAYS (30), so the clock is held
-  // at 03:00 SGT on 22 Dec 2026: the cutoff is 2026-11-21T19:00:00.000Z.
-  const NOW = new Date("2026-12-21T19:00:00.000Z");
-  const env = { key: process.env.DEEPSEEK_API_KEY, skip: process.env.SKIP_DEEPSEEK };
+describe("processPriceAutoFix saves the rule independently of price usability", () => {
+  const SAFE_RULE = {
+    pattern_name: "priced_below_amount",
+    regex_pattern: "(?:below|under)\\s+S?\\$?\\s*([\\d,]+)",
+    extract_function:
+      "var m = text.match(/(?:below|under)\\s+S?\\$?\\s*([\\d,]+)/i); return m ? { min: null, max: parseFloat(m[1].replace(/,/g, '')), currency: 'SGD', isFree: false } : null;",
+    examples: ["all priced below S$15,000"],
+  };
 
-  /** A row runPriceFix reads: active, not free, no price, a price snippet. */
-  function priceless(id: string, raw_price_text: string, price_asked_at: string | null) {
+  /** What `callDeepSeekPrice` resolves to when the call answered. */
+  function answer(over: Record<string, unknown> = {}) {
     return {
-      id,
-      title: id,
-      source: "sistic",
-      status: "active",
-      is_free: false,
-      price_min: null,
-      raw_price_text,
-      price_asked_at,
+      response: {
+        extracted: { min: null, max: 15000, currency: "SGD", isFree: false },
+        is_reusable: true,
+        confidence: 90,
+        rule: SAFE_RULE,
+        ...over,
+      },
     };
   }
 
   beforeEach(() => {
-    vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    delete process.env.SKIP_DEEPSEEK;
-    vi.mocked(callDeepSeekPrice).mockResolvedValue({ response: null });
+    vi.mocked(savePricePattern).mockResolvedValue(undefined);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    if (env.key === undefined) delete process.env.DEEPSEEK_API_KEY;
-    else process.env.DEEPSEEK_API_KEY = env.key;
-    if (env.skip !== undefined) process.env.SKIP_DEEPSEEK = env.skip;
+  it("saves the rule for a max-only answer (the production case)", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer());
+
+    const result = await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(savePricePattern).toHaveBeenCalledTimes(1);
+    expect(result.ruleSaved).toBe(true);
   });
 
-  it("filters the query on price_asked_at", async () => {
-    // Never asked, or asked more than 30 days ago. The filter must be in the
-    // QUERY, not applied after fetching: the whole point is to never hand these
-    // rows to DeepSeek, and a read capped at db-max-rows (2 here) that a
-    // post-fetch filter thins out would fill with rows asked about recently.
-    db.reset({
-      events: [
-        priceless("asked-yesterday", "From $10", "2026-12-21T00:00:00.000Z"),
-        priceless("asked-at-the-cutoff", "From $20", "2026-11-21T19:00:00.000Z"),
-        priceless("asked-in-october", "From $30", "2026-10-15T00:00:00.000Z"),
-        priceless("never-asked", "From $48", null),
-      ],
-    });
-    db.maxRows = 2;
+  it("saves the rule for a min-only answer ('from $20')", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(
+      answer({ extracted: { min: 20, max: null, currency: "SGD", isFree: false } }),
+    );
 
-    await runPriceFix();
+    await processPriceAutoFix("visitsg", "tickets from $20");
 
-    expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c.slice(0, 2))).toEqual([
-      ["sistic", "From $30"],
-      ["sistic", "From $48"],
-    ]);
+    expect(savePricePattern).toHaveBeenCalledTimes(1);
   });
 
-  it("still selects events that were never asked", async () => {
-    // Sanity: the filter must not exclude the rows this function exists to fix.
-    db.reset({ events: [priceless("e1", "From $48", null)] });
-    answerWith({
-      extracted: { min: 48, max: 48, currency: "SGD", isFree: false },
-      is_reusable: false,
-      confidence: 90,
-      rule: null,
-    });
+  it("activates the rule on is_reusable + confidence >= 80 even when the price was unusable", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer());
 
-    const result = await runPriceFix();
+    const result = await processPriceAutoFix("visitsg", "all priced below S$15,000");
 
-    expect(vi.mocked(callDeepSeekPrice).mock.calls.map((c) => c.slice(0, 2))).toEqual([
-      ["sistic", "From $48"],
-    ]);
-    expect(result).toEqual({ fixed: 1 });
-    expect(db.rows("events")).toEqual([
-      {
-        ...priceless("e1", "From $48", null),
-        price_min: 48,
-        price_max: 48,
-        currency: "SGD",
-      },
-    ]);
+    expect(savePricePattern).toHaveBeenCalledWith("visitsg", SAFE_RULE, { is_active: true });
+    expect(result.ruleSavedActive).toBe(true);
+  });
+
+  it("still saves it INACTIVE when not reusable, rather than dropping it", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer({ is_reusable: false }));
+
+    await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(savePricePattern).toHaveBeenCalledWith("visitsg", SAFE_RULE, { is_active: false });
+  });
+
+  it("does NOT apply a one-sided price to the event — that decision is unchanged", async () => {
+    // Deliberately preserved: writing price_max=15000 here would record the
+    // ARTWORK price as the ticket price.
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer());
+
+    const result = await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(result.resolved).toBe(false);
+    expect(result.price).toBeNull();
+  });
+
+  it("still applies a two-sided price, unchanged", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(
+      answer({ extracted: { min: 20, max: 50, currency: "SGD", isFree: false } }),
+    );
+
+    const result = await processPriceAutoFix("visitsg", "tickets $20 to $50");
+
+    expect(result.resolved).toBe(true);
+    expect(result.price).toEqual({ min: 20, max: 50, currency: "SGD", isFree: false });
+    expect(savePricePattern).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not save a rule below the RESOLVE confidence floor", async () => {
+    // A low-confidence answer's rule is as doubtful as its price.
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer({ confidence: 40 }));
+
+    await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(savePricePattern).not.toHaveBeenCalled();
+  });
+
+  it("still enforces the safety gates on a rule from an unusable answer", async () => {
+    // SECURITY: price-runner executes these bodies on every scrape, so widening
+    // WHEN a rule is saved must not widen WHAT is accepted.
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(
+      answer({ rule: { ...SAFE_RULE, extract_function: "return process.exit(1);" } }),
+    );
+
+    const result = await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(savePricePattern).not.toHaveBeenCalled();
+    expect(result.ruleSaveError).toMatch(/isRuleBodySafe/);
+  });
+
+  it("still rejects a ReDoS-prone regex from an unusable answer", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(
+      answer({ rule: { ...SAFE_RULE, regex_pattern: "(a+)+$" } }),
+    );
+
+    const result = await processPriceAutoFix("visitsg", "aaaa");
+
+    expect(savePricePattern).not.toHaveBeenCalled();
+    expect(result.ruleSaveError).toMatch(/isRegexPatternSafe/);
+  });
+
+  it("reports a save failure without throwing", async () => {
+    vi.mocked(callDeepSeekPrice).mockResolvedValue(answer());
+    vi.mocked(savePricePattern).mockRejectedValue(new Error("db down"));
+
+    const result = await processPriceAutoFix("visitsg", "all priced below S$15,000");
+
+    expect(result.ruleSaved).toBe(false);
+    expect(result.ruleSaveError).toMatch(/db down/);
   });
 });

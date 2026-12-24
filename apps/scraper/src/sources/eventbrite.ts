@@ -1,20 +1,33 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseRecurringSchedule, parseMultiSessionNotes } from "../lib/schedule-parser.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
+import { politeFetch } from "../lib/fetch/fetch.js";
+import { mapWithConcurrency } from "../lib/fetch/map-with-concurrency.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-  sessionEndIso,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { type FetchFailure, recordSweepFailures } from "../lib/fetch-failure-stats.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
+  parseListedSessions,
+  parseMultiSessionNotes,
+  parseRecurringSchedule,
+} from "../lib/dates/schedule-parser.js";
+import { sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import type { PriceOrFree } from "../lib/handlers/_price-base.js";
+import {
+  appendDescriptionExcerpt,
+  applyDescribedTimes,
+  endWithLastSession,
+  eventbriteToEvent,
+  hasLocationSignal,
+  isLocatedInSingapore,
+  isSingaporeEvent,
+  priceFromTicketClasses,
+  selectDescriptionCandidates,
+  startsAfterRun,
+  toUtc,
+  type EventbriteResult,
+  type ListedRun,
+} from "../lib/handlers/eventbrite.js";
+import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
+import { onSaleColumnEnabled } from "../lib/onsale/on-sale-column.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const API_KEY = process.env.EVENTBRITE_API_KEY;
@@ -35,7 +48,8 @@ const EVENTBRITE_APPLY_CONFIDENCE = 80;
 // destination/search response often omits ticket_availability even when
 // expand is requested, so we fall back to /v3/events/{id}/?expand=...
 const MAX_PRICE_FETCHES = 250;
-const PRICE_FETCH_BATCH = 5;
+const PRICE_CONCURRENCY = 5;
+const IMAGE_CONCURRENCY = 10;
 
 /**
  * A detail request Eventbrite did not answer: a non-2xx status, or a network
@@ -169,9 +183,7 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * true}` when the API explicitly marks the event free. Rejects as
  * `fetchDetail` does.
  */
-export async function fetchEventbritePrice(
-  id: string,
-): Promise<{ min: number; max: number; currency: string; isFree: boolean } | null> {
+export async function fetchEventbritePrice(id: string): Promise<PriceOrFree | null> {
   if (!API_KEY) return null;
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
@@ -182,120 +194,8 @@ export async function fetchEventbritePrice(
     url,
     `${url}&token=${API_KEY}`,
     "is_free|ticket_classes",
-    (data) => {
-      const apiIsFree = data.is_free === true;
-      const classes = (data.ticket_classes ?? []) as Array<{
-        donation?: boolean;
-        hidden?: boolean;
-        cost?: { value?: number; currency?: string };
-      }>;
-
-      // Filter out donation tickets (free / pay-what-you-want), hidden
-      // tickets (admin-only / private), and zero-cost tickets (typically
-      // RSVP rows for events with one paid + one free option). For
-      // genuinely-free events the entire array is donation/zero-cost and
-      // we fall through to the apiIsFree branch below.
-      const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
-
-      if (paid.length === 0) {
-        return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
-      }
-
-      const cents = paid.map((tc) => tc.cost!.value as number);
-      const min = Math.min(...cents) / 100;
-      const max = Math.max(...cents) / 100;
-      const currency = paid[0].cost?.currency ?? "SGD";
-
-      return { min, max, currency, isFree: false };
-    },
+    priceFromTicketClasses,
     ACCEPT_JSON,
-  );
-}
-
-export function toISOTimestamp(date: string, time: string, timezone?: string): string {
-  const tz = timezone && timezone !== "" ? timezone : "Asia/Singapore";
-  if (tz === "Asia/Singapore") {
-    return new Date(`${date}T${time}:00+08:00`).toISOString();
-  }
-  const utcGuess = new Date(`${date}T${time}:00Z`);
-  const fmt = new Intl.DateTimeFormat("en-US", {
-    timeZone: tz,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hour12: false,
-  });
-  const parts = fmt.formatToParts(utcGuess);
-  const get = (t: string): string => parts.find((p) => p.type === t)?.value ?? "00";
-  const tzAsIfUtc = Date.UTC(
-    Number(get("year")),
-    Number(get("month")) - 1,
-    Number(get("day")),
-    Number(get("hour")) % 24,
-    Number(get("minute")),
-    Number(get("second")),
-  );
-  const offsetMs = tzAsIfUtc - utcGuess.getTime();
-  return new Date(utcGuess.getTime() - offsetMs).toISOString();
-}
-
-type SearchLocationFields = {
-  timezone?: string;
-  is_online_event?: boolean;
-  locations?: { type?: string; name?: string }[];
-  primary_venue?: { address?: { country?: string | null } | null } | null;
-};
-
-/**
- * Whether a /destination/search/ result takes place in Singapore.
- *
- * `q: "Singapore"` is a keyword match, not a location filter, and the result
- * set depends on the caller's egress: from the CI runner a third of each run
- * was overseas — SimpliAxis SAFe trainings in America/Toronto rendered as
- * 9pm–2am SGT rows, plus physical events in Illinois and Johor Bahru.
- *
- * Signals, strongest first (validated on a 4,966-event sweep, 2026-10-02):
- * 1. `locations` country — present on physical events, empty on online ones.
- * 2. `primary_venue.address.country` — covers the physical events whose
- *    `locations` is empty (a Pulau Hantu tour filed under Asia/Jakarta).
- * 3. `timezone` — the only signal an online event carries. A missing timezone
- *    means Singapore, the same default `toISOTimestamp` applies.
- */
-export function isSingaporeEvent(eb: SearchLocationFields): boolean {
-  const country = eb.locations?.find((l) => l.type === "country")?.name;
-  if (country) return country === "Singapore";
-  const venueCountry = eb.primary_venue?.address?.country;
-  if (venueCountry) return venueCountry === "SG";
-  return !eb.timezone || eb.timezone === "Asia/Singapore";
-}
-
-/**
- * The same decision for a /v3/events/{id}/?expand=venue response, which has no
- * `locations` — used to retire rows ingested before the search filter existed.
- */
-export function isSingaporeEventDetail(detail: {
-  online_event?: boolean;
-  start?: { timezone?: string };
-  venue?: { address?: { country?: string | null } | null } | null;
-}): boolean {
-  return isSingaporeEvent({
-    timezone: detail.start?.timezone,
-    is_online_event: detail.online_event,
-    primary_venue: detail.venue,
-  });
-}
-
-function hasLocationSignal(eb: SearchLocationFields): boolean {
-  return (eb.locations?.length ?? 0) > 0 || !!eb.primary_venue?.address?.country;
-}
-
-function isLocatedInSingapore(eb: SearchLocationFields): boolean {
-  return (
-    !!eb.locations?.some((l) => l.type === "country" && l.name === "Singapore") ||
-    eb.primary_venue?.address?.country === "SG"
   );
 }
 
@@ -328,8 +228,15 @@ const SEARCHES: { name: string; fields: Record<string, unknown> }[] = [
 // overseas rows that isSingaporeEvent now drops. The cap is per search.
 const MAX_PAGES = 5;
 
-async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]> {
-  const out: any[] = [];
+interface SearchAnswer {
+  events?: {
+    results?: EventbriteResult[];
+    pagination?: { continuation?: string | null };
+  };
+}
+
+async function searchEventbrite(fields: Record<string, unknown>): Promise<EventbriteResult[]> {
+  const out: EventbriteResult[] = [];
   let continuation: string | null = null;
   for (let page = 0; page < MAX_PAGES; page++) {
     const body: Record<string, unknown> = {
@@ -351,8 +258,8 @@ async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]>
 
     if (!res.ok) throw new Error(`Eventbrite API error: ${res.status}`);
 
-    const data = await res.json();
-    const results: any[] = data.events?.results ?? [];
+    const data = (await res.json()) as SearchAnswer;
+    const results = data.events?.results ?? [];
     out.push(...results);
     continuation = data.events?.pagination?.continuation ?? null;
     if (!continuation || results.length === 0) break;
@@ -360,23 +267,15 @@ async function searchEventbrite(fields: Record<string, unknown>): Promise<any[]>
   return out;
 }
 
-export function isMidnightUTC(iso: string): boolean {
-  return iso.endsWith("T00:00:00.000Z");
-}
+export const scrapeEventbrite = defineSource({
+  source: "eventbrite",
+  listing: "partial",
+  collect: collectEventbrite,
+});
 
-export async function scrapeEventbrite(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
-  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
-
-  const rawEvents: { eb: any; insert: ScraperEvent }[] = [];
-  let searched = 0;
-  let withLocation = 0;
-  const dropped: string[] = [];
-
-  const results: any[] = [];
+/** The results of both searches, each event once. */
+async function listEventbrite(): Promise<EventbriteResult[]> {
+  const results: EventbriteResult[] = [];
   const seenIds = new Set<string>();
   const perSearch: string[] = [];
   for (const search of SEARCHES) {
@@ -404,102 +303,34 @@ export async function scrapeEventbrite(): Promise<{
     }
   }
   console.log(`[eventbrite] Searched: ${perSearch.join(", ")}`);
+  return results;
+}
 
+async function collectEventbrite(): Promise<PartlyCollected> {
+  if (!API_KEY) throw new Error("EVENTBRITE_API_KEY is required");
+
+  const results = await listEventbrite();
+  const rawEvents: { eb: EventbriteResult; insert: ScraperEvent }[] = [];
+  const dropped: string[] = [];
   for (const eb of results) {
-    searched++;
-    if (hasLocationSignal(eb)) withLocation++;
     if (!isSingaporeEvent(eb)) {
       dropped.push(`${eb.name ?? eb.id} (${eb.timezone ?? "no tz"})`);
       continue;
     }
-    const startTime = toISOTimestamp(eb.start_date ?? "", eb.start_time ?? "00:00", eb.timezone);
-    let endTime = eb.end_date
-      ? toISOTimestamp(eb.end_date, eb.end_time ?? "00:00", eb.timezone)
-      : null;
-
-    // Fix: when API collapses end_date to start_date for multi-day events,
-    // try extracting the actual end date from the title (e.g., "22-25 June 2026")
-    const MONTH_NAMES: Record<string, string> = {
-      jan: "01",
-      feb: "02",
-      mar: "03",
-      apr: "04",
-      may: "05",
-      jun: "06",
-      jul: "07",
-      aug: "08",
-      sep: "09",
-      oct: "10",
-      nov: "11",
-      dec: "12",
-      january: "01",
-      february: "02",
-      march: "03",
-      april: "04",
-      june: "06",
-      july: "07",
-      august: "08",
-      september: "09",
-      october: "10",
-      november: "11",
-      december: "12",
-    };
-    if (eb.end_date && eb.end_date === eb.start_date) {
-      const titleRange = (eb.name ?? "").match(
-        /(\d{1,2})\s*[-–]\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/,
-      );
-      if (titleRange) {
-        const mm = MONTH_NAMES[titleRange[3].toLowerCase()];
-        if (mm) {
-          const endDateStr = `${titleRange[4]}-${mm}-${titleRange[2].padStart(2, "0")}`;
-          endTime = toISOTimestamp(endDateStr, eb.end_time ?? "23:59", eb.timezone);
-        }
-      }
-    }
-
-    // Don't try to read price from search API's ticket_availability —
-    // those numbers are fee-inclusive (cost + EB service fee). Leave
-    // price null and rely on the per-event ticket_classes fetch below
-    // for accurate, user-visible cost-only prices. is_free + is_sold_out
-    // from search are still trustworthy.
-    rawEvents.push({
-      eb,
-      insert: {
-        title: eb.name ?? "Untitled",
-        description: eb.summary?.slice(0, 500) ?? null,
-        start_time: startTime,
-        end_time: endTime,
-        category: categorizeEvent(eb.name ?? "", eb.summary ?? "", eb.is_free),
-        price_min: null,
-        price_max: null,
-        is_free: eb.is_free ?? false,
-        is_sold_out: eb.ticket_availability?.is_sold_out ?? false,
-        // A real upstream answer when present — the web badges "Sold out"
-        // only on is_sold_out_known. The search often omits
-        // ticket_availability, and the `?? false` above is then a guess.
-        ...(onSaleColumnEnabled() && {
-          is_sold_out_known: typeof eb.ticket_availability?.is_sold_out === "boolean",
-        }),
-        ticket_url: `https://www.eventbrite.sg/e/${eb.id}`,
-        image_url: eb.image?.url ?? null,
-        source: "eventbrite",
-        source_id: String(eb.id),
-        source_url: `https://www.eventbrite.sg/e/${eb.id}`,
-        raw_date_text: `${eb.start_date ?? ""} ${eb.start_time ?? ""}`.trim() || null,
-      },
-    });
+    const insert = eventbriteToEvent(eb, { onSaleColumn: onSaleColumnEnabled() });
+    rawEvents.push({ eb, insert });
   }
 
   if (dropped.length > 0) {
     console.log(
-      `[eventbrite] Dropped ${dropped.length}/${searched} non-Singapore results, e.g. ${dropped.slice(0, 3).join("; ")}`,
+      `[eventbrite] Dropped ${dropped.length}/${results.length} non-Singapore results, e.g. ${dropped.slice(0, 3).join("; ")}`,
     );
   }
-  if (searched > 0 && withLocation === 0) {
+  if (results.length > 0 && !results.some(hasLocationSignal)) {
     recordStructureWarning({
       source: "eventbrite",
       selector: "locations|primary_venue",
-      detail: `none of ${searched} search results carried a location; the Singapore filter fell back to timezone only`,
+      detail: `none of ${results.length} search results carried a location; the Singapore filter fell back to timezone only`,
     });
   }
 
@@ -530,21 +361,20 @@ export async function scrapeEventbrite(): Promise<{
   };
 
   // Batch fetch images for events missing image_url but having image_id
-  const needsImage = rawEvents.filter(({ eb, insert }) => !insert.image_url && eb.image_id);
+  const needsImage = rawEvents.flatMap(({ eb: { image_id: imageId }, insert }) =>
+    !insert.image_url && imageId ? [{ imageId, insert }] : [],
+  );
   if (needsImage.length > 0) {
     console.log(`[eventbrite] Fetching ${needsImage.length} images...`);
-    sweeps.image.requested = needsImage.length;
-    for (let i = 0; i < needsImage.length; i += 10) {
-      const batch = needsImage.slice(i, i + 10);
-      const results = await Promise.allSettled(batch.map(({ eb }) => fetchImageUrl(eb.image_id)));
-      results.forEach((result, idx) => {
-        if (result.status === "rejected") {
-          recordDetailError(sweeps.image, result.reason);
-        } else if (result.value) {
-          batch[idx].insert.image_url = result.value;
-        }
-      });
-    }
+    // Events can share an image; the sweep judges pages, not requests.
+    sweeps.image.requested = new Set(needsImage.map(({ imageId }) => imageId)).size;
+    const images = await mapWithConcurrency(needsImage, IMAGE_CONCURRENCY, ({ imageId }) =>
+      fetchImageUrl(imageId),
+    );
+    images.forEach((image, idx) => {
+      if (image instanceof Error) recordDetailError(sweeps.image, image);
+      else if (image) needsImage[idx].insert.image_url = image;
+    });
   }
 
   // Per-event price enrichment: search API silently drops ticket_availability
@@ -562,63 +392,39 @@ export async function scrapeEventbrite(): Promise<{
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     sweeps.price.requested = needsPrice.length;
-    for (let i = 0; i < needsPrice.length; i += PRICE_FETCH_BATCH) {
-      const batch = needsPrice.slice(i, i + PRICE_FETCH_BATCH);
-      const results = await Promise.allSettled(
-        batch.map(({ eb }) => fetchEventbritePrice(String(eb.id))),
-      );
-      results.forEach((result, idx) => {
-        if (result.status === "rejected") {
-          recordDetailError(sweeps.price, result.reason);
-          // No price was observed, so the row carries no price keys and
-          // upsertEvents leaves the stored price alone (it writes only the
-          // columns a row carries, #186). A null would clear it.
-          delete batch[idx].insert.price_min;
-          delete batch[idx].insert.price_max;
-        } else if (result.value) {
-          const v = result.value;
-          if (v.isFree) {
-            // Per-event API canonical answer overrides search-API miss.
-            batch[idx].insert.is_free = true;
-            batch[idx].insert.price_min = null;
-            batch[idx].insert.price_max = null;
-          } else {
-            batch[idx].insert.price_min = v.min;
-            batch[idx].insert.price_max = v.max;
-            batch[idx].insert.currency = v.currency;
-          }
-        }
-      });
-    }
+    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, ({ eb }) =>
+      fetchEventbritePrice(String(eb.id)),
+    );
+    prices.forEach((price, idx) => {
+      const { insert } = needsPrice[idx];
+      if (price instanceof Error) {
+        recordDetailError(sweeps.price, price);
+        // No price was observed, so the row carries no price keys and
+        // upsertEvents leaves the stored price alone (it writes only the
+        // columns a row carries, #186). A null would clear it.
+        delete insert.price_min;
+        delete insert.price_max;
+      } else if (price?.isFree) {
+        // Per-event API canonical answer overrides search-API miss.
+        insert.is_free = true;
+        insert.price_min = null;
+        insert.price_max = null;
+      } else if (price) {
+        insert.price_min = price.min;
+        insert.price_max = price.max;
+        insert.currency = price.currency;
+      }
+    });
   }
 
   const allEvents = rawEvents.map(({ insert }) => insert);
+  const listedRuns: ListedRun[] = allEvents.map(({ start_time, end_time }) => ({
+    start_time,
+    end_time,
+  }));
 
   // ── Description-based enrichment ────────────────────────────────────────────
-  // For two types of events that need richer date/time context:
-  //   1. Midnight start time — API provided no specific time; description may have it
-  //   2. Multi-day span (>2 days) with recurring title keywords — description has
-  //      the actual weekly/daily schedule (e.g. "every Tuesday and Friday, 12:30–1pm")
-  const RECURRING_PATTERN =
-    /every|weekly|tuesday|wednesday|thursday|friday|saturday|sunday|monthly/i;
-  const MONTH_IN_TITLE = /\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\s+\d{4}\b/i;
-
-  const candidates = rawEvents
-    .map(({ eb, insert }, idx) => {
-      const midnight = isMidnightUTC(insert.start_time);
-      const daysDiff = insert.end_time
-        ? (new Date(insert.end_time).getTime() - new Date(insert.start_time).getTime()) /
-          (86400 * 1000)
-        : 0;
-      const isMultiDayRecurring =
-        daysDiff > 2 &&
-        (RECURRING_PATTERN.test(insert.title) ||
-          MONTH_IN_TITLE.test(insert.title) ||
-          RECURRING_PATTERN.test(insert.description ?? ""));
-      if (!midnight && !isMultiDayRecurring) return null;
-      return { idx, id: String(eb.id), reason: midnight ? "midnight" : "multi-day" };
-    })
-    .filter(Boolean) as { idx: number; id: string; reason: string }[];
+  const candidates = selectDescriptionCandidates(rawEvents);
 
   try {
     if (candidates.length > 0) {
@@ -630,60 +436,83 @@ export async function scrapeEventbrite(): Promise<{
       // answer decides whether it may be remembered (a truncation is a fact about
       // the prompt; a 403 is not).
       const { callDeepSeekWithFailure } = process.env.DEEPSEEK_API_KEY
-        ? await import("../lib/deepseek.js")
+        ? await import("../lib/deepseek/deepseek.js")
         : { callDeepSeekWithFailure: null };
       const { getCachedDeepSeekDate, putCachedDeepSeekDate } =
-        await import("../lib/deepseek-cache.js");
+        await import("../lib/deepseek/deepseek-cache.js");
       const { answerToCache, classifyCachedDate } =
-        await import("../lib/deepseek-answer-policy.js");
-      const { recordDateCacheHit } = await import("../lib/deepseek-stats.js");
+        await import("../lib/deepseek/deepseek-answer-policy.js");
+      const { recordDateCacheHit } = await import("../lib/deepseek/deepseek-stats.js");
       // The digest's date section is fed by this buffer, and NOTHING in this file
       // fed it: `recordDateAutoResolved` had exactly one caller
-      // (`lib/inline-autofix.ts`), which eventbrite does not go through. So every
+      // (`lib/autofix/date-backstop.ts`), which eventbrite does not go through. So every
       // date DeepSeek fixed here was invisible — 2026-09-05 printed
       // "Auto-resolved: 6" (all sportshub) while the call log on the same page
       // showed two eventbrite date calls `resolved`, and the live table holds 29
       // eventbrite rows at review_status = auto_resolved. A report whose count
       // contradicts its own call log on the same page teaches the reader to
       // distrust both.
-      const { recordDateAutoResolved } = await import("../lib/autofix-buffer.js");
+      const { recordDateAutoResolved, recordDateNeedsReview } =
+        await import("../lib/autofix/autofix-buffer.js");
 
       const toDescribe = candidates.slice(0, MAX_DESC_FETCHES);
       sweeps.description.requested = toDescribe.length;
-      for (const { idx, id, reason } of toDescribe) {
-        const event = allEvents[idx];
-        const fullDesc = await fetchEventbriteDescription(id).catch((err: unknown) => {
+      for (const { eb, event, reason } of toDescribe) {
+        const fullDesc = await fetchEventbriteDescription(String(eb.id)).catch((err: unknown) => {
           recordDetailError(sweeps.description, err);
           return null;
         });
         if (!fullDesc || fullDesc.trim().length < 20) {
           // PR 6c — description unfetchable now. The 5 AM cron that previously
           // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
-          // (in lib/upsert.ts) re-runs DeepSeek inline post-upsert.
+          // (in lib/store/upsert.ts) re-runs DeepSeek inline post-upsert.
           continue;
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
-        const parsedSchedule = parseRecurringSchedule(fullDesc) ?? parseMultiSessionNotes(fullDesc);
+        let parsedSchedule =
+          parseRecurringSchedule(fullDesc, "eventbrite") ??
+          parseMultiSessionNotes(fullDesc, undefined, "eventbrite");
+
+        // Where one of them reads something, the dates that the description lists for the
+        // whole run take its place: "Sat, 1 Aug" is not every Saturday (#266).
+        const { start_date: runStart, end_date: runEnd } = eb;
+        if (parsedSchedule && runStart && runEnd && runStart < runEnd) {
+          const about = `${event.title}\n${event.description ?? ""}`;
+          const listed = parseListedSessions(fullDesc, about, runStart, runEnd);
+          if (listed) {
+            parsedSchedule = listed.next;
+            event._pendingOccurrences = listed.sessions;
+          }
+        }
 
         if (parsedSchedule?.start) {
-          const apiDate = rawEvents[idx].eb.start_date;
+          const apiDate = eb.start_date;
           let baseDate = parsedSchedule.date ?? event.start_time.slice(0, 10);
           if (apiDate && baseDate < apiDate) {
             baseDate = apiDate; // Don't go before the series start
           }
-          const newStart = `${baseDate}T${parsedSchedule.start}:00+08:00`;
-          event.start_time = new Date(newStart).toISOString();
-          if (parsedSchedule.end) {
-            event.end_time = sessionEndIso(
-              parsedSchedule.endDate ?? baseDate,
-              parsedSchedule.start,
-              parsedSchedule.end,
+          const start = `${baseDate}T${parsedSchedule.start}:00+08:00`;
+          // No session is left, so the event stays as the API gave it, without the
+          // excerpt: sessions would be made from that. Dates that the description
+          // lists are never after the run, as they end on its last day.
+          if (!event._pendingOccurrences && startsAfterRun(event, start)) {
+            console.log(
+              `[eventbrite] "${event.title.slice(0, 40)}" (${reason}) has no session left: the next is ${start}, its run ends ${event.end_time}`,
             );
+            continue;
           }
-          // Append description excerpt to raw_date_text for audit trail
-          const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-          event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+          applyDescribedTimes(
+            event,
+            start,
+            parsedSchedule.end &&
+              sessionEndIso(
+                parsedSchedule.endDate ?? baseDate,
+                parsedSchedule.start,
+                parsedSchedule.end,
+              ),
+          );
+          appendDescriptionExcerpt(event, fullDesc);
           console.log(
             `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
@@ -710,6 +539,7 @@ export async function scrapeEventbrite(): Promise<{
               `[eventbrite] deepseek_date_cache read failed:`,
               err instanceof Error ? err.message : String(err),
             );
+            recordAnswerCacheFailure("eventbrite", "date", "read", err);
           }
           // Asked before, and the answer was "this description names no usable
           // time". Skip the call and leave the event as the API gave it — the row
@@ -721,26 +551,27 @@ export async function scrapeEventbrite(): Promise<{
             );
             continue;
           }
-          // A dated answer under the bar was paid for and rejected once already;
-          // the cached copy is rejected the same way, and the event is left as the
-          // API gave it — what a fresh one does. Never checked before because no
-          // row under 80 had ever been written.
-          if (cached && cached.startTime && cached.confidence < EVENTBRITE_APPLY_CONFIDENCE) {
-            recordDateCacheHit("eventbrite");
-            console.log(
-              `[eventbrite] cache hit (confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}): "${event.title.slice(0, 40)}" (${reason})`,
-            );
-            continue;
-          }
           if (cached && cached.startTime) {
             recordDateCacheHit("eventbrite");
-            event.start_time = new Date(cached.startTime).toISOString();
-            if (cached.endTime) {
-              event.end_time = new Date(cached.endTime).toISOString();
+            // A dated answer under the bar was paid for and rejected once already;
+            // the cached copy is rejected the same way, and the event is left as the
+            // API gave it — what a fresh one does. Never checked before because no
+            // row under 80 had ever been written. The same for one after the run (#581).
+            const unused =
+              cached.confidence < EVENTBRITE_APPLY_CONFIDENCE
+                ? `confidence ${cached.confidence}, below ${EVENTBRITE_APPLY_CONFIDENCE}`
+                : startsAfterRun(event, cached.startTime)
+                  ? `${cached.startTime} is after the run, which ends ${event.end_time}`
+                  : null;
+            if (unused) {
+              console.log(
+                `[eventbrite] cache hit (${unused}): "${event.title.slice(0, 40)}" (${reason})`,
+              );
+              continue;
             }
+            applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
-            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            appendDescriptionExcerpt(event, fullDesc);
             console.log(
               `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -761,23 +592,24 @@ export async function scrapeEventbrite(): Promise<{
           const { response: ds, failure } = await callDeepSeekWithFailure("eventbrite", rawText, {
             title: event.title,
             applyFloor: EVENTBRITE_APPLY_CONFIDENCE,
+            // `applyDescribedTimes` takes an end of "26:00" for no end (#551).
+            keepHoursPastMidnight: ["end_time"],
           });
           let enrichedStart: string | null = null;
           let enrichedEnd: string | null = null;
-          if (ds && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE && ds.extracted.start_date) {
-            const newStart = ds.extracted.start_time
-              ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
+          const read = ds?.extracted;
+          const readStart =
+            read?.start_date && read.start_time
+              ? `${read.start_date}T${read.start_time}:00+08:00`
               : event.start_time;
-            event.start_time = new Date(newStart).toISOString();
-            let endIso: string | null = null;
-            if (ds.extracted.end_time && ds.extracted.end_date) {
-              endIso = `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`;
-              event.end_time = new Date(endIso).toISOString();
-            }
+          const readEnd =
+            read?.end_time && read.end_date ? `${read.end_date}T${read.end_time}:00+08:00` : null;
+          const isSure = ds !== null && ds.confidence >= EVENTBRITE_APPLY_CONFIDENCE;
+          if (isSure && read?.start_date && !startsAfterRun(event, readStart)) {
+            applyDescribedTimes(event, readStart, readEnd);
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
-            const excerpt = fullDesc.slice(0, 120).replace(/\s+/g, " ");
-            event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+            appendDescriptionExcerpt(event, fullDesc);
             console.log(
               `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -806,25 +638,25 @@ export async function scrapeEventbrite(): Promise<{
             // anchored on the prompt string (title + "Start:" + description) and
             // therefore matched nothing on any later scrape. See
             // tests/lib/inline-rule-learning-text.test.ts.
-          } else if (ds?.extracted.start_date) {
+          } else if (ds && read?.start_date) {
             // PR 6c — DeepSeek returned but confidence too low / missing
             // fields. The cron retry path is gone; applyOccurrenceAutoFix
             // in upsertEvents handles a fresh attempt post-upsert.
             //
             // Not applied, but stored as the answer it was (the bar is applied
-            // on the way out of the cache), built the way the branch above
-            // builds an applied one.
-            enrichedStart = new Date(
-              ds.extracted.start_time
-                ? `${ds.extracted.start_date}T${ds.extracted.start_time}:00+08:00`
-                : event.start_time,
-            ).toISOString();
-            enrichedEnd =
-              ds.extracted.end_time && ds.extracted.end_date
-                ? new Date(
-                    `${ds.extracted.end_date}T${ds.extracted.end_time}:00+08:00`,
-                  ).toISOString()
-                : null;
+            // on the way out of the cache).
+            enrichedStart = new Date(readStart).toISOString();
+            enrichedEnd = toUtc(readEnd);
+            // A sure answer after the run (#581). The call log has it as "resolved",
+            // so the digest has to say that it was not used.
+            if (isSure) {
+              recordDateNeedsReview({
+                title: event.title,
+                source: "eventbrite",
+                rawText: fullDesc,
+                confidence: ds.confidence,
+              });
+            }
           }
 
           // ONE write for every outcome, `answerToCache` deciding whether there
@@ -855,17 +687,27 @@ export async function scrapeEventbrite(): Promise<{
                 `[eventbrite] deepseek_date_cache write failed:`,
                 err instanceof Error ? err.message : String(err),
               );
+              recordAnswerCacheFailure("eventbrite", "date", "write", err);
             }
           }
         } catch (err) {
           // Not a network failure or a timeout: `callDeepSeekWithFailure` returns
           // those, and the cache calls catch their own. Whatever throws here is
           // unexpected (a malformed answer's `new Date(...).toISOString()` did,
-          // #285), so it is logged, not swallowed.
+          // #285), so it is logged and in the digest (#713), not swallowed.
+          const message = err instanceof Error ? err.message : String(err);
           console.warn(
             `[eventbrite] DeepSeek enrichment failed for "${event.title.slice(0, 40)}":`,
-            err instanceof Error ? err.message : String(err),
+            message,
           );
+          recordStructureWarning({
+            source: "eventbrite",
+            selector: "description date backstop",
+            detail:
+              "the DeepSeek step for a description threw — the event keeps the listing's time this run",
+            sample: message,
+            kind: "database",
+          });
         }
       }
     }
@@ -877,45 +719,16 @@ export async function scrapeEventbrite(): Promise<{
   }
 
   // Generate occurrences for recurring events
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
+  for (const [i, event] of allEvents.entries()) {
+    if (event._pendingOccurrences) {
+      // Its description lists them. `raw_date_text` has the first 120 characters of that.
       event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-        });
-        if (occs.length > 0) {
-          event._pendingOccurrences = occs;
-        }
-      }
+      event.recurrence_pattern = event.raw_date_text ?? "";
+    } else {
+      attachPendingOccurrences(event);
     }
+    endWithLastSession(event, listedRuns[i]);
   }
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("eventbrite", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

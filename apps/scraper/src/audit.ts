@@ -1,22 +1,24 @@
-import { runScraper } from "./runner.js";
-// Importing lib/orchestrator.js (not index.js) is deliberate: index.js would
+// Importing lib/run/orchestrator.js (not index.js) is deliberate: index.js would
 // fire its top-level `cron.schedule(...)` block on import.
-import { ALL_SOURCES } from "./lib/orchestrator.js";
+import { ALL_SOURCES } from "./lib/run/orchestrator.js";
+import { runSources } from "./lib/run/run-sources.js";
 import { dedup } from "./dedup.js";
-import { supabase } from "./lib/supabase.js";
-import { validateExtraction } from "./lib/validator.js";
-import { processAutoFix } from "./lib/auto-fix.js";
-import { clearRuleCache } from "./lib/rule-engine.js";
+import { supabase } from "./lib/store/supabase.js";
+import { readErrorMessage } from "@sg-today/supabase-client";
+import { validateExtraction } from "./lib/audit/validator.js";
+import { processAutoFix } from "./lib/autofix/auto-fix.js";
+import { clearRuleCache } from "./lib/rules/rule-engine.js";
 import {
   initAuditDb,
   clearAuditDb,
   importEvents,
   getAllSources,
   type AuditEvent,
-} from "./lib/audit-db.js";
+} from "./lib/audit/audit-db.js";
+import { runCategoryFix, runPriceFix } from "./lib/audit/audit-sweeps.js";
 import { partitionSources } from "./lib/partition.js";
-import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/json-ld-authoritative-sources.js";
-import { dumpStats, getStats } from "./lib/deepseek-stats.js";
+import { JSON_LD_AUTHORITATIVE_SOURCES } from "./lib/jsonld/json-ld-authoritative-sources.js";
+import { dumpStats, getStats } from "./lib/deepseek/deepseek-stats.js";
 import path from "node:path";
 import { mkdirSync, rmSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -33,7 +35,7 @@ const DEEPSEEK_STATS_PATH = path.resolve(TMP_DIR, "deepseek-stats.json");
 // ---------------------------------------------------------------------------
 // Sources to scrape
 // ---------------------------------------------------------------------------
-// Reuses `ALL_SOURCES` from lib/orchestrator.ts rather than re-listing the
+// Reuses `ALL_SOURCES` from lib/run/orchestrator.ts rather than re-listing the
 // sources here. The old hand-copied lists ("mirrored from index.ts") had
 // already drifted from the orchestrator — meetup sat in this file's FAST group
 // while production scraped it in the slow group — so an audit exercised a
@@ -54,18 +56,20 @@ async function runAuditScrapers(filter?: Set<string>): Promise<void> {
   const targets = ALL_SOURCES.filter((s) => !filter || filter.has(s.source));
   if (targets.length === 0) return;
   console.log(`\n[audit] Running scrapers (${targets.map((s) => s.source).join(", ")})...`);
-  await Promise.allSettled(targets.map((s) => runScraper(s.source, s.fn)));
+  await runSources(targets, { report: null });
   console.log("[audit] Scrapers complete.");
 }
 
-export async function runValidationAndAutoFix(filter?: Set<string>): Promise<void> {
+export async function runValidationAndAutoFix(
+  filter?: Set<string>,
+): Promise<{ failedWrites: number }> {
   console.log("\n[audit] Running validation and auto-fix...");
   clearRuleCache();
 
   // JSON-LD / API-driven sources are excluded: their start_time/end_time
   // are structured ISO with year + tz, so a "validation failed" verdict
-  // (e.g. end_time < now for an exhibition that already ended) does NOT
-  // mean the row's date prose needs DeepSeek to guess a year. Sending
+  // does NOT mean the row's date prose needs DeepSeek to guess a year
+  // (an ended exhibition was the case, before #277 dropped "expired"). Sending
   // them through autofix instead caused yearless raw_date_text prose to
   // be re-mapped to a future year — see
   // docs/audits/event/2026-06-21-fix-plan.md P1b.
@@ -84,11 +88,12 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     source: string;
     raw_date_text: string;
     review_status: string | null;
+    created_at: string | null;
   }[] = [];
   for (;;) {
     let query = supabase
       .from("events")
-      .select("id, title, start_time, end_time, source, raw_date_text, review_status", {
+      .select("id, title, start_time, end_time, source, raw_date_text, review_status, created_at", {
         count: "exact",
       })
       .eq("status", "active")
@@ -105,19 +110,22 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
       throw new Error(`[audit] could not read events to validate: ${error?.message ?? "no data"}`);
     }
     if (data.length === 0) break;
-    events.push(...data);
+    // The filter above leaves no null `raw_date_text`.
+    events.push(...(data as typeof events));
     if (events.length >= (count ?? 0)) break;
   }
 
   if (events.length === 0) {
     console.log("[audit] No events to validate");
-    return;
+    return { failedWrites: 0 };
   }
 
+  let failedWrites = 0;
   for (const event of events) {
     const validation = validateExtraction({
       start_time: event.start_time,
       end_time: event.end_time,
+      created_at: event.created_at,
       source: event.source,
       raw_date_text: event.raw_date_text,
     });
@@ -125,36 +133,38 @@ export async function runValidationAndAutoFix(filter?: Set<string>): Promise<voi
     if (validation.valid) continue;
 
     const fix = await processAutoFix(event.source, event.raw_date_text);
+    const deepseek_response = fix.answer.kind === "answered" ? fix.answer.response : null;
 
-    if (fix.resolved && fix.startTime) {
-      await supabase
-        .from("events")
-        .update({
-          start_time: fix.startTime,
-          end_time: fix.endTime,
-          review_status: "auto_resolved",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
-    } else {
-      await supabase
-        .from("events")
-        .update({
-          review_status: "needs_review",
-          deepseek_response: fix.deepseekResponse,
-        })
-        .eq("id", event.id);
+    const { error, status } = await supabase
+      .from("events")
+      .update(
+        fix.resolved && fix.startTime
+          ? {
+              start_time: fix.startTime,
+              end_time: fix.endTime,
+              review_status: "auto_resolved",
+              deepseek_response,
+            }
+          : { review_status: "needs_review", deepseek_response },
+      )
+      .eq("id", event.id);
+    if (error) {
+      failedWrites++;
+      console.error(
+        `[audit] date fix not written for ${event.id}: ${readErrorMessage(error, status)}`,
+      );
     }
   }
 
   console.log("[audit] Validation and auto-fix complete.");
+  return { failedWrites };
 }
 
 // ---------------------------------------------------------------------------
 // Snapshot: export Supabase → SQLite
 // ---------------------------------------------------------------------------
 
-async function snapshotToSQLite(filter?: Set<string>): Promise<{
+export async function snapshotToSQLite(filter?: Set<string>): Promise<{
   total: number;
   sources: { source: string; count: number }[];
 }> {
@@ -177,7 +187,9 @@ async function snapshotToSQLite(filter?: Set<string>): Promise<{
     if (filter && filter.size > 0) {
       query = query.in("source", Array.from(filter));
     }
-    const { data, error } = await query.range(offset, offset + PAGE_SIZE - 1);
+    // `id` keeps the order stable across OFFSET pages, or a row can be read
+    // twice and another not at all (#444).
+    const { data, error } = await query.order("id").range(offset, offset + PAGE_SIZE - 1);
 
     if (error) {
       console.error(`[audit] Supabase fetch error: ${error.message}`);
@@ -186,7 +198,7 @@ async function snapshotToSQLite(filter?: Set<string>): Promise<{
 
     if (!data || data.length === 0) break;
 
-    allEvents.push(...(data as AuditEvent[]));
+    allEvents.push(...data);
     if (data.length < PAGE_SIZE) break;
     offset += PAGE_SIZE;
   }
@@ -277,21 +289,19 @@ async function main(): Promise<void> {
     console.log("\n[audit] Skipping dedup (--source filter is partial).");
   }
 
-  await runValidationAndAutoFix(filter);
+  const dateFix = await runValidationAndAutoFix(filter);
 
-  // Mirror the production cron's post-scrape fixes so --with-deepseek
-  // exercises the FULL learning loop (date, category, price, occurrence).
-  // When SKIP_DEEPSEEK=1 each step short-circuits early — same behaviour as
-  // the index.ts cron path — but we still call them so the audit pipeline
-  // structure matches production verbatim.
-  const { runCategoryFix } = await import("./lib/category-fix.js");
-  await runCategoryFix();
+  // Like the validation above, the audit's own passes: production has none after
+  // its scrape, which asks DeepSeek inline. They take every stored event, so
+  // --with-deepseek exercises the FULL learning loop (date, category, price).
+  // With SKIP_DEEPSEEK=1 no step asks DeepSeek. The category step still applies
+  // the stored answers, as the daily scrape does under that switch.
+  await runCategoryFix(filter);
 
-  const { runPriceFix } = await import("./lib/price-auto-fix.js");
-  await runPriceFix();
+  const priceFix = await runPriceFix(filter);
 
   // PR 6b of inline-autofix-removal: occurrence generation now happens
-  // inline during scrape via applyOccurrenceAutoFix (in lib/upsert.ts).
+  // inline during scrape via applyOccurrenceAutoFix (in lib/store/upsert.ts).
   // The 05:30 SGT cron and lib/occurrence-cron.ts have been deleted.
 
   const { total, sources } = await snapshotToSQLite(filter);
@@ -315,6 +325,14 @@ async function main(): Promise<void> {
   console.log(`\n=== Audit Phase 1 Complete ===`);
   console.log(`Total events exported: ${total}`);
   console.log(`Sources: ${sources.length}`);
+  if (dateFix.failedWrites > 0) {
+    console.log(`Date fix: ${dateFix.failedWrites} date writes FAILED`);
+  }
+  if ("readError" in priceFix) {
+    console.log(`Price fix FAILED: events could not be read (${priceFix.readError})`);
+  } else if (priceFix.failedWrites > 0) {
+    console.log(`Price fix: ${priceFix.failedWrites} price writes FAILED, ${priceFix.fixed} fixed`);
+  }
   console.log(`SQLite path: ${AUDIT_DB_PATH}`);
   console.log(`\nReady for Phase 2: subagent verification`);
 }

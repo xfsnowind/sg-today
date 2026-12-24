@@ -13,8 +13,8 @@
  */
 
 import type { OccurrenceInsert } from "@sg-today/types";
-import { MONTH_MAP, parseTimeRange } from "../date-utils.js";
-import { DAY_MAP } from "../schedule-parser.js";
+import { MONTH_MAP, parseTimeRange } from "../dates/date-utils.js";
+import { DAY_MAP } from "../dates/schedule-parser.js";
 
 export interface OnepaSession {
   dateText: string;
@@ -163,7 +163,7 @@ function stripHtml(text: string): string {
 }
 
 const DAY_NAME_TOKEN =
-  "(?:mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:rsday)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?)";
+  "(?:mon(?:day)?s?|tue(?:sday)?s?|wed(?:nesday)?s?|thu(?:r(?:sday)?)?s?|fri(?:day)?s?|sat(?:urday)?s?|sun(?:day)?s?)";
 const MONTH_TOKEN = "(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*";
 
 function monthIndex(name: string): number | null {
@@ -480,7 +480,7 @@ function extractWeekdays(part: string): number[] {
 
 function canonicalDay(name: string): string {
   const lower = name.toLowerCase();
-  // Match "saturdays" → "saturday", "fris" → "fri", "thurs" → "thu"
+  // Match "saturdays" → "saturday", "fris" → "fri", "thurs" → "thur"
   return lower.replace(/s$/i, "");
 }
 

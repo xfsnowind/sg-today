@@ -2,8 +2,7 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-
-const STORAGE_KEY = "sg-today-cookie-notice";
+import { NOTICE_STORAGE_KEY } from "@/lib/consent-state";
 
 /**
  * "Reset cookie preferences" widget for /privacy. Clears the local
@@ -17,7 +16,7 @@ export function ManageCookies() {
 
   function reset() {
     try {
-      localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(NOTICE_STORAGE_KEY);
     } catch {
       // ignore (private mode / SSR)
     }

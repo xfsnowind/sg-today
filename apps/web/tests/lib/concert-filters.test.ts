@@ -11,6 +11,7 @@ import {
   applyConcertScope,
   matchesConcertFilter,
   concertFilterCounts,
+  upcomingConcerts,
 } from "@/lib/concert-filters";
 import { concertBadge, JUST_ON_SALE_DAYS } from "@/lib/concert-badge";
 
@@ -262,5 +263,95 @@ describe("applyConcertScope — the date range compares SGT days", () => {
   it("keeps a 23:59 SGT concert on the `to` day", () => {
     const lastMinute24May = at("night", "2026-05-24T15:59:00+00:00");
     expect(ids(applyConcertScope([lastMinute24May], { to: "2026-05-24" }))).toEqual(["night"]);
+  });
+});
+
+describe("applyConcertScope — a run matches on any night still ahead (#417)", () => {
+  // Bruno Mars plays 13, 14, 17 and 18 April. The row is dated 13 April, so a
+  // filter that read `start_time` alone lost him on 17-18 April.
+  const nights = ["13", "14", "17", "18"].map((d) => ({
+    start_time: `2027-04-${d}T20:00:00+08:00`,
+    end_time: `2027-04-${d}T22:30:00+08:00`,
+  }));
+  const run = ev({ id: "run", is_recurring: true, ...nights[0], _upcoming_performances: nights });
+  const times = (scope: Parameters<typeof applyConcertScope>[1]) =>
+    applyConcertScope([run], scope).map((e) => [e.start_time, e.end_time]);
+
+  it.each([
+    ["2027-04-17", "2027-04-18", 2],
+    ["2027-04-18", null, 3],
+    ["2027-04-14", "2027-04-17", 1],
+    [null, "2027-04-18", 0],
+  ])("from %s to %s lists it at its first night in the range", (from, to, i) => {
+    expect(times({ from, to })).toEqual([[nights[i].start_time, nights[i].end_time]]);
+  });
+
+  it.each([
+    ["2027-04-15", "2027-04-16"],
+    ["2027-04-19", null],
+    [null, "2027-04-12"],
+  ])("from %s to %s leaves it out: no night falls inside", (from, to) => {
+    expect(times({ from, to })).toEqual([]);
+  });
+
+  it("counts it on the chips for a range that holds a later night", () => {
+    const counts = concertFilterCounts([run], NOW, { from: "2027-04-17", to: "2027-04-18" });
+    expect(counts).toMatchObject({ all: 1, "has-tickets": 1 });
+  });
+
+  it("returns the row itself when the range is open or holds its own night", () => {
+    // Same object, so a memoised card does not re-render.
+    expect(applyConcertScope([run], {})[0]).toBe(run);
+    expect(applyConcertScope([run], { from: "2027-04-01" })[0]).toBe(run);
+  });
+});
+
+describe("upcomingConcerts — a page left open past a night's start (#417)", () => {
+  // The query lists a run at its next night. The page's clock moves on without
+  // a refetch, so the row has to move with it.
+  const nights = ["16", "17", "18"].map((d) => ({
+    start_time: `2027-01-${d}T19:30:00+08:00`,
+    end_time: `2027-01-${d}T21:30:00+08:00`,
+  }));
+  const run = ev({ id: "run", is_recurring: true, ...nights[0], _upcoming_performances: nights });
+  const single = ev({ id: "single", start_time: "2027-01-16T11:30:00+00:00" });
+  const at = (sgt: string) => new Date(`2027-01-${sgt}+08:00`);
+
+  it("returns the rows themselves while none has started", () => {
+    // Same objects, so a memoised card does not re-render on a tick.
+    const out = upcomingConcerts([run, single], at("16T19:29:59"));
+    expect(out[0]).toBe(run);
+    expect(out[1]).toBe(single);
+  });
+
+  it.each([
+    ["16T19:30:00", 1],
+    ["17T12:00:00", 1],
+    ["17T19:35:00", 2],
+  ])("at %s dates the run at its next night and drops the one-night show", (clock, i) => {
+    const out = upcomingConcerts([run, single], at(clock));
+    expect(out).toEqual([
+      expect.objectContaining({ id: "run", ...nights[i], _occurrence_date: `2027-01-${16 + i}` }),
+    ]);
+  });
+
+  it("drops the run once its last night has started", () => {
+    expect(upcomingConcerts([run], at("18T19:30:00"))).toEqual([]);
+  });
+
+  it("keeps a show whose time is unknown until its day is over (#430)", () => {
+    // SGT midnight, the way a source that names only the day is stored.
+    const dayOnly = ev({ id: "day-only", start_time: "2027-01-15T16:00:00+00:00" });
+    expect(upcomingConcerts([dayOnly], at("16T23:59:59"))).toEqual([dayOnly]);
+    expect(upcomingConcerts([dayOnly], at("17T00:00:00"))).toEqual([]);
+  });
+
+  it("leaves a date range the nights ahead, and not the one that started", () => {
+    const later = upcomingConcerts([run], at("16T20:00:00"));
+    const days = (from: string, to: string) =>
+      applyConcertScope(later, { from, to }).map((e) => e.start_time);
+    expect(days("2027-01-16", "2027-01-16")).toEqual([]);
+    expect(days("2027-01-16", "2027-01-17")).toEqual([nights[1].start_time]);
+    expect(days("2027-01-18", "2027-01-18")).toEqual([nights[2].start_time]);
   });
 });

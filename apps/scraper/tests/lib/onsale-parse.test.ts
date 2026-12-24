@@ -30,8 +30,8 @@ import {
   dropEscapedDataLayer,
   dropPromoCarousels,
   onsaleSignature,
-} from "../../src/lib/kallang-detail.js";
-import { parseOnSaleTiers, minimalOnSaleText } from "../../src/lib/onsale-parse.js";
+} from "../../src/lib/handlers/kallang-detail.js";
+import { parseOnSaleTiers, minimalOnSaleText } from "../../src/lib/onsale/onsale-parse.js";
 import { loadFixture } from "../fixtures/_helpers/load.js";
 
 const sigOf = (name: string) =>
@@ -175,6 +175,11 @@ describe("parseOnSaleTiers — labelled form", () => {
 
   it("rejects an impossible date instead of rolling it over", () => {
     expect(parseOnSaleTiers("Start: 31 Feb 2026 : 12PM")).toEqual([]);
+  });
+
+  it("rejects an impossible clock time", () => {
+    expect(parseOnSaleTiers("General Sale Start: 5 Jun 2026 : 7:75PM")).toEqual([]);
+    expect(parseOnSaleTiers("General Sale Start: 5 Jun 2026 : 13PM")).toEqual([]);
   });
 
   it("ignores a year outside the sanity window", () => {

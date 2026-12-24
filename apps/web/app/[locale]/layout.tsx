@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Fragment, Suspense } from "react";
 import type { Metadata, Viewport } from "next";
 import { notFound } from "next/navigation";
 import { NextIntlClientProvider } from "next-intl";
@@ -10,14 +10,12 @@ import { Nav } from "@/components/nav";
 import { HtmlLang } from "@/components/html-lang";
 import { RenderClockProvider } from "@/lib/render-clock";
 import { localeToBCP47 } from "@/lib/format-date";
-import { absoluteUrl } from "@/lib/page-metadata";
+import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
 import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 
 // <html>/<body>, fonts, globals.css and the consent-default <script> live in
 // the root layout. This [locale] layer adds public-only chrome (Nav,
 // JSON-LD, NextIntl provider, GA4) on top — admin pages skip all of it.
-
-const BASE_URL = "https://sgtoday.sg";
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -32,7 +30,7 @@ export async function generateMetadata({
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "metadata" });
   return {
-    metadataBase: new URL(BASE_URL),
+    metadataBase: new URL(SITE_URL),
     title: { default: t("siteTitle"), template: `%s | ${t("siteShortName")}` },
     description: t("siteDescription"),
     keywords: [
@@ -43,7 +41,7 @@ export async function generateMetadata({
       "Singapore concerts",
       "family events Singapore",
     ],
-    authors: [{ name: "SG Today", url: BASE_URL }],
+    authors: [{ name: "SG Today", url: SITE_URL }],
     creator: "SG Today",
     publisher: "SG Today",
     robots: {
@@ -96,10 +94,10 @@ export default async function LocaleLayout({
   // server components they render. A prerendered page has no request, so an
   // implicit next-intl call cannot read the locale the middleware sets and
   // falls back to English — every /zh page built at build time had English
-  // chrome (production /zh/events/today, 2026-12-02). setRequestLocale is not
-  // enough: Next renders loading.tsx before this segment's params resolve, its
-  // implicit getTranslations caches English for the request first, and
-  // getLocale() still said "en" right after setRequestLocale("zh").
+  // chrome (production /zh/events/today, 2026-12-02). setRequestLocale was not
+  // enough: Next renders loading.tsx before this segment's params resolve, the
+  // implicit getTranslations it made until #356 cached English for the request
+  // first, and getLocale() still said "en" right after setRequestLocale("zh").
   // scripts/check-prerender.mjs fails the build if a /zh page regresses.
   const messages = await getMessages({ locale });
   const tSeo = await getTranslations({ locale, namespace: "seo" });
@@ -122,15 +120,20 @@ export default async function LocaleLayout({
         <WebsiteJsonLd locale={locale as Locale} description={tSeo("websiteDescription")} />
         {/* Nav lives in the layout so Next.js Suspense fallback
           (loading.tsx) only replaces page content, not the chrome —
-          issue #30. Nav self-skips on /admin* via usePathname.
+          issue #30. Admin pages are outside [locale] and get no Nav.
           The Suspense wrapper is required because <SearchBar> reads
           useSearchParams(); without it Next.js fails to prerender
-          static pages like /_not-found. */}
+          static pages like /_not-found.
+          `children` is a lazy node until error.tsx's script has run, and the
+          React in Next 15.5 claims the <div> twice when a lazy DIRECT child
+          resolves while React waits: #418, and the page is rebuilt (#296,
+          facebook/react#35494). So a Fragment holds it, with a key, because
+          a Fragment without one is dropped from the page's payload. */}
         <div lang={lang} className="contents">
           <Suspense fallback={null}>
             <Nav />
           </Suspense>
-          {children}
+          <Fragment key="page">{children}</Fragment>
         </div>
         {ga4Id && <GA4Script measurementId={ga4Id} />}
         {ga4Id && <AnalyticsInit />}

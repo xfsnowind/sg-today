@@ -31,7 +31,7 @@ No test needs a network call after the image.test rewrite. Runs used: 2 of 10 (t
 - sharp rasterising: `layouts` (35 PNG renders, assert dimensions only), `reel-chassis` and `reel-cover` (1080x1920 dimensions plus "skeletons differ"), `fit-image` (pixel colour of the letterbox), `reel.test` (padding dimensions; ffmpeg mp4 size and duration). The first three are DELETE, which removes about half of the sharp work.
 - Font and binary gates: `text-metrics.test.ts:162,277,318,376` are `describe.skipIf(!FONTS_AVAILABLE)`. CI is `ubuntu-latest` with no font install (no fonts or Georgia in `.github/workflows/*.yml`), so the raster ground-truth suites most likely run only on the owner's Mac (inferred from the comment at `text-metrics.test.ts:21-27`). `reel.test.ts:168,192` skip without ffmpeg.
 
-**Two locations.** `src/social/__tests__` (49) and `src/social/legacy/__tests__` (6) date from the generator's first commit (2026-04-24). `tests/social` (9) started 2026-05-19 and grew in parallel. Each file landed wherever its author started; no rule decides which goes where. Verdict: **`apps/scraper/tests/social/` wins.**
+**Two locations.** `src/social/__tests__` (49) and `src/social/legacy/__tests__` (6) date from the generator's first commit (2026-04-24). `tests/social` (9) started 2026-05-19 and grew in parallel. Each file landed wherever its author started; no rule decides which goes where. Verdict: **`apps/scraper/tests/social/` wins.** Done with #146: only the 13 frozen files and `legacy/__tests__` are left under `src`.
 - 230 of the scraper's test files already live under `apps/scraper/tests/` (lib, sources, handlers, scripts, including `tests/scripts/social-r2-*.test.ts`).
 - A golden-fixture loader already exists at `tests/fixtures/_helpers/load.ts`.
 - CLAUDE.md's audit step 2 says to search `apps/scraper/tests/`.
@@ -41,19 +41,18 @@ Do it as one pure-move commit before any merge: move tests to `tests/social/` an
 ## Patterns
 1. **Tests that keep dead code alive** (above). The knip list is not a safe dead-code oracle for this repo because it treats tests as entry points.
 2. **Assertions that cannot fail.**
-   - `src/social/__tests__/reel.test.ts:180`: the `ffprobe` helper pins `-select_streams v:0`. On an mp4 with an AAC track, `stream=codec_type=audio` still prints `""`. I measured this, so "no audio stream" is never actually checked.
+   - `tests/social/reel.test.ts:180`: the `ffprobe` helper pins `-select_streams v:0`. On an mp4 with an AAC track, `stream=codec_type=audio` still prints `""`. I measured this, so "no audio stream" is never actually checked.
    - `query.test.ts:190`: `selected.every(e => !e.is_sold_out)` passes on `[]`.
    - `image-enricher.test.ts:53,90,99,158`: "without fetching" stubs `fetch` to throw but never asserts it went uncalled. A `catch` in the code would hide a fetch.
    - `image.test.ts:27-35`: `downloadImage` returns null on a real DNS failure, and it would also pass if it always returned null.
 3. **Same case twice.**
    - `image-lint.test.ts:86` vs `:111` (identical input and output, "pinned again").
-   - `src/.../reel-audio-ledger.test.ts:17,31` vs `tests/social/reel-audio-assignments.test.ts:68` and `tests/social/reel-audio-ledger.test.ts:22`.
    - `query-window-dedup.test.ts:499` vs `tests/social/query-date-window.test.ts:127`.
    - `types.test.ts:51` vs `live-music-onsale-pool.test.ts:63`.
    - `render-harness.test.ts:108-119` (10 cases) is subsumed by `:383-412`, and `:230` by `:449`.
 4. **Logic tests resolved through live registry data.** `fb-schedule.test.ts` reads real `FB_GROUPS` rows (`:82`, `:242`, `:326`), so moving a slot breaks scheduling arithmetic tests. `fb-lint.test.ts:29,149` already shows the fix: spread a fixture group. The registry pins in `fb-groups.test.ts` are deliberate guards and stay.
 5. **Golden corpora over committed content.** `fb-lint.test.ts:173` (every committed FB week must lint), `variety.test.ts:49` (catalogue vs `.agents/.../template-thumbs`), `tests/social/reel-audio.test.ts:121` (manifest files exist), `caption-lint` via the CLI over 45+ historical captions. They are good guards, but each content commit can turn the unit suite red. Keep them, and name them as corpus tests.
-6. **Temp dirs never removed**: `variety-io.test.ts:15`, `fb-lint.test.ts:209`, `tests/social/reel-audio-assignments.test.ts:69`, `reel.test.ts:101-165` (rm only on success).
+6. **Temp dirs never removed**: `variety-io.test.ts:15`, `fb-lint.test.ts:209`, `reel.test.ts:101-165` (rm only on success).
 
 ## Shared helpers worth extracting
 - **Event factory** (`makeEvent`/`ev`, 7 copies; jscpd clone 29 lines): `phase-a.test.ts:18`, `query.test.ts:11`, `query-window-dedup.test.ts:16`, `tests/social/friday-night-theme.test.ts:12`, `tests/social/live-music-onsale-pool.test.ts:42`, `fb-pool.test.ts:5`, `phase-a.test.ts` (narrowCandidates `ev`, near line 290). No repo-wide Event factory exists (rg). Put one in `tests/social/_helpers/event.ts`.
@@ -76,8 +75,7 @@ rg for each module name across both test dirs. All of these have no importing te
 
 ## Refactor safety
 These break on a pure move or rename with behaviour unchanged. Fix them first, in the move commit.
-- `src/social/__tests__/reel-audio-ledger.test.ts:47`: the child script imports `join(process.cwd(), "src/social/reel-audio.ts")`. It breaks on a file move, and when vitest runs from the repo root.
-- `variety.test.ts:44` (`../../../../../.agents/...`), `fb-lint.test.ts:174` (`../../../output/social/fb-groups`), and every `HERE/fixtures` reader (availability x6, placement, slide-lint): paths relative to the test file.
+- `variety.test.ts:44` (`../../../../.agents/...`), `fb-lint.test.ts:174` (`../../output/social/fb-groups`), and every `HERE/fixtures` reader (availability x6, placement, slide-lint): paths relative to the test file.
 - `phase-a.test.ts:833` (`activityKey`): a helper only `phase-a.ts` uses. It breaks if the key builder is merged or renamed.
 - SVG-markup assertions:
   - `covers.test.ts:84` (`url(#c02band)`)

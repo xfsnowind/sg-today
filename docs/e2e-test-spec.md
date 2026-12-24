@@ -27,7 +27,7 @@ This file lists what the Playwright suite in `apps/web/e2e/` checks, one section
 
 A dev server with no `NEXT_PUBLIC_SUPABASE_*` renders the same empty state as an empty database, so both fail the gate. When the gate fails, `desktop` and `mobile` do not run and the run fails. Behind the gate, a step treats missing cards as a failure. A `test.skip` that remains means a data shape the live data lacks today (no exhibition closing this week, no headliner on sale), not an empty database.
 
-`e2e/gate.ts` holds the waits the specs share: `openPage` (`goto`, then the H1 is visible) and `refetched` (run a `goto` or a filter change on the home page, then wait for its Supabase read to land).
+`e2e/gate.ts` holds the waits the specs share: `openPage` (`goto`, then the H1 is visible and the page is hydrated) and `refetched` (run a `goto` or a filter change on the home page, then wait for its Supabase read to land).
 
 ### Mock dates
 
@@ -79,9 +79,9 @@ Test `evening audit — ended sections, closed exhibitions`.
 
 | Test | Step | Asserts |
 | --- | --- | --- |
-| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend` and a Saturday or Sunday section. This Week → `date=week` and a "Today" day heading. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
+| `filter interactions, search` (Fri 2pm) | `filter interactions and URL sync` | Tomorrow → `date=tomorrow`, `mockDate` kept, Tomorrow active. This Weekend → `date=weekend`, day sections exactly Tomorrow and Sunday, 26 Apr. This Week → `date=week`, day sections exactly Today, Tomorrow and Sunday, 26 Apr. Past Events → `date=past`, Past active. Arts tab → `category=arts`, tab selected. This Weekend keeps both params. Clicking Today and All clears `date` and `category`, keeps `mockDate` |
 | | `search, category AND, empty state` | Typing lands `?search=music`. Typing across the debounce keeps the whole value. Search keeps the Music tab selected. A no-match term shows "No matches for …" and "Clear search" |
-| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and day headings fall in 27 Apr – 3 May, never 25 or 26 Apr |
+| `weekend (Sat/Sun) — Next Week pill replaces This Week` | `Saturday → Next Week pill + date range` | Next Week present, no This Week. Clicking it sets `date=next-week`, and the day sections are exactly the seven days 27 Apr – 3 May |
 | | `Sunday → Next Week pill (no This Week)` | Next Week present, no This Week |
 
 ## test4-mobile (mobile, Fri 2pm)
@@ -91,7 +91,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 | Step | Asserts |
 | --- | --- |
 | `hero stat sits on H1 last-line baseline` | Stat within 10px of the H1's last line |
-| `mobile <select> dropdowns replace desktop pills` | Category tablist hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
+| `mobile <select> dropdowns replace desktop pills` | Category filter group hidden. Date and category selects start at today / all. Changing them sets `date=tomorrow`, `category=music` |
 | `sticky filter clamps under nav after scroll` | After a 1000px scroll the date select sits under the nav (56–100px) |
 | `section bottom toggle (collapse from end of section)` | "View all N" present. Bottom "Show N more" expands, "Collapse …" collapses, "View all" returns |
 | `scroll-to-top on mobile` | Opacity 0 at the top, 1 at 800px, click returns to the top and it hides |
@@ -111,7 +111,7 @@ Test `mobile layout, dropdowns, sticky, section toggle, scroll-to-top`.
 
 ## test5-ssg-routes (desktop)
 
-One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the selected category tab matches the route.
+One test per route, `<path> loads with correct filters`: `/events/today/music`, `/events/tomorrow/arts`, `/events/weekend/food`, `/events/week/sports`, `/events/next-week/family`, `/events/today/workshops`, `/events/today/others`. Each is 200, the H1 names the date, nav and footer render, and the pressed category filter matches the route.
 
 ## test6-about-contact (desktop)
 
@@ -126,6 +126,7 @@ One test per route, `<path> loads with correct filters`: `/events/today/music`, 
 | Test | Asserts |
 | --- | --- |
 | `FAQ renders sections + takedown link → /contact?category=data-source` | Steps `renders heading + sections + details` (visitor, publisher, partner sections, at least 9 `details`) and `takedown link deep-links with category preselected` |
+| `/faq#takedown opens the takedown answer and shows it` | The answer the link names is open, and its question is in the viewport, below the sticky nav (#507) |
 | `contact ?category= preselects valid value, falls back to general for bogus` | Steps `?category=partnership → preselected` and `?category=bogus → general` |
 
 ## test8-exhibitions (desktop)
@@ -216,7 +217,7 @@ Each test skips when `/exhibitions` renders no visit-date trigger.
 | `malformed ?from=/?to= are ignored, not fatal` | one step per query (`?from=abc`, `?to=abc`, `?from=2026-13-01`): no error page, H1 renders, trigger reads "Any date" |
 | `cap, links, equal heights, headliner quota` (home concert rail) | `rail is server-rendered, not popped in after load`, `header + see-all → /concerts`, `headliners are present and lead the rail`, `at most 8 event cards`, `end card copy + href when overflowing`, `card content stays inside its slot`, `adjacent cards do not overlap`, `equal card heights` |
 
-When `/concerts` shows its no-concerts state, the chip, search and show-dates tests skip, and the data steps of the first test and of the malformed-range test return early. The rail test skips when the home page has no concert rail.
+Every test here except the rail test opens `/concerts` through `openConcerts`, which fails when the page lists no concert: the no-data gate reads `/` and `/exhibitions` only. The rail test fails when the home page has no concert rail. Three steps still return early on a data shape: the two that need a "Just on sale" or "Tickets available" chip, and `end card copy + href when overflowing` when every concert fits the rail.
 
 ## test13-mobile-concerts (mobile)
 
@@ -233,6 +234,7 @@ When `/concerts` shows its no-concerts state, the chip, search and show-dates te
 | `<route> hydrates without a mismatch two days after render`, for `/`, `/events/today`, `/exhibitions`, `/concerts`, `/zh` | With the browser clock 2 days 5 hours ahead, React commits settle and no hydration error is reported |
 | `<route> hydrates without a mismatch, then applies the URL`, for five filtered URLs on `/`, `/concerts`, `/exhibitions` | Served the query-less HTML, the page hydrates cleanly and then shows the URL's filter |
 | `<route> refreshes the events in one round, with the URL's filters`, for `/?category=tech`, `/?search=jazz`, `/?category=tech&search=jazz` | One events round, carrying every filter in the URL |
+| `/concerts hydrates without a mismatch when the script runs while React waits` | With `error.tsx`'s script and React's next task held so that the script runs while React waits at the layout's `<div>`, no hydration error is reported (#296) |
 
 ## test15-admin-rule-sandbox (desktop, Supabase mocked)
 
@@ -255,10 +257,10 @@ Specs added for step T6 of the refactor plan. Each case is specified under its I
 |------|---------|-------|
 | `test16-home-states` | desktop | E2E-02 empty state and recovery chips, E2E-03 fetch error and Retry, E2E-04 loading overlay, E2E-05 search, E2E-11 headline count, E2E-12 Load More |
 | `test16-mobile-home-states` | mobile | E2E-02, E2E-03, E2E-11 with the `<select>` filters |
-| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` (`test.fail()` until SWC-03 step 2) |
+| `test17-home-sections` | desktop | E2E-08 time sections and card anatomy, E2E-09 multi-day grouping, E2E-10 card labels under `?mockDate=` |
 | `test17-mobile-home-sections` | mobile | E2E-08 |
-| `test18-event-card` | desktop | E2E-13 report modal (backdrop close is `test.fail()`, a defect), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
-| `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet, E2E-15 and E2E-16 from the sheet |
+| `test18-event-card` | desktop | E2E-13 report modal (a click on the backdrop closes it, #351; a middle click opens no tab, #291; on a sold-out card it covers the viewport undimmed, #290), E2E-15 calendar and share, E2E-16 save, E2E-17 card links |
+| `test18-mobile-event-card` | mobile | E2E-14 "More actions" sheet (the page behind it does not scroll, #410; on a sold-out card it and the report modal cover the viewport undimmed, #290), E2E-15 and E2E-16 from the sheet |
 
 ---
 
@@ -290,13 +292,13 @@ User-visible flows that had no E2E test, from `docs/test-plans/e2e-completion-pl
 | `test30-event-cells` | desktop | E2E-28, E2E-29 | L, R | Related links name every sibling cell and land with the matching tab and pill. Browse all and the home nav links reach their pages. BreadcrumbList, EventList JSON-LD and the crawler list are in the raw server HTML of a cell and a date page. `/zh/events/weekend/food` has a Chinese hero, the Food tab and the same Related cells. `test.fail()`: cell links keep `/zh` |
 | `test31-zh-locale` | desktop | E2E-30, E2E-35 | L | Switching to 中 on `/?date=weekend&category=music` keeps the query, pill and tab, in Chinese, and a pill click stays on `/zh`. Five `/zh` content pages have their Chinese h1 and `<html lang>` zh. The FAQ takedown link preselects the takedown option. `test.fail()`: it lands on `/zh/contact` |
 | `test31-mobile-zh-locale` | mobile | E2E-30 | G | The same switch through the `<select>` filters |
-| `test32-not-found-redirects` | desktop | E2E-31, E2E-32 | R, G | Unknown pages answer 404 with the 404 heading. Unknown cells show the site's not-found page, a link home and `noindex`. Legacy `/events`, `/events/this-weekend/music?utm_source=x`, `/events/this-week` 308 to the real routes with the query kept. `test.fail()`, one per cause: unknown pages offer a link home; unknown cells answer 404; `/zh` unknown cells are Chinese; `/zh` unknown pages are Chinese (needs the first and third causes fixed) |
+| `test32-not-found-redirects` | desktop | E2E-31, E2E-32 | R, G | Unknown pages (an `/admin` one too) answer 404 with the 404 heading, show the nav and offer a link home. Unknown cells show the site's not-found page, a link home and `noindex`. `/zh` unknown pages and cells show the Chinese copy and link home to `/zh`. Legacy `/events`, `/events/this-weekend/music?utm_source=x`, `/events/this-week` 308 to the real routes with the query kept. `test.fail()`: unknown cells answer 404 |
 | `test33-cookie-notice` | desktop | E2E-33, E2E-34 | G | The notice shows on a first visit with a Privacy link and stays dismissed after "Got it" and a reload. The `/privacy` reset confirms in a status line and the notice is back after a reload |
 | `test33-mobile-cookie-notice` | mobile | E2E-34 | G | The notice does not cover the filter selects, and stays dismissed |
 | `test34-contact-failures` | desktop | E2E-36 | S | A 500 and then a 429 from `/api/contact` show an error line, keep every field and re-enable Send. `test.fail()`: the error line is a sentence, not the key `contact.form.errorBody` |
 | `test35-machine-endpoints` | desktop | E2E-37, E2E-39 | R, L | The sitemap lists both homes and the 40 cells per locale. `llms.txt`, `data-sources.txt` and `feed.xml` answer with their type, and the feed has items. Canonical and hreflang on `/exhibitions`, `/concerts`, `/events/today/music`, `/zh/about` |
 | `test36-mobile-grid` | mobile | E2E-38 | F | Home cards stack in one column, each wider than 85% of the viewport |
-| `test37-admin-pages` | desktop | E2E-40, E2E-41, E2E-42 | F, S | A signed-out `/admin/review` goes to the login form. A rejected login shows GoTrue's message. Behind test15's mocked session: review paging, rules toggle and delete with Cancel and Confirm (the posted row ids), the runs day pager, the runs load-error alert, the scrapers table, logout |
+| `test37-admin-pages` | desktop | E2E-40, E2E-41, E2E-42 | F, S | A signed-out `/admin/review` goes to the login form. A rejected login shows GoTrue's message. Behind test15's mocked session: a review save answered while the next editor is typed in (#672), one that fails after its editor was closed and a last page left empty (#682), review paging, rules toggle and delete with Cancel and Confirm (the posted row ids), the runs day pager, the runs load-error alert, the scrapers table, logout |
 | `test38-exhibition-status` | desktop | E2E-43, E2E-44 | L, F | `/exhibitions` shows "Recently ended (N)" and expanding lists the cards. On the home rail one exhibition reads Open now at 10:00 and Closed at 20:00, with no pill on the weekend view |
 
 ## Tier 3 cases (E2E-45 to E2E-48)

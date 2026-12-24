@@ -5,27 +5,25 @@
  * Processes up to 20 events per call to stay within timeout limits.
  * A call that brings back no answer leaves the event alone and is reported as
  * unavailable, with its reason. A failed event write is reported as
- * write_failed, with its error, and counted apart. Without DEEPSEEK_API_KEY it
- * does not run (503).
+ * write_failed, with its error, and counted apart. An event deleted since the
+ * run (the write matched no row) is reported as gone and counted apart too.
+ * Without DEEPSEEK_API_KEY it does not run (503).
  */
 
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import type { ExtractionReport } from "@sg-today/types";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
+import { askDateAnswer } from "@/lib/admin/admin-deepseek";
 
 export const runtime = "edge";
 
 const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<AiFixResponse>(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -34,8 +32,7 @@ export async function POST(request: Request) {
     );
   }
   const supabase = getAdminSupabase();
-  const body = (await request.json()) as { run_id: string };
-  const { run_id } = body;
+  const { run_id } = (await request.json()) as Partial<AiFixRequest>;
 
   if (!run_id) return NextResponse.json({ error: "run_id required" }, { status: 400 });
 
@@ -59,9 +56,7 @@ export async function POST(request: Request) {
   }
   if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-  const report = run.extraction_report as {
-    failed_events: { id: string; raw_date_text: string | null; issue: string }[];
-  } | null;
+  const report = run.extraction_report as ExtractionReport | null;
 
   const failedEvents = report?.failed_events ?? [];
   const toProcess = failedEvents
@@ -75,12 +70,8 @@ export async function POST(request: Request) {
   let resolved = 0;
   let unavailable = 0;
   let writeFailed = 0;
-  const results: (
-    | { id: string; status: "resolved" | "failed"; confidence: number }
-    | { id: string; status: "skipped" }
-    | { id: string; status: "unavailable"; reason: UnavailableReason }
-    | { id: string; status: "write_failed"; error: string }
-  )[] = [];
+  let gone = 0;
+  const results: AiFixRow[] = [];
 
   for (const ev of toProcess) {
     if (!ev.raw_date_text) {
@@ -96,11 +87,14 @@ export async function POST(request: Request) {
     }
     // A write that fails leaves the event as it was, so the row is reported
     // as write_failed with the error, never as resolved or sent to review (#287).
+    // The ids come from the run's report, and the event may have been deleted
+    // since: a write that matched no row is reported as gone (#362).
     if (extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
       const write = await supabase
         .from("events")
         .update({ review_status: "needs_review" })
-        .eq("id", ev.id);
+        .eq("id", ev.id)
+        .select("id");
       if (write.error) {
         writeFailed++;
         results.push({
@@ -108,6 +102,9 @@ export async function POST(request: Request) {
           status: "write_failed",
           error: readErrorMessage(write.error, write.status),
         });
+      } else if (!write.data?.length) {
+        gone++;
+        results.push({ id: ev.id, status: "gone" });
       } else {
         results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
       }
@@ -132,7 +129,8 @@ export async function POST(request: Request) {
         review_status: "auto_resolved",
         deepseek_response: { extracted, confidence: extracted.confidence },
       })
-      .eq("id", ev.id);
+      .eq("id", ev.id)
+      .select("id");
     if (write.error) {
       writeFailed++;
       results.push({
@@ -140,6 +138,11 @@ export async function POST(request: Request) {
         status: "write_failed",
         error: readErrorMessage(write.error, write.status),
       });
+      continue;
+    }
+    if (!write.data?.length) {
+      gone++;
+      results.push({ id: ev.id, status: "gone" });
       continue;
     }
 
@@ -152,6 +155,7 @@ export async function POST(request: Request) {
     resolved,
     unavailable,
     write_failed: writeFailed,
+    gone,
     results,
   });
-}
+});

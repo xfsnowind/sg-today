@@ -1,0 +1,19 @@
+{
+  "$schema": "https://turbo.build/schema.json",
+  "extends": ["//"],
+  "tasks": {
+    "typecheck": {
+      "inputs": ["$TURBO_DEFAULT$", "$TURBO_ROOT$/workers/*/src/**", "$TURBO_ROOT$/scripts/*.mjs"]
+    },
+    "test": {
+      "inputs": [
+        "$TURBO_DEFAULT$",
+        "$TURBO_ROOT$/workers/*/src/**",
+        "$TURBO_ROOT$/workers/*/wrangler.toml",
+        "$TURBO_ROOT$/scripts/*.mjs",
+        "$TURBO_ROOT$/supabase/migrations/**",
+        "$TURBO_ROOT$/.github/workflows/*.yml"
+      ]
+    }
+  }
+}

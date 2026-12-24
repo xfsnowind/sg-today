@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/scraper-schedule.js";
+import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/run/scraper-schedule.js";
 
 // `.github/workflows/scraper.yml` is the GitHub Actions cron contract;
 // SCHEDULE_GROUPS is what /admin/scrapers and the long-running scheduler
@@ -24,7 +24,7 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   // dedup's separate slot merged in 2026-08-28: Actions delayed that morning's
   // scrape trigger 7h26m and then dropped the dedup trigger, so a cron gap
   // never really ordered them. Ordering + failure isolation now live in
-  // lib/run-daily.ts (see run-daily.test.ts).
+  // lib/run/run-daily.ts (see run-daily.test.ts).
   it("yaml exposes exactly one cron entry (scrape → dedup in a single job)", () => {
     expect(yamlCrons).toHaveLength(1);
   });
@@ -253,5 +253,37 @@ describe("getScraperSchedules row → group mapping", () => {
         "visitsg",
       ].sort(),
     );
+  });
+
+  it("runs every active scraper in one group daily at 03:00 SGT", () => {
+    for (const s of rows.filter((r) => r.enabled)) {
+      expect(s.group).toBe("scrape");
+      expect(s.cron).toBe("0 3 * * *");
+      expect(s.timezone).toBe("Asia/Singapore");
+      expect(s.frequency).toMatch(/daily at 03:00/i);
+    }
+  });
+
+  // The old "fast"/"slow" labels had inverted against reality (the 4-source
+  // fast group measured 5-7 min vs the 13-source slow group's 2-3.5 min).
+  // Assert they are gone so a partial revert can't reintroduce them.
+  it("no longer exposes fast/slow groups", () => {
+    expect(rows.some((s) => s.group === ("fast" as string))).toBe(false);
+    expect(rows.some((s) => s.group === ("slow" as string))).toBe(false);
+  });
+
+  it("marks reddit as disabled with a reason", () => {
+    const reddit = rows.find((s) => s.source === "reddit");
+    expect(reddit).toBeDefined();
+    expect(reddit?.enabled).toBe(false);
+    expect(reddit?.disabledReason).toMatch(/low content quality/i);
+  });
+
+  it("each schedule has a human-readable label distinct from the source key", () => {
+    for (const s of rows) {
+      expect(s.label.length).toBeGreaterThan(0);
+    }
+    const labels = rows.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });

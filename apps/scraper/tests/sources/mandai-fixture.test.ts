@@ -27,12 +27,12 @@ import { loadFixture, loadJsonFixture } from "../fixtures/_helpers/load.js";
 
 // mandai.ts imports supabase + upsert (for the runner-level scrapeMandai
 // flow). Mock both so the fixture test runs without live env vars.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn(),
   upsertOccurrences: vi.fn(),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
   applyPriceAutoFix: vi.fn(),
 }));
 
@@ -66,7 +66,7 @@ describe("mandai golden fixtures", () => {
     expect(cards[0].image).toEqual({ src: "/dam/leopard.jpg", alt: "" });
   });
 
-  it("treats 'Daily' as a recurring event with 30 generated occurrences", () => {
+  it("treats 'Daily' as a recurring event with 32 generated occurrences", () => {
     const fixture = loadJsonFixture<CardListFixture>(
       "mandai",
       "data-props-cardlist-2026-06-21.json",
@@ -77,7 +77,7 @@ describe("mandai golden fixtures", () => {
     expect(date).not.toBeNull();
     expect(date!.is_recurring).toBe(true);
     expect(date!.raw_date_text).toBe("Daily");
-    expect(date!.occurrences).toHaveLength(30);
+    expect(date!.occurrences).toHaveLength(32);
     // First occurrence date is SGT-today (deterministic by construction).
     const firstDate = date!.occurrences![0].date;
     expect(firstDate).toMatch(/^\d{4}-\d{2}-\d{2}$/);

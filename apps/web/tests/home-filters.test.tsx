@@ -1,6 +1,7 @@
 import React from "react";
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import type { Event, EventFilters } from "@sg-today/types";
+import type { EventFilters } from "@sg-today/supabase-client";
+import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
 
@@ -14,44 +15,11 @@ import { makeEvent } from "./helpers/event";
  *
  * `getEvents` is a small in-memory catalogue that answers each read from the
  * filters it receives, so the rendered list is what those filters select.
- * `useSearchParams` follows the address bar, as Next's does for native
- * `history.replaceState` calls, so the nav search reaches the page the way it
- * does in the browser.
+ * `useSearchParams` follows the address bar (helpers/next-navigation), so the
+ * nav search reaches the page the way it does in the browser.
  */
 
-const url = vi.hoisted(() => {
-  const listeners = new Set<() => void>();
-  let cached = { search: "", params: new URLSearchParams() };
-  const original = window.history.replaceState.bind(window.history);
-  window.history.replaceState = (...args: Parameters<History["replaceState"]>) => {
-    original(...args);
-    for (const notify of listeners) notify();
-  };
-  return {
-    subscribe(notify: () => void) {
-      listeners.add(notify);
-      return () => listeners.delete(notify);
-    },
-    params() {
-      if (window.location.search !== cached.search) {
-        cached = {
-          search: window.location.search,
-          params: new URLSearchParams(window.location.search),
-        };
-      }
-      return cached.params;
-    },
-  };
-});
-
-vi.mock("next/navigation", async () => {
-  const { useSyncExternalStore } = await import("react");
-  return {
-    useSearchParams: () => useSyncExternalStore(url.subscribe, url.params, url.params),
-    usePathname: () => "/",
-    useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
-  };
-});
+vi.mock("next/navigation", () => import("./helpers/next-navigation"));
 vi.mock("next-intl", () => import("./helpers/intl").then((m) => m.nextIntl("en")));
 vi.mock("@/i18n/navigation", () => ({
   usePathname: () => "/",
@@ -72,6 +40,7 @@ vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 const catalogue = vi.hoisted(() => ({ read: vi.fn() }));
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => catalogue.read(...args),
+  getConcerts: () => Promise.resolve({ data: [], dbMatchCount: 0, hasMore: false }),
 }));
 
 import HomeClient from "@/app/[locale]/home-client";
@@ -115,7 +84,6 @@ const sgtDay = (iso: string) =>
   new Date(new Date(iso).getTime() + 8 * 3600_000).toISOString().slice(0, 10);
 
 function answer(_client: unknown, f: EventFilters) {
-  if (f.concertsOnly) return Promise.resolve({ data: [], count: 0, hasMore: false });
   const data = CATALOGUE.filter(({ event, views }) => {
     const day = sgtDay(event.start_time);
     const inWindow =
@@ -128,7 +96,12 @@ function answer(_client: unknown, f: EventFilters) {
       (!f.search || event.title.toLowerCase().includes(f.search.toLowerCase()))
     );
   }).map((l) => l.event);
-  return Promise.resolve({ data, count: data.length, hasMore: false, nextOffset: data.length });
+  return Promise.resolve({
+    data,
+    dbMatchCount: data.length,
+    hasMore: false,
+    nextOffset: data.length,
+  });
 }
 
 /** The catalogue titles on screen, in catalogue order. */
@@ -137,9 +110,15 @@ const shown = () =>
     (title) => screen.queryAllByRole("heading", { level: 3, name: title }).length > 0,
   );
 
-/** The reads that fill the list (the concert rail's are left out). */
-const listReads = () =>
-  catalogue.read.mock.calls.filter((c) => !(c[1] as EventFilters).concertsOnly);
+/**
+ * A category filter button, scoped to its bar. The pills are plain toggle
+ * buttons since #412, and names like "All" are not the bar's alone.
+ */
+const categoryButton = (name: RegExp) =>
+  within(screen.getByRole("group", { name: /categories/i })).getByRole("button", { name });
+
+/** The reads that fill the list. The concert rail has its own. */
+const listReads = () => catalogue.read.mock.calls;
 
 async function settle() {
   await act(async () => {
@@ -219,7 +198,7 @@ describe("home filters: the URL and the list agree", () => {
 
   it("a category tab narrows the date it is on", async () => {
     await openAt("date=week");
-    await click(screen.getByRole("tab", { name: /Arts & Culture/ }));
+    await click(categoryButton(/Arts & Culture/));
     expect(window.location.search).toBe("?date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);
   });
@@ -227,7 +206,7 @@ describe("home filters: the URL and the list agree", () => {
   it("the All tab drops the category", async () => {
     await openAt("date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);
-    await click(screen.getByRole("tab", { name: /All$/ }));
+    await click(categoryButton(/All$/));
     expect(window.location.search).toBe("?date=week");
     expect(shown()).toEqual([
       "Jazz Tonight",
@@ -306,7 +285,7 @@ describe("home filters: re-picking the active filter does not read again", () =>
 
   it("the active category tab", async () => {
     await openAt("date=week&category=arts");
-    await click(screen.getByRole("tab", { name: /Arts & Culture/ }));
+    await click(categoryButton(/Arts & Culture/));
     expect(listReads()).toEqual([]);
     expect(window.location.search).toBe("?date=week&category=arts");
     expect(shown()).toEqual(["Sunday Arts Walk"]);

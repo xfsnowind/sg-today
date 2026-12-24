@@ -3,7 +3,7 @@
  * Compares API-provided date/time fields against what's actually stored in DB.
  * Outputs JSON to /tmp/latest-run-audit.json
  */
-import { supabase } from "../lib/supabase.js";
+import { supabase } from "../lib/store/supabase.js";
 
 // ── 1. Find the latest scraper session (runs within 30 min of each other) ────
 const { data: recentRuns } = await supabase

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { extractEventJsonLd } from "../../src/lib/jsonld-extractor.js";
+import { extractEventJsonLd } from "../../src/lib/jsonld/jsonld-extractor.js";
 
 const realWorldFlatArray = `<html>
 <head>
@@ -102,5 +102,75 @@ describe("extractEventJsonLd", () => {
       {"@type":["Event","ExhibitionEvent"],"name":"Array Type","startDate":"2026-01-01T00:00:00+08:00","endDate":"2026-01-01T23:59:00+08:00"}
     </script>`;
     expect(extractEventJsonLd(html)!.name).toBe("Array Type");
+  });
+
+  // #448: an Eventbrite page types its event `SocialEvent`.
+  describe("schema.org Event subtypes", () => {
+    const ld = (...nodes: object[]) =>
+      nodes.map((n) => `<script type="application/ld+json">${JSON.stringify(n)}</script>`).join("");
+    const node = (type: string | string[], name = "X") => ({
+      "@type": type,
+      name,
+      startDate: "2027-01-01T20:00:00+08:00",
+    });
+
+    it.each([
+      "SocialEvent",
+      "MusicEvent",
+      "TheaterEvent",
+      "ExhibitionEvent",
+      "SportsEvent",
+      "Festival",
+    ])("reads the page's %s", (type) => {
+      expect(extractEventJsonLd(ld({ "@type": "WebPage" }, node(type)))?.startDate).toBe(
+        "2027-01-01T20:00:00+08:00",
+      );
+    });
+
+    it("still reads the plain Event of a page that also has a subtype", () => {
+      const html = ld(node("MusicEvent", "Support act"), node("Event", "The show"));
+      expect(extractEventJsonLd(html)?.name).toBe("The show");
+    });
+
+    // visitsg picks the Singapore leg of a series itself, once this returns null.
+    it.each([
+      ["a series", ld(node("EventSeries"))],
+      ["a series with a second type", ld(node(["EventSeries", "MusicEvent"]))],
+      ["a series beside one of its shows", ld(node("EventSeries"), node("MusicEvent"))],
+    ])("does not read %s", (_, html) => {
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+
+    // One show's end time would close the whole run after its first night.
+    it("does not pick one show out of several", () => {
+      const html = ld({ "@graph": [node("TheaterEvent", "Fri"), node("TheaterEvent", "Sat")] });
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+
+    // A CMS writes an empty list for an event without shows of its own.
+    it("reads a Festival whose subEvent list is empty", () => {
+      expect(extractEventJsonLd(ld({ ...node("Festival"), subEvent: [] }))?.name).toBe("X");
+    });
+
+    // A tour's own node carries the dates and the currency of the whole tour;
+    // visitsg reads the Singapore `subEvent` itself once this returns null.
+    it.each(["MusicEvent", "Festival"])("does not read a %s that wraps subEvent[]", (type) => {
+      const html = ld({
+        ...node(type, "Asia Tour"),
+        subEvent: [node("MusicEvent", "Kuala Lumpur"), node("MusicEvent", "Singapore")],
+      });
+      expect(extractEventJsonLd(html)).toBeNull();
+    });
+  });
+
+  // A CMS that writes a BOM or a no-break space before the JSON: the block
+  // parsed before #448 and must still parse.
+  it.each([
+    ["a BOM", "\uFEFF"],
+    ["a no-break space", "\u00a0"],
+    ["a newline", "\n  "],
+  ])("reads an event whose block starts with %s", (_, prefix) => {
+    const html = `<script type="application/ld+json">${prefix}{"@type":"Event","name":"Padded"}</script>`;
+    expect(extractEventJsonLd(html)?.name).toBe("Padded");
   });
 });

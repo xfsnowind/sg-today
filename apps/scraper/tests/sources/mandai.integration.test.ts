@@ -8,11 +8,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const upsertEventsMock = vi.fn().mockResolvedValue({ created: 9, updated: 0 });
 const upsertOccurrencesMock = vi.fn().mockResolvedValue({ created: 0 });
 
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: upsertEventsMock,
   upsertOccurrences: upsertOccurrencesMock,
 }));
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -21,7 +21,6 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/categorize.js", () => ({ categorizeEvent: vi.fn(() => ["family"]) }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);

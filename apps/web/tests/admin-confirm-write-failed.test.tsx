@@ -30,11 +30,11 @@ const db = await vi.hoisted(async () => {
 const network = vi.hoisted(() => ({ answer: null as null | (() => Response) }));
 const router = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), back: vi.fn() }));
 vi.mock("@/lib/supabase", () => ({ getSupabase: () => db.client }));
-vi.mock("@/lib/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
-vi.mock("@/lib/admin-fetch", () => ({
+vi.mock("@/lib/admin/admin-fetch", () => ({
   adminFetch: async (url: string, init: RequestInit) => {
     if (network.answer) return network.answer();
     const { POST } = await import("@/app/admin/api/confirm/route");
@@ -119,6 +119,23 @@ describe("POST /admin/api/confirm when a write fails", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({
       error: "event not updated: permission denied for table events",
+    });
+    expect(event()).toMatchObject(untouched);
+    expect(db.rows("date_format_rules")).toEqual([]);
+  });
+
+  // PostgREST answers an UPDATE that matched no row without an error (#510).
+  it("answers 404 for an event that is gone, and saves no rule", async () => {
+    const res = await confirm({
+      eventId: "deleted-since",
+      startTime: "2026-01-03T20:00:00+08:00",
+      saveRule: true,
+      rule,
+    });
+
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({
+      error: "event not updated: it is no longer in the database",
     });
     expect(event()).toMatchObject(untouched);
     expect(db.rows("date_format_rules")).toEqual([]);

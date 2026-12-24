@@ -4,32 +4,26 @@
  */
 
 import type { OccurrenceInsert } from "@sg-today/types";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { DateTime } from "luxon";
+import { MONTH_MAP, rangeEndOrReport, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
+import { readRange, yearBesideDay, type ScheduleResult } from "../dates/schedule-parser.js";
+import { fromSGTWallClock, SGT, toUtcIso } from "../dates/sgt-time.js";
+import { OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
 
+/** Looked up by the whole word, so that "Marina" is not a month. */
 const MONTHS: Record<string, number> = {
-  jan: 0,
+  ...MONTH_MAP,
   january: 0,
-  feb: 1,
   february: 1,
-  mar: 2,
   march: 2,
-  apr: 3,
   april: 3,
-  may: 4,
-  jun: 5,
   june: 5,
-  jul: 6,
   july: 6,
-  aug: 7,
   august: 7,
-  sep: 8,
   sept: 8,
   september: 8,
-  oct: 9,
   october: 9,
-  nov: 10,
   november: 10,
-  dec: 11,
   december: 11,
 };
 
@@ -41,29 +35,33 @@ export interface MandaiDateResult {
   occurrences?: OccurrenceInsert[];
 }
 
-/** Build an ISO timestamp at the given SGT (UTC+8) wall-clock. */
+/** Build an ISO timestamp at the given SGT (UTC+8) wall-clock, for a day that `isReal`. */
 function sgtIso(year: number, month: number, day: number, hour = 0, minute = 0): string {
-  return new Date(Date.UTC(year, month, day, hour - 8, minute)).toISOString();
+  const at = DateTime.fromObject({ year, month: month + 1, day, hour, minute }, { zone: SGT });
+  return toUtcIso(at);
 }
 
 function normaliseDashes(s: string): string {
   return s.replace(/[–—]/g, "-");
 }
 
+type DateAtom = { y: number; m: number; d: number };
+
+/** A range as `readRange` takes it: `first.year` is null when it is not written. */
 function parseRange(label: string): {
-  start: { y: number; m: number; d: number };
-  end: { y: number; m: number; d: number };
+  first: { year: number | null; month: number; day: number };
+  last: { year: number; month: number; day: number };
 } | null {
   const norm = normaliseDashes(label.trim());
   // Same-month: "<day> - <day> <Mon> <Year>"
   const sameMonth = norm.match(/^(\d{1,2})\s*-\s*(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})$/);
   if (sameMonth) {
-    const m = MONTHS[sameMonth[3].toLowerCase()];
-    const y = Number(sameMonth[4]);
-    if (m !== undefined) {
+    const month = MONTHS[sameMonth[3].toLowerCase()];
+    const year = Number(sameMonth[4]);
+    if (month !== undefined) {
       return {
-        start: { y, m, d: Number(sameMonth[1]) },
-        end: { y, m, d: Number(sameMonth[2]) },
+        first: { year, month, day: Number(sameMonth[1]) },
+        last: { year, month, day: Number(sameMonth[2]) },
       };
     }
   }
@@ -76,16 +74,20 @@ function parseRange(label: string): {
   const ed = Number(match[4]);
   const em = MONTHS[match[5].toLowerCase()];
   const ey = Number(match[6]);
-  const sy = match[3] ? Number(match[3]) : ey;
+  const sy = match[3] ? Number(match[3]) : null;
   if (sm === undefined || em === undefined) return null;
-  return { start: { y: sy, m: sm, d: sd }, end: { y: ey, m: em, d: ed } };
+  return { first: { year: sy, month: sm, day: sd }, last: { year: ey, month: em, day: ed } };
 }
 
-type DateAtom = { y: number; m: number; d: number };
+/** Whether the calendar has this day of the label (#594). */
+function isReal({ y, m, d }: DateAtom): boolean {
+  return ymdIfReal(y, m, d) !== null;
+}
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
  *  Each segment may be a single day, a "<d>-<d>" same-month range, or a full
- *  "<d> <Mon>" with the trailing year inherited from the rightmost segment. */
+ *  "<d> <Mon>". A segment takes the month and the year it does not write from the
+ *  one after it: "31 Dec & 1 Jan 2027" is New Year's Eve of 2026 (#732). */
 function expandAmpersand(label: string): DateAtom[] | null {
   const norm = normaliseDashes(label.trim());
   if (!norm.includes("&")) return null;
@@ -111,35 +113,27 @@ function expandAmpersand(label: string): DateAtom[] | null {
   }
 
   const atoms: DateAtom[] = [];
-  for (const segment of segments) {
-    const seg = segment.replace(/\s*\d{4}\s*$/, "").trim();
-    const rangeMatch = seg.match(/^(\d{1,2})\s*-\s*(\d{1,2})(?:\s+([A-Za-z]+))?$/);
-    if (rangeMatch) {
-      const month = rangeMatch[3] ? MONTHS[rangeMatch[3].toLowerCase()] : canonicalMonth;
-      if (month === undefined || month === null) return null;
-      const from = Number(rangeMatch[1]);
-      const to = Number(rangeMatch[2]);
-      for (let d = from; d <= to; d++) atoms.push({ y: year, m: month, d });
-      continue;
+  for (const segment of [...segments].reverse()) {
+    const match = segment.match(
+      /^(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:\s+([A-Za-z]+))?(?:\s*(\d{4}))?$/,
+    );
+    if (!match) return null;
+    const next = atoms.at(0);
+    const month = match[3] ? MONTHS[match[3].toLowerCase()] : (next?.m ?? canonicalMonth);
+    if (month === undefined || month === null) return null;
+    const from = Number(match[1]);
+    const to = Number(match[2] ?? from);
+    let y = year;
+    if (match[4]) y = Number(match[4]);
+    else if (next) {
+      const after = { year: next.y, month: next.m, day: next.d, weekday: null };
+      y = yearBesideDay({ month, day: from, weekday: null }, after, "before", "&");
     }
-    const singleMatch = seg.match(/^(\d{1,2})(?:\s+([A-Za-z]+))?$/);
-    if (singleMatch) {
-      const month = singleMatch[2] ? MONTHS[singleMatch[2].toLowerCase()] : canonicalMonth;
-      if (month === undefined || month === null) return null;
-      atoms.push({ y: year, m: month, d: Number(singleMatch[1]) });
-      continue;
-    }
-    return null;
+    const days: DateAtom[] = [];
+    for (let d = from; d <= to; d++) days.push({ y, m: month, d });
+    atoms.unshift(...days);
   }
   return atoms.length > 0 ? atoms : null;
-}
-
-function pad2(n: number): string {
-  return n < 10 ? `0${n}` : String(n);
-}
-
-function isoDate(a: DateAtom): string {
-  return `${a.y}-${pad2(a.m + 1)}-${pad2(a.d)}`;
 }
 
 function parseClockTime(label: string): { h: number; m: number } | null {
@@ -160,7 +154,7 @@ function parseSingleDate(label: string): { y: number; m: number; d: number } | n
   const day = Number(match[1]);
   const month = MONTHS[match[2].toLowerCase()];
   const year = Number(match[3]);
-  if (month === undefined || !Number.isFinite(year) || day < 1 || day > 31) return null;
+  if (month === undefined) return null;
   return { y: year, m: month, d: day };
 }
 
@@ -208,27 +202,16 @@ export function parseMandaiDateLabels(
   if (!trimmed) return null;
 
   if (/^(daily|ongoing)$/i.test(trimmed)) {
-    const now = new Date();
-    const sgtNow = new Date(now.getTime() + 8 * 3600 * 1000);
-    const y = sgtNow.getUTCFullYear();
-    const m = sgtNow.getUTCMonth();
-    const d = sgtNow.getUTCDate();
+    const today = DateTime.now().setZone(SGT).startOf("day");
     // Daily events need occurrence rows so the web's dual-path query (Q2 reads
     // event_occurrences for is_recurring events) can surface them on every
-    // date filter. Generate 30 days forward; cron refreshes on each run.
+    // date filter. Generate OPEN_RUN_DAYS forward; cron refreshes on each run.
     const occurrences: OccurrenceInsert[] = [];
-    for (let i = 0; i < 30; i++) {
-      const occDate = new Date(Date.UTC(y, m, d + i));
-      occurrences.push({
-        date: isoDate({
-          y: occDate.getUTCFullYear(),
-          m: occDate.getUTCMonth(),
-          d: occDate.getUTCDate(),
-        }),
-      });
+    for (let i = 0; i < OPEN_RUN_DAYS; i++) {
+      occurrences.push({ date: today.plus({ days: i }).toFormat("yyyy-MM-dd") });
     }
     return {
-      start_time: sgtIso(y, m, d),
+      start_time: toUtcIso(today),
       end_time: null,
       is_recurring: true,
       raw_date_text: label,
@@ -238,6 +221,7 @@ export function parseMandaiDateLabels(
 
   const single = parseSingleDate(trimmed);
   if (single) {
+    if (!isReal(single)) return null;
     const time = timeLabels && timeLabels.length > 0 ? parseClockTime(timeLabels[0]) : null;
     return {
       start_time: sgtIso(single.y, single.m, single.d, time?.h ?? 0, time?.m ?? 0),
@@ -247,22 +231,30 @@ export function parseMandaiDateLabels(
     };
   }
 
-  const range = parseRange(trimmed);
-  if (range) {
+  const parts = parseRange(trimmed);
+  if (parts) {
+    const { first, last } = parts;
+    const range = readRange(first, last, label);
+    if (!range) return null; // The scraper names a card without a date.
+    rangeEndOrReport(last.year, last.month, last.day, label, "mandai"); // names an end that moved
     // Date ranges represent continuous campaigns (a single event spanning many
     // days), not periodic events. is_recurring=false lets the web's Q1 overlap
     // logic surface them via [start_time, end_time]; is_recurring=true would
     // require occurrence rows we don't generate for ranges.
     return {
-      start_time: sgtIso(range.start.y, range.start.m, range.start.d),
-      end_time: sgtIso(range.end.y, range.end.m, range.end.d),
+      start_time: toUtcIso(fromSGTWallClock(range.start)),
+      end_time: toUtcIso(fromSGTWallClock(range.end)),
       is_recurring: false,
       raw_date_text: label,
     };
   }
 
-  const atoms = expandAmpersand(trimmed);
-  if (atoms) {
+  // A day the calendar does not have costs only itself: the label names the
+  // others in full, and one session on it fails the insert of them all.
+  const listed = expandAmpersand(trimmed) ?? [];
+  const atoms = listed.filter(isReal);
+  if (atoms.length > 0) {
+    for (const { y, m, d } of listed) ymdOrReport(y, m, d, label, "mandai"); // names the others
     const sorted = [...atoms].sort((a, b) => Date.UTC(a.y, a.m, a.d) - Date.UTC(b.y, b.m, b.d));
     return {
       start_time: sgtIso(sorted[0].y, sorted[0].m, sorted[0].d),
@@ -273,7 +265,7 @@ export function parseMandaiDateLabels(
       ),
       is_recurring: true,
       raw_date_text: label,
-      occurrences: sorted.map((a) => ({ date: isoDate(a) })),
+      occurrences: sorted.map((a) => ({ date: ymd(a.y, a.m, a.d) })),
     };
   }
 

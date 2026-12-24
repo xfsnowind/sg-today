@@ -1016,7 +1016,7 @@ git commit -m "feat: wire up homepage with filters and Supabase queries"
 
 - Create: `apps/scraper/package.json`, `tsconfig.json`
 - Create: `apps/scraper/src/index.ts`, `src/runner.ts`
-- Create: `apps/scraper/src/lib/supabase.ts`, `src/lib/upsert.ts`, `src/lib/categorize.ts`
+- Create: `apps/scraper/src/lib/store/supabase.ts`, `src/lib/store/upsert.ts`, `src/lib/category/categorize.ts`
 
 - [ ] **Step 1: Create scraper infrastructure** — runner with logging to scraper_runs table, upsert with dedup, keyword-based auto-categorization
 - [ ] **Step 2: Write categorize test**
@@ -1112,7 +1112,7 @@ git commit -m "feat: SG Today MVP complete — web + 4 scrapers"
 
 Implements action items from marketing review (`docs/audits/marketing/2026-04-24-review.md`).
 
-- [x] **Affiliate URL tagging** — `tagAffiliateUrl()` in `apps/scraper/src/lib/affiliate.ts`, integrated into `upsertEvents()`. Eventbrite `aff=sgtoday`, Klook `aid=sgtoday`, UTM params on all sources.
+- [x] **Affiliate URL tagging** — `tagAffiliateUrl()` in `apps/scraper/src/lib/store/affiliate.ts`, integrated into `upsertEvents()`. Eventbrite `aff=sgtoday`, Klook `aid=sgtoday`, UTM params on all sources.
 - [x] **WhatsApp share UTM** — `buildShareUrl()` in `apps/web/lib/url-utils.ts`, appends `utm_source=whatsapp_share` to shared URLs.
 - [x] **GA4 conversion events** — Added `filter_change` tracking in `home-client.tsx`, `report_event_submit` in `report-modal.tsx`.
 - [x] **Calendar export** — `buildGoogleCalendarUrl()` + `generateICS()` in `apps/web/lib/calendar-utils.ts`. Calendar button on event cards with Google Calendar + ICS download.

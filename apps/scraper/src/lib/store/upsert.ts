@@ -1,0 +1,276 @@
+import { inChunks } from "@sg-today/supabase-client";
+import { supabase } from "./supabase.js";
+import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
+import { routeSuspiciousCategories, type WrittenRow } from "../category/route-suspicious.js";
+import { applyOccurrenceAutoFix } from "../occurrences/occurrence-backstop.js";
+import { ENDED_GRACE_DAYS } from "./ended-grace.js";
+import { ID_CHUNK } from "./ended-rows.js";
+import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../fetch/map-with-concurrency.js";
+import { onSaleColumnEnabled } from "../onsale/on-sale-column.js";
+import { recordOccurrenceFallback } from "../health/occurrence-fallback-stats.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
+import { UpsertEventsError } from "./upsert-error.js";
+import {
+  countWritten,
+  keepFirstPerSourceId,
+  planUpsert,
+  type RepeatedEvent,
+  type StoredRow,
+} from "./upsert-plan.js";
+import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/types";
+
+/**
+ * Write one source's batch. What each row carries is decided in
+ * `upsert-plan.ts`; this function reads what the plan needs and sends it.
+ *
+ * `afterWrite` gets the events whose rows were written, so a caller's
+ * follow-up writes (`persistPendingOccurrences`) also run for the groups that
+ * committed before a later group failed. An event dropped for a repeated
+ * `source_id` is not among them: its sessions would replace the kept event's.
+ */
+export async function upsertEvents(
+  events: ScraperEvent[],
+  { afterWrite }: { afterWrite?: (written: ScraperEvent[]) => Promise<void> } = {},
+): Promise<{ created: number; updated: number }> {
+  if (events.length === 0) return { created: 0, updated: 0 };
+
+  const source = events[0].source;
+  const { kept, repeats } = keepFirstPerSourceId(events);
+  reportRepeats(source, repeats);
+
+  const onSaleColumns = onSaleColumnEnabled();
+  const stored = await readStoredRows(source, kept, onSaleColumns, events.length);
+  // Issue #5 — the learned keywords, so the recompute reproduces DeepSeek's
+  // correction instead of clobbering it (issue #7). A failed read is recorded
+  // for the digest (#253) and costs no batch: the events are categorised by
+  // the built-in keywords alone.
+  const keywords = await loadCategoryKeywords().catch(() => []);
+  const plan = planUpsert(kept, { source, stored, keywords, onSaleColumns, nowMs: Date.now() });
+
+  if (plan.skippedEnded > 0) {
+    console.log(
+      `[${source}] occurrence backstop skipped for ${plan.skippedEnded} ended event(s) (over ${ENDED_GRACE_DAYS}d past their end; the Past archive shows no occurrences)`,
+    );
+  }
+  await runOccurrenceBackstop(plan.backstopTargets);
+
+  const written = await sendRequests(plan.requests);
+  // Firing telemetry for the learned anchors, after the categories they produced
+  // are actually committed. Best-effort inside touchCategoryKeywords — a lost
+  // timestamp must never fail a scrape.
+  await touchCategoryKeywords(plan.firedKeywords);
+  await routeSuspiciousCategories(written.rows, plan.hintLifted);
+  await afterWrite?.(kept.filter((ev) => written.ids.has(ev.source_id)));
+
+  const counts = countWritten(written.ids, stored);
+  if (written.failures.length === 0) return counts;
+  const landed =
+    written.ids.size > 0 ? ` (${written.ids.size} of ${kept.length} rows written)` : "";
+  // `events.length` (what the scraper handed over), so the failed scraper_runs
+  // row records the fetched count rather than 0 — see upsert-error.ts.
+  throw new UpsertEventsError(
+    `upsertEvents failed: ${written.failures.join("; ")}${landed}`,
+    events.length,
+    counts,
+  );
+}
+
+/**
+ * Every dropped repeat is logged. One whose title or time differs from the kept
+ * event is no repeat but a listed event the site does not get, so it goes to
+ * the digest (#451). An identical one does not: meetup's paging repeats some
+ * almost daily.
+ */
+function reportRepeats(source: string, repeats: RepeatedEvent[]): void {
+  for (const { source_id, kept, dropped, identical } of repeats) {
+    const drop = `${source_id} kept ${kept}, dropped ${dropped}`;
+    console.warn(`[${source}] source_id repeated in one batch: ${drop}`);
+    if (identical) continue;
+    // One warning per dropped event: a joined list was cut after the second
+    // name, and the digest counts the days in a row per warning.
+    recordStructureWarning({
+      source,
+      selector: `${source_id} dropped ${dropped}`,
+      detail:
+        "a listed event was not written: an earlier event of this run with another title or " +
+        "time has the same source_id",
+      sample: drop,
+      kind: "unwritten",
+    });
+  }
+}
+
+/**
+ * The stored rows of a batch, by `source_id`: what the plan's no-clobber
+ * fallback falls back TO.
+ *
+ * #89 — its error used to be dropped, so a failed read wrote the scrape's nulls
+ * over every stored image_url / on_sale_at / sold-out state and counted every
+ * row as created (esplanade 2026-12-07: 964 found, 964 created, 0 updated,
+ * though the batch held rows the previous run had updated). Lose the batch
+ * loudly: the error carries `found`, the events the scraper handed over.
+ */
+async function readStoredRows(
+  source: string,
+  events: ScraperEvent[],
+  onSaleColumns: boolean,
+  found: number,
+): Promise<Map<string, StoredRow>> {
+  // #60 — the ticket-state columns are behind the flag because naming a column
+  // the deployed schema lacks fails the WHOLE request and loses the batch
+  // (verified in production 2026-08-11 for price_asked_at).
+  //
+  // The two branches each pass a LITERAL to `.select()` on purpose: postgrest-js
+  // parses the column list in the type layer, so handing it a `string` variable
+  // collapses the row type to `ParserError` and every field access fails to
+  // compile. A ternary inside the call has the same problem.
+  const query = (ids: string[]) => {
+    const base = supabase.from("events");
+    const selected = onSaleColumns
+      ? base.select(
+          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+        )
+      : base.select(
+          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency",
+        );
+    return selected.eq("source", source).in("source_id", ids);
+  };
+  const ids = events.map((e) => e.source_id);
+  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error } = await query(chunk);
+    if (error) {
+      throw new UpsertEventsError(
+        `upsertEvents failed reading stored rows: ${error.message}`,
+        found,
+      );
+    }
+    return data ?? [];
+  });
+  return new Map(chunks.flat().map((row) => [row.source_id, row]));
+}
+
+/**
+ * PR 6b of inline-autofix-removal: single-occurrence backstop for the
+ * recurring events the plan found without occurrences. Writes
+ * `_pendingOccurrences` on the events themselves: the caller holds the same
+ * objects, and its `afterWrite` (`persistPendingOccurrences`) stores what is
+ * on them.
+ *
+ * Bounded parallelism (DEEPSEEK_CONCURRENCY): each event's backstop is
+ * independent, and a `for await` here meant one 5-minute DeepSeek timeout
+ * stalled every remaining recurring event in the batch. The throttle in
+ * deepseek.ts still spaces request starts process-wide, so this widens
+ * in-flight work without bursting past the API's RPM ceiling.
+ */
+async function runOccurrenceBackstop(targets: ScraperEvent[]): Promise<void> {
+  await mapWithConcurrency(targets, DEEPSEEK_CONCURRENCY, async (ev) => {
+    // STAB-2 (round-7): isolate the backstop. It runs BEFORE the main upsert
+    // and issues Supabase reads that THROW on a transport-level failure
+    // (DNS/connection), which would otherwise abort upsertEvents and drop the
+    // source's ENTIRE batch (recurring + non-recurring) for that tick. A
+    // failed single-occurrence backstop must never cost the whole batch.
+    // The run log names the event, the digest says that it happened (#690).
+    try {
+      await applyOccurrenceAutoFix(ev, ev.source);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `[${ev.source}] occurrence auto-fix failed for "${ev.title?.slice(0, 60)}" (continuing): ${message}`,
+      );
+      recordStructureWarning({
+        source: ev.source,
+        selector: "occurrence backstop",
+        detail:
+          "the occurrence backstop threw — a recurring event whose dates did not parse gets " +
+          "no session from it this run",
+        sample: message,
+        kind: "database",
+      });
+    }
+  });
+}
+
+/**
+ * Send each request of the plan and collect the rows it wrote, with the DB ids
+ * the category buffer updates by and the `review_status` that keeps an answer
+ * off an admin-confirmed row.
+ *
+ * The requests are not one transaction, so a failed one does not stop the rest:
+ * every request is sent, the caller's later steps run over the rows that were
+ * written, and the error is thrown last, counting what landed.
+ */
+async function sendRequests(
+  requests: EventInsert[][],
+): Promise<{ rows: WrittenRow[]; ids: Set<string>; failures: string[] }> {
+  const rows: WrittenRow[] = [];
+  const ids = new Set<string>();
+  const failures: string[] = [];
+  for (const request of requests) {
+    const { data, error } = await supabase
+      .from("events")
+      .upsert(request, { onConflict: "source,source_id" })
+      .select("id, source, source_id, title, description, category, is_free, review_status");
+    if (error) {
+      failures.push(error.message);
+      continue;
+    }
+    for (const row of request) ids.add(row.source_id);
+    rows.push(...(data ?? []));
+  }
+  return { rows, ids, failures };
+}
+
+export async function upsertOccurrences(
+  eventId: string,
+  occurrences: OccurrenceInsert[],
+): Promise<{ created: number }> {
+  // Defensive dedup by (date, start_time). The DB constraint is
+  // UNIQUE(event_id, date, start_time) (see migration
+  // 20260501000000_widen_event_occurrences_unique.sql) so multi-show days
+  // with distinct times INSERT cleanly, but parsers occasionally emit the
+  // same (date, time) pair twice, which would 23505 the bulk insert.
+  const seen = new Set<string>();
+  const rows: Array<{
+    event_id: string;
+    date: string;
+    start_time: string | null;
+    end_time: string | null;
+  }> = [];
+  for (const o of occurrences) {
+    const key = `${o.date}|${o.start_time ?? ""}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    rows.push({
+      event_id: eventId,
+      date: o.date,
+      start_time: o.start_time ?? null,
+      end_time: o.end_time ?? null,
+    });
+  }
+
+  // Atomic replace: delete the event's old occurrences and insert the new set
+  // inside ONE transaction (see migration replace_event_occurrences RPC). The
+  // previous delete-then-insert was two round-trips — a failure between them
+  // (crash / timeout / insert error) left the event with ZERO occurrences, and
+  // since getEvents surfaces recurring events only via event_occurrences, the
+  // event silently vanished from the site until the next successful scrape.
+  const { error: rpcError } = await supabase.rpc("replace_event_occurrences", {
+    p_event_id: eventId,
+    p_rows: rows,
+  });
+  if (!rpcError) return { created: rows.length };
+
+  // Fallback for when the migration hasn't been applied yet: the old,
+  // non-atomic path. Loud warn AND count the hit (L7) so a prod DB missing the
+  // RPC — which silently defeats the atomicity fix be9e6463 was meant to ship —
+  // shows up in the digest health section rather than only in CI logs.
+  recordOccurrenceFallback();
+  console.warn(
+    `[occurrences] replace_event_occurrences RPC unavailable (${rpcError.message}); falling back to non-atomic delete+insert`,
+  );
+  await supabase.from("event_occurrences").delete().eq("event_id", eventId);
+  if (rows.length === 0) return { created: 0 };
+  const { error } = await supabase.from("event_occurrences").insert(rows);
+  if (error) throw error;
+  return { created: rows.length };
+}

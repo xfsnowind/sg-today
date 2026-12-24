@@ -21,7 +21,7 @@
  * comments then told a future reader to "check `reasoning` in the digest",
  * while the aggregation silently dropped it. This suite used to mock
  * `deepseek-stats.js` wholesale, which is how it could not see that. The
- * per-(source, kind) buckets are pinned in `deepseek-reasoning-aggregates.test.ts`.
+ * per-(source, kind) buckets are pinned in `deepseek-stats.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
@@ -71,7 +71,7 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
     // The number that explains the bill: 98% of this generation was deliberation.
@@ -95,7 +95,7 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
     const usage = { prompt: 411, completion: 25, total: 436, reasoning: 0 };
@@ -111,7 +111,7 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
     // Absent must stay distinguishable from a measured zero: one says "we did
@@ -153,7 +153,7 @@ describe("reasoning-token accounting", () => {
       }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw prose");
 
     const usage = {

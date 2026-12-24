@@ -6,7 +6,8 @@ import { CATEGORIES } from "@sg-today/types";
 import type { DateFilter } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import { getDateLabels } from "./date-pills";
-import { DateRangePicker, type DateRange } from "./date-range-picker";
+import { DateRangePicker } from "./date-range-picker";
+import { isRangeActive, type DateRange } from "@/lib/date-range";
 import { useNow } from "@/lib/render-clock";
 
 // Issue #45: a native <select> can't render "no selection", so while a
@@ -19,7 +20,6 @@ interface MobileFiltersProps {
   category: string;
   onDateChange: (date: DateFilter) => void;
   onCategoryChange: (category: string) => void;
-  mockNow?: Date;
   /** Live count of events for the current filter combination (>0 → suffixed onto the date pill's visible label). */
   count?: number;
   /** Custom from/to range (issue #45). Only rendered when onRangeChange is provided. */
@@ -124,24 +124,23 @@ export function MobileFilters({
   category,
   onDateChange,
   onCategoryChange,
-  mockNow,
   count,
   range,
   onRangeChange,
 }: MobileFiltersProps) {
   const t = useTranslations("filters");
-  const rangeActive = !!(range?.from || range?.to);
+  const rangeActive = !!range && isRangeActive(range);
   // Render clock — same reason as DatePills (lib/render-clock.tsx).
-  const clock = useNow();
+  const now = useNow();
   const dateOptions = useMemo<{ value: DateOption; label: string }[]>(
     () => [
-      ...getDateLabels(mockNow ?? clock, t),
+      ...getDateLabels(now, t),
       // Sentinel shown (and selected) only while a range is applied; picking
       // any real preset routes through onDateChange, whose caller clears the
       // range (mutual exclusion, issue #45).
       ...(rangeActive ? [{ value: CUSTOM_RANGE as DateOption, label: t("customRange") }] : []),
     ],
-    [mockNow, clock, t, rangeActive],
+    [now, t, rangeActive],
   );
   const categoryOptions = useMemo(
     () => CATEGORIES.map((c) => ({ value: c.id, label: `${c.icon} ${t(c.id)}` })),
@@ -179,7 +178,6 @@ export function MobileFilters({
           onChange={onRangeChange}
           i18nNamespace="dateRange"
           analyticsPrefix="date_range"
-          mockNow={mockNow}
           disablePast
           maxAheadDays={30}
           triggerVariant="pill"

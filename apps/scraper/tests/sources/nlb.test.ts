@@ -2,20 +2,23 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // The real description stripping and categorisation run; only the database and
 // the write are stood in for.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeNLB, toSGT, getMonthRange } from "../../src/sources/nlb.js";
 
 function makeNLBResult(overrides: Record<string, unknown> = {}) {
@@ -135,7 +138,7 @@ describe("scrapeNLB", () => {
     expect(evt2.is_free).toBe(false);
   });
 
-  // #86 — upsertEvents recomputes the category, so the event type has to reach it.
+  // #86 — upsertEvents computes the category, so the event type has to reach it.
   it("hands the event type and branch to upsert as the category hint", async () => {
     serve({ [APRIL]: [makeNLBResponse([makeNLBResult()])] });
 
@@ -236,19 +239,48 @@ describe("scrapeNLB", () => {
     );
   });
 
-  it("falls back to current date when eventDate has no startDateTime", async () => {
-    const evt = makeNLBResult({
-      eventId: "EVT-NODATE",
-      title: "No Date Event",
-      eventDate: {},
+  // #636: 3,215 of 3,739 stored rows showed "&nbsp;" and "&rsquo;" to feed readers.
+  it.each([
+    [
+      "the description",
+      {
+        description:
+          "<p>About the&nbsp;Event</p><p>we&#39;ll&nbsp; share MakeIT&rsquo;s tales &amp; more, ages 4&ndash;6.&nbsp;</p>",
+      },
+      "About the Event we'll share MakeIT’s tales & more, ages 4–6.",
+    ],
+    ["the summary", { description: undefined, summary: "Arts &amp; Crafts" }, "Arts & Crafts"],
+    ["a text about an entity", { description: "Write &amp;lt; for a &lt;" }, "Write &lt; for a <"],
+  ])("decodes the entities of %s once", async (_what, fields, text) => {
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult(fields)])] });
+
+    await scrapeNLB();
+
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${text}`);
+  });
+
+  it("cuts a long description at 500 characters of text, not inside an entity", async () => {
+    const description = `<p>${"x".repeat(497)}&rsquo;s story</p>`;
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult({ description })])] });
+
+    await scrapeNLB();
+
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${"x".repeat(497)}’s `);
+  });
+
+  // #710: the run's clock stood in for the missing start.
+  it("does not write an event whose eventDate has no startDateTime", async () => {
+    const undated = makeNLBResult({ eventId: "EVT-NODATE", eventDate: {} });
+    const open = makeNLBResult({
+      eventId: "EVT-NOEND",
+      eventDate: { startDateTime: "2026-04-15T10:00:00" },
     });
-    serve({ [APRIL]: [makeNLBResponse([evt])] });
+    serve({ [APRIL]: [makeNLBResponse([undated, open])] });
 
     await scrapeNLB();
 
     const insertedEvents = upserted();
-    // The run's clock stands in for the missing start.
-    expect(insertedEvents[0].start_time).toBe(NOW);
+    expect(insertedEvents.map((e: { source_id: string }) => e.source_id)).toEqual(["EVT-NOEND"]);
     expect(insertedEvents[0].end_time).toBeNull();
   });
 
@@ -314,10 +346,6 @@ describe("toSGT", () => {
 
   it("returns unchanged if already has Z", () => {
     expect(toSGT("2026-04-04T11:10:00Z")).toBe("2026-04-04T11:10:00Z");
-  });
-
-  it("falls back to ISO string for empty string", () => {
-    expect(toSGT("")).toBe(NOW);
   });
 });
 

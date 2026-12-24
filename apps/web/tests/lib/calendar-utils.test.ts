@@ -1,5 +1,5 @@
-import { describe, it, expect } from "vitest";
-import { buildGoogleCalendarUrl, generateICS } from "@/lib/calendar-utils";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { buildGoogleCalendarUrl, downloadICS, generateICS } from "@/lib/calendar-utils";
 import type { Event } from "@sg-today/types";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
@@ -46,6 +46,133 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
     ...overrides,
   };
 }
+
+/** The value of one content line of an ICS file. */
+const field = (ics: string, name: string) =>
+  ics
+    .split("\r\n")
+    .find((line) => line.startsWith(`${name}:`))
+    ?.slice(name.length + 1);
+
+// The database returns "+00:00", a recurring session's row carries "+08:00".
+// RFC 5545 allows neither offset in a DATE-TIME: a calendar drops it and reads
+// the rest as local time, so a 7pm show landed at 11am (#432).
+describe.each([
+  [
+    "a UTC offset, as the database returns it",
+    "2026-04-25T11:00:00+00:00",
+    "2026-04-25T14:00:00+00:00",
+  ],
+  [
+    "an SGT offset, as a recurring session has it",
+    "2026-04-25T19:00:00+08:00",
+    "2026-04-25T22:00:00+08:00",
+  ],
+  ["milliseconds", "2026-04-25T11:00:00.000Z", "2026-04-25T14:00:00.000Z"],
+])("event times with %s", (_, start_time, end_time) => {
+  const event = makeEvent({ start_time, end_time });
+
+  it("are the same instants in UTC in the ICS file", () => {
+    const ics = generateICS(event);
+    expect(ics).toContain("\r\nDTSTART:20260425T110000Z\r\n");
+    expect(ics).toContain("\r\nDTEND:20260425T140000Z\r\n");
+  });
+
+  it("are the same instants in UTC in the Google Calendar link", () => {
+    const url = new URL(buildGoogleCalendarUrl(event));
+    expect(url.searchParams.get("dates")).toBe("20260425T110000Z/20260425T140000Z");
+  });
+});
+
+// RFC 5545: DTEND must be later than DTSTART, and some calendars refuse a file
+// that breaks it. visitsg stores a one-day event with its end equal to its start.
+describe.each([
+  ["equal to the start", "2026-04-25T11:00:00Z"],
+  ["before the start", "2026-04-25T00:00:00Z"],
+])("an end time %s", (_, end_time) => {
+  const event = makeEvent({ end_time });
+
+  it("exports like an event without an end time", () => {
+    const noEnd = makeEvent({ end_time: null });
+    expect(buildGoogleCalendarUrl(event)).toBe(buildGoogleCalendarUrl(noEnd));
+    expect(field(generateICS(event), "DTEND")).toBe(field(generateICS(noEnd), "DTEND"));
+  });
+});
+
+// A calendar knows an entry again by its UID.
+// SGT midnight is how a source without a clock time is stored. /concerts lists
+// the days of a multi-day run that way, without an end (#461).
+describe("a show without a clock time", () => {
+  const show = makeEvent({ start_time: "2027-01-08T00:00:00+08:00", end_time: null });
+
+  it("fills its day in the ICS file, not the hours from midnight to 2 am", () => {
+    const ics = generateICS(show);
+    expect(ics).toContain("DTSTART:20270107T160000Z\r\n");
+    expect(ics).toContain("DTEND:20270108T160000Z\r\n");
+  });
+
+  it("fills its day in the Google Calendar link", () => {
+    const url = new URL(buildGoogleCalendarUrl(show));
+    expect(url.searchParams.get("dates")).toBe("20270107T160000Z/20270108T160000Z");
+  });
+});
+
+describe("the ICS file's UID", () => {
+  afterEach(() => vi.useRealTimers());
+
+  const uid = (event: Event) => field(generateICS(event), "UID");
+
+  it("is the same in every download of one session", () => {
+    vi.useFakeTimers({ now: new Date("2026-04-20T00:00:00Z") });
+    const first = uid(makeEvent());
+    vi.setSystemTime(new Date("2026-04-21T00:00:00Z"));
+    expect(uid(makeEvent())).toBe(first);
+    // The same instant, as another query path writes it.
+    expect(uid(makeEvent({ start_time: "2026-04-25T19:00:00+08:00" }))).toBe(first);
+  });
+
+  it("differs between two sessions of one event, and between two events", () => {
+    const uids = [
+      makeEvent(),
+      makeEvent({ start_time: "2026-05-02T11:00:00Z", end_time: null }),
+      makeEvent({ id: "test-2" }),
+    ].map(uid);
+    expect(new Set(uids).size).toBe(3);
+  });
+});
+
+describe("the downloaded file's name", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function savedAs(title: string): string {
+    vi.stubGlobal(
+      "URL",
+      Object.assign(URL, { createObjectURL: () => "blob:ics", revokeObjectURL: () => {} }),
+    );
+    let name = "";
+    const click = vi
+      .spyOn(HTMLAnchorElement.prototype, "click")
+      .mockImplementation(function (this: HTMLAnchorElement) {
+        name = this.download;
+      });
+    downloadICS(makeEvent({ title }));
+    click.mockRestore();
+    return name;
+  }
+
+  it.each([
+    ["若是月亮还没来", "若是月亮还没来.ics"],
+    ["《世上只有妈妈好》演唱会", "世上只有妈妈好-演唱会.ics"],
+    ["Café del Mar: Live!", "Café-del-Mar-Live.ics"],
+    ["Test Concert", "Test-Concert.ics"],
+    ["🎉🎉", "event.ics"],
+    // An emoji's invisible variation selector (U+FE0F) counts as a mark.
+    ["❤️", "event.ics"],
+    ["Love ❤️ Songs", "Love-Songs.ics"],
+  ])("for %s is %s", (title, name) => {
+    expect(savedAs(title)).toBe(name);
+  });
+});
 
 describe("buildGoogleCalendarUrl", () => {
   it("returns a URL starting with the Google Calendar render endpoint", () => {
@@ -118,6 +245,11 @@ describe("generateICS", () => {
     const ics = generateICS(makeEvent());
     expect(ics).toContain("DTSTART:20260425T110000Z\r\n");
     expect(ics).toContain("DTEND:20260425T140000Z\r\n");
+  });
+
+  it("keeps a description with line breaks on one content line", () => {
+    const ics = generateICS(makeEvent({ description: "31st Dec, Thu\r\nDoors: 7pm\n\nBring ID" }));
+    expect(ics).toContain("\r\nDESCRIPTION:31st Dec\\, Thu\\nDoors: 7pm\\n\\nBring ID\r\n");
   });
 
   it("has SUMMARY matching event title", () => {

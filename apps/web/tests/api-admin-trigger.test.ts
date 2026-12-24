@@ -10,8 +10,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { POST as trigger } from "@/app/admin/api/trigger/route";
 
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
 
 const calls: Array<{ url: string; headers: Headers }> = [];

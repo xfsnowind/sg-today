@@ -4,7 +4,7 @@
  * `/zh` cells. Tier-2 cases E2E-28 and E2E-29.
  *
  * Live data behind the no-data gate. The landing-page checks read the active
- * category tab (`aria-selected`) and the active date pill, which is the only
+ * category filter (`aria-pressed`) and the active date pill, which is the only
  * pill carrying the `· N` count suffix. The crawler checks read the raw server
  * response, which is what a crawler gets.
  *
@@ -20,8 +20,13 @@ function activePill(page: Page, label: string) {
   return page.getByRole("button", { name: new RegExp(`^${label} · \\d`) });
 }
 
-function activeTab(page: Page) {
-  return page.getByRole("tab", { selected: true });
+/**
+ * The pressed category filter. Scoped to its bar, the only `group` on the
+ * page, because the pills are plain toggle buttons since #412 — and so the
+ * query works on /zh, whose bar carries the Chinese label.
+ */
+function activeCategory(page: Page) {
+  return page.getByRole("group").getByRole("button", { pressed: true });
 }
 
 /** Paths of every link in a named navigation landmark, `/zh` prefix dropped. */
@@ -51,7 +56,7 @@ test.describe("event cells — navigation", () => {
     page,
   }) => {
     await page.goto("/events/today/music");
-    await expect(activeTab(page)).toContainText("Music");
+    await expect(activeCategory(page)).toContainText("Music");
 
     await test.step("Related links point at the sibling cells", async () => {
       const expected = [
@@ -68,7 +73,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "Arts & Culture" })
         .click();
       await expect(page).toHaveURL(/\/events\/today\/arts$/);
-      await expect(activeTab(page)).toContainText("Arts");
+      await expect(activeCategory(page)).toContainText("Arts");
       await expect(activePill(page, "Today")).toBeVisible();
     });
 
@@ -79,7 +84,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "This Weekend" })
         .click();
       await expect(page).toHaveURL(/\/events\/weekend\/arts$/);
-      await expect(activeTab(page)).toContainText("Arts");
+      await expect(activeCategory(page)).toContainText("Arts");
       await expect(activePill(page, "This Weekend")).toBeVisible();
     });
 
@@ -89,7 +94,7 @@ test.describe("event cells — navigation", () => {
         .getByRole("link", { name: "Tomorrow" })
         .click();
       await expect(page).toHaveURL(/\/events\/tomorrow$/);
-      await expect(activeTab(page)).toContainText("All");
+      await expect(activeCategory(page)).toContainText("All");
       await expect(activePill(page, "Tomorrow")).toBeVisible();
     });
 
@@ -171,7 +176,7 @@ test.describe("event cells — server HTML for crawlers", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 3: the Chinese cells (E2E-29).
 // - Chinese hero, the Food tab selected, the Related links name the same cells.
-// - The links should keep /zh. They do not today: see the test.fail below.
+// - The links keep /zh (#352).
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("/zh event cells", () => {
   test("/zh/events/weekend/food: Chinese hero, Food tab, Related links", async ({ page }) => {
@@ -180,7 +185,7 @@ test.describe("/zh event cells", () => {
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toContainText("本周末");
     await expect(h1).toContainText("美食与饮品");
-    await expect(activeTab(page)).toContainText("美食与饮品");
+    await expect(activeCategory(page)).toContainText("美食与饮品");
     await expect(activePill(page, "本周末")).toBeVisible();
 
     const expected = [
@@ -193,13 +198,12 @@ test.describe("/zh event cells", () => {
   });
 
   // The i18n design (2026-05-06 spec §5.4) says every internal link keeps the
-  // locale. RelatedLinks and BrowseAllNav render plain <a href="/events/…">
-  // (components/related-links.tsx:44, :63, components/browse-all-nav.tsx:42,
-  // :54), so a click on a /zh cell lands on the English cell. Remove the
-  // annotation when they keep the prefix.
+  // locale. Until #352 RelatedLinks and BrowseAllNav dropped it, so a click on
+  // a /zh cell landed on the English cell.
   test("/zh/events/weekend/food: cell links keep /zh", async ({ page }) => {
-    test.fail(true, "related-links.tsx and browse-all-nav.tsx drop the /zh prefix");
     await page.goto("/zh/events/weekend/food");
+    // evaluateAll does not wait: let the page render first, as the test above does.
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("美食与饮品");
     for (const name of ["相关活动", "浏览全部"]) {
       const hrefs = await page
         .getByRole("navigation", { name })

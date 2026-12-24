@@ -25,12 +25,14 @@ const { inMock, rangeMock } = vi.hoisted(() => ({
   rangeMock: vi.fn(),
 }));
 
-vi.mock("../src/lib/supabase.js", () => ({
+vi.mock("../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn(() => ({
       select: vi.fn(() => ({
+        // The read of `scraper_runs`: no run is known.
+        order: () => ({ limit: async () => ({ data: [], error: null }) }),
         in: vi.fn(() => ({
-          order: vi.fn(() => ({ range: rangeMock })),
+          order: vi.fn(() => ({ order: vi.fn(() => ({ range: rangeMock })) })),
         })),
       })),
       // both status writes match the status read, then batch via .in()

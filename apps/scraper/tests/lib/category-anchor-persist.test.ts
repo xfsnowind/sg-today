@@ -21,32 +21,36 @@ const { mockFetch, mockUpsert, mockUpdateEq, capturedUpserts } = vi.hoisted(() =
   };
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: vi.fn((table: string) => ({
       update: () => ({ eq: mockUpdateEq }),
       upsert: (rows: unknown[]) => {
-        if (table === "category_keywords") return mockUpsert(rows);
+        if (table === "category_keywords") {
+          return { select: async () => ({ data: rows, ...(await mockUpsert(rows)) }) };
+        }
         return Promise.resolve({ error: null });
       },
     })),
   },
 }));
 
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
+vi.mock("../../src/lib/category/category-keyword-cache.js", () => ({
   clearCategoryKeywordCache: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek-category-cache.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-category-cache.js", () => ({
   putCachedDeepSeekCategory: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   CATEGORY_BATCH_SOURCE: "category-batch",
   recordCallDetail: vi.fn(),
   recordCategoryCall: vi.fn(),
 }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
+vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({ recordCategoryFix: vi.fn() }));
 
-import { processBatch, extractCategoryKeyword } from "../../src/lib/category-fix.js";
+import { processBatch } from "../../src/lib/category/category-batch.js";
+import { extractCategoryKeyword } from "../../src/lib/category/category-anchor.js";
+import { putCachedDeepSeekCategory } from "../../src/lib/deepseek/deepseek-category-cache.js";
 
 const TITLE = "20260811 Morning Exercise at Rainbow Ville";
 
@@ -154,6 +158,45 @@ describe("processBatch anchor persistence", () => {
     expect(fixed).toBe(1);
     const rows = capturedUpserts[0] as Array<{ keyword: string }>;
     expect(rows[0].keyword).toBe(extractCategoryKeyword(TITLE));
+  });
+
+  it("keeps the answer but saves no rule when the anchor only names the organiser (#796)", async () => {
+    respondWith({ id: "e1", category: ["food"] });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    const { fixed, keywordsLearned } = await processBatch(
+      [
+        {
+          id: "e1",
+          source_id: "sid-1",
+          title: "Punggol Gems RN - Egg Boiling Activity",
+          description: "(Punggol Gems RN)",
+          source: "onepa",
+          category: ["others"],
+        },
+      ],
+      { learnAnchor: false },
+    );
+
+    expect(fixed).toBe(1);
+    expect(putCachedDeepSeekCategory).toHaveBeenCalledOnce();
+    expect(keywordsLearned).toBe(0);
+    expect(capturedUpserts).toEqual([]);
+    // Without a trace, a refused activity would look like a rule that was there already.
+    expect(log).toHaveBeenCalledWith(
+      "[category-fix] 1 keyword(s) not saved, only the name of the organiser: punggol gems rn",
+    );
+    log.mockRestore();
+  });
+
+  it("says nothing about refused keywords when none was refused", async () => {
+    respondWith({ id: "e1", category: ["sports"], anchor: "Morning Exercise" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await processBatch(batch(), { learnAnchor: true });
+
+    expect(log.mock.calls.flat().join("\n")).not.toContain("not saved");
+    log.mockRestore();
   });
 
   it("does not reject a result row just because anchor is a non-string", async () => {

@@ -27,7 +27,7 @@ import {
  */
 
 const filterBar = (page: Page) =>
-  page.locator("div", { has: page.getByRole("tablist", { name: "Event categories" }) }).last();
+  page.locator("div", { has: page.getByRole("group", { name: "Event categories" }) }).last();
 
 // The active pill is the one that carries the result count.
 const activePill = (page: Page) => filterBar(page).getByRole("button", { name: /· \d+$/ });
@@ -88,8 +88,8 @@ test.describe("E2E-02 browse empty state", () => {
             url.search === `?${query ? `${query}&` : ""}mockDate=${encodeURIComponent(MOCK)}`,
         );
         await expect(activePill(page)).toHaveText(new RegExp(`^${pill} · \\d+$`));
-        await expect(page.getByRole("tab", { name: /All$/ })).toHaveAttribute(
-          "aria-selected",
+        await expect(filterBar(page).getByRole("button", { name: /All$/ })).toHaveAttribute(
+          "aria-pressed",
           "true",
         );
         await expect(page.getByRole("region", { name: shown, exact: true })).toBeVisible();
@@ -154,6 +154,20 @@ test("E2E-03 a failed read shows the error with Retry, which recovers", async ({
   });
 });
 
+// The contact link in the error line keeps the locale: until #352 it was a
+// plain <a href="/contact">, so a Chinese visitor landed on the English form.
+test("E2E-03 on /zh the error line links to the Chinese contact form", async ({ page }) => {
+  const mock = await mockEvents(page);
+  await page.goto(`/zh?mockDate=${MOCK}`);
+  await expect(page.getByText("这里暂时空空的")).toBeVisible();
+  await readSettled(page, mock);
+
+  mock.offline = true;
+  await page.getByRole("button", { name: "明天", exact: true }).click();
+  await expect(page.getByText(/无法加载活动/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "告诉我们" })).toHaveAttribute("href", "/zh/contact");
+});
+
 // ─────────────────────────────────────────────────────────────────────────────
 // E2E-04: the loading overlay while a read is in flight.
 // ─────────────────────────────────────────────────────────────────────────────
@@ -201,7 +215,9 @@ test("E2E-05 search: shortcut, URL, category kept, no-match recovery", async ({ 
   });
 
   await test.step("a new search keeps the category", async () => {
-    await page.getByRole("tab", { name: /Music & Nightlife/ }).click();
+    await filterBar(page)
+      .getByRole("button", { name: /Music & Nightlife/ })
+      .click();
     await expect.poll(() => param("category")).toBe("music");
     await box.fill("gig");
     await expect.poll(() => [param("search"), param("category")]).toEqual(["gig", "music"]);

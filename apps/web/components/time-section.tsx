@@ -2,12 +2,13 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { Event } from "@sg-today/types";
-import { TIME_SECTIONS } from "@sg-today/types";
+import type { DateView, Event } from "@sg-today/types";
+import { sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
-import { compareForDisplay, getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
+import { compareForDisplay } from "@/lib/events/display";
+import { getSingaporeHour, isAllDayEvent } from "@/lib/events/classify";
 import { localeToBCP47 } from "@/lib/format-date";
 import { useNow } from "@/lib/render-clock";
 
@@ -26,7 +27,7 @@ function CollapsibleSection({
   label: string;
   events: Event[];
   isPast: boolean;
-  dateFilter?: string;
+  dateFilter?: DateView;
   priorityCount?: number;
   markEnded?: boolean;
 }) {
@@ -155,33 +156,29 @@ function CollapsibleSection({
 
 /** Whether a section should show "Ended" badge — only for today's events */
 export function isSectionEnded(
-  dateFilter: string,
+  dateFilter: DateView,
   sectionEndHour: number,
   currentHour: number,
 ): boolean {
   return dateFilter === "today" && sectionEndHour <= currentHour;
 }
 
+/** The SGT day `n` days on, in steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542). */
+const dayAfter = (now: Date, n: number) => sgtDayOf(new Date(now.getTime() + n * 86_400_000));
+
 function formatDateLabel(
   dateKey: string,
   todayLabel: string,
   tomorrowLabel: string,
   locale: Locale,
-  mockNow?: Date,
+  now: Date,
 ): string {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const d = new Date(year, month - 1, day);
-  const now = mockNow ?? new Date();
-  const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const todayStr = `${sgt.getFullYear()}-${String(sgt.getMonth() + 1).padStart(2, "0")}-${String(sgt.getDate()).padStart(2, "0")}`;
-  const tomorrow = new Date(sgt);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
-
-  if (dateKey === todayStr) return todayLabel;
-  if (dateKey === tomorrowStr) return tomorrowLabel;
+  if (dateKey === dayAfter(now, 0)) return todayLabel;
+  if (dateKey === dayAfter(now, 1)) return tomorrowLabel;
 
   // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
   const tag = localeToBCP47(locale);
   const weekday = d.toLocaleDateString(tag, { weekday: "long" });
   const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
@@ -207,62 +204,29 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
   return DAY_ICONS[weekday] ?? "📅";
 }
 
-function getSGTDateKey(dateStr: string): string {
-  return new Date(dateStr)
-    .toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })
-    .replace(/\//g, "-");
-}
-
 /**
  * For multi-day filters, return the SGT date string (YYYY-MM-DD) that marks
  * the start of the visible range. Events whose start_time falls before this
  * boundary should be bucketed under this date, not their actual start date.
  * Returns null when no clamp applies (e.g., today, tomorrow, past).
  */
-export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string | null {
-  if (dateFilter !== "weekend" && dateFilter !== "week" && dateFilter !== "next-week") {
-    return null;
-  }
-  const now = mockNow ?? new Date();
-  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-  const dow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
-
-  const addDays = (d: Date, n: number) => {
-    const c = new Date(d);
-    c.setDate(c.getDate() + n);
-    return c;
-  };
-  const toKey = (d: Date) =>
-    d.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }).replace(/\//g, "-");
-
-  if (dateFilter === "weekend") {
-    if (dow === 0) return toKey(sod); // Sunday: today
-    if (dow === 6) return toKey(sod); // Saturday: today
-    return toKey(addDays(sod, 6 - dow)); // weekday: this Saturday
-  }
-  // week / next-week — Mon of (this | next) week, BUT for the current week
-  // we clamp to max(today, Monday) so we don't render a "Monday" section on
-  // Wed/Thu/Fri (those days are already past). next-week always lives in the
-  // future so no clamp is needed.
-  const daysSinceMon = (dow - 1 + 7) % 7;
-  const thisMon = addDays(sod, -daysSinceMon);
-  if (dateFilter === "next-week") return toKey(addDays(thisMon, 7));
-  const todayKey = toKey(sod);
-  const monKey = toKey(thisMon);
-  return todayKey > monKey ? todayKey : monKey;
+export function getRangeStartDateKey(dateFilter: DateView, now: Date): string | null {
+  const { weekday } = sgtParts(now.getTime());
+  if (dateFilter === "weekend") return dayAfter(now, weekday === 0 ? 0 : 6 - weekday); // Sunday: today
+  // Not this week's Monday: the days before today are over and get no section.
+  if (dateFilter === "week") return dayAfter(now, 0);
+  if (dateFilter === "next-week") return dayAfter(now, weekday === 0 ? 1 : 8 - weekday);
+  return null;
 }
 
 export function TimeSections({
   events,
   dateFilter = "today",
-  mockNow,
   rangeStartKey,
   markEnded = false,
 }: {
   events: Event[];
-  dateFilter?: string;
-  mockNow?: Date;
+  dateFilter?: DateView;
   /**
    * Show events that have already finished as visibly over (greyed, "Ended")
    * instead of assuming every row is attendable. Set when a search is active —
@@ -285,8 +249,7 @@ export function TimeSections({
   // Every "now" below — the current-hour section cut, Today/Tomorrow labels,
   // the weekend/week clamp — reads the render clock: a prerendered page must
   // bucket identically at hydration and in its HTML (lib/render-clock.tsx).
-  const clock = useNow();
-  const now = mockNow ?? clock;
+  const now = useNow();
   const currentHour = getSingaporeHour(now.toISOString());
   const isMultiDay =
     dateFilter === "weekend" ||
@@ -338,7 +301,7 @@ export function TimeSections({
 
     const grouped = new Map<string, Event[]>();
     for (const e of timedEvents) {
-      const eventKey = getSGTDateKey(e.start_time);
+      const eventKey = sgtDayOf(new Date(e.start_time));
       const key = rangeStart && eventKey < rangeStart ? rangeStart : eventKey;
       const list = grouped.get(key);
       if (list) list.push(e);

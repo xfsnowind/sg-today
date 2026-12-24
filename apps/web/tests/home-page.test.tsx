@@ -18,7 +18,7 @@ vi.mock("next/navigation", () => ({
 }));
 
 // Filter/search URL writes go through the NATIVE history API (shallow — see
-// home-client updateURL / SearchBar applyRouteSearch: overlapping
+// useHomeFilters / SearchBar applyRouteSearch: overlapping
 // router.replace transitions commit in nondeterministic order on next
 // >=15.5.21 and erased each other's params). URL assertions target this spy;
 // `mockRouterReplace` stays only for the components that still route.
@@ -364,9 +364,12 @@ vi.mock("@supabase/supabase-js", () => ({
 
 // Mock getEvents — controlled via mockGetEvents. hasMore drives the Load More
 // gate (M4); default false so tests that don't set it hide the button.
-const mockGetEvents = vi.fn().mockResolvedValue({ data: [], count: 0, hasMore: false });
+const mockGetEvents = vi.fn().mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
+// The concert rail's two reads. Empty unless a test is about the rail.
+const mockGetConcerts = vi.fn().mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
 vi.mock("@sg-today/supabase-client", () => ({
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
+  getConcerts: (...args: unknown[]) => mockGetConcerts(...args),
 }));
 
 // Analytics — assert the date_filter label the sibling events report while
@@ -398,6 +401,15 @@ import { LoadMore } from "@/components/load-more";
 import { Footer } from "@/components/footer";
 import { EventGrid } from "@/components/event-grid";
 import { HeroSummary } from "@/components/hero-summary";
+import { RenderClockOverride } from "@/lib/render-clock";
+
+/**
+ * A category filter button, scoped to its bar. The pills are plain toggle
+ * buttons since #412, and a name like "All" is not the bar's alone on a page
+ * that also carries "View all" and "Browse all".
+ */
+const categoryButton = (name: RegExp) =>
+  within(screen.getByRole("group", { name: /categories/i })).getByRole("button", { name });
 
 // ---------------------------------------------------------------------------
 // Fake time: 2026-04-15 14:00 SGT (Wednesday) = 06:00 UTC
@@ -420,7 +432,9 @@ beforeEach(() => {
   historySpy.mockClear();
   mockGetEvents.mockClear();
   mockTrackEvent.mockClear();
-  mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+  mockGetEvents.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
+  mockGetConcerts.mockClear();
+  mockGetConcerts.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
   mockGetOpenStatus.mockReturnValue("open");
   // Reset URL params between tests so one test's ?search=foo doesn't leak.
   // Snapshot the keys via Array.from before deleting — iterating
@@ -540,7 +554,7 @@ function makeAllDayEvent(overrides: Partial<Event> = {}): Event {
 describe("HomeClient", () => {
   describe("initial render", () => {
     it("shows 'Nothing here yet' when no events and not loading", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+      mockGetEvents.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -561,9 +575,8 @@ describe("HomeClient", () => {
 
     it("uses initialCategory prop when provided", () => {
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
-      // The music category tab should be active (different styling)
-      const musicTab = screen.getByRole("tab", { name: /Music/i });
-      expect(musicTab).toHaveAttribute("aria-selected", "true");
+      // The music category filter should be active (different styling)
+      expect(categoryButton(/Music/i)).toHaveAttribute("aria-pressed", "true");
     });
   });
 
@@ -602,7 +615,7 @@ describe("HomeClient", () => {
       const events = Array.from({ length: 5 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true });
+      mockGetEvents.mockResolvedValue({ data: events, dbMatchCount: 50, hasMore: true });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -619,13 +632,13 @@ describe("HomeClient", () => {
     });
 
     it("hides Load More when hasMore is false even though count over-counts (M4)", async () => {
-      // The over-counted DB total (count=50) with only a few displayed rows used
+      // The over-counted DB total (dbMatchCount=50) with only a few displayed rows used
       // to keep the `events.length < totalCount` gate true, showing a button
       // that only fetched empty pages. Now the gate is hasMore.
       const events = Array.from({ length: 3 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: false });
+      mockGetEvents.mockResolvedValue({ data: events, dbMatchCount: 50, hasMore: false });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -657,7 +670,12 @@ describe("HomeClient", () => {
       const events = Array.from({ length: 3 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true, nextOffset: 42 });
+      mockGetEvents.mockResolvedValue({
+        data: events,
+        dbMatchCount: 50,
+        hasMore: true,
+        nextOffset: 42,
+      });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -689,7 +707,7 @@ describe("HomeClient", () => {
     it("updates URL when category changes", async () => {
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
-      const musicTab = screen.getByRole("tab", { name: /Music/i });
+      const musicTab = categoryButton(/Music/i);
       await act(async () => {
         fireEvent.click(musicTab);
       });
@@ -760,7 +778,7 @@ describe("HomeClient", () => {
 
     it("uses ?search= to fetch events on initial mount", async () => {
       mockSearchParams.set("search", "festival");
-      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+      mockGetEvents.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
       await act(async () => {
@@ -785,7 +803,7 @@ describe("HomeClient", () => {
     it("fetches fresh data on initial mount to avoid stale cache", async () => {
       mockGetEvents.mockResolvedValue({
         data: [makeAfternoonEvent()],
-        count: 1,
+        dbMatchCount: 1,
       });
 
       render(<HomeClient initialEvents={[makeAfternoonEvent()]} initialCount={1} />);
@@ -803,7 +821,7 @@ describe("HomeClient", () => {
     it("fetches when date filter changes", async () => {
       mockGetEvents.mockResolvedValue({
         data: [makeAfternoonEvent({ id: "new-1", title: "Tomorrow Event" })],
-        count: 1,
+        dbMatchCount: 1,
       });
 
       render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -823,11 +841,11 @@ describe("HomeClient", () => {
     });
 
     it("fetches when category changes", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+      mockGetEvents.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
 
       render(<HomeClient initialEvents={[]} initialCount={0} />);
 
-      const foodTab = screen.getByRole("tab", { name: /Food/i });
+      const foodTab = categoryButton(/Food/i);
       await act(async () => {
         fireEvent.click(foodTab);
         await vi.advanceTimersByTimeAsync(100);
@@ -840,11 +858,11 @@ describe("HomeClient", () => {
     });
 
     it("passes undefined category when 'all' is selected", async () => {
-      mockGetEvents.mockResolvedValue({ data: [], count: 0, hasMore: false });
+      mockGetEvents.mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
 
       render(<HomeClient initialEvents={[]} initialCount={0} initialCategory="music" />);
 
-      const allTab = screen.getByRole("tab", { name: /All/i });
+      const allTab = categoryButton(/All/i);
       await act(async () => {
         fireEvent.click(allTab);
         await vi.advanceTimersByTimeAsync(100);
@@ -907,7 +925,7 @@ describe("HomeClient", () => {
             end_time: "2026-04-15T03:00:00Z", // Wed 11:00 SGT
           }),
         ],
-        count: 1,
+        dbMatchCount: 1,
         hasMore: false,
       });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -931,7 +949,7 @@ describe("HomeClient", () => {
             end_time: "2026-04-15T03:00:00Z",
           }),
         ],
-        count: 1,
+        dbMatchCount: 1,
         hasMore: false,
       });
       render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -1072,7 +1090,7 @@ describe("HomeClient", () => {
       const events = Array.from({ length: 5 }, (_, i) =>
         makeAfternoonEvent({ id: `e-${i}`, title: `Event ${i}` }),
       );
-      mockGetEvents.mockResolvedValue({ data: events, count: 50, hasMore: true });
+      mockGetEvents.mockResolvedValue({ data: events, dbMatchCount: 50, hasMore: true });
       render(<HomeClient initialEvents={events} initialCount={50} />);
       await act(async () => {
         await vi.advanceTimersByTimeAsync(100);
@@ -1305,6 +1323,18 @@ describe("TimeSections", () => {
       expect(screen.getByRole("heading", { name: /Friday, 17 Apr/ })).toBeInTheDocument();
     });
 
+    it("starts a day section at SGT midnight, 16:00 UTC", () => {
+      const events = [
+        makeEvent({ id: "fri", title: "Last Minute", start_time: "2026-04-17T15:59:59Z" }),
+        makeEvent({ id: "sat", title: "First Minute", start_time: "2026-04-17T16:00:00Z" }),
+      ];
+      render(<TimeSections events={events} dateFilter="range" />);
+
+      const day = (name: RegExp) => within(screen.getByRole("region", { name }));
+      expect(day(/Friday, 17 Apr/).getByText("Last Minute")).toBeInTheDocument();
+      expect(day(/Saturday, 18 Apr/).getByText("First Minute")).toBeInTheDocument();
+    });
+
     it("clamps events starting before rangeStartKey into the first visible day", () => {
       const events = [
         makeEvent({
@@ -1357,6 +1387,27 @@ describe("TimeSections", () => {
       const section = screen.getByLabelText("Afternoon Plans");
       expect(within(section).getByText("3")).toBeInTheDocument();
     });
+  });
+
+  // SISTIC's PLAYtime! series: 9:30 am, no end. The hero counted it, and neither
+  // this list nor the exhibition rail showed it.
+  it("lists a morning session of a series that has no end time", () => {
+    const events = [
+      {
+        ...makeEvent({
+          id: "playtime",
+          title: "PLAYtime!",
+          source: "sistic",
+          start_time: "2026-04-15T09:30:00+08:00",
+        }),
+        end_time: null,
+        is_recurring: true,
+        _parent_start_time: "2026-04-14T01:30:00Z",
+        _parent_end_time: "2026-04-18T16:00:00Z",
+      },
+    ];
+    render(<TimeSections events={events} dateFilter="today" />);
+    expect(within(screen.getByLabelText("Early Birds")).getByText("PLAYtime!")).toBeInTheDocument();
   });
 
   describe("all-day event filtering", () => {
@@ -2184,6 +2235,23 @@ describe("EventCard", () => {
       );
       expect(screen.getByText(/Every Wed/i)).toBeInTheDocument();
     });
+
+    // A pattern with days and no time: the sessions differ in time (#336).
+    it("prints the row's own time when schedule_pattern has none", () => {
+      render(
+        <EventCard
+          event={makeEvent({
+            source: "gbtb",
+            is_recurring: true,
+            start_time: "2030-01-05T20:45:00+08:00",
+            end_time: "2030-01-05T21:00:00+08:00",
+            schedule_pattern: { repeatFrequency: "P1W", byDay: ["SU", "MO", "SA"] },
+          })}
+        />,
+      );
+      expect(screen.getByText("Sat, 5 Jan · 8:45 pm – 9:00 pm")).toBeInTheDocument();
+      expect(screen.queryByText(/Every/)).toBeNull();
+    });
   });
 
   describe("image rendering", () => {
@@ -2422,11 +2490,15 @@ describe("DatePills", () => {
     expect(screen.getByRole("button", { name: "Past Events" })).toBeInTheDocument();
   });
 
-  it("uses mockNow to determine weekday/weekend for pill selection", () => {
-    // System time is Wednesday, but mockNow is Saturday
+  it("uses the overridden clock to determine weekday/weekend for pill selection", () => {
+    // System time is Wednesday, the overridden clock says Saturday
     vi.setSystemTime(new Date("2026-04-22T06:00:00Z"));
     const saturday = new Date("2026-04-25T10:00:00+08:00");
-    render(<DatePills active="today" onChange={vi.fn()} mockNow={saturday} />);
+    render(
+      <RenderClockOverride now={saturday}>
+        <DatePills active="today" onChange={vi.fn()} />
+      </RenderClockOverride>,
+    );
 
     expect(screen.getByRole("button", { name: "Next Week" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "This Week" })).not.toBeInTheDocument();
@@ -2518,30 +2590,28 @@ describe("CategoryTabs", () => {
     render(<CategoryTabs active="all" onChange={vi.fn()} />);
 
     for (const cat of CATEGORIES) {
-      expect(screen.getByRole("tab", { name: new RegExp(cat.label) })).toBeInTheDocument();
+      expect(categoryButton(new RegExp(cat.label))).toBeInTheDocument();
     }
   });
 
-  it("has proper ARIA tablist role", () => {
+  it("is a labelled group of filter buttons, not a tablist (#412)", () => {
     render(<CategoryTabs active="all" onChange={vi.fn()} />);
-    expect(screen.getByRole("tablist")).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /categories/i })).toBeInTheDocument();
+    expect(screen.queryAllByRole("tab")).toEqual([]);
   });
 
-  it("sets aria-selected correctly on active tab", () => {
+  it("marks the active filter as pressed", () => {
     render(<CategoryTabs active="music" onChange={vi.fn()} />);
 
-    const musicTab = screen.getByRole("tab", { name: /Music/i });
-    const allTab = screen.getByRole("tab", { name: /All/i });
-
-    expect(musicTab).toHaveAttribute("aria-selected", "true");
-    expect(allTab).toHaveAttribute("aria-selected", "false");
+    expect(categoryButton(/Music/i)).toHaveAttribute("aria-pressed", "true");
+    expect(categoryButton(/All/i)).toHaveAttribute("aria-pressed", "false");
   });
 
   it("calls onChange with category id", () => {
     const onChange = vi.fn();
     render(<CategoryTabs active="all" onChange={onChange} />);
 
-    fireEvent.click(screen.getByRole("tab", { name: /Sports/i }));
+    fireEvent.click(categoryButton(/Sports/i));
     expect(onChange).toHaveBeenCalledWith("sports");
   });
 
@@ -2706,6 +2776,24 @@ describe("EventGrid", () => {
     expect(screen.getByText("Event C")).toBeInTheDocument();
   });
 
+  // An event has one row per session, so two sessions on a day are two rows
+  // with one id. As the key, the id made React keep a stale card when the list
+  // changed (#336: more events now have a second session).
+  it("keeps one card per session when the list changes", () => {
+    const session = (start_time: string) =>
+      makeEvent({ id: "1", title: "Pottery", start_time, end_time: null });
+    const morning = session("2026-04-01T02:00:00Z");
+    const afternoon = session("2026-04-01T06:00:00Z");
+    const other = makeEvent({ id: "2", title: "Event B" });
+    const { rerender } = render(<EventGrid events={[morning, afternoon, other]} />);
+    expect(screen.getAllByText("Pottery")).toHaveLength(2);
+
+    rerender(<EventGrid events={[other, morning]} />);
+
+    expect(screen.getAllByText("Pottery")).toHaveLength(1);
+    expect(screen.getAllByText("Event B")).toHaveLength(1);
+  });
+
   it("renders empty grid when no events", () => {
     const { container } = render(<EventGrid events={[]} />);
     expect(container.querySelector(".grid")).toBeInTheDocument();
@@ -2791,7 +2879,7 @@ describe("edge cases", () => {
     render(<HomeClient initialEvents={[]} initialCount={0} />);
 
     expect(screen.getByRole("button", { name: "Today" })).toBeInTheDocument();
-    expect(screen.getByRole("tablist", { name: /categories/i })).toBeInTheDocument();
+    expect(screen.getByRole("group", { name: /categories/i })).toBeInTheDocument();
     expect(screen.getByText(/© 2026 SG Today/)).toBeInTheDocument();
   });
 });
@@ -2859,7 +2947,7 @@ describe("TimeSections — markEnded (search keeps expired events visible)", () 
 // ---------------------------------------------------------------------------
 
 // Reported 2026-09-12 on /?date=weekend&category=tech&search=ai: "5 events"
-// above a list of 2. `getEvents`' `count` is the pre-filter PostgREST total and
+// above a list of 2. `getEvents`' `dbMatchCount` is the pre-filter PostgREST total and
 // fed FOUR surfaces — the hero stat, the active date pill, the range trigger and
 // MobileFilters — while the list rendered the post-filter set. Measured against
 // prod the same evening the gap was not cosmetic: `?date=week` read 1,035 over
@@ -2876,7 +2964,7 @@ describe("HomeClient — headline count matches the rendered events", () => {
         makeEvent({ id: "b", title: "Event B" }),
         makeEvent({ id: "c", title: "Event C" }),
       ],
-      count: 646,
+      dbMatchCount: 646,
       hasMore: false,
     });
     render(
@@ -2914,7 +3002,7 @@ describe("HomeClient — headline count matches the rendered events", () => {
           end_time: null,
         }),
       ],
-      count: 3,
+      dbMatchCount: 3,
       hasMore: false,
     });
     render(
@@ -2929,13 +3017,13 @@ describe("HomeClient — headline count matches the rendered events", () => {
   });
 
   it("still drives Load more from hasMore, not from the count", async () => {
-    // Guard on the reason `count` was never allowed to gate pagination (M4):
+    // Guard on the reason `dbMatchCount` was never allowed to gate pagination (M4):
     // the display count is SMALLER than the DB total, so deriving "there is
     // another page" from it would be even more wrong than before. A short page
     // with hasMore:true must still offer the button.
     mockGetEvents.mockResolvedValue({
       data: [makeEvent({ id: "only", title: "Only Event" })],
-      count: 1,
+      dbMatchCount: 1,
       hasMore: true,
     });
     render(<HomeClient initialEvents={[]} initialCount={0} />);
@@ -2968,19 +3056,16 @@ describe("HomeClient — the concert rail follows the search", () => {
 
   /** Distinct payloads per query, so the rail and the sections can disagree. */
   function splitMock({ main, concert }: { main: Event[]; concert: Event[] }) {
-    mockGetEvents.mockImplementation((_client: unknown, f: Record<string, unknown>) => {
-      if (f.concertsOnly) {
-        // The headliner read is the one carrying `source`; keep it empty so the
-        // quota backfill can't duplicate the release-time rows.
-        const data = f.source ? [] : concert;
-        return Promise.resolve({ data, count: data.length, hasMore: false });
-      }
-      return Promise.resolve({ data: main, count: main.length, hasMore: false });
+    mockGetEvents.mockResolvedValue({ data: main, dbMatchCount: main.length, hasMore: false });
+    mockGetConcerts.mockImplementation((_client: unknown, q: Record<string, unknown>) => {
+      // The headliner read is the one carrying `source`; keep it empty so the
+      // quota backfill can't duplicate the release-time rows.
+      const data = q.source ? [] : concert;
+      return Promise.resolve({ data, dbMatchCount: data.length, hasMore: false });
     });
   }
 
-  const concertCalls = () =>
-    mockGetEvents.mock.calls.filter((c) => (c[1] as Record<string, unknown>).concertsOnly);
+  const concertCalls = () => mockGetConcerts.mock.calls;
 
   it("passes the search term to BOTH concert reads", async () => {
     // Both, not just the release-time one: the headliner read exists precisely
@@ -3032,6 +3117,24 @@ describe("HomeClient — the concert rail follows the search", () => {
 
     expect(screen.getByText("Jay Chou Carnival")).toBeInTheDocument();
     expect(screen.queryByText(/No matches for/)).not.toBeInTheDocument();
+  });
+
+  it("shows 'no matches' once the rail has dropped the only match", async () => {
+    mockSearchParams.set("search", "jay chou");
+    splitMock({
+      main: [],
+      concert: [
+        makeEvent({ id: "jc", title: "Jay Chou Carnival", start_time: "2020-01-01T12:00:00Z" }),
+      ],
+    });
+    render(<HomeClient initialEvents={[]} initialCount={0} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(100);
+    });
+
+    expect(screen.queryByText("Jay Chou Carnival")).not.toBeInTheDocument();
+    expect(screen.getByText(/No matches for/)).toBeInTheDocument();
   });
 
   it("still shows 'no matches' when nothing matched anywhere", async () => {
@@ -3091,10 +3194,7 @@ describe("HomeClient — empty-state recovery chips write the view they show", (
 
   /** The filters of the main read after the click: what the screen shows. */
   const shownFilters = () =>
-    mockGetEvents.mock.calls
-      .map((c) => c[1] as Record<string, unknown>)
-      .filter((f) => !f.concertsOnly)
-      .at(-1);
+    mockGetEvents.mock.calls.map((c) => c[1] as Record<string, unknown>).at(-1);
 
   const filterViews = () => mockTrackEvent.mock.calls.filter((c) => c[0] === "filter_view");
 

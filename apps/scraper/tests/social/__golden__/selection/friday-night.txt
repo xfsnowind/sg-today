@@ -1,0 +1,143 @@
+## rednote, published Mon 2026-03-02: 4 of 12, exit 1
+pool: kpop@02 free-plain@02 x-networking@02 eb-age-18@02 x-same-activity@02 nparks-days-before@02 luma-members@02 sistic-sold-out@02 nlb-closed@02
+dropped:
+  full: registration closes 3 days before the event, before the post: nparks-days-before@02
+  full: closed event (participants only): luma-members@02
+  full: soldout_status 1: sistic-sold-out@02
+  full: registration closed: nlb-closed@02
+  without a word: x-networking@02
+picked: kpop@02 free-plain@02 eb-age-18@02 x-same-activity
+
+## rednote, published Tue 2026-03-03: 5 of 12, exit 1
+pool: free-landmark@03 night-out@03 nlb-cancelled@03 luma-deleted@03 x-online-title@03 cluster-a@03 sistic-gone@03 eb-sales-ended@03 meetup-open@03
+dropped:
+  gone: programme cancelled: nlb-cancelled@03
+  gone: event not found: luma-deleted@03
+  gone: detail API has no such event: sistic-gone@03
+  without a word: x-online-title@03
+picked: free-landmark@03 night-out@03 cluster-a@03 eb-sales-ended@03 meetup-open@03
+
+## rednote, published Wed 2026-03-04: 6 of 12, exit 1
+pool: music-gig@04 cluster-b@04 meetup-deleted@04 nlb-deleted@04 ng-families@04 paid-95-landmark@04 x-online-text@04 sistic-age-12@04 eb-unread@04
+dropped:
+  gone: event not found: meetup-deleted@04 nlb-deleted@04
+  availability unreadable, kept, no salesStatus on page: eb-unread@04
+  without a word: x-online-text@04
+picked: music-gig@04 cluster-b@04 ng-families@04 paid-95-landmark@04 sistic-age-12@04 eb-unread@04
+
+## rednote, published Thu 2026-03-05: 7 of 12, exit 1
+pool: x-learn-language@05 nparks-open@05 music-routine@05 cluster-c@05 meetup-overseas@05 x-family-adult@05 ng-adults@05 paid-35@05 genre-theatre@05 nlb-whoops@05
+dropped:
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@05
+  gone: libcal 404 page: nlb-whoops@05
+  without a word: x-learn-language@05
+picked: nparks-open@05 music-routine@05 cluster-c@05 x-family-adult@05 ng-adults@05 paid-35@05 genre-theatre@05
+
+## rednote, published Fri 2026-03-06: 12 of 12, exit 0
+pool: night-out@06 music-gig@06 free-landmark@06 paid-95-landmark@06 x-family-adult@06 x-cancelled-text@06 x-online-text@06 eb-online@06 nparks-full@06 ng-adults@06 genre-coding-jam@06 x-learn-language@06 nparks-open@06 price-unknown@06 paid-35@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 eb-unread@06 meetup-open@06 luma-members@06 free-plain@06 cjk@06 x-networking@06 x-sales-pitch@06 cluster-b@06 nlb-open-adults@06 nlb-cancelled@06 eb-age-18@06 nparks-form-date@06 meetup-deleted@06 luma-open@06 luma-deleted@06 genre-baby@06 music-routine@06 x-online-title@06
+dropped:
+  online: online attendance mode: eb-online@06
+  full: this event is full: nparks-full@06
+  full: registration closed: nlb-closed@06
+  gone: libcal 404 page: nlb-whoops@06
+  full: closed event (participants only): luma-members@06
+  gone: programme cancelled: nlb-cancelled@06
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@06
+  gone: event not found: meetup-deleted@06 luma-deleted@06
+  availability unreadable, kept, no salesStatus on page: eb-unread@06
+  without a word: x-cancelled-text@06 x-online-text@06 x-learn-language@06 price-unknown@06 paid-35@06 meetup-open@06 free-plain@06 cjk@06 x-networking@06 x-sales-pitch@06 nlb-open-adults@06 luma-open@06 music-routine@06 x-online-title@06
+picked: night-out@06 music-gig@06 free-landmark@06 x-family-adult@06 genre-coding-jam@06 cluster-a@06 cluster-b@06 eb-age-18@06 genre-baby@06 paid-95-landmark@06 ng-adults@06 nparks-open@06
+
+## rednote, published Sat 2026-03-07: 11 of 12, exit 0
+pool: nlb-open-adults@07 luma-open@07 x-family-adult@07 x-online-text@07 ng-adults@07 sistic-concert@07 x-short-title@07 nparks-full@07 genre-coding-jam@07 price-unknown@07 cluster-a@07 nlb-closed@07 eb-online@07 meetup-waitlist@07 eb-sold-out@07 kids-play@07 entity@07 sistic-age-12@07 x-cancelled-title@07
+dropped:
+  full: this event is full: nparks-full@07
+  full: registration closed: nlb-closed@07
+  online: online attendance mode: eb-online@07
+  full: 3 on the waitlist: meetup-waitlist@07
+  full: salesStatus sold_out: eb-sold-out@07
+  without a word: x-online-text@07 x-short-title x-cancelled-title@07
+picked: nlb-open-adults@07 luma-open@07 x-family-adult@07 genre-coding-jam@07 cluster-a@07 ng-adults@07 sistic-concert@07 price-unknown@07 kids-play@07 entity@07 sistic-age-12@07
+
+## rednote, published Sun 2026-03-08: 3 of 12, exit 1
+pool: cjk@08 nparks-form-date@08 genre-baby@08 nlb-full@08 luma-deadline@08 x-cancelled-text@08 eb-online@08 x-overseas@08 tech-usd@08 sistic-sales-end@08
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@08
+  full: no seats available: nlb-full@08
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@08
+  online: online attendance mode: eb-online@08
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@08
+  without a word: x-cancelled-text@08 x-overseas@08
+picked: cjk@08 genre-baby@08 tech-usd@08
+
+## instagram, published Mon 2026-03-02: 4 of 10, exit 1
+pool: free-plain@02 x-networking@02 eb-age-18@02 x-same-activity@02 nparks-days-before@02 luma-members@02 sistic-sold-out@02 kpop@02 nlb-closed@02
+dropped:
+  full: registration closes 3 days before the event, before the post: nparks-days-before@02
+  full: closed event (participants only): luma-members@02
+  full: soldout_status 1: sistic-sold-out@02
+  full: registration closed: nlb-closed@02
+  without a word: x-networking@02
+picked: free-plain@02 eb-age-18@02 x-same-activity kpop@02
+
+## instagram, published Tue 2026-03-03: 5 of 10, exit 1
+pool: free-landmark@03 night-out@03 nlb-cancelled@03 luma-deleted@03 x-online-title@03 cluster-a@03 sistic-gone@03 eb-sales-ended@03 meetup-open@03
+dropped:
+  gone: programme cancelled: nlb-cancelled@03
+  gone: event not found: luma-deleted@03
+  gone: detail API has no such event: sistic-gone@03
+  without a word: x-online-title@03
+picked: free-landmark@03 night-out@03 cluster-a@03 eb-sales-ended@03 meetup-open@03
+
+## instagram, published Wed 2026-03-04: 6 of 10, exit 0
+pool: music-gig@04 cluster-b@04 meetup-deleted@04 nlb-deleted@04 ng-families@04 paid-95-landmark@04 x-online-text@04 sistic-age-12@04 eb-unread@04
+dropped:
+  gone: event not found: meetup-deleted@04 nlb-deleted@04
+  availability unreadable, kept, no salesStatus on page: eb-unread@04
+  without a word: x-online-text@04
+picked: music-gig@04 cluster-b@04 ng-families@04 paid-95-landmark@04 sistic-age-12@04 eb-unread@04
+
+## instagram, published Thu 2026-03-05: 7 of 10, exit 0
+pool: x-learn-language@05 nparks-open@05 music-routine@05 cluster-c@05 meetup-overseas@05 x-family-adult@05 ng-adults@05 paid-35@05 genre-theatre@05 nlb-whoops@05
+dropped:
+  gone: overseas venue: Makati Hub (ph): meetup-overseas@05
+  gone: libcal 404 page: nlb-whoops@05
+  without a word: x-learn-language@05
+picked: nparks-open@05 music-routine@05 cluster-c@05 x-family-adult@05 ng-adults@05 paid-35@05 genre-theatre@05
+
+## instagram, published Fri 2026-03-06: 10 of 10, exit 0
+pool: nlb-open-kids@06 night-out@06 music-gig@06 genre-comedy-title@06 free-landmark@06 paid-95-landmark@06 x-family-adult@06 x-online-text@06 x-short-title@06 eb-online@06 nparks-full@06 x-learn-language@06 nparks-open@06 price-unknown@06 paid-35@06 x-family-office@06 x-cancelled-text@06 cluster-a@06 nlb-closed@06 nlb-whoops@06 nlb-unread@06 eb-unread@06 meetup-open@06 luma-members@06 ng-adults@06 ng-abroad@06 genre-coding-jam@06 free-plain@06 cjk@06 x-networking@06
+dropped:
+  children: Children (4-6 yo), Parents: nlb-open-kids@06
+  online: online attendance mode: eb-online@06
+  full: this event is full: nparks-full@06
+  full: registration closed: nlb-closed@06
+  gone: libcal 404 page: nlb-whoops@06
+  full: closed event (participants only): luma-members@06
+  gone: overseas venue: Shanghai Art Museum: ng-abroad@06
+  availability unreadable, kept, HTTP 503: nlb-unread@06
+  availability unreadable, kept, no salesStatus on page: eb-unread@06
+  without a word: x-online-text@06 x-short-title x-learn-language@06 paid-35@06 x-family-office@06 x-cancelled-text@06 meetup-open@06 ng-adults@06 free-plain@06 cjk@06 x-networking@06
+picked: night-out@06 music-gig@06 genre-comedy-title@06 free-landmark@06 x-family-adult@06 cluster-a@06 genre-coding-jam@06 paid-95-landmark@06 nparks-open@06 price-unknown@06
+
+## instagram, published Sat 2026-03-07: 10 of 10, exit 0
+pool: nlb-open-adults@07 luma-open@07 x-family-adult@07 x-online-text@07 ng-adults@07 sistic-concert@07 x-short-title@07 nparks-full@07 genre-coding-jam@07 price-unknown@07 cluster-a@07 nlb-closed@07 eb-online@07 meetup-waitlist@07 eb-sold-out@07 kids-play@07 entity@07 sistic-age-12@07 x-cancelled-title@07
+dropped:
+  full: this event is full: nparks-full@07
+  full: registration closed: nlb-closed@07
+  online: online attendance mode: eb-online@07
+  full: 3 on the waitlist: meetup-waitlist@07
+  full: salesStatus sold_out: eb-sold-out@07
+  without a word: x-online-text@07 x-short-title sistic-age-12@07 x-cancelled-title@07
+picked: nlb-open-adults@07 luma-open@07 x-family-adult@07 genre-coding-jam@07 cluster-a@07 ng-adults@07 sistic-concert@07 price-unknown@07 kids-play@07 entity@07
+
+## instagram, published Sun 2026-03-08: 3 of 10, exit 1
+pool: cjk@08 nparks-form-date@08 genre-baby@08 nlb-full@08 luma-deadline@08 x-cancelled-text@08 eb-online@08 x-overseas@08 tech-usd@08 sistic-sales-end@08
+dropped:
+  full: registration closes 2026-03-05T23:59:59+08:00, before the post: nparks-form-date@08
+  full: no seats available: nlb-full@08
+  full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@08
+  online: online attendance mode: eb-online@08
+  full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@08
+  without a word: x-cancelled-text@08 x-overseas@08
+picked: cjk@08 genre-baby@08 tech-usd@08

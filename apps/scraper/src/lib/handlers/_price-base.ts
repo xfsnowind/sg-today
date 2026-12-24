@@ -55,6 +55,9 @@ export const FEE_CONTEXT_RE =
 export const FREE_ADMISSION_RE =
   /\b(?:free\s+(?:admission|entry|event|of\s+charge|to\s+attend)|complimentary(?:\s+(?:admission|entry))?|admission(?:\s+is\s+free|\s*:\s*free)|no\s+charge|no\s+ticket\s+required|FOC)\b/i;
 
+/** The bare word, for a title or a description. A whole page's text takes `FREE_ADMISSION_RE`. */
+export const FREE_WORD_RE = /\bfree\b|\bcomplimentary\b|\bno charge\b/i;
+
 /**
  * Returns true when one of the fee-context phrases appears within the
  * preceding `windowChars` characters of `matchIndex`, stopping at the
@@ -74,23 +77,67 @@ export function hasFeeContextBefore(text: string, matchIndex: number, windowChar
   return FEE_CONTEXT_RE.test(window);
 }
 
-/* ---------------- JSON-LD Event.offers ---------------- */
+/**
+ * Phrases that show the `$N` near them is no ticket price: a minimum spend, a
+ * gift card, a threshold ("over $50"), "USD $", or an amount of four digits.
+ * The STB scraper and the audit verifier share these, and each adds its own.
+ */
+export const PRICE_NOISE_RE =
+  /minimum\s+spending|min(?:imum)?\s+order|gift\s+card|(?:from|over|above|under|below)\s+\$\d|usd\s*\$|s\$\d{4,}/i;
 
-export interface JsonLdOffers {
-  min: number;
-  max: number;
-  currency: string;
-  isFree: boolean;
+/* ---------------- Text and numbers ---------------- */
+
+/** An amount above this is not a ticket price. */
+export const MAX_REASONABLE_PRICE = 5000;
+
+/**
+ * The regex source of an amount: "20", "13.50", "1,288.50". A comma belongs to
+ * it only before exactly three digits, so "$12,50" and "$20,1000 seats" read as
+ * 12 and 20.
+ */
+export const AMOUNT = String.raw`\d+(?:,\d{3}(?!\d))*(?:\.\d+)?`;
+
+/** The text of a page, without its scripts and styles, on one line. */
+export function stripPriceHtml(html: string): string {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&(?:#36|#x24|dollar);/gi, "$$")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
-function asNumber(v: unknown): number | null {
+/** "1,288.50" → 1288.5 */
+export function toNumber(raw: string): number {
+  return Number.parseFloat(raw.replace(/,/g, ""));
+}
+
+/** A JSON-LD price, which is a number or a string. Only a thousands comma is dropped: "12,50" stays 12. */
+export function asNumber(v: unknown): number | null {
   if (typeof v === "number") return Number.isFinite(v) ? v : null;
   if (typeof v === "string") {
-    const n = Number.parseFloat(v);
+    const n = Number.parseFloat(v.replace(/,(?=\d{3}(?!\d))/g, ""));
     return Number.isFinite(n) ? n : null;
   }
   return null;
 }
+
+/** What a page asks for an event. One amount is both `min` and `max`. */
+export interface PriceRange {
+  min: number;
+  max: number;
+  currency: string;
+}
+
+/** The same from a page that also says when it is free: `isFree` with both amounts 0. */
+export interface PriceOrFree extends PriceRange {
+  isFree: boolean;
+}
+
+/* ---------------- JSON-LD Event.offers ---------------- */
 
 function readOfferPrice(
   offer: unknown,
@@ -110,7 +157,7 @@ function readOfferPrice(
   return null;
 }
 
-function scanOffersNode(node: unknown): JsonLdOffers | null {
+function scanOffersNode(node: unknown): PriceOrFree | null {
   if (!node || typeof node !== "object") return null;
   const obj = node as Record<string, unknown>;
   const type = obj["@type"];
@@ -171,7 +218,7 @@ function scanOffersNode(node: unknown): JsonLdOffers | null {
  * Tolerates malformed blocks (silently skipped) so a single broken JSON
  * island doesn't blank the entire page's price signal.
  */
-export function extractJsonLdOffers(html: string): JsonLdOffers | null {
+export function extractJsonLdOffers(html: string): PriceOrFree | null {
   if (!html) return null;
   const re = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
   for (const m of html.matchAll(re)) {

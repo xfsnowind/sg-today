@@ -4,22 +4,25 @@ import { useEffect, useMemo, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { Event } from "@sg-today/types";
-import { getEvents } from "@sg-today/supabase-client";
+import { getConcerts } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
+import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
-import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
-import { DateRangePicker, parseRangeParams, type DateRange } from "@/components/date-range-picker";
+import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
+import { DateRangePicker } from "@/components/date-range-picker";
+import { isRangeActive } from "@/lib/date-range";
 import {
+  CONCERT_FILTER_KEYS,
   applyConcertScope,
   concertFilterCounts,
   matchesConcertFilter,
   parseConcertFilter,
+  upcomingConcerts,
   type ConcertFilterKey,
 } from "@/lib/concert-filters";
 import { dedupConcerts, splitStadiumConcerts } from "@/lib/concert-rail-rank";
-import { ConcertFilters, ConcertFiltersMobile, type ConcertFilterCounts } from "./concert-filters";
 
 /**
  * Concerts run months out — measured to 2027-04 — so the picker's usual 30-day
@@ -52,6 +55,7 @@ function ConcertGrid({ events, priorityFrom }: { events: Event[]; priorityFrom: 
           event={event}
           priority={priorityFrom + i < 6}
           imageLoader={cfImageLoader}
+          singlePerformance
         />
       ))}
     </div>
@@ -66,6 +70,7 @@ export function ConcertsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("concerts");
+  const tFilters = useTranslations("concerts.filters");
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
 
@@ -82,26 +87,19 @@ export function ConcertsClient({
     return () => clearInterval(i);
   }, []);
 
-  const [active, setActiveState] = useUrlState<ConcertFilterKey | null>((params) =>
-    parseConcertFilter(params.get("filter")),
-  );
-  // A malformed bound ("abc", "2026-13-01") throws in the picker's Intl
-  // formatters, so validate the way the home page and /exhibitions do (#99).
-  const [range, setRangeState] = useUrlState<DateRange>((params) =>
-    parseRangeParams(params.get("from"), params.get("to")),
-  );
+  const [active, setActiveFilter] = useUrlParam("filter", parseConcertFilter);
+  const [range, setRange] = useUrlRange();
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
   // The server fetch is capped (its payload ships in the HTML), so pull the
-  // complete set once mounted. `fetchAll` is count-driven inside getEvents —
+  // complete set once mounted. `fetchAll` is count-driven inside getConcerts —
   // never a `batch.length < pageSize` heuristic, which has silently truncated
   // this codebase twice.
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        const { data } = await getEvents(await loadSupabase(), {
-          concertsOnly: true,
+        const { data } = await getConcerts(await loadSupabase(), {
           orderBy: "on_sale_at",
           fetchAll: true,
         });
@@ -123,12 +121,9 @@ export function ConcertsClient({
   }, []);
 
   const upcoming = useMemo(() => {
-    // Before the clock arrives, trust the query's own `start_time > now` bound
+    // Before the clock arrives, trust the query's own `isShowAhead` bound
     // rather than filtering against a value we do not have.
-    const fresh = now
-      ? events.filter((e) => new Date(e.start_time).getTime() > now.getTime())
-      : events;
-    return dedupConcerts(fresh);
+    return dedupConcerts(now ? upcomingConcerts(events, now) : events);
   }, [events, now]);
 
   // Search + date range, chips NOT applied. Every chip label — including
@@ -145,7 +140,7 @@ export function ConcertsClient({
   // The hero/see-all number tracks the scoped set for the same reason.
   const totalCount = scoped.length;
 
-  const counts: ConcertFilterCounts = useMemo(
+  const counts = useMemo(
     () => concertFilterCounts(upcoming, now ?? new Date(0), scope),
     [upcoming, now, scope],
   );
@@ -179,17 +174,7 @@ export function ConcertsClient({
       new_value: next ?? "all",
       total_count: totalCount,
     });
-    setActiveState(next);
-    // URL writes go through the native History API, not the router: this page
-    // is prerendered (see lib/url-state.ts), and the router this file used to
-    // take from next/navigation wrote /concerts?… on /zh/concerts, dropping the
-    // locale.
-    replaceSearchParams({ filter: next });
-  };
-
-  const setRange = (r: DateRange) => {
-    setRangeState(r);
-    replaceSearchParams({ from: r.from, to: r.to });
+    setActiveFilter(next);
   };
 
   const backLink = (
@@ -233,7 +218,19 @@ export function ConcertsClient({
     );
   }
 
-  const filtersActive = active !== null || !!range.from || !!range.to || !!search;
+  const filtersActive = active !== null || isRangeActive(range) || !!search;
+  const filters = {
+    keys: CONCERT_FILTER_KEYS,
+    labels: {
+      all: tFilters("all", { count: totalCount }),
+      "opening-soon": tFilters("openingSoon"),
+      "on-sale-recent": tFilters("onSaleRecent"),
+      "has-tickets": tFilters("hasTickets"),
+    },
+    counts,
+    active,
+    onChange: setActive,
+  };
 
   return (
     <div className="min-h-screen bg-white flex flex-col">
@@ -248,20 +245,10 @@ export function ConcertsClient({
           {/* Two genuinely different components, not a CSS variant — the mobile
               one is a native <select> under a styled pill. */}
           <div className="hidden sm:flex flex-wrap items-center gap-2">
-            <ConcertFilters
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFilters {...filters} />
           </div>
           <div className="sm:hidden">
-            <ConcertFiltersMobile
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFiltersMobile {...filters} ariaLabel={tFilters("ariaLabel")} />
           </div>
           <div className="ml-auto">
             <DateRangePicker

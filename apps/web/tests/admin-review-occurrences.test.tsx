@@ -2,7 +2,7 @@
  * /admin/review must render a recurring event from its occurrences, not from the
  * parent row's placeholder span (2026-08-25).
  *
- * See tests/occurrence-summary.test.ts for the full incident write-up. In short:
+ * See tests/lib/admin/occurrence-summary.test.ts for the full incident write-up. In short:
  * "Fan Swap Zone at Kallang Wave Mall" showed `3 Oct 2026, 8:00 am to 22 Dec
  * 2026, 8:00 am` for an event that runs 9 discrete afternoons, because the page
  * only ever read `start_time`/`end_time` and never queried `event_occurrences`.
@@ -37,7 +37,8 @@ function reviewRow(overrides: Row): Row {
     source: "sportshub",
     source_url: null,
     raw_date_text: null,
-    start_time: "2026-10-03T00:00:00.000Z",
+    // 3 Oct 2026, date only: SGT midnight, as PostgREST returns a timestamptz.
+    start_time: "2026-10-02T16:00:00+00:00",
     end_time: null,
     review_status: "needs_review",
     deepseek_response: null,
@@ -58,13 +59,13 @@ function occurrences(eventId: string, dates: string[]): Row[] {
   }));
 }
 
-// The incident's event: parent row first and last day as UTC-midnight
-// placeholders, nine discrete 12pm-7pm afternoons as occurrences.
+// The incident's event: parent row first and last day as date-only (SGT
+// midnight) placeholders, nine discrete 12pm-7pm afternoons as occurrences.
 const FAN_SWAP = reviewRow({
   id: "fan-swap",
   title: "Fan Swap Zone at Kallang Wave Mall",
-  start_time: "2026-10-03T00:00:00.000Z",
-  end_time: "2026-12-22T00:00:00.000Z",
+  start_time: "2026-10-02T16:00:00+00:00",
+  end_time: "2026-12-21T16:00:00+00:00",
   is_recurring: true,
 });
 const FAN_SWAP_DATES = [
@@ -176,13 +177,48 @@ describe("/admin/review occurrence rendering", () => {
   });
 
   it("suppresses the clock time on date-only placeholders", async () => {
-    // `T00:00:00.000Z` renders as "8:00 am" in Asia/Singapore. Printing that
-    // implies a start time no source published — it IS the reported bug.
+    // SGT midnight is the date-only marker. Printing "12:00 am" for it implies
+    // a start time no source published.
     await renderPage({
-      events: [reviewRow({ start_time: "2026-10-03T00:00:00.000Z" })],
+      events: [reviewRow({ start_time: "2026-10-02T16:00:00+00:00" })],
     });
     expect(screen.getByText("3 Oct 2026")).toBeInTheDocument();
-    expect(document.body.textContent).not.toMatch(/8:00 am/);
+    expect(document.body.textContent).not.toMatch(/12:00 am/);
+  });
+
+  it("shows a date-only visitsg card stored at SGT midnight as a date", async () => {
+    // The shape PR #377 writes for a card the STB listing dates without a time
+    // (`2026-12-24T16:00:00.000Z` for 25 Dec), read back through PostgREST.
+    await renderPage({
+      events: [
+        reviewRow({
+          source: "visitsg",
+          start_time: "2026-12-24T16:00:00+00:00",
+          end_time: "2027-01-01T16:00:00+00:00",
+        }),
+      ],
+    });
+    expect(screen.getByText("25 Dec 2026")).toBeInTheDocument();
+    expect(screen.getByText("to 2 Jan 2027")).toBeInTheDocument();
+  });
+
+  it("prints 8:00 am for a real 08:00 SGT start, which is UTC midnight (#361)", async () => {
+    // Deliberate change: UTC midnight used to read as date-only, because
+    // sportshub (#183) and visitsg (#261) wrote date-only days that way. It is
+    // also a real start time, and the public site shows it as 8:00 am. BNI's
+    // Eventbrite session, 8:00 am to 10:00 am, lost its start time here.
+    await renderPage({
+      events: [
+        reviewRow({
+          source: "eventbrite",
+          raw_date_text: "13 Aug 2026, 8:00 am - 10:00 am",
+          start_time: "2026-08-13T00:00:00+00:00",
+          end_time: "2026-08-13T02:00:00+00:00",
+        }),
+      ],
+    });
+    expect(screen.getByText("13 Aug 2026, 8:00 am")).toBeInTheDocument();
+    expect(screen.getByText("to 13 Aug 2026, 10:00 am")).toBeInTheDocument();
   });
 
   it("prints the clock time when the start has one", async () => {

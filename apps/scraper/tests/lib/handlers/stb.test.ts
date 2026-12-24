@@ -1,42 +1,50 @@
 import { describe, it, expect } from "vitest";
-import { isSGTMidnight } from "@sg-today/types";
 import { parseDate, handle } from "../../../src/lib/handlers/stb.js";
 
-// The STB card gives a day and no time, so parseDate returns that day's SGT
-// midnight, 16:00 UTC the day before. Until #261 it returned UTC midnight
-// ("2026-04-15T00:00:00.000Z"), which is 08:00 SGT, and the site showed
-// "8:00 am" for a time nobody published.
+// A card gives a day and no time, so parseDate returns that day's SGT midnight.
+// Deliberately changed (#261): it was UTC midnight, "2026-04-15T00:00:00.000Z",
+// which is 08:00 SGT, and the site showed "8:00 am" for a time nobody published.
 describe("parseDate", () => {
-  it("parses a valid MM-DD-YYYY date to SGT midnight of that day", () => {
+  it("parses a valid MM-DD-YYYY date", () => {
     const result = parseDate("04-15-2026");
-    expect(result).toBe("2026-04-14T16:00:00.000Z");
-    expect(isSGTMidnight(result)).toBe(true);
-  });
-
-  it("no longer returns UTC midnight, which reads as 08:00 SGT (deliberate, #261)", () => {
-    expect(parseDate("12-25-2026")).not.toBe("2026-12-25T00:00:00.000Z");
+    expect(result).toBe("2026-04-15T00:00:00+08:00");
   });
 
   it("parses January 1st correctly", () => {
     const result = parseDate("01-01-2026");
-    expect(result).toBe("2025-12-31T16:00:00.000Z");
+    expect(result).toBe("2026-01-01T00:00:00+08:00");
   });
 
   it("parses December 31st correctly", () => {
     const result = parseDate("12-31-2026");
-    expect(result).toBe("2026-12-30T16:00:00.000Z");
+    expect(result).toBe("2026-12-31T00:00:00+08:00");
   });
 
   it("parses leap year date Feb 29", () => {
     const result = parseDate("02-29-2024");
-    expect(result).toBe("2024-02-28T16:00:00.000Z");
+    expect(result).toBe("2024-02-29T00:00:00+08:00");
   });
 
-  // Pinned as it is today, not as it should be (#269): a DD-MM-YYYY
-  // "15-04-2026" fits the MM-DD-YYYY regex, and parseDate does not check the
-  // month range, so month 15 rolls over into March of the next year.
-  it("rolls an out-of-range month over instead of rejecting it (15-04-2026)", () => {
-    expect(parseDate("15-04-2026")).toBe("2027-03-03T16:00:00.000Z");
+  // Deliberately changed (#269): a DD-MM-YYYY "15-04-2026" fits the MM-DD-YYYY
+  // regex, and `Date.UTC(2026, 14, 4)` rolled month 15 over into March of the
+  // NEXT year — an event dated 11 months out with nothing to show for it. The
+  // calendar now decides, and a card STB dates unreadably is reported by
+  // `reportUndatedCards` instead of being dated wrongly.
+  it("rejects an out-of-range month (15-04-2026), which used to read as 4 Mar 2027", () => {
+    expect(parseDate("15-04-2026")).toBeNull();
+  });
+
+  it("rejects a day its month does not have", () => {
+    // Date.UTC rolled these into the next month without a word.
+    expect(parseDate("04-31-2026")).toBeNull();
+    expect(parseDate("02-30-2026")).toBeNull();
+    expect(parseDate("02-29-2027")).toBeNull();
+    expect(parseDate("00-10-2026")).toBeNull();
+    expect(parseDate("06-00-2026")).toBeNull();
+  });
+
+  it("still parses 29 Feb of a leap year", () => {
+    expect(parseDate("02-29-2028")).toBe("2028-02-29T00:00:00+08:00");
   });
 
   it("returns null for YYYY-MM-DD format", () => {

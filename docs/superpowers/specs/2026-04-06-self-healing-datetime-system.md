@@ -236,11 +236,11 @@ apps/scraper/src/sources/  # Scrapers: fetch + call extractDateTime() pipeline; 
 
 ## Components
 
-### 1. Rule Engine (apps/scraper/src/lib/rule-engine.ts)
+### 1. Rule Engine (apps/scraper/src/lib/rules/rule-engine.ts)
 
 Loads active rules for a source from DB, caches per run, tries in priority order.
 
-### 2. Validator (apps/scraper/src/lib/validator.ts)
+### 2. Validator (apps/scraper/src/lib/audit/validator.ts)
 
 Checks extracted result for:
 - Midnight UTC from time-providing sources
@@ -248,14 +248,14 @@ Checks extracted result for:
 - Expired (end in past)
 - Past start for future events
 
-### 3. DeepSeek Client (apps/scraper/src/lib/deepseek.ts)
+### 3. DeepSeek Client (apps/scraper/src/lib/deepseek/deepseek.ts)
 
 - Calls DeepSeek API with the prompt above
 - Parses JSON response
 - Self-validates: runs extracted function against raw_text, checks output matches
 - Returns: { extracted, is_reusable, rule, confidence, valid }
 
-### 4. Auto-Fix Pipeline (apps/scraper/src/lib/auto-fix.ts)
+### 4. Auto-Fix Pipeline (apps/scraper/src/lib/autofix/auto-fix.ts)
 
 Orchestrates the decision tree:
 
@@ -282,7 +282,7 @@ function autoFix(event, rawText, source):
     return { resolved: false }
 ```
 
-### 5. Email Service (apps/scraper/src/lib/email.ts)
+### 5. Email Service (apps/scraper/src/lib/digest/email.ts)
 
 Resend API. One digest per scrape run:
 

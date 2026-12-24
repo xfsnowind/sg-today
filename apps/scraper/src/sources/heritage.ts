@@ -18,16 +18,14 @@
  * Legal: robots.txt fully open; no ToS page (only a privacy notice); no
  * anti-scraping clause. Tier 🟢 LOW. See docs/legal-compliance-audit.md.
  */
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import {
   parseHeritageFestDate,
   looksLikeHeritagePlaceholder,
 } from "../lib/handlers/heritage-fest-date.js";
-import type { EventInsert, ScraperEvent, OccurrenceInsert } from "@sg-today/types";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import type { ScraperEvent, OccurrenceInsert } from "@sg-today/types";
 
 const ORIGIN = "https://www.heritage.sg";
 const FETCH_TIMEOUT_MS = 15_000;
@@ -72,23 +70,18 @@ async function fetchHtml(
   fetchFn: typeof fetch,
   source = "heritage",
 ): Promise<string | null> {
-  try {
-    const res = await fetchFn(url, {
-      headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.warn(`[${source}] HTTP ${res.status} for ${url}`);
-      recordFetchFailure({ source, url, status: res.status });
-      return null;
-    }
-    return await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.warn(`[${source}] fetch error for ${url}: ${message}`);
-    recordFetchFailure({ source, url, error: message });
-    return null;
-  }
+  const page = await fetchTextRecorded(
+    source,
+    url,
+    { headers: BROWSER_HEADERS, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) },
+    fetchFn,
+  );
+  if (page.ok) return page.body;
+  const why = page.status
+    ? `HTTP ${page.status} for ${url}`
+    : `fetch error for ${url}: ${page.error}`;
+  console.warn(`[${source}] ${why}`);
+  return null;
 }
 
 // ----- Museum exhibitions --------------------------------------------------
@@ -152,14 +145,13 @@ function todaySgtMidnightIso(now: Date): string {
   return new Date(`${ymd}T00:00:00+08:00`).toISOString();
 }
 
-function museumCardToEvent(card: MuseumCard, venue: string, now: Date): EventInsert {
+function museumCardToEvent(card: MuseumCard, venue: string, now: Date): ScraperEvent {
   const isFree = true; // NHB museum exhibitions are free admission.
   return {
     title: card.title,
     description: card.description,
     start_time: todaySgtMidnightIso(now),
     end_time: null,
-    category: categorizeEvent(card.title, card.description, isFree, "heritage-museum"),
     price_min: null,
     price_max: null,
     currency: "SGD",
@@ -174,10 +166,16 @@ function museumCardToEvent(card: MuseumCard, venue: string, now: Date): EventIns
   };
 }
 
-export async function scrapeHeritageMuseum(
+export const scrapeHeritageMuseum = defineSource({
+  source: "heritage-museum",
+  listing: "partial",
+  collect: collectHeritageMuseum,
+});
+
+async function collectHeritageMuseum(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<{ found: number; created: number; updated: number }> {
+): Promise<PartlyCollected | null> {
   const all: ScraperEvent[] = [];
   for (const { slug, venue } of MUSEUMS) {
     const html = await fetchHtml(
@@ -190,9 +188,8 @@ export async function scrapeHeritageMuseum(
     for (const c of cards) all.push(museumCardToEvent(c, venue, now));
   }
   console.log(`[heritage-museum] Found ${all.length} exhibitions`);
-  if (all.length === 0) return { found: 0, created: 0, updated: 0 };
-  const { created, updated } = await upsertEvents(all);
-  return { found: all.length, created, updated };
+  if (all.length === 0) return null;
+  return { events: all };
 }
 
 // ----- Festival programmes -------------------------------------------------
@@ -255,7 +252,6 @@ function festCardToEvent(card: FestCard, now: Date): ScraperEvent {
     description: card.description,
     start_time: todaySgtMidnightIso(now),
     end_time: null,
-    category: categorizeEvent(card.title, card.description, isFree, "heritage-fest"),
     price_min: null,
     price_max: null,
     currency: "SGD",
@@ -286,13 +282,19 @@ function festCardToEvent(card: FestCard, now: Date): ScraperEvent {
   return ev;
 }
 
-export async function scrapeHeritageFest(
+export const scrapeHeritageFest = defineSource({
+  source: "heritage-fest",
+  listing: "partial",
+  collect: collectHeritageFest,
+});
+
+async function collectHeritageFest(
   fetchFn: typeof fetch = fetch,
   now: Date = new Date(),
-): Promise<{ found: number; created: number; updated: number }> {
+): Promise<PartlyCollected | null> {
   const base = `${ORIGIN}/sgheritagefest/programmes`;
   const firstHtml = await fetchHtml(base, fetchFn, "heritage-fest");
-  if (!firstHtml) return { found: 0, created: 0, updated: 0 };
+  if (!firstHtml) return null;
 
   const lastPage = Math.min(maxFestPage(firstHtml), MAX_FEST_PAGES);
   const seen = new Set<string>();
@@ -313,14 +315,9 @@ export async function scrapeHeritageFest(
   }
 
   console.log(`[heritage-fest] Found ${all.length} programmes across ${lastPage} page(s)`);
-  if (all.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (all.length === 0) return null;
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(all, {
-    afterWrite: (written) => persistPendingOccurrences("heritage-fest", written),
-  });
-
-  return { found: all.length, created, updated };
+  return { events: all };
 }
 
 export { looksLikeHeritagePlaceholder };

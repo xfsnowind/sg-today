@@ -89,7 +89,7 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | F22 | Search answered by the concert rail, so no "No matches" | N | stays at unit level (`home-page.test.tsx` "the concert rail follows the search"). Separating the three `events` reads in a route mock would tie the test to the query shape SWL-02 changes | — |
 | F23 | Search from a non-self-filtering page routes to home, keeps `/zh` | N | — | E2E-06 |
 | F24 | `/` keyboard shortcut focuses search | N | — | E2E-05 |
-| F25 | Browse empty state "Nothing here yet" + 3 recovery chips | N | unit only (`home-page.test.tsx`). Each chip commits date and category in one `applyFilters` call | E2E-02 |
+| F25 | Browse empty state "Nothing here yet" + 3 recovery chips | N | unit only (`home-page.test.tsx`). Each chip commits date and category in one `apply` call | E2E-02 |
 | F26 | Fetch error + Retry + contact link | N | — | E2E-03 |
 | F27 | Loading overlay (`role="status"`) | P | used only as a wait (test2:107, test3:337). Never asserted to appear | E2E-04 |
 | F28 | Load More | P | conditional, and `>=` cannot fail (test3:224-230) | E2E-12, X-07 |
@@ -206,7 +206,7 @@ Status: **C** covered, **P** partly covered (what is missing is named), **N** no
 | F102 | Runs: sessions, day paging, date filter, audit buttons, trigger, load-error alert | N | unit only (`admin-runs-*.test.tsx`) | E2E-42 |
 | F103 | Scrapers schedule table | N | — | E2E-42 |
 | F104 | Logout | N | — | E2E-42 |
-| F105 | Rule sandbox: Test Rule on review and Run preview on rules run the body in an opaque-origin Worker (`lib/rule-sandbox.ts`) | C | test15:136, :187 | — |
+| F105 | Rule sandbox: Test Rule on review and Run preview on rules run the body in an opaque-origin Worker (`lib/admin/rule-sandbox.ts`) | C | test15:136, :187 | — |
 
 ## 3. Spec drift
 
@@ -298,7 +298,7 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | E2E-07 | Mobile search overlay | tap "Open search", type, wait, press Escape | the search box is visible and focused. URL gains `?search=`. After Escape the overlay is gone and the URL keeps the search. Replaces test4-mobile:110-125 | M | G | SWC-17 |
 | E2E-08 | Time sections and cards under a fixed clock | fixture of one day, with rows at 09:00, 14:00, 20:00, one sold out, 12 rows in one section. Load `?mockDate=…T08:00`, then `T20:00`, then `?date=tomorrow&mockDate=…T20:00` | 08:00: three section headings in time order with their counts, no "Ended". 20:00: After Dark is first, Early Birds and Afternoon Plans show "Ended" and come after it, and the sold-out card is last in its section. Tomorrow: no "Ended". Card anatomy: time, venue, category chips, the price label for a paid row and none for a free row. "View all 12" expands, the bottom "Collapse …" shrinks it back to 10. Replaces the vacuous test2 steps | B | F | SWC-03, SWC-18, SWC-19, SWC-11 |
 | E2E-09 | Multi-day grouping | fixture spanning Mon-Sun plus one row that started before the window. On a Friday mockDate click This Weekend, then This Week. On a Saturday click Next Week | headings only for the days in the window, in order, with "Today"/"Tomorrow" labels where they apply. The row that started earlier sits under the first day of the window. No time-of-day headings and no exhibition rail on these views | D | F | SWC-18, SWC-19 |
-| E2E-10 | Card labels follow the dev clock | fixture row ending at 10:00 on a 2099 day. Load `/?search=x&mockDate=2099-…T14:00` | the card shows the "Ended" badge and is dimmed. `test.fail()` until SWC-03 step 2: today `EventCard` reads the real clock, so it shows no badge **(inferred)** | D | F | SWC-03, SWC-10 |
+| E2E-10 | Card labels follow the dev clock | fixture row ending at 10:00 on a 2099 day. Load `/?search=x&mockDate=2099-…T14:00` | the card shows the "Ended" badge and is dimmed. `EventCard` follows the mocked clock since SWC-03 step 2 | D | F | SWC-03, SWC-10 |
 | E2E-11 | Headline number equals what is shown | fixture of N timed rows + M all-day rows, one all-day row duplicated as two occurrences | hero stat, the active pill's `· N` and the range trigger count all equal N + M (deduped), the number of cards and rail cards actually on screen | B | F | SWC-05, SWC-20, SWL-03 |
 | E2E-12 | Load More | `?date=past` with the first `events` response a full page (`PAGE_SIZE` rows), the next one short | Load More is visible. A click strictly increases the card count, and the button then disappears | D | F | SWC-02 |
 | E2E-13 | Report modal (desktop) | hover a card, click "Report event issue", pick two issues, type details, Submit (stub 200). Reopen and press Escape. Reopen and click the backdrop. Stub 500 and submit | a `role="dialog"` named after the event. The stubbed request body carries `event_id` and both issue ids. A success heading, and Done closes the dialog. Escape and backdrop each remove it. On 500 an error line shows and the dialog stays open. The card link is not followed at any point (no new page) | D | F + S | SWC-10, SWC-16, SWL-09 |
@@ -372,7 +372,7 @@ Columns: **Project** D desktop, M mobile, B both. **Data**: G gate only (no spec
 | X-09 | test3:142-154 | "reset" is a `goto`, not the click path | click Today and All, then assert the clean URL |
 | X-10 | test4-mobile:110-125 | no `expect`, two early returns | delete. E2E-07 replaces it |
 | X-11 | test1:194-207, test4-mobile:129-146 | return early on short pages. State read from `opacity-*` classes | after the gate, settle with `role="status"` count 0, scroll absolutely, and fail if the page cannot scroll. Read the state with `toHaveCSS("opacity", …)`, not the class names. The button stays focusable while invisible (`scroll-to-top.tsx:23-33`). Making it unfocusable while hidden would change the output, so it is not done (#69 D10, D11) |
-| X-12 | `.sticky.top-14` in test1, test2, test4-mobile, test4-mobile-exhibitions, test8, test12, test12-mobile. test13:282 `div.sticky.top-0 .hidden.sm\:flex` | layout classes as locators | locate each bar through a control inside it that already has a role and a name (a date pill, the category `tablist`, the search box), for example `page.locator("div", { has: page.getByRole("tablist") })`. Giving the bars an accessible name would change the rendered output, so it is not done (#69 D10, D11). The `boundingBox().y` checks are behaviour and stay |
+| X-12 | `.sticky.top-14` in test1, test2, test4-mobile, test4-mobile-exhibitions, test8, test12, test12-mobile. test13:282 `div.sticky.top-0 .hidden.sm\:flex` | layout classes as locators | locate each bar through a control inside it that already has a role and a name (a date pill, the category filter `group`, the search box), for example `page.locator("div", { has: page.getByRole("group") })`. Giving the bars an accessible name would change the rendered output, so it is not done (#69 D10, D11). The `boundingBox().y` checks are behaviour and stay |
 | X-13 | test4-mobile-exhibitions:130-140, :142-169 | drag handle by `.h-1.w-10` (decorative, `aria-hidden`). Backdrop by `bg-black` class | delete the handle step. Backdrop: keep the tap-dismiss step (:205) and drop the class scan |
 | X-14 | test8:193-207, test8:456-457 | duplicate of test8:433. Dead `export type` | delete both |
 | X-15 | test8:122-127, test13:52-54 | "computed colour is truthy" passes for any colour | delete the colour check, keep the span text check |
@@ -408,7 +408,7 @@ Each step ends with `pnpm --dir apps/web test:e2e` green, with the skip count re
 | 10 | Tier 2 cases, then the spec rewrite ([section 3](#3-spec-drift)) | steps 1-2 | every flow then has one test. Update `docs/e2e-test-spec.md`, `e2e/README.md` §7/§10 and the test count in `CLAUDE.md` in the same series |
 | 11 | Tier 3 cases | — | when convenient |
 
-A `test.fail()` case (E2E-10) is committed before its finding. The commit of SWC-03 step 2 removes the annotation. Playwright fails a `test.fail()` test that passes, so each fix leaves a check behind.
+E2E-10 was committed as a `test.fail()` case before its finding, and the commit of SWC-03 step 2 removed the annotation. Playwright fails a `test.fail()` test that passes, so each fix leaves a check behind.
 
 ## 8. Not determined
 

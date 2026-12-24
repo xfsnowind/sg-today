@@ -1,3 +1,5 @@
+import type { DateFields } from "./time";
+
 /**
  * Structured schema.org `Schedule` for recurring events (I4).
  *
@@ -19,7 +21,11 @@ export interface SchedulePattern {
   repeatFrequency: "P1D" | "P1W" | "P2W" | "P1M";
   /** Weekdays the event runs on (only meaningful for P1W / P2W / P1M). */
   byDay?: SchedulePatternByDay[];
-  /** Local clock-time start, HH:MM (no timezone — see scheduleTimezone). */
+  /**
+   * Local clock-time start, HH:MM (no timezone — see scheduleTimezone). A pattern
+   * with `byDay` and no start has sessions at several times: each occurrence row
+   * holds its own.
+   */
   startTime?: string;
   /** Local clock-time end, HH:MM. */
   endTime?: string;
@@ -98,6 +104,14 @@ export interface Event {
    */
   _parent_start_time?: string;
   _parent_end_time?: string | null;
+  /**
+   * Set by `getConcerts` on a recurring concert, or a run
+   * stored as one row without clock times (#461), with more than one
+   * performance still ahead: all of them, soonest first. The row's own
+   * `start_time`/`end_time` are the first. A date filter must match any of
+   * them, not just the next (#417).
+   */
+  _upcoming_performances?: { start_time: string; end_time: string | null }[];
 }
 
 export interface Venue {
@@ -117,72 +131,10 @@ export interface Category {
   is_active: boolean;
 }
 
-export interface ScraperRun {
-  id: string;
-  source: string;
-  started_at: string;
-  finished_at: string | null;
-  events_found: number;
-  events_created: number;
-  events_updated: number;
-  status: "success" | "failed" | "partial";
-  error_message: string | null;
-}
-
 export type DateFilter = "today" | "tomorrow" | "weekend" | "week" | "next-week" | "past";
 
-export interface EventFilters {
-  category?: string;
-  date?: DateFilter;
-  /**
-   * Arbitrary date-range lower bound (YYYY-MM-DD, SGT day). When either
-   * `from` or `to` is set, the range takes precedence over `date`.
-   * Missing `from` defaults to today (SGT).
-   */
-  from?: string;
-  /** Arbitrary date-range upper bound (YYYY-MM-DD, SGT day, inclusive). Missing `to` = open-ended. */
-  to?: string;
-  search?: string;
-  offset?: number;
-  limit?: number;
-  /**
-   * Fetch the WHOLE window instead of a single `limit`-sized page: Query 1
-   * (non-recurring) pages internally until the exact match count is reached,
-   * so the result is complete regardless of the PostgREST db-max-rows clamp.
-   * Ignored for `date: "past"` (the archive has no lower bound — a whole-
-   * window walk would pull the full history) — past keeps offset/limit
-   * pagination. Bounded server surfaces (SSR/SSG/feed/markdown) should NOT
-   * set this: the payload is embedded in the rendered output.
-   */
-  fetchAll?: boolean;
-  /**
-   * Future concerts regardless of the `date` window (#60): category contains
-   * music AND start_time > now. Deliberately bypasses every `date` branch —
-   * the point of the concert section is that it is NOT bound to "today".
-   *
-   * NOTE: the server's `now` is the last Cloudflare build time (there is no
-   * ISR — see docs/deployment-and-ops.md), so consumers MUST re-filter
-   * client-side against a live clock. This flag bounds the payload; it is not
-   * authoritative.
-   */
-  concertsOnly?: boolean;
-  /** Sort column. Default `start_time`. */
-  orderBy?: "start_time" | "on_sale_at";
-  /**
-   * Restrict to one scraper source. Added for the /concerts SSR payload:
-   * a bounded read ordered by `on_sale_at` contained ZERO thekallang rows
-   * (every headliner has a null release time, so they sort to the tail of
-   * ~250), and ordering by `start_time` instead still cut 19 of 22 because
-   * 100 chronological rows only reach a month out. Fetching the headliners
-   * explicitly is the only way a bounded payload can guarantee them.
-   *
-   * A list restricts to any of those sources: /exhibitions reads only the
-   * sources that can list an exhibition (#79).
-   */
-  source?: string | readonly string[];
-  /** Dev-only: override current date for testing (YYYY-MM-DD format, SGT noon) */
-  mockDate?: string;
-}
+/** The days a list is showing: a preset, or a range that the reader chose. */
+export type DateView = DateFilter | "range";
 
 export interface EventInsert {
   title: string;
@@ -233,7 +185,13 @@ export interface OccurrenceInsert {
  * Used during scraper runs to carry occurrence data from parsing to persistence.
  * Transient fields (prefixed with _) are stripped before DB upsert.
  */
-export interface ScraperEvent extends EventInsert {
+export interface ScraperEvent extends Omit<EventInsert, "category"> {
+  /**
+   * `upsertEvents` computes the stored category from the title, the description,
+   * the price and `_categoryHint`, and never reads this one. Only sportshub sets
+   * it, to choose the events whose ticket releases it reads.
+   */
+  category?: string[];
   /** Occurrences parsed from source, pending write to event_occurrences table */
   _pendingOccurrences?: OccurrenceInsert[];
   /**
@@ -248,18 +206,34 @@ export interface ScraperEvent extends EventInsert {
   _pendingOnSaleText?: string;
   /**
    * The label the source classifies the event by: a CMS tag, genre, pill
-   * category, event type or venue (#86). `upsertEvents` recomputes every
-   * category and ignores the source's own `category`, so this is how the label
-   * reaches the stored row: it categorizes `${hint} ${title}`. Never stored.
+   * category, event type or venue (#86). `upsertEvents` categorizes
+   * `${hint} ${title}`, so this is how the label reaches the stored row. Never
+   * stored.
    */
   _categoryHint?: string | null;
+  /**
+   * The row read the source's sold-out signal this run (#404). `upsertEvents`
+   * normally keeps a stored known sold-out state when a row is not known,
+   * because "not known" usually means "did not look". A row with this set did
+   * look and found nothing, so the stored state is stale: onepa reports only
+   * cancellation, and a reinstated event would otherwise stay "Sold out".
+   * Never stored.
+   */
+  _soldOutObserved?: boolean;
+  /**
+   * The page that names the fee was not read this run: it failed to load (#346)
+   * or named none (#441), and the listing card shows no amount. `upsertEvents`
+   * then keeps the fee, or the "free", that an earlier run stored, instead of
+   * replacing it on the card's word. Never stored.
+   */
+  _feeUnread?: boolean;
 }
 
 /**
  * One ticket-release window (#61).
  *
  * Times are UTC instants; the source states SGT wall clock and the scraper
- * converts via `lib/sgt-time.ts`. Never store the wall-clock string — verified
+ * converts via `lib/dates/sgt-time.ts`. Never store the wall-clock string — verified
  * by execution that reading an offset-bearing ISO as SGT silently shifts it 8
  * hours while reporting itself valid.
  */
@@ -292,12 +266,7 @@ export interface DateFormatRule {
 }
 
 export interface DeepSeekResponse {
-  extracted: {
-    start_date: string | null;
-    start_time: string | null;
-    end_date: string | null;
-    end_time: string | null;
-  };
+  extracted: DateFields;
   is_reusable: boolean;
   /**
    * Whether a single regex + short JS function could reliably parse this format's
@@ -328,38 +297,3 @@ export interface VenueInsert {
   area?: string | null;
   website?: string | null;
 }
-
-export const CATEGORIES = [
-  { id: "all", label: "All", icon: "✦" },
-  { id: "music", label: "Music & Nightlife", icon: "🎵" },
-  { id: "arts", label: "Arts & Culture", icon: "🎨" },
-  { id: "food", label: "Food & Drink", icon: "🍜" },
-  { id: "sports", label: "Sports & Fitness", icon: "⚽" },
-  { id: "family", label: "Family & Kids", icon: "👨‍👩‍👧" },
-  { id: "tech", label: "Tech", icon: "💻" },
-  { id: "workshops", label: "Workshops & Classes", icon: "🎓" },
-  { id: "others", label: "Others", icon: "📌" },
-] as const;
-
-// `label` is a fallback only — apps/web resolves `id` through next-intl
-// (`timeSection.morning|afternoon|evening`) so the section heading follows
-// the active locale. Keeping the English label here lets non-i18n consumers
-// (scraper logs, CLI utilities) print a sensible name without pulling in
-// translation files.
-export const TIME_SECTIONS = [
-  { id: "morning", label: "Early Birds", icon: "🌅", startHour: 0, endHour: 12 },
-  { id: "afternoon", label: "Afternoon Plans", icon: "☀️", startHour: 12, endHour: 18 },
-  { id: "evening", label: "After Dark", icon: "🌙", startHour: 18, endHour: 24 },
-] as const;
-
-export const CATEGORY_GRADIENTS: Record<string, [string, string]> = {
-  music: ["#f0e8ff", "#e8f0ff"],
-  food: ["#fff5e0", "#fff0e0"],
-  sports: ["#e0fff5", "#e0f5ff"],
-  arts: ["#e0f0ff", "#ece0ff"],
-  workshops: ["#fff0e0", "#fff5e0"],
-  tech: ["#e0f0ff", "#e0e8ff"],
-  family: ["#ffe8f0", "#ffe0e8"],
-  free: ["#e0fff5", "#e8fff0"],
-  others: ["#f0f0f0", "#e8e8e8"],
-};

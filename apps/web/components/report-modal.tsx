@@ -1,55 +1,16 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import type { Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
-import { formatTime } from "@/lib/event-utils";
+import { formatTime } from "@/lib/events/display";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
+import { useNow } from "@/lib/render-clock";
+import { useScrollLock } from "@/lib/use-scroll-lock";
+import { REPORT_ISSUES, type ReportIssueId, type ReportPayload } from "@/lib/forms/report-issues";
 import { useLocale, useTranslations } from "next-intl";
 import type { Locale } from "@/i18n/routing";
-
-const ISSUE_TYPES = [
-  { id: "wrong_date", labelKey: "wrongDate", icon: "📅" },
-  { id: "wrong_time", labelKey: "wrongTime", icon: "🕐" },
-  { id: "wrong_venue", labelKey: "wrongVenue", icon: "📍" },
-  { id: "wrong_price", labelKey: "wrongPrice", icon: "💰" },
-  { id: "cancelled", labelKey: "cancelled", icon: "🚫" },
-  { id: "sold_out", labelKey: "soldOutOption", icon: "🎟️" },
-  { id: "other", labelKey: "other", icon: "💬" },
-] as const;
-
-type IssueType = (typeof ISSUE_TYPES)[number]["id"];
-
-/**
- * Decide where a Tab keypress should move focus to keep it trapped in the
- * dialog, or null to let native Tab order proceed. On open, focus sits on the
- * panel itself (tabIndex -1), so BOTH the panel and the last control must wrap
- * forward to the first control — the round-3 M2 bug was that the forward branch
- * only handled `last`, so the first Tab after open escaped the dialog.
- */
-export function computeTrapTarget({
-  active,
-  first,
-  last,
-  panel,
-  shiftKey,
-  insidePanel = true,
-}: {
-  active: Element | null;
-  first: HTMLElement;
-  last: HTMLElement;
-  panel: HTMLElement | null;
-  shiftKey: boolean;
-  insidePanel?: boolean;
-}): HTMLElement | null {
-  // M6 (round-4): focus escaped the dialog — an async re-render (e.g. the
-  // success view removing the chips/textarea the user had focused) can drop
-  // focus to <body>, which is neither first/last/panel, so the old code
-  // returned null and the NEXT Tab left the dialog entirely, defeating
-  // aria-modal. When focus is outside the panel, pull it back to the near edge.
-  if (!insidePanel) return shiftKey ? last : first;
-  if (shiftKey) return active === first || active === panel ? last : null;
-  return active === last || active === panel ? first : null;
-}
 
 export function ReportModal({
   event,
@@ -62,7 +23,8 @@ export function ReportModal({
 }) {
   const t = useTranslations("report");
   const locale = useLocale() as Locale;
-  const [selected, setSelected] = useState<Set<IssueType>>(new Set());
+  const now = useNow();
+  const [selected, setSelected] = useState<Set<ReportIssueId>>(new Set());
   const [details, setDetails] = useState("");
   const [status, setStatus] = useState<"idle" | "sending" | "done" | "error">("idle");
   const panelRef = useRef<HTMLDivElement>(null);
@@ -78,61 +40,18 @@ export function ReportModal({
 
   // Wrapped close so abandonment vs successful submission shows up in GA4
   // as a `report_event_close` event with `submitted` true/false.
-  const closeWithTracking = useCallback(() => {
+  const closeWithTracking = () => {
     trackEvent("report_event_close", {
       event_title: event.title,
       event_source: event.source,
       submitted: status === "done",
     });
     onClose();
-  }, [event.title, event.source, status, onClose]);
+  };
 
-  // Close on Escape + trap Tab focus within the dialog (M4). aria-modal="true"
-  // promises focus stays inside; without a trap, Tab off the last control lands
-  // on the backdrop-covered page behind the modal. Wrap focus at both ends.
-  useEffect(() => {
-    if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        closeWithTracking();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const panel = panelRef.current;
-      if (!panel) return;
-      const focusables = panel.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), textarea:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      );
-      if (focusables.length === 0) return;
-      const first = focusables[0];
-      const last = focusables[focusables.length - 1];
-      const active = document.activeElement;
-      const insidePanel = active === panel || (!!active && panel.contains(active));
-      const target = computeTrapTarget({
-        active,
-        first,
-        last,
-        panel,
-        shiftKey: e.shiftKey,
-        insidePanel,
-      });
-      if (target) {
-        e.preventDefault();
-        target.focus();
-      }
-    };
-    window.addEventListener("keydown", handler);
-    return () => window.removeEventListener("keydown", handler);
-  }, [open, closeWithTracking]);
+  useFocusTrap(panelRef, open, closeWithTracking);
 
-  // Lock body scroll
-  useEffect(() => {
-    if (!open) return;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = "";
-    };
-  }, [open]);
+  useScrollLock(open);
 
   // Focus management (M9): move focus into the dialog on open so the screen
   // reader enters it, and restore focus to the trigger (the flag button) on
@@ -154,7 +73,7 @@ export function ReportModal({
     if (panel && !panel.contains(document.activeElement)) panel.focus();
   }, [open, status]);
 
-  const toggle = useCallback((id: IssueType) => {
+  const toggle = useCallback((id: ReportIssueId) => {
     setSelected((prev) => {
       const next = new Set(prev);
       if (next.has(id)) next.delete(id);
@@ -180,7 +99,7 @@ export function ReportModal({
           event_venue: event.venue?.name ?? null,
           issues: [...selected],
           details: details.trim() || null,
-        }),
+        } satisfies ReportPayload),
       });
       if (!res.ok) throw new Error("Failed");
       trackEvent("report_event_submit", {
@@ -201,26 +120,22 @@ export function ReportModal({
 
   if (!open) return null;
 
-  const timeStr = formatTime(
-    event.start_time,
-    event.end_time,
-    event.source,
-    undefined,
-    event.is_recurring,
-    locale,
-  );
+  const timeStr = formatTime(event, { locale, now });
 
-  return (
+  // Portalled out of the card's link: a dimmed card's filter would pin this
+  // fixed layer to the card and fade it (#290), and a middle click would open
+  // the event (#291). React still bubbles its events to the card.
+  return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
       onClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
-        if (e.target === e.currentTarget) closeWithTracking();
       }}
     >
-      {/* Backdrop */}
+      {/* Backdrop: it covers the layer, so every click outside the panel lands here (#351). */}
       <div
+        onClick={closeWithTracking}
         className="absolute inset-0 bg-black/40 backdrop-blur-[2px]"
         style={{ animation: "fadeIn 200ms ease-out" }}
       />
@@ -319,7 +234,7 @@ export function ReportModal({
                 {t("whatsWrong")}
               </p>
               <div className="flex flex-wrap gap-2">
-                {ISSUE_TYPES.map((issue) => {
+                {REPORT_ISSUES.map((issue) => {
                   const active = selected.has(issue.id);
                   return (
                     <button
@@ -396,6 +311,7 @@ export function ReportModal({
           to { opacity: 1; transform: translateY(0); }
         }
       `}</style>
-    </div>
+    </div>,
+    document.body,
   );
 }

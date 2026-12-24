@@ -1,0 +1,106 @@
+=== sends
+
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=1
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  authorization: 8 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=2
+  accept: application/json
+  accept-language: en-US,en;q=0.9
+  authorization: 8 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+GET https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=1
+GET https://www.onepa.gov.sg/-api/carousels/recommendation-commerce-tile?productType=event&tiles=48&UpcomingEvents=true&page=2
+row: {source_id:pa-1,start_time:2027-01-05T09:00:00+08:00,end_time:2027-01-05T12:00:00+08:00,price_min:5,price_max:null,source_url:https://www.onepa.gov.sg/events/durian-tour-e1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: Unexpected end of JSON input
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"Unexpected end of JSON input","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, not JSON
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: Unexpected token '<', "<html>Just"... is not valid JSON
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"Unexpected token '<', \"<html>Just\"... is not valid JSON","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, null
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: Cannot read properties of null (reading 'access_token')
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"Cannot read properties of null (reading 'access_token')","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, {}
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] the token request answered 200 without a token
+warn: [onepa] no token — skipping run
+digest, structure warning: {"count":1,"detail":"the token request answered 200 without a token","selector":"access_token","source":"onepa","url":"https://www.onepa.gov.sg/-api/auth/user/anonymous-token"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token request failed: HTTP 403
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"source":"onepa","status":403,"urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token request failed: HTTP 404
+warn: [onepa] no token — skipping run
+digest, structure warning: {"count":1,"detail":"the token request to www.onepa.gov.sg/-api/auth/user/anonymous-token answered HTTP 404","kind":"listing-404","selector":"listing request","source":"onepa","url":"https://www.onepa.gov.sg/-api/auth/user/anonymous-token"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token request failed: HTTP 429
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"source":"onepa","status":429,"urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token request failed: HTTP 500
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"source":"onepa","status":500,"urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: fetch failed
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: The operation was aborted due to timeout
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+GET https://www.onepa.gov.sg/-api/auth/user/anonymous-token
+error: [onepa] anonymous token fetch error: The operation was aborted due to timeout
+warn: [onepa] no token — skipping run
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"onepa","urls":["https://www.onepa.gov.sg/-api/auth/user/anonymous-token"]}
+returns: {"found":0,"created":0,"updated":0}
+

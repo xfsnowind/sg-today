@@ -19,12 +19,12 @@ const db = await vi.hoisted(async () => {
   const { fakeSupabase } = await import("../helpers/supabase-fake.js");
   return fakeSupabase();
 });
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: db.client }));
-vi.mock("../../src/lib/upsert.js", () => import("../helpers/upsert-capture.js"));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 // The real parser, with a way to make one call throw.
 const parseRecurringSchedule = vi.hoisted(() => vi.fn());
-vi.mock("../../src/lib/schedule-parser.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/schedule-parser.js")>();
+vi.mock("../../src/lib/dates/schedule-parser.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("../../src/lib/dates/schedule-parser.js")>();
   parseRecurringSchedule.mockImplementation(actual.parseRecurringSchedule);
   return { ...actual, parseRecurringSchedule };
 });
@@ -32,13 +32,17 @@ vi.mock("../../src/lib/schedule-parser.js", async (importOriginal) => {
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 const KEY = "fake-key-289";
 const API = "https://www.eventbriteapi.com/v3";
@@ -215,6 +219,23 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatchObject({ status: 429, count: 1, urls: [`${API}/events/ev-0/`] });
     expect(failures[0].scattered, "a fully refused kind is a block").toBeUndefined();
+  });
+
+  // PR #470 review: events can share an image, and each one requests it. Counted
+  // as 12 pages requested, 6 gone is not most of them, though every request failed.
+  it("escalates image addresses that all answer 404, counting a shared image once", async () => {
+    serve(
+      Array.from({ length: 12 }, (_, i) =>
+        searchResult(`ev-${i}`, { image: null, image_id: `img-${i % 6}`, is_free: true }),
+      ),
+      async () => ({ ok: false, status: 404, json: async () => ({}) }),
+    );
+
+    await scrapeEventbrite();
+
+    const { subject, text } = await renderHealthDigest({ fetchFailures: eventbriteFailures() });
+    expect(subject).toContain("ACTION REQUIRED");
+    expect(text).toContain("eventbrite: 6 of 6 pages checked answered 404");
   });
 
   it("leaves the price off a row whose price request failed, so the stored price stays", async () => {

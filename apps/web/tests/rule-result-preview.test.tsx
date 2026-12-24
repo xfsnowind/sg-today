@@ -1,9 +1,10 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect } from "vitest";
+import { createRoot, type Root } from "react-dom/client";
 import { render, screen, fireEvent, act } from "@testing-library/react";
-import { RuleResultPreview } from "@/app/admin/rule-result-preview";
+import { evaluate, RuleResultPreview } from "@/app/admin/rule-result-preview";
 
 // The preview evaluates extract_logic in-browser (Cloudflare Pages forbids
-// new Function server-side), in the Worker sandbox of lib/rule-sandbox.ts, so
+// new Function server-side), in the Worker sandbox of lib/admin/rule-sandbox.ts, so
 // a result arrives asynchronously. extract_logic ships in four shapes across
 // prod; the preview must run all of them. These cases lock that in.
 //
@@ -78,6 +79,36 @@ describe("<RuleResultPreview>", () => {
     await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
     expect(screen.queryByText(/"date":"2026-01-01"/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: /run preview/i })).toBeInTheDocument();
+  });
+
+  describe("clicked as soon as it is on screen", () => {
+    const actEnvironment = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+    let root: Root | undefined;
+    afterEach(() => {
+      root?.unmount();
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = true;
+      document.body.replaceChildren();
+    });
+
+    it("shows the result", async () => {
+      // Without `act`, which would run every effect before the click.
+      actEnvironment.IS_REACT_ACT_ENVIRONMENT = false;
+      const container = document.body.appendChild(document.createElement("div"));
+      new MutationObserver((_, observer) => {
+        observer.disconnect();
+        container.querySelector("button")!.click();
+      }).observe(container, { childList: true, subtree: true });
+      root = createRoot(container);
+      root.render(
+        <RuleResultPreview
+          table="date_format_rules"
+          regexPattern=""
+          extractLogic="return { date: '2026-01-01' };"
+          exampleInput="anything"
+        />,
+      );
+      await expect.poll(() => container.textContent).toContain('{"date":"2026-01-01"}');
+    });
   });
 
   it("does NOT auto-execute on render — waits for an explicit click (M2)", async () => {
@@ -158,5 +189,27 @@ describe("<RuleResultPreview>", () => {
       exampleInput: "foo",
     });
     expect(await screen.findByText(/error:/i)).toBeInTheDocument();
+  });
+});
+
+// L1 (round-3): the admin preview compiled `new RegExp(regexPattern).test()`
+// WITHOUT the shared isRegexPatternSafe gate — the only execute-side path that
+// skipped it. Combined with the H2 ReDoS family, a crafted pattern could hang
+// the admin browser tab. evaluate() must refuse an unsafe pattern up front.
+describe("rule-result-preview evaluate() — L1 regex gate", () => {
+  it("refuses an unsafe (ReDoS) regex_pattern instead of compiling and running it", async () => {
+    const r = await evaluate("(a{1,})+$", "return { start: '00:00' };", "aaaaaaaa!");
+    expect(r.kind).toBe("error");
+    expect(r.kind === "error" && r.message).toMatch(/unsafe regex/i);
+  });
+
+  it("still evaluates a safe regex + safe body normally", async () => {
+    const r = await evaluate("\\d{2}:\\d{2}", "return { start: '10:30' };", "meet at 10:30");
+    expect(r).toEqual({ kind: "result", value: { start: "10:30" } });
+  });
+
+  it("reports nomatch when a safe regex does not match the example", async () => {
+    const r = await evaluate("\\d{2}:\\d{2}", "return { start: '10:30' };", "no time here");
+    expect(r.kind).toBe("nomatch");
   });
 });

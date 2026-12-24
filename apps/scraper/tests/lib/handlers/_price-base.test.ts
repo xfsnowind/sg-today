@@ -2,8 +2,11 @@ import { describe, it, expect } from "vitest";
 import {
   FEE_CONTEXT_RE,
   FREE_ADMISSION_RE,
+  asNumber,
   extractJsonLdOffers,
   hasFeeContextBefore,
+  stripPriceHtml,
+  toNumber,
 } from "../../../src/lib/handlers/_price-base.js";
 
 /**
@@ -236,5 +239,56 @@ describe("FEE_CONTEXT_RE — booking-fee schedules (2026-09-04)", () => {
     const t = "Tickets $128 - $258";
     expect(hasFeeContextBefore(t, t.indexOf("$128"))).toBe(false);
     expect(hasFeeContextBefore(t, t.indexOf("$258"))).toBe(false);
+  });
+});
+
+describe("stripPriceHtml", () => {
+  it("drops tags, scripts and styles and decodes the entities prices are written with", () => {
+    const html =
+      "<style>.a{width:$1}</style><p>Price&nbsp;<b>S$20</b>\n &amp; up</p><script>x='S$1'</script>";
+    expect(stripPriceHtml(html)).toBe("Price S$20 & up");
+  });
+
+  it.each(["&#36;", "&#x24;", "&#X24;", "&dollar;"])("decodes %s, a dollar sign", (entity) => {
+    expect(stripPriceHtml(`<p>S${entity}20</p>`)).toBe("S$20");
+  });
+
+  it("leaves every other entity as it is", () => {
+    expect(stripPriceHtml("<p>S$20 &ndash; S$30</p>")).toBe("S$20 &ndash; S$30");
+  });
+});
+
+describe("toNumber and asNumber", () => {
+  it("reads an amount with thousands separators", () => {
+    expect(toNumber("1,288.50")).toBe(1288.5);
+  });
+
+  it.each([
+    ["1,288", 1288],
+    ["1,288.50", 1288.5],
+    ["12,345,678", 12345678],
+    // The decimal comma of other countries keeps its old reading.
+    ["12,50", 12],
+    ["1.288,50", 1.288],
+    ["1,2885", 1],
+  ])("reads the JSON-LD price %s as %d", (raw, amount) => {
+    expect(asNumber(raw)).toBe(amount);
+  });
+
+  it("reads the thousands comma of an offer", () => {
+    const event = { "@type": "Event", offers: { price: "1,288", priceCurrency: "SGD" } };
+    const html = `<script type="application/ld+json">${JSON.stringify(event)}</script>`;
+    expect(extractJsonLdOffers(html)).toMatchObject({ min: 1288, max: 1288, isFree: false });
+  });
+
+  it("reads a JSON-LD price from a number or a string, and nothing else", () => {
+    expect(asNumber(38)).toBe(38);
+    expect(asNumber("38.50 SGD")).toBe(38.5);
+    expect([asNumber("Free"), asNumber(NaN), asNumber(null), asNumber([38])]).toEqual([
+      null,
+      null,
+      null,
+      null,
+    ]);
   });
 });

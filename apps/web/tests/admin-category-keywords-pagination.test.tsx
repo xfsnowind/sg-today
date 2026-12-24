@@ -18,7 +18,7 @@
  * different hat.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, screen, waitFor, fireEvent } from "@testing-library/react";
+import { render, screen, waitFor, fireEvent, within } from "@testing-library/react";
 import AdminCategoryKeywordsPage from "@/app/admin/category-keywords/page";
 
 const TOTAL = 250;
@@ -94,7 +94,9 @@ function renderedKeywords(): string[] {
  * therefore pick one, or `getByRole` is ambiguous.
  */
 function nav(name: RegExp): HTMLButtonElement {
-  return screen.getAllByRole("button", { name })[0] as HTMLButtonElement;
+  return within(screen.getAllByRole("navigation", { name: "Pagination" })[0]).getByRole("button", {
+    name,
+  }) as HTMLButtonElement;
 }
 
 describe("/admin/category-keywords render pagination", () => {
@@ -136,7 +138,7 @@ describe("/admin/category-keywords render pagination", () => {
 
   it("walks every row across pages with no gaps and no repeats", async () => {
     // The load-bearing property: pagination must partition the rows. A stride bug
-    // (page*size vs rows-collected — the same class of mistake fetchAllRows guards
+    // (page*size vs rows-collected — the same class of mistake fetchAllPages guards
     // against) skips rows silently, and an admin cannot delete a rule that never
     // renders on any page.
     await renderLoaded();

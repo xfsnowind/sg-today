@@ -53,6 +53,19 @@ describe("fakeSupabase writes", () => {
     ]);
   });
 
+  it("writes none of a request's rows when Postgres cannot read a value of one", async () => {
+    const db = fakeSupabase({
+      schema: { runs: { refuses: (r) => (r.at === "27:00" ? "out of range" : undefined) } },
+    });
+    const { error, status } = await db.client
+      .from("runs")
+      .insert([{ at: "19:00" }, { at: "27:00" }]);
+
+    expect(status).toBe(400);
+    expect(error).toEqual({ code: "22007", message: "out of range" });
+    expect(db.rows("runs")).toEqual([]);
+  });
+
   it("refuses an upsert on no unique key (42P10) or with a key value twice (21000)", async () => {
     const db = eventsDb();
     const noKey = await db.client
@@ -302,6 +315,56 @@ describe("fakeSupabase reads", () => {
       if (tz === undefined) delete process.env.TZ;
       else process.env.TZ = tz;
     }
+  });
+});
+
+describe("fakeSupabase embeds", () => {
+  const db = fakeSupabase({
+    schema: { events: { children: { event_occurrences: "event_id" } } },
+  });
+  const LATER = { id: "o2", event_id: "a", date: "2026-09-05" };
+  const read = async (columns: string) => {
+    db.reset({
+      events: [{ id: "a" }, { id: "b" }, { id: "c" }],
+      event_occurrences: [
+        { id: "o1", event_id: "a", date: "2026-08-29" },
+        LATER,
+        { id: "o3", event_id: "b", date: "2026-08-29" },
+      ],
+    });
+    const { data } = await db.client
+      .from("events")
+      .select(columns)
+      .gte("event_occurrences.date", "2026-09-03");
+    return data;
+  };
+
+  it("drops a parent with no matching child under !inner", async () => {
+    expect(await read("id, event_occurrences!inner(id)")).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+    ]);
+  });
+
+  it("keeps every parent without !inner, whatever the child filter matches", async () => {
+    expect(await read("id, event_occurrences(id)")).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+      { id: "b", event_occurrences: [] },
+      { id: "c", event_occurrences: [] },
+    ]);
+  });
+
+  // `getConcerts` and the abandoned-row check ask for it this way.
+  it("keeps a parent for a matching child, or for another or() branch", async () => {
+    await read("id");
+    const { data } = await db.client
+      .from("events")
+      .select("id, event_occurrences(id)")
+      .or("id.eq.c,event_occurrences.not.is.null")
+      .gte("event_occurrences.date", "2026-09-03");
+    expect(data).toEqual([
+      { id: "a", event_occurrences: [LATER] },
+      { id: "c", event_occurrences: [] },
+    ]);
   });
 });
 

@@ -16,7 +16,7 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
 
 - Fixture rows: `fixtures/mandai-keeper-talks-2026-05-01.html` is DELETE (no test references it). `fixtures/mandai-events-2026-05-01.html` is KEEP-TIDY (move it under `fixtures/mandai/`). `_helpers/load.ts` is KEEP.
 - Single tests to delete: `activesg.test.ts` 'returns the correct shape', `gbtb.test.ts:403` (same case as `gbtb-fixture.test.ts:116`), `meetup.test.ts:290` and `:272` (same as `:465`, `:444`), and `sistic-fixture.test.ts:54` and `:83`, which assert on the fixture JSON and run no code.
-- Merges: `handlers/heritage-fest-date.test.ts` into `tests/lib/handlers/heritage-fest-date.test.ts`. `nparks-fixture.test.ts` into `nparks.test.ts`. `stb-price-fallback.test.ts` into `mandai-price-fallback.test.ts` as one `it.each`.
+- Merges, all done (#146 for the first two): `handlers/heritage-fest-date.test.ts` into `tests/lib/handlers/heritage-fest-date.test.ts`. `nparks-fixture.test.ts` into `nparks.test.ts`. `stb-price-fallback.test.ts` and `mandai-price-fallback.test.ts` into `price-enrichment.test.ts`.
 - REWRITE in this slice almost always means a whole scrape test is wired to fakes, not that the cases are wrong. The regression cases named after real events stay. The harness under them changes.
 
 ## Patterns
@@ -39,7 +39,7 @@ Goal: decide which tests stay, go, or are missing before the refactor. No code o
    - `mandai.test.ts:245` asserts a 403 as an empty listing; `:260` asserts the recorded failure for the same input.
    - `meetup.test.ts:696` is still titled "silently skips events that 403". The pass records the 403 (#126), and `detail-page-fetch-failures.test.ts` asserts that; the title is wrong, the test is not.
 5. **Fetch stubs that depend on call order.** `mockResolvedValueOnce` and `callCount` counts: sports-hub 64, sentosa 55, onepa 48, stb 40, meetup 18, nlb 21, mandai 17. `sports-hub.test.ts:110-121` documents how this broke on the AEM migration, but the file still has 33 `callCount === 1` / `callCount <=` checks.
-6. **"Golden fixture" files that never run a scraper.** `sistic-fixture`, `natgallery-fixture`, `nparks-fixture`, `visitsg-fixture`, `sports-hub-fixture` and `mandai-fixture` call pure parsers only. Most of those parsers already have 10-40 cases in `tests/lib/handlers/*`. Most `*-2026-06-21` fixtures are hand-written snippets under 3 KB padded with `x`, not captures. `docs/scraper-fixture-coverage.md` also has a stale line: heritage-fest "date-range BAIL" is now parsed natively.
+6. **"Golden fixture" files that never run a scraper.** `sistic-fixture`, `natgallery-fixture`, `visitsg-fixture`, `sports-hub-fixture` and `mandai-fixture` call pure parsers only. Most of those parsers already have 10-40 cases in `tests/lib/handlers/*`. Most `*-2026-06-21` fixtures are hand-written snippets under 3 KB padded with `x`, not captures. `docs/scraper-fixture-coverage.md` also has a stale line: heritage-fest "date-range BAIL" is now parsed natively.
 7. **Tests of the wrong path.** `esplanade.test.ts` drives the legacy JSON-LD fallback (`esplanade.ts:244`), not the live `__NEXT_DATA__` path. `sports-hub.test.ts` drives the Drupal fallback (`sports-hub.ts:429-441`), not AEM. `mandai.test.ts` and `mandai.integration.test.ts` use the data-props template mandai dropped in 2026-07.
 
 ## Shared helpers worth extracting
@@ -89,12 +89,12 @@ Covered end to end: sportshub (`sports-hub-aem.test.ts`, `sports-hub-match-split
 These break on an internal reshape with behaviour unchanged. Fix them first.
 
 - **Module mocks keyed by path.** Renaming or moving a mocked module makes `vi.mock` silently stop applying, so the test starts running real code or another stub. Sites:
-  - `lib/date-handler.js`: nparks, sports-hub, sports-hub-aem, match-split, sistic.
-  - `lib/handlers/{stb,sentosa,mandai}.js` and `lib/html-utils.js`: stb, sentosa, mandai, nlb.
-  - The 3 `lib/occurrence-*` modules: eventbrite, gbtb, luma, meetup, sports-hub.
-  - `lib/price-runner.js` and `lib/price-prose.js`: both `*-price-fallback` files.
-  - `lib/onsale-extract.js`, `lib/abandoned-rows.js`, `lib/persist-occurrences.js`: the sportshub and sistic files.
-  - `lib/deepseek-cache.js` and `lib/deepseek-stats.js`: eventbrite, sistic.
+  - `lib/dates/date-handler.js`: nparks, sports-hub, sports-hub-aem, match-split, sistic.
+  - `lib/handlers/{stb,sentosa,mandai}.js` and `lib/fetch/html-utils.js`: stb, sentosa, mandai, nlb.
+  - The 3 `lib/occurrences/occurrence-*` modules: eventbrite, gbtb, luma, meetup, sports-hub.
+  - `lib/price/price-runner.js` and `lib/price/price-prose.js`: both `*-price-fallback` files.
+  - `lib/onsale/onsale-extract.js`, `lib/store/abandoned-rows.js`, `lib/occurrences/persist-occurrences.js`: the sportshub and sistic files.
+  - `lib/deepseek/deepseek-cache.js` and `lib/deepseek/deepseek-stats.js`: eventbrite, sistic.
 - **Hand-built PostgREST chains.** `dedup.test.ts` and `dedup-pagination.test.ts` (select→neq→order→range), `runner.test.ts` (positional `from()` results), `sentosa.test.ts:821-920` (method-name list) and `migrate-residual-flags.test.ts`. Any query reshape in `dedup.ts` (this branch is `refactor/dedup-consolidation`) turns the dedup tests on hand-built chains red: 20 in `dedup.test.ts` and the 5 in `dedup-pagination.test.ts`. The 14 tests on `dedup.test.ts`'s `eventsTable` fake (`:42`) read the statuses left behind; that fake is the one to move the rest onto.
 - **Order-based fetch stubs** (pattern 5): adding, reordering or parallelising a fetch breaks them with no change in behaviour.
 - **Private helpers exported only for tests**, which a helper merge would orphan:
@@ -103,9 +103,9 @@ These break on an internal reshape with behaviour unchanged. Fix them first.
   - nlb `toSGT`, `getMonthRange`.
   - sistic `normalizeOverflowTime`, `formatErrorReason`, `isScheduleText`.
   - mandai `slugify`, `extractImageUrl`; gbtb and esplanade `slugFromUrl`.
-  - These test real behaviour, so move each test with its helper. `toISOTimestamp` uses raw `new Date` and `Intl`, which breaks the `lib/sgt-time.ts` rule. Its 13 tests are the safety net for moving it onto `sgt-time`.
+  - These test real behaviour, so move each test with its helper. `toISOTimestamp` uses raw `new Date` and `Intl`, which breaks the `lib/dates/sgt-time.ts` rule. Its 13 tests are the safety net for moving it onto `sgt-time`.
 - **The two price-fallback tests** mock the same internals of two cloned functions (`mandai.ts:33`, `stb.ts:284`). Merging those functions into one in `lib/` breaks both files. Rewrite as one `it.each` that asserts only price fields and `applyPriceAutoFix`.
-- **Naming-only blockers.** `audit.test.ts` (subject is `lib/partition.ts`) and `handlers/heritage-fest-date.test.ts` (a second copy of a `tests/lib/handlers` file) will mislead whoever moves those modules.
+- **Naming-only blocker.** `audit.test.ts` (subject is `lib/partition.ts`) will mislead whoever moves that module.
 
 ## Not opened
 

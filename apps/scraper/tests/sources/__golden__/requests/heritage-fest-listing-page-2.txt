@@ -1,0 +1,76 @@
+=== sends
+
+GET https://www.heritage.sg/sgheritagefest/programmes
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.heritage.sg/sgheritagefest/programmes?page=2
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.heritage.sg/sgheritagefest/programmes
+GET https://www.heritage.sg/sgheritagefest/programmes?page=2
+log: [heritage-fest] Found 2 programmes across 2 page(s)
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+row: {source_id:trail-2,start_time:2027-05-02T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-2}
+returns: {"found":2,"created":2,"updated":0}
+
+=== 200, an empty body
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+warn: [heritage-fest] HTTP 403 for https://www.heritage.sg/sgheritagefest/programmes?page=2
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"source":"heritage-fest","status":403,"urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+warn: [heritage-fest] HTTP 404 for https://www.heritage.sg/sgheritagefest/programmes?page=2
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"source":"heritage-fest","status":404,"urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+warn: [heritage-fest] HTTP 429 for https://www.heritage.sg/sgheritagefest/programmes?page=2
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"source":"heritage-fest","status":429,"urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+warn: [heritage-fest] HTTP 500 for https://www.heritage.sg/sgheritagefest/programmes?page=2
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"source":"heritage-fest","status":500,"urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+warn: [heritage-fest] fetch error for https://www.heritage.sg/sgheritagefest/programmes?page=2: fetch failed
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"heritage-fest","urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+warn: [heritage-fest] fetch error for https://www.heritage.sg/sgheritagefest/programmes?page=2: The operation was aborted due to timeout
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"heritage-fest","urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+warn: [heritage-fest] fetch error for https://www.heritage.sg/sgheritagefest/programmes?page=2: The operation was aborted due to timeout
+log: [heritage-fest] Found 1 programmes across 2 page(s)
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"heritage-fest","urls":["https://www.heritage.sg/sgheritagefest/programmes?page=2"]}
+row: {source_id:trail-1,start_time:2027-05-01T07:30:00.000Z,end_time:null,price_min:null,price_max:null,source_url:https://www.heritage.sg/sgheritagefest/programmes/trail-1}
+returns: {"found":1,"created":1,"updated":0}
+

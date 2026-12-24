@@ -83,6 +83,39 @@ describe("ConfirmDialog", () => {
     expect(onConfirm).not.toHaveBeenCalled();
   });
 
+  it("keeps Escape from the browser", () => {
+    open();
+    expect(fireEvent.keyDown(document.activeElement!, { key: "Escape" })).toBe(false);
+  });
+
+  it("Tab goes round its two buttons", () => {
+    open();
+    const cancel = screen.getByRole("button", { name: "Cancel" });
+    const confirm = screen.getByRole("button", { name: "Delete" });
+    /** Press Tab where focus is. Returns whether the dialog took the key. */
+    const pressTab = (shiftKey = false) =>
+      !fireEvent.keyDown(document.activeElement!, { key: "Tab", shiftKey });
+
+    expect(cancel).toHaveFocus();
+    expect(pressTab()).toBe(false); // the browser moves on to Delete
+    expect(pressTab(true)).toBe(true);
+    expect(confirm).toHaveFocus();
+    expect(pressTab()).toBe(true);
+    expect(cancel).toHaveFocus();
+
+    screen.getByRole("dialog").focus();
+    expect(pressTab()).toBe(true);
+    expect(cancel).toHaveFocus();
+
+    // Focus is on the page after a press on the backdrop let go in the panel (#556).
+    cancel.blur();
+    expect(pressTab()).toBe(true);
+    expect(cancel).toHaveFocus();
+    cancel.blur();
+    expect(pressTab(true)).toBe(true);
+    expect(confirm).toHaveFocus();
+  });
+
   it("cancels on a backdrop click", () => {
     open();
     fireEvent.click(screen.getByTestId("confirm-backdrop"));

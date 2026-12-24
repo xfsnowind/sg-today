@@ -27,7 +27,7 @@ under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
 | Source | Fixtures | Parser entry-points pinned | Notable edge cases |
 | ------ | -------: | -------------------------- | ------------------ |
 | `gbtb` (Gardens by the Bay) | 3 JSON | `scrapeGBTB` end-to-end via mocked fetch | Multi-weekday recurring (`Every Friday to Sunday`), `Until DD Mon YYYY` collapse, single-date free show |
-| `sportshub` (The Kallang) | 3 HTML | `parseEventCards`, `extractKallangJsonLdInstant`, `extractKallangPrice` | 3-card listing, JSON-LD T00:00:00 SGT-midnight (Luxon migration preserves it verbatim, no T+1 shift), S$88-S$288 range with credit-card S$10 fee noise filter |
+| `sportshub` (The Kallang) | 15 HTML, and 9 in `kallang/` | `scrapeSportsHub` on every one of them, with its log and digest lines (`sports-hub-pages.test.ts`), and without the AEM blob, `extractKallangJsonLdInstant`, `extractKallangPrice` | 3 cards of the old listing, named and not written, JSON-LD T00:00:00 SGT-midnight (Luxon migration preserves it verbatim, no T+1 shift), S$88-S$288 range with credit-card S$10 fee noise filter |
 | `sistic` | 2 JSON | `parseSisticDate`, `parseDateField` | Year-boundary "30 Dec - 14 Feb 2027" prevYear correction, audit-2026-06-21 year+1 bug fix (structured start_date wins), yearless `event_date` with time tail |
 | `mandai` | 1 HTML + 1 JSON | `parseDataProps`, `parseMandaiDateLabels`, `extractMandaiPrice`, `isLikelyMandaiEvent` | `data-props` entity-decoding, `Daily` → 30-day occurrence expansion, `&`-separated discrete dates, sponsorship-PDF rejection |
 | `visitsg` (STB) | 2 HTML | `extractCards`, `isVisitSgFree`, `toSourceId`, `extractEventJsonLd` (venue lift) | "Free Programmes" pill marker, "S$25" price short-circuit, "complimentary" prose, "Free shipping with $80 ticket" decoy, Esplanade venue JSON-LD lift |
@@ -106,7 +106,7 @@ For future fixture work, follow what the first cut did:
    `extractCards` directly when possible — they're synchronous, take a
    single string, and need no mocks.
 2. **Mock only when the source file transitively imports supabase / upsert
-   / inline-autofix.** Three lines of `vi.mock(...)` at the top of the
+   / an autofix backstop.** Three lines of `vi.mock(...)` at the top of the
    test file are enough; never wrap the parser in a runner.
 3. **Frozen `Date` for time-dependent parsers** (e.g. `parseHeritageFestDate`).
    The "year inference" path drifts with the system clock; pass a frozen

@@ -22,11 +22,11 @@ const { selectInMock, updateMock, updateEqMock, fromMock, processAutoFixMock } =
   };
 });
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: fromMock },
 }));
 
-vi.mock("../../src/lib/auto-fix.js", () => ({
+vi.mock("../../src/lib/autofix/auto-fix.js", () => ({
   processAutoFix: processAutoFixMock,
 }));
 

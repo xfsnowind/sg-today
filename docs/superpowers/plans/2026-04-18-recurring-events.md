@@ -25,16 +25,16 @@ Test coverage must not decrease. Run `pnpm test` after every task to verify.
 
 ### New files
 - `supabase/migrations/20260418000000_add_event_occurrences.sql` — schema migration
-- `apps/scraper/src/lib/occurrence-generator.ts` — shared occurrence generation from OccurrenceInput
-- `apps/scraper/src/lib/occurrence-classifier.ts` — `shouldGenerateOccurrences()` detection logic
-- `apps/scraper/src/lib/occurrence-text-parser.ts` — unified text parser for ALL sources (EXPLICIT/RECURRING/GROUPED)
+- `apps/scraper/src/lib/occurrences/occurrence-generator.ts` — shared occurrence generation from OccurrenceInput
+- `apps/scraper/src/lib/occurrences/occurrence-classifier.ts` — `shouldGenerateOccurrences()` detection logic
+- `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts` — unified text parser for ALL sources (EXPLICIT/RECURRING/GROUPED)
 - `apps/scraper/tests/lib/occurrence-generator.test.ts` — generator unit tests
 - `apps/scraper/tests/lib/occurrence-classifier.test.ts` — classifier unit tests
 - `apps/scraper/tests/lib/occurrence-text-parser.test.ts` — unified parser tests (all sources)
 
 ### Modified files
 - `packages/types/src/event.ts` — add `is_recurring`, `recurrence_pattern`, `_occurrence_date`, `_occurrences` fields
-- `apps/scraper/src/lib/upsert.ts` — add `upsertOccurrences()` function
+- `apps/scraper/src/lib/store/upsert.ts` — add `upsertOccurrences()` function
 - `packages/supabase-client/src/events.ts` — dual-path query for recurring events
 - `apps/scraper/src/sources/sistic.ts` — extract `event_date_notes` → call unified parser
 - `apps/scraper/src/sources/onepa.ts` — extract detail page text → call unified parser
@@ -176,7 +176,7 @@ git commit -m "feat: add is_recurring, recurrence_pattern, OccurrenceInsert type
 ### Task 3: Occurrence Generator
 
 **Files:**
-- Create: `apps/scraper/src/lib/occurrence-generator.ts`
+- Create: `apps/scraper/src/lib/occurrences/occurrence-generator.ts`
 - Create: `apps/scraper/tests/lib/occurrence-generator.test.ts`
 
 - [ ] **Step 1: Write the failing tests**
@@ -185,7 +185,7 @@ Create `apps/scraper/tests/lib/occurrence-generator.test.ts`:
 
 ```typescript
 import { describe, it, expect } from "vitest";
-import { generateOccurrences, type OccurrenceInput } from "../../src/lib/occurrence-generator.js";
+import { generateOccurrences, type OccurrenceInput } from "../../src/lib/occurrences/occurrence-generator.js";
 
 describe("generateOccurrences", () => {
   // Test Case 1: Weekly with exclusions (OnePA Fitness Bootcamp)
@@ -380,7 +380,7 @@ Expected: FAIL — module not found
 
 - [ ] **Step 3: Implement occurrence-generator.ts**
 
-Create `apps/scraper/src/lib/occurrence-generator.ts`:
+Create `apps/scraper/src/lib/occurrences/occurrence-generator.ts`:
 
 ```typescript
 import type { OccurrenceInsert } from "@sg-today/types";
@@ -516,7 +516,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/occurrence-generator.ts apps/scraper/tests/lib/occurrence-generator.test.ts
+git add apps/scraper/src/lib/occurrences/occurrence-generator.ts apps/scraper/tests/lib/occurrence-generator.test.ts
 git commit -m "feat: add occurrence generator with audit-report test cases"
 ```
 
@@ -525,7 +525,7 @@ git commit -m "feat: add occurrence generator with audit-report test cases"
 ### Task 4: Occurrence Classifier (shouldGenerateOccurrences)
 
 **Files:**
-- Create: `apps/scraper/src/lib/occurrence-classifier.ts`
+- Create: `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`
 - Create: `apps/scraper/tests/lib/occurrence-classifier.test.ts`
 
 - [ ] **Step 1: Write the failing tests**
@@ -534,7 +534,7 @@ Create `apps/scraper/tests/lib/occurrence-classifier.test.ts`:
 
 ```typescript
 import { describe, it, expect } from "vitest";
-import { shouldGenerateOccurrences } from "../../src/lib/occurrence-classifier.js";
+import { shouldGenerateOccurrences } from "../../src/lib/occurrences/occurrence-classifier.js";
 
 describe("shouldGenerateOccurrences", () => {
   // Exhibition sources → false
@@ -761,7 +761,7 @@ Expected: FAIL — module not found
 
 - [ ] **Step 3: Implement occurrence-classifier.ts**
 
-Create `apps/scraper/src/lib/occurrence-classifier.ts`:
+Create `apps/scraper/src/lib/occurrences/occurrence-classifier.ts`:
 
 ```typescript
 const NO_TIME_SOURCES = new Set(["esplanade", "natgallery", "sportshub", "visitsg", "onepa"]);
@@ -829,7 +829,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/occurrence-classifier.ts apps/scraper/tests/lib/occurrence-classifier.test.ts
+git add apps/scraper/src/lib/occurrences/occurrence-classifier.ts apps/scraper/tests/lib/occurrence-classifier.test.ts
 git commit -m "feat: add shouldGenerateOccurrences classifier with 8 regex rules"
 ```
 
@@ -838,7 +838,7 @@ git commit -m "feat: add shouldGenerateOccurrences classifier with 8 regex rules
 ### Task 5: upsertOccurrences Function
 
 **Files:**
-- Modify: `apps/scraper/src/lib/upsert.ts`
+- Modify: `apps/scraper/src/lib/store/upsert.ts`
 - Create or modify: `apps/scraper/tests/lib/upsert.test.ts`
 
 - [ ] **Step 1: Write the failing test first**
@@ -849,7 +849,7 @@ Check if `apps/scraper/tests/lib/upsert.test.ts` exists. If so, read and adapt t
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Mock supabase — adapt to existing mock pattern in the test file
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const deleteFn = vi.fn().mockReturnValue({ error: null });
   const insertFn = vi.fn().mockReturnValue({ error: null });
   return {
@@ -866,7 +866,7 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { upsertOccurrences } from "../../src/lib/upsert.js";
+import { upsertOccurrences } from "../../src/lib/store/upsert.js";
 
 describe("upsertOccurrences", () => {
   it("deletes old occurrences and inserts new ones", async () => {
@@ -891,7 +891,7 @@ Expected: FAIL — `upsertOccurrences` is not exported from upsert.ts
 
 - [ ] **Step 3: Implement upsertOccurrences in upsert.ts**
 
-Add to the bottom of `apps/scraper/src/lib/upsert.ts`:
+Add to the bottom of `apps/scraper/src/lib/store/upsert.ts`:
 
 ```typescript
 import type { OccurrenceInsert } from "@sg-today/types";
@@ -929,7 +929,7 @@ Expected: ALL PASS, test count >= baseline
 - [ ] **Step 4: Commit**
 
 ```bash
-git add apps/scraper/src/lib/upsert.ts apps/scraper/tests/lib/upsert.test.ts
+git add apps/scraper/src/lib/store/upsert.ts apps/scraper/tests/lib/upsert.test.ts
 git commit -m "feat: add upsertOccurrences with delete+insert strategy"
 ```
 
@@ -942,7 +942,7 @@ git commit -m "feat: add upsertOccurrences with delete+insert strategy"
 Single parser for ALL sources. The text patterns (EXPLICIT/RECURRING/GROUPED) are shared across SISTIC, OnePA, GBTB, Meetup, SportHub, and Eventbrite — the difference is where the text comes from, not how it's parsed.
 
 **Files:**
-- Create: `apps/scraper/src/lib/occurrence-text-parser.ts`
+- Create: `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts`
 - Create: `apps/scraper/tests/lib/occurrence-text-parser.test.ts`
 
 - [ ] **Step 1: Write failing tests for EXPLICIT format**
@@ -951,7 +951,7 @@ Create `apps/scraper/tests/lib/occurrence-text-parser.test.ts`:
 
 ```typescript
 import { describe, it, expect } from "vitest";
-import { parseOccurrenceText } from "../../src/lib/occurrence-text-parser.js";
+import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 
 // All test data sourced from real SISTIC detail API responses (2026-04-18 audit)
 
@@ -1575,7 +1575,7 @@ Expected: FAIL
 
 - [ ] **Step 3: Implement occurrence-text-parser.ts**
 
-Create `apps/scraper/src/lib/occurrence-text-parser.ts`:
+Create `apps/scraper/src/lib/occurrences/occurrence-text-parser.ts`:
 
 ```typescript
 import type { OccurrenceInsert } from "@sg-today/types";
@@ -1917,7 +1917,7 @@ Expected: ALL PASS
 - [ ] **Step 5: Commit**
 
 ```bash
-git add apps/scraper/src/lib/occurrence-text-parser.ts apps/scraper/tests/lib/occurrence-text-parser.test.ts
+git add apps/scraper/src/lib/occurrences/occurrence-text-parser.ts apps/scraper/tests/lib/occurrence-text-parser.test.ts
 git commit -m "feat: add unified occurrence text parser (EXPLICIT/RECURRING/GROUPED)"
 ```
 
@@ -1947,9 +1947,9 @@ Expected: FAIL — `generateSisticOccurrences` not found
 Add imports:
 
 ```typescript
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
-import { upsertOccurrences } from "../lib/upsert.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrences/occurrence-generator.js";
+import { upsertOccurrences } from "../lib/store/upsert.js";
 import type { OccurrenceInsert } from "@sg-today/types";
 ```
 
@@ -2183,7 +2183,7 @@ git commit -m "feat: dual-path getEvents query for recurring events via occurren
 Add after `runValidationAndAutoFix()`:
 
 ```typescript
-import { upsertOccurrences } from "./lib/upsert.js";
+import { upsertOccurrences } from "./lib/store/upsert.js";
 
 async function runOccurrenceGeneration(): Promise<void> {
   console.log("\n[scheduler] Running occurrence generation for unfilled recurring events...");
@@ -2215,7 +2215,7 @@ async function runOccurrenceGeneration(): Promise<void> {
     // DeepSeek fallback for events with no occurrences
     if (process.env.DEEPSEEK_API_KEY && event.raw_date_text) {
       try {
-        const { callDeepSeek } = await import("./lib/deepseek.js");
+        const { callDeepSeek } = await import("./lib/deepseek/deepseek.js");
         const result = await callDeepSeek(event.source, event.raw_date_text);
         if (result && result.confidence >= 80 && result.extracted.start_date) {
           // Basic: store as single occurrence from DeepSeek result
@@ -2288,9 +2288,9 @@ All sources use the same unified `parseOccurrenceText()` from Task 6. Each task 
 Since all sources share the unified parser, the integration is the same pattern for each:
 
 ```typescript
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrence-generator.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
+import { generateOccurrences } from "../lib/occurrences/occurrence-generator.js";
+import { shouldGenerateOccurrences } from "../lib/occurrences/occurrence-classifier.js";
 
 // In scraper's enrichment/normalization:
 if (shouldGenerateOccurrences(event)) {

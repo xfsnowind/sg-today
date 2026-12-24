@@ -28,7 +28,7 @@ import { makeScraperEvent } from "../helpers/event.js";
 
 // `applyPriceAutoFix` reaches modules that build a client at import time. The
 // truncated path never queries it.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 /** Largest recorded price-call spend, prompt + completion (2026-08-11). */
 const RECORDED_PRICE_TOTAL_MAX = 2_903;
@@ -73,7 +73,7 @@ describe("callDeepSeekPrice output ceiling", () => {
 
   it("sends a max_tokens that fits the recorded price answer and still bounds a runaway", async () => {
     const fetchMock = stubFetch({ content: JSON.stringify(PRICE_ANSWER), finish_reason: "stop" });
-    const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekPrice } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", { title: "Night Safari" });
 
@@ -87,7 +87,7 @@ describe("callDeepSeekPrice output ceiling", () => {
 
   it("reports an answer cut off at the ceiling as truncated, not failed", async () => {
     stubFetch({ content: '{"extracted": {"min": 20, "max"', finish_reason: "length" });
-    const { callDeepSeekPrice } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeekPrice } = await import("../../src/lib/deepseek/deepseek.js");
     const deepseek = await deepseekLedger();
 
     const result = await callDeepSeekPrice("visitsg", "Tickets from $20 to $50", {
@@ -124,7 +124,7 @@ describe("a truncated price answer is not bought again on the next run", () => {
   /** One scrape process: fresh modules, so nothing is memoized across runs. */
   async function scrapeRun(event: ScraperEvent): Promise<void> {
     vi.resetModules();
-    const { applyPriceAutoFix } = await import("../../src/lib/inline-autofix.js");
+    const { applyPriceAutoFix } = await import("../../src/lib/price/price-backstop.js");
     await applyPriceAutoFix(event, "visitsg", SNIPPET);
   }
 

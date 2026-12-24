@@ -23,9 +23,10 @@
  * Requires migration 20260817000000_add_tech_category.sql (the CHECK constraint
  * rejects category='tech' until then, and a violation fails the whole request).
  */
-import { supabase } from "../src/lib/supabase.js";
-import { categorizeEvent } from "../src/lib/categorize.js";
-import { loadCategoryKeywords } from "../src/lib/category-keyword-cache.js";
+import type { CategoryId } from "@sg-today/types";
+import { supabase } from "../src/lib/store/supabase.js";
+import { categorizeEvent } from "../src/lib/category/categorize.js";
+import { loadCategoryKeywords } from "../src/lib/category/category-keyword-cache.js";
 import {
   buildTechSeedRules,
   buildRepairRules,
@@ -70,18 +71,18 @@ async function fetchEvents(): Promise<Row[]> {
   return rows;
 }
 
-type Rule = Parameters<typeof categorizeEvent>[6];
+type Rule = Parameters<typeof categorizeEvent>[0]["learnedRules"];
 
 const classify = (r: Row, rules: Rule) =>
-  categorizeEvent(
-    r.title,
-    r.description,
-    r.is_free ?? false,
-    r.source,
-    r.price_min,
-    r.price_max,
-    rules,
-  );
+  categorizeEvent({
+    title: r.title,
+    description: r.description,
+    isFree: r.is_free ?? false,
+    source: r.source,
+    priceMin: r.price_min,
+    priceMax: r.price_max,
+    learnedRules: rules,
+  }).categories;
 
 const events = await fetchEvents();
 const existing = await loadCategoryKeywords();
@@ -142,7 +143,9 @@ if (!APPLY) {
 // upsert is idempotent and re-running is safe.
 const { error } = await supabase
   .from("category_keywords")
-  .upsert(all, { onConflict: "keyword,category,source,match_scope" });
+  .upsert(all as Array<SeedRule & { category: CategoryId }>, {
+    onConflict: "keyword,category,source,match_scope",
+  });
 
 if (error) {
   console.error(`\n[seed] write failed: ${error.message}`);

@@ -29,7 +29,7 @@ import { extractKallangPriceTable } from "../../../src/lib/handlers/sportshub-pr
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../../src/lib/structure-warnings.js";
+} from "../../../src/lib/health/structure-warnings.js";
 import { loadFixture } from "../../fixtures/_helpers/load.js";
 
 const fx = (name: string) => loadFixture("kallang", `${name}-detail.html`);

@@ -1,11 +1,9 @@
 {
   "events": [
     {
-      "category": [
-        "others"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Yuhua Zone 4 RN)",
+      "description": "📍 Yuhua Zone 4 RN Centre",
       "end_time": "2026-12-28T16:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -22,11 +20,9 @@
       "title": "Yuhua Zone 4 RN - 3D Design & Printing (28/12/2026)"
     },
     {
-      "category": [
-        "music"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Kampong Ubi CC)",
+      "description": "📍 KG UBI CC LVL 2 (Kampong Ubi CC)",
       "end_time": "2026-12-26T21:30:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -43,11 +39,9 @@
       "title": "MAEC TIARASUARAMAS MALAY KARAOKE SESSION 169 (26 DEC)"
     },
     {
-      "category": [
-        "others"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(The Serangoon CC)",
+      "description": "📍 The Serangoon CC, MPH",
       "end_time": "2026-12-26T13:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -64,12 +58,9 @@
       "title": "Serangoon Funfair Fiesta 2026 on 26 December 2026"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Geylang Serai RN)",
+      "description": "📍 Geylang Serai RN Centre",
       "end_time": "2026-12-28T13:00:00+08:00",
       "image_url": null,
       "is_free": true,
@@ -86,9 +77,7 @@
       "title": "(GSRN) F3A: Discover Health, Enrich Your Mind (28 Dec 2026)"
     },
     {
-      "category": [
-        "music"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
       "description": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm) (Yio Chu Kang Court RN)",
       "end_time": "2026-12-27T17:00:00+08:00",
@@ -107,12 +96,9 @@
       "title": "Court Singing BK0104 (27 December 2026, Sunday, 1pm - 5pm)   "
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Criterion-Signature RN)",
+      "description": "📍 The Criterion (Criterion-Signature RN)",
       "end_time": "2026-12-26T13:00:00+08:00",
       "image_url": null,
       "is_free": true,
@@ -129,11 +115,9 @@
       "title": "Water Carnival @ The Criterion [26 December 2026, Sat] - The Criterion Residents Only"
     },
     {
-      "category": [
-        "others"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Tampines West CC)",
+      "description": "📍 Orchard Rd (Tampines West CC)",
       "end_time": "2026-12-26T21:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -150,10 +134,7 @@
       "title": "Parc Central Big Bus Singapore Christmas Light-Up Tour - 26 Dec 2026 (Strictly for residents of Parc"
     },
     {
-      "category": [
-        "others",
-        "free"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
       "description": "Toa Payoh East CC SCEC Rummy-O GamesDate: Every SundayTime: 2pm to 5pmVenue: Toa Payoh East CC #01-03 (Toa Payoh East CC)",
       "end_time": "2026-12-27T17:00:00+08:00",
@@ -172,11 +153,9 @@
       "title": "Toa Payoh East SCEC Rummy O Games for Seniors (Oct 26 to Dec 26)"
     },
     {
-      "category": [
-        "workshops"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Jade Dew RN)",
+      "description": "📍 Jade Dew Residents' Network (Jade Dew RN)",
       "end_time": "2026-12-25T17:00:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -193,11 +172,9 @@
       "title": "JDRN - Christmas-themed Storyboard Making Workshop"
     },
     {
-      "category": [
-        "others"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Kebun Baru Spring RN)",
+      "description": "📍 Kebun Baru Spring RN centre",
       "end_time": "2026-12-22T23:30:00+08:00",
       "image_url": null,
       "is_free": false,
@@ -214,12 +191,9 @@
       "title": "KB Spring RN - Tue and Fri (8.30am - 11.30am) [$4] - 22 Dec 2026"
     },
     {
-      "category": [
-        "sports",
-        "free"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
-      "description": "(Marsiling Zone 6 RN)",
+      "description": "📍 Block 109 Badminton Court, Woodlands St 13 Singapore 730109 (Marsiling Zone 6 RN)",
       "end_time": "2026-12-25T09:30:00+08:00",
       "image_url": null,
       "is_free": true,
@@ -236,9 +210,7 @@
       "title": "Zumba Gold (Marsiling Zone 6) - Dec 4,11,18,25 Fri"
     },
     {
-      "category": [
-        "family"
-      ],
+      "_soldOutObserved": true,
       "currency": "SGD",
       "description": "Join the Singapore Christmas Light-Up Tour and see Singapore shine during the holiday season! This non-stop panoramic Singapore Christmas Light-Up Tour takes you through beautifully decorated streets and iconic landmarks. From the festive lights of Orchard Road to the illuminated Fountain of Wealth, the tour is a perfect way to celebrate Christmas with family and friends. (Tampines Central CC)",
       "end_time": "2026-12-26T21:30:00+08:00",
