@@ -47,6 +47,24 @@ function overlapsFrom(start: string): string {
   return `end_time.gte.${start},and(end_time.is.null,start_time.gte.${start})`;
 }
 
+/**
+ * One part of a date view, for a surface that shows only its first rows (#753).
+ * Together the parts hold what the view holds, with two differences. Rows of
+ * the `tomorrow` view that end before tomorrow are in no part. An event that has
+ * sessions and is not marked recurring comes with its sessions in `starting`,
+ * and once more as a row in its own part.
+ *
+ * - `starting`: starts inside the window, in time order, and every session in
+ *   the window. A one-off row that ended is left out in the database, so that
+ *   it takes no place on the page. Where the view keeps what is over, two kinds
+ *   of ended rows still come: a session, and a row without an end time.
+ * - `running`: started before the window and still runs in it, the one that
+ *   ends first in front.
+ * - `over`: a one-off row that started inside the window and has ended. Empty,
+ *   without a read, where the view drops what is over (all but `today`).
+ */
+export type ViewPart = "starting" | "running" | "over";
+
 export interface EventFilters {
   category?: string;
   date?: DateFilter;
@@ -71,6 +89,8 @@ export interface EventFilters {
    * set this: the payload is embedded in the rendered output.
    */
   fetchAll?: boolean;
+  /** Read one part of the view instead of all of it. Not for `date: "past"`. */
+  part?: ViewPart;
   /**
    * Restrict to these scraper sources. /exhibitions reads only the sources
    * that can list an exhibition (#79).
@@ -93,6 +113,7 @@ export async function getEvents(
     offset = 0,
     limit = 30,
     fetchAll = false,
+    part,
     source,
     mockDate,
   } = filters;
@@ -113,6 +134,11 @@ export async function getEvents(
   const isPast = !hasRange && date === "past";
 
   const searchOr = searchFilter(search);
+  // Why these two: see the filter near the end.
+  const keepEnded = (!hasRange && date === "today") || searchOr !== null;
+  if (part === "over" && !keepEnded) {
+    return { data: [], dbMatchCount: 0, hasMore: false, nextOffset: offset };
+  }
 
   // --- Query 1: non-recurring events ---
   // `select("*")` flows every `events` column including the I4 `schedule_pattern`,
@@ -130,7 +156,9 @@ export async function getEvents(
     // Postgres keeps no order between two requests for rows that tie, so without
     // a unique last key a row at a page edge came back twice and its neighbour
     // not at all (#466).
-    q1 = q1.order("start_time", { ascending: !isPast }).order("id");
+    q1 = q1
+      .order(part === "running" ? "end_time" : "start_time", { ascending: !isPast })
+      .order("id");
 
     if (isPast) {
       // Preset ranges always carry an upper bound.
@@ -146,6 +174,20 @@ export async function getEvents(
       // alike): any event overlapping [start, end). Custom from-only ranges carry
       // getCustomRange's implicit +30d horizon, so `end` is always concrete.
       q1 = q1.lt("start_time", end).or(overlapsFrom(start));
+    }
+
+    // On top of the window's own filter, so a part never holds a row the view does not.
+    if (part) {
+      const nowIso = serverNow.toISOString();
+      if (part === "running") {
+        q1 = q1.lt("start_time", start).gte("end_time", start > nowIso ? start : nowIso);
+      } else {
+        q1 = q1.gte("start_time", start);
+        q1 =
+          part === "over"
+            ? q1.lt("end_time", nowIso)
+            : q1.or(`end_time.gte.${nowIso},end_time.is.null`);
+      }
     }
 
     if (category && category !== "all") {
@@ -204,6 +246,7 @@ export async function getEvents(
   // silently dropped the window's furthest days once the count exceeded the cap.
   // Later pages need only the (stable) total, so they run head-only.
   const fetchOccurrences = async (): Promise<{ rows: OccurrenceJoinRow[]; count: number }> => {
+    if (part && part !== "starting") return { rows: [], count: 0 };
     if (!isFirstPage) {
       const { count, error } = await occurrenceQuery(true);
       if (error) throw error;
@@ -280,7 +323,6 @@ export async function getEvents(
   // `search`), so the row is visibly unactionable rather than silently missing.
   // Keyed off the filter, not the raw input: a query that sanitizes away to
   // nothing never reached the filter, so it must not widen the result set.
-  const keepEnded = (!hasRange && date === "today") || searchOr !== null;
   const filtered = keepEnded ? allData : allData.filter((e) => !isEventOver(e, nowMs));
 
   // H3: the TRUE match total (non-recurring + occurrence DB counts), not this
