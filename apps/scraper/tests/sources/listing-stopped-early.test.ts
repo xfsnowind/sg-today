@@ -231,7 +231,7 @@ describe("onepa's limit of 20 pages", () => {
       [
         "the field is gone",
         inOrderOf((p, n) => ({ ID: `${p}-${n}` })),
-        '"Durian Tour" on page 1 has no TicketEndDate',
+        '"Durian Tour" on page 1 has no date in TicketEndDate',
       ],
       [
         "every page is the first one",
