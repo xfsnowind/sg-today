@@ -67,7 +67,7 @@ export type AiFixResponse =
 
 export type AiFixRow =
   | { id: string; status: "resolved" | "failed"; confidence: number }
-  | { id: string; status: "skipped" | "gone" | "skipped_confirmed" }
+  | { id: string; status: "gone" | "skipped_confirmed" }
   | { id: string; status: "unavailable"; reason: UnavailableReason }
   | { id: string; status: "write_failed"; error: string };
 
