@@ -125,7 +125,10 @@ function findNparksCardLinks(html: string): NparksCardLink[] {
 
     // Use a very loose match
     const hrefMatch = context.match(/href=.([^"'\s>]+)/);
-    const titleMatch = context.match(/title=.([^"'>]+)/);
+    // From the page as it is: in `cleanHtml` a ’ or ” of the title itself is a straight
+    // quote, which the loose match takes for the end of the attribute (#659).
+    const titleMatch =
+      html.slice(start, end).match(/title="([^"]+)"/) ?? context.match(/title=.([^"'>]+)/);
     if (hrefMatch && titleMatch && titleMatch[1].length > 3) {
       links.push({ href: hrefMatch[1], title: titleMatch[1], context });
     } else {
