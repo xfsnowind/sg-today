@@ -4,6 +4,7 @@
  * All three run unattended, so each gives up on a hung connection after 10 s,
  * and the log line is the only trace of a mail that did not go out.
  */
+import { sendResendEmail } from "@sg-today/integrations";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { sendAlert as sendIgAlert } from "../../../../workers/ig-publisher/src/alert.js";
 import { sendAlert as sendTriggerAlert } from "../../../../workers/scraper-trigger/src/alert.js";
@@ -41,7 +42,7 @@ const SENDERS = [
   },
   {
     name: "ig-publisher",
-    send: () => sendIgAlert(ALERT, ENV),
+    send: () => sendIgAlert(ALERT, process.env),
     mail: {
       from: "SG Today <onboarding@resend.dev>",
       to: "inbox@example.com",
@@ -54,7 +55,7 @@ const SENDERS = [
   },
   {
     name: "scraper-trigger",
-    send: () => sendTriggerAlert(ALERT, ENV),
+    send: () => sendTriggerAlert(ALERT, process.env),
     mail: {
       from: "SG Today <onboarding@resend.dev>",
       to: "inbox@example.com",
@@ -109,6 +110,17 @@ describe.each(SENDERS)("$name", ({ send, mail, sent, refused, down }) => {
     expect(err).not.toHaveBeenCalled();
   });
 
+  it("sends from RESEND_FROM once it is set", async () => {
+    vi.stubEnv("RESEND_FROM", "SG Today <mail@example.com>");
+
+    await send();
+
+    expect(JSON.parse(String(resend.mock.calls[0]![1]?.body))).toEqual({
+      ...mail,
+      from: "SG Today <mail@example.com>",
+    });
+  });
+
   it("logs the status when Resend refuses, and never waits for the answer's text", async () => {
     // A body that never ends: a sender that reads it would hang here.
     resend.mockResolvedValue(new Response(new ReadableStream(), { status: 422 }));
@@ -127,4 +139,21 @@ describe.each(SENDERS)("$name", ({ send, mail, sent, refused, down }) => {
     expect(err.mock.calls).toEqual([down]);
     expect(out).not.toHaveBeenCalled();
   });
+});
+
+// Workers' global fetch throws "Illegal invocation" when called with a `this`,
+// and `sendAlert` would only log it: the watchdog's mail would never go out.
+it("sendResendEmail calls the injected fetch without a receiver", async () => {
+  const calledBare: boolean[] = [];
+  const bareOnly = function (this: unknown) {
+    calledBare.push(this === undefined);
+    return Promise.resolve(Response.json({ id: "mail-1" }));
+  };
+
+  await sendResendEmail(
+    { apiKey: "resend-key-not-real", from: "a@example.com", to: "b@example.com", subject: "s" },
+    bareOnly as unknown as typeof fetch,
+  );
+
+  expect(calledBare).toEqual([true]);
 });
