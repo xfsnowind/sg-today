@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-01 | Delete the five per-slice price audits that `audit-prices.ts` replaced | 3,299 lines removed / 5 files |  |
 | OPS-02 | Delete the five Phase 4 retry agents that `agent-retry-comprehensive.ts` subsumes | 4,709 lines removed, about 60 skill lines edited / 7 files | The event-audit skill says they are kept as reference implementations. |
 | OPS-03 | Delete the two April launch-carousel generators | 1,968 lines removed / 3 files |  |
 | OPS-05 | Delete four dead one-off audit and launch scripts | 1,439 lines removed / 4 files |  |
@@ -79,8 +78,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-01** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/scripts/audit-prices-api.ts`, `audit-prices-html-a.ts`, `audit-prices-html-b.ts`, `audit-prices-html-c.ts`, `audit-prices-html-d.ts` (whole files)
 - **OPS-02** (`docs/refactor/findings/scripts-and-ci.md`)
   - `apps/scraper/scripts/agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` (whole files)
 - **OPS-03** (`docs/refactor/findings/scripts-and-ci.md`)

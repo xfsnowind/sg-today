@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 56 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 51 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (56, of which 53 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (18,944 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (51, of which 48 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (14,191 lines).
 
 ## Entry points
 
@@ -105,7 +105,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
 | `audit-prices.ts` | Price audit: samples rows, writes `docs/audits/prices-<date>.md`. The page reading, the verdict and the report are in `src/lib/audit/price-*.ts`, which the per-audit `agent-N.ts` import | run by path, `tests/scripts/audit-prices.test.ts` | none | 155 | 2026-12-24 |
 | `agent-retry.ts`, `agent-retry-cdp.ts`, `agent-retry-cdp-deep.ts`, `agent-retry-cdp-natgallery-visitsg.ts`, `agent-sistic-recheck.ts` | Phase 4 to 4f retry rounds of the 2026-05-04 audit, subsumed by `agent-retry-comprehensive.ts` | one-off, kept as "reference implementations" by `sg-today-event-audit` | none | 1,585, 892, 569, 948, 715 | 2026-05-05 |
-| `audit-prices-api.ts`, `audit-prices-html-a.ts`, `-html-b.ts`, `-html-c.ts`, `-html-d.ts` | Per-slice price audits, superseded by `audit-prices.ts` | one-off 2026-04-29, results in `docs/audits/prices-2026-04-29-*.md` | none | 677, 721, 701, 646, 554 | 2026-04-29 |
 | `probe-sistic-wrong.ts` | Print SISTIC API and CDP dates for `wrong_date` rows | one-off 2026-05-03, commit `fcc1f1e0`, `docs/audits/event/2026-05-03.md` | none | 143 | 2026-05-03 |
 | `audit-natgallery.ts` | Count NatGallery placeholder rows before and after a fix | one-off 2026-04-28, reports deleted in `40fdf213` | none | 193 | 2026-04-28 |
 | `../audit-sistic-verify.ts` | Pre-skill SISTIC verifier, reads `./audit.db`, writes `./audit-result-1.json` | dead, cited by `docs/audits/event/2026-05-01-rootcause-C.md` | none | 661 | 2026-04-19 |
@@ -145,7 +144,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 19 |
 | `apps/scraper/turbo.json` | files outside the package that the scraper's tests depend on | n/a | 19 |
-| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agents in `files`, gitignored scratch and three frozen files that do not compile in `exclude` | n/a | 29 |
+| `apps/scraper/tsconfig.scripts.json` | Type check of `apps/scraper/scripts/` and `apps/scraper/tests/`: the tracked agents in `files`, gitignored scratch and two frozen files that do not compile in `exclude` | n/a | 28 |
 | `.oxlintrc.json` | `no-unused-vars: error` | n/a | 5 |
 | `.oxfmtrc.json` | Ignore `docs` | n/a | 4 |
 | `.gitignore` | Ignores, including `apps/scraper/scripts/agent-*.ts` with six negations and `apps/scraper/scripts/_*` scratch files | n/a | 103 |
@@ -168,7 +167,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. Its `exclude` holds three frozen files that do not compile (`audit-prices-html-b.ts`, `generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. Its `exclude` holds two frozen files that do not compile (`generate-ig-final.ts`, `generate-rednote-carousel.ts`), and they leave the list when P8 decides their fate. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
 - `apps/scraper/scripts/agent-*.ts` is gitignored except six names listed in `.gitignore`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
@@ -181,7 +180,6 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Overlap and duplication
 
-- Five per-slice price audits repeat `audit-prices.ts`. jscpd reports 1,964 clone lines that touch this module. The price-audit family holds 1,522 of them, the carousel pair 426, and the R2 scripts 16. See OPS-01.
 - Five Phase 4 retry agents are subsumed by `agent-retry-comprehensive.ts`. `agent-retry-cdp.ts` and `agent-retry-cdp-natgallery-visitsg.ts` share 427 lines. See OPS-02.
 - `generate-ig-final.ts` and `generate-rednote-carousel.ts` share 426 lines and have no caller. See OPS-03.
 - Four dead one-offs hold 1,439 lines. See OPS-05.
