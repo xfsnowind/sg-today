@@ -139,12 +139,12 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
 - `sharesMembersWith` both ways for groups over the same estate.
 - `angle`: a lead no other group of the same audience already has.
 
-Write the failing test first in `src/social/__tests__/fb-groups.test.ts`
+Write the failing test first in `tests/social/fb-groups.test.ts`
 (the slug list test, plus one per rule that changed a flag), watch it fail,
 then add the entry:
 
 ```bash
-cd apps/scraper && pnpm vitest run src/social/__tests__/fb- && pnpm lint && pnpm tsc --noEmit -p .
+cd apps/scraper && pnpm vitest run tests/social/fb- && pnpm lint && pnpm tsc --noEmit -p .
 ```
 
 Then update the Facebook Plan in `docs/marketing/strategy/overview.md` (groups

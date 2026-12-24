@@ -279,7 +279,7 @@ export function drainStructureWarnings(): HealthWarning[]
   1. Add a test that `SOURCE_PRIORITY` is a permutation of the enabled and disabled `SCHEDULES` keys. It passes today, and it catches the next omission.
   2. Add `SOURCE_KEYS` and `SourceKey`, and type the four lists.
   3. The `klook` branch has no matching source. It is frozen: it stays where it is, and P8 decides.
-- pinned by: `tests/scraper-schedule.test.ts`, `tests/dedup.test.ts`, `apps/web/tests/lib/scraper-schedule.test.ts`
+- pinned by: `tests/scraper-schedule.test.ts`, `tests/dedup.test.ts`
 - depends on: none
 - size: about 10 lines / 5 files
 - risk: low. Types plus one test.

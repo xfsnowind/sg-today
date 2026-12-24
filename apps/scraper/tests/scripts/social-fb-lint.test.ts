@@ -1,7 +1,7 @@
 /**
  * `social:fb-lint` end to end over fixture week folders: what it prints for
  * each post and for the week, and its exit code. The rules have their own tests
- * (src/social/__tests__/fb-lint.test.ts, fb-photos.test.ts).
+ * (tests/social/fb-lint.test.ts, fb-photos.test.ts).
  */
 import { afterEach, describe, expect, it } from "vitest";
 import { FB_GROUPS, groupLink } from "../../src/social/fb-groups.js";
