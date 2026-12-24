@@ -25,16 +25,13 @@
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-const { supabaseFromMock } = vi.hoisted(() => ({
-  supabaseFromMock: vi.fn(),
-}));
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 
-vi.mock("../../src/lib/store/supabase.js", () => ({
-  supabase: {
-    from: supabaseFromMock,
-  },
-}));
-
+import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 
 interface HistoricalSample {
@@ -43,28 +40,18 @@ interface HistoricalSample {
   review_status: string | null;
 }
 
+/** The rows stored for each source that these tests name, the first one the newest. */
 function mockHistoricalSamples(samples: HistoricalSample[]) {
-  supabaseFromMock.mockImplementation((table: string) => {
-    if (table === "events") {
-      // Chain: .select(...).eq(...).not(...).not(...).in(...).order(...).limit(...)
-      const chain = {
-        select: vi.fn().mockReturnThis(),
-        eq: vi.fn().mockReturnThis(),
-        not: vi.fn().mockReturnThis(),
-        in: vi.fn().mockReturnThis(),
-        order: vi.fn().mockReturnThis(),
-        limit: vi.fn().mockResolvedValue({ data: samples, error: null }),
-      };
-      return chain;
-    }
-    return {
-      select: vi.fn().mockReturnThis(),
-      eq: vi.fn().mockReturnThis(),
-      not: vi.fn().mockReturnThis(),
-      in: vi.fn().mockReturnThis(),
-      order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({ data: [], error: null }),
-    };
+  const sources = ["nparks", "sistic", "brand-new-source"];
+  db.reset({
+    events: sources.flatMap((source) =>
+      samples.map((sample, i) => ({
+        id: `${source}-${i}`,
+        source,
+        created_at: new Date(Date.UTC(2026, 5, 30, 0, -i)).toISOString(),
+        ...sample,
+      })),
+    ),
   });
 }
 
@@ -116,9 +103,7 @@ const goodRule: SaveRuleInput = {
 };
 
 describe("validateRuleBeforePersist", () => {
-  beforeEach(() => {
-    supabaseFromMock.mockReset();
-  });
+  beforeEach(() => db.reset());
 
   it("a. REJECTS a rule that produces start='00:00' on every historical sample (P0c smoking-gun)", async () => {
     mockHistoricalSamples([
@@ -376,7 +361,7 @@ describe("validateRuleBeforePersist — self-check is authoritative", () => {
     examples: ["21 June 2026 10:00 AM"],
   };
 
-  beforeEach(() => supabaseFromMock.mockReset());
+  beforeEach(() => db.reset());
 
   it("ACCEPTS a narrow rule whose format is absent from historical samples", async () => {
     // The exact production failure: 3 recent SISTIC rows in an unrelated
@@ -564,10 +549,7 @@ describe("self-check tolerates date-only formats", () => {
     examples: ["21 June 2026 10:00 AM"],
   };
 
-  beforeEach(() => {
-    supabaseFromMock.mockReset();
-    mockHistoricalSamples([]);
-  });
+  beforeEach(() => db.reset());
 
   it("ACCEPTS a date-range rule whose example carries no time", async () => {
     // The exact production rejection this fixes.
@@ -601,5 +583,126 @@ describe("self-check tolerates date-only formats", () => {
       examples: ["Sat, 29 Aug - Sun, 30 Aug 2026"],
     };
     expect(await validateRuleBeforePersist("sistic", emptyRule)).toBe(false);
+  });
+});
+
+/**
+ * #735: the read asked for `review_status in (null, …)`, which in SQL never matches a
+ * NULL. Most rows have one, so most sources had no history to check a rule against.
+ * The builder mock of this file did not apply the filter, and every test passed.
+ */
+describe("which stored rows can refuse a rule", () => {
+  const rule = (regex: string, body: string, example: string): SaveRuleInput => ({
+    pattern_name: "learned",
+    regex_pattern: regex,
+    extract_function: `const m = text.match(/${regex}/); if (!m) return null; ${body}`,
+    examples: [example],
+  });
+  /** Reads "7.30pm" as 07:30. */
+  const forgetsPm = rule(
+    String.raw`(\d{1,2}) Mar 2027 (\d{1,2})\.(\d{2})pm`,
+    `return { date: "2027-03-" + m[1].padStart(2, "0"), start: m[2].padStart(2, "0") + ":" + m[3] };`,
+    "6 Mar 2027 7.30pm",
+  );
+  /** As PostgREST returns a row: its start in UTC. */
+  const stored = (
+    raw_date_text: string,
+    start_time: string,
+    review_status: string | null = "confirmed",
+  ) => mockHistoricalSamples([{ raw_date_text, start_time, review_status }]);
+
+  it.each([
+    [null, false],
+    ["confirmed", false],
+    ["auto_resolved", false],
+    // Its own start may be the wrong one.
+    ["needs_review", true],
+  ])("a row with review_status %s", async (status, kept) => {
+    stored("5 Mar 2027 7.30pm", "2027-03-05T11:30:00+00:00", status);
+    expect(await validateRuleBeforePersist("sistic", forgetsPm)).toBe(kept);
+  });
+
+  // The UTC day of a start before 08:00 is the day before, so this was 24 hours off.
+  it("keeps a correct rule for an event that starts before 8am", async () => {
+    stored("Sat, 16 Jan 2027 07:00AM - 09:00AM", "2027-01-15T23:00:00+00:00");
+    const correct = rule(
+      String.raw`(\d{2}) Jan 2027 (\d{2}:\d{2})AM`,
+      `return { date: "2027-01-" + m[1], start: m[2] };`,
+      "Sat, 23 Jan 2027 07:00AM - 09:00AM",
+    );
+    expect(await validateRuleBeforePersist("nparks", correct)).toBe(true);
+  });
+
+  // gbtb stored the day alone, so the row does not say when the event starts.
+  it("does not hold a row stored at SGT midnight against a rule that reads the hour", async () => {
+    stored(
+      "Thu, 11 Dec 2025 - Sun, 31 May 2026  10.00am - 9.00pm  Floral Fantasy",
+      "2025-12-10T16:00:00+00:00",
+    );
+    const correct = rule(
+      String.raw`(\d{1,2}) (Dec) (\d{4}) - .*?(\d{1,2})\.(\d{2})am`,
+      `return { date: m[3] + "-12-" + m[1], start: m[4] + ":" + m[5] };`,
+      "Sat, 13 Dec 2025 - Sun, 3 May 2026  10.00am - 9.00pm  Cloud Forest",
+    );
+    expect(await validateRuleBeforePersist("nparks", correct)).toBe(true);
+  });
+
+  // natgallery writes a day without an hour as 00:00:00 or 00:00:01.
+  it.each(["2025-03-22T16:00:00+00:00", "2025-03-22T16:00:01+00:00"])(
+    "keeps a rule that reads the midnight a text states, stored as %s",
+    async (start) => {
+      stored("2025-03-23T00:00:01.000+08:00", start);
+      const correct = rule(
+        String.raw`^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2}):`,
+        `return { date: m[1], start: m[2] };`,
+        "2025-11-01T11:00:00.000+08:00",
+      );
+      expect(await validateRuleBeforePersist("nparks", correct)).toBe(true);
+    },
+  );
+
+  /** An event of March 2027, 7.30 pm by its text. `hour` is the UTC hour stored for its start. */
+  const march = (id: string, source: string, created_at: string, hour: number) => ({
+    id,
+    source,
+    created_at,
+    raw_date_text: "5 Mar 2027 7.30pm",
+    start_time: `2027-03-05T${hour}:30:00+00:00`,
+    review_status: null,
+  });
+  /** Stored at 19:30 SGT, which `forgetsPm` reads as 07:30, and at 07:30 of the next day, which it reads right. */
+  const refuses = (id: string, source: string, created_at: string) =>
+    march(id, source, created_at, 11);
+  const agrees = (id: string, source: string, created_at: string) =>
+    march(id, source, created_at, 23);
+  const NEWER = "2026-06-30T00:00:00+00:00";
+  const OLDER = "2026-06-29T00:00:00+00:00";
+  const ids = Array.from({ length: 25 }, (_, i) => `b${String(i).padStart(2, "0")}`);
+
+  it.each([
+    ["the newest row of the source", [refuses("a", "nparks", NEWER)], OLDER, false],
+    ["a row older than the newest 25", [refuses("a", "nparks", OLDER)], NEWER, true],
+    ["a row of another source", [refuses("a", "gbtb", NEWER)], OLDER, true],
+    // One upsert gives all its rows the same created_at.
+    ["the 26th by id of rows written together", [refuses("c", "nparks", NEWER)], NEWER, true],
+  ])("%s", async (_, first, created, kept) => {
+    db.reset({ events: [...first, ...ids.map((id) => agrees(id, "nparks", created))] });
+    expect(await validateRuleBeforePersist("nparks", forgetsPm)).toBe(kept);
+  });
+
+  it("names a check that could not read the stored rows in the digest, and keeps the rule", async () => {
+    stored("5 Mar 2027 7.30pm", "2027-03-05T11:30:00+00:00");
+    db.fault = () => ({
+      error: { message: "canceling statement due to statement timeout", code: "57014" },
+    });
+    expect(await validateRuleBeforePersist("sistic", forgetsPm)).toBe(true);
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        source: "sistic",
+        kind: "database",
+        detail: expect.stringContaining("learned"),
+        sample: "canceling statement due to statement timeout",
+      }),
+    ]);
   });
 });
