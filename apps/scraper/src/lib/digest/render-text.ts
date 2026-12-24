@@ -116,7 +116,7 @@ function glanceText({ totalProcessed, date, category, price, deepseek, health }:
     `  ▸ Price:    ${priced} corrected${priced === 0 ? "  ➖" : ""}`,
   ];
   if (deepseek) {
-    // The cache hits of both caches in one number: "how many calls did we not
+    // The cache hits of every cache in one number: "how many calls did we not
     // pay for" is what makes the call count next to it readable.
     lines.push(
       `  ▸ DeepSeek: ${deepseek.totalCalls} call${deepseek.totalCalls === 1 ? "" : "s"} · ` +
@@ -430,11 +430,7 @@ export function priceSection({ fixed, rulesSaved }: DigestReport["price"]): Text
 
 // ── DeepSeek ──────────────────────────────────────────────────────────────
 
-/**
- * The price block is printed twice and the category batches in two forms, as
- * they have been since the per-kind counts came in; the HTML part hides the
- * second price block with its table.
- */
+/** The category batches are printed in two forms, as they have been since the per-kind counts came in. */
 export function deepSeekSection(d: DeepSeekReport): TextSection {
   const batches = d.categoryBatches;
   return {
@@ -448,11 +444,15 @@ export function deepSeekSection(d: DeepSeekReport): TextSection {
         "Date",
         d.cacheHits.filter((r) => r.cache === "date"),
       ),
-      ...callCountBlock(d, "date", "Date", true),
-      ...callCountBlock(d, "occurrence", "Occurrence", false),
-      ...callCountBlock(d, "learn", "Rule learning", false),
-      ...callCountBlock(d, "price", "Price", true),
-      ...callCountBlock(d, "onsale", "On-sale", true),
+      ...callCountBlock(d, "date", "Date"),
+      ...callCountBlock(d, "occurrence", "Occurrence"),
+      ...callCountBlock(d, "learn", "Rule learning"),
+      ...callCountBlock(d, "price", "Price"),
+      ...cacheHitsBlock(
+        "On-sale",
+        d.cacheHits.filter((r) => r.cache === "onsale"),
+      ),
+      ...callCountBlock(d, "onsale", "On-sale"),
       // Billed per BATCH across mixed sources, so it has no per-source row —
       // but leaving it out of this block entirely is how 80% of the 2026-09-05
       // spend went unlisted here.
@@ -483,7 +483,6 @@ export function deepSeekSection(d: DeepSeekReport): TextSection {
             },
           ]
         : []),
-      ...callCountBlock(d, "price", "Price", true),
       // Last in the section: it is the longest and least-scanned block (up to 20
       // titles per batch), so the aggregate counters above stay visible without
       // scrolling past it.
@@ -567,15 +566,9 @@ function callLog({ calls }: DeepSeekReport): TextBlock[] {
     const tokens = c.usage ? `${fmtNum(c.usage.total)} tok` : "? tok";
     const rerun =
       c.rerun === null ? "" : c.rerun === "escalated" ? "  ↑escalated" : `  ×${c.attempts}`;
-    // Which lane a category batch used, and whether it gave up its anchors:
-    // two category rows can differ 5x in cost for that reason. `anchor_lane` is
-    // only meaningful on category rows, so `false` prints nothing.
-    const lane = c.anchor_lane ? "  [anchor]" : "";
-    const droppedAnchors = c.retried_without_anchor ? " (re-asked without anchors)" : "";
-    // A fully-timed-out call spent every attempt and got nothing back. Say so
-    // explicitly — "? tok" alone reads like a cheap call that skipped usage.
-    const timedOut = c.timed_out ? " (timeout, no response)" : "";
-    return `- ${source}  ${title}  ${kind}  → ${outcome}  ${tokens}${rerun}${lane}${droppedAnchors}${timedOut}`;
+    // The lane mark stands off by two spaces, like the columns before it.
+    const notes = (c.anchor_lane ? " " : "") + c.notes.map((n) => ` ${n}`).join("");
+    return `- ${source}  ${title}  ${kind}  → ${outcome}  ${tokens}${rerun}${notes}`;
   });
   return [{ lines: [`Calls by event (${calls.length}):`, ...rows], tabled: true }];
 }
@@ -627,8 +620,9 @@ function tokensBySource({ tokenRows, tokens }: DeepSeekReport): TextBlock[] {
 }
 
 /**
- * The calls one answer cache saved (`deepseek_date_cache` or
- * `deepseek_category_cache`), so the operator can see that it pays off.
+ * The calls one answer cache saved (`deepseek_date_cache`,
+ * `deepseek_category_cache` or `deepseek_onsale_cache`), so the operator can
+ * see that it pays off.
  *
  * `titleHits` says how many came from a sibling event's answer via the
  * normalised-title fallback rather than the event's own cache row. Broken out
@@ -636,7 +630,7 @@ function tokensBySource({ tokenRows, tokens }: DeepSeekReport): TextBlock[] {
  * number would quietly drop to zero while the total still looked fine.
  */
 function cacheHitsBlock(
-  cache: "Date" | "Category",
+  cache: "Date" | "Category" | "On-sale",
   hits: SourceCount[],
   titleHits: SourceCount[] = [],
 ): TextBlock[] {
@@ -652,7 +646,6 @@ function callCountBlock(
   { callCounts }: DeepSeekReport,
   kind: CallCountRow["kind"],
   label: string,
-  tabled: boolean,
 ): TextBlock[] {
   const rows = callCounts.filter((r) => r.kind === kind);
   if (rows.length === 0) return [];
@@ -660,7 +653,7 @@ function callCountBlock(
     `${label} (${totalOf(rows)} calls) by source:`,
     ...rows.map((r) => `- ${r.source}: ${r.count}`),
   ];
-  return [{ lines, tabled }];
+  return [{ lines, tabled: true }];
 }
 
 /**

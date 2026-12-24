@@ -6,7 +6,7 @@
  */
 
 import { MONTH_MAP, rangeEndOrReport, ymdOrReport } from "../dates/date-utils.js";
-import { yearOfFirstDay, type ScheduleResult } from "../dates/schedule-parser.js";
+import { NO_DATE, yearOfFirstDay, type ScheduleResult } from "../dates/schedule-parser.js";
 
 function writtenDay(raw: string): { year: number; month: number; day: number } | null {
   const stripped = raw.replace(/^[A-Za-z]+,\s*/, "").trim();
@@ -161,7 +161,9 @@ export function handle(rawText: string, context?: Record<string, unknown>): Sche
   const startDate = (context?.startDate as string | undefined) ?? null;
   const endDate = (context?.endDate as string | undefined) ?? null;
   const [startISO, endISO] = parseDateField(rawText, startDate, endDate);
-  if (!startISO) return null;
+  // A first day that is not on the calendar. After a null the shared parser takes
+  // the last day of the run for its start.
+  if (!startISO) return startDate && writtenDay(startDate) ? NO_DATE : null;
   const date = new Date(startISO).toISOString().slice(0, 10);
   const endDateStr = endISO ? new Date(endISO).toISOString().slice(0, 10) : null;
   return { date, start: null, endDate: endDateStr, end: null };

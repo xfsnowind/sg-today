@@ -1,4 +1,9 @@
-import { FEE_CONTEXT_RE as SHARED_FEE_CONTEXT_RE } from "./_price-base.js";
+import {
+  AMOUNT,
+  FEE_CONTEXT_RE as SHARED_FEE_CONTEXT_RE,
+  toNumber,
+  MAX_REASONABLE_PRICE,
+} from "./_price-base.js";
 
 export interface MandaiPriceResult {
   price_min: number | null;
@@ -31,13 +36,13 @@ const FREE_PHRASE =
 // never does.
 const LABELLED_PRICE_RE = new RegExp(
   String.raw`\b(?:price|admission|cost|fee|tickets?)\s*:\s*` +
-    String.raw`(?:S\$|SGD\s*\$?|\$)\s*(\d+(?:\.\d+)?)` +
+    String.raw`(?:S\$|SGD\s*\$?|\$)\s*(${AMOUNT})` +
     String.raw`(?:\s*(?:\+\+|\/\s*(?:person|pax|participant|adult|child)))?` +
-    String.raw`(?:\s*[-–—]\s*(?:S\$|SGD\s*\$?|\$)?\s*(\d+(?:\.\d+)?))?`,
+    String.raw`(?:\s*[-–—]\s*(?:S\$|SGD\s*\$?|\$)?\s*(${AMOUNT}))?`,
   "i",
 );
 
-const DOLLAR_AMOUNT = String.raw`(?:S\$|SGD\s*\$?|\$)\s*(\d+(?:\.\d+)?)`;
+const DOLLAR_AMOUNT = String.raw`(?:S\$|SGD\s*\$?|\$)\s*(${AMOUNT})`;
 
 /** Match `Adult $44`, `Adult S$ 44`, `Adult (60+) S$24` etc. */
 const TIER_RE = new RegExp(
@@ -47,7 +52,7 @@ const TIER_RE = new RegExp(
 );
 
 const RANGE_RE = new RegExp(
-  String.raw`(?:S\$|SGD\s*\$?|\$)\s*(\d+(?:\.\d+)?)\s*[-–—]\s*(?:S\$|SGD\s*\$?|\$)?\s*(\d+(?:\.\d+)?)`,
+  String.raw`(?:S\$|SGD\s*\$?|\$)\s*(${AMOUNT})\s*[-–—]\s*(?:S\$|SGD\s*\$?|\$)?\s*(${AMOUNT})`,
   "i",
 );
 
@@ -90,8 +95,8 @@ export function extractMandaiPrice(
   if (labelledMatch) {
     const idx = labelledMatch.index ?? 0;
     if (!isLabelledFeeContext(description, idx)) {
-      const min = Number(labelledMatch[1]);
-      const max = labelledMatch[2] != null ? Number(labelledMatch[2]) : min;
+      const min = toNumber(labelledMatch[1]);
+      const max = labelledMatch[2] != null ? toNumber(labelledMatch[2]) : min;
       if (Number.isFinite(min) && Number.isFinite(max)) {
         return {
           price_min: Math.min(min, max),
@@ -110,7 +115,7 @@ export function extractMandaiPrice(
   for (const match of description.matchAll(TIER_RE)) {
     const idx = match.index ?? 0;
     if (isFeeContext(description, idx, match[0].length)) continue;
-    const value = Number(match[2]);
+    const value = toNumber(match[2]);
     if (Number.isFinite(value)) tierAmounts.push(value);
   }
   if (tierAmounts.length >= 2) {
@@ -131,8 +136,8 @@ export function extractMandaiPrice(
   if (rangeMatch) {
     const idx = rangeMatch.index ?? 0;
     if (!isFeeContext(description, idx, rangeMatch[0].length)) {
-      const a = Number(rangeMatch[1]);
-      const b = Number(rangeMatch[2]);
+      const a = toNumber(rangeMatch[1]);
+      const b = toNumber(rangeMatch[2]);
       return {
         price_min: Math.min(a, b),
         price_max: Math.max(a, b),
@@ -147,7 +152,7 @@ export function extractMandaiPrice(
   if (fromMatch) {
     const idx = fromMatch.index ?? 0;
     if (!isFeeContext(description, idx, fromMatch[0].length)) {
-      const value = Number(fromMatch[1]);
+      const value = toNumber(fromMatch[1]);
       if (Number.isFinite(value)) {
         return { price_min: value, price_max: null, currency: "SGD", is_free: false };
       }
@@ -158,8 +163,8 @@ export function extractMandaiPrice(
   for (const match of description.matchAll(SINGLE_RE)) {
     const idx = match.index ?? 0;
     if (isFeeContext(description, idx, match[0].length)) continue;
-    const value = Number(match[1]);
-    if (Number.isFinite(value)) {
+    const value = toNumber(match[1]);
+    if (value <= MAX_REASONABLE_PRICE) {
       return { price_min: value, price_max: value, currency: "SGD", is_free: false };
     }
   }

@@ -304,6 +304,19 @@ describe("SISTIC: a listing whose dates are not on the calendar", () => {
     ]);
   });
 
+  // The shared parser behind the handler read the last day as the first.
+  it("does not start a run without a first day on its last, when the text has clock times", async () => {
+    const { row, named } = await scrape([
+      "Wed, 31 Feb 2027, 7.30pm - Tue, 27 Apr 2027, 7.30pm",
+      "Wed, 31 Feb 2027",
+      "Tue, 27 Apr 2027",
+    ]);
+    expect(sgtDate(row.start_time)).toBe(TODAY);
+    expect(named).toEqual([
+      ["unwritten", '"31 Feb 2027" is not on the calendar, so no date was read from it'],
+    ]);
+  });
+
   // The row waits on today for the backstop. Its Saturdays are not on until March.
   it("gives a run without a first day no weekly sessions from today", async () => {
     const { row, named } = await scrape(
