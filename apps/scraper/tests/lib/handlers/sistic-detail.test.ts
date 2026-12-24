@@ -150,6 +150,41 @@ describe("detailOccurrences", () => {
     ]);
   });
 
+  it("is on the days of its date text, not on those of the row", () => {
+    const row = listed("2027-01-09T14:00:00+08:00", "2027-01-30T15:00:00+08:00", RUN);
+    const detail = { event_date_notes: "<p>Every Saturday : 2PM - 3PM</p>" };
+    expect(detailOccurrences(row, detail, bounds)?.map((o) => o.date)).toEqual([
+      "2027-01-02",
+      "2027-01-09",
+      "2027-01-16",
+    ]);
+  });
+
+  // The date text of these names no day, so the run has the days of the row.
+  it.each([
+    [
+      "to the day its last night starts, not the morning that night ends",
+      ["2027-01-02T22:00:00+08:00", "2027-01-17T02:00:00+08:00"],
+      ["02", "03", "09", "10", "16"],
+    ],
+    [
+      "to the last day of the listing, which is written as 00:00 UTC",
+      ["2027-01-02T22:00:00+08:00", "2027-01-17T00:00:00.000Z"],
+      ["02", "03", "09", "10", "16", "17"],
+    ],
+    [
+      "on one day when it has no end, the one it starts on in Singapore",
+      ["2027-01-02T07:00:00+08:00", null],
+      ["02"],
+    ],
+  ])("goes on %s", (_, [start, end], days) => {
+    const row = listed(start!, end, "Every weekend");
+    const detail = { event_date_notes: "<p>Every Saturday &amp; Sunday : 10PM - 2AM</p>" };
+    expect(detailOccurrences(row, detail, {})).toEqual(
+      days.map((d) => ({ date: `2027-01-${d}`, start_time: "22:00", end_time: "02:00" })),
+    );
+  });
+
   it("reads the shows of event_date when there are no notes", () => {
     expect(nights({ event_date: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm" })).toEqual([
       "2027-01-08 20:00",
