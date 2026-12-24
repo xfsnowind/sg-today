@@ -5,7 +5,7 @@
  */
 import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
-import { isForSome, isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
+import { isForSome, isOtherLanguage, isSignUpFor, type Showing, whyOneEvent } from "./one-event.js";
 
 /** A stored event that is `active`, or that an earlier run hid as a `duplicate`. */
 export interface DedupRow extends Showing {
@@ -152,9 +152,9 @@ function samePage(rows: DedupRow[]): Decision[] {
  * Pass 2. Two rows of one source are one event when only the venue at the end of
  * their titles differs ("Workshop @ Tampines", "Workshop @ Novena"), or when an
  * organiser published it twice: the same start and nearly the same title
- * ("Painting with Watercolour", "Painting w. Watercolour"). Another start makes
- * the latter two sessions of a series. So it does two rows with one full title, when
- * the source lists both (#789).
+ * ("Painting with Watercolour", "Painting w. Watercolour"), in no other language
+ * (#837). Another start makes the latter two sessions of a series. So it does two
+ * rows with one full title, when the source lists both (#789).
  *
  * The UTC day is the one these rows were always grouped by. The SGT day would
  * hide some that show today: a 5am and a 9am screening are two matches (#183).
@@ -171,7 +171,10 @@ function sameSource(rows: DedupRow[], runs: SourceRun[]): Decision[] {
     if (a.source !== b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
     const series = stripVenueSuffix(a.title).toLowerCase();
     const venueVariant = series.length >= 15 && series === stripVenueSuffix(b.title).toLowerCase();
-    const republished = a.start_time === b.start_time && areDuplicates(a.title, b.title);
+    const republished =
+      a.start_time === b.start_time &&
+      areDuplicates(a.title, b.title) &&
+      !isOtherLanguage(a.title, b.title);
     if (!venueVariant && !republished) continue;
     const own = runsOf.get(a.source) ?? [];
     if (a.title === b.title && a.start_time !== b.start_time && areBothListed(a, b, own)) {
