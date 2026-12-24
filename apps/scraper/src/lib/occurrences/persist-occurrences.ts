@@ -51,11 +51,7 @@ export async function persistPendingOccurrences(
       if (error) throw error;
       if (data?.id) await upsertOccurrences(data.id, pending);
     } catch (err) {
-      // supabase-js resolves `error` as a plain object, and upsertOccurrences throws it as is.
-      const message =
-        err instanceof Error
-          ? err.message
-          : ((err as { message?: string })?.message ?? String(err));
+      const message = messageOf(err);
       console.warn(
         `[${source}] persist occurrences failed for ${ev.source_id} (continuing): ${message}`,
       );
@@ -70,6 +66,13 @@ export async function persistPendingOccurrences(
       });
     }
   }
+}
+
+/** supabase-js resolves `error` as a plain object, and it is thrown here as is. */
+function messageOf(err: unknown): string {
+  return err instanceof Error
+    ? err.message
+    : ((err as { message?: string })?.message ?? String(err));
 }
 
 /**
@@ -100,8 +103,8 @@ export async function persistPendingOccurrences(
  *   - An event with no usable `start_time` is NOT demoted: Query 1 orders and
  *     renders by `start_time`, so surfacing a dateless row trades an invisible
  *     event for a broken one. Those stay flagged and reach admin review.
- *   - A failure here only warns. This is a repair pass; it must never abort the
- *     remaining events in the batch (same reasoning as the loop above).
+ *   - A failure here is reported and does not throw. This is a repair pass; it must
+ *     never abort the remaining events in the batch (same reasoning as the loop above).
  */
 async function demoteOrphanRecurring(source: string, ev: ScraperEvent): Promise<void> {
   if (!ev.start_time) return;
@@ -111,20 +114,23 @@ async function demoteOrphanRecurring(source: string, ev: ScraperEvent): Promise<
       .update({ is_recurring: false })
       .eq("source", source)
       .eq("source_id", ev.source_id!);
-    if (error) {
-      console.warn(
-        `[${source}] could not demote orphan recurring "${ev.title?.slice(0, 60)}": ${error.message}`,
-      );
-      return;
-    }
+    if (error) throw error;
     console.warn(
       `[${source}] "${ev.title?.slice(0, 60)}" is_recurring with 0 occurrences — demoted to a ranged event (raw_date_text: ${JSON.stringify(ev.raw_date_text ?? null)})`,
     );
   } catch (err) {
+    const message = messageOf(err);
     console.warn(
-      `[${source}] demote orphan recurring failed for ${ev.source_id} (continuing): ${
-        err instanceof Error ? err.message : String(err)
-      }`,
+      `[${source}] demote orphan recurring failed for ${ev.source_id} (continuing): ${message}`,
     );
+    recordStructureWarning({
+      source,
+      selector: "demote recurring without occurrences",
+      detail:
+        "is_recurring not cleared on an event without occurrences — the site lists it on no day " +
+        "until a run clears it",
+      sample: message,
+      kind: "database",
+    });
   }
 }
