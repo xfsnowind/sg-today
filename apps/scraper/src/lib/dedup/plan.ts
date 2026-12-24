@@ -210,9 +210,12 @@ function oneEventOfSource(
   const decisions: Decision[] = [];
   for (const [day, group] of groupBy(rows, (r) => `${sgtDate(r.start_time)} in ${r.source}`)) {
     const shown: DedupRow[] = [];
-    for (const row of preferredFirst(group, runsOf.get(group[0].source) ?? [])) {
+    const ranked = preferredFirst(group, runsOf.get(group[0].source) ?? []);
+    for (const { row, unfit } of ranked) {
       if (hiddenBefore.has(row.id)) continue;
-      const event = group.find((other) => isSignUpFor(row, other));
+      const event = ranked.find(
+        (other) => isSignUpFor(row, other.row) && standsFor(other.unfit, unfit),
+      )?.row;
       const keeper = event ?? shown.find((other) => whyOneEvent(row, other));
       if (!keeper) {
         shown.push(row);
@@ -228,31 +231,39 @@ function oneEventOfSource(
   return decisions;
 }
 
-/**
- * How little a row is worth as the only card of several: 2 when it was cancelled or is
- * sold out, 1 when only the residents of an estate or the members of a club may come.
- */
-function unfitness(row: DedupRow): number {
-  if (row.is_sold_out) return 2;
-  return isForSome(row) ? 1 : 0;
+interface Ranked {
+  row: DedupRow;
+  /**
+   * How little the row is worth as the only card of several: 2 when it was cancelled or is
+   * sold out, or when the source has dropped it while it lists another one of them, 1 when
+   * only the residents of an estate or the members of a club may come.
+   */
+  unfit: number;
+  /** When the source last listed it, or -Infinity when nothing tells. */
+  listed: number;
 }
+
+function rank(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
+  const listings = rows.map((row) => lastListed(row, runs) || -Infinity);
+  const newest = Math.max(...listings);
+  return rows.map((row, i) => {
+    const isGone = row.is_sold_out || newest - listings[i] >= DROPPED_AFTER_MS;
+    return { row, unfit: isGone ? 2 : Number(isForSome(row)), listed: listings[i] };
+  });
+}
+
+/** An event stands for its sign-up, but a page that is gone never hides one that is open. */
+const standsFor = (event: number, signUp: number) => event < 2 || signUp === 2;
 
 /**
  * What a reader can go to comes first, then what the source listed last, then what the
- * site shows, then the first. A row that the source has dropped while it lists another
- * one of that day counts as cancelled.
+ * site shows, then the first.
  */
-function preferredFirst(rows: DedupRow[], runs: SourceRun[]): DedupRow[] {
-  const listings = rows.map((row) => lastListed(row, runs) || -Infinity);
-  const newest = Math.max(...listings);
-  const keyed = rows.map((row, i) => ({
-    row,
-    unfit: newest - listings[i] >= DROPPED_AFTER_MS ? 2 : unfitness(row),
-    listed: listings[i],
-    active: Number(row.status === "active"),
-  }));
-  keyed.sort((a, b) => a.unfit - b.unfit || b.listed - a.listed || b.active - a.active);
-  return keyed.map(({ row }) => row);
+function preferredFirst(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
+  const isActive = ({ row }: Ranked) => Number(row.status === "active");
+  return rank(rows, runs).sort(
+    (a, b) => a.unfit - b.unfit || b.listed - a.listed || isActive(b) - isActive(a),
+  );
 }
 
 /**
@@ -323,9 +334,9 @@ function loserOfOneSource(
   b: DedupRow,
   runs: SourceRun[],
 ): { loser: DedupRow; kept: string } {
-  if (isSignUpFor(a, b)) return { loser: a, kept: "event" };
-  if (isSignUpFor(b, a)) return { loser: b, kept: "event" };
-  const [au, bu] = [unfitness(a), unfitness(b)];
+  const [au, bu] = rank([a, b], runs).map(({ unfit }) => unfit);
+  if (isSignUpFor(a, b) && standsFor(bu, au)) return { loser: a, kept: "event" };
+  if (isSignUpFor(b, a) && standsFor(au, bu)) return { loser: b, kept: "event" };
   if (au !== bu && a.title !== b.title && areBothListed(a, b, runs)) {
     return { loser: au > bu ? a : b, kept: "open" };
   }
