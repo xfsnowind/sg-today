@@ -3,6 +3,7 @@ import {
   isEventOver,
   parseDayRange,
   sgtDayOf,
+  type Database,
   type Event,
   type EventFilters,
 } from "@sg-today/types";
@@ -46,7 +47,7 @@ function overlapsFrom(start: string): string {
 }
 
 export async function getEvents(
-  client: SupabaseClient,
+  client: SupabaseClient<Database>,
   filters: EventFilters = {},
 ): Promise<EventPage> {
   const {
