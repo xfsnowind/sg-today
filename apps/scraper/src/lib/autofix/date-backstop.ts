@@ -7,8 +7,9 @@
  * identical raw text share one DeepSeek HTTP call.
  */
 import type { ScraperEvent } from "@sg-today/types";
-import { processAutoFix } from "./auto-fix.js";
+import { processAutoFix, type AutoFixResult } from "./auto-fix.js";
 import { dedupedDeepSeekCall } from "../run/scrape-session-dedup.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import { recordDateAutoResolved, recordDateNeedsReview } from "./autofix-buffer.js";
 
 /**
@@ -21,6 +22,8 @@ import { recordDateAutoResolved, recordDateNeedsReview } from "./autofix-buffer.
  *     the cache): sets review_status = "needs_review"
  *   - no answer (SKIP_DEEPSEEK, no API key, a failed or cut-off call): no-op
  *   - no `raw_date_text` to send: no-op
+ *   - it threw: no-op, reported in the digest. It does not reject, because its
+ *     callers run it through `mapWithConcurrency` and nobody read the error (#713)
  *
  * Dedup key `(source, raw_date_text)`: two such events share one call AND the
  * same result, so both get identical start_time / end_time. Intentional — the
@@ -53,10 +56,27 @@ export async function applyDateAutoFix(event: ScraperEvent, source: string): Pro
   // instead of unique DB writes. Its title also labels the call in the digest's
   // per-event log.
   let isOriginator = false;
-  const result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
-    isOriginator = true;
-    return processAutoFix(source, event.raw_date_text!, { title: event.title });
-  });
+  let result: AutoFixResult;
+  try {
+    result = await dedupedDeepSeekCall(source, event.raw_date_text, () => {
+      isOriginator = true;
+      return processAutoFix(source, event.raw_date_text!, { title: event.title });
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[${source}] date auto-fix failed for "${event.title?.slice(0, 60)}" (continuing): ${message}`,
+    );
+    recordStructureWarning({
+      source,
+      selector: "date backstop",
+      detail:
+        "the date backstop threw — an event whose dates did not parse gets no date from it this run",
+      sample: message,
+      kind: "database",
+    });
+    return;
+  }
 
   if (result.resolved && result.startTime) {
     event.start_time = result.startTime;
