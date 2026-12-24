@@ -23,7 +23,8 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { clearRuleCache, drainRuleFailures } from "../../src/lib/rules/rule-engine.js";
+import { drainRuleFailures } from "../../src/lib/rules/learned-rules.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 

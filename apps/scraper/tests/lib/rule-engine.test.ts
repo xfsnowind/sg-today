@@ -54,7 +54,12 @@ describe("tryRules", () => {
   });
 
   it("returns null when no rules match", () => {
-    const rules = [makeRule({ regex_pattern: "NEVER_MATCH" })];
+    const rules = [
+      makeRule({
+        regex_pattern: "NEVER_MATCH",
+        extract_logic: "return { start: '10:00', end: null, date: '2026-01-01', endDate: null };",
+      }),
+    ];
     expect(tryRules(rules, "random text")).toBeNull();
   });
 
@@ -62,7 +67,7 @@ describe("tryRules", () => {
     const rules = [
       makeRule({
         is_active: false,
-        extract_logic: "return { start: '10:00', end: null, date: null, endDate: null };",
+        extract_logic: "return { start: '10:00', end: null, date: '2026-01-01', endDate: null };",
       }),
     ];
     expect(tryRules(rules, "anything")).toBeNull();

@@ -48,11 +48,8 @@ vi.mock("../../src/lib/store/supabase.js", () => {
 });
 
 import { extractDateTime } from "../../src/lib/dates/date-handler.js";
-import {
-  clearRuleCache,
-  drainRuleReadFailures,
-  MAX_RULE_READS,
-} from "../../src/lib/rules/rule-engine.js";
+import { drainRuleReadFailures, MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
+import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
 
 const RULE = {
   id: "r1",

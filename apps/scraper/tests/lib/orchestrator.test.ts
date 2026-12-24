@@ -179,7 +179,8 @@ import {
   recordStructureWarning,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
-import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rules/rule-engine.js";
+import { MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
+import { clearRuleCache, tryRules } from "../../src/lib/rules/rule-engine.js";
 import { extractDateTime } from "../../src/lib/dates/date-handler.js";
 import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 import {
