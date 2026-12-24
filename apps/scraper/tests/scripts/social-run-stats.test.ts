@@ -40,7 +40,7 @@ function agent(session: string, id: string, description: string | null, lines: s
 }
 
 beforeAll(() => {
-  agent("new", "a1", "Render RN tech", [
+  agent("new", "a1", "Design RN tech", [
     says(1000, [
       uses("Read", { file_path: "/x/raw/event-1.jpg" }),
       uses("Read", { file_path: "/x/selection.json" }),
@@ -91,7 +91,7 @@ describe("social:run-stats", () => {
   it("shows one line per agent that matches", async () => {
     const lines = await run("--per-agent", "--match", "rn TECH");
     expect(lines.map((l) => l.trim().slice(0, 43))).toEqual([
-      "Render RN tech                 out=    1500",
+      "Design RN tech                 out=    1500",
       "Fix RN tech                    out=     300",
       "─".repeat(43),
       "TOTAL (2 agents)               out=    1800",

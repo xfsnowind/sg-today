@@ -63,6 +63,7 @@ import {
   type RetryResult,
   type SourceProbeResult,
 } from "../src/lib/audit/audit-retry.js";
+import { sgtDate } from "../src/lib/dates/sgt-time.js";
 import { PATHS } from "./audit-paths.js";
 
 // ---------------------------------------------------------------------------
@@ -77,7 +78,7 @@ const SLEEP_BETWEEN_PROBES_MS = 2500;
 const FETCH_TIMEOUT_MS = 15_000;
 
 /** The SGT day of the run. */
-const TODAY = sgtDayOf(
+const TODAY = sgtDate(
   process.env.AUDIT_TODAY ? `${process.env.AUDIT_TODAY}T00:00:00+08:00` : new Date().toISOString(),
 );
 
@@ -227,8 +228,8 @@ async function runEval(targetId: string): Promise<ProbeResult> {
       const body = document.body ? document.body.innerText : "";
       out.bodyText = body.slice(0, 50000);
 
-      // Inline DD Mon YYYY (year optional)
-      const dateRe = /(\\d{1,2})\\s+([A-Za-z]{3,9})(?:\\s+(\\d{4}))?/g;
+      // Inline DD Mon YYYY (year optional), not the "30 May" in "2030 May"
+      const dateRe = /(?<!\\d)(\\d{1,2})\\s+([A-Za-z]{3,9})(?:\\s+(\\d{4}))?/g;
       let m;
       while ((m = dateRe.exec(body)) !== null) {
         out.inlineDates.push(m[0]);
@@ -243,7 +244,7 @@ async function runEval(targetId: string): Promise<ProbeResult> {
       }
 
       // Festival range scanner — "DD Mon - DD Mon YYYY" / "DD Mon YYYY - DD Mon YYYY"
-      const rangeRe = /(\\d{1,2})\\s+(\\w{3,9})(?:\\s+(\\d{4}))?\\s*[-–—to]+\\s*(\\d{1,2})\\s+(\\w{3,9})\\s+(\\d{4})/gi;
+      const rangeRe = /(?<!\\d)(\\d{1,2})\\s+(\\w{3,9})(?:\\s+(\\d{4}))?\\s*[-–—to]+\\s*(\\d{1,2})\\s+(\\w{3,9})\\s+(\\d{4})/gi;
       while ((m = rangeRe.exec(body)) !== null) {
         out.dateRanges.push(m[0]);
         if (out.dateRanges.length > 30) break;
@@ -358,7 +359,7 @@ async function probeEventbrite(candidate: RetryCandidate): Promise<SourceProbeRe
     };
 
     const result: SourceProbeResult = { reason: "eventbrite API probed" };
-    if (data.start?.utc) result.matchedDate = sgtDayOf(data.start.utc);
+    if (data.start?.utc) result.matchedDate = sgtDayOf(data.start.utc) ?? undefined;
 
     const ta = data.ticket_availability;
     if (ta) {
