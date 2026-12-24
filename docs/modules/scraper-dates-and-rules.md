@@ -6,8 +6,8 @@ This module turns the date text a scraper collects into `start_time`, `end_time`
 
 Nothing in this module runs on its own. The daily scrape (`lib/run/run-daily.ts`, dispatched by `workers/scraper-trigger`) calls source scrapers, and those call in here.
 
-- `extractDateTime(rawText, source, hints?)` in `lib/dates/date-handler.ts`. Called by `src/sources/nparks.ts:168`, `src/sources/gardens-by-the-bay.ts:180`, `src/sources/sports-hub.ts:503`, `src/sources/sistic.ts:1061`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
-- `applyDateAutoFix(event, source)` in `lib/autofix/date-backstop.ts`. Called by `sources/nparks.ts:184`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts:964`, and `sources/sistic.ts:1326`.
+- `extractDateTime(rawText, source, hints?)` in `lib/dates/date-handler.ts`. Called by `src/sources/nparks.ts:168`, `src/sources/gardens-by-the-bay.ts:180`, `src/sources/sports-hub.ts`, `src/sources/sistic.ts:1061`, and the manual script `src/scripts/audit-rules.ts:164`. No other source calls it.
+- `applyDateAutoFix(event, source)` in `lib/autofix/date-backstop.ts`. Called by `sources/nparks.ts:184`, `sources/gardens-by-the-bay.ts:274`, `sources/sports-hub.ts`, and `sources/sistic.ts:1326`.
 - `applyOccurrenceAutoFix(event, source)` in `lib/occurrences/occurrence-backstop.ts`. Called from inside `upsertEvents` by `runOccurrenceBackstop` in `lib/store/upsert.ts`.
 - `shouldGenerateOccurrences` (seven sources), `parseOccurrenceText` and `generateOccurrences` (eight sources, see DATE-02), and `persistPendingOccurrences` (`defineSource`, for every source). `lib/store/upsert-plan.ts` also calls `parseOccurrenceText` to derive `schedule_pattern`.
 - Per-source parsers called directly by a source, outside the chain: `parseMandaiDateLabels`, `parseSentosaDate`, `cardToEvent` and `readVenuePage` (visitsg), `parseEsplanadeDate`, `extractEsplanadeNextData`, `parseHeritageFestDate`, `extractKallangDatesPanel`, `splitKallangSeries`, `extractWhenBlock`.
@@ -42,16 +42,16 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts inline-rule-learning.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,142 lines.
+The slice has 57 files and 13,072 lines.
 
 ### Chain and shared parsers
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/dates/date-handler.ts` | Handler chain, source registry, `ScheduleResult` to ISO | `extractDateTime`, `scheduleToISO`, `registerHandler` | 213 |
-| `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 297 |
+| `lib/dates/date-utils.ts` | ISO fast path, the month table and its regex, day strings, time and range helpers | `parseISODateTime`, `MONTH_MAP`, `MONTH_RE`, `ymd`, `ymdIfReal`, `ymdOrReport`, `parseTimeToHHMM`, `parseTimeRange`, `parseDateRangeString`, `parseDayMonthYear` | 298 |
 | `lib/dates/sgt-time.ts` | Luxon wrapper for every SGT conversion | `SGT`, `fromSGTWallClock`, `fromISO`, `fromDate`, `toUtcIso`, `sgtDateParts`, `sgtInstant`, `sgtDate`; on a day string: `sgtMidnightMs`, `addDays`, `weekdayOf`, `dayDiff` | 128 |
-| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear` | 1054 |
+| `lib/dates/schedule-parser.ts` | Recurring, multi-session, dated-session-line, and grouped-date prose to one next date, with "today" and the year window taken from the SGT clock. A text that is only schedule is read with the grammar of `occurrence-text-parser.ts`; the two files import each other | `ScheduleResult`, `DAY_MAP`, `parseMultiSessionNotes`, `parseRecurringSchedule`, `parseEventDateExplicit`, `parseListedSessions` (eventbrite descriptions), `groupedSessionYear` | 1079 |
 | `lib/deepseek/date-thinking-policy.ts` | Decides whether a raw date text needs thinking mode | `dateTextNeedsThinking` | 146 |
 
 ### Occurrences
@@ -59,7 +59,7 @@ The slice has 54 files and 12,142 lines.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `lib/occurrences/occurrence-classifier.ts` | Does this text describe a recurring event | `shouldGenerateOccurrences` | 58 |
-| `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 1009 |
+| `lib/occurrences/occurrence-text-parser.ts` | Session prose to occurrences or weekdays plus `schedulePattern`, and `slots` for a week with more than one time. Grouped dates take their year from `groupedSessionYear` | `parseOccurrenceText`, `parseDatedSchedule`; for `schedule-parser.ts` the grammar and `readPureLines`, `readPureDates` | 1202 |
 | `lib/occurrences/occurrence-generator.ts` | Expand weekdays or nth-weekday into rows, read SGT clock from an ISO, SGT day of a run's last session, first and last day of a schedule, day and instant a session past midnight ends | `generateOccurrences`, `extractTimeFromISO`, `lastSessionDate`, `scheduleDays`, `sessionEndIso`, `sessionEndDay`, `runEndDay` | 249 |
 | `lib/occurrences/pending-occurrences.ts` | Put the sessions of a row's date text on the row, the row's own days and times standing in for what the text leaves out | `attachPendingOccurrences`, `buildPendingOccurrences` | 43 |
 | `lib/occurrences/persist-occurrences.ts` | Per-event fault-isolated write, orphan demotion | `persistPendingOccurrences` | 136 |
@@ -97,13 +97,16 @@ The slice has 54 files and 12,142 lines.
 | --- | --- | --- | --- |
 | `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; ticket-class price; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `priceFromTicketClasses`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 335 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
-| `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 152 |
-| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate` | 476 |
-| `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 387 |
+| `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 159 |
+| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate` | 477 |
+| `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
+| `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
+| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 197 |
+| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 230 |
 | `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 398 |
 | `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable` | 82 |
-| `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 294 |
+| `lib/handlers/kallang-detail.ts` | Detail page to text and on-sale signature | `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 293 |
 | `handlers/gbtb.ts` | Range, until, from, single, "Daily" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `parseDateRange`, `handle`, `showsAhead` | 341 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 271 |

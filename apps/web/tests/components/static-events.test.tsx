@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, it, expect, vi } from "vitest";
 import { render } from "@testing-library/react";
 import type { Event } from "@sg-today/types";
 import { StaticEventsForCrawlers } from "@/components/static-events";
@@ -55,6 +55,34 @@ function makeEvent(overrides: Partial<Event> = {}): Event {
 }
 
 describe("<StaticEventsForCrawlers>", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ["both days and their years", {}, "17 Jan 2025 → 31 Dec 2027 · 11:30am"],
+    ["no hours on a page of exhibitions", { allDay: true }, "17 Jan 2025 → 31 Dec 2027"],
+  ])("writes %s for an event that runs for months (#772)", (_, props, when) => {
+    const run = makeEvent({
+      start_time: "2025-01-17T03:30:00Z",
+      end_time: "2027-12-31T03:30:00Z",
+    });
+    const { container } = render(<StaticEventsForCrawlers events={[run]} {...props} />);
+    expect(container.querySelector("dd")?.textContent).toBe(when);
+  });
+
+  it("lists every session of a series", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sessions = ["2026-04-13T10:00:00Z", "2026-04-14T10:00:00Z"].map((start_time) =>
+      makeEvent({ start_time }),
+    );
+    const { container } = render(<StaticEventsForCrawlers events={sessions} />);
+    expect(
+      [...container.querySelectorAll("dt + dd:nth-of-type(1)")].map((n) => n.textContent),
+    ).toEqual(["Mon 13 Apr · 6:00pm", "Tue 14 Apr · 6:00pm"]);
+    expect(logged).not.toHaveBeenCalled(); // React logs a key that two rows share
+  });
+
   it("renders nothing when the event list is empty", () => {
     const { container } = render(<StaticEventsForCrawlers events={[]} />);
     expect(container.querySelector("section")).toBeNull();

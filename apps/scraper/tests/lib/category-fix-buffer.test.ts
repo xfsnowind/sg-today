@@ -189,10 +189,30 @@ describe("category buffer: one batch", () => {
       enqueueSuspicious(shortEvent(i));
       enqueueSuspicious(longEvent(i));
     }
+    // Before flushAll: a run that dies later has these answers.
+    expect(batches().map((b) => b.length)).toEqual([20]);
     await flushAll();
 
     expect(batches()).toHaveLength(1);
-    expect(batches()[0]).toHaveLength(20);
+  });
+
+  // The run ends after flushAll, so a call it does not wait for is paid for and lost.
+  it.each([
+    ["the batch sent at the 20th event", 20, [20]],
+    ["each of two batches, the first a slow one", 40, [20, 20]],
+  ])("flushAll waits for the answer of %s", async (_, events, sizes) => {
+    const answered: number[] = [];
+    processBatchMock.mockImplementation(async (batch) => {
+      const isFirst = processBatchMock.mock.calls.length === 1;
+      await new Promise((resolve) => setTimeout(resolve, isFirst ? 20 : 0));
+      answered.push(batch.length);
+      return { fixed: 0, keywordsLearned: 0 };
+    });
+
+    for (let i = 0; i < events; i++) enqueueSuspicious(shortEvent(i));
+    await flushAll();
+
+    expect(answered).toEqual(sizes);
   });
 
   it("does not flush below 20 until flushAll", () => {
@@ -261,6 +281,19 @@ describe("category buffer: one batch", () => {
 
     expect(processBatchMock).toHaveBeenCalledTimes(2);
     expect(batches()[1]).toHaveLength(1);
+  });
+
+  // The log of the run is the only place that names them.
+  it("logs how many events a failed batch had, and why it failed", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    processBatchMock.mockRejectedValueOnce(new Error("boom"));
+
+    for (let i = 0; i < 3; i++) enqueueSuspicious(shortEvent(i));
+    await flushAll();
+    const lines = error.mock.calls.map(String);
+    error.mockRestore();
+
+    expect(lines).toEqual([expect.stringMatching(/\b3 events\b.*boom/)]);
   });
 });
 
