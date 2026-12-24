@@ -110,6 +110,36 @@ describe("a gbtb week without an end", () => {
     expect((await scrape("2026-12-24", info)).shows.slice(0, 2)).toEqual(expected);
   });
 
+  // "Ongoing" does not say "daily": where the text names weekdays, those are the days.
+  it.each([
+    [
+      "Every Sat &amp; Sun Flower Dome",
+      10,
+      ["Sat 12-26 10:00-17:00", "Sun 12-27 10:00-17:00", "Sat 01-02 10:00-17:00"],
+    ],
+    [
+      "Sat &amp; Sun only Flower Dome",
+      10,
+      ["Sat 12-26 10:00-17:00", "Sun 12-27 10:00-17:00", "Sat 01-02 10:00-17:00"],
+    ],
+    [
+      "Tue - Sun Flower Dome",
+      28,
+      [
+        "Thu 12-24 10:00-17:00",
+        "Fri 12-25 10:00-17:00",
+        "Sat 12-26 10:00-17:00",
+        "Sun 12-27 10:00-17:00",
+        "Tue 12-29 10:00-17:00",
+      ],
+    ],
+  ])("has the weekdays behind the hours of what is ongoing: %s", async (weekdays, count, first) => {
+    const { shows } = await scrape("2026-12-24", `Ongoing 10.00am - 5.00pm ${weekdays}`);
+
+    expect(shows.slice(0, first.length)).toEqual(first);
+    expect(shows).toHaveLength(count);
+  });
+
   it("has every day of a range of weekdays", async () => {
     const { shows } = await scrape("2026-12-24", "Every Mon - Fri 9.00am - 5.00pm");
 
