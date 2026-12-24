@@ -65,6 +65,5 @@
     "onsale-parse.ts"
   ],
   "audit": ["audit-db.ts", "validator.ts"],
-  "handlers": ["kallang-detail.ts"],
-  ".": ["inline-rule-learning.ts"]
+  "handlers": ["kallang-detail.ts"]
 }

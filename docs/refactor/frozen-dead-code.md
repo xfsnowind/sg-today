@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 3 test files and the 6 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The one test file and the 6 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| DATE-04 | `learnRuleFromInlineCall` has no caller and its gates have drifted | 127 source lines and 392 test lines removed / 6 files, plus `docs/data-pipeline.md` and both `docs/scraper-workflow*.md` mentions | `docs/data-pipeline.md` records that it was kept on purpose. |
 | PCD-07 | Dead code with no production caller | ~60 lines removed plus ~40 test lines / 6 files |  |
 | WEB-01 | Delete the orphaned `/admin/review/[id]` route | ~320 lines removed / 1 file |  |
 | WEB-09 | `twitter-image.tsx` is a copy of `opengraph-image.tsx` | ~140 lines removed / 1 file | Confirm X renders a card from `og:image` alone. |
@@ -63,8 +62,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **DATE-04** (`docs/refactor/findings/scraper-dates-and-rules.md`)
-  - `learnRuleFromInlineCall` in `apps/scraper/src/lib/inline-rule-learning.ts` (whole file)
 - **PCD-07** (`docs/refactor/findings/scraper-price-category-deepseek.md`)
   - `apps/scraper/src/lib/handlers/onepa-price.ts` (whole file)
   - `fetchDeepSeekJson` in `apps/scraper/src/lib/deepseek/deepseek.ts`
@@ -124,7 +121,6 @@ These sites are live, or they change only when the dead code goes. Refactor them
 | Finding | Site | Why it is not frozen |
 | --- | --- | --- |
 | SWL-13 | the rest of `formatTime` and `isAllDayEvent` | Live |
-| DATE-04 | the gate chain of `learnDateRule` and `LEARN_CONFIDENCE` in `rules/date-rule-learning.ts`; `APPLY_CONFIDENCE` in `occurrence-backstop.ts`; `cacheFloor` in `deepseek/date-answer.ts` | Live: every date backstop runs `processAutoFix` |
 | PIPE-18 | `toEventInsert` in `upsert-plan.ts` | Live: it is why the meetup loop does nothing |
 | PCD-07 | the `fetchDeepSeekJson` keys in six `vi.mock` factories | Test code edited when the function goes |
 | PWD-07 | `supabase/migrations/20260403000000_initial_schema.sql` | Applied history. A drop is a new migration. |
@@ -138,14 +134,11 @@ These sites are live, or they change only when the dead code goes. Refactor them
 
 Found by resolving every import and `vi.mock` target of every test file in `apps/scraper` and `apps/web`, and by `rg` for each frozen symbol. A test counts once per `it(` or `test(` in the source.
 
-**Whole files: 3 files, 29 tests.**
+**Whole files: 1 files, 10 tests.**
 
 | Test file | Tests | Subject |
 | --- | --- | --- |
 | `apps/scraper/tests/lib/handlers/onepa-price.test.ts` | 10 | PCD-07 |
-| `apps/scraper/tests/lib/inline-rule-learning.test.ts`, `inline-rule-learning-visibility.test.ts` | 19 | DATE-04 |
-
-`onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
 **Groups inside live test files: 6 groups, 10 tests.** The rest of each file is live.
 
@@ -160,7 +153,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 9 test files, 39 tests. The other new dead pieces (PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 7 test files, 20 tests. The other new dead pieces (PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 

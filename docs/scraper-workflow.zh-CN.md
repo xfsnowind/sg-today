@@ -1037,39 +1037,30 @@ throttle 的指数退避已经处理过瞬时错误）。
    `unsafe-body` / `unsafe-regex` 意味着生成的 JS 或正则试图逃出沙箱。
    合并计数会把后者埋进前者里。
 
-**两个 learn 调用点都必须上报,这一点是关键。** `learnDateRule`
-(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`)和 `learnRuleFromInlineCall`
-把各自的闸门映射到**同一套** `reason` 词汇;同一种拒绝有两种拼法会让
-分组失去意义。只上报其中一个会让摘要自相矛盾:"incl. N rule-learning"
-这个标签是按 `kind` 统计的,而 `kind` 对**两个**调用点都会打;区段却是
-按 `learn_outcomes` 统计的。于是一轮会打印出 learn 次数却下面没有区段,
-而混合的一轮会打印出两个互相矛盾的数字。
-
-自 2026-08-14 起,`learnRuleFromInlineCall` **没有任何调用点**(见下面
-"phase 2 允许在哪里运行"),所以实际上每一条上报都来自 `learnDateRule`。
-上述一致性保留而不删除,因为它正是让那两个数字对得上的东西;而这个辅助
-函数仍然是未来某个"inline 文本流确实可达"的源接入时的入口。
+**每次 learn 调用都必须上报。** 发出它们的只有 `learnDateRule`
+(`lib/rules/date-rule-learning.ts`,经 `applyDateAutoFix`),它把自己的闸门
+映射到这套 `reason` 词汇。"incl. N rule-learning" 这个标签按 `kind` 统计,
+由 `callDeepSeek` 打上;区段则按 `learn_outcomes` 统计。曾经有两个调用点而
+只有一个上报,同一轮就打印出了两个互相矛盾的数字。
 
 **响应为 null 意味着根本没发出请求。** 在 `SKIP_DEEPSEEK=1`
 (`audit-local.sh` 的默认值)或缺少 API key 时,`callDeepSeek` 会在 fetch
-之前短路,因此两个调用点都不得为它上报 —— `learnDateRule` 因此先看响应
+之前短路,因此不得为它上报 —— `learnDateRule` 因此先看响应
 对象本身,再看它的规则,而不是用 `?.rule ?? null` 把它压平:否则一个幽灵 `no-rule` 行会把
 "拒绝"写进 `tmp/deepseek-stats.json`,而那一轮确定性审计其实一次调用都没发。
 真正花掉了调用但没产出的情况,返回的是 `rule` 为 null 的响应对象;那一种
 是要上报的。
 
-`learnRuleFromInlineCall` 中每一条"已发起调用之后"的返回都走同一个
-`verdict()` 辅助函数,这样新加的提前返回不可能悄悄漏掉上报;两处记录都
-包在 try/catch 里,因为调用方此时已经提交了日期 —— 遥测不能反过来搞坏
-它所描述的那次抓取。catch 里会打 `console.warn` 而不是留空:静默丢弃会
-让学规则的上报在毫无信号的情况下停止,而那正是本节要消除的盲区。便宜的
-前置闸门(`is_reusable` / confidence)不上报任何东西:那里没花掉调用,
-把免费跳过也记下来只会把真正花钱的行淹没。
+上报包在 try/catch 里,因为遥测不能让活动丢掉日期。catch 里会打
+`console.warn` 而不是留空:静默丢弃会让学规则的上报在毫无信号的情况下停止,
+而那正是本节要消除的盲区。调用之前的闸门(confidence、`rule_feasible`、已有
+启用中的规则能读这段文本)不上报任何东西:那里没花掉调用,把免费跳过也记
+下来只会把真正花钱的行淹没。
 
 **已知限制 —— null 返回值承担了两种含义。** `callDeepSeek` 在两种互不相关
 的情况下都返回 null:请求根本没发出(上面那些短路),以及请求回来了但答案
 不能用:调用失败或被截断、没有 `extracted`,或者 `rule` 少了字段、字段类型
-不对。两个调用点都把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
+不对。`learnDateRule` 把 null 读作"没花掉调用",所以第二种没有 `learn_outcomes`
 行,也不算进 "Rule learning: N of M"。但它没有丢:发出去的每次调用都由
 `askDeepSeek` 记下来,摘要的调用记录里有它的一行 `failed`,带 token 数。
 
@@ -1082,8 +1073,8 @@ throttle 的指数退避已经处理过瞬时错误）。
 —— 与那个让 `/admin/rules` 报告 244 条"活跃"规则、而其中没有一条能执行
 的裸 `catch {}` 是同一种失效形态。
 
-测试：`deepseek-learn-accounting.test.ts`、
-`inline-rule-learning-visibility.test.ts`、`email-learn-section.test.ts`。
+测试：`deepseek-learn-accounting.test.ts`、`auto-fix.test.ts`、
+`email-learn-section.test.ts`。
 
 #### phase 2 允许在哪里运行，以及由什么闸门把关
 
@@ -1106,10 +1097,9 @@ throttle 的指数退避已经处理过瞬时错误）。
 走 `applyDateAutoFix` 能让可达性变成**结构性保证**，而不是每个调用点各自
 必须做对的事。其余 16 个源不执行任何规则，因此也不该学任何规则。
 
-`learnRuleFromInlineCall` 之所以存在，是因为 sistic 和 eventbrite 直接调
-`callDeepSeek` 并丢掉 `rule` —— 它被写下时那是一个真实的缺口。它现在
-**没有任何调用点**，两处移除都由 `inline-rule-learning-text.test.ts`
-以否定形式断言：
+sistic 和 eventbrite 也直接调 DeepSeek，这些调用**有意不学**规则。2026 年
+8 月它们学过，用的辅助函数已经删掉。`inline-rule-learning-text.test.ts`
+保证它们不再学：
 
 - **eventbrite** 挖的是每个事件独有的自由文本 description，而它的
   `raw_date_text`（`"YYYY-MM-DD HH:MM"`）在规则运行之前就被

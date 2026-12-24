@@ -1185,48 +1185,36 @@ Three coupled parts:
    `unsafe-regex` means generated JS or a regex tried to escape its
    sandbox. A combined counter buries the second among the first.
 
-**Both learn call sites report, and that matters.** `learnDateRule`
-(`lib/rules/date-rule-learning.ts`, reached via `applyDateAutoFix`) and
-`learnRuleFromInlineCall` map their gates onto the SAME `reason`
-vocabulary; two spellings for one rejection would defeat grouping them.
-Reporting only one of them left the digest contradicting itself, because
-the "incl. N rule-learning" label counts learn calls off `kind` — which
-`callDeepSeek` stamps for BOTH — while the section counts
-`learn_outcomes`. A run then printed a learn count with no section
-beneath it, and a mixed run printed two numbers that disagreed about the
-same run.
-
-As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
-"Where phase 2 may run" below), so in practice every reported outcome
-comes from `learnDateRule`. The parity above is kept rather than removed
-because it is what makes the two counts agree, and the helper remains the
-adoption path for a future source whose inline stream is reachable.
+**Every learn call must report.** The one place that makes them is
+`learnDateRule` (`lib/rules/date-rule-learning.ts`, reached via
+`applyDateAutoFix`), and it maps its gates onto the `reason` vocabulary.
+The "incl. N rule-learning" label counts learn calls off `kind`, which
+`callDeepSeek` stamps, while the section counts `learn_outcomes`. While only
+one of two call sites reported, one run printed two numbers that disagreed.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
-`audit-local.sh` default) or a missing API key, so neither site may report
-a verdict for it — `learnDateRule` checks the response before its rule instead of
+`audit-local.sh` default) or a missing API key, so no verdict may be reported
+for it — `learnDateRule` checks the response before its rule instead of
 collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
 would seed `tmp/deepseek-stats.json` with rejections for a deterministic
 audit run that made zero calls. A call that WAS spent and produced nothing
 returns a response object whose `rule` is null; that one does report.
 
-Every post-call exit in `learnRuleFromInlineCall` routes through a single
-`verdict()` helper so a new early return cannot silently skip reporting,
-and both recorders are wrapped in try/catch because the caller has already
-committed a date — telemetry must not be able to fail the scrape it
-describes. The catch logs a `console.warn` rather than being bare: a
+The recorder is wrapped in try/catch because telemetry must not cost the
+event its date. The catch logs a `console.warn` rather than being bare: a
 silent drop would mean learning stops being reported with no signal
-anywhere, which is the blindness this section exists to remove. The cheap
-pre-gate (`is_reusable` / confidence) reports nothing: no call was spent,
-and logging free skips would bury the rows that cost money.
+anywhere, which is the blindness this section exists to remove. The gates
+before the call (confidence, `rule_feasible`, an active rule that already
+reads the text) report nothing: no call was spent, and logging free skips
+would bury the rows that cost money.
 
 **Known limit — the null return is overloaded.** `callDeepSeek` returns
 null for two unrelated situations: no request was issued (the
 short-circuits above), and a request came back without a usable answer: a
 failed or cut-off call, no `extracted`, or a `rule` that lacks a field or
-has one of the wrong type. Both sites read null as "nothing was spent",
-so the second case gets no `learn_outcomes` row and is missing from the
+has one of the wrong type. `learnDateRule` reads null as "nothing was
+spent", so the second case gets no `learn_outcomes` row and is missing from the
 "Rule learning: N of M" count. It is not lost: `askDeepSeek` logs every
 call that was made, so its row in the digest's call log says `failed`,
 with its tokens.
@@ -1241,8 +1229,8 @@ Without part 3 a rejected rule was visible only as a `console.warn` in
 the Actions log — the same failure shape as the bare `catch {}` that let
 `/admin/rules` report 244 active rules none of which could execute.
 
-Tests: `deepseek-learn-accounting.test.ts`,
-`inline-rule-learning-visibility.test.ts`, `email-learn-section.test.ts`.
+Tests: `deepseek-learn-accounting.test.ts`, `auto-fix.test.ts`,
+`email-learn-section.test.ts`.
 
 #### Where phase 2 may run, and what gates it
 
@@ -1267,10 +1255,9 @@ learning through `applyDateAutoFix` makes reachability structural instead
 of something each call site must independently get right. The remaining 16
 sources execute no rules, so they must learn none.
 
-`learnRuleFromInlineCall` exists because sistic and eventbrite call
-`callDeepSeek` directly and discard `rule` — a real gap when it was
-written. It now has **zero call sites**, both removals asserted in the
-negative by `inline-rule-learning-text.test.ts`:
+sistic and eventbrite also call DeepSeek directly, and those calls learn
+**no** rule, on purpose. They did in August 2026, through a helper that is
+gone. `inline-rule-learning-text.test.ts` keeps them from starting again:
 
 - **eventbrite** mines a per-event free-text description, and its
   `raw_date_text` (`"YYYY-MM-DD HH:MM"`) is resolved by date-handler
