@@ -14,6 +14,7 @@ import {
 } from "../dates/date-utils.js";
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import { generateOccurrences } from "../occurrences/occurrence-generator.js";
 import {
   type OccurrenceTextResult,
@@ -99,8 +100,23 @@ const DAILY = new RegExp(String.raw`^\s*daily[\s,:]+(?=${CLOCK})`, "i");
 /** "Ongoing Wed - Fri: 4.00pm", but not "Ongoing 9.00am - 9.00pm Sun Pavilion". */
 const ONGOING_WEEK =
   /^\s*ongoing[\s,:]+(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*\s*(?:[-–,&:\d]|to\b|and\b)/i;
-/** Beside a week: "closed on 2 Jan", "No shows on Mondays", "January 2027", "week of the month". */
-const LIMITED = /\b(?:closed|except|excluding|no\s+shows?|suspended|cancell?ed|month|20\d{2})\b/i;
+/** The words of the places in the gardens, as gbtb writes them. */
+const PLACE = [
+  String.raw`active|american|australian|baobabs|bay|bayfront|canopy|cloud|colonnade|ficus|floral`,
+  String.raw`flower|golden|imba|mediterranean|mrt|sg50|silver|south|supertree|ubs|waterfront`,
+  String.raw`waterview|west|cent(?:re|er)|counter|court|dome|entrance|fantasy|field|forest|foyer`,
+  String.raw`gardens?|grove|hall|lattice|lawn|meadow|plaza|room|theatre|ticketing`,
+  String.raw`the|by|at|in|beside|between|outside|towards|next\s+to`,
+].join("|");
+/**
+ * What a text may say and still be on in every week. A word that is not here can limit it:
+ * "fortnightly", "from March", "No shows on Mondays".
+ */
+const WEEK_WORDS = new RegExp(
+  String.raw`${CLOCK}|&(?:amp|nbsp);|[-–—,&:@()\s]|\b(?:every|daily|ongoing|only|ph|to|and|` +
+    String.raw`(?:${Object.keys(WEEKDAY_MAP).join("|")})s?|various|timings?|locations?|${PLACE})\b`,
+  "gi",
+);
 /** "7.45pm & 8.45pm Supertree Grove", up to the place. */
 const SHOW_TIMES = new RegExp(String.raw`${CLOCK}(?:${AND}${CLOCK})+(?=[ \t]+[A-Z])`, "g");
 
@@ -201,7 +217,19 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
   // Nor does "Every Sat" beside such a day say when the first one is.
   if (unread) return { start: fallback, end: null, kind: "fallback", settled: true };
 
-  const hasNoEnd = !DAY_AND_MONTH.test(text) && !LIMITED.test(text);
+  const isWholeWeek = text.replace(WEEK_WORDS, "") === "";
+  const reportPartWeek = () => {
+    if (isWholeWeek || !source) return;
+    recordStructureWarning({
+      source,
+      selector: `week without an end: ${event}`,
+      detail:
+        "only the next show is on the site, as the text says more than weekdays, hours and " +
+        "a known place",
+      sample: raw,
+      kind: "unwritten",
+    });
+  };
 
   // Recurring weekday: "Every Thu", "Every Sat & Sun only", "Every Sat and Sun"
   const recurringMatch = raw
@@ -224,22 +252,30 @@ export function parseDateRangeDetailed(raw: string, event?: string): GbtbDateRes
         if (ahead < minAhead) minAhead = ahead;
       }
       const next = new Date(today.getTime() + minAhead * 86400000);
+      reportPartWeek();
       return {
         start: next.toISOString(),
         end: null,
         kind: "recurring",
-        ...(hasNoEnd && { weekdays: targetDays }),
+        ...(isWholeWeek && { weekdays: targetDays }),
       };
     }
   }
 
-  if (hasNoEnd && DAILY.test(text)) {
+  const isDaily = DAILY.test(text);
+  if (isDaily && isWholeWeek) {
     const weekdays = [0, 1, 2, 3, 4, 5, 6];
     return { start: fallback, end: null, kind: "daily", settled: true, weekdays };
   }
 
-  const isWeek = hasNoEnd && ONGOING_WEEK.test(text);
-  return { start: fallback, end: null, kind: "fallback", ...(isWeek && { weekdays: [] }) };
+  const isWeek = ONGOING_WEEK.test(text);
+  if (isDaily || isWeek) reportPartWeek();
+  return {
+    start: fallback,
+    end: null,
+    kind: "fallback",
+    ...(isWeek && isWholeWeek && { weekdays: [] }),
+  };
 }
 
 /** Backward-compatible tuple wrapper. Prefer parseDateRangeDetailed for new callers. */
