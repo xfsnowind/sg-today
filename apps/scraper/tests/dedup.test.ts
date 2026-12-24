@@ -562,6 +562,35 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
   });
 });
 
+describe("a row of one source that is hidden hides no other (#768)", () => {
+  it("leaves the freshest of a series whose neighbours were written less than a day apart", async () => {
+    // Each scrape started five minutes earlier than the one of the day before. Two
+    // neighbours tie and the first is kept, but the last one outdates the first.
+    const session = (id: string, place: string, updated_at: string) =>
+      makeEvent({ id, source: "onepa", title: `Weekend Pottery Workshop @ ${place}`, updated_at });
+    expect(
+      await statusesAfterDedup(
+        session("a", "Tampines", "2026-09-03T20:00:00.000Z"),
+        session("b", "Novena", "2026-09-04T19:55:00.000Z"),
+        session("c", "Bedok", "2026-09-05T19:50:00.000Z"),
+      ),
+    ).toEqual({ a: "duplicate", b: "duplicate", c: "active" });
+  });
+
+  it("shows an event that is like a hidden one, but not like the one that is shown", async () => {
+    // The fiestas of 2026-10-11: each neighbourhood has its own, and one title names none.
+    const fiesta = (id: string, where: string) =>
+      makeEvent({ id, source: "onepa", title: `Family Sports & Health Fiesta ${where}` });
+    expect(
+      await statusesAfterDedup(
+        fiesta("a", "(Bukit Batok East)"),
+        fiesta("b", ""),
+        fiesta("c", "(Jurong Central)"),
+      ),
+    ).toEqual({ a: "active", b: "duplicate", c: "active" });
+  });
+});
+
 describe("status writes (#78)", () => {
   // sistic outranks eventbrite, so the eventbrite row is the one hidden.
   const keeper = (overrides: Partial<EventRow> = {}) =>
