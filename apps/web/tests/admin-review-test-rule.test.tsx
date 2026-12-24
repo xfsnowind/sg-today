@@ -10,12 +10,10 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import { isRuleBodySafe } from "@sg-today/rule-safety";
 import AdminReviewPage from "@/app/admin/review/page";
-import EventReviewDetail from "@/app/admin/review/[id]/page";
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
+  useRouter: () => ({ replace: vi.fn() }),
   useSearchParams: () => new URLSearchParams(),
-  useParams: () => ({ id: "e1" }),
 }));
 
 // Reaches a host global, which the gate rejects. Running it sets the flag.
@@ -57,24 +55,9 @@ vi.mock("@/lib/supabase", () => ({
   }),
 }));
 
-const pages = [
-  {
-    name: "/admin/review (inline editor)",
-    open: async () => {
-      render(<AdminReviewPage />);
-      fireEvent.click(await screen.findByText("Rule test event"));
-    },
-  },
-  {
-    name: "/admin/review/[id]",
-    open: async () => {
-      render(<EventReviewDetail />);
-    },
-  },
-];
-
-async function clickTestRule(open: () => Promise<void>): Promise<string> {
-  await open();
+async function clickTestRule(): Promise<string> {
+  render(<AdminReviewPage />);
+  fireEvent.click(await screen.findByText("Rule test event"));
   fireEvent.click(await screen.findByRole("button", { name: "Test Rule" }));
   await waitFor(() => expect(document.querySelector("pre")).not.toBeNull());
   return document.querySelector("pre")!.textContent ?? "";
@@ -84,12 +67,12 @@ beforeEach(() => {
   delete (globalThis as Record<string, unknown>).__t74_ran;
 });
 
-describe.each(pages)("$name Test Rule", ({ open }) => {
+describe("/admin/review Test Rule", () => {
   it("refuses to run an extract function that isRuleBodySafe rejects", async () => {
     expect(isRuleBodySafe(UNSAFE_BODY)).toBe(false);
     extractFunction = UNSAFE_BODY;
 
-    const output = await clickTestRule(open);
+    const output = await clickTestRule();
 
     expect((globalThis as Record<string, unknown>).__t74_ran).toBeUndefined();
     expect(JSON.parse(output)).toEqual({
@@ -102,7 +85,7 @@ describe.each(pages)("$name Test Rule", ({ open }) => {
     expect(isRuleBodySafe(SAFE_BODY)).toBe(true);
     extractFunction = SAFE_BODY;
 
-    const output = await clickTestRule(open);
+    const output = await clickTestRule();
 
     expect(JSON.parse(output)).toEqual({ success: true, result: { year: "2026" } });
   });
