@@ -127,7 +127,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `placement.ts` | Element boxes parsed from SVG | `parsePlacement` | 388 |
 | `slide-lint.ts` | Geometry gate on one SVG slide | `lintSlide` | 353 |
 | `contrast.ts` | WCAG contrast arithmetic | `contrastRatio`, `pickReadableFill` | 247 |
-| `layouts/types.ts` | Font stacks and palette type | `FONT_ZH`, `LayoutPalette`, `mergePalette` | 91 |
+| `layouts/types.ts` | Font stacks and palette type | `FONT_ZH`, `LayoutPalette` | 91 |
 | `layouts/palettes.ts` | Named palette presets | `PALETTES` | 128 |
 | `layouts/auto-color.ts` | Palette from a photo | `derivePaletteFromImage` | 216 |
 | `layouts/register-fonts.ts` | Registers display fonts with `@napi-rs/canvas` | `ensureFancyFontsRegistered` | 91 |
@@ -150,8 +150,6 @@ Lines are `wc -l` at `a912c4d5`.
 | `templates/rednote.ts`, `templates/instagram.ts` | Canvas carousel per platform | `generateRednotePost`, `generateInstagramPost` | 132, 115 |
 | `translate.ts`, `translation-loader.ts` | Title localisation and `translations.json` loader | `resolveTitleZh`, `loadTranslationsFromFile` | 78, 40 |
 | `image.ts` | Canvas cover, slide and CTA images. `downloadImage` is live (`social:fb-photos`), requests the photo through `fetchPhoto`, and returns null for a failed request or a 200 whose bytes are not a JPEG, PNG, GIF, WebP or AVIF (#347) | `createEventSlide`, `createCoverImage`, `downloadImage` | 687 |
-| `layouts/index.ts`, `cta.ts`, `fit-image.ts`, `text-fit.ts` | `LAYOUTS` registry and chassis helpers | `LAYOUTS`, `drawBrandCta`, `fitImage`, `fitTitle` | 81, 95, 282, 168 |
-| `layouts/{overlay,block,whitespace,collage,card,polaroid,editorial,frame,tape,duotone,quote,magazine,stamp,notebook,ribbon,clipping,bubble}.ts` | 17 deprecated canvas chassis, one `LayoutFn` each. Only `layouts/index.ts` imports them | default `LayoutFn` per file | 3786 total |
 
 ## Data shapes
 

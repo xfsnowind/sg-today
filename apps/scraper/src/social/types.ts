@@ -284,7 +284,7 @@ export interface PostOutput {
     photo_treatment?: string;
     /** The `S0m` style example this slide used. */
     style_example?: string;
-    /** Legacy `LAYOUTS` key; null on the bespoke P×S path. */
+    /** Key of a deleted `LAYOUTS` chassis, in old posts only. Null on the P×S path. */
     layout?: string | null;
     /**
      * The one template thumbnail (`P07-full-bleed-text`, `S05-mega-letter-frame`…)

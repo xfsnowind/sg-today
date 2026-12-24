@@ -2,7 +2,7 @@
 
 Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
 
-This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The legacy `LAYOUTS` module in `apps/scraper/src/social/layouts/` is **deprecated** and should not be used for new posts; image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. Image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
 
 ## Two-layer model
 

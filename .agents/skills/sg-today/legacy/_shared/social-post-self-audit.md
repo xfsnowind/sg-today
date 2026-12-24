@@ -477,7 +477,7 @@ If any axis is ❌, state what you're changing and re-render. Don't ship a slide
 
 Add a new bullet under the relevant axis when:
 
-- A new layout key is shipped in `apps/scraper/src/social/layouts/` that introduces a new failure mode (e.g. a layout that puts vertical text inside the photo frame — needs a new collision rule).
+- A new style or cover is shipped in `apps/scraper/src/social/legacy/ps/` or `ps/covers.ts` that introduces a new failure mode (e.g. one that puts vertical text inside the photo frame — needs a new collision rule).
 - The user calls out a problem you didn't catch on first render. Document the heuristic that **would** have caught it.
 - A reference image arrives in `docs/social-design-references/` that demonstrates a structural rule we should be enforcing (e.g. "every reference uses 3 colors max" → encode it).
 
