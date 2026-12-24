@@ -14,6 +14,7 @@
  * Shape follows `deepseek-category-cache.ts` rather than `deepseek-cache.ts`,
  * deliberately — see `hit_count` note on the read path below.
  */
+import { readErrorMessage } from "@sg-today/supabase-client";
 import type { OnSaleTier } from "@sg-today/types";
 import { hashRawText } from "./deepseek-cache.js";
 import { supabase } from "../store/supabase.js";
@@ -67,7 +68,7 @@ export async function getCachedOnSale(
   if (!signature.trim()) return null;
   const hash = hashRawText(source, signature);
 
-  const { data, error } = await supabase
+  const { data, error, status } = await supabase
     .from("deepseek_onsale_cache")
     // `hit_count` is listed on purpose. `deepseek-cache.ts:79` omits it, so its
     // `(hit_count ?? 0) + 1` is permanently 1 and the hot/cold-row signal its
@@ -78,7 +79,9 @@ export async function getCachedOnSale(
     .eq("raw_text_hash", hash)
     .maybeSingle();
 
-  if (error) throw new Error(`deepseek_onsale_cache select failed: ${error.message}`);
+  if (error) {
+    throw new Error(`deepseek_onsale_cache select failed: ${readErrorMessage(error, status)}`);
+  }
   if (!data) return null;
 
   const ageMs = Date.now() - new Date(data.created_at as string).getTime();
@@ -148,7 +151,7 @@ export async function putCachedOnSale(
   if (!signature.trim()) return { cached: false };
 
   const now = new Date().toISOString();
-  const { error } = await supabase.from("deepseek_onsale_cache").upsert(
+  const { error, status } = await supabase.from("deepseek_onsale_cache").upsert(
     {
       source,
       raw_text_hash: hashRawText(source, signature),
@@ -162,6 +165,8 @@ export async function putCachedOnSale(
     { onConflict: "source,raw_text_hash" },
   );
 
-  if (error) throw new Error(`deepseek_onsale_cache upsert failed: ${error.message}`);
+  if (error) {
+    throw new Error(`deepseek_onsale_cache upsert failed: ${readErrorMessage(error, status)}`);
+  }
   return { cached: true };
 }
