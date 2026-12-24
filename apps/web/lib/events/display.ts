@@ -95,7 +95,6 @@ export function formatTime(
   ) {
     return null;
   }
-  if (isSGTMidnight(startStr) && source === "sistic") return null;
 
   // 24h for Chinese locale, 12h for English. The locale tag also feeds
   // toLocaleTimeString / toLocaleDateString so weekday + month names and
