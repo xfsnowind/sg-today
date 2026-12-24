@@ -1,8 +1,8 @@
 # Scripts, CI, and tooling
 
-This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 44 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
+This module holds everything that runs the repo but is not app or library code. It has three CI workflows, two husky hooks, four dependency-free Node scripts under `scripts/`, and 41 tracked files under `apps/scraper/scripts/`. Those scripts are CLIs. They drive the social pipeline, the `/sg-today-event-audit` skill, one-off data repairs, and brand image generation. Most real logic lives in `apps/scraper/src/`. A script parses its arguments, calls `src/`, and writes files or rows. The exceptions are the event-audit scripts, which carry their own verification logic.
 
-Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (44, of which 41 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (7,513 lines).
+Regenerate the file counts with `git ls-files apps/scraper/scripts | wc -l` (41, of which 38 are `.ts`) and `git ls-files apps/scraper/scripts | xargs cat | wc -l` (6,735 lines).
 
 ## Entry points
 
@@ -104,9 +104,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `generate-audit-report.ts` | Write `docs/audits/event/<date>.md`, with a Permanently Unverifiable occurrence column | live, `sg-today-event-audit` | none | 697 | 2026-12-20 |
 | `diff-audit-reports.ts` | Per-source accuracy delta of two reports | live, `audit:diff`, `docs/scraper-workflow.md` | none | 195 | 2026-05-02 |
 | `audit-prices.ts` | Price audit: samples rows, writes `docs/audits/prices-<date>.md`. The page reading, the verdict and the report are in `src/lib/audit/price-*.ts`, which the per-audit `agent-N.ts` import | run by path, `tests/scripts/audit-prices.test.ts` | none | 155 | 2026-12-24 |
-| `probe-sistic-wrong.ts` | Print SISTIC API and CDP dates for `wrong_date` rows | one-off 2026-05-03, commit `fcc1f1e0`, `docs/audits/event/2026-05-03.md` | none | 143 | 2026-05-03 |
-| `audit-natgallery.ts` | Count NatGallery placeholder rows before and after a fix | one-off 2026-04-28, reports deleted in `40fdf213` | none | 193 | 2026-04-28 |
-| `../audit-sistic-verify.ts` | Pre-skill SISTIC verifier, reads `./audit.db`, writes `./audit-result-1.json` | dead, cited by `docs/audits/event/2026-05-01-rootcause-C.md` | none | 661 | 2026-04-19 |
 
 ### Data repair and probes (`apps/scraper/scripts/`)
 
@@ -124,7 +121,6 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | File | Responsibility | Status and runner | Exports | Lines | Last touched |
 | --- | --- | --- | --- | ---: | --- |
 | `generate-brand-images.ts` | Logo icons, profile pictures, banners into `apps/web/public/brand/` | on demand, `generate:brand` | none | 595 | 2026-04-28 |
-| `generate-exhibitions-launch.ts` | `/exhibitions` launch carousels from `/tmp/exh-raw-*.png` | dead, header says one-off | none | 442 | 2026-05-01 |
 
 ### Root scripts, workflows, and config
 
@@ -164,7 +160,7 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Invariants and traps
 
-- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation. `apps/scraper/audit-sistic-verify.ts` is still not type-checked.
+- `apps/scraper/tsconfig.json` has `include: ["src"]`, so `apps/scraper/scripts/` and `apps/scraper/tests/` are checked by `tsconfig.scripts.json` instead, in one run. It allows JavaScript, because a test imports `scripts/scraper-run-guard.mjs`. A new tracked `agent-*.ts` needs a line in its `files` as well as the `.gitignore` negation.
 - A `_`-prefixed file under `apps/scraper/scripts/` is gitignored scratch. A new committed helper must not start with `_`. Run `ls apps/scraper/scripts/_* | wc -l` to see the local scratch count.
 - `apps/scraper/scripts/agent-*.ts` is gitignored except `agent-retry-comprehensive.ts`. A new tracked agent needs a new negation line.
 - `social-phase-a.ts` runs its jobs serially. Each job's placeholder `post.json` must exist before the next job's `queryEvents` runs, or cross-post dedup misses it.
@@ -177,5 +173,4 @@ Tests for this module: `scripts/*.test.mjs` (`node --test`, behavior of the root
 
 ## Overlap and duplication
 
-- Four dead one-offs hold 1,439 lines. See OPS-05.
 - The Supabase paging loop is written again in four scripts. See OPS-07.

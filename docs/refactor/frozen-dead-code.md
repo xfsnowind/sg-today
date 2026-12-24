@@ -22,7 +22,6 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
-| OPS-05 | Delete four dead one-off audit and launch scripts | 1,439 lines removed / 4 files |  |
 | OPS-09 | Delete `migrate-residual-flags.ts` and its test once prod has no residual rows | 428 lines removed / 2 files | Needs one read-only production query first. |
 | OPS-10 | Retire `smoke-glm.ts` and `seed-tech-keywords.ts`, which keep dead `src` code alive | about 340 lines in scripts plus the `src/lib` file and test / 4 to 6 files | Both file headers record a deliberate choice to keep them. |
 | PIPE-13 | Five unreferenced one-off scripts and an uncalled partition helper | ~830 lines removed / 9 files | `audit-rules.ts` holds real logic. Ask before deleting that one. |
@@ -76,9 +75,6 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 
 ### Whole files and call chains
 
-- **OPS-05** (`docs/refactor/findings/scripts-and-ci.md`)
-  - `apps/scraper/audit-sistic-verify.ts` (whole file)
-  - `apps/scraper/scripts/audit-natgallery.ts`, `probe-sistic-wrong.ts`, `generate-exhibitions-launch.ts` (whole files)
 - **OPS-09** (`docs/refactor/findings/scripts-and-ci.md`)
   - `apps/scraper/scripts/migrate-residual-flags.ts` (whole file). Its test is under "Frozen test files".
 - **OPS-10** (`docs/refactor/findings/scripts-and-ci.md`)
