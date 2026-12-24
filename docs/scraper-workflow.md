@@ -331,7 +331,7 @@ A `null` return is the gate that unlocks DeepSeek (see §2.7).
 **A day the calendar does not have is no date (#269, #594, #598).**
 `parseEventDateExplicit`, `parseMultiSessionNotes`, `parseOccurrenceText`,
 visitsg's card dates and the date readers of mandai, gbtb, nparks, sistic,
-esplanade and sentosa answer `null` for 29 Feb of
+esplanade, sentosa and sportshub's cards answer `null` for 29 Feb of
 a common year, 31 Apr, or a month past 12 (`date-utils.ts:ymdIfReal`). The two ways of
 building a day were wrong differently: a hand-built string kept
 `2027-02-29`, which Postgres refuses on `event_occurrences.date` — one
@@ -2462,6 +2462,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `readSportsHubLiveListing` counts the card as seen but never offers
   it to `pairAbandonedRows`, so `retire:abandoned` cannot cancel a
   stale row in favour of a card that was never written.
+- **A day or an hour that does not exist is not stored (#777).** A day
+  of the card's `dates[]` that the calendar does not have is left out
+  and named under Watch. A card with no real day left gives no row, like
+  one with no dates yet, and its page is not opened. An hour that no
+  clock has (`45PM`, `11.75AM`) is not taken. The Dates panel then has a
+  day and no hour. In the text of the page, the search ends after "Doors
+  open time", and elsewhere the next place is asked.
+  Such a start ended the run, or the database refused every row in its
+  request.
 - **A run without the AEM blob writes nothing (#293).** Cards on the
   page, or else on the old `/events` pages, can still name the shows
   (`showsOnCards()`), but the old listing spells a slug the old way
@@ -2505,6 +2514,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   `The Kallang Pass: 31 Dec 2026`); one that reaches an event day might
   be the run itself, so it stays `unrecognised`, and a window that is
   the panel's only line still reports "no date parsed".
+- **A Dates panel with one day makes the show a single one (#779).** The
+  card can still list days that are over or called off, and the site
+  listed the show on those and not on its real day. The sessions of the
+  card go, and `raw_date_text` becomes the day of the panel: a show without
+  an hour is asked of DeepSeek, which read an old day from "6, 13 & 20 Mar
+  2027" and from "6 - 8 Mar 2027". When the panel cannot be read, the days
+  of the card stay.
 - **A run of days without a clock ends on its last day (#499).** `8 - 10
   Jan 2027` with no clock row is stored from 8 Jan to 10 Jan, both at SGT
   midnight, how a bare date is stored. Until 2026-12-23 the last day came

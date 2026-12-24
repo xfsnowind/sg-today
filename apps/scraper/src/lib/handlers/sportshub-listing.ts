@@ -33,6 +33,7 @@
 import { DateTime } from "luxon";
 import type { ScraperEvent } from "@sg-today/types";
 import { categorizeEvent } from "../category/categorize.js";
+import { ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
 import { SGT } from "../dates/sgt-time.js";
 import {
   htmlToText,
@@ -128,13 +129,14 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   if (!title || !webDetailPath) return null;
 
   const displayDate = typeof card.displayDate === "string" ? card.displayDate.trim() : "";
-  const days = Array.isArray(card.dates)
+  const listed = Array.isArray(card.dates)
     ? [
         ...new Set(
           card.dates.filter((d): d is string => typeof d === "string" && ISO_DAY_RE.test(d)),
         ),
       ].sort()
     : [];
+  const days = realDays(listed, title);
   // No machine date and no prose → nothing to anchor the event to. Skipping is
   // correct (the old parser did the same for an unparseable card) but it must
   // stay observable, hence the counter logged by the caller.
@@ -203,6 +205,19 @@ function cardToEvent(card: AemCard): ScraperEvent | null {
   }
 
   return event;
+}
+
+/**
+ * The days of a card that the calendar has. Postgres refuses another one, and with it every
+ * row of the same request (#777). The digest names it, and the show too when no day is left:
+ * a card without a day gives no row.
+ */
+function realDays(listed: string[], title: string): string[] {
+  const days = listed.map((day) => day.split("-").map(Number));
+  const noneIsReal = !days.some(([y, m, d]) => ymdIfReal(y, m - 1, d));
+  const skipped = noneIsReal ? title : undefined;
+  const text = `${title}: ${listed.join(", ")}`;
+  return days.flatMap(([y, m, d]) => ymdOrReport(y, m - 1, d, text, "sportshub", skipped) ?? []);
 }
 
 const MAX_DESCRIPTION = 500;

@@ -140,37 +140,29 @@ function afterDoorsOpen({ text }: Page, event: ScraperEvent): Hours | "stop" | n
   return isOnClock(clock) ? { start_time: onDayOf(event.start_time, clock) } : "stop";
 }
 
-/**
- * "11:00AM - 10:00PM": opens on the first day, and closes on the last if there is an end.
- * Minutes that no clock has are not refused: "11.75AM - 10PM" opens at 11:75.
- */
+/** "11:00AM - 10:00PM": opens on the first day, and closes on the last if there is an end. */
 function dailyHours({ text }: Page, event: ScraperEvent): Hours | null {
   const m = text.match(
     /(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)\s*[-–]\s*(\d{1,2}(?:[.:]\d{2})?)\s*(AM|PM)/i,
   );
   if (!m) return null;
-  const read = (time: string, meridiem: string) => {
-    const [hour, minute] = time.split(/[.:]/);
-    return clock24(hour, minute, meridiem);
-  };
-  const opens = read(m[1], m[2]);
-  const closes = read(m[3], m[4]);
-  if (opens.hour > 23 || closes.hour > 23) return null;
+  const opens = readClock(m[1], m[2]);
+  const closes = readClock(m[3], m[4]);
+  if (!isOnClock(opens) || !isOnClock(closes)) return null;
   return {
     start_time: onDayOf(event.start_time, opens),
     end_time: event.end_time && onDayOf(event.end_time, closes),
   };
 }
 
-/**
- * "happening at the National Stadium at 8pm". The minutes of "at 7.30pm" are not taken, and
- * an hour that no clock has is not refused: "at 45pm" gives 57:00.
- */
+/** "happening at the National Stadium at 7.30pm". */
 function heldAt({ text }: Page, event: ScraperEvent): Hours | null {
   const m = text.match(
     /(?:held|scheduled|happening)\s+(?:at|on)\s+\w[^.]*?at\s+(\d{1,2}(?:[.:]\d{2})?)\s*(am|pm)/i,
   );
-  return m && { start_time: onDayOf(event.start_time, clock24(m[1], undefined, m[2])) };
+  if (!m) return null;
+  const clock = readClock(m[1], m[2]);
+  return isOnClock(clock) ? { start_time: onDayOf(event.start_time, clock) } : null;
 }
 
 interface Clock {
@@ -185,6 +177,12 @@ function clock24(hour: string, minute: string | undefined, meridiem: string): Cl
   if (pm && h !== 12) h += 12;
   if (!pm && h === 12) h = 0;
   return { hour: h, minute: minute ? parseInt(minute, 10) : 0 };
+}
+
+/** "7.30", "7:30" or "8" with its "PM". */
+function readClock(time: string, meridiem: string): Clock {
+  const [hour, minute] = time.split(/[.:]/);
+  return clock24(hour, minute, meridiem);
 }
 
 function isOnClock({ hour, minute }: Clock): boolean {
