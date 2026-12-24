@@ -92,6 +92,8 @@ async function collectGBTB(): Promise<Collected | null> {
   // Those among them whose own day is not on the calendar (#598).
   const undated = new Set<ScraperEvent>();
   const listed: GBTBItem[] = [];
+  // Those of `searchResults`, read because `items` was gone. They may have no date text.
+  const searchOnly: GBTBItem[] = [];
   const unwritten = new Set<string>();
   // How far the walk got against upstream's own page count: the abandoned-row
   // check runs only when it reached the end (PR #194 review).
@@ -144,15 +146,14 @@ async function collectGBTB(): Promise<Collected | null> {
     );
 
     listed.push(...results);
+    if (!data.items) searchOnly.push(...results);
     for (const item of results) {
-      if (!item.title) continue;
-
       const title = item.title;
       const description = item.note?.slice(0, 500) ?? null;
 
       const infoText = infoTextOf(item);
-      if (!infoText) {
-        // Written on today's date, it moved to the next day with every run (#710).
+      // Without a date text it was written on today's date, and moved on with every run (#710).
+      if (!title || !infoText) {
         if (item.url) unwritten.add(slugFromUrl(item.url));
         continue;
       }
@@ -294,7 +295,7 @@ async function collectGBTB(): Promise<Collected | null> {
     list: "items",
     url: API_URL.replace("{PAGE}", "1"),
     events: listed,
-    fields: { title: (e) => e.title, info: infoTextOf },
+    fields: { title: (e) => e.title, info: (e) => infoTextOf(e) || searchOnly.includes(e) },
     nameOf: (e) => e.title ?? e.url,
   });
 
