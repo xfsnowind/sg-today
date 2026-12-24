@@ -574,7 +574,8 @@ title and the description, and `upsertEvents` stores it as the price of an
 event that its source called free. So the rule holds for every source, and
 `categorizeEvent` keeps such an event out of `free`. "Donations are
 welcome" names no amount and changes nothing, and nor does a donation of
-blood. For an event that its source did not call free, the amount is not
+blood, or what somebody else gives: "raised donations of $4,000", "the
+sponsor makes a donation of $5", "$2 from every book sold". For an event that its source did not call free, the amount is not
 taken for the ticket price.
 
 ### 2.5 Category Tagging
@@ -638,6 +639,9 @@ taken for the ticket price.
    sistic/sportshub tour/live → music) →
    description price detection (`$XX` / `SGD XX` prevents false
    "free").
+   A paid event (`is_free: false`, or a price above 0) never gets `free`,
+   whatever the keywords or a learned rule say: a game night for $12 was in
+   that category for its "complimentary welcome drink" (#813).
 3. Text normalization strips in-word punctuation (`K!DZ` → `KDZ`). An `@` or an HTML
    entity stands between two words, so it becomes a space, or an apostrophe for `&rsquo;`
    (`Yoga@Bishan`, `Children&rsquo;s`). The `@` of an email address is stripped (#468).
@@ -2280,7 +2284,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
      programmes", where only some are free (#478)
   3. **Negative short-circuit** when title or description has
      explicit `S$X` / `SGD X` / `$X` → return `false`. Until #511 a `$`
-     behind a space was not read ("Free gift with every $50 ticket")
+     behind a space was not read ("Free gift with every $50 ticket").
+     "$2 off drinks" and "Win $1,000 in prizes" are no price
 - **Upsert price-priority correction.** A non-zero price in DB
   always wins over an optimistic free flag.
 
@@ -2341,7 +2346,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   The owner decided that for "Ongoing" on 2026-12-24. The row starts today, its run has
   no end, and `showsAhead()` gives it every show of the next
   32 days, today included, as mandai does (`OPEN_RUN_DAYS`: as far as the date
-  picker of the home page goes, #709). Every run writes them again. Dates in
+  picker of the home page goes, #709). Every run writes them again. "Ongoing" does
+  not say "daily" where the text names weekdays: "Ongoing 10.00am - 5.00pm Tue - Sun
+  Flower Dome" is on six days a week, like "Ongoing Wed - Fri: 4.00pm". Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). The additional shows
