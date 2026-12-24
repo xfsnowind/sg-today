@@ -16,7 +16,7 @@ import type {
   LearnOutcome,
 } from "../deepseek/deepseek-stats.js";
 import { classifyHealth, type HealthReport, type ScrapeHealth } from "./health-summary.js";
-import type { UpcomingRelease } from "./upcoming-releases.js";
+import type { UpcomingReleases } from "./upcoming-releases.js";
 
 // ── What a run hands over ─────────────────────────────────────────────────
 
@@ -90,9 +90,10 @@ export interface ScrapeDigest {
    * week, and a section that always appeared would read as background noise
    * and stop being read (CLAUDE.md rule 3). It also deliberately is no reason
    * to send: an upcoming release is context on a run the operator is already
-   * reading, not a reason to wake them on an otherwise silent run.
+   * reading, not a reason to wake them on an otherwise silent run. A failed read
+   * is one (#825).
    */
-  upcomingReleases?: UpcomingRelease[];
+  upcomingReleases?: UpcomingReleases;
   /**
    * DeepSeek API call counts for this run, used to monitor RPM utilisation
    * and spot stuck-loop regressions (e.g. issue #4/#6 going off the rails
@@ -112,7 +113,7 @@ export interface DigestReport {
   runLabel: string;
   totalProcessed: number;
   health: HealthReport | null;
-  releases: UpcomingRelease[];
+  releases: UpcomingReleases;
   date: {
     autoResolved: AutoResolvedItem[];
     needsReview: NeedsReviewItem[];
@@ -213,7 +214,7 @@ export function buildDigestReport(
   digest: ScrapeDigest,
   { runLabel = "Scrape", siteUrl = "https://sgtoday.sg" }: { runLabel?: string; siteUrl?: string },
 ): DigestReport | null {
-  const { date, category, price, ruleSaveFailures } = digest;
+  const { date, category, price, ruleSaveFailures, upcomingReleases: releases = [] } = digest;
   const health = digest.health ? classifyHealth(digest.health) : null;
   const deepseek = buildDeepSeekReport(digest);
   if (
@@ -223,6 +224,7 @@ export function buildDigestReport(
     price.fixed.length === 0 &&
     ruleSaveFailures.length === 0 &&
     date.activeRuleReadError === undefined &&
+    !("readError" in releases) &&
     deepseek === null &&
     health === null
   ) {
@@ -232,7 +234,7 @@ export function buildDigestReport(
     runLabel,
     totalProcessed: digest.totalProcessed,
     health,
-    releases: digest.upcomingReleases ?? [],
+    releases,
     date: {
       autoResolved: date.autoResolved,
       needsReview: date.needsReview,

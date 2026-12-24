@@ -89,18 +89,18 @@ describe("fetchUpcomingReleases", () => {
     expect(order.mock.calls[0][1]).toEqual({ ascending: true });
   });
 
-  it("returns an empty list rather than throwing when the query fails", async () => {
-    // A digest is a report ABOUT failures; it must not fail to send because
-    // one of its sections could not be built.
+  // A digest is a report ABOUT failures: it must not fail to send because one of
+  // its sections could not be read, and it must say so (#825).
+  it("answers with the error, and does not throw, when the query fails", async () => {
     mockRows(null, { message: "column missing" });
-    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "column missing" });
   });
 
   it("survives a query that throws", async () => {
     mockFrom.mockImplementation(() => {
-      throw new Error("relation does not exist");
+      throw new Error("fetch failed");
     });
-    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "fetch failed" });
   });
 });
 
