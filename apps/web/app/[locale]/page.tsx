@@ -48,23 +48,9 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   const tSeo = await getTranslations({ locale, namespace: "seo" });
 
   let prefetched = EMPTY_PREFETCH;
-  let lastRefreshedISO: string | null = null;
 
   try {
-    const supabase = getServerSupabase();
-    prefetched = await prefetchHome(supabase, { date: "today" });
-    // Most recent successful scraper run's finished_at — wired through to
-    // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
-    // effort: any error keeps lastRefreshedISO null and the tail hides. It does
-    // not stop a deploy either, because the page still has its events.
-    const { data: runRow } = await supabase
-      .from("scraper_runs")
-      .select("finished_at")
-      .eq("status", "success")
-      .order("finished_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    lastRefreshedISO = runRow?.finished_at ?? null;
+    prefetched = await prefetchHome(getServerSupabase(), { date: "today" });
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
@@ -77,12 +63,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
       <EventListJsonLd events={forCrawlers} pageTitle={tSeo("home.ogTitle")} locale={locale} />
       <DatasetJsonLd />
       <StaticEventsForCrawlers events={forCrawlers} />
-      <HomeClient
-        {...prefetched}
-        heroVariant="home"
-        heroDateLabel={heroDateLabel}
-        lastRefreshedISO={lastRefreshedISO}
-      />
+      <HomeClient {...prefetched} heroVariant="home" heroDateLabel={heroDateLabel} />
       <BrowseAllNav locale={locale} />
     </>
   );

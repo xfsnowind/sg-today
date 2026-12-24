@@ -46,8 +46,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
-| `page.tsx` | Home prefetch (today + concerts + last run time), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 89 |
-| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 232 |
+| `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `revalidate`, `generateMetadata`, default | 70 |
+| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 229 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
 | `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 107 |
@@ -146,7 +146,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
 | `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 431 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
-| `hero-summary.tsx` | H1 and stat row, "updated ago" | `HeroSummary`, `HeroSummaryInner`, `formatRefreshedAgo` | 174 |
+| `hero-summary.tsx` | H1 and stat row | `HeroSummary`, `HeroSummaryInner` | 129 |
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 190 |
 | `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 136 |
 | `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 189 |
