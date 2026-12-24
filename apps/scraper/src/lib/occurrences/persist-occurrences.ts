@@ -127,8 +127,8 @@ async function demoteOrphanRecurring(source: string, ev: ScraperEvent): Promise<
       source,
       selector: "demote recurring without occurrences",
       detail:
-        "is_recurring not cleared on an event without occurrences — the site lists it on no day " +
-        "until a run clears it",
+        "is_recurring not cleared on an event without occurrences — the site lists it on no day, " +
+        "or only on the days an earlier run stored, until a run clears it",
       sample: message,
       kind: "database",
     });
