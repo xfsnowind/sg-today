@@ -219,6 +219,9 @@ importers:
       '@napi-rs/canvas':
         specifier: ^0.1.99
         version: 0.1.99
+      '@sg-today/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@sg-today/rule-safety':
         specifier: workspace:*
         version: link:../../packages/rule-safety
@@ -295,6 +298,9 @@ importers:
       '@sg-today/analytics':
         specifier: workspace:*
         version: link:../../packages/analytics
+      '@sg-today/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@sg-today/rule-safety':
         specifier: workspace:*
         version: link:../../packages/rule-safety
@@ -384,6 +390,12 @@ importers:
         specifier: ^5
         version: 5.9.3
 
+  packages/integrations:
+    devDependencies:
+      typescript:
+        specifier: ^5
+        version: 5.9.3
+
   packages/rule-safety:
     devDependencies:
       typescript:
@@ -417,6 +429,9 @@ importers:
 
   workers/ig-publisher:
     dependencies:
+      '@sg-today/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@sg-today/types':
         specifier: workspace:*
         version: link:../../packages/types
@@ -455,6 +470,9 @@ importers:
 
   workers/scraper-trigger:
     dependencies:
+      '@sg-today/integrations':
+        specifier: workspace:*
+        version: link:../../packages/integrations
       '@sg-today/types':
         specifier: workspace:*
         version: link:../../packages/types
