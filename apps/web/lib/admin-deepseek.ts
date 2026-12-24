@@ -1,4 +1,4 @@
-import { isWellFormedDateAnswer, LLM_API_URL, LLM_MODEL } from "@sg-today/types";
+import { type DateFields, LLM_API_URL, LLM_MODEL, parseDateFields } from "@sg-today/types";
 import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
 
 /**
@@ -21,11 +21,7 @@ import { sanitizeUntrusted } from "@/lib/sanitize-untrusted";
  */
 export const ADMIN_DATE_MAX_TOKENS = 3600;
 
-export interface DateAnswer {
-  start_date: string | null;
-  start_time: string | null;
-  end_date: string | null;
-  end_time: string | null;
+export interface DateAnswer extends DateFields {
   confidence: number;
 }
 
@@ -80,8 +76,8 @@ Extract the next upcoming event session. Return JSON only:
       return { unavailable: "parse" };
     }
     // The routes join these fields into an ISO string and write it (#285).
-    if (!isWellFormedDateAnswer(extracted)) return { unavailable: "parse" };
-    return { ...(extracted as Omit<DateAnswer, "confidence">), confidence };
+    const fields = parseDateFields(extracted);
+    return fields ? { ...fields, confidence } : { unavailable: "parse" };
   } catch {
     return { unavailable: "parse" };
   }

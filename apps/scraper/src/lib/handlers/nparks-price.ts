@@ -13,14 +13,18 @@
  * Returns null when no $ amount is present (free events / "Paid" pills with
  * no numeric).
  */
-import { AMOUNT, FEE_CONTEXT_RE, FREE_ADMISSION_RE, toNumber } from "./_price-base.js";
+import {
+  AMOUNT,
+  FEE_CONTEXT_RE,
+  FREE_ADMISSION_RE,
+  type PriceRange,
+  toNumber,
+} from "./_price-base.js";
 
 const PAIR_RE = new RegExp(String.raw`\$\s*(${AMOUNT})\s*[-–—]\s*\$?\s*(${AMOUNT})`);
 const SINGLE_RE = new RegExp(String.raw`\$\s*(${AMOUNT})`);
 
-export function extractNparksCostPrice(
-  text: string,
-): { min: number; max: number; currency: string } | null {
+export function extractNparksCostPrice(text: string): PriceRange | null {
   if (!text || !text.includes("$")) return null;
 
   const range = PAIR_RE.exec(text);

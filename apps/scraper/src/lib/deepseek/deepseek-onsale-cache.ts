@@ -70,10 +70,6 @@ export async function getCachedOnSale(
 
   const { data, error, status } = await supabase
     .from("deepseek_onsale_cache")
-    // `hit_count` is listed on purpose. `deepseek-cache.ts:79` omits it, so its
-    // `(hit_count ?? 0) + 1` is permanently 1 and the hot/cold-row signal its
-    // migration promised has never worked — a type assertion hides it from
-    // tsc. Not copying that.
     .select("on_sale_at, on_sale_tiers, confidence, created_at, hit_count")
     .eq("source", source)
     .eq("raw_text_hash", hash)
@@ -84,7 +80,7 @@ export async function getCachedOnSale(
   }
   if (!data) return null;
 
-  const ageMs = Date.now() - new Date(data.created_at as string).getTime();
+  const ageMs = Date.now() - new Date(data.created_at).getTime();
   if (ageMs > ONSALE_CACHE_TTL_DAYS * 86_400_000) return null;
 
   // Telemetry — fire-and-forget, and a separate UPDATE rather than an upsert so
@@ -95,7 +91,7 @@ export async function getCachedOnSale(
     .from("deepseek_onsale_cache")
     .update({
       last_hit_at: new Date().toISOString(),
-      hit_count: ((data as { hit_count?: number }).hit_count ?? 0) + 1,
+      hit_count: (data.hit_count ?? 0) + 1,
     })
     .eq("source", source)
     .eq("raw_text_hash", hash)
@@ -105,9 +101,9 @@ export async function getCachedOnSale(
     );
 
   return {
-    onSaleAt: (data.on_sale_at as string | null) ?? null,
-    tiers: ((data.on_sale_tiers as OnSaleTier[] | null) ?? []) as OnSaleTier[],
-    confidence: data.confidence as number,
+    onSaleAt: data.on_sale_at ?? null,
+    tiers: (data.on_sale_tiers as OnSaleTier[] | null) ?? [],
+    confidence: data.confidence,
   };
 }
 

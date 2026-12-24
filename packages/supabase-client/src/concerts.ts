@@ -1,5 +1,12 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { isSGTMidnight, isShowAhead, sgtDayOf, startOfSgtDay, type Event } from "@sg-today/types";
+import {
+  isSGTMidnight,
+  isShowAhead,
+  sgtDayOf,
+  startOfSgtDay,
+  type Database,
+  type Event,
+} from "@sg-today/types";
 import { DAY_MS } from "./date-window";
 import { extractSGTTime, occurrenceRow, startMs, type OccurrenceTimes } from "./occurrence-row";
 import { readClock, readPage, readToEnd, searchFilter, type EventPage } from "./query";
@@ -121,7 +128,7 @@ function atNextPerformance(row: ConcertRow, nowMs: number): Event | null {
  * authoritative.
  */
 export async function getConcerts(
-  client: SupabaseClient,
+  client: SupabaseClient<Database>,
   query: ConcertQuery = {},
 ): Promise<EventPage> {
   const {
