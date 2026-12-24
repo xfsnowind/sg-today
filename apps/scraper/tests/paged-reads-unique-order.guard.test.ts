@@ -11,12 +11,8 @@ import { expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-/** Unused scripts, left as they are until the last phase of #69 removes them. */
-const FROZEN = new Set([
-  "src/scripts/audit-dates.ts",
-  "src/scripts/audit-rules.ts",
-  "src/scripts/export-events.ts",
-]);
+/** An unused script, left as it is until the owner decides on it. */
+const FROZEN = new Set(["src/scripts/audit-rules.ts"]);
 
 function pagedReadsWithoutId(source: string): string[] {
   return [...source.matchAll(/\.range\((?!0,)/g)]

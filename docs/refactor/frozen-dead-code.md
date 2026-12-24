@@ -9,7 +9,7 @@ Code that nothing runs stays where it is until the last phase of the refactor ([
 | Do not delete | Removal happens only in the last phase, one item per commit, after the owner says delete or keep for that item. |
 | Do not reshape | No dedup, no split, no rename, no move. Frozen code is not a refactor target, and its clones and long functions do not count against a PR. |
 | One exception | A mechanical edit that the build needs is allowed: an import path after a live module moves, or a call site after a live signature changes. Nothing else changes in the same hunk. |
-| Tests follow their subject | The 27 test files and the 14 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
+| Tests follow their subject | The 27 test files and the 13 groups of test cases under "Frozen test files" test frozen code. They are frozen with it and leave in the same commit as their subject. |
 | Live code stays free | Code that frozen files import can still be refactored. Keep the frozen file compiling with the smallest edit. A path that a finding cites but "Paths" does not list is live. |
 | Dead pieces stay put | A live refactor that rewrites the code around a dead piece leaves the piece where it is. Two cases today: PWD-01 removes `fetchAllRows` (WEB-06 is folded into PWD-01) from `apps/web/lib/fetch-all-rows.ts` and leaves the dead `ADMIN_PAGE_SIZE` export in the file. WEB-16 moves the FAQ lookup out of the locale files and leaves the dead `findFaqItem` in `faq-data.zh.tsx`. Both are WEB-22 pieces. |
 | Kept items leave the list | When the owner keeps an item, it gets a header comment that says why and who uses it, and its row moves to "Kept on purpose". |
@@ -23,7 +23,7 @@ Each row names a finding. A finding's `where:` also cites live code (the clone a
 | Finding | What | Size | Question for the owner |
 | --- | --- | --- | --- |
 | OPS-10 | Retire `smoke-glm.ts`, which keeps the two GLM constants alive | 183 lines / 1 file | Its header records a deliberate choice to keep it. |
-| PIPE-13 | Five unreferenced one-off scripts and an uncalled partition helper | ~830 lines removed / 9 files | `audit-rules.ts` holds real logic. Ask before deleting that one. |
+| PIPE-13 | `audit-rules.ts`, a script that nothing runs | 446 lines / 1 file | It holds real logic. Ask before deleting it. |
 | SOC-01 | Delete the `generate.ts` canvas path and the Anthropic SDK | ~1,370 source lines + 230 test lines removed / ~14 files (incl. package.json, pnpm-workspace.yaml, lockfile, 3 docs) |  |
 | SOC-02 | Delete the 17 `LAYOUTS` chassis and their helpers | ~4,410 source lines + 182 test lines removed / ~26 files |  |
 | SOC-03 | Delete the SVG reel harness (`reel-render`, `reel-chassis`, `reel-cover`) | 586 source lines + 154 test lines removed / 5 files |  |
@@ -77,9 +77,7 @@ A symbol entry freezes that symbol only. The rest of its file is live.
 - **OPS-10** (`docs/refactor/findings/scripts-and-ci.md`)
   - `apps/scraper/scripts/smoke-glm.ts` (whole file)
 - **PIPE-13** (`docs/refactor/findings/scraper-pipeline.md`)
-  - `apps/scraper/src/scripts/audit-dates.ts`, `audit-rules.ts`, `backfill-eventbrite-images.ts`, `export-events.ts`, `latest-run-audit.ts` (whole files)
-  - `apps/scraper/src/lib/partition.ts` (whole file)
-  - the `partitionSources` import and re-export in `apps/scraper/src/audit.ts`
+  - `apps/scraper/src/scripts/audit-rules.ts` (whole file)
 - **SOC-01** (`docs/refactor/findings/scraper-social.md`)
   - `apps/scraper/src/social/generate.ts`, `text.ts`, `translate.ts`, `translation-loader.ts`, `templates/rednote.ts`, `templates/instagram.ts` (whole files)
   - every export of `apps/scraper/src/social/image.ts` except `downloadImage` (`hexToRgb`, `createGradientBuffer`, `ensureOutputDir`, `renderText`, `compositeOnBase`, `createCoverImage`, `createEventSlide`, `createCtaImage`), and the private helpers only they use
@@ -217,7 +215,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `onepa.test.ts` is frozen whole. Every export it tests lives in `handlers/onepa.ts`, which DATE-01 freezes whole, so it has no live half. `inline-rule-learning-text.test.ts` stays live: it reads `src/sources` text and does not import the module.
 
-**Groups inside live test files: 14 groups, 50 tests.** The rest of each file is live.
+**Groups inside live test files: 13 groups, 47 tests.** The rest of each file is live.
 
 | Test file | Group | Tests | Subject |
 | --- | --- | --- | --- |
@@ -226,7 +224,6 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 | `apps/scraper/tests/lib/handlers/sentosa.test.ts` | `describe("handle")` | 3 | DATE-01 |
 | `apps/scraper/tests/lib/jsonld-event-safe.test.ts` | `describe("safeParseEvent")` | 12 | DATE-03 |
 | `apps/scraper/tests/lib/deepseek-category-cache.test.ts` | `describe("invalidateCachedDeepSeekCategory")` | 2 | PCD-07 |
-| `apps/scraper/tests/audit.test.ts` | `describe("partitionSources")` | 3 | PIPE-13 |
 | `apps/scraper/tests/social/image.test.ts` | `describe("hexToRgb")`, `describe("createGradientBuffer")` | 3 | SOC-01 |
 | `apps/scraper/tests/social/types.test.ts` | `it("brand color is defined")` | 1 | SOC-01 |
 | `apps/scraper/tests/social/cover-signals.test.ts` | `it("no two consecutive themes share a template")` | 1 | SOC-08 |
@@ -238,7 +235,7 @@ Found by resolving every import and `vi.mock` target of every test file in `apps
 
 `apps/web/tests/admin-review-test-rule.test.tsx` runs its two tests over both review pages through `describe.each`. The `/admin/review/[id]` entry of its `pages` table and the `EventReviewDetail` import go with WEB-01. The two tests stay, so the entry adds no test to the count.
 
-Total: 41 test files, 501 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
+Total: 40 test files, 498 tests. The other new dead pieces (SOC-06, SOC-14, PCD-05, SWC-15, the analytics timer, SWL-13) have no test of their own.
 
 ## Unreachable by decision, not frozen as dead
 
