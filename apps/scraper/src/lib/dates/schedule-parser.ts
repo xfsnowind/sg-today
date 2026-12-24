@@ -69,6 +69,8 @@ export const DAY_MAP: Record<string, number> = {
   wednesday: 3,
   wednesdays: 3,
   thu: 4,
+  thur: 4,
+  thurs: 4,
   thursday: 4,
   thursdays: 4,
   fri: 5,
