@@ -153,9 +153,8 @@ export interface SisticRow {
  * Extracted so both `fetchDetailTime` (schedule) and
  * `generateSisticOccurrences` (event_date_notes) share ONE code path; the
  * occurrence pass only calls it for an event the schedule pass did not fetch
- * (#93). Also the only path that keeps the RAW payload, which `on_sale_date` /
- * `soldout_status` need: `fetchDetailTime` discards it and returns a
- * `ScheduleResult`.
+ * (#93). It returns the RAW payload, which `on_sale_date` / `soldout_status` need:
+ * `fetchDetailTime` keeps it on the row.
  *
  * Returns null when the request fails, which is recorded: both callers swallow
  * what they catch, so a thrown error reached no digest (#94). They read the null as

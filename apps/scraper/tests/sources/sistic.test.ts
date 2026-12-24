@@ -905,6 +905,7 @@ describe("scrapeSistic", () => {
     });
     afterEach(() => {
       vi.setSystemTime(new Date("2026-04-01T00:00:00+08:00"));
+      resetStructureWarnings();
     });
 
     const scrapeUndated = (
@@ -1039,6 +1040,30 @@ describe("scrapeSistic", () => {
       expect(await scrapeUndated("7.30pm - 9.30pm", undefined, { listed: "" })).toBeUndefined();
       expect(applyDateAutoFix).not.toHaveBeenCalled();
     });
+
+    it("is written on the day that its page names when DeepSeek gives no time", async () => {
+      mockLoadUnendedRowIds.mockImplementation(
+        async (_source: string, ids: string[]) => new Set(ids),
+      );
+      const ev = await scrapeUndated("Doors open one hour before.", undefined, {
+        detailDate: "Fri, 8 Jan & Sat, 9 Jan 2027",
+      });
+      expect(ev).toMatchObject({ start_time: "2027-01-08T00:00:00+08:00" });
+      expect(drainStructureWarnings()).toEqual([]);
+    });
+  });
+
+  it("reads the page of an event whose listing has a time, for its release time", async () => {
+    mockExtractDateTime.mockResolvedValue({
+      date: "2026-04-25",
+      start: "20:00",
+      endDate: null,
+      end: null,
+    });
+    await scrapeOne(sampleEvents[1], {});
+    expect(
+      mockFetch.mock.calls.filter(([url]) => String(url).includes("/api/event-detail")),
+    ).toHaveLength(1);
   });
 
   it("does not call applyDateAutoFix when pipeline returns a usable date", async () => {
