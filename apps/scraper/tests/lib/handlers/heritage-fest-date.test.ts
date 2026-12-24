@@ -205,6 +205,12 @@ describe("parseHeritageFestDate", () => {
     expect(r!.occurrences![0].start_time).toBe("15:30");
   });
 
+  // `event_occurrences.date` refuses "2026-05-45", and with it every session of the event.
+  it("takes no number for a day that no month has", () => {
+    const r = parseHeritageFestDate("Gallery 45, 23 May, 0, 30 May • 10:00am", NOW);
+    expect(r!.occurrences!.map((o) => o.date)).toEqual(["2026-05-23", "2026-05-30"]);
+  });
+
   it("infers the year as the nearest sensible future edition when prose has no year", () => {
     // now = 2026-04-01, "9 May" → 2026 (upcoming this year)
     const r = parseHeritageFestDate("9 May • 10:00am", NOW);
