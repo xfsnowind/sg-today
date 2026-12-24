@@ -156,7 +156,7 @@ describe("parseMandaiDateLabels", () => {
     }
   });
 
-  it("parses 'Daily' as today 00:00 SGT, recurring, no end_time, with 30 forward occurrences", () => {
+  it("parses 'Daily' as today 00:00 SGT, recurring, no end_time, with 32 forward occurrences", () => {
     vi.useFakeTimers();
     vi.setSystemTime(new Date("2026-05-01T03:30:00Z"));
     try {
@@ -168,9 +168,12 @@ describe("parseMandaiDateLabels", () => {
       expect(result!.raw_date_text).toBe("Daily");
       // Web Q2 reads event_occurrences for is_recurring events, so Daily must
       // emit forward occurrences or it disappears from every date filter.
-      expect(result!.occurrences).toHaveLength(30);
+      expect(result!.occurrences).toHaveLength(32);
       expect(result!.occurrences![0]).toEqual({ date: "2026-05-01" });
-      expect(result!.occurrences![29]).toEqual({ date: "2026-05-30" });
+      // The date picker of the site goes to today + 30, and until the 03:00 scrape the
+      // rows are those of the day before (#709).
+      expect(result!.occurrences![30]).toEqual({ date: "2026-05-31" });
+      expect(result!.occurrences![31]).toEqual({ date: "2026-06-01" });
     } finally {
       vi.useRealTimers();
     }

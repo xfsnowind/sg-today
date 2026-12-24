@@ -15,7 +15,7 @@ import {
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
-import { generateOccurrences } from "../occurrences/occurrence-generator.js";
+import { generateOccurrences, OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
 import {
   type OccurrenceTextResult,
   parseOccurrenceText,
@@ -312,9 +312,6 @@ export function handle(rawText: string): ScheduleResult | null {
   return { date, start: null, endDate, end: null };
 }
 
-/** As many days as a "Daily" event of mandai has sessions on. */
-const DAYS_AHEAD = 30;
-
 /**
  * The shows of a week without an end from today on, or null when no weekday is read. Every
  * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
@@ -333,7 +330,7 @@ export function showsAhead(
   const today = sgtDate(new Date().toISOString());
   const shows = generateOccurrences({
     startDate: today,
-    endDate: addDays(today, DAYS_AHEAD - 1),
+    endDate: addDays(today, OPEN_RUN_DAYS - 1),
     weekdays: [...weekdays, ...(parsed.weekdays ?? [])],
     startTime: parsed.startTime,
     endTime: parsed.endTime,

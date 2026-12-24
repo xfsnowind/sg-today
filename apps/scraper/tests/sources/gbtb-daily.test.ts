@@ -79,13 +79,13 @@ describe("a gbtb show that is on every day", () => {
   it.each([
     ["with more shows on some days", RHAPSODY],
     ["with the same shows on every day", DAILY + PLACE],
-  ])("has its shows today and on each of the 29 days after: %s", async (_, info) => {
+  ])("has its shows today and on each of the 31 days after: %s", async (_, info) => {
     const row = await scrape(info);
 
     const shows = row._pendingOccurrences ?? [];
     const days = [...new Set(shows.map((o) => o.date))];
-    expect(days).toHaveLength(30);
-    expect([days[0], days[7], days.at(-1)]).toEqual(["2026-12-24", "2026-12-31", "2027-01-22"]);
+    expect(days).toHaveLength(32);
+    expect([days[0], days[7], days.at(-1)]).toEqual(["2026-12-24", "2026-12-31", "2027-01-24"]);
     for (const day of days) {
       expect(shows.filter((o) => o.date === day)).toEqual([
         { date: day, start_time: "19:45", end_time: null },
@@ -113,9 +113,9 @@ describe("a gbtb show that is on every day", () => {
       '<span class="gbb-event">Daily</span> <span class="gbb-hours">9.00am - 9.00pm</span> <span class="gbb-location">Flower Dome</span>',
     );
 
-    expect(row._pendingOccurrences).toHaveLength(30);
-    expect(row._pendingOccurrences![29]).toEqual({
-      date: "2027-01-22",
+    expect(row._pendingOccurrences).toHaveLength(32);
+    expect(row._pendingOccurrences![31]).toEqual({
+      date: "2027-01-24",
       start_time: "09:00",
       end_time: "21:00",
     });
