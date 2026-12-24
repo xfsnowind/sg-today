@@ -16,7 +16,7 @@ import {
   type ScheduleResult,
 } from "../lib/dates/schedule-parser.js";
 import { extractDateTime, scheduleToISO } from "../lib/dates/date-handler.js";
-import { parseDateField, parseSisticDate } from "../lib/handlers/sistic.js";
+import { parseDateField, parseSisticDate, parseSisticRunEnd } from "../lib/handlers/sistic.js";
 import {
   parseDatedSchedule,
   parseOccurrenceText,
@@ -102,8 +102,8 @@ export function isWithinStructuredRun(
   endDate: string | null | undefined,
 ): boolean {
   if (!date) return true;
-  const start = startDate ? parseSisticDate(startDate)?.slice(0, 10) : null;
-  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  const start = startDate ? parseSisticRunEnd(startDate)?.slice(0, 10) : null;
+  const end = endDate ? parseSisticRunEnd(endDate)?.slice(0, 10) : null;
   if (!start || !end) return true;
   return date >= start && date <= end;
 }
@@ -115,7 +115,7 @@ export function isWithinStructuredRun(
  * unparseable reads as not over.
  */
 export function structuredRunHasEnded(endDate: string | null | undefined, nowMs: number): boolean {
-  const end = endDate ? parseSisticDate(endDate)?.slice(0, 10) : null;
+  const end = endDate ? parseSisticRunEnd(endDate)?.slice(0, 10) : null;
   if (!end) return false;
   return end <= sgtDate(new Date(nowMs).toISOString());
 }
@@ -471,8 +471,8 @@ export async function fetchDetailTime(
         // enrichment still wins because the caller will keep the existing
         // structured start_time when result.date is null.
         if (multiSession.date && (bounds?.startDate || bounds?.endDate)) {
-          const lo = bounds?.startDate ? parseSisticDate(bounds.startDate) : null;
-          const hi = bounds?.endDate ? parseSisticDate(bounds.endDate) : null;
+          const lo = bounds?.startDate ? parseSisticRunEnd(bounds.startDate) : null;
+          const hi = bounds?.endDate ? parseSisticRunEnd(bounds.endDate) : null;
           const md = `${multiSession.date}T00:00:00.000Z`;
           const outOfBounds = (lo && md < lo) || (hi && md > hi);
           if (outOfBounds) {
@@ -1022,6 +1022,9 @@ export async function generateSisticOccurrences(
       // EXPLICIT or GROUPED — occurrences are already materialized
       occurrences = parsed.occurrences;
     } else if (parsed.weekdays && parsed.weekdays.length > 0) {
+      // The run's first day is not on the calendar, in either field. The row
+      // waits on today for the backstop, and its weeks do not begin there (#598).
+      if (!parsed.startDate && parsed.endDate && !start) continue;
       // RECURRING — need to generate via date range expansion
       // Derive start/end dates from event's start_time/end_time
       const startDate = parsed.startDate ?? sgtDate(ev.start_time);
@@ -1242,9 +1245,8 @@ async function collectSistic(): Promise<Collected | null> {
         !contradictsStructuredStartYear(extracted.date, ev.start_date);
       const fromPipeline =
         pipelineUsable && (extracted?.start || extracted?.date) ? scheduleToISO(extracted) : null;
-      const fromParse = fromPipeline
-        ? null
-        : parseDateField(ev.event_date, ev.start_date, ev.end_date);
+      // Also names in the digest a day that is not on the calendar (#598).
+      const fromParse = parseDateField(ev.event_date, ev.start_date, ev.end_date, title);
       // Fix B — pipelineMissed fires only when BOTH the pipeline AND
       // parseDateField bottomed out (all inputs unparseable). When
       // parseDateField recovered a real ISO from structured start_date /
@@ -1254,12 +1256,12 @@ async function collectSistic(): Promise<Collected | null> {
       // Bottom-out events get today's UTC midnight as a placeholder
       // start_time and the autofix loop runs DeepSeek on them after
       // enrichWithDetailTimes.
-      const pipelineMissed = fromPipeline === null && (fromParse?.[0] ?? null) === null;
+      const pipelineMissed = fromPipeline === null && fromParse[0] === null;
       let startTime: string;
       let endTime: string | null;
       if (fromPipeline) {
         [startTime, endTime] = fromPipeline;
-      } else if (fromParse && fromParse[0] !== null) {
+      } else if (fromParse[0] !== null) {
         startTime = fromParse[0];
         endTime = fromParse[1];
       } else {
