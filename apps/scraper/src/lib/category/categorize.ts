@@ -507,9 +507,14 @@ export function categorizeEvent(event: CategorizeInput): Categorized {
   const matched =
     learned.fired.length > 0 ? learned.categories : matchHardcodedRules(title, description, source);
 
-  // "Free admission. Donation of $10 welcome" is no free event (#511).
-  const asksDonation = readDonation(`${title}\n${description}`) !== null;
-  const categories = asksDonation ? matched.filter((category) => category !== "free") : matched;
+  // A paid event is not free for the "complimentary drink" in its text (#813), nor is
+  // "Free admission. Donation of $10 welcome" (#511).
+  const isPaid =
+    isFree === false ||
+    (priceMin ?? 0) > 0 ||
+    (priceMax ?? 0) > 0 ||
+    readDonation(`${title}\n${description}`) !== null;
+  const categories = isPaid ? matched.filter((category) => category !== "free") : matched;
 
   // Detect prices in description to prevent false "free" tagging
   const descHasPrice = descriptionMentionsPrice(description);
@@ -517,7 +522,7 @@ export function categorizeEvent(event: CategorizeInput): Categorized {
   // Add "free" category: explicit isFree=true, or unknown pricing (isFree not set AND no prices)
   // But NOT if description mentions actual prices
   const effectivelyFree =
-    !asksDonation &&
+    !isPaid &&
     (isFree === true || (isFree == null && priceMin == null && priceMax == null && !descHasPrice));
   if (effectivelyFree && !categories.includes("free")) {
     categories.push("free");
