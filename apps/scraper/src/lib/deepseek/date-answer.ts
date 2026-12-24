@@ -76,9 +76,8 @@ export const DATE_POLICY: DatePolicy<DateSpan> = {
   fromAnswer: ({ start_date, start_time, end_date, end_time }) =>
     start_date
       ? {
-          // `||`: an answer may give "" for a time it does not know.
-          start: formatSgtIso(start_date, start_time || null),
-          end: end_date ? formatSgtIso(end_date, end_time || null) : null,
+          start: formatSgtIso(start_date, start_time),
+          end: end_date ? formatSgtIso(end_date, end_time) : null,
         }
       : null,
   fromRow: ({ startTime, endTime }) => (startTime ? { start: startTime, end: endTime } : null),
@@ -99,9 +98,7 @@ export const OCCURRENCE_POLICY: DatePolicy<OccurrenceInsert> = {
   countsCacheHits: false,
   sharesRequests: true,
   fromAnswer: ({ start_date, start_time, end_time }) =>
-    start_date
-      ? { date: start_date, start_time: start_time ?? null, end_time: end_time ?? null }
-      : null,
+    start_date ? { date: start_date, start_time, end_time } : null,
   fromRow: ({ startTime, endTime, occurrenceDates }) =>
     occurrenceDates?.[0]
       ? {
