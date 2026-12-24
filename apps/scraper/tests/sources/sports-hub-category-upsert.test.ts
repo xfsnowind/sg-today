@@ -174,8 +174,11 @@ describe("sportshub's venue survives a long description (#259)", () => {
     expect(event.description).toBe(`${"🎤".repeat(236)} (${VENUE})`);
   });
 
-  it("keeps to 500 characters when the venue field holds a longer text", () => {
-    const [event] = aemCard(LONG, "Gate 5, then left. ".repeat(40));
+  it.each([
+    ["with", LONG],
+    ["without", ""],
+  ])("keeps to 500 characters %s a text when the venue field holds a longer one", (_w, text) => {
+    const [event] = aemCard(text, "Gate 5, then left. ".repeat(40));
     expect(event.description).toHaveLength(500);
   });
 
