@@ -1670,18 +1670,30 @@ wrong answer hides an event and nobody is told.
 
 | Rule | Sources | Two rows are one event when |
 | --- | --- | --- |
-| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration" or "booking". The starts are at most an hour apart, the ends at most two days |
+| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays |
-| One posting | meetup, luma, eventbrite, also against sistic and nlb | The same start and end, and half of the words, or one text in Eventbrite |
+| Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 
 - A onePA description ends with the community that runs the event, and an
   NLB title names the library. In ONE community, another start is another
-  session, and so is another date or number in the title.
+  session, and so is another date or number in the title. Two communities
+  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
+  the one of 15:00.
+- Some differences keep two rows apart, however long the titles are: a word
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
+  no date, two age ranges, a Chinese name in one title only. A page that
+  lets a room or a stall folds with no event, only with another such page.
+- One walk with a page on Meetup and one on Eventbrite has two texts, so no
+  rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
   (`oneEventOfSource`), on one SGT day. It takes the rows in the order of
-  preference: listed last, shown now, first. So a row hides only behind
-  one that is shown, and a second run changes nothing.
+  preference: what a reader can go to, listed last, shown now, first. So a
+  row hides only behind one that is shown, and a second run changes nothing.
+  A row that was cancelled, is sold out or that the source took off its site
+  comes last, and one for the residents of an estate or the members of a club
+  before it (`unfitness`).
+  `sameSource` has the same order while the source lists both rows.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
 - The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
