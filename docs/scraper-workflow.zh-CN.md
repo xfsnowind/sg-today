@@ -192,8 +192,9 @@ cron（见表格下方的说明）。
      dedup map（收尾 R7）。
   2. `Promise.allSettled(...)` 跑 `ALL_SOURCES` 里每个
      `runScraper(name, fn)`。
-  3. `purgePastEventbriteEvents()` +
-     `pruneCancelledEventbriteEvents()` —— Eventbrite ToS §3.1 +
+  3. `runPostScrape()`（`lib/run/post-scrape.ts`）—— 先
+     `purgePastEventbriteEvents()`，再
+     `pruneCancelledEventbriteEvents()`：Eventbrite ToS §3.1 +
      404 URL 软取消。每次 scrape 跑一次，且在 digest 之前，这样它的
      计数能进邮件（`No action needed`），删除、读取或取消写入失败时
      进 `Needs action`（#116）。
@@ -287,10 +288,10 @@ DeepSeek；调用方决定要不要升级。
 
 返回 `null` 是解锁 DeepSeek 的闸门（见 §2.7）。
 
-**日历上不存在的日子不是日期（#269、#594）。** `parseEventDateExplicit`、
-`parseMultiSessionNotes`、`parseOccurrenceText`、mandai 的日期标签和 visitsg 的
-卡片日期，对平年的 29 Feb、31 Apr、大于 12 的月份一律返回 `null`
-（`date-utils.ts:ymdIfReal`）。
+**日历上不存在的日子不是日期（#269、#594、#598）。** `parseEventDateExplicit`、
+`parseMultiSessionNotes`、`parseOccurrenceText`、visitsg 的卡片日期，以及 mandai、
+gbtb、nparks、sistic、esplanade、sentosa 的日期解析，对平年的 29 Feb、31 Apr、
+大于 12 的月份一律返回 `null`（`date-utils.ts:ymdIfReal`）。
 原来两种构造方式各错各的：手拼字符串会留下 `2027-02-29`，而
 `event_occurrences.date` 是 DATE 列、根本不接受它 —— 一个这样的场次会让整个活动的
 场次集合全部写不进去；`Date.UTC` 则一声不吭地顺延，把它变成 1 Mar，把 visitsg 的
@@ -298,8 +299,23 @@ DeepSeek；调用方决定要不要升级。
 同一段文本里的其他场次保留，被丢掉的那天在 digest 的 Watch 里列出
 （`"29 Feb 2027" is not on the calendar`）。如果它是 `event_date` 的**第一天**，
 这段文本就不给出日期，以 listing 自己的日期为准。唯一的日子被丢掉的那一行也不是
-每周规律："Saturday (31 Apr) : 11AM" 不是每周六。`parseDayMonthYear`、
-`parseDateRangeString` 和大多数单源 handler 仍用 `Date.UTC` 构造日期，仍会顺延。
+每周规律："Saturday (31 Apr) : 11AM" 不是每周六。
+
+范围的**最后一天**不存在时，取那个月的最后一天（`rangeEndOrReport`，ISO 文本用
+`isoEndOrReport`）："1 Mar - 31 Apr 2027" 到 30 Apr 结束，因为没有结束日的话，
+跨几个月的活动只在第一天出现在网站上。"32 Jun" 哪个月都没有，仍算读不出，整个范围
+也读不出。范围的**第一天**不存在时，整个范围都不读：它的最后一天不是开始日。gbtb 和
+nparks 的 handler 用 `NO_DATE`（一个什么都没有的结果）表达这一点。返回 `null` 的话，
+Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的最后一天读成开始日。
+`parseDayMonthYear`、`parseDateRangeString`，以及现在没有来源用来读日期的 handler
+（heritage-fest、natgallery、onepa）仍用 `Date.UTC` 构造日期，仍会顺延。
+
+**范围只写一次年份（#599）。** `schedule-parser.ts` 的 `readRange` 读 gbtb 和 mandai 的
+"28 Dec - 3 Jan 2027"：第一天取最后一天的年份，如果因此排到最后一天之后，就取前一年
+（`yearOfFirstDay`，sistic 也用它）。以前直接取最后一天的年份，活动在结束之后将近一年
+才开始。到目前为止，两个网站的这类标签都写了两个年份。这条规则不看星期，和
+`yearBesideDay` 不同：gbtb 会把星期写错（"Sat, 26 Dec - Sun, 27 Dec 2027" 写的是
+2026 年的星期）。
 
 **整段文本只有日程时，用它自己写的日期（#265、#420、#426）。**
 `parseMultiSessionNotes` 会把 "Sun, 05 Apr & 26 Apr: 2PM" 读成每周日，把
@@ -426,7 +442,7 @@ DeepSeek；调用方决定要不要升级。
   也从 0 长到 2 行，但连续两次 slow run 仍然各付 2,293 token：写方向
   （对象 → `upsertEvents` → 库）是通的，读方向**压根不存在**。
   `applyDateAutoFix` 能用同样的模式，只因为它跑在 `upsertEvents`
-  **内部**，那时已经查过 `existingMap`。
+  **内部**，那时已经读过已存的行。
   `hydratePriceAskState(source, events)` 每次 scrape 做**一次**批量读取
   （与那个查询同形状），不会覆盖本次运行已经推导出的 `raw_price_text`，
   和写入端一样受 `PRICE_ASKED_COLUMN` 控制，失败只记日志 —— 丢掉抑制
@@ -464,7 +480,7 @@ DeepSeek；调用方决定要不要升级。
   meetup-price.ts）。
 
 **Upsert 阶段的价格优先矫正。** DB 中非零 `price_min` 永远战胜
-乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert.ts`。
+乐观的 `is_free=true` 标记 —— 见 `lib/store/upsert-plan.ts`。
 
 ### 2.5 分类标注
 
@@ -1410,7 +1426,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50，按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_availability`（cap 250/run）补缺失价格；多日 recurring 的描述抓取（cap 20/run） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
-| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
+| **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，6 页 × 48）。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
@@ -1798,6 +1814,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **全称月份。** 每种语法（range、until、from、single）都能读
   "31 March 2026"，也能读 "31 Mar 2026"。读不出时文本会落到共享
   解析器，它把区间或 "Until" 的结束日当成开始日。
+- **日历上不存在的日子（#598）** 从文本里去掉，在 Watch 里列出，再读文本里的下一个
+  日期。没有别的日期时，行留在今天等 `applyDateAutoFix`，不生成场次：否则场次会从
+  今天开始。这种文本，以及从所写年份的前一年开始的范围（#599），由 scraper 直接问
+  `handle()`，不走 pipeline（`GbtbDateResult.settled`）：为 gbtb 学到的规则排在
+  前面，其中一条会把最后一天的年份给第一天。
 - **`info` 里没有日期**（"Ongoing 9.00am - 9.00pm Cloud Forest"，
   kind `"fallback"`）：`handle()` 把它放在抓取当天的 SGT 日期，带上
   营业时间，每次抓取重新计算。它不进 `applyDateAutoFix`：DeepSeek
@@ -1849,12 +1870,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   detail budget"）。页面列出的每一场都存成场次，各有日期和
   钟点；两天以上的，这一行就是系列活动（`showsOf`，#503）。只有一天的也写场次，
   这样取消的那晚会从网站上消失。展览也按天列出，但是全天，或每天超过 6 小时，
-  仍存成一行，不写场次。
+  仍存成一行，不写场次。某一场的日子在日历上不存在时，只丢掉那一场；页面没有别的
+  开始时间时，这一页不入库，在 Watch 里列出（#598）。
+- sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
+  Watch 里带标题列出（#598）。它的 id 仍算见过，清理旧行时不动已存的行。
 
 #### nparks
 
 - **表单编码分页 POST。** 需要 `X-SF-ANTIFORGERY-REQUEST: 1` 头。
-- **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。
+- **日期 + 时间只看卡片**：都来自 `event-card-particular` 块。日子在日历上不存在的
+  卡片和读不出的一样，留在今天等 `applyDateAutoFix`（#598）。
 - **detail 页纠正价格。** 卡片上的 "Free" 有时是错的（"June School
   Holiday Programmes" 实际 $60-$72），所以卡片写 "Free" 或没有金额的
   活动都会读 detail 页，由 `extractNparksDetailPrice` 从票价栏取费用。

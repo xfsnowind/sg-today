@@ -11,6 +11,7 @@ import {
   MONTH_RE,
   parseTimeToHHMM,
   parseTimeRange,
+  rangeEndOrReport,
   ymd,
   ymdIfReal,
   ymdOrReport,
@@ -42,6 +43,13 @@ export interface ScheduleResult {
    */
   endDay?: string;
 }
+
+/**
+ * What a source's handler gives for a text whose day is not on the calendar.
+ * After a null, `extractDateTime` asks the shared parser, and that takes the
+ * weekday of such a day for a weekly event, or the end of a range for its start.
+ */
+export const NO_DATE: ScheduleResult = { start: null, end: null, date: null, endDate: null };
 
 /** `ScheduleResult.endDay` for an end on `day`. */
 export const endDayFor = (end: string | null, day: string | null): string | undefined =>
@@ -726,6 +734,39 @@ export function yearBesideDay(
   const named = (year: number) =>
     (trusted && fits(day, year)) || ymdIfReal(year, day.month, day.day) === listed;
   return years.find(named) ?? years[0];
+}
+
+/**
+ * The year of a range's first day that is written without one: the last day's,
+ * or the year before when it would lie after that day ("28 Dec - 3 Jan 2027").
+ *
+ * They are compared as written: `Date` would put "31 Apr" on 1 May. Unlike
+ * `yearBesideDay` this does not follow a weekday to a run of more than a year,
+ * and so a misspelled one leads nowhere.
+ */
+export function yearOfFirstDay(
+  first: { month: number; day: number },
+  last: { year: number; month: number; day: number },
+): number {
+  const liesAfter = first.month - last.month || first.day - last.day;
+  return liesAfter > 0 ? last.year - 1 : last.year;
+}
+
+/**
+ * A range as YYYY-MM-DD, or null when its first day does not exist, or no month
+ * has its last. `year` is null for a first day written without one. `text` and
+ * `source` are for the digest, as for `ymdOrReport`.
+ */
+export function readRange(
+  first: { year: number | null; month: number; day: number },
+  last: { year: number; month: number; day: number },
+  text: string,
+  source?: string,
+): { start: string; end: string } | null {
+  const year = first.year ?? yearOfFirstDay(first, last);
+  const start = ymdOrReport(year, first.month, first.day, text, source);
+  const end = start && rangeEndOrReport(last.year, last.month, last.day, text, source);
+  return start && end ? { start, end } : null;
 }
 
 /** After four digits: not a longer number, and not a time ("2030hrs"). */

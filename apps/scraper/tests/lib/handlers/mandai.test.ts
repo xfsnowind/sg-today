@@ -323,3 +323,37 @@ describe("parseMandaiDateLabels: a day that is not on the calendar", () => {
     });
   });
 });
+
+/** #599: the first day took the year of the last, almost a year after the range had ended. */
+describe("parseMandaiDateLabels: a range whose first day has no year", () => {
+  const range = (label: string) => {
+    const result = parseMandaiDateLabels([label]);
+    return result && [sgtDate(result.start_time), sgtDate(result.end_time!)];
+  };
+
+  it.each([
+    ["28 Dec – 3 Jan 2027", "2026-12-28", "2027-01-03"],
+    ["1 November - 28 February 2027 (Daily)", "2026-11-01", "2027-02-28"],
+    ["10 Jan – 3 Jan 2027", "2026-01-10", "2027-01-03"],
+    // 2029 has no 29 Feb, and the range does not start in 2029.
+    ["29 Feb – 3 Jan 2029", "2028-02-29", "2029-01-03"],
+    // It ends on 30 Apr, so it starts the year before.
+    ["1 May – 31 Apr 2027", "2026-05-01", "2027-04-30"],
+  ])("starts '%s' in the year before", (label, start, end) => {
+    expect(range(label)).toEqual([start, end]);
+  });
+
+  it.each([
+    ["1 Mar – 31 May 2027", "2027-03-01", "2027-05-31"],
+    ["3 Jan – 3 Jan 2027", "2027-01-03", "2027-01-03"],
+    ["28 Dec 2026 – 3 Jan 2027", "2026-12-28", "2027-01-03"],
+    // The label has both years, so nothing is left to work out.
+    ["28 Dec 2027 – 3 Jan 2027", "2027-12-28", "2027-01-03"],
+  ])("keeps the years of '%s'", (label, start, end) => {
+    expect(range(label)).toEqual([start, end]);
+  });
+
+  it("reads no date when neither year has the first day", () => {
+    expect(range("29 Feb – 3 Jan 2028")).toBeNull();
+  });
+});
