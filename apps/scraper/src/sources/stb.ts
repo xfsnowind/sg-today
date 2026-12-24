@@ -14,11 +14,7 @@ import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import type { EventInsert, ScraperEvent } from "@sg-today/types";
-import { extractPriceProse } from "../lib/price/price-prose.js";
-import { tryPricePatterns } from "../lib/price/price-runner.js";
-import { applyPriceAutoFix } from "../lib/autofix/inline-autofix.js";
-import { hydratePriceAskState } from "../lib/price/price-ask-state.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/fetch/map-with-concurrency.js";
+import { enrichPriceFromProse } from "../lib/price/price-enrichment.js";
 
 const PAGE_URL = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 
@@ -241,7 +237,7 @@ async function collectVisitSG(): Promise<Collected | null> {
     cards.length,
   );
 
-  await enrichPriceFromPatterns(inserts);
+  await enrichPriceFromProse("visitsg", inserts);
 
   // One page holds the whole listing, but a card whose JSON did not parse has
   // no id we can read, so its row would read as abandoned. An undated card is
@@ -448,52 +444,6 @@ function recordUnreadableDates(
     url: PAGE_URL,
     sample,
     ...(formatChanged ? {} : { kind: "unwritten" as const }),
-  });
-}
-
-/**
- * Issue #6 — for events still missing price after JSON-LD enrichment,
- * try learned price patterns from `price_patterns` table. PR 6a of
- * inline-autofix-removal: when the learned-pattern miss too, hand the
- * snippet to `applyPriceAutoFix` (DeepSeek runs during the scrape,
- * subject to throttle + scrape-session dedup) instead of writing
- * `raw_price_text` and waiting for the 5:00 SGT cron.
- *
- * Both visitsg and mandai are wired this way as the MVP for #6 (the
- * two sources with the largest price-missing audit gaps). Other
- * sources still rely on their hardcoded extractors and will be
- * migrated incrementally.
- */
-export async function enrichPriceFromPatterns(inserts: EventInsert[]): Promise<void> {
-  // Bounded parallelism: independent per event, and a `for await` here let one
-  // 5-minute DeepSeek timeout stall every remaining priceless card.
-  const priceTargets = inserts.flatMap((ev) => {
-    if (ev.price_min != null || ev.is_free || !ev.description) return [];
-    const prose = extractPriceProse(ev.description);
-    return prose ? [{ ev, prose }] : [];
-  });
-
-  // Load "already asked DeepSeek about this prose" from the DB before the
-  // autofix runs. These `EventInsert`s were just built from the source page, so
-  // `price_asked_at` is undefined on all of them until this point — without it
-  // the skip inside applyPriceAutoFix can never fire and the same card is
-  // re-billed every run (measured: 2,293 tokens on two consecutive slow runs
-  // even after the stamp was landing in the DB). One request for the batch.
-  await hydratePriceAskState(
-    "visitsg",
-    priceTargets.map(({ ev }) => ev),
-  );
-
-  await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
-    const learned = await tryPricePatterns("visitsg", prose);
-    if (learned) {
-      ev.price_min = learned.min;
-      ev.price_max = learned.max;
-      ev.currency = learned.currency;
-      if (learned.isFree) ev.is_free = true;
-    } else {
-      await applyPriceAutoFix(ev, "visitsg", prose);
-    }
   });
 }
 
