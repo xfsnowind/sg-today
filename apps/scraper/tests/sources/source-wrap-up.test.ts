@@ -83,6 +83,7 @@ import {
   nextData,
   nlbList,
   nparksCard,
+  nparksPager,
   onepaItem,
   onepaList,
   sentosaEvent,
@@ -133,8 +134,6 @@ const mandaiListing = (...cards: Array<[title: string, date: string]>) =>
         `<span class="sr-only">Date:</span> ${date}</div></li>`,
     )
     .join("")}</ul><!-- ${"x".repeat(500)} -->`;
-const nparksPager = (last: number) =>
-  `<li class="page-item next-last " data-pagerindex="${last}"></li>`;
 const NO_DATE = { cardTitle_t: "Food Festival", eventStartDate: "", ctaUrl: "/food" };
 const visitsgCards = (...cards: string[]) => cards.join("\n");
 // The `Run` events are weeks long, which a source takes for a series.

@@ -338,6 +338,16 @@ describe("planUpsert: category", () => {
 });
 
 describe("planUpsert: requests", () => {
+  // onepa's whole listing is ~1,850 rows. The database stops a statement after 8 s, and the
+  // largest one that ever went through held 964.
+  it("sends at most 500 rows in one request, each row once and in order", () => {
+    const ids = Array.from({ length: 1_201 }, (_, i) => `e${i}`);
+    const { requests } = plan(ids.map((source_id) => event({ source_id })));
+
+    expect(requests.map((rows) => rows.length)).toEqual([500, 500, 201]);
+    expect(requests.flat().map((r) => r.source_id)).toEqual(ids);
+  });
+
   it("puts rows with the same columns in one request, in batch order", () => {
     const { title, ...rest } = event({ source_id: "d" });
     const { requests } = plan(

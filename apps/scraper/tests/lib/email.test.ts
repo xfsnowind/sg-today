@@ -1416,6 +1416,8 @@ describe("digest — parser structure warnings", () => {
  *     (luma: the paginated discover API is off-limits under Luma's ToS). Reported
  *     every run, in the body and the at-a-glance line — never hidden — but there
  *     is nothing to act on, so it does not escalate.
+ *   - "chosen": we stop there every day on purpose (onepa's 20 pages, #805).
+ *     Reported every run with how far the run read, and does not escalate.
  *   - "budget": OUR fetch cap cut the list (esplanade's MAX_DETAIL_FETCHES). We
  *     are dropping events we could fetch, so it escalates.
  */
@@ -1426,6 +1428,12 @@ describe("digest — listing truncation", () => {
     detail: "listing truncated: tech category page holds only its first 25 events",
     url: "https://luma.com/discover/singapore/tech",
     truncation: "upstream" as const,
+  };
+  const CHOSEN = {
+    source: "onepa",
+    selector: "listing pages (MAX_PAGES)",
+    detail: "read 20 of 39 listing pages, by choice: the rest comes into reach by itself",
+    truncation: "chosen" as const,
   };
   const BUDGET = {
     source: "esplanade",
@@ -1490,6 +1498,21 @@ describe("digest — listing truncation", () => {
     // Never hidden: the at-a-glance line still names it.
     const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));
     expect(line).toContain("listing truncated: luma");
+  });
+
+  it("a limit we chose is reported with how far the run read, and does not escalate", async () => {
+    const body = await send([UPSTREAM, CHOSEN]);
+    expect(body.subject).not.toContain("ACTION REQUIRED");
+    const line = body.text.split("\n").find((l) => l.includes("▸ Health:"));
+    expect(line).toContain(
+      "listing truncated: luma (upstream ceiling, no action); " +
+        "listing truncated: onepa (our own limit, no action)",
+    );
+    expect(body.text).toMatch(/No action needed[\s\S]*onepa: read 20 of 39 listing pages/);
+    const details = body.text.slice(body.text.indexOf("Listing truncated"));
+    expect(details).toContain("onepa: read 20 of 39 listing pages");
+    expect(details).toContain("A limit we chose");
+    expect(details).not.toMatch(/raise the cap/i);
   });
 
   it("a truncation by our own fetch budget escalates — events we could fetch are dropped", async () => {

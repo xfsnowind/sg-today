@@ -196,7 +196,7 @@ const evidence = (heading: string, rows: string[], advice: string[] = []) =>
   rows.length > 0 ? [[heading, ...rows, ...advice].join("\n")] : [];
 
 function structureDetails(s: HealthSignals): string[] {
-  const truncatedBy = (who: "upstream" | "budget") =>
+  const truncatedBy = (who: "upstream" | "budget" | "chosen") =>
     s.truncations.some((w) => w.truncation === who);
 
   return [
@@ -244,6 +244,12 @@ function structureDetails(s: HealthSignals): string[] {
         ...(truncatedBy("upstream")
           ? [
               "  → Upstream ceiling: the source shows only this many and we do not go past it. " +
+                "Reported every run; no action.",
+            ]
+          : []),
+        ...(truncatedBy("chosen")
+          ? [
+              "  → A limit we chose: the run stops there every day, for the reason on its line. " +
                 "Reported every run; no action.",
             ]
           : []),

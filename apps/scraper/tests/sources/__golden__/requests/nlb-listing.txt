@@ -64,12 +64,13 @@ digest, structure warning: {"count":2,"detail":"listing answered 200 without Res
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 403
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
 log: [nlb] Fetching 2026-12-01 to 2026-12-31
 warn: [nlb] HTTP 403 for offset=0 (2026-12-01–2026-12-31)
-log: [nlb] Fetching 2027-01-01 to 2027-01-31
-warn: [nlb] HTTP 403 for offset=0 (2027-01-01–2027-01-31)
+error: [nlb] the site refused a page of 2026-12, so 2027-01 is not read this run
 log: [nlb] Total unique events collected: 0
-digest, fetch failure: {"count":2,"source":"nlb","status":403,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+digest, fetch failure: {"count":1,"source":"nlb","status":403,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+digest, structure warning: {"count":1,"detail":"the site refused a page of 2026-12, so 2027-01 is not read this run","kind":"unwritten","selector":"months","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 404
@@ -82,12 +83,13 @@ digest, structure warning: {"count":2,"detail":"www.nlb.gov.sg/main/api/Event/Ev
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 429
+POST https://www.nlb.gov.sg/main/api/Event/EventFilter
 log: [nlb] Fetching 2026-12-01 to 2026-12-31
 warn: [nlb] HTTP 429 for offset=0 (2026-12-01–2026-12-31)
-log: [nlb] Fetching 2027-01-01 to 2027-01-31
-warn: [nlb] HTTP 429 for offset=0 (2027-01-01–2027-01-31)
+error: [nlb] the site refused a page of 2026-12, so 2027-01 is not read this run
 log: [nlb] Total unique events collected: 0
-digest, fetch failure: {"count":2,"source":"nlb","status":429,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+digest, fetch failure: {"count":1,"source":"nlb","status":429,"urls":["https://www.nlb.gov.sg/main/api/Event/EventFilter"]}
+digest, structure warning: {"count":1,"detail":"the site refused a page of 2026-12, so 2027-01 is not read this run","kind":"unwritten","selector":"months","source":"nlb","url":"https://www.nlb.gov.sg/main/api/Event/EventFilter"}
 returns: {"found":0,"created":0,"updated":0}
 
 === HTTP 500
