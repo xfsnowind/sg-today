@@ -78,7 +78,12 @@ export const onepaItem = {
   ID: "pa-1",
   Name: "Durian Tour",
   shareUrl: "events/durian-tour-e1",
-  xp: { StartDate: "2027-01-05T09:00:00+00:00", EndDate: "2027-01-05T12:00:00+00:00", MinPrice: 5 },
+  xp: {
+    StartDate: "2027-01-05T09:00:00+00:00",
+    EndDate: "2027-01-05T12:00:00+00:00",
+    TicketEndDate: "2027-01-05T12:00:00+00:00",
+    MinPrice: 5,
+  },
 };
 
 export const SISTIC = "https://cms.sistic.com.sg/sistic/docroot/api";
