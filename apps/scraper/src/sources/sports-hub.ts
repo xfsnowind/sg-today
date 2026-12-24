@@ -56,11 +56,11 @@ const DETAIL_CONCURRENCY = 5;
 
 // parseDateString imported from lib/handlers/sportshub.ts
 
-export function resolveUrl(href: string): string {
+function resolveUrl(href: string): string {
   return resolveHref(href, BASE_URL);
 }
 
-export function slugFromHref(href: string, title: string): string {
+function slugFromHref(href: string, title: string): string {
   return slugFromUrl(resolveUrl(href), title);
 }
 
