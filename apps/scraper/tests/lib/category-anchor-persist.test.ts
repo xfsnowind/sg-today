@@ -162,6 +162,7 @@ describe("processBatch anchor persistence", () => {
 
   it("keeps the answer but saves no rule when the anchor only names the organiser (#796)", async () => {
     respondWith({ id: "e1", category: ["food"] });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
 
     const { fixed, keywordsLearned } = await processBatch(
       [
@@ -181,6 +182,21 @@ describe("processBatch anchor persistence", () => {
     expect(putCachedDeepSeekCategory).toHaveBeenCalledOnce();
     expect(keywordsLearned).toBe(0);
     expect(capturedUpserts).toEqual([]);
+    // Without a trace, a refused activity would look like a rule that was there already.
+    expect(log).toHaveBeenCalledWith(
+      "[category-fix] 1 keyword(s) not saved, only the name of the organiser: punggol gems rn",
+    );
+    log.mockRestore();
+  });
+
+  it("says nothing about refused keywords when none was refused", async () => {
+    respondWith({ id: "e1", category: ["sports"], anchor: "Morning Exercise" });
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+
+    await processBatch(batch(), { learnAnchor: true });
+
+    expect(log.mock.calls.flat().join("\n")).not.toContain("not saved");
+    log.mockRestore();
   });
 
   it("does not reject a result row just because anchor is a non-string", async () => {
