@@ -1098,8 +1098,8 @@ Three coupled parts:
    `unsafe-regex` means generated JS or a regex tried to escape its
    sandbox. A combined counter buries the second among the first.
 
-**Both learn call sites report, and that matters.** `auto-fix.ts`
-(`processAutoFix`, reached via `applyDateAutoFix`) and
+**Both learn call sites report, and that matters.** `learnDateRule`
+(`lib/rules/date-rule-learning.ts`, reached via `applyDateAutoFix`) and
 `learnRuleFromInlineCall` map their gates onto the SAME `reason`
 vocabulary; two spellings for one rejection would defeat grouping them.
 Reporting only one of them left the digest contradicting itself, because
@@ -1111,14 +1111,14 @@ same run.
 
 As of 2026-08-14 `learnRuleFromInlineCall` has **zero call sites** (see
 "Where phase 2 may run" below), so in practice every reported outcome
-comes from `auto-fix.ts`. The parity above is kept rather than removed
+comes from `learnDateRule`. The parity above is kept rather than removed
 because it is what makes the two counts agree, and the helper remains the
 adoption path for a future source whose inline stream is reachable.
 
 **A null response means no request was issued.** `callDeepSeek`
 short-circuits before fetching under `SKIP_DEEPSEEK=1` (the
 `audit-local.sh` default) or a missing API key, so neither site may report
-a verdict for it — `auto-fix.ts` keeps the response object instead of
+a verdict for it — `learnDateRule` checks the response before its rule instead of
 collapsing it through `?.rule ?? null`, because a phantom `no-rule` row
 would seed `tmp/deepseek-stats.json` with rejections for a deterministic
 audit run that made zero calls. A call that WAS spent and produced nothing
@@ -1259,7 +1259,7 @@ fast scrapes 3h apart logged identical 19-call breakdowns
 Mechanism:
 
 ```
-caller (2 bypass sites + processAutoFix)
+caller (2 bypass sites + askDate, which serves both backstops)
     │
     ▼ getCachedDeepSeekDate(source, rawText)
     │     SELECT … WHERE (source, sha256(source‖NUL‖raw_text))
@@ -1458,7 +1458,7 @@ source page text
     │     ├─ confidence ≥ 70 (one-off OR < 80)   → resolve event AND saveRule({ is_active: false })
     │     ├─ rule == null (DeepSeek didn't propose one)
     │     │                                       → resolve event, no rule write
-    │     └─ deepseekResponse === null (SKIP_DEEPSEEK or no key)
+    │     └─ no answer (SKIP_DEEPSEEK, no key, or a failed call)
     │                                            → no-op, review_status stays null
     │
     ▼  ④ saveRule (lib/rules/rule-engine.ts) — throws on DB error,
