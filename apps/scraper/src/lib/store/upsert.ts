@@ -1,5 +1,6 @@
 import { inChunks } from "@sg-today/supabase-client";
 import { supabase } from "./supabase.js";
+import { withdrawDateReview } from "../autofix/autofix-buffer.js";
 import { loadCategoryKeywords, touchCategoryKeywords } from "../category/category-keyword-cache.js";
 import { routeSuspiciousCategories, type WrittenRow } from "../category/route-suspicious.js";
 import { applyOccurrenceAutoFix } from "../occurrences/occurrence-backstop.js";
@@ -9,6 +10,7 @@ import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../fetch/map-with-conc
 import { onSaleColumnEnabled } from "../onsale/on-sale-column.js";
 import { recordOccurrenceFallback } from "../health/occurrence-fallback-stats.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
+import type { ConfirmedDrift } from "./confirmed-row.js";
 import { UpsertEventsError } from "./upsert-error.js";
 import {
   countWritten,
@@ -27,6 +29,7 @@ import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/type
  * follow-up writes (`persistPendingOccurrences`) also run for the groups that
  * committed before a later group failed. An event dropped for a repeated
  * `source_id` is not among them: its sessions would replace the kept event's.
+ * Nor is a confirmed event for which this run read another time (#401).
  */
 export async function upsertEvents(
   events: ScraperEvent[],
@@ -46,6 +49,10 @@ export async function upsertEvents(
   // the built-in keywords alone.
   const keywords = await loadCategoryKeywords().catch(() => []);
   const plan = planUpsert(kept, { source, stored, keywords, onSaleColumns, nowMs: Date.now() });
+  reportConfirmedDrifts(source, plan.drifts);
+  for (const ev of kept) {
+    if (stored.get(ev.source_id)?.review_status === "confirmed") withdrawDateReview(ev);
+  }
 
   if (plan.skippedEnded > 0) {
     console.log(
@@ -60,7 +67,9 @@ export async function upsertEvents(
   // timestamp must never fail a scrape.
   await touchCategoryKeywords(plan.firedKeywords);
   await routeSuspiciousCategories(written.rows, plan.hintLifted);
-  await afterWrite?.(kept.filter((ev) => written.ids.has(ev.source_id)));
+  await afterWrite?.(
+    kept.filter((ev) => written.ids.has(ev.source_id) && !plan.keepSessionsOf.has(ev.source_id)),
+  );
 
   const counts = countWritten(written.ids, stored);
   if (written.failures.length === 0) return counts;
@@ -101,6 +110,61 @@ function reportRepeats(source: string, repeats: RepeatedEvent[]): void {
 }
 
 /**
+ * A confirmed event keeps its time, so a real change of date upstream reaches the
+ * site only when the operator confirms the event again. The digest tells them (#401).
+ *
+ * An event whose date text changed gets a line of its own, with its own count of days.
+ * The others share one line per source: mostly the operator corrected how we read that
+ * same text, and it reads the same way every day. A source that gives no date text, or
+ * a date without the time, can have moved the event all the same, so they are named too.
+ */
+function reportConfirmedDrifts(source: string, drifts: ConfirmedDrift[]): void {
+  const times = ({ confirmed, read }: ConfirmedDrift) => `${confirmed}, reads ${read}`;
+  for (const drift of drifts) {
+    console.warn(
+      `[${source}] confirmed ${drift.source_id} "${drift.title}" keeps its time ${times(drift)}`,
+    );
+    if (!drift.textChanged) continue;
+    recordStructureWarning({
+      source,
+      selector: `confirmed time of ${drift.source_id}`,
+      detail:
+        `"${drift.title}" is confirmed, but its listing now has another date text, so the site ` +
+        "may show an old time (confirm it again on /admin/review if so)",
+      sample: `confirmed ${times(drift)}`,
+      kind: "unwritten",
+    });
+  }
+  const sameText = drifts.filter((drift) => !drift.textChanged);
+  if (sameText.length === 0) return;
+  recordStructureWarning({
+    source,
+    selector: "confirmed times read differently",
+    detail:
+      "the site keeps the confirmed time of events that we read otherwise, from the date text " +
+      "they were confirmed with or without one",
+    sample: listWithin(
+      SAMPLE_ROOM,
+      sameText.map((drift) => `"${drift.title}" ${times(drift)}`),
+    ),
+    kind: "unwritten",
+  });
+}
+
+/** What `recordStructureWarning` keeps of a sample, less the count of the events not named. */
+const SAMPLE_ROOM = 280;
+
+/** `3 events: a; b; and 1 more`: as many of `names` as fit in `room` characters. */
+function listWithin(room: number, names: string[]): string {
+  let list = `${names.length} event${names.length === 1 ? "" : "s"}: ${names[0]}`;
+  let named = 1;
+  while (named < names.length && `${list}; ${names[named]}`.length <= room) {
+    list += `; ${names[named++]}`;
+  }
+  return named < names.length ? `${list}; and ${names.length - named} more` : list;
+}
+
+/**
  * The stored rows of a batch, by `source_id`: what the plan's no-clobber
  * fallback falls back TO.
  *
@@ -128,10 +192,10 @@ async function readStoredRows(
     const base = supabase.from("events");
     const selected = onSaleColumns
       ? base.select(
-          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
+          "id, source_id, image_url, review_status, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency, on_sale_at, is_sold_out, is_sold_out_known",
         )
       : base.select(
-          "id, source_id, image_url, review_status, is_free, price_min, price_max, currency",
+          "id, source_id, image_url, review_status, start_time, end_time, raw_date_text, is_recurring, recurrence_pattern, schedule_pattern, is_free, price_min, price_max, currency",
         );
     return selected.eq("source", source).in("source_id", ids);
   };

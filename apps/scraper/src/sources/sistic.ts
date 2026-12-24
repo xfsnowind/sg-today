@@ -952,11 +952,12 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
   });
   // The placeholder day may start a new row, for review. Over a row the site
   // still lists it would take the show off the site (#443), so none is written
-  // when the stored rows cannot be read.
+  // when the stored rows cannot be read. A row the operator confirmed keeps its time,
+  // and is written for its price and tickets.
   const undatedIds = undated.map((e) => e.source_id);
   const heldBack =
     undated.length > 0
-      ? await loadUnendedRowIds("sistic", undatedIds, undatedIds)
+      ? await loadUnendedRowIds("sistic", undatedIds, undatedIds, { exceptConfirmed: true })
       : new Set<string>();
   for (const e of undated) {
     if (!heldBack.has(e.source_id)) continue;

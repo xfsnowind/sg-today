@@ -13,12 +13,13 @@ import {
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import { parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { tagAffiliateUrl } from "./affiliate.js";
+import { type ConfirmedDrift, keepConfirmed, type StoredSchedule } from "./confirmed-row.js";
 import { hasEndedPastGrace } from "./ended-grace.js";
-import { toWellFormedText, truncateWellFormed } from "./well-formed-text.js";
+import { oneLine, toWellFormedText } from "./well-formed-text.js";
 import type { EventInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
 
 /** The columns of a stored row that a write may have to keep. */
-export interface StoredRow {
+export interface StoredRow extends StoredSchedule {
   image_url: string | null;
   review_status: string | null;
   is_free: boolean;
@@ -57,6 +58,10 @@ export interface UpsertPlan {
   backstopTargets: ScraperEvent[];
   /** Events the backstop would take, had they not ended. */
   skippedEnded: number;
+  /** The `source_id`s of the confirmed events whose stored sessions stay. */
+  keepSessionsOf: Set<string>;
+  /** The confirmed events for which this run read another time. */
+  drifts: ConfirmedDrift[];
 }
 
 /** A row before `categorizeRow` has given it a category. */
@@ -102,7 +107,6 @@ export function keepFirstPerSourceId(events: ScraperEvent[]): {
 /** Title, start and the listing's own date text, to tell two events with one id apart. */
 function describeEvent(ev: ScraperEvent): string {
   const start = fromISO(ev.start_time).setZone(SGT).toFormat("yyyy-MM-dd HH:mm");
-  const oneLine = (s: string) => truncateWellFormed(s.replace(/\s+/g, " ").trim(), 40);
   const said = ev.raw_date_text ? ` (${oneLine(ev.raw_date_text)})` : "";
   return `"${oneLine(ev.title)}" ${start}${said}`;
 }
@@ -120,16 +124,34 @@ export function planUpsert(events: ScraperEvent[], context: UpsertContext): Upse
   // reports which anchors fired.
   const firedKeywords = new Set<string>();
   const hintLifted = new Set<string>();
+  const keepSessionsOf = new Set<string>();
+  const drifts: ConfirmedDrift[] = [];
+  const confirmedRow = (ev: ScraperEvent) => {
+    const stored = context.stored.get(ev.source_id);
+    return stored?.review_status === "confirmed" ? stored : undefined;
+  };
   const rows = events.map((ev) => {
     const { row, lifted } = planRow(ev, context, firedKeywords);
     if (lifted) hintLifted.add(ev.source_id);
-    return row;
+    const confirmed = confirmedRow(ev);
+    if (!confirmed) return row;
+    const sessions = ev._pendingOccurrences ?? [];
+    const { kept, keepsSessions, drift } = keepConfirmed(row, sessions, confirmed);
+    if (keepsSessions) keepSessionsOf.add(ev.source_id);
+    if (drift) drifts.push(drift);
+    return { ...row, ...kept };
   });
   return {
     requests: groupByColumns(rows),
     firedKeywords,
     hintLifted,
-    ...selectBackstopTargets(events, context.nowMs),
+    keepSessionsOf,
+    drifts,
+    // A confirmed event has its time, so there is none to ask for.
+    ...selectBackstopTargets(
+      events.filter((ev) => !confirmedRow(ev)),
+      context.nowMs,
+    ),
   };
 }
 
@@ -321,13 +343,6 @@ function keepStored(
 ): Partial<EventInsert> {
   const kept: Partial<EventInsert> = {};
   if (!row.image_url && stored.image_url) kept.image_url = stored.image_url;
-  // #272 — sistic and onepa send `review_status: null` on every row. A null
-  // is no verdict: it clears a flag an earlier run's autofix left, never the
-  // operator's `confirmed`. A verdict this run (auto_resolved, needs_review)
-  // still replaces it.
-  if ("review_status" in row && row.review_status == null && stored.review_status === "confirmed") {
-    kept.review_status = stored.review_status;
-  }
   if (!onSaleColumns) return kept;
   // #60 — a detail fetch can fail (403 / timeout / MAX_DETAIL_FETCHES cutoff),
   // and the scraper then sends null. Writing that through would oscillate a

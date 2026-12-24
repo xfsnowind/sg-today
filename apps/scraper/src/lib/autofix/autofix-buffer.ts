@@ -12,6 +12,7 @@
  * signature stable.
  */
 
+import type { ScraperEvent } from "@sg-today/types";
 import type {
   AutoResolvedItem,
   CategoryFixItem,
@@ -58,6 +59,25 @@ export function recordDateAutoResolved(item: AutoResolvedItem): void {
 
 export function recordDateNeedsReview(item: NeedsReviewItem): void {
   state.date.needsReview.push(item);
+}
+
+/**
+ * Take back the review that this run asked for of an event the operator has already
+ * confirmed: its row stays `confirmed`, so /admin/review does not list it, and the
+ * digest would count an event to review that is not there. An item has no id; two with
+ * the same title and date text say the same, so either one goes.
+ */
+export function withdrawDateReview(
+  event: Pick<ScraperEvent, "source" | "title" | "raw_date_text">,
+): void {
+  const { needsReview } = state.date;
+  const at = needsReview.findIndex(
+    (item) =>
+      item.source === event.source &&
+      item.title === event.title &&
+      item.rawText === event.raw_date_text,
+  );
+  if (at !== -1) needsReview.splice(at, 1);
 }
 
 export function recordCategoryFix(item: CategoryFixItem): void {
