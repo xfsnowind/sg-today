@@ -1258,7 +1258,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
       seen.add(sourceId);
 
       // Try extractDateTime pipeline (DB rules → shared parsers → source handler).
-      // Pass structured start_date / end_date as context so the SISTIC handler
+      // Pass structured start_date / end_date as hints so the SISTIC handler
       // can prefer them over event_date's end-anchored inferred year (audit
       // 2026-06-21: 19 rows landed with year+1 because the structured fields
       // were ignored).
@@ -1270,7 +1270,7 @@ async function collectSistic(getDetail: GetDetail): Promise<Collected | null> {
         : null;
       // A pipeline date OUTSIDE the structured run window is wrong by the same
       // rule parseDateField applies to event_date endpoints (P1a-Fix-2). Layer 1
-      // DB rules ignore the structured context: on 2026-10-11 the learned rule
+      // DB rules ignore the structured hints: on 2026-10-11 the learned rule
       // `multi_day_date_range_with_weekdays` put "Fri, 15 May - Sat, 27 Feb 2027"
       // at 2027-05-15 — after its own end — on 22 live events. Discard it and
       // let parseDateField (structured year) decide.

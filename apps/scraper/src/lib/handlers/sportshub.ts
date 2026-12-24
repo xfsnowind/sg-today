@@ -381,7 +381,7 @@ function toISODate(day: string, mon: string, year: string): string | null {
   return dt.toFormat("yyyy-MM-dd");
 }
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(rawText: string): ScheduleResult | null {
   // Extract date from formats like "3 May 2026, Sunday" or "11 & 12 Apr 2026, Saturday & Sunday"
   // Time is not in raw_date_text — comes from detail page
   const [startISO, endISO] = parseDateString(rawText);

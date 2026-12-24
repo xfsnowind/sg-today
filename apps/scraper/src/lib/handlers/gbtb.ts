@@ -196,7 +196,7 @@ export function parseDateRange(raw: string): [string, string | null] {
 const DAY_AND_MONTH =
   /\b\d{1,2}\s+(?:jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\b/i;
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(rawText: string): ScheduleResult | null {
   const { start: startISO, end: endISO, kind, settled } = parseDateRangeDetailed(rawText);
   if (kind === "fallback" && settled) return NO_DATE;
   // A day this parser cannot read goes on to the pipeline's later layers and
