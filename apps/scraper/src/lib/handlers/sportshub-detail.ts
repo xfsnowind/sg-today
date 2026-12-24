@@ -10,6 +10,7 @@
 import { DateTime } from "luxon";
 import type { ScraperEvent } from "@sg-today/types";
 import { fromISO, SGT, sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import {
   assertSignatureConsistent,
   detailToText,
@@ -19,7 +20,7 @@ import {
 } from "./kallang-detail.js";
 import { extractKallangDatesPanel, type KallangDatesPanel } from "./sportshub-dates-panel.js";
 import { kallangRunClocks, splitKallangSeries } from "./sportshub-match-split.js";
-import { extractKallangPriceTable } from "./sportshub-price-table.js";
+import { extractKallangPriceTable, namesTicketPrices } from "./sportshub-price-table.js";
 import { extractKallangPrice } from "./sportshub-price.js";
 import { applyKallangTime, type ClocklessRun } from "./sportshub-time.js";
 import { extractKallangDate, needsTimeEnrichment } from "./sportshub.js";
@@ -39,8 +40,11 @@ export interface KallangDetail {
  * Reads the page into `event`, part by part. It is changed in place, so that when a part
  * throws, what the parts before it wrote stays. The run is lost then, as it is handed back:
  * a part that can throw belongs before the Dates panel.
+ *
+ * No part sees the cards of other events that end the page (#836).
  */
-export function applyKallangDetail(event: ScraperEvent, html: string): KallangDetail {
+export function applyKallangDetail(event: ScraperEvent, page: string): KallangDetail {
+  const html = dropPromoCarousels(page, event.source_url ?? undefined);
   // Asked first, as the day of the page can take the end of the card's days away.
   const cardHasDays = hasSeveralDays(event);
   moveToDayOfPage(event, html);
@@ -48,7 +52,7 @@ export function applyKallangDetail(event: ScraperEvent, html: string): KallangDe
   const panel = extractKallangDatesPanel(html);
   const run = panel && applyDatesPanel(event, html, panel);
   if (cardHasDays && panel?.dates.length === 1) becomeOneDay(event, panel.dates[0]);
-  applyPrice(event, html);
+  applyPrice(event, html, { knownPage: html !== page });
 
   const matches = splitKallangSeries(event, html, panel);
   if (matches) {
@@ -110,11 +114,11 @@ function mergeDateWithTime(iso: string, date: string): string {
  * Keeps the part of the page about the ticket release (#61). The source reads it once the
  * start of the show has settled, from the page it already has: no further request.
  *
- * Order is load-bearing: carousel cut and escaped-duplicate strip are HTML-layer, then text.
- * Reversed, both are inert.
+ * Order is load-bearing: the escaped-duplicate strip is HTML-layer, then text. Reversed, it
+ * is inert.
  */
 function keepReleaseText(event: ScraperEvent, html: string): void {
-  const body = detailToText(dropEscapedDataLayer(dropPromoCarousels(html)));
+  const body = detailToText(dropEscapedDataLayer(html));
   const signature = onsaleSignature(body);
   // Warns ONLY when the signature drops markers the body carries — never on an empty
   // signature, which 21% of pages legitimately produce and which would pin a warning into
@@ -187,11 +191,33 @@ function becomeOneDay(event: ScraperEvent, day: string): void {
  * summary, and the table has every seat category, with the restricted views and packages.
  * The table is a reader of its own (#61), so that the fee rules of the first one
  * (audit 2026-04-29) stay as they are.
+ *
+ * An event page that names no price takes the stored one away: without the keys, the row
+ * would keep it for good. An empty page, a shell, or prices that we cannot read say nothing
+ * about it. A page is known by the cards of other events that were cut from it.
  */
-function applyPrice(event: ScraperEvent, html: string): void {
+function applyPrice(
+  event: ScraperEvent,
+  html: string,
+  { knownPage }: { knownPage: boolean },
+): void {
   const price = extractKallangPrice(html) ?? extractKallangPriceTable(html);
-  if (!price) return;
-  event.price_min = price.min;
-  event.price_max = price.max;
-  event.currency = price.currency;
+  if (price) {
+    event.price_min = price.min;
+    event.price_max = price.max;
+    event.currency = price.currency;
+  } else if (namesTicketPrices(html)) {
+    recordStructureWarning({
+      source: "sportshub",
+      selector: "Ticket Prices",
+      detail:
+        "an event page has amounts under Ticket Prices that no price reader takes, so the " +
+        "event keeps its stored price",
+      url: event.source_url ?? undefined,
+    });
+  } else if (knownPage) {
+    event.price_min = null;
+    event.price_max = null;
+    event.currency = "SGD";
+  }
 }

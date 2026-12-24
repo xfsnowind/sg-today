@@ -9,7 +9,7 @@
  *   "Tickets are priced from $188 to $348."
  * Or use other label phrasings:
  *   "Tickets from S$50", "Tickets: S$50 - S$120", "Admission $25",
- *   "Admission From $10", "From S$80"
+ *   "Admission From $10", "From S$80", "Ticket prices starting from $148"
  *
  * The 2026-04-29 audit found that a bare "$NN" scan returns false
  * positives — chiefly the Stadium's standard "non-refundable fee of S$10
@@ -59,6 +59,13 @@ const TICKETS_FROM_RANGE_RE = new RegExp(
 
 const TICKETS_FROM_SINGLE_RE = new RegExp(
   String.raw`\bTickets?\b\s*(?:are|:)?\s*(?:from\s+|priced\s+(?:at|from)\s+)?S?\$\s*(${NUM})(?!\s*${TO}\s*S?\$)`,
+  "gi",
+);
+
+// "Ticket prices starting from $148" (Bruno Mars, 2026-12-25). Not "Ticket Prices S$240":
+// under that heading stands the table.
+const PRICES_START_RE = new RegExp(
+  String.raw`\bTicket\s+prices?\s+start(?:ing|s)?\s+(?:from|at)\s+S?\$\s*(${NUM})`,
   "gi",
 );
 
@@ -129,6 +136,7 @@ export function extractKallangPrice(html: string): PriceRange | null {
   if (mins.length === 0) {
     collectSingle(text, PRICE_SINGLE_RE, mins, maxs);
     collectSingle(text, TICKETS_FROM_SINGLE_RE, mins, maxs);
+    collectSingle(text, PRICES_START_RE, mins, maxs);
     collectSingle(text, ADMISSION_SINGLE_RE, mins, maxs);
     collectSingle(text, FROM_SINGLE_RE, mins, maxs);
   }

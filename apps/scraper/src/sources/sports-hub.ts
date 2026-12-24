@@ -1,6 +1,7 @@
 import { politeFetch } from "../lib/fetch/fetch.js";
 import { fetchRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { dropPromoCarousels } from "../lib/handlers/kallang-detail.js";
 import { extractKallangDatesPanel } from "../lib/handlers/sportshub-dates-panel.js";
 import {
   BASE_URL,
@@ -360,7 +361,7 @@ export async function readSportsHubLiveListing(): Promise<UpstreamListing> {
           );
           return [event];
         }
-        const html = await detail.text();
+        const html = dropPromoCarousels(await detail.text(), event.source_url);
         return splitKallangSeries(event, html, extractKallangDatesPanel(html)) ?? [event];
       } catch (err) {
         console.warn(

@@ -2196,7 +2196,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   写入 `start_time` 的每一步。
 - **`extractKallangPrice`** 锚定字面量 "Price" 标签 —— 忽略 body
   里 $10 这类金额（那是 Stadium 的标准 non-refundable fee，不是
-  门票价格）。
+  门票价格）。"Ticket prices starting from $148" 也算，记作 148 到 148。
+- 🚨 **任何读取器都看不到页尾其他活动的卡片（#836）。** 每个活动页的末尾
+  都有一个 `div.cardcarousel`（"You May Also Like"），里面是另外三场演出
+  和它们的票价、钟点。`applyKallangDetail` 在读取任何内容之前先用
+  `dropPromoCarousels` 把它切掉。2026 年 12 月其中一张卡片是 ENHYPEN 的
+  "priced from $168 to $388"，列表上的 23 场演出全都存成了这个票价。没有
+  这个块的页面会整页读取，并记一条 `div.cardcarousel` 结构警告，因为
+  页面标记变了。
+- **页面没写票价时，清掉库里的旧票价（#836）。** 不带票价键时 upsert 会
+  永远保留旧值，所以 `applyPrice` 写 `null`：表示票价未知，不等于免费
+  （`is_free` 来自卡片的 `priceType`）。三种情况保留库里的票价：页面没抓到；
+  页面里没有 `div.cardcarousel`（空响应或空壳，不是我们认得的活动页）；
+  或者 "Ticket Prices" 下面有金额但没有读取器认得，这时记一条
+  `Ticket Prices` 结构警告。
 - 🚨 **上游 2026-08-24 改了 slug 生成口径，遗弃了旧行。** 新口径把
   标点**逐字符**替换、不再折叠连续标点，所以 `'Arirang'` 产生两个
   连字符：`bts-world-tour-arirang-singapore` 变成

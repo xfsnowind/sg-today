@@ -130,7 +130,10 @@ export const kallangPage = `
       <li><i class="icon icon-clock"></i><span>6PM - 10PM</span></li>
     </ul>
   </div>
-  <p>Price S$48 - S$88</p>`;
+  <p>Price S$48 - S$88</p>
+  <div class="cardcarousel panelcontainer">
+    <p>Tickets for another show are priced from $168 to $388.</p>
+  </div>`;
 
 export const NLB_API = "https://www.nlb.gov.sg/main/api/Event/EventFilter";
 export const nlbList = {

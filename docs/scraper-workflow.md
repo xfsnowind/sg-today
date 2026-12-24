@@ -2599,7 +2599,24 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   that file lists every step that writes `start_time`.
 - **`extractKallangPrice`** anchored on the literal "Price" label —
   ignores body $10 amounts (Stadium's standard non-refundable fee,
-  not ticket prices).
+  not ticket prices). "Ticket prices starting from $148" counts, as
+  148 to 148.
+- 🚨 **No reader sees the cards of other events that end the page
+  (#836).** Every event page ends with one `div.cardcarousel` ("You May
+  Also Like") with three other shows, their prices and their hours.
+  `applyKallangDetail` cuts it off with `dropPromoCarousels` before
+  anything is read. In December 2026 one card was ENHYPEN's "priced
+  from $168 to $388", and all 23 listed shows were stored at that
+  price. A page without that block is read whole and is a
+  `div.cardcarousel` structure warning, as the markup has changed.
+- **A page that names no price clears the stored one (#836).** Without
+  the price keys the upsert keeps the old value for good, so
+  `applyPrice` writes `null`: the price is not known, which is not
+  free (`is_free` comes from the card's `priceType`). The stored price
+  stays when the page could not be fetched, when it has no
+  `div.cardcarousel` (an empty answer or a shell, not an event page as
+  we know it), or when amounts stand under "Ticket Prices" that no
+  reader takes, which is a `Ticket Prices` structure warning.
 - 🚨 **Upstream changed its slug pipeline on 2026-08-24, orphaning
   rows.** It now replaces each punctuation character individually
   instead of collapsing runs, so `'Arirang'` yields two hyphens:
