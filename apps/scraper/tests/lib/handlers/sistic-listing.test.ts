@@ -4,6 +4,7 @@ import {
   sisticListingToEvent,
   type SisticEvent,
 } from "../../../src/lib/handlers/sistic-listing.js";
+import { drainStructureWarnings } from "../../../src/lib/health/structure-warnings.js";
 
 /** SkyPark on 2026-12-22, open since 2022. */
 const SKYPARK: SisticEvent = {
@@ -47,6 +48,14 @@ describe("sisticListingTimes", () => {
       end: "2027-12-31T00:00:00.000Z",
       missed: false,
     });
+  });
+
+  it("names a day that is not on the calendar, also beside a date of the pipeline", () => {
+    drainStructureWarnings();
+    times({ start_date: "Wed, 31 Feb 2027" }, ["2026-12-26T20:00:00+08:00", null]);
+    expect(drainStructureWarnings()).toMatchObject([
+      { source: "sistic", selector: "a day on the calendar" },
+    ]);
   });
 
   it("puts a row without a readable date on today, and says so", () => {
