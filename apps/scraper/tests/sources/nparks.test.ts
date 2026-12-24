@@ -31,7 +31,8 @@ import {
 import { applyDateAutoFix } from "../../src/lib/autofix/inline-autofix.js";
 import { categorizeEvent } from "../../src/lib/category/categorize.js";
 import { clearRuleCache } from "../../src/lib/rules/rule-engine.js";
-import { scrapeNParks, slugFromPath, parseEventCards } from "../../src/sources/nparks.js";
+import { slugFromPath, parseEventCards } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
 
 /** The categories that `upsertEvents` gives a parsed card. */
 const storedCategories = (card: ReturnType<typeof parseEventCards>[number]) =>
