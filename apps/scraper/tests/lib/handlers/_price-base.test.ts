@@ -98,6 +98,10 @@ describe("readDonation", () => {
     ["We welcome a donation of $10", 10],
     ["Payment is made at the door, donation $10", 10],
     ["You make a donation of $10 at the door", 10],
+    // "Minimum" and "suggested" are asked of the visitor, whatever comes behind.
+    ["Admission by a minimum donation of S$10 for every participant", 10],
+    ["Suggested donation: $5 for every adult", 5],
+    ["Donation: minimum $5 from every visitor", 5],
     // The first amount is not asked of the visitor, the second is.
     ["The bank will donate $1 for every photo. Suggested donation: $8", 8],
   ])("reads the amount: %s", (text, amount) => {
@@ -124,6 +128,12 @@ describe("readDonation", () => {
     ["The bank pledges to donate $10 for every sign-up"],
     ["Our sponsors donate $10 to the shelter"],
     ["Built with a donation of $5 million from the family"],
+    ["Total donations: $3,200"],
+    ["Our sponsor will match every $10 donation"],
+    ["The bank matches each $10 donation"],
+    ["The bank makes a minimum donation of $10 for every sign-up"],
+    // Nothing tells whether the visitor pays it or the organiser gives it.
+    ["A donation of $10 for every participant"],
     ["Free admission"],
     [""],
   ])("finds none: %s", (text) => {
