@@ -147,20 +147,17 @@ describe("another text is read as before", () => {
     it.each([
       [
         "a remark",
-        `${JANUARY}\n*No class on public holidays\nFebruary 2027 Schedule\nSundays : 1PM - 4PM`,
+        "*No class on public holidays\nFebruary 2027 Schedule\nSundays : 1PM - 4PM",
+        [0, 6],
       ],
-      ["a remark on the line itself", `${JANUARY}\nSundays : 1PM - 4PM (except 10 Jan)`],
-      ["a month without a year", `${JANUARY}\nFebruary Schedule\nSundays : 1PM - 4PM`],
-      ["a month of classes", `${JANUARY}\nFebruary 2027 Classes\nSundays : 1PM - 4PM`],
-    ])("%s", (_, notes) => {
-      const parsed = parseOccurrenceText(notes, run)!;
+      ["a remark on the line itself", "Sundays : 1PM - 4PM (except 10 Jan)", [0, 6]],
+      ["a month without a year", "February Schedule\nSundays : 1PM - 4PM", [0, 6]],
+      ["a month of classes", "February 2027 Classes\nSundays : 1PM - 4PM", [0, 6]],
+      ["a date", "*No class on public holidays\nSat, 06 Feb 2027 1PM - 4PM", [6]],
+    ])("%s", (_, below, weekdays) => {
+      const parsed = parseOccurrenceText(`${JANUARY}\n${below}`, run)!;
       expect(parsed.occurrences).toBeUndefined();
-      expect(parsed.weekdays).toEqual([0, 6]);
-    });
-
-    it("dates", () => {
-      const notes = `${JANUARY}\n*No class on public holidays\nSat, 06 Feb 2027 1PM - 4PM`;
-      expect(sessionsOf(notes, run)).toEqual(["2027-02-06 13:00-16:00"]);
+      expect(parsed.weekdays).toEqual(weekdays);
     });
   });
 

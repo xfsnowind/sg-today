@@ -658,12 +658,14 @@ function spellDates(text: string): string {
     });
 }
 
+const SAYS_MORE = /[^\s,;.&|]/;
+
 /** The matches of `grammar` in the lines before the first that says anything else. */
 export function readPureLines(text: string, grammar: RegExp, remark: RegExp) {
   const found: RegExpMatchArray[] = [];
   for (const line of text.replace(RUN, "").split("\n")) {
     const rest = line.replace(grammar, "").replace(remark, "");
-    if (/[^\s,;.&|]/.test(rest)) return { found, whole: false };
+    if (SAYS_MORE.test(rest)) return { found, whole: false };
     found.push(...line.matchAll(grammar));
   }
   return { found, whole: true };
@@ -820,8 +822,16 @@ const MONTHS_HEADING = new RegExp(
   String.raw`^\s*(${MONTH})[a-z]*(?:${DASH}(${MONTH})[a-z]*)?\s+(\d{4})\s+(?:schedule|sessions)\s*$`,
   "i",
 );
+/** Any heading that begins with a month: "February Schedule", "February 2027 Classes". */
+const MONTH_LINE = new RegExp(
+  String.raw`^\s*${MONTH}[a-z]*(?:${DASH}${MONTH}[a-z]*)?(?:\s+\d{4})?(?:\s+\w+)?\s*$`,
+  "i",
+);
 /** "Preview (Wed, 14 Apr 2027): 8pm". */
 const PREVIEW = /^\s*preview\s*\(([^)]*)\)/i;
+
+const hasSchedule = (line: string) =>
+  [WEEKLY, DATED, MONTH_LINE].some((grammar) => line.search(grammar) >= 0);
 
 /** The days of `run` in the months of a heading. */
 function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): DateSpan {
@@ -841,8 +851,9 @@ function daysUnder([, from, to = from, year]: RegExpExecArray, run: DateSpan): D
  * hold for these months, and else for the run of `eventDate`. A date has the times of its
  * own line alone.
  *
- * The text begins with its months, and is read up to the first line that is no schedule.
- * Without months it is dates and weekdays and nothing else. Any other text gives null.
+ * The text begins with its months, and is read up to the first line that is no schedule,
+ * when nothing below that line is. Without months it is dates and weekdays and nothing
+ * else. Any other text gives null, so that no show of it is lost here.
  */
 export function readWeekdaysAndDates(
   text: string,
@@ -850,25 +861,29 @@ export function readWeekdaysAndDates(
   yearOf: (month: number, day: number) => number,
   listed?: string,
 ): OccurrenceInsert[] | null {
-  const lines = text.split("\n").filter((line) => line.trim());
+  const lines = text
+    .split("\n")
+    .filter((line) => SAYS_MORE.test(line))
+    .map((line) => line.replace(PREVIEW, "$1"));
   const inMonths = MONTHS_HEADING.test(lines[0] ?? "");
   const run = parseDateRangeFromEventDate(eventDate, undefined, listed);
   let span = run;
   const dated: OccurrenceInsert[] = [];
   const weekly: OccurrenceInsert[] = [];
-  for (const line of lines.map((written) => written.replace(PREVIEW, "$1"))) {
+  for (const [i, line] of lines.entries()) {
     const heading = MONTHS_HEADING.exec(line);
+    const dates = readPureLines(line, DATED, DATED_REMARK);
     const week = readPureLines(line, WEEKLY, WEEKLY_REMARK);
     const { startDate, endDate } = span;
     if (heading) {
       if (!inMonths) return null; // the weekdays above it hold for the other months only
       span = daysUnder(heading, run);
-    } else if (readPureLines(line, DATED, DATED_REMARK).whole) {
+    } else if (dates.whole && dates.found.length > 0) {
       dated.push(...readPureDates(line, yearOf).sessions);
-    } else if (week.whole && startDate && endDate) {
+    } else if (week.whole && !RUN.test(line) && startDate && endDate) {
       const slots = week.found.flatMap(slotsOf);
       weekly.push(...generateOccurrences({ startDate, endDate, slots }));
-    } else if (inMonths) {
+    } else if (inMonths && !lines.slice(i).some(hasSchedule)) {
       break;
     } else {
       return null;
