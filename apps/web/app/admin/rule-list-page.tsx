@@ -3,7 +3,7 @@
 import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
 import { type ComponentProps, type ReactNode, useEffect, useState } from "react";
 import type { RuleMutationRequest, RuleTable } from "@/lib/admin/contracts";
-import { mutateRule } from "@/lib/admin-fetch";
+import { mutateRule } from "@/lib/admin/admin-fetch";
 import { readErrorMessage } from "@/lib/read-error";
 import { getSupabase } from "@/lib/supabase";
 import { ActionErrorNotice } from "./action-error-notice";

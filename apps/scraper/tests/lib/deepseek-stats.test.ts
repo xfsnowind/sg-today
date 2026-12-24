@@ -140,22 +140,22 @@ describe("deepseek-stats", () => {
 
     const s = getStats();
     expect(s.calls).toHaveLength(2);
-    expect(s.calls[0]).toEqual({
+    expect(s.calls?.[0]).toEqual({
       source: "sistic",
       kind: "date",
       title: "Wicked The Musical",
       outcome: "resolved",
       usage: { prompt: 1000, completion: 240, total: 1240 },
     });
-    expect(s.calls[1].source).toBe("visitsg");
-    expect(s.calls[1].kind).toBe("price");
+    expect(s.calls?.[1].source).toBe("visitsg");
+    expect(s.calls?.[1].kind).toBe("price");
   });
 
   it("recordCallDetail accepts a call with no usage (provider omitted the usage block)", () => {
     recordCallDetail({ source: "onepa", kind: "date", title: "Mystery", outcome: "failed" });
 
     const s = getStats();
-    expect(s.calls[0].usage).toBeUndefined();
+    expect(s.calls![0].usage).toBeUndefined();
     // A usage-less call must not corrupt the token aggregates.
     expect(s.total_tokens).toEqual({ prompt: 0, completion: 0, total: 0 });
     expect(s.token_usage_by_source).toEqual({});
@@ -192,11 +192,11 @@ describe("deepseek-stats", () => {
     });
 
     const s = getStats();
-    expect(s.token_usage_by_source.sistic).toEqual({
+    expect(s.token_usage_by_source?.sistic).toEqual({
       date: { calls: 2, prompt: 400, completion: 60, total: 460 },
       price: { calls: 1, prompt: 50, completion: 10, total: 60 },
     });
-    expect(s.token_usage_by_source.visitsg).toEqual({
+    expect(s.token_usage_by_source?.visitsg).toEqual({
       price: { calls: 1, prompt: 70, completion: 30, total: 100 },
     });
     expect(s.total_tokens).toEqual({ prompt: 520, completion: 100, total: 620 });
@@ -212,7 +212,7 @@ describe("deepseek-stats", () => {
     });
 
     const s = getStats();
-    expect(s.token_usage_by_source["category-batch"]).toEqual({
+    expect(s.token_usage_by_source?.["category-batch"]).toEqual({
       category: { calls: 1, prompt: 8000, completion: 1200, total: 9200 },
     });
   });
@@ -243,12 +243,12 @@ describe("deepseek-stats", () => {
     });
 
     const first = getStats();
-    first.calls.push({ source: "hax", kind: "date", title: "x", outcome: "failed" });
-    first.token_usage_by_source.sistic.date.total = 99999;
+    first.calls!.push({ source: "hax", kind: "date", title: "x", outcome: "failed" });
+    first.token_usage_by_source!.sistic.date!.total = 99999;
 
     const second = getStats();
     expect(second.calls).toHaveLength(1);
-    expect(second.token_usage_by_source.sistic.date.total).toBe(120);
+    expect(second.token_usage_by_source?.sistic.date?.total).toBe(120);
   });
 
   it("dumpStats writes the current snapshot to disk as JSON", () => {
@@ -403,7 +403,6 @@ describe("on-sale call accounting", () => {
   it("accepts `onsale` as a call kind and buckets its tokens", () => {
     recordCallDetail({
       source: "sportshub",
-      source_id: "bts-world-tour",
       kind: "onsale",
       title: "BTS World Tour 'Arirang'",
       outcome: "resolved",

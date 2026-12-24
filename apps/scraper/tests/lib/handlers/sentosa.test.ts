@@ -76,10 +76,8 @@ describe("parseSentosaDate", () => {
       // @ts-expect-error -- calling original constructor
       return new OrigDate(...args);
     } as unknown as DateConstructor;
-    MockDate.prototype = OrigDate.prototype;
-    MockDate.now = OrigDate.now;
-    MockDate.UTC = OrigDate.UTC;
-    MockDate.parse = OrigDate.parse;
+    const { prototype, now, UTC, parse } = OrigDate;
+    Object.assign(MockDate, { prototype, now, UTC, parse });
     globalThis.Date = MockDate;
 
     try {

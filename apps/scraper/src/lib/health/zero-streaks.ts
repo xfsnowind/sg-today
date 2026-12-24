@@ -14,6 +14,7 @@
  * see `KNOWN_EMPTY_SOURCES`.
  */
 import { readErrorMessage } from "@sg-today/supabase-client";
+import { sgtDate } from "../dates/sgt-time.js";
 
 /**
  * Sources that legitimately return 0 events and must NOT be reported as a
@@ -35,11 +36,6 @@ export const KNOWN_EMPTY_SOURCES: ReadonlySet<string> = new Set(["activesg"]);
 /** How far back to scan. A streak longer than this is reported as `>= CAP`. */
 export const STREAK_SCAN_DAYS = 90;
 
-/** SGT calendar day for an instant — streaks are counted in local scrape days. */
-function sgtDay(iso: string): string {
-  return new Date(new Date(iso).getTime() + 8 * 3600 * 1000).toISOString().slice(0, 10);
-}
-
 /**
  * Count consecutive SGT days (ending today, walking backwards) on which every
  * successful run of `source` found 0 events.
@@ -54,7 +50,7 @@ export function computeStreaksFromRows(rows: RunRow[], todayIso: string): Record
   const perSourceDay = new Map<string, Map<string, number>>();
   for (const r of rows) {
     if (r.status !== "success") continue;
-    const day = sgtDay(r.started_at);
+    const day = sgtDate(r.started_at);
     const days = perSourceDay.get(r.source) ?? new Map<string, number>();
     // Max across runs in the same day: one good run means the day is not dry.
     days.set(day, Math.max(days.get(day) ?? 0, r.events_found ?? 0));
@@ -134,7 +130,7 @@ export async function getZeroStreaks(todayIso?: string): Promise<ZeroStreaksRead
       rows.push(...data);
       if (rows.length >= (count ?? 0)) break;
     }
-    const today = todayIso ?? new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+    const today = todayIso ?? sgtDate(new Date().toISOString());
     return { streaks: computeStreaksFromRows(rows, today) };
   } catch (err) {
     console.warn(`[zero-streaks] unexpected error: ${err}`);

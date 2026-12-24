@@ -22,7 +22,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 
 ### PWD-03 Admin DeepSeek date calls keep their own client, and the answer-to-instant block is written three times
 - kind: near-clone
-- where: apps/web/lib/admin-deepseek.ts:36-86 (`askDateAnswer`), apps/web/app/admin/api/ai-fix/route.ts:99-106, apps/web/app/admin/api/session-audit/route.ts:143-150, apps/scraper/src/lib/autofix/auto-fix.ts:147-156
+- where: apps/web/lib/admin/admin-deepseek.ts:36-86 (`askDateAnswer`), apps/web/app/admin/api/ai-fix/route.ts:99-106, apps/web/app/admin/api/session-audit/route.ts:143-150, apps/scraper/src/lib/autofix/auto-fix.ts:147-156
 - evidence: both routes share `askDateAnswer` (added by the fix for #73, PR #192, and the #124 PR #224). It sets `max_tokens: ADMIN_DATE_MAX_TOKENS` (3600) and sends no `thinking`, on purpose, so thinking stays on. It is one more DeepSeek client that builds its own request, beside the scraper's `deepseek.ts`. The answer-to-timestamp block (`${start_date}T${start_time}:00+08:00` plus the end-time ternary) appears in all three files. jscpd reports ai-fix/route.ts:99-117 against session-audit/route.ts:143-161, and auto-fix.ts:147-159 against session-audit/route.ts:142-153.
 - target shape: The answer-to-instant conversion is `formatSgtIso(dateYmd: string, hhmm: string | null): string`, which DATE-05 moves into `packages/types/src/time.ts`, and all three call it. No new name (`toSgtIso` is taken by `toSgtIso(d: Date)` at `apps/scraper/src/social/query.ts:604`, with a different meaning). DATE-05 edits the `auto-fix.ts` site. `askDateAnswer` stays as it is and does not go into the scraper's `DeepSeekCallSpec` (see SEXT-01, WEB-04): it sends no `thinking` on purpose, so an edit must not turn thinking off as if it were missing.
 - size: about 20 lines removed / 4 files
@@ -76,8 +76,8 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 
 ### PWD-09 Three detectors for the `extract_logic` function shape
 - kind: parallel-implementation
-- where: apps/scraper/src/lib/rules/rule-safety.ts:36-63 (`FUNCTION_EXPRESSION_START`, `buildCallable`), apps/web/app/admin/rule-result-preview.tsx:31-38 (`toFunctionBody`), apps/web/lib/extract-logic.ts:16-29 (`normalizeExtractLogic`), apps/web/app/admin/review/page.tsx:168-171, apps/web/app/admin/review/[id]/page.tsx:65-68 (frozen, not edited)
-- evidence: read all. The scraper wraps a bare body and invokes an expression. The preview's `toFunctionBody` does the same, producing a body like `return (<expression>)(text);`, with different regexes (it accepts `async (x) =>`, the scraper accepts `function*` and `async function`). `normalizeExtractLogic` strips the wrapper instead. All three web callers hand the converted body to `runRuleInSandbox` (`apps/web/lib/rule-sandbox.ts`, added by the fix for #74, PR #191), which runs `isRuleBodySafe` first and then executes in an opaque-origin Worker with a 2 s timeout. So the web side already has one executor but still two shape detectors. The production-row shape counts in the preview comment (45/62/205/2) show all four shapes are live.
+- where: apps/scraper/src/lib/rules/rule-safety.ts:36-63 (`FUNCTION_EXPRESSION_START`, `buildCallable`), apps/web/app/admin/rule-result-preview.tsx:31-38 (`toFunctionBody`), apps/web/lib/admin/extract-logic.ts:16-29 (`normalizeExtractLogic`), apps/web/app/admin/review/page.tsx:168-171, apps/web/app/admin/review/[id]/page.tsx:65-68 (frozen, not edited)
+- evidence: read all. The scraper wraps a bare body and invokes an expression. The preview's `toFunctionBody` does the same, producing a body like `return (<expression>)(text);`, with different regexes (it accepts `async (x) =>`, the scraper accepts `function*` and `async function`). `normalizeExtractLogic` strips the wrapper instead. All three web callers hand the converted body to `runRuleInSandbox` (`apps/web/lib/admin/rule-sandbox.ts`, added by the fix for #74, PR #191), which runs `isRuleBodySafe` first and then executes in an opaque-origin Worker with a 2 s timeout. So the web side already has one executor but still two shape detectors. The production-row shape counts in the preview comment (45/62/205/2) show all four shapes are live.
 - target shape: No change; each of the three detectors stays. Merging them into one `toCallableSource` changes how some rule bodies are classified: the scraper accepts `async function` and not `async (x) =>`, the preview the other way round; `normalizeExtractLogic`, which the two review pages' Test Rule uses, does not strip `function*` or an arrow without braces, so moving Test Rule onto the calling conversion changes the test result for those two shapes as well. What keeps every classification as it is comes down to moving each regex unchanged into one package, which removes no copy.
 - size: none
 - risk: none, no code changes.
@@ -94,7 +94,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 
 ### PWD-11 Web reaches into the scraper app for the schedule
 - kind: one-caller-wrapper
-- where: apps/web/lib/scraper-schedule.ts:1-15, apps/scraper/src/lib/run/scraper-schedule.ts:1-158, workers/scraper-trigger/src/plan.ts:9-11
+- where: apps/web/lib/admin/scraper-schedule.ts:1-15, apps/scraper/src/lib/run/scraper-schedule.ts:1-158, workers/scraper-trigger/src/plan.ts:9-11
 - evidence: the web file is a pure re-export from `../../scraper/src/lib/run/scraper-schedule`, a cross-app relative import. The cron string is restated in `plan.ts`, `workers/scraper-trigger/wrangler.toml:23`, and `scripts/scraper-run-guard.mjs:28-29`, all pinned by apps/scraper/tests/scraper-trigger/config-parity.test.ts.
 - target shape: None. SRUN-10 moves `scraper-schedule.ts` to `apps/scraper/src/lib/run/`, and the web re-export stays and points there. The `.toml` and `.mjs` copies stay, as noted below.
 - size: about 15 lines removed / 4 files
@@ -103,7 +103,7 @@ Slice: `packages/*` (source), `workers/*` (source and config), `supabase/**`, ro
 
 ### PWD-12 `requireAdmin()` rebuilds the anon client
 - kind: near-clone
-- where: apps/web/lib/require-admin.ts:52-55, apps/web/lib/supabase-server.ts:4-9
+- where: apps/web/lib/admin/require-admin.ts:52-55, apps/web/lib/supabase-server.ts:4-9
 - evidence: same `createClient(NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY)` body. The other web factories (`supabase.ts` memoised anon, `supabase-admin.ts` service role) differ on purpose. `packages/supabase-client` builds no client, which is right. The scraper has one singleton (`apps/scraper/src/lib/store/supabase.ts`) and its scripts build their own.
 - target shape: `requireAdmin` calls `getServerSupabase()`.
 - size: 4 lines / 1 file

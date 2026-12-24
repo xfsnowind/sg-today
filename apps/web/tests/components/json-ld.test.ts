@@ -25,11 +25,8 @@ function extractJsonLd(node: React.ReactElement): Record<string, unknown> {
   // dangerouslySetInnerHTML output sits between the opening and closing tags
   const match = html.match(/<script[^>]*>([\s\S]*?)<\/script>/);
   if (!match) throw new Error("No JSON-LD script tag rendered");
-  // escapeJsonLd replaces < and > with their unicode escapes; un-escape so
-  // JSON.parse sees the original characters back. Real browsers do this
-  // automatically when the script body is read.
-  const raw = match[1].replace(/\\u003c/g, "<").replace(/\\u003e/g, ">");
-  return JSON.parse(raw) as Record<string, unknown>;
+  // The script body as it is: JSON.parse reads the unicode escapes of < and >.
+  return JSON.parse(match[1]) as Record<string, unknown>;
 }
 
 // The ItemList inside the rendered EventListJsonLd (CollectionPage.mainEntity).
@@ -209,7 +206,7 @@ describe("EventListJsonLd schema", () => {
     it("omits availability when no source ever checked", () => {
       const event = makeEvent({ is_free: true, is_sold_out_known: false });
       const item = buildEventSchema(event);
-      expect(item.offers).not.toHaveProperty("availability");
+      expect(item.offers).toEqual({ "@type": "Offer", price: 0, priceCurrency: "SGD" });
     });
 
     it("claims InStock only when a source actually reported availability", () => {
@@ -432,20 +429,22 @@ describe("DatasetJsonLd component (#112)", () => {
 
   it("wraps /feed.xml as an RSS distribution", () => {
     const schema = extractJsonLd(DatasetJsonLd());
-    const distribution = schema.distribution as Array<Record<string, unknown>>;
-    const feed = distribution.find((d) => d.contentUrl === "https://sgtoday.sg/feed.xml");
-    expect(feed).toBeDefined();
-    expect(feed?.encodingFormat).toBe("application/rss+xml");
+    expect(schema.distribution).toContainEqual({
+      "@type": "DataDownload",
+      encodingFormat: "application/rss+xml",
+      contentUrl: "https://sgtoday.sg/feed.xml",
+      name: "RSS feed of latest events",
+    });
   });
 
   it("wraps /data-sources.txt as a flat-text distribution", () => {
     const schema = extractJsonLd(DatasetJsonLd());
-    const distribution = schema.distribution as Array<Record<string, unknown>>;
-    const sources = distribution.find(
-      (d) => d.contentUrl === "https://sgtoday.sg/data-sources.txt",
-    );
-    expect(sources).toBeDefined();
-    expect(sources?.encodingFormat).toBe("text/plain");
+    expect(schema.distribution).toContainEqual({
+      "@type": "DataDownload",
+      encodingFormat: "text/plain",
+      contentUrl: "https://sgtoday.sg/data-sources.txt",
+      name: "Source manifest (flat-text scraper inventory)",
+    });
   });
 
   it("declares Singapore as the spatial coverage", () => {

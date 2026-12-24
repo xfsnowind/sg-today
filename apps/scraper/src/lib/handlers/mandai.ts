@@ -6,7 +6,7 @@
 import type { OccurrenceInsert } from "@sg-today/types";
 import { DateTime } from "luxon";
 import { MONTH_MAP, rangeEndOrReport, ymd, ymdIfReal, ymdOrReport } from "../dates/date-utils.js";
-import { readRange, type ScheduleResult } from "../dates/schedule-parser.js";
+import { readRange, yearBesideDay, type ScheduleResult } from "../dates/schedule-parser.js";
 import { fromSGTWallClock, SGT, toUtcIso } from "../dates/sgt-time.js";
 import { OPEN_RUN_DAYS } from "../occurrences/occurrence-generator.js";
 
@@ -86,7 +86,8 @@ function isReal({ y, m, d }: DateAtom): boolean {
 
 /** Expand "<segments separated by '&'> <Year>" into a flat list of dates.
  *  Each segment may be a single day, a "<d>-<d>" same-month range, or a full
- *  "<d> <Mon>" with the trailing year inherited from the rightmost segment. */
+ *  "<d> <Mon>". A segment takes the month and the year it does not write from the
+ *  one after it: "31 Dec & 1 Jan 2027" is New Year's Eve of 2026 (#732). */
 function expandAmpersand(label: string): DateAtom[] | null {
   const norm = normaliseDashes(label.trim());
   if (!norm.includes("&")) return null;
@@ -112,25 +113,25 @@ function expandAmpersand(label: string): DateAtom[] | null {
   }
 
   const atoms: DateAtom[] = [];
-  for (const segment of segments) {
-    const seg = segment.replace(/\s*\d{4}\s*$/, "").trim();
-    const rangeMatch = seg.match(/^(\d{1,2})\s*-\s*(\d{1,2})(?:\s+([A-Za-z]+))?$/);
-    if (rangeMatch) {
-      const month = rangeMatch[3] ? MONTHS[rangeMatch[3].toLowerCase()] : canonicalMonth;
-      if (month === undefined || month === null) return null;
-      const from = Number(rangeMatch[1]);
-      const to = Number(rangeMatch[2]);
-      for (let d = from; d <= to; d++) atoms.push({ y: year, m: month, d });
-      continue;
+  for (const segment of [...segments].reverse()) {
+    const match = segment.match(
+      /^(\d{1,2})(?:\s*-\s*(\d{1,2}))?(?:\s+([A-Za-z]+))?(?:\s*(\d{4}))?$/,
+    );
+    if (!match) return null;
+    const next = atoms.at(0);
+    const month = match[3] ? MONTHS[match[3].toLowerCase()] : (next?.m ?? canonicalMonth);
+    if (month === undefined || month === null) return null;
+    const from = Number(match[1]);
+    const to = Number(match[2] ?? from);
+    let y = year;
+    if (match[4]) y = Number(match[4]);
+    else if (next) {
+      const after = { year: next.y, month: next.m, day: next.d, weekday: null };
+      y = yearBesideDay({ month, day: from, weekday: null }, after, "before", "&");
     }
-    const singleMatch = seg.match(/^(\d{1,2})(?:\s+([A-Za-z]+))?$/);
-    if (singleMatch) {
-      const month = singleMatch[2] ? MONTHS[singleMatch[2].toLowerCase()] : canonicalMonth;
-      if (month === undefined || month === null) return null;
-      atoms.push({ y: year, m: month, d: Number(singleMatch[1]) });
-      continue;
-    }
-    return null;
+    const days: DateAtom[] = [];
+    for (let d = from; d <= to; d++) days.push({ y, m: month, d });
+    atoms.unshift(...days);
   }
   return atoms.length > 0 ? atoms : null;
 }

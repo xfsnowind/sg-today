@@ -1,5 +1,5 @@
-import type { ConcertQuery } from "@sg-today/supabase-client";
-import type { DayRange, Event, EventFilters } from "@sg-today/types";
+import type { ConcertQuery, EventFilters } from "@sg-today/supabase-client";
+import type { DayRange, Event } from "@sg-today/types";
 import { HEADLINER_SOURCE } from "@/lib/concert-rail-rank";
 import type { DateView } from "@sg-today/types";
 
