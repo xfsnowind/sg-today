@@ -10,7 +10,7 @@ import {
   exhibitionsOf,
   isElsewhere,
   isForSome,
-  isOnLaterDay,
+  isRestOfRun,
   isOtherLanguage,
   isSignUpFor,
   isTicketOfConference,
@@ -499,7 +499,7 @@ function* pairsByDay(rows: DedupRow[], dayOf: (iso: string) => string): Generato
 
 type Pair = [date: string, a: DedupRow, b: DedupRow];
 
-/** Every two rows that start on one day, and every show of the Esplanade with the tickets for its later days. */
+/** Every two rows that start on one day, and every show of the Esplanade with the tickets for the rest of its run. */
 function* pairsToCompare(rows: DedupRow[]): Generator<Pair> {
   yield* pairsByDay(rows, sgtDate);
   const tickets = rows
@@ -510,7 +510,7 @@ function* pairsToCompare(rows: DedupRow[]): Generator<Pair> {
     const [first, last] = [Date.parse(show.start_time), Date.parse(show.end_time)];
     for (const { row, starts } of tickets) {
       const isInRun = starts > first && starts <= last;
-      if (isInRun && isOnLaterDay(show, row)) yield [sgtDate(row.start_time), show, row];
+      if (isInRun && isRestOfRun(show, row)) yield [sgtDate(row.start_time), show, row];
     }
   }
 }

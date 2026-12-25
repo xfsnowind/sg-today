@@ -724,7 +724,11 @@ describe("a show of the Esplanade that is on for several days (#876)", () => {
     [
       "a short title that SISTIC writes behind the festival",
       show("SOLO", "2027-02-19 20:00", "2027-02-21 22:20"),
-      ticket("Esplanade Presents | Huayi 华艺节 SOLO 一部关于自由单身的音乐剧", "2027-02-20 20:00"),
+      ticket(
+        "Esplanade Presents | Huayi 华艺节 SOLO 一部关于自由单身的音乐剧",
+        "2027-02-20 20:00",
+        "2027-02-21 00:00",
+      ),
     ],
     [
       "a short title that SISTIC writes behind the orchestra",
@@ -760,6 +764,22 @@ describe("a show of the Esplanade that is on for several days (#876)", () => {
       "all that the two titles share is a short word",
       show("Us", "2027-03-05 09:30", "2027-03-22 11:45"),
       ticket("Sing Along With Us", "2027-03-19 19:30"),
+    ],
+    [
+      // The exhibitions are free and on for a week longer than the pass for the talks.
+      "the ticket is for a part of a festival",
+      show("Singapore International Photography Festival", "2026-10-15 08:00", "2026-12-06 23:30"),
+      ticket(
+        "10th Singapore International Photography Festival 2026",
+        "2026-10-16 10:00",
+        "2026-11-30 19:00",
+      ),
+    ],
+    [
+      // Made up.
+      "the ticket has the short name of a play, and the show is an exhibition about it",
+      show("Dracula in Pictures: A Foyer Exhibition", "2026-07-10 10:00", "2026-07-19 22:00"),
+      ticket("Dracula", "2026-07-15 20:00", "2026-07-19 00:00"),
     ],
     [
       // The singer has two concerts, and gives a talk in the afternoon before the second one.

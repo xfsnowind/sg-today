@@ -1535,10 +1535,12 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
   了一场活动。不管哪一天都留 VisitSG 的那张卡片：它有第一天和最后一天，售票页两个都没有。售票页最后
   一次被列出时已经结束的卡片，不藏任何东西。
 - Esplanade 连演几天的节目一直保留首场的开始时间，SISTIC 会把开始时间挪到下一场。所以从
-  第二天起，两边不在同一天开始，网站上各有一张卡片（#876）。现在只要 SISTIC 的开始时间落在
-  演期之内，就用 `areDuplicates` 或上面那条规则和它比较。标题只有一两个词时，还要求 SISTIC
-  的标题写明就是它：前面有 "Esplanade Presents"，或者在 `:`、`\|` 之间单独成一段。"Jazz
-  Insights with Gabrielle Cavassa" 是讲座，不是她的演唱会。
+  第二天起，两边不在同一天开始，网站上各有一张卡片（#876）。SISTIC 那一行从演期里靠后的
+  某天开始、又在演期的最后一天结束时，用 `areDuplicates` 或上面那条规则和它比较。结束得更
+  早的只是其中一部分，例如艺术节的通票。用上面那条规则时，只有一两个词的标题还要写明就是
+  它：在 SISTIC 的标题里，它在 `:` 或 `\|` 之间单独成一段；或者 SISTIC 的标题以
+  "Esplanade Presents" 开头，并且名字前面没有 "with"、"by"、"featuring"。"Jazz Insights
+  with Gabrielle Cavassa" 是讲座，不是她的演唱会。
 - 同一次徒步在 Meetup 和 Eventbrite 上各有一页时，两边的描述不同，没有规则能把它
   和两次不同的徒步分开。它会显示两次。
 - 同一个源的两行由单独的一轮（`oneEventOfSource`）比较，范围是同一个 SGT 日。
