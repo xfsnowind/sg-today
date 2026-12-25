@@ -1113,4 +1113,75 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       shows: [],
     });
   });
+
+  // The page has the nights on two lines, and `event_date` has lost the break between them: the
+  // event was on for its run, and the second night at the hour of the first (#862).
+  describe("two nights, and no space between them in event_date", () => {
+    const twoNights = (alias: string, first: string, last: string, event_date: string) => ({
+      alias,
+      start_date: first,
+      end_date: last,
+      listed: `${first.slice(0, 11)} - ${last}`,
+      event_date,
+      event_date_notes: null,
+    });
+    const FRIEREN = twoNights(
+      "frieren0627",
+      "Sat, 19 Jun 2027",
+      "Sun, 20 Jun 2027",
+      "Sat, 19 Jun 2027 8pmSun, 20 Jun 2027 3pm",
+    );
+
+    it.each([
+      [
+        twoNights(
+          "SOT2701-1a",
+          "Fri, 08 Jan 2027",
+          "Sat, 09 Jan 2027",
+          "Fri, 8 January 2027, 7.30pmSat, 9 January 2027, 7.30pm",
+        ),
+        ["2027-01-08 19:30", "2027-01-09 19:30"],
+      ],
+      [
+        twoNights(
+          "SOT2708-1a",
+          "Sat, 27 Feb 2027",
+          "Sun, 28 Feb 2027",
+          "27 Feb 2027, 7.30pm28 Feb 2027, 4pm",
+        ),
+        ["2027-02-27 19:30", "2027-02-28 16:00"],
+      ],
+      [
+        twoNights(
+          "SOT2718-1a",
+          "Thu, 06 May 2027",
+          "Fri, 07 May 2027",
+          "Thu 6 May 2027, 7.30pmFri, 7 May 2027, 7.30pm",
+        ),
+        ["2027-05-06 19:30", "2027-05-07 19:30"],
+      ],
+      [FRIEREN, ["2027-06-19 20:00", "2027-06-20 15:00"]],
+    ])("$alias has each at its own hour", async (page, shows) => {
+      expect(await rowAt("2026-12-26T03:00", page)).toEqual({
+        start: `${shows[0].replace(" ", "T")}:00+08:00`,
+        end: expect.stringContaining(shows[1].slice(0, 10)),
+        is_recurring: true,
+        shows,
+      });
+    });
+
+    it("has both on the day of the second", async () => {
+      expect(await rowAt("2027-06-20T03:00", FRIEREN)).toMatchObject({
+        shows: ["2027-06-19 20:00", "2027-06-20 15:00"],
+      });
+    });
+
+    it("has none when the text says more than the nights", async () => {
+      const event_date = `${FRIEREN.event_date}Encore: to be announced`;
+      expect(await rowAt("2026-12-26T03:00", { ...FRIEREN, event_date })).toMatchObject({
+        is_recurring: false,
+        shows: [],
+      });
+    });
+  });
 });
