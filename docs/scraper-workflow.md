@@ -1723,7 +1723,8 @@ one source, two rows stay apart, whatever their titles share, when:
 - or the 📍 lines of two onePA pages both have numbers, of a block or a bus stop, and
   share none. Two barbecue pits with one text stand at "Blk 75 and Blk 76" and "Blk 121
   and 124", and two coaches of one club leave from two places. "Void Deck of Blk 841" and
-  "Void Deck Blk 841" are one.
+  "Void Deck Blk 841" are one. The number of a room does not count: "Level 4" and
+  "#04-01" of one club can be the same room.
 
 When in doubt, both show: a card too many can be seen, a hidden event cannot.
 

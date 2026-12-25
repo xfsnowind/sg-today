@@ -242,9 +242,16 @@ function placeBehind(name: string): Set<string> {
 const placeOfClub = ({ description }: Showing) =>
   placeBehind(LAST_BRACKETS.exec(description ?? "")?.[1] ?? "");
 
+/** "Level 4", "#04-01", "2nd Floor": two pages can write one room in two ways. */
+const ROOM =
+  /#\s*\S+|\b(?:floor|hall|level|lvl|room|storey|studio|unit)\s*\d[\d-]*|\b\d+(?:st|nd|rd|th)\s+(?:floor|level|storey)\b/gi;
+
 /** "BBQ Pit at Blk 75 and Blk 76 (Mulberry RN)" is 75 and 76, and no number in the brackets counts. */
 const numbersOfPlace = ({ description }: Showing): string[] =>
-  /^📍 ([^—(]*)/.exec(description ?? "")?.[1].match(/\d+/g) ?? [];
+  /^📍 ([^—(]*)/
+    .exec(description ?? "")?.[1]
+    .replace(ROOM, " ")
+    .match(/\d+/g) ?? [];
 
 /** Whether both 📍 lines have numbers, of a block or a bus stop, and share none. */
 function areTwoAddresses(a: Showing, b: Showing): boolean {
