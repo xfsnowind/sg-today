@@ -11,6 +11,7 @@ import { getTranslations } from "next-intl/server";
 import { DATES, DATE_LABELS, DATE_MESSAGE_KEYS, isDateParam } from "@/lib/ssg-constants";
 import { routing, type Locale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 import { stopDeployOnFailedRead } from "@/lib/prerender-read";
 
 // Cloudflare Pages / next-on-pages: use force-static so Vercel emits pre-rendered HTML
@@ -37,7 +38,7 @@ export async function generateMetadata({
     locale,
     path: `/events/${date}`,
     title: t("dateTitle", { date: t(`dates.${key}`) }),
-    description: t(`dateDescriptions.${key}`),
+    description: t(`dateDescriptions.${key}`, { sources: SOURCE_COUNT }),
   });
 }
 

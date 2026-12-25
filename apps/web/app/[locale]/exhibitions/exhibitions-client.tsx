@@ -25,6 +25,7 @@ import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
 import { VisitDatePicker } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
 
 export function ExhibitionsClient({
@@ -181,7 +182,7 @@ export function ExhibitionsClient({
         </h1>
         <p className="sr-only">
           {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
-          refreshed daily from 20+ official sources.
+          refreshed daily from {SOURCE_COUNT} official sources.
         </p>
       </header>
 

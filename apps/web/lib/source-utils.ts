@@ -5,11 +5,11 @@
  */
 
 /**
- * Canonical source count: the sources that are scraped daily, one row each in
- * `/data-sources.txt`. Used everywhere we mention "N official sources" so the
- * public number stays in sync. Update this constant and data-sources.txt when a
- * scraper is added or removed. A new one also needs its SOURCE_LABELS and
- * SOURCE_URLS entries; a removed one keeps them while events of it are stored.
+ * How many sources are scraped daily, one row each in `/data-sources.txt`. Every
+ * text of the site that names a number of sources takes it from here; tests
+ * compare it with the scraper's schedule and fail on a number written by hand
+ * (#884). A new source also needs its SOURCE_LABELS and SOURCE_URLS entries; a
+ * removed one keeps them while events of it are stored.
  */
 export const SOURCE_COUNT = 15;
 

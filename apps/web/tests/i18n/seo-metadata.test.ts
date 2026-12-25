@@ -23,6 +23,7 @@ vi.mock("next-intl/server", async () => {
       createTranslator({ locale, messages: messages[locale], namespace: namespace as never }),
   };
 });
+vi.mock("@/i18n/navigation", () => ({ Link: () => null }));
 vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
 vi.mock("@/app/[locale]/concerts/concerts-client", () => ({ ConcertsClient: () => null }));
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => ({}) }));
@@ -36,6 +37,7 @@ import { generateMetadata as homeMetadata } from "@/app/[locale]/page";
 import { generateMetadata as dateMetadata } from "@/app/[locale]/events/[date]/page";
 import { generateMetadata as categoryMetadata } from "@/app/[locale]/events/[date]/[category]/page";
 import { generateMetadata as concertsMetadata } from "@/app/[locale]/concerts/page";
+import { generateMetadata as aboutMetadata } from "@/app/[locale]/about/page";
 
 const p = <T extends object>(v: T) => ({ params: Promise.resolve(v) });
 const og = (m: Metadata) => m.openGraph as Record<string, unknown>;
@@ -78,18 +80,10 @@ describe("pageMetadata", () => {
     });
   });
 
-  it("uses the bare origin for the English home page, and ogTitle when given", () => {
-    const m = pageMetadata({
-      locale: "en",
-      path: "/",
-      title: "T — long",
-      ogTitle: "T",
-      description: "D",
-    });
+  it("uses the bare origin for the English home page", () => {
+    const m = pageMetadata({ locale: "en", path: "/", title: "T", description: "D" });
     expect(og(m).url).toBe("https://sgtoday.sg");
     expect(og(m).locale).toBe("en_SG");
-    expect(og(m).title).toBe("T");
-    expect(m.title).toBe("T — long");
   });
 });
 
@@ -172,6 +166,16 @@ describe("/events/[date]/[category] metadata", () => {
     expect(m.title).toBe("新加坡本周末亲子活动");
     expect(m.description).toMatch(/亲子/);
     expect(m.alternates?.canonical).toBe("/zh/events/weekend/family");
+  });
+});
+
+describe("/about metadata", () => {
+  it.each([
+    ["en", "covering 15 sources"],
+    ["zh", "等 15 个来源"],
+  ] as const)("says in %s how many sources are read", async (locale, said) => {
+    const m = await aboutMetadata(p({ locale }));
+    expect(m.description).toContain(said);
   });
 });
 

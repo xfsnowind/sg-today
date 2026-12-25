@@ -1,6 +1,6 @@
 # SG Today
 
-Event discovery platform for Singapore — aggregates events from 20+ sources and presents them in a visual, filterable interface.
+Event discovery platform for Singapore — aggregates events from 15 sources and presents them in a visual, filterable interface.
 
 **Live:** https://sgtoday.sg
 
@@ -47,7 +47,12 @@ sg-today/
 | SISTIC                    | API + scraping   | Active |
 | NParks                    | HTML scraping    | Active |
 | Sports Hub                | HTML scraping    | Active |
-| Zouk                      | JSON-LD scraping | Active |
+| NLB (public libraries)    | Events API       | Active |
+| Luma                      | Page data (JSON) | Active |
+| Esplanade                 | HTML scraping    | Active |
+| Sentosa                   | Sitemap + pages  | Active |
+| Mandai                    | HTML scraping    | Active |
+| ActiveSG                  | Stub, reads none | Idle   |
 
 ## Getting Started
 

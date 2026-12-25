@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import { Footer } from "@/components/footer";
@@ -24,7 +25,7 @@ export async function generateMetadata({
     locale,
     path: "/about",
     title: t("metaTitle"),
-    description: t("metaDescription"),
+    description: t("metaDescription", { sources: SOURCE_COUNT }),
   });
 }
 

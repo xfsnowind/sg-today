@@ -4,6 +4,7 @@
 // the i18n design spec.
 import type { Event } from "@sg-today/types";
 import { formatWhenLine } from "@/lib/markdown/format";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Server-rendered static text of the first 20 `events`, in the order they come:
 // that of `firstEventsFirst` on the date pages (#772, #810) and on /exhibitions
@@ -27,9 +28,9 @@ export function StaticEventsForCrawlers({
     <section className="sr-only">
       <h2>{heading}</h2>
       <p>
-        SG Today indexes {top.length}+ events refreshed daily from 20+ official Singapore sources
-        including Eventbrite, SISTIC, NParks, OnePA, Esplanade, NLB, Sentosa and the National
-        Gallery. Highlights:
+        SG Today indexes {top.length}+ events refreshed daily from {SOURCE_COUNT} official Singapore
+        sources including Eventbrite, SISTIC, NParks, OnePA, Esplanade, NLB, Sentosa and the
+        National Gallery. Highlights:
       </p>
       <ul>
         {top.map((e) => {

@@ -40,15 +40,12 @@ export function pageMetadata({
   path,
   title,
   description,
-  ogTitle = title,
 }: {
   locale: Locale;
   /** The page's English path, e.g. "/", "/concerts", "/events/today". */
   path: string;
   title: string;
   description: string;
-  /** og:title when it differs from <title> (the home page's is shorter). */
-  ogTitle?: string;
 }): Metadata {
   return {
     title,
@@ -59,7 +56,7 @@ export function pageMetadata({
       siteName: "SG Today",
       locale: OG_LOCALE[locale],
       url: absoluteUrl(path, locale),
-      title: ogTitle,
+      title,
       description,
       images: [SHARE_IMAGE],
     },
