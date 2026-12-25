@@ -667,11 +667,13 @@ function setSessions({ event, run, detail }: SisticRow, occurrences: OccurrenceI
   const startDay = sgtDate(event.start_time);
   const shows = [...occurrences].sort(byTime);
   const next = shows.find(({ date }) => date >= today);
-  // Or no show is on that day: the line-up of the page has none (#899), or the listing has the day of
-  // the sale, and the page has its shows as its date (#868).
+  // Or no show is on that day: the line-up of the page has none (#899), the listing has the day of the
+  // sale, and the page has its shows as its date (#868), or the run began on another weekday, and the
+  // hour of a show stands on that day.
+  const isStaleStart = startDay < today && !sisticNeedsDetailTime(event.start_time);
   const isOffDay =
     !shows.some(({ date }) => date === startDay) &&
-    (shows[0].date < startDay || isDatedByShows(detail));
+    (isStaleStart || shows[0].date < startDay || isDatedByShows(detail));
   const startsNext = run
     ? run.kind !== "since"
     : next?.start_time && (next.date === startDay || isOffDay);
@@ -1012,7 +1014,11 @@ async function collectSistic(
 
   for (const { event, detail } of rows) {
     const floor = sisticDetailPriceFloor(event, detail);
-    if (floor != null) event.price_min = floor;
+    if (floor != null) {
+      event.price_min = floor;
+      // It is above the highest price of a listing that leaves the charges out.
+      if (event.price_max) event.price_max = Math.max(event.price_max, floor);
+    }
     if (isFreeByPage(event, detail)) event.is_free = true;
   }
 

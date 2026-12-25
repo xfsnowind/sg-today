@@ -6222,6 +6222,26 @@
       "source": "sistic",
       "subject": "asmimmnox2026",
       "url": "https://www.sistic.com.sg/events/asmimmnox2026"
+    },
+    {
+      "count": 1,
+      "detail": "lite_coolcats12: its line-up has no show on some days of its weeks, so the site has none either",
+      "kind": "unwritten",
+      "sample": "2026-12-25, 2026-12-26, 2027-01-01, 2027-01-02",
+      "selector": "shows outside a line-up",
+      "source": "sistic",
+      "subject": "lite_coolcats12",
+      "url": "https://www.sistic.com.sg/events/lite_coolcats12"
+    },
+    {
+      "count": 1,
+      "detail": "lite_thecapitoljazzclub02: its line-up has no show on some days of its weeks, so the site has none either",
+      "kind": "unwritten",
+      "sample": "2027-01-01, 2027-01-02",
+      "selector": "shows outside a line-up",
+      "source": "sistic",
+      "subject": "lite_thecapitoljazzclub02",
+      "url": "https://www.sistic.com.sg/events/lite_thecapitoljazzclub02"
     }
   ],
   "unrecorded": []
