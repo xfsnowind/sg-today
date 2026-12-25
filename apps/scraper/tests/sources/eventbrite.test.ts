@@ -516,6 +516,57 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].is_sold_out_known).toBe(true);
   });
 
+  // #865: the search leaves ticket_availability out, so three events that were
+  // sold out on 2026-12-25 were shown with a price and no "Sold out".
+  describe("sold out by the tickets of the event (#865)", () => {
+    const PAID = { cost: { value: 1800, currency: "SGD" } };
+
+    async function scrapeWithTickets(
+      ticket_classes: unknown[] | "failed request",
+      listed: Record<string, unknown> = {},
+    ) {
+      const event = { ...sampleEvents[0], ticket_availability: undefined, ...listed };
+      mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse([event], null) };
+        }
+        return ticket_classes === "failed request"
+          ? { ok: false, status: 500 }
+          : { ok: true, json: async () => ({ is_free: false, ticket_classes }) };
+      });
+      await scrapeEventbrite();
+      return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0] as ScraperEvent;
+    }
+
+    it("is sold out and keeps its price when no ticket is left", async () => {
+      const row = await scrapeWithTickets([{ ...PAID, on_sale_status: "SOLD_OUT" }]);
+      expect(row).toMatchObject({ is_sold_out: true, is_sold_out_known: true, price_min: 18 });
+    });
+
+    // Written as an observation, so tickets that come back end a stored "sold out".
+    it("is on sale when a ticket is left, whatever the search says", async () => {
+      const row = await scrapeWithTickets([{ ...PAID, on_sale_status: "AVAILABLE" }], {
+        ticket_availability: { is_sold_out: true },
+      });
+      expect(row).toMatchObject({ is_sold_out: false, is_sold_out_known: true });
+    });
+
+    // `is_sold_out_known: false` makes upsertEvents keep the stored state.
+    it.each<[string, unknown[] | "failed request"]>([
+      ["the sale has not begun", [{ ...PAID, on_sale_status: "NOT_YET_ON_SALE" }]],
+      ["there is no ticket", []],
+      ["the request failed", "failed request"],
+    ])("says nothing when %s, so the stored state stays", async (_what, tickets) => {
+      const row = await scrapeWithTickets(tickets);
+      expect(row).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+    });
+
+    it("keeps the answer of the search when the tickets say nothing", async () => {
+      const row = await scrapeWithTickets([], { ticket_availability: { is_sold_out: true } });
+      expect(row).toMatchObject({ is_sold_out: true, is_sold_out_known: true });
+    });
+  });
+
   // The search often omits ticket_availability; `?? false` there is a guess,
   // not an observation, and must not be recorded as a checked "available".
   it("marks sold-out state unknown when the search omits ticket_availability", async () => {
@@ -861,7 +912,7 @@ describe("scrapeEventbrite", () => {
 
     it("extracts cost-only price + currency via per-event ticket_classes endpoint", async () => {
       // Issue: EB's ticket_availability.minimum_ticket_price is fee-inclusive
-      // (see fetchEventbritePrice doc). The user-visible cost lives in
+      // (see fetchEventbriteTickets doc). The user-visible cost lives in
       // ticket_classes[].cost.value (cents). This test pins that contract.
       const ev = [
         {
@@ -1029,7 +1080,7 @@ describe("scrapeEventbrite", () => {
     // After the fee-inclusive bug fix: paid events ALWAYS trigger a
     // per-event ticket_classes fetch, even when search-API exposed a price.
     // Reason: search-API price is fee-inclusive (cost + EB service fee)
-    // and unsafe — see fetchEventbritePrice docstring.
+    // and unsafe — see fetchEventbriteTickets docstring.
     it("ALWAYS re-enriches paid events via per-event fetch (search price is fee-inclusive)", async () => {
       const paidWithSearchPrice = [
         {

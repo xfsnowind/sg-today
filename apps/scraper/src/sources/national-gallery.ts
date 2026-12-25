@@ -29,15 +29,17 @@ import {
 } from "../lib/fetch/sitemap-parser.js";
 import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
-import { extractWhenBlock, whenLineEndsOn } from "../lib/handlers/natgallery-when.js";
-import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
 import {
-  parseOccurrenceText,
-  type OccurrenceTextResult,
-} from "../lib/occurrences/occurrence-text-parser.js";
-import { generateOccurrences } from "../lib/occurrences/occurrence-generator.js";
+  extractProgrammeTimes,
+  extractWhenBlock,
+  readProgrammeSessions,
+  whenLineEndsOn,
+} from "../lib/handlers/natgallery-when.js";
+import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
+import { generateOccurrences, sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
 import { DateTime } from "luxon";
-import { SGT, sgtDate } from "../lib/dates/sgt-time.js";
+import { dayDiff, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { isSGTMidnight, sgtParts } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -297,10 +299,12 @@ function isDayEndRun(start: string, end: string | null | undefined): boolean {
 /** A session longer than this is the opening hours of an exhibition, not a tour. */
 const MAX_TOUR_MINUTES = 4 * 60;
 
-/** Whether any session `When:` names is that long. "10am - 12am" is 14 hours. */
-function isOpeningHours({ startTime, endTime, occurrences = [] }: OccurrenceTextResult): boolean {
+type Hours = { [K in "start_time" | "end_time"]?: string | null };
+
+/** Whether any session is that long. "10am - 12am" is 14 hours. */
+function isOpeningHours(sessions: Hours[]): boolean {
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-  return [{ start_time: startTime, end_time: endTime }, ...occurrences].some((s) => {
+  return sessions.some((s) => {
     if (!s.start_time || !s.end_time) return false;
     const length = minutes(s.end_time) - minutes(s.start_time);
     return (length > 0 ? length : length + 24 * 60) > MAX_TOUR_MINUTES;
@@ -329,7 +333,8 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   const isRun = event.end_time && endsOnStamp(event.start_time, event.end_time);
   const isStampedRun =
     (isRun && isOpeningStamp(event.start_time)) || isDayEndRun(event.start_time, event.end_time);
-  if (isStampedRun && isOpeningHours(parsed)) return;
+  const hours = { start_time: parsed.startTime, end_time: parsed.endTime };
+  if (isStampedRun && isOpeningHours([hours, ...(parsed.occurrences ?? [])])) return;
 
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
@@ -380,6 +385,57 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
     event.recurrence_pattern = prose;
     event._pendingOccurrences = parsed.occurrences;
   }
+}
+
+/**
+ * Give a festival programme the days and the hours of its page (#864). The JSON-LD has
+ * only the first and the last day, so "16, 23, 30 Jan" read as open on every day between.
+ *
+ * All sessions are kept, also those that are over: the row starts on the first day, by
+ * which `repeatedProgrammes` finds the page that the programme can have besides this one.
+ * An installation that is open every day stays one row, as an exhibition does (#435).
+ */
+function applyProgrammeTimes(event: ScraperEvent, html: string): void {
+  if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
+  const times = extractProgrammeTimes(html);
+  if (!times && isNatGalleryProgrammeUrl(event.source_url ?? "")) {
+    recordStructureWarning({
+      source: "natgallery",
+      selector: "programme hours",
+      detail:
+        "a programme is stored without its days and hours: its page has no <b>When:</b> and " +
+        "<b>Time:</b> with a <div> behind each",
+      url: event.source_url ?? undefined,
+    });
+  }
+  if (!times || /^all day$/i.test(times.time)) return;
+
+  const sessions = readProgrammeSessions(times);
+  if (!sessions) {
+    recordStructureWarning({
+      source: "natgallery",
+      selector: "programme hours",
+      subject: event.source_id,
+      detail: `"${event.title}" is stored without its hours: its When and Time do not read`,
+      url: event.source_url ?? undefined,
+      sample: `${times.when} | ${times.time}`,
+      kind: "unwritten",
+    });
+    return;
+  }
+  const [first, last] = [sessions[0], sessions.at(-1)!];
+  event.start_time = `${first.date}T${first.start_time}:00+08:00`;
+  event.end_time =
+    last.start_time && last.end_time
+      ? sessionEndIso(last.date, last.start_time, last.end_time)
+      : null;
+  const openDays = new Set(sessions.map((s) => s.date)).size;
+  const isOpenDaily = openDays > 1 && openDays === dayDiff(last.date, first.date) + 1;
+  if (isOpenDaily && isOpeningHours(sessions)) return;
+
+  event.is_recurring = sessions.length > 1;
+  // One session is written as well, so that a day which was taken off leaves the site.
+  event._pendingOccurrences = sessions;
 }
 
 /**
@@ -472,6 +528,7 @@ function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
 
   const when = extractWhenBlock(html);
   applyWhenProse(event, when);
+  applyProgrammeTimes(event, html);
 
   // Read off the two stamps while both are there: a filler end is cleared below.
   const hasNoHour = !event.is_recurring && isDayEndRun(event.start_time, event.end_time);
@@ -495,8 +552,8 @@ export const scrapeNatGallery = defineSource({
 
 /**
  * The festival programmes that also have a page of their own: same title, same
- * start day. The own page is the fuller one (POP! Quiz: the hour and the fee,
- * where the festival page has only dates), and dedup would keep both rows.
+ * start day. The own page is the fuller one (POP! Quiz: the fee), and dedup would keep
+ * both rows. It takes over the sessions that only the festival page tells apart.
  *
  * An own page in `skipped` was not read, because its stored event is over, so only
  * its slug can tell (`POP-Quiz` and `pop-quiz`). That counts for a programme that is
@@ -505,16 +562,24 @@ export const scrapeNatGallery = defineSource({
 function repeatedProgrammes(events: ScraperEvent[], skipped: string[]): Set<ScraperEvent> {
   const isProgramme = (e: ScraperEvent) => isNatGalleryProgrammeUrl(e.source_url ?? "");
   const key = (e: ScraperEvent) => `${e.title.toLowerCase()}|${sgtDate(e.start_time)}`;
-  const ownPages = new Set(events.filter((e) => !isProgramme(e)).map(key));
+  const ownPages = new Map(events.filter((e) => !isProgramme(e)).map((e) => [key(e), e]));
   const overPages = new Set(
     skipped.filter((u) => !isNatGalleryProgrammeUrl(u)).map((u) => slugFromUrl(u).toLowerCase()),
   );
   // A recurring event's end is that of one session, so it cannot say it is over.
   const repeatsOverPage = (e: ScraperEvent) =>
     overPages.has(e.source_id.toLowerCase()) && !e.is_recurring && hasEndedPastGrace(e);
-  return new Set(
-    events.filter((e) => isProgramme(e) && (ownPages.has(key(e)) || repeatsOverPage(e))),
+  const repeats = events.filter(
+    (e) => isProgramme(e) && (ownPages.has(key(e)) || repeatsOverPage(e)),
   );
+  // POP! Quiz is on 15 and 22 January, and its own page gives the two as one run (#864).
+  for (const programme of repeats) {
+    const own = ownPages.get(key(programme));
+    if (!own || own._pendingOccurrences || !programme._pendingOccurrences) continue;
+    own.is_recurring = programme.is_recurring;
+    own._pendingOccurrences = programme._pendingOccurrences;
+  }
+  return new Set(repeats);
 }
 
 /** `sleep` is for a test, which must not really wait. */
