@@ -324,42 +324,85 @@ export const RECIPES: Record<string, Recipe> = {
       },
     };
   })(),
-  sentosa: {
-    hosts: ["apim.sentosa.com.sg", "www.sentosa.com.sg"],
-    note:
-      "The eventlisting API's two month requests as answered (success:false, so the run falls back " +
-      "to the events page). The events page's __JSS_STATE__ less APOLLO_STATE, the route's own " +
-      "fields and the GenericHero, Header and Footer components; EventListing, with its 9 embedded " +
-      "events, and every other component stay. The page around it as served, less " +
-      "style/svg/comments/link/external scripts.",
-    trim: (req, text) => {
-      if (req.method === "POST") return text;
-      const page = shrinkHtml(text);
-      return page.replace(
-        /(<script[^>]*id="__JSS_STATE__"[^>]*>)([\s\S]*?)(<\/script>)/,
-        (_m, open: string, state: string, close: string) => {
-          const jss = JSON.parse(state) as {
-            APOLLO_STATE?: unknown;
-            sitecore?: {
-              route?: {
-                fields?: unknown;
-                placeholders?: Record<string, { componentName?: string }[]>;
-              };
-            };
-          };
-          delete jss.APOLLO_STATE;
-          if (jss.sitecore?.route) jss.sitecore.route.fields = {};
-          const placeholders = jss.sitecore?.route?.placeholders ?? {};
-          for (const [key, comps] of Object.entries(placeholders)) {
-            placeholders[key] = comps.filter(
-              (c) => !["GenericHero", "Header", "Footer"].includes(c.componentName ?? ""),
-            );
-          }
-          return open + JSON.stringify(jss) + close;
-        },
-      );
-    },
-  },
+  sentosa: (() => {
+    // A free party that ends at midnight, one that ends at 2am, a run that sells
+    // tickets, a year-long run, a paid event that gives a "complimentary" extra, a
+    // weekend in April, and an event of 2025, whose page the sitemap still names.
+    const KEEP = [
+      "/events/mediacorp-lets-celebrate-2027-countdown-show/",
+      "/events/woobar-countdown/",
+      "/events/christmas/",
+      "/events/live-music-performance/",
+      "/events/singapore-cable-car-pokemon-day-to-night-adventure/",
+      "/events/forest-run-2027/",
+      "/events/oktober-scream/",
+      // The events page and an attraction, both filtered out.
+      "/things-to-do/events/<",
+      "/things-to-do/attractions/fort-siloso/<",
+    ];
+    /** The site's own settings, the same on every page. */
+    const SETTINGS = [
+      "ticketReservableCalendarData",
+      "ospReservableObserverGroupData",
+      "maintenanceGroupData",
+      "ticketGovernanceData",
+      "loyaltyOcrControllerData",
+      "globalErrorMessage",
+      "componentErrorMessage",
+      "searchResultCategory",
+      "otpPath",
+      "preventAuthenticatedUsersRedirectUrl",
+    ];
+    interface Jss {
+      APOLLO_STATE?: unknown;
+      sitecore?: {
+        context?: { pageData?: { dataSourceFields?: Record<string, unknown> } };
+        route?: {
+          fields?: unknown;
+          placeholders?: Record<string, { componentName?: string }[]>;
+        };
+      };
+    }
+    return {
+      hosts: ["www.sentosa.com.sg"],
+      note:
+        "The sitemap cut to 9 of its <url> entries: 7 event pages, the events page and an " +
+        "attraction. Each event page's __JSS_STATE__ less APOLLO_STATE, the route's own fields, " +
+        "every component but AssociatedEvents, and the site's settings among the event's fields. " +
+        "The events page, asked for the number it lists, less APOLLO_STATE, the route's own fields " +
+        "and the GenericHero, Header and Footer components. The pages around their state as served, " +
+        "less style/svg/comments/link/external scripts. sentosa-fallback/ is the recording of " +
+        "2026-12-22, when the run read the eventlisting API and the events page only.",
+      trim: (req, text) => {
+        if (req.url.endsWith("/sitemap.xml"))
+          return keepElements(text, "url", /<url>/, (u) => KEEP.some((k) => u.includes(k)));
+        const state = /(<script[^>]*id="__JSS_STATE__"[^>]*>)([\s\S]*?)(<\/script>)/.exec(text);
+        if (!state) return shrinkHtml(text);
+        const jss = JSON.parse(state[2]) as Jss;
+        delete jss.APOLLO_STATE;
+        if (jss.sitecore?.route) jss.sitecore.route.fields = {};
+        const isListing = req.url.endsWith("/things-to-do/events/");
+        const placeholders = jss.sitecore?.route?.placeholders ?? {};
+        for (const [key, comps] of Object.entries(placeholders)) {
+          placeholders[key] = comps.filter(({ componentName = "" }) =>
+            isListing
+              ? !["GenericHero", "Header", "Footer"].includes(componentName)
+              : componentName === "AssociatedEvents",
+          );
+        }
+        const fields = jss.sitecore?.context?.pageData?.dataSourceFields ?? {};
+        for (const name of SETTINGS) delete fields[name];
+        // Only the page around the state: a comment inside it is part of a description.
+        return (
+          shrinkHtml(text.slice(0, state.index)) +
+          state[1] +
+          JSON.stringify(jss) +
+          state[3] +
+          shrinkHtml(text.slice(state.index + state[0].length))
+        );
+      },
+    };
+  })(),
   luma: (() => {
     type Entry = { api_id?: string; event?: { api_id?: string } };
     const kept = new Set<string>();

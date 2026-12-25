@@ -86,7 +86,7 @@ const scrape = (source: string) => ALL_SOURCES.find((s) => s.source === source)!
 describe("a source that asks more than one address", () => {
   it.each([
     ["sportshub", ["things-to-do/events.html", "thekallang.com.sg/events"]],
-    ["sentosa", ["v1/eventlisting", "things-to-do/events/"]],
+    ["sentosa", ["sitemap.xml", "v1/eventlisting", "things-to-do/events/"]],
   ])("%s: names every address that answered 404", async (source, addresses) => {
     const { text } = await digestOf(source, scrape(source), 1);
 
