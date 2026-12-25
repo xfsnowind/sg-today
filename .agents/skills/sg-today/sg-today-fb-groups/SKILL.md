@@ -155,7 +155,8 @@ UTM`) and brief:
 Fact-check Singapore events for Facebook group posts covering {FROM} – {TO}
 (SGT; Mon–Sun for the week lists, Fri–Sun for the rest). Read-only. List: {file}. DB values are often wrong (SISTIC start
 = run bound; Sentosa 00:00 placeholders; missing prices).
-For EACH event open the organiser page (curl with a desktop UA or WebFetch;
+For EACH event open the organiser page (WebFetch, or curl with the SG Today user
+agent of `apps/scraper/src/lib/fetch/fetch.ts`, never a browser's;
 SISTIC: its event-detail data; Sentosa: the page's Sitecore JSON; RWS for HHN-type
 events). Blocked → say so, never guess. Report per event: real sessions within
 those dates (SGT), venue (+ room/level), price in SGD as shown, registration (walk-in /
