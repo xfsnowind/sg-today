@@ -1,0 +1,215 @@
+{
+  "khufu2027": {
+    "min_price": "29",
+    "max_price": "35",
+    "price": "S$29 - S$35",
+    "ticket_pricing": "<p>Adult: S$35<br>Child (8 - 17 years old): S$29</p>",
+    "promotions": []
+  },
+  "sentosa2024": {
+    "min_price": "35",
+    "max_price": "45",
+    "price": "S$35 - S$45",
+    "ticket_pricing": "<p><strong>“4-in-1” Combo (one-time admission)</strong><br>Adult*: $44.90&nbsp;(Usual Price: $49.90)<br>Child^: $35.00 (Usual Price: $36.90)<br><br>*Island admission and transport charges apply.<br>^Up to 12 yrs old and at least 110 cm tall for riding Desperados alone. Min. height for the other 3 rides at 90 cm.</p>",
+    "promotions": []
+  },
+  "scentopia2022": {
+    "min_price": "65",
+    "max_price": "125",
+    "price": "S$65 - S$125",
+    "ticket_pricing": "<p>Adult: S$125, S$95<br />\r\nChild (7 to 12 years old): S$95, S$65</p>\r\n",
+    "promotions": []
+  },
+  "lkc2015": {
+    "min_price": "9",
+    "max_price": "24",
+    "price": "S$9 - S$24",
+    "ticket_pricing": "<p><strong>SG Residents Ticket</strong><br>S$17 - Adult<br>S$9 - Child / Student / Snr Citizen / NSF<br><br><strong>Standard Ticket</strong><br>S$24 - Adult<br>S$15 -&nbsp;Child / Student / Snr Citizen<br><br>Please note that the entire Mammal Zone will be temporarily closed for renovations from 24 November 2026. We look forward to welcoming you back to the zone with a fresh look and new specimens!&nbsp;</p>",
+    "promotions": []
+  },
+  "asmfb2026": {
+    "min_price": "17",
+    "max_price": "76",
+    "price": "S$17 - S$76",
+    "ticket_pricing": "<p><span style=\"background-color:rgb(255,255,255);color:rgb(98,98,98);\"><span style=\"-webkit-text-stroke-width:0px;display:inline !important;float:none;font-family:Rubik, sans-serif;font-size:16px;font-style:normal;font-variant-caps:normal;font-variant-ligatures:normal;font-weight:400;letter-spacing:0.5px;orphans:2;text-align:start;text-decoration-color:initial;text-decoration-style:initial;text-decoration-thickness:initial;text-indent:0px;text-transform:none;white-space:normal;widows:2;word-spacing:0px;\">Prices are inclusive of booking fees</span></span><br><br><strong><u>Single Exhibition [Non-Peak: Mon – Thu]</u></strong><br><br><strong>Standard Ticket:</strong><br>Adult: S$22.00<br>Concession**: S$18.00<br>Family Package of 4 (2 Adults &amp; 2 Children): S$62.00</p><p><strong>Local (Singapore Resident) Ticket:</strong><br>Adult: S$19.50<br>Concession**: S$16.50<br>Family Package of 4 (2 Adults &amp; 2 Children): S$56.00</p><p><strong><u>Single Exhibition [Peak: Fri – Sun &amp; Public Holidays]</u></strong><br><br><strong>Standard Ticket:</strong><br>Adult: S$27.00<br>Concession**: S$22.00<br>Family Friday^: S$27.00<br>Family Package of 4 (2 Adults &amp; 2 Children): S$76.00</p><p><strong>Local (Singapore Resident) Ticket:</strong><br>Adult: S$22.00<br>Concession**: S$18.00<br>Family Friday^: S$22.00<br>Family Package of 4 (2 Adults &amp; 2 Children): S$62.00</p><p><em>^Every Friday (except public holidays or school holidays), up to four children (below 12 years old) enter for free with every adult ticket purchased.</em><br><em>**Child (2 to 12 years) / Student / Senior (60 years &amp; above) / Persons with Disabilities (PWD)</em></p>",
+    "promotions": []
+  },
+  "asmed2027": {
+    "min_price": "22",
+    "max_price": "91",
+    "price": "S$22 - S$91",
+    "ticket_pricing": "<p><strong>Prices are inclusive of booking fees​</strong></p><p><strong><u>Single Exhibition [Non-Peak: Mon – Thu]</u></strong></p><p><strong>Standard Ticket: ​</strong><br>Adult: S$27.00​<br>Concession**: S$23.00​<br>Family Package of 4 (2 Adults &amp; 2 Children): S$77.00​</p><p><strong>Local (Singapore Resident) Ticket: ​</strong><br>Adult: S$24.50​<br>Concession**: S$21.50​<br>Family Package of 4 (2 Adults &amp; 2 Children): S$71.00​</p><p><strong><u>Single Exhibition [Peak: Fri – Sun &amp; Public Holidays]​</u></strong></p><p><strong>Standard Ticket: ​</strong><br>Adult: S$32.00​<br>Concession**: S$27.00​<br>Family Friday^: S$32.00​<br>Family Package of 4 (2 Adults &amp; 2 Children): S$91.00​</p><p><strong>Local (Singapore Resident) Ticket: ​</strong><br>Adult: S$27.00​<br>Concession**: S$23.00​<br>Family Friday^: S$27.00​<br>Family Package of 4 (2 Adults &amp; 2 Children): S$77.00​</p><p><em>^ Every Friday (except public holidays or school holidays), up to four children (below 12 years old) enter for free with every adult ticket purchased.​</em><br><em>** Child (2 to 12 years) / Student / Senior (60 years &amp; above) / Persons with Disabilities (PWD)​</em></p>",
+    "promotions": []
+  },
+  "dogcruise": {
+    "min_price": "36",
+    "max_price": "180",
+    "price": "S$36 - S$180",
+    "ticket_pricing": "<p>Breakfast Cruise – Adult: S$179.85<br>Breakfast Cruise – Child: $113.91<br>Breakfast Cruise – Small Dog (under 10kg): S$35.97<br><span data-teams=\"true\">Breakfast Cruise – Big Dog (over 10kg): $71.94</span><br><br>Dinner Cruise – Adult: S$293.76<br>Dinner Cruise – Child: S$149.88<br>Dinner Cruise – Small Dog (under 10kg): S$35.97<br>Dinner <span data-teams=\"true\">Cruise – Big Dog (over 10kg) $71.94</span><br><br><em>For all Doggie bookings, please WhatsApp message [organiser name] at +65 XXXX XXXX who will follow up with further useful Doggie Cruise advice.</em><br>&nbsp;</p>",
+    "promotions": []
+  },
+  "blast0127": {
+    "min_price": null,
+    "max_price": "15",
+    "price": "S$15",
+    "ticket_pricing": "<p>Standard: S$15<br>1 Parent + 1 Child (Age 4 - 21 yrs old): S$26<br>Senior Citizen (Age 60 yrs and abv): S$13.50<br>(General Admission)</p>",
+    "promotions": []
+  },
+  "lite_ouat2027": {
+    "min_price": "5",
+    "max_price": "18",
+    "price": "S$5 - S$18",
+    "ticket_pricing": "<p>Adult - $6</p><p>Child - $5</p><p>Friends &amp; Family Bundle (4 Tickets) - $18</p>",
+    "promotions": []
+  },
+  "lite_voiceofagen2026": {
+    "min_price": "24",
+    "max_price": "30",
+    "price": "S$24 - S$30",
+    "ticket_pricing": "<p>Early-bird - $24 <em>(Valid until 20 Dec 2026, 11:59PM)</em></p><p>General - $30</p><p>Concession (Student/NSF/Senior) - $24</p>",
+    "promotions": []
+  },
+  "lite_shalini27": {
+    "min_price": "30",
+    "max_price": "100",
+    "price": "S$30 - S$100",
+    "ticket_pricing": "<p>Early Bird: Standard Adult - $35 <em>(Until 30th Nov 2026, 12PM)</em></p><p>Early Bird: Concession - $30 <em>(Until 30th Nov 2026, 12PM)</em><br>&nbsp;</p><p>Standard Adult Ticket - $45</p><p>Student &amp; Senior Concession - $35</p><p><br><strong>Valentine's Day Special</strong> - $100<br>❤️ 2 Standard Adult Tickets to Mr &amp; Mrs Shalini<br>🍷 2 Glasses of Wine<br>🍫 Premium Chocolates with personalised card to sweeten the occasion</p>",
+    "promotions": []
+  },
+  "lite_ffpianosalon0204": {
+    "min_price": "15",
+    "max_price": "25",
+    "price": "S$15 - S$25",
+    "ticket_pricing": "<p>Early Bird - $15 (Until 28 Feb 2027, 11:59PM)</p><p>Standard - $25</p>",
+    "promotions": []
+  },
+  "finalfantasy0527": {
+    "min_price": "68",
+    "max_price": "198",
+    "price": "S$68 - S$198",
+    "ticket_pricing": "<p>Early Bird<br>- 2 Dec 2026, 12 pm - 31 Dec 2026, 11.59 pm<br>- S$198, S$178, S$158, S$138, S$118, S$98, S$78<br><br>Standard<br>- 01 Jan 2027, 12.00 am onwards<br>- S$208, S$188, S$168, S$148, S$128, S$98, S$78<br><br><strong>*Purchase Limit Rule: Each transaction is only allowed to purchase up to 4 tickets.</strong></p>",
+    "promotions": []
+  },
+  "lite_gregniemczuk27": {
+    "min_price": "36",
+    "max_price": "45",
+    "price": "S$36 - S$45",
+    "ticket_pricing": "<p>General : $45</p><p>Concession (Students/NSFs): $40</p>",
+    "promotions": []
+  },
+  "xmasdinnercruise1226": {
+    "min_price": "120",
+    "max_price": "325",
+    "price": "S$120 - S$325",
+    "ticket_pricing": "<p>Royal Albatross Christmas Sunset Dinner Cruise (4 C) – Adult $245++<br>Royal Albatross Christmas Sunset Dinner Cruise (4 C) – Child $125++<br>Royal Albatross Christmas Sunset Dinner Cruise (7 C) – Adult $320++<br><br>Christmas Menu (Christmas Sunset &amp; City Lights Cruises):<br><a href=\"https://www.tallship.com.sg/MENUS/RA_Christmas_Menu_4C.pdf\"><span style=\"color:hsl(210,75%,60%);\"><u>https://www.tallship.com.sg/MENUS/RA_Christmas_Menu_4C.pdf</u></span></a><br><a href=\"https://www.tallship.com.sg/MENUS/RA_Christmas_Menu_7C.pdf\"><span style=\"color:hsl(210,75%,60%);\"><u>https://www.tallship.com.sg/MENUS/RA_Christmas_Menu_7C.pdf</u></span></a></p>",
+    "promotions": []
+  },
+  "nyecruise1226": {
+    "min_price": "295",
+    "max_price": "315",
+    "price": "S$295 - S$315",
+    "ticket_pricing": "<p>Royal Albatross New Years Eve Sunset Dinner Cruise (5C)&nbsp;- Adult: $377.69<br>Royal Albatross New Years Eve Sunset Dinner Cruise (5C) - Child: $353.71<br><br><strong>New Year’s Eve Dinner Menu (5-Course):<u> </u></strong><a href=\"http://www.tallship.com.sg/MENUS/RA_NewYear_Menu_5C.pdf\" rel=\"nofollow noopener noreferrer\" target=\"_blank\"><span style=\"color:hsl(210,75%,60%);\"><u>www.tallship.com.sg/MENUS/RA_NewYear_Menu_5C.pdf</u></span></a><br>&nbsp;</p>",
+    "promotions": []
+  },
+  "lite_travelsketchingworkshop01": {
+    "min_price": null,
+    "max_price": "90",
+    "price": "S$90",
+    "ticket_pricing": "<p>10% Member - $90</p>",
+    "promotions": []
+  },
+  "cnyws0127a": {
+    "min_price": "10",
+    "max_price": null,
+    "price": null,
+    "ticket_pricing": "<p>Bundle of 2 : S$10<br>(General Admission)</p>",
+    "promotions": []
+  },
+  "mothers0527": {
+    "min_price": "98",
+    "max_price": "238",
+    "price": "S$98 - S$238",
+    "ticket_pricing": "<p>Standard: S$238, S$208, S$178, S$158, S$128<br>Restricted View: S$98<br><br>&nbsp;</p>",
+    "promotions": []
+  },
+  "chithra0127": {
+    "min_price": "80",
+    "max_price": "330",
+    "price": "S$80 - S$330",
+    "ticket_pricing": "<p><strong><u>Ticket (30 January 2027)</u></strong></p><p><strong>Early Bird</strong><br>VVIP: S$280.50<br>VIP: S$246.50<br>Cat 1: S$212.50<br>Cat 2: S$178.50<br>Cat 3: S$162<br>Cat 4: S$135<br>Cat 5: S$108<br>Cat 6: S$90<br>Restricted View (Circle 1): S$81<br>Restricted View (Circle 2): S$72<br><br><strong>Public Sales</strong><br>VVIP: S$330<br>VIP: S$290<br>Cat 1: S$250<br>Cat 2: S$210<br>Cat 3: S$180<br>Cat 4: S$150<br>Cat 5: S$120<br>Cat 6: S$100<br>Restricted View (Circle 1): S$90<br>Restricted View (Circle 2): S$80<br><br><span style=\"font-size:inherit;\" data-teams=\"true\"><strong>VVIP Fan Benefits</strong></span><br><span style=\"font-size:inherit;\" data-teams=\"true\"><strong>- Pre-Concert Dinner Reception: </strong>Join us for a pre-concert dinner reception at Foyer 1, The Theatre at Mediacorp, tentatively scheduled for 5:30 PM. Both vegetarian and non-vegetarian meal options will be available.</span></p><p><span style=\"font-size:inherit;\" data-teams=\"true\">&nbsp;<strong>- Exclusive Meet &amp; Greet: </strong>Enjoy a special Meet &amp; Greet session after the concert!</span></p><p><span style=\"font-size:inherit;\" data-teams=\"true\">&nbsp;<strong>VIP Fan Benefits</strong></span><br><span style=\"font-size:inherit;\" data-teams=\"true\"><strong>- Pre-Concert Dinner Reception: </strong>Join us for a pre-concert dinner reception at Foyer 1, The Theatre at Mediacorp, tentatively scheduled for 5:30 PM. Both vegetarian and non-vegetarian meal options will be available.</span></p><p><span data-teams=\"true\"><strong>VIP Fan Benefits</strong></span><br><span data-teams=\"true\">-Pre-Concert Dinner Reception</span></p>",
+    "promotions": []
+  },
+  "henn0127": {
+    "min_price": "48",
+    "max_price": "118",
+    "price": "S$48 - S$118",
+    "ticket_pricing": "<p>VIP 哭最惨席 : S$118<br>Cat 1 假哭席 : S$98<br>Cat 2 围观席 : S$88<br>Cat 3 吃瓜席 : S$68<br>Cat 4 气氛组席 : S$48<br>Esplanade Box (Cat 1 假哭席) : S$98<br>Premier Box A and B (Cat 1 假哭席) : S$98<br>Box B - G (Cat 1 假哭席) : S$98<br>Restricted View (Cat 5 临时出席) : S$68<br>Restricted View (Cat 6 找个地方休息席) : S$48<br><br>There is a ticket purchase limit of 8 tickets per transaction.<br><br><strong>Booking Fee</strong><br>Ticket prices exclude booking fee.<br>S$7 per Ticket for tickets priced above S$70;<br>S$6 per Ticket for tickets priced above S$50 up to S$70<br>S$5 per Ticket for tickets priced above S$40 up to S$50<br>S$4 per Ticket for tickets priced above S$20 up to S$40<br>S$2 per Ticket for tickets priced below S$20</p>",
+    "promotions": []
+  },
+  "simf2027galvin": {
+    "min_price": "30",
+    "max_price": "60",
+    "price": "S$30 - S$60",
+    "ticket_pricing": "<p>Standard: S$60,&nbsp;S$50,&nbsp;S$40<br>Restricted View: S$30</p>",
+    "promotions": [
+      {
+        "title": "Bundled Discount (Standard)"
+      },
+      {
+        "title": "Bundled Discount (Child/Student)"
+      }
+    ]
+  },
+  "lite_rewrites2": {
+    "min_price": "14",
+    "max_price": "25",
+    "price": "S$14 - S$25",
+    "ticket_pricing": "<p>15 January 2027 (Preview): $14<br>16–17 January 2027: $25 (Standard) / $19 (Concession)<br><strong>*Price excludes booking fee</strong><br><br>Concession tickets are available to students, seniors aged 60 and above, full-time National Servicemen (NSFs) and persons with disabilities (PWDs). Relevant identification or proof of eligibility may be requested upon admission.<br><br><em><strong>Please check both your performance date and ticket category carefully before completing your purchase.</strong></em></p>",
+    "promotions": []
+  },
+  "lite_avocadopianoseedsjantomarch2027": {
+    "min_price": "55",
+    "max_price": "70",
+    "price": "S$55 - S$70",
+    "ticket_pricing": "<p>1 Kid + 1 Adult - $55</p><p>1 Kid + 2 Adults - $70</p>",
+    "promotions": []
+  },
+  "west1226": {
+    "min_price": "50",
+    "max_price": "120",
+    "price": "S$50 - S$120",
+    "ticket_pricing": "<p><strong>Previews – Thu, 12 Nov 26 -&nbsp; Sat, 14 Nov 26</strong><br>S$95, S$80, S$60, S$50<br><br><strong>Tue - Thu</strong><br>S$105, S$90, S$70, S$55<br><br><strong>Fri - Sun</strong><br>S$120, S$100, S$80, S$60</p>",
+    "promotions": [
+      {
+        "title": "Angel Complimentary Ticket"
+      },
+      {
+        "title": "Wild Rice Angels [Valid from 15 Jun 2026 onwards]"
+      },
+      {
+        "title": "Students (Local/Overseas) / Senior Citizens (aged 55 & above) / Full-time NSFs (Valid from 16 Jul 2026 onwards)"
+      }
+    ]
+  },
+  "1724160": {
+    "min_price": "67",
+    "max_price": "89",
+    "price": "S$67 - S$89",
+    "ticket_pricing": "<p><span style=\"color:black;\"><span style=\"font-family:&quot;Aptos&quot;,sans-serif;font-size:11.0pt;\"><strong>Blue Singles Rave: EDM/Pop</strong></span></span><br>19 Dec 2026, 12pm show: S$69<br>19 Dec 2026, 5pm show: S$79<br>19 Dec 2026, 10pm show: S$89<br><br><span style=\"color:black;\"><span style=\"font-family:&quot;Aptos&quot;,sans-serif;font-size:11.0pt;\"><strong>White Rave: Retro/Oldies</strong></span></span><br>26 Dec 2026, 12pm show: S$69<br>26 Dec 2026, 5pm show: S$79<br>26 Dec 2026, 10pm show: S$89<br><br><span style=\"color:black;\"><span style=\"font-family:&quot;Aptos&quot;,sans-serif;font-size:11.0pt;\"><strong>Black Rock Out: Rock/Emo</strong></span></span><br>2 Jan 2027, 12pm show: S$69<br>2 Jan 2027, 5pm show: S$79<br>2 Jan 2027, 10pm show: S$89<br><br><span style=\"color:black;\"><span style=\"font-family:&quot;Aptos&quot;,sans-serif;font-size:11.0pt;\"><strong>Pink Rave: Hip Hop/Latin</strong></span></span><br>9 Jan 2027, 12pm show: S$67<br>9 Jan 2027, 5pm show: S$79<br>9 Jan 2027, 10pm show: S$89<br>(General Admission)</p>",
+    "promotions": []
+  },
+  "lite_chinesechoralfestival9": {
+    "min_price": null,
+    "max_price": "0",
+    "price": null,
+    "ticket_pricing": "<p>Free Entry</p>",
+    "promotions": []
+  },
+  "cinema0127": {
+    "min_price": "0",
+    "max_price": null,
+    "price": null,
+    "ticket_pricing": "<p>Free, by registration</p>",
+    "promotions": []
+  }
+}
