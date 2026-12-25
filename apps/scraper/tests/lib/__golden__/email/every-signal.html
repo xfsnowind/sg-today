@@ -85,9 +85,10 @@
   - onepa: the abandoned-row check was skipped (partial read), so rows the listing no longer names go unreported this run.
   - database: Occurrence RPC fallback hits: 7 — prod DB may be missing the replace_event_occurrences migration (non-atomic writes).
 
-<b style="color:#1a7f37">✅ No action needed (8):</b>
+<b style="color:#1a7f37">✅ No action needed (9):</b>
   - luma: 3 listings are capped by the source itself; we deliberately read no further. 8+ days running; 1 new since the last run.
   - meetup: a listing is capped by the source itself; we deliberately read no further.
+  - sistic: 2 shows outside Singapore are not on the site, by choice: Skylark (Rivertown Arena); Low Tide (Various Venues, Atlantis). 14 days running; 1 new since the last run.
   - esplanade: the listing names 3 pages that are not live (HTTP 404: withdrawn, or not published yet); re-requested every run. 6 days running; 1 new since the last run.
   - sportshub: the listing names 1 page that is not live (HTTP 404: withdrawn, or not published yet); re-requested every run. 2 days running.
   - luma: the listing names 2 pages that are not live (HTTP 404: withdrawn, or not published yet); re-requested every run. NEW since the last run.

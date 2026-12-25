@@ -1859,6 +1859,31 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   排序不一样；并列刚好跨页时，会有活动不出现在任何一页（2026-12-24 的
   `life0227`）。某页出现重复活动时，会以该页边界为中心再读一次。仍有 id
   缺失时跳过废弃行检查，因为漏掉的演出可能还在售。
+- **只列新加坡的演出（#872）。** SISTIC 也卖日本、澳大利亚、新西兰、马来西亚和印尼的演出，而网站上看不出
+  演出在哪里。地点由 `placeOf`（`src/lib/handlers/sistic-place.ts`）判断，取下表里第一条符合的：
+
+  | SISTIC 怎么写 | 2026-12-25 的活动数 | 在哪里 |
+  | --- | --- | --- |
+  | 场馆的国家不是 15（SISTIC 给新加坡的 id） | 5 个：日本 4 个，新山 1 个，后者的 id 和普通活动一样 | 国外 |
+  | 场馆的国家是 15，并且有地图坐标 | 278 个，坐标都在新加坡 | 新加坡 |
+  | id 以 `axs-` 开头，或者标签是 `Japan`、`AUS & NZ` | 2 个，场馆都是 "Various Venues" | 国外；场馆文字写到 Singapore 时算巡演 |
+  | 场馆文字给每一站写一行日期，其中一站是国外的城市 | 没有 | 每一站都是国外城市时算国外；另有一站写着 Singapore 时算巡演 |
+  | 其他 | 7 个 | 新加坡 |
+
+  - 有证据才不列。标题不算证据，因为日本和韩国的艺人也来新加坡演出。什么都没写的演出照样列出。
+  - 光看国家不够：FOO FIGHTERS 在澳大利亚和新西兰巡演，场馆 "Various Venues" 的国家也是 15，只是没有
+    地图坐标。
+  - 巡演只列新加坡的那几站，日期、时间和场馆取自场馆文字。票价和说明只认以 "Singapore" 开头的那一行，
+    所以不会显示别的城市的票价。读不出新加坡是哪一天的巡演不列，摘要邮件在 Watch 里写出它。
+    **录下来的活动里没有这样的巡演**，所以这部分用编造的例子测试。
+  - **已知限制：** 在新加坡演好几晚、又没写钟点时，存成一段演期，中间没有演出的日子也算在内。
+  - 摘要邮件在 "No action needed" 下写明没列的有几个，并逐个写出名称和场馆。SISTIC 改了 id、标签或国家时，
+    这个数字会变小。
+  - 这些 id 仍然算列表里有的，所以已存的行不会被报成废弃行。已存的 active 行没人更新，还留在网站上，
+    所以 Watch 里有一行写出它，直到它变成 `cancelled`。
+    `supabase/maintenance/20261225-sistic-overseas-shows.sql` 处理 2026-12-23 为止存下的 16 行。
+  - 城市名用的是 `FOREIGN_VENUE_TOKENS`（`src/lib/handlers/foreign-places.ts`），也就是社交帖子的那份清单；
+    帖子自己仍然会检查每个场馆。
 - **`event_date_notes` 多会话。** 三种格式：EXPLICIT
   （`Sun, 5 Apr, 2pm`）、RECURRING（工作日模式 + 范围）、GROUPED
   （多个日期组）。EXPLICIT 有一种每个演出日一行的写法
@@ -2507,7 +2532,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
    加上这个源。
 2. 在 `collect` 里抓列表端点，把每条 item 标准化成 `ScraperEvent`，返回
    `{ events }`；没有可写的就返回 `null`。complete 的列表如果不止一页，
-   还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`。不要自己
+   还要返回 `coverage`；列表提到、但你没写的 id 放进 `unwritten`；不该上网站的活动
+   （例如东京的演出），id 放进 `leftOut`。不要自己
    调 `upsertEvents`，否则一个测试会变红。每个页面都用 `fetchTextRecorded` 或
    `fetchJsonRecorded`（`lib/fetch/fetch-recorded.ts`）请求，列表页带上
    `record: recordListingFailure`：被拒、网络错误、超时、body 中断，在你的

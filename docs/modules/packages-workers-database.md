@@ -142,6 +142,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `supabase/maintenance/20261223-visitsg-home-page-source-ids.sql` | Make the stored visitsg rows fit the new scraper at the merge into `main`: two new `source_id`s (#263) and their days (#860). Pending | 132 |
 | `supabase/maintenance/20261224-karaoke-category-answer.sql` | Correct one guessed category answer and delete a stray one (#790, pending) | 85 |
 | `supabase/maintenance/20261224-organiser-category-rules.sql` | Switch off 118 category rules that are only the name of an organiser, after listing the ones learned since (#796, pending) | 121 |
+| `supabase/maintenance/20261225-sistic-overseas-shows.sql` | Cancel the 16 stored SISTIC shows outside Singapore (#872, pending) | 95 |
 | `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |
 | `supabase/.gitignore` | CLI temp files | 8 |
 | `wrangler.toml` (root) | Cloudflare Pages project `sg-today`, output dir `apps/web/.vercel/output/static` | 4 |
