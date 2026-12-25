@@ -60,7 +60,8 @@ export const CHOSEN_LIMITS = {
     "meetup would change what the home page shows first, and the owner decided against that",
   luma:
     "the site refused the 98th of a run on 2026-12-25. The pages of the events that start " +
-    "first are read, and the others keep the times of the listing",
+    "first are read. The others keep the times of the listing, and a new one that it calls free " +
+    "is stored without a price",
 };
 
 function sayChosen(unread: Omit<Unread, "source"> & { source: keyof typeof CHOSEN_LIMITS }): void {
