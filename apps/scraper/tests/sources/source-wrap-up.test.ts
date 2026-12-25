@@ -65,6 +65,7 @@ import {
   ONEPA,
   SENTOSA_API,
   SENTOSA_PAGE,
+  SENTOSA_SITEMAP,
   SISTIC,
   VISITSG,
   esplanadePage,
@@ -87,8 +88,10 @@ import {
   onepaItem,
   onepaList,
   sentosaEvent,
+  sentosaEventPage,
+  sentosaListing,
   sentosaRefuses,
-  sentosaState,
+  sentosaUrl,
   sisticDetail,
   sisticEvent,
   siteWith,
@@ -324,15 +327,41 @@ const SOURCES: Source[] = [
   {
     name: "sentosa",
     run: scrapeSentosa,
+    // The third page's event is over: the sitemap still names it, and no row is written.
     goodDay: () => ({
-      [SENTOSA_API]: inTurn(sentosaMonth("sen-1", "sen-2"), sentosaMonth("sen-2", "sen-3")),
+      [SENTOSA_SITEMAP]: sitemap([1, 2, 3].map(sentosaUrl)),
+      [SENTOSA_PAGE]: sentosaListing,
+      [sentosaUrl(1)]: sentosaEventPage({ endDate: "2027-03-28T10:00:00Z" }),
+      [sentosaUrl(2)]: sentosaEventPage(),
+      [sentosaUrl(3)]: sentosaEventPage({
+        startDate: "2026-12-05T10:00:00Z",
+        endDate: "2026-12-05T15:00:00Z",
+      }),
     }),
-    noEvent: () => ({ [SENTOSA_API]: sentosaRefuses, [SENTOSA_PAGE]: "<html></html>" }),
-    // The API refuses and the page stands in: no row of an ended event is swept.
-    readInPart: () => ({
+    noEvent: () => ({
+      [SENTOSA_SITEMAP]: sitemap([]),
       [SENTOSA_API]: sentosaRefuses,
-      [SENTOSA_PAGE]: `<script id="__JSS_STATE__" type="application/json">${sentosaState}</script>`,
+      [SENTOSA_PAGE]: "<html></html>",
     }),
+    readInPart: () => ({
+      [SENTOSA_SITEMAP]: sitemap([1, 2].map(sentosaUrl)),
+      [SENTOSA_PAGE]: sentosaListing,
+      [sentosaUrl(1)]: sentosaEventPage(),
+      [sentosaUrl(2)]: fails,
+    }),
+    also: {
+      // The API's months stand in for the event pages, and ended rows are swept.
+      "the sitemap fails and the API answers": () => ({
+        [SENTOSA_SITEMAP]: fails,
+        [SENTOSA_API]: inTurn(sentosaMonth("sen-1", "sen-2"), sentosaMonth("sen-2", "sen-3")),
+      }),
+      // The API refuses and the page stands in: no row of an ended event is swept.
+      "the sitemap fails and the API refuses": () => ({
+        [SENTOSA_SITEMAP]: fails,
+        [SENTOSA_API]: sentosaRefuses,
+        [SENTOSA_PAGE]: sentosaListing,
+      }),
+    },
   },
   {
     name: "nparks",

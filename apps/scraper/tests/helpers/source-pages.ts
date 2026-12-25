@@ -168,7 +168,24 @@ export const sentosaEvent = {
   detailPageUrl: "/en/things-to-do/events/beach-party/",
 };
 export const sentosaRefuses = { code: 500, success: false };
-export const sentosaState = JSON.stringify({
+export const SENTOSA_SITEMAP = "https://www.sentosa.com.sg/sitemap.xml";
+export const sentosaUrl = (n: number) => `${SENTOSA_PAGE}show-${n}/`;
+/** An event page. Its `fields` are the values of `pageData.dataSourceFields`. */
+export const sentosaEventPage = (fields: Record<string, unknown> = {}) => {
+  const values = {
+    eventName: "Beach Countdown",
+    description: "<p>Dance by the sea.</p>",
+    startDate: "2027-03-05T10:00:00Z",
+    endDate: "2027-03-06T15:30:00Z",
+    ...fields,
+  };
+  const dataSourceFields = Object.fromEntries(
+    Object.entries(values).map(([name, value]) => [name, { value }]),
+  );
+  const state = { sitecore: { context: { pageData: { dataSourceFields } } } };
+  return `<script id="__JSS_STATE__" type="application/json">${JSON.stringify(state)}</script>`;
+};
+const sentosaState = JSON.stringify({
   sitecore: {
     route: {
       placeholders: {
@@ -182,6 +199,9 @@ export const sentosaState = JSON.stringify({
     },
   },
 });
+
+/** The events page, which lists one event. */
+export const sentosaListing = `<script id="__JSS_STATE__" type="application/json">${sentosaState}</script>`;
 
 export const VISITSG = "https://www.visitsingapore.com/whats-happening/all-happenings/";
 export const visitsgCard = JSON.stringify({

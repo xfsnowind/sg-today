@@ -24,6 +24,7 @@ it("the sources whose rows are checked against the listing", () => {
     "mandai",
     "natgallery",
     "nparks",
+    "sentosa",
     "sistic",
     "sportshub",
     "visitsg",
