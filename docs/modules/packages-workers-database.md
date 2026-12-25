@@ -221,7 +221,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - Workers have no tz database. They read SGT through `packages/types/src/time.ts`, which adds a fixed +8h. `ig-publisher` and `scraper-trigger` therefore list `@sg-today/types` as a dependency, and `@sg-today/integrations` for their alerts, so `pnpm deploy:cf` needs a `pnpm install` first.
 - `scraper-trigger` crons must equal `SCHEDULE_GROUPS.daily.cronUtc` and `scripts/scraper-run-guard.mjs`. `apps/scraper/tests/scraper-trigger/config-parity.test.ts` pins all three. See `docs/deployment-and-ops.md` section 1.
 - `image-proxy` `ALLOWED_HOSTS` is pinned against scraper image hosts by `apps/scraper/tests/lib/image-proxy-hosts.test.ts`. `CF_IMAGE_WIDTHS` is pinned against `apps/web/lib/image-variants.ts` by `workers/image-proxy/tests/cf-image.test.ts`.
-- `wrangler deploy` resets `[vars]`. `ig-publisher` ships `PUBLISH_ENABLED = "1"` while its `README.md` and the comment above the value say it ships as `"0"`.
+- `wrangler deploy` resets `[vars]`. `ig-publisher` ships `PUBLISH_ENABLED = "0"` since 2026-12-25 (Instagram is paused): a plain deploy posts nothing until the value is `"1"`.
 - Every worker reads secrets with `wrangler secret put`. `image-proxy` uses the anon key only.
 
 ## Overlap and duplication
