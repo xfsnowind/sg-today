@@ -12,10 +12,12 @@ import {
 } from "@sg-today/types";
 import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
 import {
+  MONTH,
   nextListed,
   parseEventDateExplicit,
   parseMultiSessionNotes,
   type ScheduleResult,
+  WEEKDAY,
   weekdaysFit,
 } from "../dates/schedule-parser.js";
 import {
@@ -681,10 +683,16 @@ export function hasShowsOfOneDay(detail: SisticDetailResponse, bounds: RunBounds
   return startDate === endDate && shows.length > 1 && shows.every(({ date }) => date === startDate);
 }
 
+/** A lost line break of `event_date`: "7.30pmSat, 9 January 2027", "7.30pm28 Feb 2027" (#862). */
+const LOST_BREAK = new RegExp(
+  String.raw`(?<=\d\s*[ap]m)(?=(?:${WEEKDAY},?\s+)?\d{1,2}\s+${MONTH}\b)`,
+  "gi",
+);
+
 /** The shows of a page that says nothing but their dates and times. */
 function showsByDate(detail: SisticDetailResponse, eventDate: string) {
   const text = `${detail.event_date ?? ""} ${detail.event_date_notes ?? ""}`;
-  return parseDatedSchedule(text, eventDate, "sistic");
+  return parseDatedSchedule(text.replace(LOST_BREAK, " "), eventDate, "sistic");
 }
 
 /**

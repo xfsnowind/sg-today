@@ -1876,7 +1876,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **场次可能写在 `event_date` 里（#531）。** 说明文字没写哪一天时，`parseDatedSchedule` 把这个
   字段和说明文字合起来读："Sat, 23 Jan 2027" 加上 "3pm & 8pm" 就是两场（#849）。只有全是写明日期的
   场次时才读。这个字段也写整段演期（`Wed, 8 Apr 2026, 7.30pm - Tue, 28 Apr 2026, 7.30pm`），
-  `parseOccurrenceText` 会把它当成两场。
+  `parseOccurrenceText` 会把它当成两场。连演两晚的音乐会，页面写成两行，`event_date` 却丢了中间的换行：
+  "Fri, 8 January 2027, 7.30pmSat, 9 January 2027, 7.30pm" 是两晚各一场（#862）。只有钟点后面紧跟着
+  日期时，才当成另起一行。
 - **一天两场就是两个场次（#849）。** SISTIC 把这样的活动列在一天，库里以前只有第一场的时间，所以到了
   中午，页面就说晚上那场已经开始了。
 - **一个活动的演期，由 listing 和详情页一起决定（#826、#844、#849）。** 只演一晚的演出和演六周的
