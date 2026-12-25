@@ -201,6 +201,8 @@ export interface TicketClass {
   category?: string;
   donation?: boolean;
   hidden?: boolean;
+  /** True for a ticket that costs nothing, which then has no `cost`. */
+  free?: boolean;
   cost?: { value?: number; currency?: string };
   /** One of `SALE_STATUSES`. */
   on_sale_status?: string;
@@ -220,13 +222,15 @@ const isOffered = (ticket: TicketClass): boolean => !ticket.donation && !ticket.
 const isAdmission = (ticket: TicketClass): boolean =>
   isOffered(ticket) && ticket.category !== "add_on";
 
+/** The ticket says that it costs nothing. One that only lacks a cost says nothing. */
+const isFreeTicket = (ticket: TicketClass): boolean =>
+  ticket.free === true || ticket.cost?.value === 0;
+
 /**
- * The tickets that make the price: the paid ones on sale now, because nobody
+ * The paid tickets that make the price: the ones on sale now, because nobody
  * can pay the price of an early bird that is gone (#865), and every paid one
- * when none is on sale. Zero-cost tickets are typically the RSVP rows of an
- * event with one paid and one free option. A genuinely free event has only
- * donation and zero-cost tickets, so this is empty. Add-ons count only where
- * entry has no price: whether such an event is free is #869.
+ * when none is on sale. A free event has only donation and zero-cost tickets,
+ * so this is empty. Add-ons count only where entry has no price.
  */
 export function pricedTickets(classes: TicketClass[]): TicketClass[] {
   const paid = classes.filter((tc) => isOffered(tc) && (tc.cost?.value ?? 0) > 0);
@@ -248,16 +252,26 @@ export function soldOutFromTicketClasses(data: TicketClassesAnswer): boolean | n
   return admission.length > 0 && allGone ? true : null;
 }
 
+/**
+ * The range from the cheapest to the dearest of `pricedTickets`. It starts at 0
+ * when a visitor can still choose between a free ticket and a paid one: the site
+ * then says "Free – S$19", also when the free one is only an RSVP (#869, the
+ * owner's decision). Such an event is not free.
+ */
 export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree | null {
   const apiIsFree = data.is_free === true;
-  const paid = pricedTickets(data.ticket_classes ?? []);
+  const classes = data.ticket_classes ?? [];
+  const paid = pricedTickets(classes);
 
   if (paid.length === 0) {
     return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
   }
 
+  const hasFreeEntry =
+    paid.some(isOnSale) &&
+    classes.some((tc) => isAdmission(tc) && isFreeTicket(tc) && isOnSale(tc));
   const cents = paid.map((tc) => tc.cost!.value as number);
-  const min = Math.min(...cents) / 100;
+  const min = hasFreeEntry ? 0 : Math.min(...cents) / 100;
   const max = Math.max(...cents) / 100;
   const currency = paid[0].cost?.currency ?? "SGD";
 

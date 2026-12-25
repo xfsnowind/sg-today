@@ -91,7 +91,9 @@ One complete HTML page per slide in `{post dir}/slides/`:
 **Every event slide carries:** a title in the platform's language (rednote: natural
 Chinese ≤ 14 chars, not a literal translation, plus the original title as a smaller
 Latin line), date + weekday + time (`10月3日 周六 · 晚上7点` / `Sat 3 Oct · 7pm`),
-venue, price (`price_fact.text`; `unknown` → `详情见官网` / `See official page`),
+venue, price (`price_fact.text` as it is, already in the post's language; `免费 – $19` /
+`Free – $19` has free tickets AND paid ones, so never shorten it to 免费 / Free;
+`unknown` → `详情见官网` / `See official page`),
 2–3 selling points, and the brand: a small `SG TODAY · {kicker}`, the `NN / TOTAL`
 index, and `sgtoday.sg` (instagram only: a RedNote slide carries no URL at all).
 Body text ≥ 22px; nothing under 18px.

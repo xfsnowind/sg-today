@@ -718,6 +718,8 @@ This matches the existing `classifyPrice()` rule in `price-verify.ts`.
 >    - **NEVER** `price_unverifiable` when a Free signal was found.
 >    - Exception: the text also asks an amount as a donation (`readDonation`) → not free;
 >      take that amount as the price and go to 2.
+>    - Exception: a free ticket on sale beside a paid one → `is_free=false`, `price_min` 0 and
+>      `price_max` the dearest price are right (#869); go to 2.
 > 2. Did the source page emit a numeric price?
 >    - YES + DB has price → compare ±1 SGD (`price_correct`/`price_wrong`)
 >    - YES + DB price null → `price_missing`

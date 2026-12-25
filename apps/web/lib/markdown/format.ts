@@ -1,5 +1,12 @@
 import type { Event, Venue } from "@sg-today/types";
-import { eventLastDay, isDateOnlyEnd, isSGTMidnight, sgtDayOf, sgtParts } from "@sg-today/types";
+import {
+  eventLastDay,
+  isDateOnlyEnd,
+  isSGTMidnight,
+  paidBesideFree,
+  sgtDayOf,
+  sgtParts,
+} from "@sg-today/types";
 import { isAllDayEvent, PLACEHOLDER_HOUR_THRESHOLD } from "@/lib/events/classify";
 import { prettySourceName } from "@/lib/source-utils";
 
@@ -85,6 +92,8 @@ function trimDescription(text: string): string {
 
 export function formatPriceLine(event: Event): string {
   if (event.is_free) return "Free";
+  const paidPrice = paidBesideFree(event);
+  if (paidPrice !== null) return `Free – S$${paidPrice}`;
   const { price_min: lo, price_max: hi } = event;
   if (lo == null && hi == null) return "";
   if (lo != null && hi != null) {
