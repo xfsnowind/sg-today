@@ -15,9 +15,6 @@
  * Past midnight dates are intentionally NOT flagged: a legitimate "exhibition
  * opened in 2025" date is indistinguishable from a stale placeholder, and
  * natgallery's prose-lift path (`applyWhenProse`) already handles them.
- *
- * Generalises `handlers/heritage-fest-date.ts:looksLikeHeritagePlaceholder` with
- * the midnight + far-future heuristic.
  */
 export function looksLikePlaceholderInstant(iso: string | null | undefined): boolean {
   if (!iso || typeof iso !== "string") return true;

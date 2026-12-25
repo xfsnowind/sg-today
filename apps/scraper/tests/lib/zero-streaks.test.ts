@@ -80,7 +80,7 @@ describe("KNOWN_EMPTY_SOURCES", () => {
 
   it("does not contain sources whose emptiness is a real break", () => {
     // Guard against someone "silencing" a real outage by adding it here.
-    for (const s of ["sportshub", "esplanade", "mandai", "heritage-museum", "heritage-fest"]) {
+    for (const s of ["sportshub", "esplanade", "mandai"]) {
       expect(KNOWN_EMPTY_SOURCES.has(s)).toBe(false);
     }
   });

@@ -108,39 +108,6 @@ const SCHEDULES: ScraperSchedule[] = [
   { source: "meetup", label: "Meetup", ...SCRAPE_DEFAULTS },
 
   // Disabled
-  // heritage.sg's CloudFront returns HTTP 403 to datacenter ASNs. Verified
-  // 2026-08-24 from the Azure `eastus` GitHub runner and an unrelated cloud
-  // proxy; the same parsers return 13 and 127 events from a Singapore IP, and
-  // robots.txt allows all. So the block is IP-based, not a parser break and not
-  // a ToS refusal — nothing in this repo can fix it, and it stayed dry for 43
-  // consecutive days while occupying the digest's ACTION REQUIRED line daily.
-  //
-  // Disabled rather than deleted, and deliberately NOT added to
-  // KNOWN_EMPTY_SOURCES: silencing a live source that still 403s is what that
-  // set's guard test exists to prevent. Disabling stops the request entirely,
-  // so there is no failure left to report. `sources/heritage.ts` and its tests
-  // are kept intact — re-enable both rows here the day an SG egress path
-  // (residential proxy / self-hosted SG runner) exists.
-  {
-    source: "heritage-museum",
-    label: "Heritage (NHB Museums)",
-    group: "disabled",
-    cron: "",
-    timezone: "Asia/Singapore",
-    frequency: "Disabled",
-    enabled: false,
-    disabledReason: "heritage.sg CloudFront 403s datacenter IPs — needs an SG egress path",
-  },
-  {
-    source: "heritage-fest",
-    label: "Singapore HeritageFest",
-    group: "disabled",
-    cron: "",
-    timezone: "Asia/Singapore",
-    frequency: "Disabled",
-    enabled: false,
-    disabledReason: "heritage.sg CloudFront 403s datacenter IPs — needs an SG egress path",
-  },
   {
     source: "reddit",
     label: "Reddit (r/singapore)",

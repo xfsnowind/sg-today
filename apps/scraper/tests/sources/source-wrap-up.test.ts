@@ -36,7 +36,6 @@ import { scrapeActiveSG } from "../../src/sources/activesg.js";
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { scrapeHeritageFest, scrapeHeritageMuseum } from "../../src/sources/heritage.js";
 import { scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMandai } from "../../src/sources/mandai.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
@@ -53,7 +52,6 @@ import {
   ESPLANADE,
   EVENTBRITE,
   GBTB,
-  HERITAGE,
   KALLANG,
   LUMA,
   MANDAI,
@@ -71,14 +69,12 @@ import {
   esplanadePage,
   esplanadeUrl,
   eventbriteEvent,
-  festCard,
   gbtbItem,
   jsonLd,
   kallangCard,
   kallangShows,
   lumaEntry,
   meetupList,
-  museumCard,
   natgalleryPage,
   natgalleryUrl,
   nextData,
@@ -450,29 +446,6 @@ const SOURCES: Source[] = [
     noEvent: () => ({ [MEETUP_API]: meetups(LAST) }),
     readInPart: () => ({
       [MEETUP_API]: inTurn(meetups({ hasNextPage: true, endCursor: "c" }, "1"), fails),
-    }),
-  },
-  {
-    name: "heritage-museum",
-    run: () => scrapeHeritageMuseum(),
-    goodDay: () => ({
-      [HERITAGE]: "<html></html>",
-      [`${HERITAGE}/changichapelmuseum/`]: museumCard,
-      [`${HERITAGE}/brasbasahbugis/`]: museumCard.replace("changichapelmuseum", "brasbasahbugis"),
-    }),
-    noEvent: () => ({ [HERITAGE]: "<html></html>" }),
-    readInPart: () => ({ [HERITAGE]: fails, [`${HERITAGE}/changichapelmuseum/`]: museumCard }),
-  },
-  {
-    name: "heritage-fest",
-    run: () => scrapeHeritageFest(),
-    goodDay: () => ({
-      [HERITAGE]: festCard(1).replace("1 May 2027", "9, 16, 23 May 2027") + festCard(2),
-    }),
-    noEvent: () => ({ [HERITAGE]: "<html></html>" }),
-    readInPart: () => ({
-      [HERITAGE]: `${festCard(1)}<a href="?page=2">2</a>`,
-      [`${HERITAGE}/sgheritagefest/programmes?page=2`]: fails,
     }),
   },
   {
