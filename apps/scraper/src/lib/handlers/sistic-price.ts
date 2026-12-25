@@ -366,7 +366,10 @@ interface Price {
  * Only such a price ends with its sale. After a presale, a priority sale or one for cardmembers the
  * tickets are on sale to all, and can cost the same.
  */
-const EARLY_PRICE_RE = /\bearly[\s-]?birds?\b|\bpromo|\bsuper[\s-]?savers?\b|\bintroductory\b/i;
+const EARLY_PRICE_RE =
+  /\bearly[\s-]?birds?\b|\bpromo(?:tion(?:al)?)?s?\b|\bsuper[\s-]?savers?\b|\bintroductory\b/i;
+const isEarlyPrice = (text: string) =>
+  EARLY_PRICE_RE.test(text) && !/\bpre[\s-]?sales?\b/i.test(text);
 
 /**
  * The prices of the page and who can pay each today. Every line with a price counts, in whatever form:
@@ -383,7 +386,7 @@ function pricesOf(html: string, today: string): Price[] {
     if (amounts.length === 0) {
       // An empty line can stand between the days and their prices.
       if (line.trim() !== "" || !isAbovePrices) {
-        isOver = endsBefore(today, line) && EARLY_PRICE_RE.test(`${above} ${line}`);
+        isOver = endsBefore(today, line) && isEarlyPrice(`${above} ${line}`);
         above = line;
       }
       isAbovePrices = true;
@@ -391,7 +394,7 @@ function pricesOf(html: string, today: string): Price[] {
     }
     isAbovePrices = false;
     const read = buyerOf(line);
-    const isEnded = isOver || (EARLY_PRICE_RE.test(line) && endsBefore(today, line));
+    const isEnded = isOver || (isEarlyPrice(line) && endsBefore(today, line));
     const buyer = isEnded ? "others" : read.buyer;
     prices.push(...amounts.map((amount) => ({ ...read, amount, buyer })));
   }

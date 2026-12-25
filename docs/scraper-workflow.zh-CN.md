@@ -2080,7 +2080,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     双人票、整桌、套餐、VIP。摘要邮件在 Watch 里写出这样的活动。
   - 票名里的 fee、voucher、deposit 说的是票价含什么，不是谁能买：“General Admission
     (incl. booking fee): S$25” 不变。课程套票是一个人买的：“Package of 4 sessions”。
-    只有早鸟价会随日期结束。预售、优先购票、持卡人专场结束之后，票向所有人开放。
+    只有写明 early bird、promotion、super saver、introductory 的价格会随日期结束。预售、
+    优先购票、持卡人专场结束之后，票向所有人开放。
   - 贵一倍以上的票，票名要写明是成人票。和 “Child: S$12” 并列的 “Family Room:
     S$45” 不是一个人的票。
   - `nyecruise1226` 在 listing 里是 S$295 到 S$315，没算 10% 服务费和 9% 消费税；页面上
