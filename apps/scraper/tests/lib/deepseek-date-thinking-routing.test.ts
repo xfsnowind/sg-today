@@ -222,7 +222,7 @@ describe("the request body carries the routing decision", () => {
     vi.stubGlobal("fetch", fetchMock as never);
     const mod = await import("../../src/lib/deepseek/deepseek.js");
     mod._resetDeepSeekThrottle();
-    await mod.callDeepSeek("heritage-fest", rawText, ctx as never);
+    await mod.callDeepSeek("mandai", rawText, ctx as never);
     return JSON.parse((fetchMock.mock.calls[0] as never as [string, { body: string }])[1].body);
   }
 

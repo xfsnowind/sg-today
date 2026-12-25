@@ -428,6 +428,30 @@ describe("digest health summary", () => {
     expect(subject).not.toContain("ACTION REQUIRED");
   });
 
+  // #872: SISTIC sells shows in Tokyo and Sydney too. The site leaves them out by choice, and the
+  // digest says which every run, so that a show left out by mistake is seen.
+  const OVERSEAS = [
+    { id: "axs-one", sample: "One (Odaiba Big Top)", history: days(12) },
+    { id: "axs-two", sample: "Two (Various Venues, Japan)", history: { ...days(1), isNew: true } },
+  ].map(({ id, ...rest }) => ({
+    source: "sistic",
+    selector: "shows outside Singapore",
+    detail: `${id} is outside Singapore, so it is not on the site`,
+    subject: id,
+    kind: "overseas" as const,
+    ...rest,
+  }));
+
+  it("names the shows outside Singapore on one line that needs nobody", async () => {
+    const { subject, text } = await send({ structureWarnings: OVERSEAS });
+    expect(tier(healthOf(text), "✅ No action needed (1)")).toContain(
+      "  - sistic: 2 shows outside Singapore are not on the site, by choice: " +
+        "One (Odaiba Big Top); Two (Various Venues, Japan). 12 days running; 1 new since the last run.",
+    );
+    expect(healthOf(text)).not.toContain("Parser structure changed");
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
   // PR #219 review: the Eventbrite 404 sweep HEADs up to 500 pages a run. A few
   // failures among them are network weather, so the sweep marks them
   // `scattered` and they watch; a block arrives without the mark and escalates.
@@ -460,6 +484,7 @@ describe("digest health summary", () => {
       TODAY,
       { structureWarnings: [SKIPPED_CHECK] },
       { structureWarnings: [UNWRITTEN] },
+      { structureWarnings: OVERSEAS },
       { fetchFailures: [SCATTERED] },
       { fetchFailures: [{ ...SCATTERED, scattered: undefined }] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },

@@ -867,7 +867,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -880,7 +880,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -893,7 +893,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -906,7 +906,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -919,7 +919,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -932,7 +932,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -945,7 +945,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -971,7 +971,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -984,7 +984,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -997,7 +997,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1010,7 +1010,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1023,7 +1023,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1036,7 +1036,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1049,7 +1049,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1062,7 +1062,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     },
     {
@@ -1075,7 +1075,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "price": "Free",
       "price_fact": {
         "kind": "free",
-        "text": "Free"
+        "text": "免费"
       }
     }
   ]

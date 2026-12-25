@@ -125,7 +125,7 @@ async function page(url: unknown) {
 }
 
 type Payload = {
-  events: Array<{ source_url: string; title: string; price_fact: { kind: string } }>;
+  events: Array<{ source_url: string; title: string; price_fact: { kind: string; text: string } }>;
   dateRange: string;
   releaseDate: string;
   cover_template: string;
@@ -201,9 +201,10 @@ describe("social:phase-a and social:select on one fixture", () => {
 
   it("carry the authoritative price on every pick", () => {
     const [list] = payloads();
-    const byTitle = new Map(list.events.map((e) => [e.title, e.price_fact.kind]));
-    expect(byTitle.get("Esplanade Jazz on the Waterfront")).toBe("free");
-    expect(byTitle.get("Chinatown Heritage Walking Tour")).toBe("paid");
+    const byTitle = new Map(list.events.map((e) => [e.title, e.price_fact]));
+    // A RedNote slide prints the text as it is, so it is in Chinese.
+    expect(byTitle.get("Esplanade Jazz on the Waterfront")).toEqual({ kind: "free", text: "免费" });
+    expect(byTitle.get("Chinatown Heritage Walking Tour")?.kind).toBe("paid");
   });
 
   it("each leave a placeholder post.json for the next post's dedup", () => {

@@ -1,7 +1,7 @@
 /**
  * Audit price accuracy for the SG Today event scrapers.
  *
- * For each active source (skipping `activesg` stub and `reddit` discussions),
+ * For each active source (skipping the `activesg` stub),
  * sample 20 random upcoming events from the events table, fetch the source
  * URL, and compare DB price fields (price_min/price_max/currency/is_free)
  * against what the live page reports.

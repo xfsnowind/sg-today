@@ -18,7 +18,7 @@ import {
   hasFeeContextBefore,
   toNumber,
 } from "../handlers/_price-base.js";
-import { pricedTickets, type TicketClass } from "../handlers/eventbrite.js";
+import { pricedTickets, priceFromTicketClasses, type TicketClass } from "../handlers/eventbrite.js";
 import { kallangOwnPart } from "../handlers/kallang-detail.js";
 import { extractTicketBlock, parseTicketPrice } from "../handlers/natgallery-ticket.js";
 
@@ -140,38 +140,26 @@ export interface EventbriteEventJson {
 
 /**
  * `ticket_classes[].cost.value` is the user-visible cost in cents, what the
- * scraper stores (`src/sources/eventbrite.ts`), of the same tickets. `ticket_availability` holds
+ * scraper stores, read by the same function. `ticket_availability` holds
  * fee-inclusive prices (cost + EB service fee, ~5-10%) and is only the fallback
  * for an event without ticket classes. See
  * docs/audits/event/2026-06-21-price-fix-plan.md P0a. Null when the answer
  * holds neither, so the caller goes on to the page.
  */
 export function observeEventbriteApi(data: EventbriteEventJson): Observed | null {
-  const apiIsFree = data.is_free === true;
   const classes = data.ticket_classes ?? [];
-  const paid = pricedTickets(classes);
+  const price = priceFromTicketClasses(data);
 
-  if (paid.length > 0) {
-    const cents = paid.map((tc) => tc.cost!.value as number);
-    const minN = Math.min(...cents) / 100;
-    const maxN = Math.max(...cents) / 100;
-    const cur = paid[0].cost?.currency ?? "SGD";
+  if (price) {
+    const { min, max, currency, isFree } = price;
     return {
-      priceMin: minN,
-      priceMax: maxN,
-      currency: cur,
-      isFree: false,
-      notes: `EB ticket_classes: ${paid.length} paid tier(s), min=${minN} max=${maxN} cur=${cur}`,
-    };
-  }
-
-  if (apiIsFree) {
-    return {
-      priceMin: 0,
-      priceMax: 0,
-      currency: "SGD",
-      isFree: true,
-      notes: `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`,
+      priceMin: min,
+      priceMax: max,
+      currency,
+      isFree,
+      notes: isFree
+        ? `EB ticket_classes: ${classes.length} class(es), all donation/hidden/zero — free`
+        : `EB ticket_classes: ${pricedTickets(classes).length} paid tier(s), min=${min} max=${max} cur=${currency}`,
     };
   }
   // Only hidden or donation tickets on an event that is not free: the page

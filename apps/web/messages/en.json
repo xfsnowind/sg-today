@@ -2,7 +2,7 @@
   "metadata": {
     "siteTitle": "SG Today — Singapore Events & Things to Do",
     "siteShortName": "SG Today",
-    "siteDescription": "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed daily from 20+ sources, always free."
+    "siteDescription": "Find what's on in Singapore today — concerts, exhibitions, markets, workshops. Refreshed daily from {sources} sources, always free."
   },
   "nav": {
     "mainNavAriaLabel": "Main navigation",
@@ -128,6 +128,7 @@
   },
   "eventCard": {
     "soldOut": "Sold out",
+    "freeToPaid": "Free – {price}",
     "ended": "Ended",
     "newBadge": "New",
     "ticketsOpenSoon": "Tickets soon",
@@ -361,12 +362,12 @@
     "eventCount": "{count, plural, one {# event} other {# events}}",
     "eventsWord": "{count, plural, one {event} other {events}}",
     "noEvents": "No events {dateLabel} — try a different date.",
-    "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed daily from 20+ official sources.",
-    "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed daily from 20+ official sources."
+    "citationDefault": "{count} things to do in Singapore {dateLabel}, refreshed daily from {sources} official sources.",
+    "citationCategory": "{count} {categoryLabel} events in Singapore {dateLabel}, refreshed daily from {sources} official sources."
   },
   "about": {
     "metaTitle": "About SG Today",
-    "metaDescription": "A non-commercial Singapore events aggregator covering Eventbrite, SISTIC, NParks, OnePA, NLB and 15+ more — refreshed daily, free to use, no tickets sold.",
+    "metaDescription": "A non-commercial Singapore events aggregator covering {sources} sources, Eventbrite, SISTIC, NParks, OnePA and NLB among them — refreshed daily, free to use, no tickets sold.",
     "backLink": "← SG Today",
     "h1": "About SG Today",
     "introPre": "SG Today is a ",
@@ -518,9 +519,8 @@
   },
   "seo": {
     "home": {
-      "title": "Things to Do in Singapore Today — 20+ Sources",
-      "ogTitle": "Things to Do in Singapore Today",
-      "description": "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources."
+      "title": "Things to Do in Singapore Today",
+      "description": "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from {sources} official sources."
     },
     "dates": {
       "today": "Today",
@@ -531,7 +531,7 @@
     },
     "dateTitle": "Singapore Events {date}",
     "dateDescriptions": {
-      "today": "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed daily from 20+ official sources.",
+      "today": "Discover events happening in Singapore today — concerts, exhibitions, markets, workshops, sports and more. Refreshed daily from {sources} official sources.",
       "tomorrow": "Plan ahead with events happening in Singapore tomorrow — concerts, exhibitions, workshops, food events and more. Refreshed daily.",
       "weekend": "Discover the best events happening this weekend in Singapore — concerts, exhibitions, markets, outdoor activities and more. Refreshed daily.",
       "week": "Browse all events happening in Singapore this week — concerts, exhibitions, workshops, food festivals and more. Refreshed daily.",

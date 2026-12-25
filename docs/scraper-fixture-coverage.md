@@ -33,7 +33,6 @@ under `apps/scraper/tests/fixtures/<source>/`. The shared loader is
 | `visitsg` (STB) | 2 HTML | `extractCards`, `isVisitSgFree`, `toSourceId`, `extractEventJsonLd` (venue lift) | "Free Programmes" pill marker, "S$25" price short-circuit, "complimentary" prose, "Free shipping with $80 ticket" decoy, Esplanade venue JSON-LD lift |
 | `natgallery` (National Gallery) | 3 HTML | `extractEventJsonLd`, `extractTicketBlock`, `parseTicketPrice`, `computeIsFree`, `looksLikePlaceholderEnd`, `looksLikePlaceholderStart` | Standard $20 exhibition, free talk with "Free admission" prose, year-3000 endDate sentinel |
 | `nparks` | 3 HTML | `parseEventCards` | "Free" pill → is_free=true, "Donation of $300 per tree" → paid (#511), regular paid workshop |
-| `heritage-fest` | 2 HTML | `parseFestCards`, `parseHeritageFestDate`, `maxFestPage` | Multi-month comma list "21 May, 28 May, 4, 11 Jun" (cluster year-inference fix), bare "17 May" no-time, date-range BAIL → DeepSeek backstop |
 
 **Per-commit summary:**
 
@@ -97,7 +96,6 @@ on the live web; add fixtures when they accrue a documented regression.
 | `luma` | `__NEXT_DATA__` hydration blob; existing tests already pin the absolute-UTC `start_at` contract | Trimmed `__NEXT_DATA__` script blob with one series parent + two child events (series-drop behaviour) |
 | `esplanade` | Sitemap + JSON-LD; recently added | Sitemap XML excerpt + one detail-page JSON-LD with `subEvent[]` |
 | `sentosa` | Sitemap + JSON-LD; recently added | Detail page HTML with JSON-LD + the venue-strip behaviour |
-| `heritage-museum` | Ongoing exhibitions, no dated sessions, low audit signal | One museum listing page per sub-site (changichapel / reflectionsatbukitchandu / brasbasahbugis) |
 
 ## Patterns established
 
@@ -109,13 +107,13 @@ For future fixture work, follow what the first cut did:
 2. **Mock only when the source file transitively imports supabase / upsert
    / an autofix backstop.** Three lines of `vi.mock(...)` at the top of the
    test file are enough; never wrap the parser in a runner.
-3. **Frozen `Date` for time-dependent parsers** (e.g. `parseHeritageFestDate`).
-   The "year inference" path drifts with the system clock; pass a frozen
-   `now` rather than relying on `new Date()`.
+3. **Frozen `Date` for time-dependent parsers.** The "year inference" path
+   drifts with the system clock; pass a frozen `now` rather than relying on
+   `new Date()`.
 4. **Use UTC ISO comparisons** for date assertions where the parser writes
    UTC strings. `2026-05-17 SGT midnight === 2026-05-16T16:00:00.000Z UTC`
    — the canonical form is what lands in the DB.
 5. **Pin negative-shape contracts** too. "parser returns null on
-   this input" (e.g. heritage-fest date range, JSON-LD placeholder
-   sentinel) is just as important as the happy path — the DeepSeek
-   backstop only fires when the parser correctly bails.
+   this input" (e.g. the JSON-LD placeholder sentinel) is just as important as
+   the happy path — the DeepSeek backstop only fires when the parser correctly
+   bails.

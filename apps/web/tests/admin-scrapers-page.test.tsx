@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import AdminScrapersPage from "@/app/admin/scrapers/page";
+import { getScraperSchedules } from "@/lib/admin/scraper-schedule";
 
 vi.mock("@/lib/supabase", () => ({
   getSupabase: () => ({
@@ -10,6 +11,11 @@ vi.mock("@/lib/supabase", () => ({
     },
   }),
 }));
+
+vi.mock("@/lib/admin/scraper-schedule", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/admin/scraper-schedule")>();
+  return { ...real, getScraperSchedules: vi.fn(real.getScraperSchedules) };
+});
 
 describe("/admin/scrapers page", () => {
   it("renders the page heading", () => {
@@ -63,11 +69,23 @@ describe("/admin/scrapers page", () => {
     expect(values).not.toMatch(/daily at 04:00/i);
   });
 
-  it("shows the disabled reddit source with its reason", () => {
+  it("shows a disabled source with its reason", () => {
+    vi.mocked(getScraperSchedules).mockReturnValueOnce([
+      {
+        source: "blocked-site",
+        label: "Blocked Site",
+        group: "disabled",
+        cron: "",
+        timezone: "Asia/Singapore",
+        frequency: "Disabled",
+        enabled: false,
+        disabledReason: "refuses requests from datacenter IPs",
+      },
+    ]);
     render(<AdminScrapersPage />);
-    const text = document.body.textContent ?? "";
-    expect(text.toLowerCase()).toContain("reddit");
-    expect(text).toMatch(/disabled|low content quality/i);
+    const section = screen.getByRole("heading", { name: "Disabled" }).closest("section");
+    expect(section).toHaveTextContent("blocked-site");
+    expect(section).toHaveTextContent("refuses requests from datacenter IPs");
   });
 
   it("renders frequency values in read-only inputs", () => {

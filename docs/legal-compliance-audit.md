@@ -4,6 +4,7 @@
 **Scope:** All 15 data sources scraped by the SG Today event aggregator
 **Jurisdiction:** Singapore
 **Status:** Research summary, NOT legal advice
+**Update 2026-12-25:** the Reddit and HeritageSG sources were deleted, so what is written about them below needs no action.
 
 ---
 

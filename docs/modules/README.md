@@ -99,7 +99,7 @@ Two passes read the code. The first looked for dead code and duplication and wro
 | Job | Copies | Findings |
 | --- | --- | --- |
 | Page through a Supabase table until the count is reached | One walk, `fetchAllPages` in `packages/supabase-client`, for the admin lists, the sitemap, the social event pool and the scraper's caches and row checks (#147). `dedup.ts`, `audit.ts`, `audit-sweeps.ts`, `zero-streaks.ts` and a few scripts keep a loop of their own | PWD-01, PIPE-05, PCD-06, WEB-06, OPS-07 |
-| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`. Some sources and their handlers still write `+08:00` strings by hand, and `sources/heritage.ts` (frozen) adds the eight hours itself | PIPE-11 |
+| Convert between SGT and UTC, or get the SGT day | The web app, the packages and the workers share `packages/types/src/time.ts`. The scraper's `lib/` and the social scripts use `lib/dates/sgt-time.ts`. Some sources and their handlers still write `+08:00` strings by hand | PIPE-11 |
 | Build and send a DeepSeek request | Four request literals in the scraper (date, price, category, on-sale) and a fifth in `apps/web/lib/admin/admin-deepseek.ts` for the two admin routes | PCD-02, PCD-04, PIPE-09, PWD-03, WEB-04 |
 | Expand a recurring schedule into occurrences | One in `lib/occurrences/pending-occurrences.ts` for luma, meetup, esplanade, sportshub and eventbrite. gbtb, sistic and natgallery have rules of their own | PIPE-02, DATE-02 |
 

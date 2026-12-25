@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { SHARE_IMAGE } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // No `runtime = "edge"`: the build then draws this once, into a file. On the
 // edge a function drew it again for every app that asked.
@@ -146,7 +147,7 @@ export default function OpengraphImage() {
             color: "rgba(255, 255, 255, 0.85)",
           }}
         >
-          20+ sources · Updated daily
+          {`${SOURCE_COUNT} sources · Updated daily`}
         </div>
       </div>
     </div>,

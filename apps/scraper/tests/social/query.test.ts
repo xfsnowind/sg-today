@@ -121,6 +121,14 @@ describe("scoreEvent", () => {
       const cheap = makeEvent({ is_free: false, price_min: 15 });
       expect(scoreEvent(headliner, "value")).toBeGreaterThan(scoreEvent(cheap, "value"));
     });
+
+    // #869: 2006240100146, a party with free entry and drinks for 35.85.
+    it("scores an event by its paid ticket when it has a free one too", () => {
+      const paid = { is_free: false, price_max: 35.85, source: "eventbrite" };
+      const both = makeEvent({ ...paid, price_min: 0 });
+      const paidOnly = makeEvent({ ...paid, price_min: 35.85 });
+      expect(scoreEvent(both, "value")).toBe(scoreEvent(paidOnly, "value"));
+    });
   });
 
   describe("with valueBias: 'balanced'", () => {
@@ -253,6 +261,18 @@ describe("formatEventPrice", () => {
   it("prints a fractional amount with two decimals", () => {
     expect(formatEventPrice(false, 29, 52.2)).toBe("$29–$52.20");
     expect(formatEventPrice(false, 12.5, 12.5)).toBe("$12.50");
+  });
+
+  // #869: "$0–$19" hides that a reader can get in for nothing.
+  it("names the free ticket beside the dearest paid one", () => {
+    expect(formatEventPrice(false, 0, 19, "SGD", "eventbrite")).toBe("Free – $19");
+    expect(formatEventPrice(false, 0, 35.5, "USD", "eventbrite")).toBe("Free – US$35.50");
+  });
+
+  // onepa's 0 can be the rate of a toddler: a pedal boat for hire was 0 to 12.
+  it("calls no ticket free when the source does not say whose price the 0 is", () => {
+    expect(formatEventPrice(false, 0, 12, "SGD", "onepa")).toBe("$0–$12");
+    expect(formatEventPrice(false, null, 12, "SGD", "onepa")).toBe("Up to $12");
   });
 
   it("keeps the bare $ for SGD or an unknown currency", () => {

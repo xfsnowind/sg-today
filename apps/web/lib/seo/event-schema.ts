@@ -2,6 +2,7 @@ import {
   eventLastDay,
   isDateOnlyEnd,
   isSGTMidnight,
+  paidBesideFree,
   sgtDayOf,
   type Event,
   type EventTimes,
@@ -79,11 +80,23 @@ export function buildEventSchema(event: {
       ? `$${event.price_min}–$${event.price_max}`
       : null;
 
+  const paidPrice = paidBesideFree(event);
+
   let offers: Record<string, unknown> | undefined;
   if (event.is_free) {
     offers = {
       "@type": "Offer",
       price: 0,
+      priceCurrency: "SGD",
+      ...(availability ? { availability } : {}),
+      ...(offerUrl ? { url: offerUrl } : {}),
+    };
+  } else if (paidPrice !== null) {
+    // An `Offer` has one price, and 0 alone would call the event free.
+    offers = {
+      "@type": "AggregateOffer",
+      lowPrice: 0,
+      highPrice: paidPrice,
       priceCurrency: "SGD",
       ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),

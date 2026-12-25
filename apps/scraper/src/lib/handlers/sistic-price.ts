@@ -41,7 +41,7 @@ function htmlLines(html: string, { decodeAmp }: { decodeAmp: boolean }): string[
   return (decodeAmp ? text.replace(/&amp;/g, "&") : text).replace(/&nbsp;/g, " ").split("\n");
 }
 
-function amountsIn(text: string): number[] {
+export function amountsIn(text: string): number[] {
   return [...text.matchAll(AMOUNT_RE)].map((a) => Number(a[1].replace(/,/g, "")));
 }
 

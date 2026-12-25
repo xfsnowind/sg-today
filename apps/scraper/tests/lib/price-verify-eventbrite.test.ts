@@ -109,6 +109,25 @@ describe("observeEvent, eventbrite — uses ticket_classes (fee-inclusive bug fi
     expect(await observeEvent(baseEvent as never)).toMatchObject({ priceMin: 899, priceMax: 1199 });
   });
 
+  // #869: the site says "Free – S$19". A verifier that dropped the free ticket would call it wrong.
+  it("reads a range from 0 when a free ticket is on sale beside a paid one", async () => {
+    mockFetch.mockResolvedValueOnce(
+      jsonResp({
+        is_free: false,
+        ticket_classes: [
+          { category: "admission", free: true, on_sale_status: "AVAILABLE" },
+          { cost: { value: 1900, currency: "SGD" }, on_sale_status: "AVAILABLE" },
+        ],
+      }),
+    );
+
+    const observed = await observeEvent(baseEvent as never);
+    expect(observed).toMatchObject({ priceMin: 0, priceMax: 19, isFree: false });
+    const row = { ...baseEvent, is_free: false, price_min: 0, price_max: 19 };
+    expect(classifyPrice(row as never, observed)).toBe("MATCH");
+    expect(classifyPrice({ ...row, price_min: 19 } as never, observed)).toBe("DB_WRONG");
+  });
+
   it("returns isFree=true when API says is_free + only donation/zero-cost classes", async () => {
     mockFetch.mockResolvedValueOnce(
       jsonResp({

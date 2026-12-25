@@ -181,8 +181,8 @@ function makeTFunction(ns: string) {
         eventCount: `${params?.count ?? 0} events`,
         eventsWord: Number(params?.count) === 1 ? "event" : "events",
         noEvents: `No events ${params?.dateLabel ?? ""} — try a different date.`,
-        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
-        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from 20+ official sources.`,
+        citationDefault: `${params?.count ?? 0} things to do in Singapore ${params?.dateLabel ?? ""}, refreshed daily from ${params?.sources ?? 0} official sources.`,
+        citationCategory: `${params?.count ?? 0} ${params?.categoryLabel ?? ""} events in Singapore ${params?.dateLabel ?? ""}, refreshed daily from ${params?.sources ?? 0} official sources.`,
       },
       home: {
         loadingEvents: "Loading events…",
@@ -1251,7 +1251,7 @@ describe("HeroSummary", () => {
     expect(srOnly).not.toBeNull();
     const text = srOnly?.textContent ?? "";
     expect(text).toMatch(/42 things to do in Singapore today/);
-    expect(text).toMatch(/refreshed daily from 20\+ official sources/);
+    expect(text).toMatch(/refreshed daily from \d+ official sources/);
     // sr-only must mirror the visible "indexing page, no price comparison" stance.
     expect(text).not.toMatch(/free/i);
   });
@@ -1260,7 +1260,7 @@ describe("HeroSummary", () => {
     render(<HeroSummary totalCount={0} variant="home" dateLabel="today" />);
     expect(screen.getByText(/No events today/i)).toBeInTheDocument();
     expect(screen.queryByText(/sourced from/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/20\+ official sources/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/official sources/i)).not.toBeInTheDocument();
   });
 
   it("renders date variant heading without category", () => {
