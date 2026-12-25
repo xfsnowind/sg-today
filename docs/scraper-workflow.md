@@ -1883,7 +1883,7 @@ currently-checked-out branch).
 **Output.** `docs/audits/event/YYYY-MM-DD.md` after Phase 5 of the
 audit skill (`/sg-today-event-audit`).
 
-**Diff two reports.** `cd apps/scraper && pnpm run audit:diff --
+**Diff two reports.** `cd apps/scraper && pnpm run audit:diff
 2026-05-01.md 2026-05-02.md` (resolves filenames under
 `docs/audits/event/` if not absolute).
 
@@ -3108,7 +3108,7 @@ apps/scraper/scripts/audit-local.sh
 Compare two audit reports:
 
 ```bash
-cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
+cd apps/scraper && pnpm run audit:diff 2026-05-01.md 2026-05-02.md
 ```
 
 ### 4.4 Social media post generator (related but separate)

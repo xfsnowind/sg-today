@@ -1630,7 +1630,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 **输出。** audit skill（`/sg-today-event-audit`）Phase 5 跑完后
 得到 `docs/audits/event/YYYY-MM-DD.md`。
 
-**对比两份报告。** `cd apps/scraper && pnpm run audit:diff --
+**对比两份报告。** `cd apps/scraper && pnpm run audit:diff
 2026-05-01.md 2026-05-02.md`（不是绝对路径时在
 `docs/audits/event/` 下解析）。
 
@@ -2603,7 +2603,7 @@ apps/scraper/scripts/audit-local.sh
 对比两份审计报告：
 
 ```bash
-cd apps/scraper && pnpm run audit:diff -- 2026-05-01.md 2026-05-02.md
+cd apps/scraper && pnpm run audit:diff 2026-05-01.md 2026-05-02.md
 ```
 
 ### 4.4 社交媒体海报生成器（相关但独立）
