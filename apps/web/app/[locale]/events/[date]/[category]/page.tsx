@@ -1,6 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import type { Event } from "@sg-today/types";
-import { EMPTY_PREFETCH, eventsForCrawlers, prefetchHome } from "@/lib/prefetch-home";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
@@ -83,15 +82,14 @@ export default async function DateCategoryPage({
   if (!isDateParam(date) || !isCategoryParam(category)) notFound();
 
   let prefetched = EMPTY_PREFETCH;
-  let forCrawlers: Event[] = [];
   try {
     const supabase = getServerSupabase();
     prefetched = await prefetchHome(supabase, { date, category });
-    forCrawlers = await eventsForCrawlers(supabase, { date, category }, prefetched);
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
+  const { forCrawlers, ...firstList } = prefetched;
 
   const copy = await cellCopy(locale as Locale, date, category);
   const { dateLabel, categoryLabel } = copy;
@@ -115,7 +113,7 @@ export default async function DateCategoryPage({
         heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
       />
       <HomeClient
-        {...prefetched}
+        {...firstList}
         initialDate={date}
         initialCategory={category}
         heroVariant="date-category"

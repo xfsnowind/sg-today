@@ -54,14 +54,7 @@ beforeEach(() => {
   client.props = {};
   // No page reads a table by itself, so the client has nothing to answer.
   db.connect.mockReset().mockReturnValue({});
-  // The visitor's list is cut. The read for crawlers (`part`) then finds one event.
-  db.read.mockReset().mockImplementation(({ part }: EventFilters) =>
-    Promise.resolve({
-      data: part && part !== "starting" ? [] : [jazz],
-      dbMatchCount: 41,
-      hasMore: !part,
-    }),
-  );
+  db.read.mockReset().mockResolvedValue({ data: [jazz], dbMatchCount: 41, hasMore: false });
   db.readConcerts
     .mockReset()
     .mockImplementation((q: ConcertQuery) =>
@@ -102,10 +95,9 @@ const show = async (page: (typeof PAGES)[number]) => renderToStaticMarkup(await 
 describe.each(PAGES)("$path", (page) => {
   const { category } = page.reads as { category?: string };
 
-  it("reads its list and the concert rail, each once", async () => {
+  it("reads its whole view and the concert rail, each once", async () => {
     await show(page);
-    const lists = db.read.mock.calls.map(([f]) => f).filter((f) => !f.part);
-    expect(lists).toEqual([{ ...page.reads, limit: 200 }]);
+    expect(db.read.mock.calls.map(([f]) => f)).toEqual([{ ...page.reads, fetchAll: true }]);
     expect(db.readConcerts.mock.calls.map(([q]) => q)).toEqual([
       expect.objectContaining({ orderBy: "on_sale_at" }),
       expect.objectContaining({ source: "sportshub" }),
@@ -118,9 +110,20 @@ describe.each(PAGES)("$path", (page) => {
     expect(client.props).toEqual({
       initialEvents: [jazz],
       initialCount: 41,
-      initialHasMore: true,
+      initialHasMore: false,
       ...RAIL,
       ...page.own,
+    });
+  });
+
+  it("hands on 200 events at most, and says that there are more", async () => {
+    const events = Array.from({ length: 201 }, (_, i) => makeEvent({ id: `jazz ${i}` }));
+    db.read.mockResolvedValue({ data: events, dbMatchCount: 201, hasMore: false });
+    await show(page);
+    expect(client.props).toMatchObject({
+      initialEvents: events.slice(0, 200),
+      initialCount: 201,
+      initialHasMore: true,
     });
   });
 
