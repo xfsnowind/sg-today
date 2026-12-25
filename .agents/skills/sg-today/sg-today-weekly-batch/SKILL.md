@@ -169,13 +169,15 @@ tags, anything unresolved.
 ## Phase C — Facebook: hand off to `/sg-today-fb-groups`
 
 Since 2026-10-17 Facebook means **group posts**, not a Page post per theme: one post
-per joined group for the coming weekend, each in that group's audience, language,
-area and rules, with its own 1080×1350 list card and UTM link
-(`src/social/fb-groups.ts`). That is a different unit from this batch — one weekend
+per joined group for the coming week or weekend, each in that group's audience,
+area and rules, in English, with its own 1080×1350 list card and UTM link
+(`src/social/fb-groups.ts`). That is a different unit from this batch — one week
 × every joined group, not seven themes — so it is its own skill. Write no
 `facebook/{theme}/caption.md`; older ones (the Page + Group captions that reused
-the Instagram reel) are history. Tell the user to run `/sg-today-fb-groups` for the
-weekend (it should be done by Wednesday, the first group slot).
+the Instagram reel) are history. Tell the user to run `/sg-today-fb-groups` right
+after the batch: the first group slot is Monday morning (four groups get the whole
+week's list on Monday or Tuesday, the others the weekend's list from Wednesday), so
+the week must be written, gated and armed by Sunday night.
 Threads was dropped on 2026-10-01: write no `threads/` captions.
 
 ## Phase D — Gates, independent audit, modify
@@ -302,7 +304,7 @@ over, "tonight", a sold-out session).
 Every theme has: RN `cover.jpg` + `event-*.jpg` + `caption.md` (`## 标题` / `## 正文`) +
 `post.json`; IG `reel/00-cover.jpg` + `reel/NN.jpg` (1080×1920) + `reel-{date}.mp4`
 with aac + `caption.md` (`## Caption` / `## Hashtags`) + `post.json`. The Saturday repeat has IG `reel/00-cover.jpg` + `reel-{saturday}.mp4` with aac +
-`caption.md` + `post.json` under `{saturday}/instagram/` (and NO `{saturday}/rednote/`), with every `post.json` `images` entry resolving into the Friday
+`caption.md` + `post.json` under `{saturday}/instagram/` (no RedNote repeat: `{saturday}/rednote/` holds only the ordinary weekend-essentials post), with every `post.json` `images` entry resolving into the Friday
 folder (image-lint fails a missing one) and no `_repost_pending` left. Soft warnings: a `source_url` in ≥ 3 themes
 on one platform (thin pool); RN↔IG overlap > 70% for a theme (persona separation).
 
@@ -311,8 +313,9 @@ counts, any floor / photo / skipped-Sunday limitation; the `translation` facts t
 passed audit (add them to `VENUE_ZH` with a test); then next steps for the user —
 `/sg-today-social-sync` (R2 push, required before IG scheduling — include the Saturday
 date), watch the reels, then `/sg-today-ig-schedule` (eight slots — Friday 08:00 and
-Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (no Saturday RedNote post), and
-`/sg-today-fb-groups` for the weekend's Facebook group posts.
+Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (RedNote's
+weekend-essentials at Saturday 09:00 included), and `/sg-today-fb-groups` for the week's
+Facebook group posts.
 Also report each post's variety plan as used: cover, how many of the 30 slide
 templates the week used, and the RN title / body styles.
 
