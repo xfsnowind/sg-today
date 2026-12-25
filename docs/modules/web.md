@@ -144,7 +144,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `nav.tsx` | Top nav with search and locale switch | `Nav` | 192 |
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
-| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 422 |
+| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page); keeps what was typed before it hydrated | `SearchBar` | 439 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
 | `hero-summary.tsx` | H1 and stat row | `HeroSummary`, `HeroSummaryInner` | 132 |
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 190 |
