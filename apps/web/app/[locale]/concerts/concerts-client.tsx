@@ -10,6 +10,7 @@ import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
 import { EventCard } from "@/components/event-card";
 import { cfImageLoader } from "@/lib/image-loader";
+import { useNow } from "@/lib/render-clock";
 import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
 import { DateRangePicker } from "@/components/date-range-picker";
 import { isRangeActive } from "@/lib/date-range";
@@ -74,18 +75,9 @@ export function ConcertsClient({
 
   const [events, setEvents] = useState<Event[]>(initialEvents);
 
-  // 🚨 `now` starts as null, unlike exhibitions-client's
-  // `useState(() => new Date())`. There it only feeds chip counts; here it
-  // decides list MEMBERSHIP, and the server rendered with the last BUILD time
-  // (Cloudflare has no ISR), so a start_time between the two values would put a
-  // card in one tree and not the other and React would discard the subtree on
-  // hydrate. Null first, then the effect.
-  const [now, setNow] = useState<Date | null>(null);
-  useEffect(() => {
-    setNow(new Date());
-    const i = setInterval(() => setNow(new Date()), 600_000);
-    return () => clearInterval(i);
-  }, []);
+  // The clock decides which concerts are in the list, their order and the chip
+  // counts. The render that hydrates gets the time of the build, as the HTML did.
+  const now = useNow();
 
   const [active, setActiveFilter] = useUrlParam("filter", parseConcertFilter);
   const [range, setRange] = useUrlRange();
@@ -120,11 +112,7 @@ export function ConcertsClient({
     };
   }, []);
 
-  const upcoming = useMemo(() => {
-    // Before the clock arrives, trust the query's own `isShowAhead` bound
-    // rather than filtering against a value we do not have.
-    return dedupConcerts(now ? upcomingConcerts(events, now) : events);
-  }, [events, now]);
+  const upcoming = useMemo(() => dedupConcerts(upcomingConcerts(events, now)), [events, now]);
 
   // Search + date range, chips NOT applied. Every chip label — including
   // "All · N" — is a promise about what clicking it yields, so all of them
@@ -140,17 +128,13 @@ export function ConcertsClient({
   // The hero/see-all number tracks the scoped set for the same reason.
   const totalCount = scoped.length;
 
-  const counts = useMemo(
-    () => concertFilterCounts(upcoming, now ?? new Date(0), scope),
-    [upcoming, now, scope],
-  );
+  const counts = useMemo(() => concertFilterCounts(upcoming, now, scope), [upcoming, now, scope]);
 
-  const filtered = useMemo(() => {
-    const clock = now ?? new Date(0);
-    // `scoped` already carries search + range, so only the chip axis is left.
-    const out = scoped.filter((e) => matchesConcertFilter(e, active, clock));
-    return out;
-  }, [scoped, active, now]);
+  // `scoped` already carries search + range, so only the chip axis is left.
+  const filtered = useMemo(
+    () => scoped.filter((e) => matchesConcertFilter(e, active, now)),
+    [scoped, active, now],
+  );
 
   // Two labelled blocks instead of one undifferentiated grid. `orderBy:
   // "on_sale_at"` from the query buries every Sports Hub show behind ~250
@@ -159,14 +143,8 @@ export function ConcertsClient({
   //
   // `now` is threaded in rather than left to the comparator's default so the
   // ORDER and the BADGES read the same clock — a fresh `new Date()` inside the
-  // sort would drift from the one the cards use. Before the clock arrives it
-  // falls back to epoch, which makes every release look already-past and so
-  // yields plain show-date order: the same list the server rendered, which is
-  // what keeps hydration stable (see the `now` state above).
-  const { stadium, rest } = useMemo(
-    () => splitStadiumConcerts(filtered, now ?? new Date(0)),
-    [filtered, now],
-  );
+  // sort would drift from the one the cards use.
+  const { stadium, rest } = useMemo(() => splitStadiumConcerts(filtered, now), [filtered, now]);
 
   const setActive = (next: ConcertFilterKey | null) => {
     trackEvent("concert_filter_change", {
