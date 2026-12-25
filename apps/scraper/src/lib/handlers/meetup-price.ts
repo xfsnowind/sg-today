@@ -191,25 +191,24 @@ function collectBareDollarPrices(text: string): RawMatch[] {
   return out;
 }
 
+/**
+ * The price that a text gives behind a label: "Class Fee: $45 per class". Null without one, however
+ * many other amounts the text has.
+ */
+export function extractLabelledPrice(text: string): PriceOrFree | null {
+  const labelled = collectLabelledPrices(text);
+  if (labelled.length === 0) return null;
+  const min = Math.min(...labelled.map(({ amount }) => amount));
+  const max = Math.max(...labelled.map(({ amount, rangeMax }) => rangeMax ?? amount));
+  // All amounts were $0 — treat as free.
+  return { min, max, currency: "SGD", isFree: max === 0 };
+}
+
 export function extractMeetupPriceFromText(text: string): PriceOrFree | null {
   if (!text) return null;
 
-  const labelled = collectLabelledPrices(text);
-  if (labelled.length > 0) {
-    let min = Number.POSITIVE_INFINITY;
-    let max = 0;
-    for (const m of labelled) {
-      if (m.amount < min) min = m.amount;
-      if (m.amount > max) max = m.amount;
-      if (m.isRange && m.rangeMax !== undefined && m.rangeMax > max) max = m.rangeMax;
-    }
-    if (min === Number.POSITIVE_INFINITY) return null;
-    if (max === 0) {
-      // All amounts were $0 — treat as free.
-      return { min: 0, max: 0, currency: "SGD", isFree: true };
-    }
-    return { min, max, currency: "SGD", isFree: false };
-  }
+  const labelled = extractLabelledPrice(text);
+  if (labelled) return labelled;
 
   const bare = collectBareDollarPrices(text);
   if (bare.length > 0) {
