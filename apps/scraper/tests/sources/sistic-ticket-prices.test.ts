@@ -118,6 +118,49 @@ describe("SISTIC: the lowest price is that of a ticket one adult can buy alone (
     expect(await lowest(event, "2027-01-08")).toBe(75);
   });
 
+  // SISTIC puts each paragraph on a line of its own.
+  it("is not that of an early bird whose days and prices have an empty line between (made up)", async () => {
+    const event = made(60, 108, "Early Bird");
+    event.ticket_pricing =
+      "<p>Early Bird</p>\n<p>- 2 Nov 2026 - 22 Nov 2026</p>\n<p>- S$98, S$60</p>\n" +
+      "<p>Standard</p>\n<p>- S$108, S$70</p>";
+    expect(await lowest(event)).toBe(70);
+  });
+
+  it.each([
+    ["a child's in brackets", ["Standard (Child): S$20", "Standard (Adult): S$30"], 30],
+    [
+      "a child's on a public holiday",
+      [
+        "Child (Weekday): S$20",
+        "Child (Weekend & Public Holiday): S$25",
+        "Adult (Weekday): S$30",
+        "Adult (Weekend & Public Holiday): S$35",
+      ],
+      30,
+    ],
+    [
+      "a child's behind its price",
+      [
+        "S$293.76 - (Adult age 13 years old and above)",
+        "S$20 (Child - 4 to 12 years old)",
+        "$35.97 (Small dog &lt;10kg, minimum of 2 adults or an adult with a child)",
+      ],
+      293.76,
+    ],
+    ["a child's below that of one adult", ["1 Adult: S$35", "1 Child: S$20", "VIP: S$80"], 35],
+    ["a child's or a student's", ["Child / Student: S$20", "Adult or student: S$25"], 25],
+    ["a group's", ["Group of 4 adults: S$20", "Under 16s: S$22", "Adult: S$30"], 30],
+  ] as [string, string[], number][])("is not %s (made up)", async (_, lines, min) => {
+    expect(await lowest(made(20, 400, ...lines))).toBe(min);
+  });
+
+  // The listing has the prices without the service charge of 10% and the GST of 9%: 295 is the
+  // child's S$353.71 of the page, and 315 the adult's S$377.69.
+  it("has the charges that the page has and the listing leaves out (nyecruise1226)", async () => {
+    expect(await priceOf("nyecruise1226")).toEqual({ min: 377.69, max: 377.69, is_free: false });
+  });
+
   it.each([
     ["finalfantasy0527", "68, and its lists begin at 78", 78],
     ["lite_gregniemczuk27", "36, and it has 45 and a concession of 40", 45],
@@ -154,8 +197,28 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     expect(await lowest(event)).toBe(min);
   });
 
-  it("when the page has prices above the highest of the listing alone (nyecruise1226)", async () => {
-    expect(await lowest("nyecruise1226")).toBe(295);
+  it("when the page has prices above the highest of the listing alone (made up)", async () => {
+    expect(await lowest(made(295, 315, "Adult: $378.69", "Child: $353.71"))).toBe(295);
+  });
+
+  it.each([
+    ["one adult", ["1 Adult: S$20", "2 Adults: S$35", "VIP: S$80"]],
+    ["one adult, before a dash", ["1 Adult - $20", "2 Adults - $35", "Premium Kit - $80"]],
+    ["all, with a note on children", ["Cat 1: S$48", "Cat 2: S$20 (children below 2 are free)"]],
+    ["all, with a note on a bundle", ["Cat 1: S$48", "Cat 2: S$20 (bundle of 4: S$70)"]],
+    ["families", ["Family show, children welcome: S$20", "Show with dinner: S$35"]],
+    ["a class for children", ["Kids Trial Class - $20", "Term of 10 sessions - $80"]],
+    ["a concert of the young", ["Youth Orchestra: S$20", "Gala Dinner: S$35"]],
+    ["others, on a line with that of all", ["S$25 (Standard) / S$20 (Concession)", "VIP: S$80"]],
+    ["a child, and no other is an adult's", ["Child: S$20", "Family Room: S$45"]],
+    ["a child, and an adult comes with one", ["Child: S$20", "Adult & Child Bundle: S$35"]],
+  ])("when it is that of a ticket for %s (made up)", async (_, lines) => {
+    expect(await lowest(made(20, 80, ...lines))).toBe(20);
+  });
+
+  it("when the next price is that of a voucher (made up)", async () => {
+    const event = made(20, 60, "Adult: S$60", "Child: S$20", "Includes a S$25 F&B voucher");
+    expect(await lowest(event)).toBe(20);
   });
 
   it.each([
@@ -181,8 +244,28 @@ describe("SISTIC: an event that its page calls free (#892)", () => {
     expect(await priceOf("cinema0127")).toEqual(free);
   });
 
-  it("is not free when the page has a price too (made up)", async () => {
-    const event = { ...made(0, null, "Free Entry for children", "Adults: S$20"), min_price: null };
-    expect(await priceOf(event)).toEqual({ min: null, max: null, is_free: false });
+  const isFree = async (...lines: string[]) =>
+    (await priceOf({ ...made(0, null, ...lines), min_price: null })).is_free;
+
+  it.each([
+    "Free Admission",
+    "<strong>Free entry.</strong>",
+    "Free, by registration",
+    "Admission: Free",
+  ])("is free when '%s' is all that its page has (made up)", async (pricing) => {
+    expect(await isFree(pricing)).toBe(true);
+  });
+
+  it.each([
+    ["has a price too", ["Free Entry for children", "Adults: S$20"]],
+    ["is free for some", ["Free entry for children", "Adult prices to be announced"]],
+    [
+      "has a drink",
+      ["Ticket prices will be announced soon", "Each comes with a complimentary drink"],
+    ],
+    ["has seats", ["Free Seating"]],
+    ["says nothing", [""]],
+  ])("is not free when the page %s (made up)", async (_, lines) => {
+    expect(await isFree(...lines)).toBe(false);
   });
 });

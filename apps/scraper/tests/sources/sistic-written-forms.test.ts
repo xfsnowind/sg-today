@@ -115,6 +115,16 @@ describe("SISTIC: every show of a schedule in a form that is seen once (#868)", 
     },
   );
 
+  it.each([
+    ["Pink Rave: Hip Hop/Latin", "Postponed"],
+    ["9 Jan 2027, 12pm, 5pm &amp; 10pm", "9 Jan 2027, 12pm, 5pm &amp; 10pm<br>Called off"],
+    ["Pink Rave: Hip Hop/Latin", "Called off<br>Pink Rave: Hip Hop/Latin"],
+  ])("does not read the dates alone when '%s' is '%s' (made up)", async (from, to) => {
+    const event_date_notes = PARTIES.event_date_notes!.replace(from, to);
+    const { shows } = await rowAt({ ...PARTIES, event_date_notes });
+    expect(shows).not.toContain("2027-01-09 17:00");
+  });
+
   it("has the shows of the weekdays in event_date (nila0327)", async () => {
     const row = await rowAt({
       alias: "nila0327",
@@ -258,6 +268,21 @@ describe("SISTIC: a row starts with its first show and ends with its last (#868)
       start: "2026-12-28T09:00:00+08:00",
       end: "2026-12-28T17:00",
       shows: ["2026-12-28 09:00 11:00", "2026-12-28 15:00 17:00"],
+    });
+  });
+
+  // It was on the site as an event that began on 5 March, a Thursday.
+  it("starts with its next show when the run began on a day without one (lite_batiktotebag03)", async () => {
+    const page = {
+      alias: "lite_batiktotebag03",
+      listed: ["Thu, 05 Mar 2026", "Fri, 26 Mar 2027"] as [string, string],
+      event_date: "Thu, 05 Mar - Fri, 26 Mar 2027",
+      event_date_notes: "<p>Every Friday 8PM - 9.30PM</p>",
+      publish_end_date_time: "2027-03-26T21:30:00",
+    };
+    expect(await rowAt(page, "2026-12-26")).toMatchObject({
+      start: "2027-01-01T20:00:00+08:00",
+      end: "2027-03-26T21:30",
     });
   });
 
