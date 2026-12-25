@@ -11,7 +11,7 @@ name: Preview
 #
 # The preview has the code of the PR and the data of production, as the scraper
 # on main wrote it. Its Cloudflare environment has no variables, so the forms
-# send no mail and the admin panel does not work there.
+# send no mail and the admin panel can be read but not used to change anything.
 on:
   pull_request:
     types: [labeled]
@@ -73,4 +73,4 @@ jobs:
           done
           gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "预览网址：$url（\`${HEAD_SHA:0:8}\`）
 
-          代码是这个 PR 的，数据是线上的。表单不会发邮件，后台不能用。要换成更新的提交，把 \`preview\` 标签去掉再加上。"
+          代码是这个 PR 的，数据是线上的。表单不会发邮件，后台只能看，不能保存。要换成更新的提交，把 \`preview\` 标签去掉再加上。"
