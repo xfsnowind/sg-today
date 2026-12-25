@@ -278,7 +278,6 @@ export const ALL_SOURCES: readonly { source: string; fn: Source }[] = [
   { source: "mandai", fn: scrapeMandai },
   { source: "activesg", fn: scrapeActiveSG },
   { source: "meetup", fn: scrapeMeetup },
-  // { source: "reddit", fn: scrapeReddit }, // Temporarily disabled
 ] as const;
 
 /**

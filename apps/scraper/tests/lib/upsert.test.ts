@@ -477,14 +477,14 @@ describe("upsertEvents", () => {
     });
 
     // is_sold_out is NOT NULL as well, and the fallback writes it beside
-    // is_sold_out_known — a scraper that never sets it (reddit, activesg) must
+    // is_sold_out_known — a scraper that never sets it (activesg) must
     // not be nulled by a neighbouring restored row either.
     it("defaults a missing is_sold_out so the restored neighbour cannot null it", async () => {
-      store({ source: "reddit", source_id: "r-old", is_sold_out: true, is_sold_out_known: true });
+      store({ source: "activesg", source_id: "r-old", is_sold_out: true, is_sold_out_known: true });
 
       await upsertEvents([
-        makeEvent({ source: "reddit", source_id: "r-old" }),
-        makeEvent({ source: "reddit", source_id: "r-new" }),
+        makeEvent({ source: "activesg", source_id: "r-old" }),
+        makeEvent({ source: "activesg", source_id: "r-new" }),
       ]);
 
       expect(stored("r-old")).toMatchObject({ is_sold_out: true, is_sold_out_known: true });

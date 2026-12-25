@@ -40,6 +40,6 @@ it("no source file writes rows, stores sessions or reports abandoned rows itself
     ),
   );
 
-  expect(files.length).toBeGreaterThan(15);
+  expect(files.length).toBeGreaterThanOrEqual(ALL_SOURCES.length);
   expect(itself).toEqual([]);
 });
