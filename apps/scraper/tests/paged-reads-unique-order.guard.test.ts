@@ -11,9 +11,6 @@ import { expect, it } from "vitest";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-/** Kept on purpose, but nothing runs it. Its header asks for the sort before a run. */
-const NOT_RUN = new Set(["src/scripts/audit-rules.ts"]);
-
 function pagedReadsWithoutId(source: string): string[] {
   return [...source.matchAll(/\.range\((?!0,)/g)]
     .map((m) => source.slice(source.lastIndexOf(".from(", m.index), m.index))
@@ -25,8 +22,7 @@ it("every paged read in src/ and scripts/ sorts by id", () => {
   const files = ["src", "scripts"].flatMap((dir) =>
     readdirSync(join(ROOT, dir), { recursive: true, encoding: "utf8" })
       .filter((f) => f.endsWith(".ts") && !f.includes(".test."))
-      .map((f) => join(dir, f))
-      .filter((f) => !NOT_RUN.has(f)),
+      .map((f) => join(dir, f)),
   );
   const found = files.flatMap((f) =>
     pagedReadsWithoutId(readFileSync(join(ROOT, f), "utf8")).map((q) => `${f}: ${q}`),
