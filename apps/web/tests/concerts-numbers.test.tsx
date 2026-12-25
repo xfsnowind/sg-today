@@ -1,7 +1,7 @@
 import React from "react";
 import { hydrateRoot } from "react-dom/client";
 import { renderToString } from "react-dom/server";
-import { act, render, waitFor, within } from "@testing-library/react";
+import { act, render, waitFor } from "@testing-library/react";
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
@@ -58,15 +58,20 @@ async function build(): Promise<React.ReactElement> {
   return <RenderClockProvider renderedAt={Date.now()}>{page}</RenderClockProvider>;
 }
 
-/** The chips, the choices of the phone's select, and the sections with their cards. */
+/**
+ * The chips, the choices of the phone's select, the line under them, and the sections
+ * with their cards. By selector: a query by role takes seconds on this many cards.
+ */
 function shownIn(root: HTMLElement) {
-  const texts = (elements: Iterable<Element>) => Array.from(elements, (e) => e.textContent);
-  const sections = within(root).queryAllByRole("region");
+  const texts = (within: Element, selector: string) =>
+    Array.from(within.querySelectorAll(selector), (e) => e.textContent ?? "");
+  const sections = [...root.querySelectorAll("section[aria-labelledby]")];
   return {
-    chips: texts(within(root).queryAllByRole("button", { name: / · \d+$/ })),
-    choices: texts(root.querySelectorAll("option")),
-    headings: sections.map((s) => within(s).getByRole("heading", { level: 2 }).textContent),
-    cards: sections.map((s) => texts(within(s).queryAllByRole("heading", { level: 3 }))),
+    chips: texts(root, "button[aria-pressed]").filter((text) => / · \d+$/.test(text)),
+    choices: texts(root, "option"),
+    matching: texts(root, "main > p").find((text) => text.endsWith(" matching")),
+    headings: sections.flatMap((section) => texts(section, "h2")),
+    cards: sections.map((section) => texts(section, "h3")),
   };
 }
 
@@ -150,5 +155,68 @@ describe("the releases are counted by the clock of the build", () => {
     expect(shownIn(root).chips).toEqual(["All · 1", "Just on sale · 1", "Tickets available · 1"]);
     await act(async () => live.unmount());
     root.remove();
+  });
+});
+
+// The HTML holds the first 100 releases and 40 Sports Hub shows, and its numbers were those of the 140.
+describe("the HTML counts the concerts it does not hold (#881)", () => {
+  beforeEach(() => {
+    const pad = (n: number) => String(n).padStart(2, "0");
+    const soldOut = { is_sold_out: true, is_sold_out_known: true };
+    for (const i of [1, 2]) put(`opens ${i}`, "2027-02-01T20:00", `2026-12-28T1${i}:00`);
+    for (let i = 0; i < 110; i++)
+      put(
+        `recent ${i}`,
+        "2027-02-10T20:00",
+        `2026-12-${20 - Math.floor(i / 10)}T${19 - (i % 10)}:00`,
+        i < 3 ? soldOut : {},
+      );
+    for (let i = 0; i < 30; i++)
+      put(`spring ${i}`, "2027-03-01T20:00", `2026-04-${pad(1 + i)}T10:00`, i < 10 ? soldOut : {});
+    for (let i = 0; i < 43; i++)
+      put(`arena ${i}`, `2027-04-${pad(1 + (i % 28))}T20:00`, null, { source: "sportshub" });
+  });
+
+  const chips = ["All · 185", "Opening soon · 2", "Just on sale · 110", "Tickets available · 172"];
+  const cardCounts = ({ cards }: { cards: unknown[][] }) => cards.map((section) => section.length);
+
+  it("in every number of the page", async () => {
+    const page = await build();
+    const html = inHtml(page);
+    const numbers = {
+      chips,
+      choices: chips,
+      headings: ["🏟️National Stadium43", "Everywhere else142"],
+    };
+    expect(html).toMatchObject(numbers);
+    expect(cardCounts(html)).toEqual([40, 100]);
+
+    const { before, after } = await inBrowser(page);
+    expect(before).toEqual(html);
+    expect(after).toMatchObject(numbers);
+    expect(cardCounts(after)).toEqual([43, 142]);
+  });
+
+  it.each([
+    ["has-tickets", "172 concerts matching", ["🏟️National Stadium43", "Everywhere else129"]],
+    ["on-sale-recent", "110 concerts matching", []],
+    ["opening-soon", "2 concerts matching", []],
+  ])("with the filter %s chosen", async (filter, matching, headings) => {
+    window.history.replaceState(null, "", `/concerts?filter=${filter}`);
+    const { before, after } = await inBrowser(await build());
+    const numbers = { chips, choices: chips, matching, headings };
+    expect(before).toMatchObject(numbers);
+    expect(after).toMatchObject(numbers);
+  });
+
+  // Nothing on the page says whether a concert it does not hold matches.
+  it.each([
+    ["search=recent 10", "1 concert matching", "11 concerts matching"],
+    ["from=2027-04-01&to=2027-04-30", "40 concerts matching", "43 concerts matching"],
+  ])("but not with %s, which looks at the concerts themselves", async (query, held, all) => {
+    window.history.replaceState(null, "", `/concerts?${query}`);
+    const { before, after } = await inBrowser(await build());
+    expect(before.matching).toBe(held);
+    expect(after.matching).toBe(all);
   });
 });
