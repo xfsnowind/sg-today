@@ -139,7 +139,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 70 |
 | `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 304 |
 | `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |
-| `supabase/maintenance/20261223-visitsg-home-page-source-ids.sql` | Make the stored visitsg rows fit the new scraper at the merge into `main`: two new `source_id`s (#263) and the days of the rows that are not over (#860). Pending | 136 |
+| `supabase/maintenance/20261223-visitsg-home-page-source-ids.sql` | Make the stored visitsg rows fit the new scraper at the merge into `main`: two new `source_id`s (#263) and their days (#860). Pending | 132 |
 | `supabase/maintenance/20261224-karaoke-category-answer.sql` | Correct one guessed category answer and delete a stray one (#790, pending) | 85 |
 | `supabase/maintenance/20261224-organiser-category-rules.sql` | Switch off 118 category rules that are only the name of an organiser, after listing the ones learned since (#796, pending) | 121 |
 | `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |

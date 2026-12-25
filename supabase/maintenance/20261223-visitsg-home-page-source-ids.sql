@@ -26,16 +26,19 @@
 -- event twice. "BTS THE CITY ARIRANG SINGAPORE" did on 2026-12-25, in a
 -- rehearsal of the merge on a copy of production.
 --
--- Measured on that copy: 42 visitsg rows that are not over start at midnight
--- UTC, and all 42 end at it too. 40 of them were listed that day. No visitsg row
--- has a stored date text, an occurrence or a review that the change could
--- contradict. What is over stays as it is: no reader looks at its hour.
+-- Measured on that copy: 139 visitsg rows start and end at midnight UTC, 42 of
+-- them not over yet, and 40 of those were listed that day. No visitsg row has a
+-- stored date text, an occurrence or a review that the change could contradict.
+-- The rows that are over change too: the site's past events show "8:00 am" for
+-- the short ones. A row that only starts at 08:00 keeps it: its hours come from
+-- a venue's page.
 --
 -- WHEN: the owner runs this by hand on production, once, after the old code's
 -- last scrape and before the fixed code's first one. The fixed code goes live
 -- when `refactor/integration` is merged into `main`. So merge after that day's
 -- 03:00 SGT scrape has ended, and run this before the next 03:00 SGT.
---   Too early: the old code writes "" again on its next run.
+--   Too early: the old code writes "" and the 08:00 days again on its next run,
+--              and BTS shows twice until this is run again.
 --   Too late:  the new ids are taken, and the old rows stay (see the end). The
 --              days can still be corrected, and the next run hides the twin.
 --
@@ -58,7 +61,7 @@ SELECT * FROM events
 WHERE source = 'visitsg'
   AND (source_id IN ('', 'sg')
        OR ((start_time AT TIME ZONE 'UTC')::time = '00:00'
-           AND COALESCE(end_time, start_time) >= now() - interval '1 day'));
+           AND (end_time AT TIME ZONE 'UTC')::time = '00:00'));
 
 -- Safety gate: the old code stores whichever home-page card is listed first
 -- under "", so once Christmas Wonderland is over (2027-01-03) another event can
@@ -95,30 +98,23 @@ WHERE source = 'visitsg' AND source_id = 'sg'
 
 UPDATE events
 SET start_time = start_time - interval '8 hours',
-    end_time = CASE
-      WHEN (end_time AT TIME ZONE 'UTC')::time = '00:00' THEN end_time - interval '8 hours'
-      ELSE end_time
-    END
+    end_time = end_time - interval '8 hours'
 WHERE source = 'visitsg'
   AND (start_time AT TIME ZONE 'UTC')::time = '00:00'
-  AND COALESCE(end_time, start_time) >= now() - interval '1 day';
+  AND (end_time AT TIME ZONE 'UTC')::time = '00:00';
 
 COMMIT;
 
--- Verification: expect two rows, "christmaswonderland-sg" and "d23asia-com".
-SELECT source_id, title, status, start_time, source_url
+-- Verification: expect two rows, "christmaswonderland-sg" and "d23asia-com", that
+-- start at 16:00 UTC. One query, because the SQL editor shows only the last result.
+SELECT source_id, title, status, start_time, end_time, source_url
 FROM events
 WHERE source = 'visitsg'
   AND (source_id IN ('', 'christmaswonderland-sg', 'd23asia-com')
-       OR (source_id = 'sg' AND source_url ~* '^https?://(www\.)?d23asia\.com/'))
+       OR (source_id = 'sg' AND source_url ~* '^https?://(www\.)?d23asia\.com/')
+       OR ((start_time AT TIME ZONE 'UTC')::time = '00:00'
+           AND (end_time AT TIME ZONE 'UTC')::time = '00:00'))
 ORDER BY source_id;
-
--- Verification: expect no row.
-SELECT source_id, title, start_time, end_time
-FROM events
-WHERE source = 'visitsg'
-  AND (start_time AT TIME ZONE 'UTC')::time = '00:00'
-  AND COALESCE(end_time, start_time) >= now() - interval '1 day';
 
 -- A row still listed under "" or "sg" was skipped because its new id exists.
 -- It is the second copy of that event. Hide it:
