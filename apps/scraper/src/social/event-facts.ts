@@ -130,7 +130,7 @@ export function isNonSingapore(e: {
     // an explicit foreign-city label (see TRAILING_FOREIGN_LABEL).
     return TRAILING_FOREIGN_LABEL.test((e.title ?? "").trim());
   }
-  return namesForeignPlace(resolved);
+  return !/singapore/i.test(resolved) && namesForeignPlace(resolved);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
