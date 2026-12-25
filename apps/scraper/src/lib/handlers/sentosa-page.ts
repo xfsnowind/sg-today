@@ -8,7 +8,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { htmlToText } from "../fetch/html-utils.js";
-import { parseSentosaDate } from "./sentosa.js";
+import { parseSentosaDate, parseSentosaEnd } from "./sentosa.js";
 
 const EVENT_PAGE_RE =
   /^https:\/\/www\.sentosa\.com\.sg\/en\/things-to-do\/events\/([^/?#]+)\/?(?:[?#].*)?$/i;
@@ -56,18 +56,16 @@ export const readSentosaPage = (url: string, html: string): SentosaPage => ({
   url,
 });
 
-/** The text a reader sees. Editors leave old copy in HTML comments, which is not text. */
-const textOf = (html: unknown): string =>
-  typeof html === "string" ? htmlToText(html.replace(/<!--[\s\S]*?-->/g, " ")) : "";
+const stringOf = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** The instant of a date we can read: not the 0001 of an unset one, nor a 30 February. */
-function instantOf(raw: unknown): number | null {
-  return typeof raw === "string" && parseSentosaDate(raw) !== null ? Date.parse(raw) : null;
-}
+/** The HTML a reader sees. Editors leave old copy in HTML comments. */
+const shownHtml = (html: unknown): string => stringOf(html).replace(/<!--[\s\S]*?-->/g, " ");
+const textOf = (html: unknown): string => htmlToText(shownHtml(html));
 
 export const pageTitle = (page: SentosaPage) => textOf(page.eventName?.value);
-export const pageStart = (page: SentosaPage) => instantOf(page.startDate?.value);
-export const pageEnd = (page: SentosaPage) => instantOf(page.endDate?.value);
+/** The dates as the page writes them, "" for one it does not have. */
+export const pageStart = (page: SentosaPage) => stringOf(page.startDate?.value);
+export const pageEnd = (page: SentosaPage) => stringOf(page.endDate?.value);
 
 /**
  * Free to enter, in the page's own words. Narrower than the listing's test, which
@@ -77,31 +75,32 @@ export const pageEnd = (page: SentosaPage) => instantOf(page.endDate?.value);
  */
 const FREE_ENTRY_RE = /\bfree\s+(?:admission|entry)\b|\bno\s+tickets?\s+required\b/i;
 
+/** A paragraph or a list item, which counts as free admission when "Free" is all it says. */
+const BLOCK_RE = /<(p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+
 function isFreeEntry(page: SentosaPage, description: string): boolean {
   const sellsTickets = (page.ticketOptions ?? []).some(
     (option) => Number(option.fields?.price?.value) > 0,
   );
-  return !sellsTickets && FREE_ENTRY_RE.test(`${textOf(page.hoursDetails?.value)} ${description}`);
+  if (sellsTickets) return false;
+  const details = shownHtml(page.hoursDetails?.value);
+  return (
+    FREE_ENTRY_RE.test(`${htmlToText(details)} ${description}`) ||
+    [...details.matchAll(BLOCK_RE)].some((block) => /^free$/i.test(htmlToText(block[2])))
+  );
 }
-
-/** An end before 6 am is that of the night before: "31 Dec: 10pm to 2am". */
-const NIGHT_MS = 6 * 3_600_000;
 
 /**
  * The page's event, its slug as `source_id`, or null when the page gives no name or
- * no day (`reportMissingFields` names it). Days only, as for the listing
+ * no start (the digest names it). Days only, as for the listing
  * (`parseSentosaDate`): the clock time in these fields is not the one the page tells
  * its readers.
  */
 export function pageToEvent(page: SentosaPage): ScraperEvent | null {
   const slug = sentosaEventSlug(page.url);
   const title = pageTitle(page);
-  const start = pageStart(page);
-  const end = pageEnd(page);
-  if (!slug || !title || start === null || end === null) return null;
-
-  const dayOf = (instant: number) => parseSentosaDate(new Date(instant).toISOString());
-  const startTime = dayOf(start);
+  if (!slug || !title) return null;
+  const startTime = parseSentosaDate(pageStart(page), title);
   if (startTime === null) return null;
   const description = textOf(page.description?.value).slice(0, 500);
   const image = page.image?.value?.src;
@@ -110,7 +109,7 @@ export function pageToEvent(page: SentosaPage): ScraperEvent | null {
     title,
     description: description || null,
     start_time: startTime,
-    end_time: dayOf(Math.max(start, end - NIGHT_MS)),
+    end_time: parseSentosaEnd(pageEnd(page), title, startTime),
     _categoryHint: [page.locationTagging?.[0], page.categoryTagging]
       .map((tag) => textOf(tag?.fields?.title?.value))
       .filter(Boolean)

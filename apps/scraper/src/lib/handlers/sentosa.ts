@@ -39,24 +39,40 @@ const HAS_TZ = /[Zz]$|[+-]\d{2}:?\d{2}$/;
 /** The SGT midnight that starts the day of `at`, as ISO (= prev-day 16:00:00Z). */
 const sgtMidnight = (at: DateTime) => toUtcIso(at.startOf("day"));
 
-export function parseSentosaDate(raw: string, event?: string): string | null {
-  const unreal = unrealIsoDay(raw);
-  if (unreal) return ymdOrReport(...unreal, raw, event && "sentosa", event);
+/** The moment a text names, or null when it names none. */
+function momentOf(raw: string): DateTime | null {
   try {
     const at = fromDate(new Date(HAS_TZ.test(raw) ? raw : `${raw}+08:00`));
     // A year that is not four digits (0001 of an unset date, 10000) is no date.
-    if (at.year >= 1000 && at.year <= 9999) return sgtMidnight(at);
+    return at.year >= 1000 && at.year <= 9999 ? at : null;
   } catch {
-    /* ignore */
+    return null;
   }
-  return null;
+}
+
+export function parseSentosaDate(raw: string, event?: string): string | null {
+  const unreal = unrealIsoDay(raw);
+  if (unreal) return ymdOrReport(...unreal, raw, event && "sentosa", event);
+  const at = momentOf(raw);
+  return at && sgtMidnight(at);
 }
 
 /** Whether `parseSentosaDate` reads this date, or names it as a day that does not exist. */
 export const isSentosaDay = (raw: string | null | undefined): boolean =>
   !!raw && (unrealIsoDay(raw) !== null || parseSentosaDate(raw) !== null);
 
-/** The same for an end, where "2027-04-31" is 30 April. */
-export function parseSentosaEnd(raw: string, event: string): string | null {
-  return parseSentosaDate(isoEndOrReport(raw, `${event}: ${raw}`, "sentosa"));
+/**
+ * The same for an end, where "2027-04-31" is 30 April. `start` is the day the event
+ * starts, as `parseSentosaDate` gives it.
+ *
+ * An end before 6 am is that of the night before: the page of WOOBAR's party gives 1 Jan
+ * 2 am and says "31 Dec: 10pm to 2am". Only when the text has a zone: a bare midnight is
+ * the API's placeholder for the day itself.
+ */
+export function parseSentosaEnd(raw: string, event: string, start: string): string | null {
+  const end = isoEndOrReport(raw, `${event}: ${raw}`, "sentosa");
+  const at = HAS_TZ.test(end) && momentOf(end);
+  if (!at) return parseSentosaDate(end);
+  const lastDay = sgtMidnight(at.minus({ hours: 6 }));
+  return lastDay < start ? start : lastDay;
 }
