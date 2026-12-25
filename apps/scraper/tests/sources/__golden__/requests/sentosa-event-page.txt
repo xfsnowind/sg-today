@@ -52,7 +52,7 @@ POST https://apim.sentosa.com.sg/event/v1/eventlisting
 GET https://www.sentosa.com.sg/en/things-to-do/events/
 error: [sentosa] 1 of 1 listed events have no usable eventName.value, more than half, so the field was probably renamed and this run did not write them: fields: url
 error: [sentosa] 1 of 1 listed events have no usable startDate.value, more than half, so the field was probably renamed and this run did not write them: fields: url
-error: [sentosa] 1 of 1 listed events have no usable endDate.value, more than half, so the field was probably renamed and this run did not write them: fields: url
+error: [sentosa] 1 of 1 listed events have no usable endDate.value, more than half, so the field was probably renamed and this run wrote no endDate.value for them: fields: url
 log: [sentosa] Sitemap: 1 event pages, 1 read, 0 events to store
 error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
 error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
@@ -62,7 +62,7 @@ log: [sentosa] Total events collected (JSS fallback): 1
 digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
 digest, structure warning: {"count":1,"detail":"1 of 1 listed events have no usable eventName.value, more than half, so the field was probably renamed and this run did not write them","sample":"fields: url","selector":"event page __JSS_STATE__ context.pageData.dataSourceFields eventName.value","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/show-1/"}
 digest, structure warning: {"count":1,"detail":"1 of 1 listed events have no usable startDate.value, more than half, so the field was probably renamed and this run did not write them","sample":"fields: url","selector":"event page __JSS_STATE__ context.pageData.dataSourceFields startDate.value","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/show-1/"}
-digest, structure warning: {"count":1,"detail":"1 of 1 listed events have no usable endDate.value, more than half, so the field was probably renamed and this run did not write them","sample":"fields: url","selector":"event page __JSS_STATE__ context.pageData.dataSourceFields endDate.value","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/show-1/"}
+digest, structure warning: {"count":1,"detail":"1 of 1 listed events have no usable endDate.value, more than half, so the field was probably renamed and this run wrote no endDate.value for them","sample":"fields: url","selector":"event page __JSS_STATE__ context.pageData.dataSourceFields endDate.value","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/show-1/"}
 digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of an unknown number of event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sentosa"}
 row: {source_id:sen-1,start_time:2027-03-04T16:00:00.000Z,end_time:2027-03-05T16:00:00.000Z,source_url:https://www.sentosa.com.sg/en/things-to-do/events/beach-party/}
 returns: {"found":1,"created":1,"updated":0}

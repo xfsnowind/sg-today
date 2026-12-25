@@ -6,7 +6,8 @@ import { expect, it, vi } from "vitest";
  *
  * `sentosa`, 2026-12-25: the sitemap cut to 7 event pages, those pages, and the events
  * page, asked for the number it lists. It lists 51 and the cut sitemap has 6 that are not
- * over, so the golden holds the warning that the sitemap misses some.
+ * over, so the golden holds the warning that the sitemap misses some, and the abandoned-row
+ * check is skipped.
  *
  * `sentosa-fallback`, 2026-12-22: the eventlisting API refused both month requests (HTTP
  * 200, success:false), and the events page embeds the first 9 of 49 events. The run did not
