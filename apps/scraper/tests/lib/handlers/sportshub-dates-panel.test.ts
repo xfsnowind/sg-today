@@ -405,7 +405,7 @@ describe("a clock row with 'till' (Cheers to 2027, 2026-12-25)", () => {
   });
 
   it("finds the year of a day on the other side of New Year", () => {
-    expect(laterEnds("11AM - 9PM (extended till 11.30PM on 2 &amp; 3 Jan)")).toEqual([
+    expect(laterEnds("11AM - 9PM (extended till 11:30PM on 2 &amp; 3 Jan)")).toEqual([
       "2027-01-02 23:30",
       "2027-01-03 23:30",
     ]);

@@ -2986,6 +2986,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   all nights, that other hour is stored for every night. Do not add a special case for one of these texts: each
   one that was read in part gave some night a wrong clock or took away a right
   one.
+- **A card can list the shows of each day, a line for the days that have the
+  same ones (#868).** `13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM` and
+  `18, 19, 21 March 2027: 10:30AM, 2:30PM` (Disney On Ice, "13 - 21 Mar 2027")
+  are 15 shows, and none on 15 to 17 March. `kallangShowsByDay` reads it only
+  when `kallangRunClocks` reads nothing, and only to its end: the first and the
+  last day of the run are named, and every other line is a length
+  (`Act One: 55 Minutes`).
+- **Days that close later (#868).** `11AM till 9PM. Extended to 12AM on 17, 19,
+  20, 22, 31 Dec` in the clock row gives these days their own end
+  (`KallangDatesPanel.laterEnds`). When the days do not read, they end as the
+  others do, and the row is under Watch.
 
 #### mandai
 

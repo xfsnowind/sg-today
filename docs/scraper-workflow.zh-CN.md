@@ -2489,6 +2489,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   都存结构化数据或 DeepSeek 的钟点。不要为其中某一种文字加
   特例：每一种只读一部分的写法，都曾让某一晚得到错误的钟点，或者丢掉正确的
   钟点。
+- **卡片可以列出每天的场次，场次相同的日子写成一行（#868）。**
+  `13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM` 和
+  `18, 19, 21 March 2027: 10:30AM, 2:30PM`（Disney On Ice，"13 - 21 Mar 2027"）
+  一共 15 场，3 月 15 日到 17 日没有演出。只有 `kallangRunClocks` 什么都没读出时才用
+  `kallangShowsByDay`，而且要整张读完：写出档期的第一天和最后一天，其余的行都是时长
+  （`Act One: 55 Minutes`）。
+- **有几天关门更晚（#868）。** 时钟行写 `11AM till 9PM. Extended to 12AM on 17, 19, 20,
+  22, 31 Dec` 时，这几天用自己的结束时间（`KallangDatesPanel.laterEnds`）。日子读不出时，
+  它们和其他日子一样结束，这一行在 Watch 里列出。
 
 #### mandai
 
