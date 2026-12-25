@@ -49,6 +49,7 @@ describe("priceFact", () => {
     const zh = (price: string, is_free: boolean) => priceFact({ price, is_free }, "zh").text;
     expect(zh("Free – $19", false)).toBe("免费 – $19");
     expect(zh("Free", true)).toBe("免费");
+    expect(zh("Up to $12", false)).toBe("不超过 $12");
     expect(zh("$20–$80", false)).toBe("$20–$80");
     expect(zh("Free", false)).toBe("");
   });

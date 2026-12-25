@@ -304,7 +304,7 @@ export const dayRows = (day: string) => [
       title: `E2E night ${day} ${i}`,
       start_time: at(day, 20, i),
       end_time: at(day, 22, i),
-      ...(i === 0 && { price_min: 0, price_max: 19 }),
+      ...(i === 0 && { source: "eventbrite", price_min: 0, price_max: 19 }),
     }),
   ),
 ];

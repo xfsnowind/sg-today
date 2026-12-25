@@ -47,7 +47,7 @@
       "is_free": false,
       "is_sold_out": false,
       "price_max": 10,
-      "price_min": 0,
+      "price_min": null,
       "raw_date_text": "2026-12-26T10:00:00+00:00",
       "review_status": null,
       "source": "onepa",
