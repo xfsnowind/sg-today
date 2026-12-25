@@ -3,6 +3,8 @@ import { readFileSync, readdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { GET as dataSources } from "@/app/data-sources.txt/route";
 import { GET as llms } from "@/app/llms.txt/route";
+import { getScraperSchedules } from "@/lib/admin/scraper-schedule";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Marketing-audit #1: the scrape cadence collapsed to once daily (crons at
 // 00:00 + 03:00 + 04:00 SGT), but user-facing copy in several files still
@@ -38,10 +40,23 @@ describe("content accuracy — scrape cadence (#1)", () => {
     const offenders = files.filter((f) => STALE_CADENCE.test(readFileSync(f, "utf8")));
     expect(offenders, `stale "every 6 hours" cadence in:\n${offenders.join("\n")}`).toEqual([]);
   });
+});
 
-  it("Dataset JSON-LD source count matches the public 20+ claim, not the stale 15", () => {
-    const jsonLd = readFileSync(join(process.cwd(), "components/json-ld.tsx"), "utf8");
-    expect(jsonLd).not.toMatch(/15 official sources/);
+// The site said "20+ sources" on its pages and 18 in its text files while 15 were
+// scraped (#884). Copy takes the number from SOURCE_COUNT and never writes it out.
+describe("content accuracy — the number of sources (#884)", () => {
+  it("is the number of sources that the daily job scrapes", () => {
+    const scraped = getScraperSchedules().filter((s) => s.group !== "disabled");
+    expect(SOURCE_COUNT).toBe(scraped.length);
+  });
+
+  it("is written out by hand nowhere", () => {
+    const byHand =
+      /\d+\+?\s*(?:official\s+)?(?:Singapore\s+)?sources|\d+\+?\s*(?:个)?(?:官方)?来源/i;
+    const offenders = files
+      .filter((f) => !f.startsWith(join(process.cwd(), "app/admin")))
+      .filter((f) => byHand.test(readFileSync(f, "utf8")));
+    expect(offenders).toEqual([]);
   });
 });
 

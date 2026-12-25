@@ -96,9 +96,9 @@ describe("pageMetadata", () => {
 describe("home metadata", () => {
   it("keeps the English title and description", async () => {
     const m = await homeMetadata(p({ locale: "en" as const }));
-    expect(m.title).toBe("Things to Do in Singapore Today — 20+ Sources");
+    expect(m.title).toBe("Things to Do in Singapore Today");
     expect(m.description).toBe(
-      "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources.",
+      "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 15 official sources.",
     );
     expect(og(m).title).toBe("Things to Do in Singapore Today");
     expect(m.alternates?.canonical).toBe("/");
@@ -106,8 +106,8 @@ describe("home metadata", () => {
 
   it("is Chinese on /zh, canonical to /zh", async () => {
     const m = await homeMetadata(p({ locale: "zh" as const }));
-    expect(m.title).toMatch(/新加坡/);
-    expect(m.description).toMatch(/新加坡/);
+    expect(m.title).toBe("新加坡今日活动指南");
+    expect(m.description).toMatch(/新加坡.*15 个官方来源/);
     expect(og(m).locale).toBe("zh_CN");
     expect(m.alternates?.canonical).toBe("/zh");
   });
@@ -130,6 +130,14 @@ describe("/events/[date] metadata", () => {
     expect(m.description).toMatch(/本周末/);
     expect(m.alternates?.canonical).toBe("/zh/events/weekend");
     expect(og(m).locale).toBe("zh_CN");
+  });
+
+  it.each([
+    ["en", "Refreshed daily from 15 official sources."],
+    ["zh", "每天从 15 个官方来源刷新。"],
+  ] as const)("says on the %s page of today how many sources it reads", async (locale, said) => {
+    const m = await dateMetadata(p({ locale, date: "today" }));
+    expect(m.description).toContain(said);
   });
 
   it("covers next-week, whose param is not a message key", async () => {
