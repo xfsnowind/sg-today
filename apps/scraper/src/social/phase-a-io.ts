@@ -105,13 +105,14 @@ export async function selectPost(
 }
 
 function listedEvent(e: Event, platform: Platform): ListedEvent {
-  const shown = toSelectedEvent(e);
+  const language = platform === "rednote" ? "zh" : "en";
+  const shown = toSelectedEvent(e, language);
   return {
     ...shown,
     description: e.description ?? "",
     source: e.source,
     source_url: e.source_url,
-    price_fact: priceFact(shown, platform === "rednote" ? "zh" : "en"),
+    price_fact: priceFact(shown, language),
     venue_zh: localizeVenueZh(shown.venue),
   };
 }

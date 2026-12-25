@@ -140,14 +140,16 @@ Allowed sources, in order of trust:
 
 1. **The event's own fields** in `_persist.json` — `title`, `start_time`, `time`,
    `venue`, `venue_zh`, `price_fact`, `description`, `category`. `price_fact` is
-   authoritative: never re-derive price or free from `price` / `is_free`.
+   authoritative: never re-derive price or free from `price` / `is_free`. A `time`
+   that reads `时间见官网` / `see official page for time` means the listing gives no
+   hour: print that, never `12:00 am`, unless source 2 or 3 states the hour.
 2. **Text legible on the event's own poster** (`raw/event-{n}.jpg`) — a room, an
    end time, a speaker, a line-up.
 3. **The event's own `source_url` page** — fetched once, e.g. an NParks meeting
    point or ferry instruction. Not a search engine, not a third-party site.
-4. **An established Chinese name** for a venue `venue_zh` left in English or
-   half-translated (`Capitol Theatre` arrived as `Capitol 剧院` until 首都戏院 was
-   added). Only for venues `VENUE_ZH` still lacks — names it holds
+4. **An established Chinese name** for a venue `venue_zh` left in English (a name
+   whose words are not all known stays English whole; `滨海艺术中心 Recital Studio` is a
+   known name plus its room). Only for venues `VENUE_ZH` still lacks — names it holds
    whole (新加坡室内体育馆, 维多利亚剧院) already arrive in `venue_zh`. Only a name you
    are sure is the one in use; otherwise keep the English.
 
