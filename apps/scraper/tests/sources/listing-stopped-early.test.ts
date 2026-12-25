@@ -33,6 +33,7 @@ import {
   NPARKS,
   ONEPA,
   eventbriteEvent,
+  jsonLd,
   lumaEntry,
   meetupList,
   nextData,
@@ -100,7 +101,7 @@ const lumaSite = (listed: number, answers: Record<number, Answer> = {}) =>
     [`${LUMA}/discover/singapore/`]: nextData({ initialEvents: [] }),
     [`${LUMA}/meetup-`]: (url, limit) => {
       const n = Number(url.split("meetup-")[1]);
-      return answers[n] ? answers[n](url, limit) : page("<html></html>", url);
+      return answers[n] ? answers[n](url, limit) : page(jsonLd({}), url);
     },
   });
 
@@ -432,7 +433,9 @@ describe("a listing read by cursor that leads nowhere, although it says that it 
           data: {
             recommendedEvents: {
               pageInfo: { hasNextPage: true, endCursor: cursor },
-              edges: ids.map((id) => ({ node: { ...node, id: `${id}`, eventType: "PHYSICAL" } })),
+              edges: ids.map((id) => ({
+                node: { ...node, id: `${id}`, eventType: "PHYSICAL", venue: { country: "sg" } },
+              })),
             },
           },
         })),
@@ -595,8 +598,8 @@ describe.each(["HTTP 429", "HTTP 403"])(
       const { subject, text } = await digestOf(run);
       expect(subject).toContain("ACTION REQUIRED");
       expect(text).toContain(
-        "luma: the site refused category page 4 of 12, so that one and the later ones are not read " +
-          "and no start time is checked this run.",
+        "luma: the site refused category page 4 of 12, so that one and the later ones are not read, " +
+          "and no start time and no fee is checked this run.",
       );
     });
 
@@ -608,8 +611,8 @@ describe.each(["HTTP 429", "HTTP 403"])(
       const { subject, text } = await digestOf(run);
       expect(subject).toContain("ACTION REQUIRED");
       expect(text).toContain(
-        "meetup: the site refused a listing page, so none of the 2 online event pages was asked " +
-          "for and their timezones are not checked this run.",
+        "meetup: the site refused a listing page, so none of the 2 event pages was asked for and " +
+          "their timezones and countries are not checked this run.",
       );
     });
 
@@ -642,8 +645,8 @@ describe("luma: event pages that get no answer, each waited for until its time l
     const { subject, text } = await digestOf(run);
     expect(subject).toContain("ACTION REQUIRED");
     expect(text).toContain(
-      "luma: read 3 of 19 event pages before 5 in a row got no answer, so the start times of " +
-        "the rest are not checked this run.",
+      "luma: read 3 of 19 event pages before 5 in a row got no answer, so the start times and " +
+        "the fees of the rest are not checked this run.",
     );
   });
 
@@ -681,8 +684,8 @@ describe("a refused event page ends the reading of event pages", () => {
     const { subject, text } = await digestOf(run);
     expect(subject).toContain("ACTION REQUIRED");
     expect(text).toContain(
-      "luma: read 3 of 10 event pages before the site refused one, so the start times of the " +
-        "rest are not checked this run.",
+      "luma: read 3 of 10 event pages before the site refused one, so the start times and the " +
+        "fees of the rest are not checked this run.",
     );
   });
 
@@ -698,8 +701,8 @@ describe("a refused event page ends the reading of event pages", () => {
     const { subject, text } = await digestOf(run);
     expect(subject).toContain("ACTION REQUIRED");
     expect(text).toContain(
-      "meetup: read 18 of 20 online event pages before the site refused one, so the timezones of " +
-        "the rest are not checked this run.",
+      "meetup: read 18 of 20 event pages before the site refused one, so the timezones and the " +
+        "countries of the rest are not checked this run.",
     );
   });
 

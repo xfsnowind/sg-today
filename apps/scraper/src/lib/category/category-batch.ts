@@ -11,6 +11,7 @@ import { recordAnswerCacheFailure } from "../deepseek/answer-cache-failure.js";
 import { putCachedDeepSeekCategory } from "../deepseek/deepseek-category-cache.js";
 import { clearCategoryKeywordCache } from "./category-keyword-cache.js";
 import { sanitizeUntrusted, UNTRUSTED_NOTE } from "../deepseek/deepseek.js";
+import { withoutPlace } from "../handlers/onepa-description.js";
 import { recordCategoryFix } from "../autofix/autofix-buffer.js";
 import {
   parseCategoryAnswer,
@@ -78,7 +79,8 @@ export function buildCategoryPrompt(
   const eventList = events
     .map((e) => {
       const title = sanitizeUntrusted(e.title, 200);
-      const desc = e.description ? ` — ${sanitizeUntrusted(e.description, 200)}` : "";
+      const text = withoutPlace(e);
+      const desc = text ? ` — ${sanitizeUntrusted(text, 200)}` : "";
       return `- id="${e.id}" [${e.source}] <untrusted_data>"${title}"${desc}</untrusted_data>`;
     })
     .join("\n");

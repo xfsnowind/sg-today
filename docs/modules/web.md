@@ -30,7 +30,7 @@ flowchart LR
 ```
 
 1. **Build.** `app/[locale]/layout.tsx` declares both locales in `generateStaticParams`, mounts `NextIntlClientProvider` with `getMessages({ locale })`, and wraps the tree in `RenderClockProvider` with the build time. Each page's `generateMetadata` calls `pageMetadata()` (`lib/page-metadata.ts`), which emits the per-locale canonical, hreflang and openGraph with the share image. Next fills the twitter tags from that openGraph.
-2. **Data read.** Pages call `getEvents()` from `@sg-today/supabase-client` with `getServerSupabase()`. `/`, `/events/{date}` and `/events/{date}/{category}` read through `prefetchHome()` (`lib/prefetch-home.ts`), which adds `fetchHomeConcerts()` for the concert rail and returns the props `HomeClient` starts with. It reads the whole view (`fetchAll`) and picks at most 200 one-off events for the HTML: those nearest the top of their section, so that the first cards of each section stay when the browser has read the view (#855). The JSON-LD and the hidden list of these pages name the first events of the same read (`forCrawlers`), put in order by `firstEventsFirst()`. `/exhibitions` calls `fetchExhibitionWeek()` (`lib/fetch-exhibition-week.ts`: `getEvents` with `fetchAll` over `ALL_DAY_SOURCES`, then `dedupExhibitionEvents`) and keeps the `isAllDayEvent` rows. `/concerts` calls `fetchHomeConcerts()` too, with higher limits. A failed read is caught and renders an empty list, except in `build:cf`, where `stopDeployOnFailedRead()` (`lib/prerender-read.ts`) makes Next retry the page and then stop.
+2. **Data read.** Pages call `getEvents()` from `@sg-today/supabase-client` with `getServerSupabase()`. `/`, `/events/{date}` and `/events/{date}/{category}` read through `prefetchHome()` (`lib/prefetch-home.ts`), which adds `fetchHomeConcerts()` for the concert rail and returns the props `HomeClient` starts with. It reads the whole view (`fetchAll`) and picks at most 200 one-off events for the HTML: those nearest the top of their section, so that the first cards of each section stay when the browser has read the view (#855). It counts the ones it leaves out (`initialLeftOut`), and the page's numbers add them until then (#881). The JSON-LD and the hidden list of these pages name the first events of the same read (`forCrawlers`), put in order by `firstEventsFirst()`. `/exhibitions` calls `fetchExhibitionWeek()` (`lib/fetch-exhibition-week.ts`: `getEvents` with `fetchAll` over `ALL_DAY_SOURCES`, then `dedupExhibitionEvents`) and keeps the `isAllDayEvent` rows. `/concerts` reads through `prefetchConcerts()` (`lib/prefetch-concerts.ts`): all upcoming concerts in one read, of which the HTML gets the first 100 by ticket release and up to 40 Sports Hub shows. The page adds the ones left out to its numbers in the same way (`leftOut`). A failed read is caught and renders an empty list, except in `build:cf`, where `stopDeployOnFailedRead()` (`lib/prerender-read.ts`) makes Next retry the page and then stop.
 3. **Server markup.** Pages render JSON-LD from `components/json-ld.tsx` (built by `buildEventSchema` and `buildBreadcrumbSchema` in `lib/seo/event-schema.ts`), `StaticEventsForCrawlers` (`components/static-events.tsx`), and `BrowseAllNav`/`RelatedLinks` with an explicit `locale`.
 4. **Hydration.** `HomeClient` (`app/[locale]/home-client.tsx`) puts the page together from `app/[locale]/_home/`. `useHomeFilters` holds one `HomeFilters` value (a preset or a range, and a category) and is its only URL writer. `useHomeEvents` holds the rows: once the page has hydrated it refetches with `fetchAll: true` (a filtered full load sends one round, with the URL's filters), and again when the view changes. The page splits rows with `isAllDayEvent` into `TimeSections`, which puts what starts in the view first (`orderCards()`, once per read or view and not on each clock tick), and `ExhibitionRail`, and derives the headline number with `countRenderedEvents`. `ConcertsClient` and `ExhibitionsClient` follow the same pattern for their pages. Clock reads go through `useNow()`/`useRenderClock()`. The three clients and the nav `SearchBar` read the query through `useRenderSearchParams()` and seed filter state with `useUrlState()` (`lib/url-state.ts`; `/concerts` and `/exhibitions` through `useUrlParam()` and `useUrlRange()`, which also write it back): the render that hydrates the prerendered HTML sees the build's empty query, the next render sees the URL's, and a write made before that render wins. The dev-only `?mockDate=` is read raw (`_home/use-mock-date.ts`) and stops the clock of the whole page through `RenderClockOverride`. Filter state is written with `replaceSearchParams` (`lib/url-state.ts`) or `window.history.replaceState`. All three clients read `from`/`to` through `parseRangeParams`, which drops a malformed bound. On the home page one click is one `apply` or `applyRange` call, so a click that changes the date and the category writes the URL once.
 5. **Per request.** `middleware.ts` redirects localized admin paths, rewrites `Accept: text/markdown` requests for paths in `lib/markdown/paths.ts` to `/api/md/...`, otherwise runs the next-intl middleware. It then sets `Vary: Accept`, the `sg-consent-default` cookie from `cf-ipcountry`, `Link` headers, and `X-Robots-Tag: noindex` on `*.pages.dev`.
@@ -48,11 +48,11 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `layout.tsx` | Locale layout: intl provider, render clock, Nav, GA, html lang | `generateStaticParams`, `generateMetadata`, `viewport`, default | 143 |
 | `page.tsx` | Home prefetch (today + concerts), JSON-LD | `dynamic`, `generateMetadata`, default | 64 |
-| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 228 |
+| `home-client.tsx` | Home and `/events/*` client: puts hero, filter bar, rails, sections and empty states together | `HomeClient` (default) | 249 |
 | `_home/home-filters.ts` | The home filters as one value, its query string and its views | `HomeFilters`, `readHomeFilters`, `homeQueryString`, `selectRange`, `dateViewOf`, `presetOf`, `rangeOf` | 87 |
 | `_home/use-home-filters.ts` | Filter state, the one URL writer, `filter_change` and `filter_view` | `useHomeFilters` | 119 |
 | `_home/home-queries.ts` | The three reads behind one view: list, concerts, headliners | `buildHomeQueries`, `mergeConcertReads`, `PAGE_SIZE` | 107 |
-| `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 145 |
+| `_home/use-home-events.ts` | Rows, load more, retry, stale-read guard | `useHomeEvents` | 149 |
 | `_home/use-concert-rail.ts` | The concerts the rail shows, by the page's clock. The exhibition rail leaves the same ones out | `useConcertRail` | 22 |
 | `_home/use-mock-date.ts` | Dev-only `?mockDate=` | `useMockDate` | 20 |
 | `_home/use-sticky-engaged.ts`, `_home/use-scroll-depth.ts` | `sticky_filter_engaged` and `scroll_depth` analytics | `useStickyEngaged`, `useScrollDepth` | 37, 33 |
@@ -62,8 +62,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
 | `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 84 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 127 |
-| `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 107 |
-| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 329 |
+| `concerts/page.tsx` | Concerts prefetch, JSON-LD | `generateMetadata`, default | 83 |
+| `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 336 |
 | `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 92 |
 | `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 239 |
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
@@ -144,7 +144,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `nav.tsx` | Top nav with search and locale switch | `Nav` | 192 |
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
-| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 422 |
+| `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page); keeps what was typed before it hydrated | `SearchBar` | 439 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
 | `hero-summary.tsx` | H1 and stat row | `HeroSummary`, `HeroSummaryInner` | 132 |
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 190 |
@@ -157,9 +157,9 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-range-picker/range-calendar.tsx` | One month of days with the range's band | `RangeCalendar` | 134 |
 | `date-range-picker/range-preview.tsx` | The line under the calendar: the range, or why it cannot be applied | `RangePreview` | 71 |
 | `date-range-picker/picker-footer.tsx` | Clear, Cancel, Apply | `PickerFooter` | 54 |
-| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections` | 252 |
+| `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections` | 257 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
-| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 214 |
+| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 221 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
 | `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 246 |
 | `event-card/overflow-sheet.tsx` | The phone's sheet with share, calendar and report | `OverflowSheet` | 101 |
@@ -169,7 +169,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `report-modal.tsx` | Report sheet | `ReportModal` | 297 |
 | `concert-rail.tsx` | Home concert rail | `ConcertRail` | 61 |
 | `concert-card.tsx` | Concert rail card with badge | `ConcertCard` | 103 |
-| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 59 |
+| `exhibition-rail.tsx` | Home exhibition rail | `ExhibitionRail`, `RAIL_MAX` | 62 |
 | `exhibition-card.tsx` | Exhibition card, compact and row | `ExhibitionCard` | 159 |
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
 | `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
@@ -195,8 +195,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | --- | --- | --- | --- |
 | `events/classify.ts` | Which rows run all day, how many cards a list makes, one row per exhibition | `isAllDayEvent`, `ALL_DAY_SOURCES`, `NO_TIME_SOURCES`, `getSingaporeHour`, `countRenderedEvents`, `dedupExhibitionEvents` | 225 |
 | `events/display.ts` | Order within a section, the time line and the "New" badge of a card | `compareForDisplay`, `hasUsableImage`, `formatTime`, `formatDay`, `isNew` | 157 |
-| `events/sections.ts` | The cards of a date view in order, and the sections they stand in, for `TimeSections` and for the pick of `prefetchHome` | `orderCards`, `cardSections`, `hasDaySections`, `isSectionEnded`, `getRangeStartDateKey`, `dayAfter` | 116 |
-| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 284 |
+| `events/sections.ts` | The cards of a date view in order, and the sections they stand in, for `TimeSections` and for the pick of `prefetchHome`; the type of what the HTML leaves out | `orderCards`, `cardSections`, `hasDaySections`, `isSectionEnded`, `getRangeStartDateKey`, `dayAfter`, `LeftOut`, `NOTHING_LEFT_OUT` | 131 |
+| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 289 |
 | `event-card-view.ts` | What an event card shows: its badge, venue line and categories | `cardBadge`, `venueLine`, `categoryChips` | 58 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `date-range.ts` | The from/to range of a page and its URL params | `DateRange`, `parseRangeParams`, `isRangeActive` | 17 |
@@ -207,12 +207,13 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-filters.ts` | Exhibition filters as one table of key and rule, chip counts, visit dates, search | `EXHIBITION_FILTER_KEYS`, `matchesExhibitionFilter`, `exhibitionFilterCounts`, `visitWindowMs`, `overlapsVisit` | 66 |
 | `museum-hours.ts` | Known venue hours, open-now | `getOpenStatus` | 117 |
 | `concert-badge.ts` | Concert badge priority | `concertBadge`, `BADGE_TONE` | 165 |
-| `concert-filters.ts` | Concert chip keys, scope, counts, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `upcomingConcerts` | 167 |
+| `concert-filters.ts` | Concert chip keys, scope, counts, those of the concerts the HTML leaves out, next night on an open page | `matchesConcertFilter`, `applyConcertScope`, `concertFilterCounts`, `addCounts`, `NO_CONCERTS_LEFT_OUT`, `upcomingConcerts` | 189 |
 | `concert-rail-rank.ts` | Concert ranking, quota, dedup, and the home rail's pick | `rankConcertList`, `selectConcertRail`, `fillRailQuota`, `dedupConcerts`, `byStartAsc`, `CONCERT_RAIL_MAX` | 237 |
 | `exhibition-rail-rank.ts` | The exhibitions of a list in the order of the home rail | `rankExhibitions` | 51 |
-| `prefetch-home.ts` | First list, concert rail and crawler list of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 90 |
+| `prefetch-home.ts` | First list and what it leaves out, concert rail and crawler list of `/`, `/events/{date}` and `/events/{date}/{category}` | `prefetchHome`, `EMPTY_PREFETCH` | 114 |
 | `prerender-read.ts` | Stops the build of a deploy on a failed read, for the `catch` of a prerendered page | `stopDeployOnFailedRead` | 21 |
-| `fetch-home-concerts.ts` | The concert reads of the rail and of `/concerts`: main and headliners, ranked | `fetchHomeConcerts` | 37 |
+| `fetch-home-concerts.ts` | The concert reads of the rail: main and headliners, ranked | `fetchHomeConcerts` | 34 |
+| `prefetch-concerts.ts` | The concerts in the HTML of `/concerts`, and the counts of those it leaves out | `prefetchConcerts`, `EMPTY_CONCERTS` | 62 |
 | `fetch-first-events.ts` | The order of a date view, for its sections and for the lists that are cut: what starts in it, then what runs already, then what is over | `fetchFirstEvents`, `firstEventsFirst` | 119 |
 | `fetch-exhibition-week.ts` | The week `/exhibitions` and its markdown twin list: `fetchAll` over `ALL_DAY_SOURCES`, one row per event | `fetchExhibitionWeek` | 34 |
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 58 |
@@ -268,7 +269,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
 | `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
-| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 214 |
+| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 216 |
 | `markdown/events.ts` | Home and `/events/*` markdown, with an "Ongoing" section after the days | `renderEventsMarkdown` | 117 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 47 |
@@ -326,4 +327,4 @@ Line counts are `wc -l` at commit `d5e0f666`.
 - Paging: the review occurrence read hand-pages (WEB-06).
 - Markdown twins: those of home and `/events/*` read their events with `fetchFirstEvents`, apart from the pages' `prefetchHome` (#753). The order is the same (#810). `/exhibitions` and its twin share `fetchExhibitionWeek` and `groupByExhibitionType`, but fold the sparse types into "Other Experiences" in a different order: the page in section order, the twin as they come.
 - Images: the four icons are one drawing (WEB-20).
-- Helpers and config: the site origin (WEB-11), the clock in `/concerts` and the concert rail (WEB-15), price labels (WEB-18), constant tables (WEB-24).
+- Helpers and config: the site origin (WEB-11), price labels (WEB-18), constant tables (WEB-24).

@@ -67,8 +67,8 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 284 |
-| `packages/types/src/price.ts` | Whether an event has a free ticket beside a paid one, for every place that prints a price | `paidBesideFree` | 26 |
+| `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 293 |
+| `packages/types/src/price.ts` | For every place that prints a price: whether an event has a free ticket beside a paid one, and how its currency is written | `paidBesideFree`, `currencyCode`, `currencyPrefix` | 43 |
 | `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 44 |
 | `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `EventTimes`, `isDateOnlyEnd`, `eventEndMs`, `eventLastDay`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 259 |
@@ -77,7 +77,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/index.ts` | Barrel | re-exports | 7 |
 | `packages/supabase-client/src/events.ts` | The two queries of a date view, built from its plan | `getEvents` | 137 |
 | `packages/supabase-client/src/read-plan.ts` | What a date view, or one part of it, reads and what it drops. Pure | `EventFilters`, `ViewPart`, `ReadPlan`, `planEventRead`, `rowsToShow` | 178 |
-| `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
+| `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 207 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `RowPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
 | `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |
@@ -136,7 +136,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | --- | --- | --- |
 | `supabase/migrations/*.sql` (23 files) | Schema history. One row each in the migration ledger below | 8-93 each |
 | `supabase/database-types.sql` | Prints `packages/types/src/database.ts` from a local database. Run after a new migration; its header says how | 72 |
-| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 59 |
+| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 60 |
 | `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 70 |
 | `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 304 |
 | `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |
@@ -144,6 +144,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `supabase/maintenance/20261224-karaoke-category-answer.sql` | Correct one guessed category answer and delete a stray one (#790, pending) | 85 |
 | `supabase/maintenance/20261224-organiser-category-rules.sql` | Switch off 118 category rules that are only the name of an organiser, after listing the ones learned since (#796, pending) | 121 |
 | `supabase/maintenance/20261225-sistic-overseas-shows.sql` | List the SISTIC rows stored since, then cancel the 17 shows outside Singapore (#872, pending) | 119 |
+| `supabase/maintenance/20261225-events-that-are-not-here.sql` | List the meetups and luma pages stored since, then cancel the 5 stored rows that the fixed code leaves out: a show in Shanghai, a meetup in Manila, three luma pages that only collect names (#891, #893, #895, pending) | 102 |
 | `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |
 | `supabase/.gitignore` | CLI temp files | 8 |
 | `wrangler.toml` (root) | Cloudflare Pages project `sg-today`, output dir `apps/web/.vercel/output/static` | 4 |

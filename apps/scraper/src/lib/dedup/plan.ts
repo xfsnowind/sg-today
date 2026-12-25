@@ -7,9 +7,14 @@ import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
 import {
   conferenceOf,
+  eveningOf,
   exhibitionsOf,
+  groupOf,
+  holdsOneKind,
   isElsewhere,
   isForSome,
+  isItsPage,
+  isOnEventbrite,
   isRestOfRun,
   isOtherLanguage,
   isSignUpFor,
@@ -35,11 +40,6 @@ export interface DedupRow extends Showing {
   updated_at: string | null;
   /** When the source first listed the row. */
   created_at: string | null;
-  /**
-   * What its cheapest ticket costs. Only for the rows of `ticketsOfConferences`, and only when
-   * the source gave a price.
-   */
-  lowest?: { price: number; currency: string | null };
 }
 
 /** One run of one source, from `scraper_runs`. */
@@ -109,11 +109,30 @@ export function planDedup(stored: DedupRow[], runs: SourceRun[]): DedupPlan {
 }
 
 /**
- * The rows whose price decides which one shows: the tickets of a conference that has several
- * (#866). The caller reads the prices of these only, a dozen rows of 27,000.
+ * The rows whose price decides: the tickets of a conference that has several (#866), and the
+ * pages of SISTIC that can be for one evening (#896). The caller reads the prices of these
+ * only, a dozen rows of 27,000.
  */
-export function ticketsOfConferences(rows: DedupRow[]): DedupRow[] {
-  return [...groupBy(rows, conferenceOf).values()].filter((tickets) => tickets.length > 1).flat();
+export function pricesToRead(rows: DedupRow[]): DedupRow[] {
+  return [conferenceOf, eveningOf]
+    .flatMap((keyOf) => [...groupBy(rows, keyOf).values()])
+    .filter((several) => several.length > 1)
+    .flat();
+}
+
+/**
+ * The meetups that Eventbrite can sell too (#896), a row of 3,600 on 2026-12-25. Their text decides,
+ * and the caller reads it. Only of a group that holds one kind of meetup: nothing tells which of two
+ * a page is for.
+ */
+export function meetupsToRead(rows: DedupRow[]): DedupRow[] {
+  const pagesAt = groupBy(rows, (row) => (row.source === "eventbrite" ? row.start_time : null));
+  const meetupsOf = groupBy(rows, (row) => (row.source === "meetup" ? groupOf(row) : null));
+  return rows.filter(
+    (row) =>
+      pagesAt.get(row.start_time)?.some((page) => isOnEventbrite(row, page)) &&
+      holdsOneKind(meetupsOf.get(groupOf(row) ?? "") ?? []),
+  );
 }
 
 function hiddenBy(decisions: Decision[]): Set<string> {
@@ -342,9 +361,10 @@ function preferredFirst(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
  */
 function cheapestTicketFirst(ranked: Ranked[]): Ranked[] {
   const order = [...ranked];
-  const conferences = groupBy(ranked, ({ row }) =>
-    row.lowest ? `${conferenceOf(row)}\n${row.lowest.currency}` : null,
-  );
+  const conferences = groupBy(ranked, ({ row }) => {
+    const conference = row.lowest ? conferenceOf(row) : null;
+    return conference && `${conference}\n${row.lowest!.currency}`;
+  });
   for (const tickets of conferences.values()) {
     const places = tickets.map((ticket) => ranked.indexOf(ticket));
     const sorted = [...tickets].sort(
@@ -465,9 +485,14 @@ function loserOfOneSource(
 function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decision[] {
   const hidden = new Set(hiddenBefore);
   const decisions: Decision[] = [];
+  const sellable = new Set(meetupsToRead(rows).map(({ id }) => id));
+  const isSoldToo = (a: DedupRow, b: DedupRow) =>
+    (sellable.has(a.id) || sellable.has(b.id)) && isOnEventbrite(a, b) && isItsPage(a, b);
   for (const [date, a, b] of pairsToCompare(rows)) {
     if (a.source === b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
-    const why = areDuplicates(a.title, b.title) ? "title match" : whyOneEvent(a, b);
+    const why = areDuplicates(a.title, b.title)
+      ? "title match"
+      : (whyOneEvent(a, b) ?? (isSoldToo(a, b) && "a meetup that Eventbrite sells too"));
     if (!why) continue;
 
     const apart = whyApart(a, b);

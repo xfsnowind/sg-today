@@ -139,7 +139,9 @@ describe("eventbrite: a description that opens with the dates of its sessions", 
     const list = `${LISTED}\n${"Bring an apron. ".repeat(10)}`;
     const row = await written("2026-07-20T10:00", "2026-08-01", "2026-08-15", list);
     const excerpt = list.slice(0, 120).replaceAll("\n", " ");
-    expect(row.raw_date_text).toBe(`2026-08-01 08:00 | desc: ${excerpt}`.trim());
+    expect(row.raw_date_text).toBe(
+      `2026-08-01 08:00 | to 2026-08-15 12:00 | desc: ${excerpt}`.trim(),
+    );
     expect(row.recurrence_pattern).toBe(row.raw_date_text);
   });
 

@@ -3,14 +3,16 @@
  *
  * The meetup GraphQL `recommendedEvents` feed almost always returns
  * `feeSettings = null` even when an event is paid. The actual price lives
- * in the description prose, in one of three patterns:
+ * in the description prose, in one of four patterns:
  *
  *   1. Labelled cost prose ("Cost: $12", "Entry: $15/pax", "Fee: $2.00",
  *      "Tickets: $28 - $45") — high precision.
  *   2. Bare $-amounts, lower precision, only consulted when no labelled
  *      price was found, with a sponsor / prize / processing-fee exclusion
  *      list so "$50,000 in credits" and "S$10 non-refundable fee" don't win.
- *   3. Free-admission keywords ("free of charge", "no cost") when neither a
+ *   3. An amount behind the visitors who pay it ("Gents — SGD 20"), only
+ *      consulted when the first two found nothing.
+ *   4. Free-admission keywords ("free of charge", "no cost") when neither a
  *      $ amount nor a sponsor mention is present.
  *
  * Donation IS treated as a price for meetup (unlike Mandai) — the audit shows
@@ -30,6 +32,11 @@ const LABEL_RE = new RegExp(
   String.raw`\b(?:Entrance\s+fee|Entry\s+fee|Early\s+Bird\s+Tickets?|Regular\s+Tickets?|Lady'?s?\s+Ticket|Gentlemen'?s?\s+Tickets?|Admission\s+fee|Ticket\s+price|Cost|Entry|Price|Pricing|Fees?|Tickets?|Admission|Charges?|Donation)\b\s*[:：]?\s*`,
   "gi",
 );
+
+// Who pays, where the text says that the others do not: "Ladies — FREE ENTRY", "Gents — SGD 20".
+// The words are common, so the amount must follow at once, and be no money that they raised.
+const WHO_PAYS_RE =
+  /\b(?:Ladies|Women|Gents?|Gentlemen|Men|Guys)\b[\s*]*[:：–—-][\s*]*(?=(?:S?\$|SGD)\s*\d[\d,.]*(?![\d,.]| (?:(?:was|were) )?raised\b))/gi;
 
 // Explicit currency markers that anchor a number we should accept.
 //   $12  S$12  SGD 12  SGD12   (decimals, optional spaces)
@@ -113,12 +120,12 @@ function hasNegativeContextNear(text: string, index: number, length: number): bo
 }
 
 /** Pass 1: numeric matches within 100 chars after a price-label keyword. */
-function collectLabelledPrices(text: string): RawMatch[] {
+function collectLabelledPrices(text: string, label: RegExp): RawMatch[] {
   const out: RawMatch[] = [];
-  LABEL_RE.lastIndex = 0;
+  label.lastIndex = 0;
   let m: RegExpExecArray | null;
 
-  while ((m = LABEL_RE.exec(text)) !== null) {
+  while ((m = label.exec(text)) !== null) {
     const labelEnd = m.index + m[0].length;
     const window = text.slice(labelEnd, labelEnd + 100);
 
@@ -191,25 +198,24 @@ function collectBareDollarPrices(text: string): RawMatch[] {
   return out;
 }
 
+/**
+ * The price that a text gives behind a label: "Class Fee: $45 per class". Null without one, however
+ * many other amounts the text has.
+ */
+export function extractLabelledPrice(text: string, label = LABEL_RE): PriceOrFree | null {
+  const labelled = collectLabelledPrices(text, label);
+  if (labelled.length === 0) return null;
+  const min = Math.min(...labelled.map(({ amount }) => amount));
+  const max = Math.max(...labelled.map(({ amount, rangeMax }) => rangeMax ?? amount));
+  // All amounts were $0 — treat as free.
+  return { min, max, currency: "SGD", isFree: max === 0 };
+}
+
 export function extractMeetupPriceFromText(text: string): PriceOrFree | null {
   if (!text) return null;
 
-  const labelled = collectLabelledPrices(text);
-  if (labelled.length > 0) {
-    let min = Number.POSITIVE_INFINITY;
-    let max = 0;
-    for (const m of labelled) {
-      if (m.amount < min) min = m.amount;
-      if (m.amount > max) max = m.amount;
-      if (m.isRange && m.rangeMax !== undefined && m.rangeMax > max) max = m.rangeMax;
-    }
-    if (min === Number.POSITIVE_INFINITY) return null;
-    if (max === 0) {
-      // All amounts were $0 — treat as free.
-      return { min: 0, max: 0, currency: "SGD", isFree: true };
-    }
-    return { min, max, currency: "SGD", isFree: false };
-  }
+  const labelled = extractLabelledPrice(text);
+  if (labelled) return labelled;
 
   const bare = collectBareDollarPrices(text);
   if (bare.length > 0) {
@@ -222,7 +228,11 @@ export function extractMeetupPriceFromText(text: string): PriceOrFree | null {
     return { min, max, currency: "SGD", isFree: false };
   }
 
-  // Pass 3 — explicit free signal, only when no $ amount survived.
+  // Pass 3 — free for the ladies is not free (#893).
+  const forSome = extractLabelledPrice(text, WHO_PAYS_RE);
+  if (forSome) return forSome;
+
+  // Pass 4 — explicit free signal, only when no $ amount survived.
   if (FREE_KEYWORDS_RE.test(text)) {
     return { min: 0, max: 0, currency: "SGD", isFree: true };
   }

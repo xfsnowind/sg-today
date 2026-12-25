@@ -1,5 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { REPOSTS, repostDate, repostInstant } from "../../src/social/repost.js";
+import { computePublishDates, slotInstant } from "../../src/social/phase-a.js";
+import { BATCH_THEMES } from "../../src/social/types.js";
 import { REPEAT_SLOTS, publishAtFor } from "../../../../workers/ig-publisher/src/slots.js";
 
 // The batch's repeat posts (src/social/repost.ts) and the IG worker's repeat
@@ -23,5 +25,15 @@ describe("REPOSTS ↔ worker REPEAT_SLOTS", () => {
         repostInstant("2026-10-09", r),
       );
     }
+  });
+});
+
+// Phase A drops an event whose sales end before the post goes out (#897), so it
+// must read the clock the worker publishes by.
+describe("slotInstant ↔ worker THEME_SLOTS", () => {
+  it("every batch theme goes out when the worker posts it", () => {
+    const dates = computePublishDates("2026-12-27", "instagram");
+    for (const theme of BATCH_THEMES)
+      expect(slotInstant(theme, dates[theme]), theme).toBe(publishAtFor(theme, dates[theme]));
   });
 });

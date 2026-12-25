@@ -16,6 +16,7 @@ function CollapsibleSection({
   icon,
   label,
   events,
+  total,
   isPast,
   dateFilter,
   priorityCount = 0,
@@ -24,6 +25,8 @@ function CollapsibleSection({
   icon: string;
   label: string;
   events: Event[];
+  /** Events of the section, those that are not in `events` yet included. */
+  total: number;
   isPast: boolean;
   dateFilter?: DateView;
   priorityCount?: number;
@@ -39,13 +42,13 @@ function CollapsibleSection({
   // second grey layer per card compounds to ~0.42 opacity.
   const dimEnded = markEnded && !isPast;
   const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
-  const hasMore = events.length > DEFAULT_VISIBLE;
-  const hiddenCount = events.length - DEFAULT_VISIBLE;
+  const hasMore = total > DEFAULT_VISIBLE;
+  const hiddenCount = total - DEFAULT_VISIBLE;
 
   const toggle = (surface: "top" | "bottom") => {
     trackEvent("time_section_expand", {
       section: label,
-      total_events: events.length,
+      total_events: total,
       was_expanded: expanded,
       surface,
     });
@@ -84,9 +87,7 @@ function CollapsibleSection({
         <h2 className="font-[family-name:var(--font-display)] font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--color-text-primary)]">
           <span className="mr-2">{icon}</span>
           {label}
-          <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">
-            {events.length}
-          </span>
+          <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">{total}</span>
           {isPast && (
             <span className="ml-3 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-[var(--color-text-muted)] align-middle">
               {t("ended")}
@@ -100,7 +101,7 @@ function CollapsibleSection({
             aria-controls={gridId}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
-            {expanded ? t("showLess") : t("viewAll", { count: events.length })}
+            {expanded ? t("showLess") : t("viewAll", { count: total })}
           </button>
         )}
       </div>
@@ -182,11 +183,14 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
 
 export function TimeSections({
   events,
+  leftOut = {},
   dateFilter = "today",
   rangeStartKey,
   markEnded = false,
 }: {
   events: Event[];
+  /** How many events of each section to count that are not in `events`, by the section's id. */
+  leftOut?: Record<string, number>;
   dateFilter?: DateView;
   /**
    * Show events that have already finished as visibly over (greyed, "Ended")
@@ -241,6 +245,7 @@ export function TimeSections({
           key={section.id}
           {...headingOf(section.id)}
           events={section.events}
+          total={section.events.length + (leftOut[section.id] ?? 0)}
           isPast={section.isPast}
           dateFilter={dateFilter}
           priorityCount={idx === 0 ? 2 : 0}

@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { describe, it, onTestFinished, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
@@ -293,7 +293,14 @@ describe('"When:" prose handling (P2)', () => {
     image: ["https://www.nationalgallery.sg/x.webp"],
   };
 
-  it("lifts 'When:' prose into raw_date_text and overrides start_time when parsable", async () => {
+  // The Mandarin tour is the first of a Saturday, and there is none on a Thursday.
+  it.each([
+    ["a Thursday", "2026-12-24", "15:30"],
+    ["a Saturday", "2026-12-26", "14:30"],
+  ])("lifts 'When:' prose into raw_date_text and start_time, on %s", async (_, day, first) => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    onTestFinished(() => void vi.useRealTimers());
+    vi.setSystemTime(new Date(`${day}T03:00:00+08:00`));
     const url =
       "https://www.nationalgallery.sg/sg/en/guided-tours/dbs-singapore-gallery-highlights.html";
     mockFetch.mockImplementation(async (u: string) => {
@@ -316,8 +323,8 @@ describe('"When:" prose handling (P2)', () => {
     expect(e.raw_date_text).toContain("English: Thu-Sun 3.30pm");
     // is_recurring flips on
     expect(e.is_recurring).toBe(true);
-    // start_time advanced from placeholder midnight to first occurrence at 15:30 SGT
-    expect(e.start_time).toMatch(/T15:30(:00)?\+08:00$/);
+    // start_time advanced from placeholder midnight to the first occurrence
+    expect(e.start_time).toMatch(new RegExp(`^${day}T${first}(:00)?\\+08:00$`));
     // _pendingOccurrences attached
     expect(Array.isArray(e._pendingOccurrences)).toBe(true);
     expect(e._pendingOccurrences.length).toBeGreaterThan(0);

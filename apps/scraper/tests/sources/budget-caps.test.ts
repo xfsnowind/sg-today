@@ -49,6 +49,7 @@ import {
   esplanadeUrl,
   eventbriteEvent,
   gbtbItem,
+  jsonLd,
   kallangPage,
   kallangShows,
   lumaEntry,
@@ -118,7 +119,7 @@ const lumaSite = (listed: number): Record<string, Body | Answer> => {
     [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: popular } } }),
     [`${LUMA}/discover/singapore/`]: (url) =>
       page(nextData({ initialEvents: categories.shift() }), url),
-    [`${LUMA}/meetup-`]: "<html></html>",
+    [`${LUMA}/meetup-`]: jsonLd({}),
   };
 };
 /** Card `n` of nparks, on a day that exists whatever `n` is. */
@@ -155,11 +156,11 @@ const CAPS: Cap[] = [
       };
     },
     read: (asked) => asked.filter((a) => a.includes(MEETUP_PAGE)).length,
-    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+    selector: "event pages (DETAIL_FETCH_LIMIT)",
     url: MEETUP_API,
     details: [
-      "52 online event pages to read but the fetch budget is 50 — 2 not read this run, " +
-        "so their timezones are not checked",
+      "52 event pages to read but the fetch budget is 50 — 2 not read this run, " +
+        "so their timezones and countries are not checked",
     ],
   },
   {
@@ -278,7 +279,8 @@ const CAPS: Cap[] = [
         [MEETUP_API]: (url, _limit, sent) => {
           const n = Number(JSON.parse(sent ?? "").variables.after ?? 0) + 1;
           const pageInfo = { hasNextPage: n < listed, endCursor: `${n}` };
-          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL" } }];
+          const venue = { name: "A hall", country: "sg" };
+          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL", venue } }];
           return page({ data: { recommendedEvents: { pageInfo, edges } } }, url);
         },
       };
@@ -332,7 +334,7 @@ const CAPS: Cap[] = [
     url: EVENTBRITE_EVENTS,
     details: [
       "read 50 of 52 event descriptions, so the events that start last, from 2027-02-20 on, " +
-        "have the times of the listing",
+        "keep the times that are stored, and a new event has those of the listing",
     ],
   },
   {
@@ -460,8 +462,8 @@ const CAPS: Cap[] = [
     url: `${LUMA}/singapore`,
     details: [
       "reads at most 80 of 82 event pages, by choice: the site refused the 98th of a run on 2026-12-25. " +
-        "The pages of the events that start first are read, and the others keep the times of " +
-        "the listing",
+        "The pages of the events that start first are read. The others keep the times of the listing, " +
+        "and a new one that it calls free is stored without a price",
     ],
   },
 ];

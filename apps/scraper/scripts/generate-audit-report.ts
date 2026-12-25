@@ -1,5 +1,6 @@
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from "fs";
 import { resolve } from "path";
+import { sgtDate } from "../src/lib/dates/sgt-time.js";
 import { PATHS, REPO_ROOT, TMP_DIR } from "./audit-paths.js";
 
 interface DeepSeekStats {
@@ -24,11 +25,14 @@ const deepseekStats: DeepSeekStats | null = existsSync(DEEPSEEK_STATS_PATH)
 const OUT_DIR = resolve(REPO_ROOT, "docs/audits/event");
 mkdirSync(OUT_DIR, { recursive: true });
 
-const today = new Date().toISOString().slice(0, 10);
+const now = new Date();
+const today = sgtDate(now.toISOString());
 const OUT_PATH = resolve(OUT_DIR, `${today}.md`);
 
 const merged = JSON.parse(readFileSync(PATHS.merged, "utf8")) as {
   results: Array<any>;
+  /** The events that no agent sent a verdict on. */
+  unchecked: unknown[];
 };
 
 type Row = any;
@@ -197,11 +201,20 @@ for (const src of sourceList) {
 
 const totals = tally(rows);
 
+/** The events whose sessions somebody could judge, right or wrong. */
+const judgedSessions = (b: OccBucket) =>
+  b.occurrence_correct +
+  b.occurrence_missing +
+  b.occurrence_extra +
+  b.occurrence_wrong_time +
+  b.occurrence_empty;
+
 // ---------- Build markdown ----------
 
 const lines: string[] = [];
 
-const todayHuman = new Date().toLocaleDateString("en-GB", {
+const todayHuman = now.toLocaleDateString("en-GB", {
+  timeZone: "Asia/Singapore",
   day: "numeric",
   month: "short",
   year: "numeric",
@@ -209,13 +222,15 @@ const todayHuman = new Date().toLocaleDateString("en-GB", {
 lines.push(`# SG Today Event Audit Report — ${todayHuman}`);
 lines.push("");
 lines.push(
-  "**Method:** `/sg-today-event-audit` skill — single-pass verification of date/time + occurrences (for recurring events) + category + price across 5 parallel subagents (Phase 2) followed by a single retry agent for unverifiable rows (Phase 4). Date/time, occurrence, and price unverifiable events were retried with alternative methods; category verdicts are first-pass only. Price tolerance: ±1 SGD. Occurrence time tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise.",
+  "**Method:** `/sg-today-event-audit` skill — single-pass verification of date/time + occurrences (for recurring events) + category + price across parallel subagents (Phase 2) followed by a single retry agent for unverifiable rows (Phase 4). Date/time, occurrence, and price unverifiable events were retried with alternative methods; category verdicts are first-pass only. Price tolerance: ±1 SGD. Occurrence time tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise.",
 );
 lines.push("");
+const active = totals.events + merged.unchecked.length;
+const verifiedKinds = `verified: ${totals.recurring} recurring, ${totals.events - totals.recurring} non-recurring`;
+lines.push(`**Total DB events:** ${active} active (${verifiedKinds})`);
 lines.push(
-  `**Total DB events:** ${totals.events} active (${totals.recurring} recurring, ${totals.events - totals.recurring} non-recurring)`,
+  `**Events verified:** ${totals.events}/${active} — ${pct(totals.events, active)} coverage`,
 );
-lines.push(`**Events verified:** ${totals.events}/${totals.events} — 100% coverage`);
 lines.push("");
 lines.push("---");
 lines.push("");
@@ -324,12 +339,7 @@ const occRows = sourceList
   .filter((src) => sessionsPerSource[src] > 0)
   .map((src) => {
     const b = occPerSource[src];
-    const verifiable =
-      b.occurrence_correct +
-      b.occurrence_missing +
-      b.occurrence_extra +
-      b.occurrence_wrong_time +
-      b.occurrence_empty;
+    const verifiable = judgedSessions(b);
     const acc = verifiable > 0 ? b.occurrence_correct / verifiable : 0;
     return { src, b, recurring: sessionsPerSource[src], verifiable, acc };
   })
@@ -341,12 +351,7 @@ for (const { src, b, recurring, verifiable } of occRows) {
   );
 }
 const totalRecurring = totals.sessions;
-const occVerifiable =
-  totals.occ.occurrence_correct +
-  totals.occ.occurrence_missing +
-  totals.occ.occurrence_extra +
-  totals.occ.occurrence_wrong_time +
-  totals.occ.occurrence_empty;
+const occVerifiable = judgedSessions(totals.occ);
 lines.push(
   `| **TOTAL** | **${totalRecurring}** | **${totals.occ.occurrence_correct}** | **${totals.occ.occurrence_missing}** | **${totals.occ.occurrence_extra}** | **${totals.occ.occurrence_wrong_time}** | **${totals.occ.occurrence_empty}** | **${totals.occ.occurrence_unverifiable}** | **${totals.occ.permanently_unverifiable}** | **${totals.occ.skipped_datetime_wrong}** | **${pct(totals.occ.occurrence_correct, occVerifiable)}** |`,
 );
@@ -547,18 +552,21 @@ const perfectSources: Array<{ src: string; total: number; reason: string }> = []
 for (const src of sourceList) {
   const total = bySource[src].length;
   const dt = dtPerSource[src];
+  const occ = occPerSource[src];
   const cat = catPerSource[src];
   const px = pxPerSource[src];
   const dtVer = total - dt.unverifiable - dt.fetch_failed - dt.permanently_unverifiable;
   const pxVer = total - px.price_unverifiable - px.permanently_unverifiable;
+  const occVer = judgedSessions(occ);
   const dtPerfect = dtVer === 0 || dt.correct === dtVer;
+  const occPerfect = occ.occurrence_correct === occVer;
   const catPerfect = cat.category_correct === total;
   const pxPerfect = pxVer === 0 || px.price_correct === pxVer;
-  if (dtPerfect && catPerfect && pxPerfect) {
+  if (dtPerfect && occPerfect && catPerfect && pxPerfect) {
     perfectSources.push({
       src,
       total,
-      reason: `dt: ${dt.correct}/${dtVer}, cat: ${cat.category_correct}/${total}, px: ${px.price_correct}/${pxVer}`,
+      reason: `dt: ${dt.correct}/${dtVer}, occ: ${occ.occurrence_correct}/${occVer}, cat: ${cat.category_correct}/${total}, px: ${px.price_correct}/${pxVer}`,
     });
   }
 }
@@ -587,9 +595,7 @@ const dtVer =
   totals.dt.fetch_failed -
   totals.dt.permanently_unverifiable;
 const pxVerTot = totals.events - totals.px.price_unverifiable - totals.px.permanently_unverifiable;
-lines.push(
-  `- Total events: ${totals.events} (${totals.recurring} recurring, ${totals.events - totals.recurring} non-recurring)`,
-);
+lines.push(`- Total events: ${active} (${verifiedKinds})`);
 lines.push(
   `- Date/time correct: ${totals.dt.correct} (${pct(totals.dt.correct, dtVer)} of verifiable) | wrong_date: ${totals.dt.wrong_date} | wrong_time: ${totals.dt.wrong_time} | confirmed unverifiable: ${totals.dt.unverifiable + totals.dt.fetch_failed + totals.dt.permanently_unverifiable}`,
 );

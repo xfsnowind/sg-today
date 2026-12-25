@@ -87,6 +87,21 @@ export function cardSections(
   return [...parts.filter((part) => !part.isPast), ...parts.filter((part) => part.isPast)];
 }
 
+/**
+ * How many events of its view the HTML of a page does not hold. Every number on the page
+ * adds them to the events it has, until the browser has read the view itself (#881).
+ */
+export interface LeftOut {
+  /** All of them, as `countRenderedEvents` counts. */
+  events: number;
+  /** Those that belong in the exhibition rail. */
+  exhibitions: number;
+  /** Those of each time or day section, by its id. */
+  sections: Record<string, number>;
+}
+
+export const NOTHING_LEFT_OUT: LeftOut = { events: 0, exhibitions: 0, sections: {} };
+
 /** Whether a section should show "Ended" badge — only for today's events */
 export function isSectionEnded(
   dateFilter: DateView,

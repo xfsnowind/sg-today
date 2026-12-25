@@ -100,10 +100,12 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
     });
   });
 
+  // The listing goes on until the 10th, on which there is no show. The row ended with the listing, and
+  // the site had it on the 10th (#868).
   describe("MARK LEE: no notes, two days and one time in event_date", () => {
     const row = {
       start: "2027-01-08T20:00:00+08:00",
-      end: "2027-01-10T00:00:00+08:00",
+      end: "2027-01-09T00:00:00+08:00",
       is_recurring: true,
       shows: ["2027-01-08 20:00", "2027-01-09 20:00"],
     };
@@ -116,14 +118,9 @@ describe("SISTIC: an event whose page dates each show (#531)", () => {
       expect(await rowAt("2027-01-09T03:00", MARK_LEE)).toEqual(row);
     });
 
-    // The listing names the 10th as the last day, and a run is written through its last
-    // day (#182, it was not before). The row and its two shows stay as they were.
-    it("on the last day of the listing", async () => {
-      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toEqual(row);
-    });
-
-    it("after the run", async () => {
-      expect(await rowAt("2027-01-11T03:00", MARK_LEE)).toBeUndefined();
+    // A run is written through its last day (#182), which is that of its last show.
+    it("after the last, on the last day of the listing", async () => {
+      expect(await rowAt("2027-01-10T03:00", MARK_LEE)).toBeUndefined();
     });
   });
 

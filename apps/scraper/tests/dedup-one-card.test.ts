@@ -25,11 +25,16 @@ interface Listing {
   by?: string;
   /** What a onePA page says in front of that name. */
   text?: string;
+  /** Where it is held, which stands in front of that text since #853. */
+  place?: string;
   description?: string;
   /** Also how onepa.ts stores an event that was cancelled. */
   soldOut?: boolean;
   /** The day the source listed it last, when that was not today. */
   listed?: string;
+  /** What the cheapest ticket costs, or 0 when it is free. */
+  price?: number;
+  url?: string;
 }
 
 const utc = (sgt: string) => new Date(`${sgt.replace(" ", "T")}:00+08:00`).toISOString();
@@ -44,16 +49,37 @@ const visible = () =>
 async function shown(...listings: Listing[]) {
   db.reset({
     events: listings.map(
-      ({ title, from, to, source = "onepa", by, text, description, soldOut, listed }, i) => ({
+      (
+        {
+          title,
+          from,
+          to,
+          source = "onepa",
+          by,
+          text,
+          place,
+          description,
+          soldOut,
+          listed,
+          price,
+          url,
+        },
+        i,
+      ) => ({
         id: `id-${i}`,
         title,
         source,
-        description: description ?? (by ? `${text ?? "Come and join us!"} (${by})` : null),
+        description:
+          description ??
+          (by ? `${place ? `📍 ${place} — ` : ""}${text ?? "Come and join us!"} (${by})` : null),
         start_time: utc(from),
         end_time: to && utc(to),
         status: "active",
         is_sold_out: soldOut ?? false,
-        source_url: null,
+        source_url: url ?? null,
+        is_free: price === 0,
+        price_min: price || null,
+        currency: "SGD",
         created_at: "2026-09-01T19:00:00.000Z",
         updated_at: `${listed ?? "2026-12-23"}T19:00:00.000Z`,
       }),
@@ -70,6 +96,10 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
+
+/** The same pages with the place in front of their text (#853), a room of the community. */
+const withPlace = (listings: Listing[]) =>
+  listings.map((page) => ({ ...page, place: page.by && `Hall 1 (${page.by})` }));
 
 const at = (from: string, to: string, source?: string) => ({ from, to, source });
 
@@ -232,6 +262,9 @@ describe("one event with a sign-up page in several communities", () => {
   ])("%s", async (_, listings) => {
     expect(await shown(...listings)).toHaveLength(1);
     expect(await shown(...[...listings].reverse())).toHaveLength(1);
+    expect(await shown(...withPlace(listings))).toHaveLength(1);
+    // A page that has left the listing keeps the form it was stored in.
+    expect(await shown(...withPlace(listings.slice(0, 1)), ...listings.slice(1))).toHaveLength(1);
   });
 });
 
@@ -542,6 +575,7 @@ describe("what two places hold is two events (#852)", () => {
     const titles = listings.map(({ title }) => title);
     expect(await shown(...listings)).toEqual(titles);
     expect(await shown(...[...listings].reverse())).toEqual([...titles].reverse());
+    expect(await shown(...withPlace(listings))).toEqual(titles);
   });
 
   it("but one library is one place, wherever its name stands", async () => {
@@ -582,6 +616,81 @@ describe("what two places hold is two events (#852)", () => {
         { title: `${course} @ Velocity Novena Square (Level 2)`, ...novena },
       ),
     ).toHaveLength(1);
+  });
+
+  // Rows of the replay of 2026-12-25.
+  it("also the barbecue pits of two blocks, whose pages have one text", async () => {
+    const pit = {
+      ...at("2026-01-01 10:00", "2026-12-31 22:00"),
+      text:
+        "Please read below before making any payment:1. Please register your booking at least 14 " +
+        "days before your preferred booking slot.2. Allow up to 5 to 7 working days (Monday to " +
+        "Friday, excluding PH) between 10am to 6pm for us to get back to you with regards to your " +
+        "booking via email.3. Successful applicant be redirected here",
+    };
+    const mulberry = {
+      ...pit,
+      title: "[Fengshan Mulberry RN] BBQ Pit Booking - 2026",
+      by: "Fengshan Mulberry RN",
+      place: "BBQ Pit at Blk 75 and Blk 76 Bedok North Road (Fengshan Mulberry RN)",
+    };
+    const aspen = {
+      ...pit,
+      title: "[Fengshan Aspen RN] BBQ Pit Booking - 2026",
+      by: "Fengshan Aspen RN",
+      place: "BBQ Pit Between Blk 121 and 124 Bedok North Road (Fengshan Aspen RN)",
+    };
+    expect(await shown(mulberry, aspen)).toEqual([mulberry.title, aspen.title]);
+  });
+
+  it("also two coaches of one community that leave from two places", async () => {
+    const tour = at("2027-01-16 08:00", "2027-01-16 17:00");
+    const first = {
+      ...tour,
+      title: "Changi SCEC - CNY Local Shopping Tour 1 (16 Jan 2027)",
+      description: "📍 Pick up point Bus Stop B78161 near Blk 216 Pasir Ris Drive 4 (Changi CC)",
+    };
+    const second = {
+      ...tour,
+      title: "Changi SCEC - CNY Local Shopping Tour 2 (16 Jan 2027)",
+      description: "📍 Pick up point at Pasir Ris Zone 11 RN Centre (Changi CC)",
+    };
+    expect(await shown(first, second)).toEqual([first.title, second.title]);
+  });
+
+  it("but one block is one place, however a page writes it", async () => {
+    const market = at("2026-12-27 08:30", "2026-12-27 14:00");
+    const name = "Table - Nee Soon South Zone D Flea Market (27 December 2026)";
+    const titles = await shown(
+      {
+        ...market,
+        title: `(ONLY FOR BALLOTED MEMBERS IN NOVEMBER) Single ${name}`,
+        description: "📍 Void Deck of Blk 841 Yishun St 81 (Nee Soon South Zone D RN)",
+      },
+      {
+        ...market,
+        title: `(ONLY FOR BALLOTED MEMBERS IN NOVEMBER) Double ${name}`,
+        description: "📍 Void Deck Blk 841 Yishun St 81 (Nee Soon South Zone D RN)",
+      },
+    );
+    expect(titles).toHaveLength(1);
+  });
+
+  // A room is no address: two pages can write the same one as a level and as a unit.
+  it.each([
+    ["Toa Payoh Central CC, Level 4", "Toa Payoh Central CC, #04-01", 1],
+    ["Toa Payoh Central CC, Room 7", "Toa Payoh Central CC, 2nd Floor", 1],
+    ["Blk 75 Bedok North Road, #01-12", "Blk 76 Bedok North Road, #01-12", 2],
+  ])("and '%s' beside '%s' gives %d (made up)", async (one, other, cards) => {
+    const class_ = {
+      ...at("2027-01-09 10:00", "2027-01-09 12:00"),
+      title: "Watercolour for Beginners",
+    };
+    const titles = await shown(
+      { ...class_, description: `📍 ${one} (Toa Payoh Central CC)` },
+      { ...class_, description: `📍 ${other} (Toa Payoh Central CC)` },
+    );
+    expect(titles).toHaveLength(cards);
   });
 });
 
@@ -629,6 +738,7 @@ describe("the card that stays is the event, not a sign-up beside it", () => {
   ])("%s", async (_, event, signUp) => {
     expect(await shown(event, signUp)).toEqual([event.title]);
     expect(await shown(signUp, event)).toEqual([event.title]);
+    expect(await shown(...withPlace([event, signUp]))).toEqual([event.title]);
   });
 
   const dance: Listing = {
@@ -696,6 +806,189 @@ describe("one event with several pages", () => {
         { title: ticket, ...at("2027-02-19 20:00", "2027-02-20 00:00", "sistic") },
       ),
     ).toEqual([ticket]);
+  });
+});
+
+/** The rows of 2026-12-25, except where a test says that they are made up. */
+describe("one evening of a hall that two sell at SISTIC (#896)", () => {
+  const evening = {
+    ...at("2026-12-26 20:00", "2027-01-30 22:30", "sistic"),
+    description: "The Lobby Lounge, Frasers House, a Luxury Collection Hotel",
+    price: 38,
+  };
+  const hotel = { title: "The Lobby Lounge: Live Jazz Night", ...evening };
+  const organiser = { title: "The Jazz Social at The Lobby Lounge", ...evening };
+
+  it("has one card", async () => {
+    expect(await shown(hotel, organiser)).toEqual([hotel.title]);
+  });
+
+  it.each<[string, Partial<Listing>]>([
+    ["another price", { price: 58 }],
+    ["a price that is not known", { price: undefined }],
+    ["another hall of that hotel", { description: "The Ballroom, Frasers House" }],
+    ["another last night", { to: "2027-01-23 22:30" }],
+    ["another hour", { from: "2026-12-26 18:00" }],
+    ["other music", { title: "The Blues Social at The Lobby Lounge" }],
+    ["a second session", { title: "The Jazz Social 2 at The Lobby Lounge" }],
+    ["a name without the hall", { title: "The Jazz Social" }],
+    ["a name that says nothing but the hall", { title: "A Social Night at The Lobby Lounge" }],
+  ])("but two with %s have two cards (made up)", async (_what, other) => {
+    const second = { ...organiser, ...other };
+    expect((await shown(hotel, second)).sort()).toEqual([hotel.title, second.title].sort());
+  });
+
+  it("but two rooms of one hall have two cards (made up)", async () => {
+    const hall = { ...evening, description: "Studio 1 and Studio 2, Art House" };
+    const titles = ["Studio 1: Jazz Night", "Studio 2: Live Jazz"];
+    expect(await shown(...titles.map((title) => ({ title, ...hall })))).toEqual(titles);
+  });
+
+  it("but two workshops of one studio have two cards", async () => {
+    const workshop = {
+      ...at("2026-12-26 13:00", "2027-01-31 08:00", "sistic"),
+      description: "Mochiart Art Studio Prosper House",
+      price: 46,
+    };
+    const titles = ["Mini Tingkat Painting Workshop", "Batik Painting Workshop"];
+    expect(await shown(...titles.map((title) => ({ title, ...workshop })))).toEqual(titles);
+  });
+});
+
+/** The rows of 2026-12-25, with the hour of the meetup right (#893). */
+describe("a meetup whose group sells it at Eventbrite too (#896)", () => {
+  const evening = (day: string, source: string) => at(`${day} 19:00`, `${day} 23:59`, source);
+  const meetup = {
+    title: "🍜Asian Background Social: Lounge Asia Singapore  (Easy English) @7pm",
+    description:
+      "**🌏 Make new international friends in Singapore. Come alone, practise your English, and " +
+      "enjoy a relaxed social night. 😊**\n\n**A friendly meetup for networking, language exchange, " +
+      "and real conversation — open to everyone.**\n\n**Why People Love Lounge Asia**\n**🍜** " +
+      "**Asian-focused** **event**\n**🤝 Many guests come alone**\n**💬 No need for perfect " +
+      "English**\n**🌏 No games or forced introductions — just enjoy the conversation**\n\n**Lounge " +
+      "Asia began within the Asian community, so people from Asia ofte",
+    url: "https://www.meetup.com/loungeasia/events/317808163/?utm_source=sgtoday",
+    price: 0,
+    ...evening("2027-01-02", "meetup"),
+  };
+  const page = {
+    title: "Asian-Friendly International Social Meetup in Singapore Lounge Asia",
+    description:
+      "Meet new international friends in Singapore. Come alone, use easy English, and enjoy " +
+      "relaxed conversations in an Asian-friendly community",
+    price: 7,
+    ...evening("2027-01-02", "eventbrite"),
+  };
+  /** The group's other Saturday. All 26 of its meetups have this one title. */
+  const later = { ...meetup, ...evening("2027-01-09", "meetup") };
+
+  it("has one card, and the group's other Saturdays keep theirs", async () => {
+    expect(await shown(meetup, page, later)).toEqual([page.title, meetup.title]);
+  });
+
+  it.each<[string, Partial<Listing>]>([
+    ["starts at another hour", { from: "2027-01-02 17:00" }],
+    ["ends at another hour", { to: "2027-01-02 21:59" }],
+    ["does not name the group", { title: "Asian-Friendly International Social Meetup" }],
+    ["has a number", { title: "Lounge Asia Singapore: Asian Social Meetup, Table 2" }],
+    ["is at a place", { title: "Asian Background Social: Lounge Asia @ Boat Quay" }],
+    ["is in a town", { title: "Asian Background Social: Lounge Asia in Tampines" }],
+    ["is for some", { title: "Asian Background Social: Lounge Asia for Seniors" }],
+    ["is for beginners", { title: "Asian Background Social: Lounge Asia, Beginners" }],
+    ["is in another language", { title: "Asian Background Social: Lounge Asia in Mandarin" }],
+    ["is for something else", { title: "Lounge Asia Singapore: Karaoke Night" }],
+    ["is for something else that is Asian", { title: "Lounge Asia: Asian Karaoke Night" }],
+    ["is a dinner", { title: "Lounge Asia: English Dinner" }],
+    [
+      "has a text of its own",
+      { description: "Sing the hits of the 90s with us in a private room. Two drinks included." },
+    ],
+    ["has no text", { description: "" }],
+  ])("but a page that %s has a card of its own (made up)", async (_what, other) => {
+    const all = `Table 2 at Boat Quay, Tampines. Seniors, beginners. Mandarin, karaoke, dinner. ${meetup.description}`;
+    const second = { ...page, ...other };
+    for (const description of [meetup.description, all]) {
+      const [now, next] = [meetup, later].map((row) => ({ ...row, description }));
+      expect((await shown(now, next, second)).sort()).toEqual(
+        [meetup.title, meetup.title, second.title].sort(),
+      );
+    }
+  });
+
+  it("but not when only one meetup of the group is known: what else it holds is not", async () => {
+    expect(await shown(meetup, page)).toEqual([meetup.title, page.title]);
+  });
+
+  describe("a group with several kinds of meetups, all with one text (made up)", () => {
+    const text =
+      "Join Salsa Social for an evening with our teachers: salsa for adults and kids, beginner and " +
+      "intermediate classes with spins and turns, in Bugis, Orchard and Tampines, in English and " +
+      "Mandarin, and a chess or karaoke night. No partner needed, bring comfortable shoes and water.";
+    const url = "https://www.meetup.com/salsasocial/events/1/";
+    const on = (day: string, title: string) => ({
+      title,
+      description: text,
+      url,
+      ...evening(day, "meetup"),
+    });
+    const sold = (title: string) => ({
+      title: `Salsa Social: ${title}`,
+      description: text,
+      ...evening("2027-01-02", "eventbrite"),
+    });
+
+    it.each([
+      ["Intermediate class: spins and turns", "Beginner class"],
+      ["Salsa for adults", "Salsa for kids"],
+      ["Class in Bugis", "Class in Tampines"],
+      ["Class in Bugis", "Class in Orchard"],
+      ["Class in English", "Class in Mandarin"],
+      ["Chess night", "Karaoke night"],
+    ])("%j does not hide behind the page of %j", async (title, other) => {
+      // Known alone, known on two Saturdays, and beside the other one at the same time.
+      const [first, second] = [on("2027-01-02", title), on("2027-01-09", title)];
+      const page = sold(other);
+      expect(await shown(first, page)).toEqual([title, page.title]);
+      expect(await shown(first, second, page)).toEqual([title, title, page.title]);
+      // The other one can hide behind its page: one title, one start.
+      const all = await shown(first, second, on("2027-01-02", other), page);
+      expect(all.filter((shows) => shows === title)).toHaveLength(2);
+    });
+  });
+
+  it("but two walks of one group from one MRT station at one time have a card each", async () => {
+    const at8 = (source: string) => at("2026-10-17 08:00", "2026-10-17 11:00", source);
+    const url = "https://www.meetup.com/adventures-unlimited-singapore/events/316943910/";
+    const steps = {
+      title: "Load Up! Level Up! Steps Training with Gary!",
+      description:
+        "🥾 **Backpack Endurance Hike – Consistency Steps Training!!!**\n\nRoute:\nHillview MRT EXIT A " +
+        "➝ Dairy Farm Nature Park ➝ Bukit Timah Summit ➝ 2-3 Staircase Loops ➝ Beauty World Shopping " +
+        "Centre for lunch.\n\n**Date: 17th Oct 2026 (Sun)**\n**Meeting Time: 8 am**\n**Meeting point: " +
+        "Hillview MRT Exit A**",
+      url,
+      ...at8("meetup"),
+    };
+    const workout = {
+      title: "Conditioning Workout @ Bukit Timah Hill",
+      description:
+        "**Date:** 17 Oct 2026 (Sat)\n**Meeting Time:** 8am\n**Meeting point:** Hillview MRT Exit A\n\n" +
+        "**Route:**\nHillview MRT Exit A ➝ Dairy Farm Nature Park ➝ Bukit Timah Summit ➝ 2-3 Staircase " +
+        "Loops ➝ Bukit Timah Nature Reserve Visitor Centre",
+      url: url.replace("316943910", "316870599"),
+      ...at8("meetup"),
+    };
+    /** Made up: the page that the group could have for it. */
+    const page = {
+      ...workout,
+      title: `Adventures Unlimited Singapore: ${workout.title}`,
+      url: undefined,
+      ...at8("eventbrite"),
+    };
+    const nextWeek = { ...steps, ...at("2026-10-24 08:00", "2026-10-24 11:00", "meetup") };
+    expect(await shown(steps, page)).toEqual([steps.title, page.title]);
+    expect(await shown(steps, nextWeek, page)).toHaveLength(3);
+    expect(await shown(steps, workout, page)).toEqual([steps.title, page.title]);
   });
 });
 
@@ -824,6 +1117,11 @@ describe("the card that stays is one that the reader can go to", () => {
       "not the one for the residents of an estate, by its text",
       { ...other, text: `${FIESTA} This event is exclusively for residents of Pioneer only.` },
       open,
+    ],
+    [
+      "not the one for the residents of an estate, but the one in a Residents' Network Centre",
+      forResidents,
+      { ...open, place: "Residents Network Centre (Yuhua CC)", text: `Only $2. ${FIESTA}` },
     ],
     [
       "not the one for members",

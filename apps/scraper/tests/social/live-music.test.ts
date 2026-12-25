@@ -494,3 +494,61 @@ describe("dropNonMusicShows — 2026-12-20 batch", () => {
     expect(dropped).toEqual([{ title: "Sauce Discovery Tour", genre: "Seminar/Workshop" }]);
   });
 });
+
+// 2026-12-27..2027-01-02 batch (#897): a port-management course from Eventbrite
+// reached live-music under music. The titles are the ones stored under music
+// from sources that state no genre.
+describe("dropNonMusicShows — courses, trainings and conferences", () => {
+  const listing = (title: string, source = "eventbrite") => ({
+    title,
+    source,
+    source_url: `https://x/${title}`,
+  });
+  const run = (titles: string[]) =>
+    dropNonMusicShows(
+      titles.map((t) => listing(t)),
+      async () => null,
+    );
+
+  it("drops them by title", async () => {
+    const titles = [
+      "6th GPF Executive Prog on Global Ports Mgt, 4-8 Jan 2027,  Singapore",
+      "2nd Executive Workshop on Advanced Shipping Business, 2-3 Mar 27, SPR",
+      "Hip Hop Workshop with Shahrin Salleh",
+      "🌟 FREE TRIAL: Kids K-Pop Dance Class (Ages 5-7)",
+      "Madah & Melodi: Song Creation Masterclass by Zainal Ismail",
+      "Certificate Course in Audio Engineering",
+      "Fingerstyle Guitar Level 1 Course",
+      "Asia Music Business Conference 2027",
+    ];
+    const { kept, dropped } = await run(titles);
+    expect(kept).toEqual([]);
+    expect(dropped.map((d) => d.title)).toEqual(titles);
+  });
+
+  it("keeps a performance whose title holds one of the words in another sense", async () => {
+    const titles = [
+      "Piano Masterclass in Concert | UWCSEA",
+      "The Four Great Classics: Iconic Screen Music Concert",
+      "World Class Jazz Night",
+      "Jazz Night with 5-Course Dinner",
+      "Jazz Night with 5 Course Dinner",
+      "Candlelight Strings & Four-Course Tasting Menu",
+      "THE BLOOMING CHAPTER FAN MEETING CONCERT - SINGAPORE",
+      "Mandopop Live Music & Social Meetup",
+    ];
+    const { kept } = await run(titles);
+    expect(kept.map((e) => e.title)).toEqual(titles);
+  });
+
+  // A workshop beside a festival's concerts is not evidence against the concerts.
+  it("does not drop the concert of an act that also gives a workshop", async () => {
+    const { kept } = await run([
+      "Guitar Festival at the Library: Day 1 | Masterclass with Dr. Stephen Mattingly",
+      "Guitar Festival at the Library: Day 1 | Evening Recital",
+    ]);
+    expect(kept.map((e) => e.title)).toEqual([
+      "Guitar Festival at the Library: Day 1 | Evening Recital",
+    ]);
+  });
+});

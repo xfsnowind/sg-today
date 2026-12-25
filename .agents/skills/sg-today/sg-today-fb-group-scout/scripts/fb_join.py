@@ -11,11 +11,13 @@ questions or rules to agree to are the owner's to answer, never ours.
 The notifications panel is a [role=dialog] that sits in the DOM whenever the
 Page has unread notifications; it is not a join dialog (2026-11-30: it made
 two groups read as DIALOG before any click had landed).
+
+Prints per group: DIALOG, JOINED, PENDING (the request waits for the admins, so
+the group is not joined yet) or NOT JOINED.
 """
 import json, random, sys, time, urllib.request
 
 P = "http://localhost:3456"
-T = open(sys.argv[1]).read().strip()
 
 
 def req(path, data):
@@ -23,48 +25,67 @@ def req(path, data):
     return urllib.request.urlopen(r, timeout=60).read().decode()
 
 
-def ev(js):
-    return json.loads(req(f"/eval?target={T}", js)).get("value")
+def ev(tab, js):
+    return json.loads(req(f"/eval?target={tab}", js)).get("value")
 
 
 RAF = "(()=>{if(!window.__origRAF){window.__origRAF=window.requestAnimationFrame;window.requestAnimationFrame=cb=>setTimeout(()=>cb(performance.now()),16);window.cancelAnimationFrame=id=>clearTimeout(id);}return 1})()"
 STATE = '(()=>JSON.stringify({title:document.title,dialogs:[...document.querySelectorAll("[role=dialog]")].filter(d=>d.getAttribute("aria-label")!=="Notifications").map(d=>(d.innerText||"").slice(0,1200)),btn:[...document.querySelectorAll("[role=button]")].map(x=>(x.getAttribute("aria-label")||x.innerText||"").trim()).filter(t=>/^(join group|joined|cancel request|pending|requested|answer questions)/i.test(t))}))()'
 
 
-def mark(k):
+def mark(tab, k):
     return ev(
+        tab,
         "(()=>{document.querySelectorAll('[data-sgt]').forEach(x=>x.removeAttribute('data-sgt'));"
         "const bs=[...document.querySelectorAll('[role=button]')].filter(x=>(x.getAttribute('aria-label')||x.innerText||'').trim()==='Join group');"
-        f"if(!bs[{k}])return 'none';bs[{k}].setAttribute('data-sgt','j');return 'ok'}})()"
+        f"if(!bs[{k}])return 'none';bs[{k}].setAttribute('data-sgt','j');return 'ok'}})()",
     )
 
 
-def settled(s):
-    return s["dialogs"] or any(not t.lower().startswith("join group") for t in s["btn"])
+def verdict(s):
+    """What the page says: STATE's dialogs, and its labels of the join buttons."""
+    if s["dialogs"]:
+        return "DIALOG"
+    labels = [t.lower() for t in s["btn"]]
+    if any(t.startswith("joined") for t in labels):
+        return "JOINED"
+    # "Cancel request", "Pending", "Requested", "Answer questions".
+    if any(not t.startswith("join group") for t in labels):
+        return "PENDING"
+    return "NOT JOINED"
 
 
-for g in sys.argv[2:]:
-    req(f"/navigate?target={T}", f"https://www.facebook.com/groups/{g}/")
+def join(tab, g):
+    req(f"/navigate?target={tab}", f"https://www.facebook.com/groups/{g}/")
     time.sleep(random.uniform(6, 9))
-    ev(RAF)
-    s = json.loads(ev(STATE))
+    ev(tab, RAF)
+    s = json.loads(ev(tab, STATE))
     if "Join group" not in s["btn"]:
-        print(g, "SKIP (not joinable here)", json.dumps(s, ensure_ascii=False)[:400])
-        continue
+        return "SKIP (not joinable here)", s
     for _ in range(3):
         for k in (0, 1):
-            if mark(k) != "ok":
+            if mark(tab, k) != "ok":
                 continue
-            req(f"/clickAt?target={T}", "[data-sgt=j]")
+            req(f"/clickAt?target={tab}", "[data-sgt=j]")
             time.sleep(7)
-            s = json.loads(ev(STATE))
-            if settled(s):
-                break
-        if settled(s):
+            s = json.loads(ev(tab, STATE))
+            if verdict(s) != "NOT JOINED":
+                return verdict(s), s
+    return verdict(s), s
+
+
+def main():
+    tab = open(sys.argv[1]).read().strip()
+    for g in sys.argv[2:]:
+        said, s = join(tab, g)
+        print(g, said, json.dumps(s, ensure_ascii=False)[:1500], flush=True)
+        if said.startswith("SKIP"):
+            continue
+        if said == "DIALOG":
+            print("STOP: the group asks questions or rules — hand it to the owner")
             break
-    verdict = "DIALOG" if s["dialogs"] else ("JOINED" if settled(s) else "NOT JOINED")
-    print(g, verdict, json.dumps(s, ensure_ascii=False)[:1500], flush=True)
-    if s["dialogs"]:
-        print("STOP: the group asks questions or rules — hand it to the owner")
-        break
-    time.sleep(random.uniform(20, 40))
+        time.sleep(random.uniform(20, 40))
+
+
+if __name__ == "__main__":
+    main()

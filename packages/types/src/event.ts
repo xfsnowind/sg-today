@@ -216,9 +216,18 @@ export interface ScraperEvent extends Omit<EventInsert, "category"> {
    * The page that names the fee was not read this run: it failed to load (#346)
    * or named none (#441), and the listing card shows no amount. `upsertEvents`
    * then keeps the fee, or the "free", that an earlier run stored, instead of
-   * replacing it on the card's word. Never stored.
+   * replacing it on the card's word. "unclear" is a page that was read and names a
+   * fee that cannot be told (#891): it keeps a stored fee, but not a stored "free".
+   * Never stored.
    */
-  _feeUnread?: boolean;
+  _feeUnread?: boolean | "unclear";
+  /**
+   * The description that has the time of the event was not read this run (#827), so
+   * `start_time` and `end_time` are only those of the listing. This is what the listing
+   * says of them, and `upsertEvents` keeps the ones that an earlier run read when it said
+   * the same then. Never stored.
+   */
+  _descriptionUnread?: string;
 }
 
 /**

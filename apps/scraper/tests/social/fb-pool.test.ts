@@ -102,6 +102,19 @@ describe("toPoolRow", () => {
     expect(r.source_url).toBe("https://nlb.libcal.com/event/1");
   });
 
+  it("places a onePA event with a text where it is held, not where its club is", () => {
+    const r = toPoolRow(
+      ev({
+        source: "onepa",
+        description:
+          "📍 BBQ Pit at Blk 75 Bedok North Road (Fengshan Mulberry RN) — Come and join us. (Fengshan Mulberry RN)",
+      }),
+      W,
+    );
+    expect(r.venue).toBe("BBQ Pit at Blk 75 Bedok North Road (Fengshan Mulberry RN)");
+    expect(r.area).toBe("east");
+  });
+
   // Exhibitions and SISTIC run bounds start weeks before the weekend; they
   // are kept but marked, since their stored start is not a session time.
   it("marks a listing that started before the weekend as running, on every day it covers", () => {
@@ -148,7 +161,7 @@ describe("toPoolRow", () => {
     const paid = { is_free: false, price_min: 20, price_max: 30 };
     expect(toPoolRow(ev({ ...paid, currency: "USD" }), W).price).toBe("US$20–30");
     expect(toPoolRow(ev({ ...paid, currency: "AUD", price_max: 20 }), W).price).toBe("A$20");
-    expect(toPoolRow(ev({ ...paid, currency: "EUR" }), W).price).toBe("EUR 20–30");
+    expect(toPoolRow(ev({ ...paid, currency: "EUR" }), W).price).toBe("€20–30");
   });
 });
 
@@ -168,6 +181,27 @@ describe("poolLine", () => {
     expect(poolLine(r, 2)).toBe(
       "#2 RUNNING all week (until 31 Mar) [nlb · family,free] Storytime @ Punggol Library {NE} | free",
     );
+  });
+
+  // A listing with no time of day is stored at SGT midnight. "Thu 31 00:00–00:00"
+  // stood for a beach party in the pool of 2026-12-28.
+  it.each([
+    ["2026-10-30T16:00:00Z", "2026-10-30T16:00:00Z", "Sat 31"],
+    ["2026-10-30T16:00:00Z", null, "Sat 31"],
+    ["2026-10-30T16:00:00Z", "2026-11-09T16:00:00Z", "Sat 31–Tue 10"],
+  ])("prints only the day of a listing without a time: %s to %s", (start_time, end_time, when) => {
+    const r = toPoolRow(ev({ start_time, end_time }), weekendWindow("2026-10-30"));
+    expect(poolLine(r, 3)).toBe(
+      `#3 ${when} [nlb · family,free] Storytime @ Punggol Library {NE} | free`,
+    );
+  });
+
+  it("keeps the midnight at which a timed event ends", () => {
+    const r = toPoolRow(
+      ev({ start_time: "2026-10-31T12:00:00Z", end_time: "2026-10-31T16:00:00Z" }),
+      weekendWindow("2026-10-30"),
+    );
+    expect(poolLine(r, 4)).toMatch(/^#4 Sat 31 20:00–Sun 1 00:00 \[/);
   });
 
   it("marks east venues {E}", () => {

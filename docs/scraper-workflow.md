@@ -802,7 +802,9 @@ per-process buffer during `upsertEvents`. When every source has finished,
    `isUsableCategoryKeyword()` gates the write: an anchor with
    no category signal is withheld (the correction to `events.category`
    still stands). Rejected are pure digit runs (`"2026"`, `"20260606"`),
-   bare month/weekday tokens with an optional year, and ASCII-only
+   bare month/weekday tokens with an optional year, a word that says only
+   that somebody holds the event (`"presents"`: learned from one club
+   night, it made port management courses `music`, #895), and ASCII-only
    anchors under 4 alphanumerics (`"wec"`, `"m3"`, `"co"`). Production on
    2026-08-10 held 14 such rows mislabelling 3,783 (rule, event) pairs —
    `"2026" → sports` alone matched 3,247 events by title. Word-boundary
@@ -1718,6 +1720,11 @@ one source, two rows stay apart, whatever their titles share, when:
   names either community. Of the 14 pages of the Family Sports & Health Fiesta of
   October 2026, 13 are one card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
   have no text, are two.
+- or the 📍 lines of two onePA pages both have numbers, of a block or a bus stop, and
+  share none. Two barbecue pits with one text stand at "Blk 75 and Blk 76" and "Blk 121
+  and 124", and two coaches of one club leave from two places. "Void Deck of Blk 841" and
+  "Void Deck Blk 841" are one. The number of a room does not count: "Level 4" and
+  "#04-01" of one club can be the same room.
 
 When in doubt, both show: a card too many can be seen, a hidden event cannot.
 
@@ -1749,6 +1756,8 @@ wrong answer hides an event and nobody is told.
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(`. The cheapest stays |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other. For a later day of a run (#876), see below |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
+| One evening that two sell | sistic | The same start, end, hall and lowest price. Both titles name the hall, and they say the same without words such as "live", "night" and "social" (#896) |
+| A meetup that Eventbrite sells too | meetup with eventbrite | The same start and end. All meetups that we know of the group have one title, on two days at least. The Eventbrite title has the name of the group and says nothing that the meetup does not, and its text is the text of the meetup in short (#896) |
 
 - A onePA description ends with the community that runs the event. In ONE
   community, another start is another session.
@@ -1774,8 +1783,23 @@ wrong answer hides an event and nobody is told.
   `\|`, or SISTIC's title begins with "Esplanade Presents" and has no "with", "by" or
   "featuring" in front of the name. "Jazz Insights with Gabrielle Cavassa" is a talk, and not
   her concert.
-- One walk with a page on Meetup and one on Eventbrite has two texts, so no
-  rule can tell it from two walks. It shows twice.
+- The hotel and the organiser of one jazz evening each have a page at SISTIC, "The Lobby
+  Lounge: Live Jazz Night" and "The Jazz Social at The Lobby Lounge" (#896). A studio has
+  several workshops at one time and one price ("Mini Tingkat Painting Workshop", "Batik
+  Painting Workshop"), so nothing less than one name is enough. Nor is a price that is not known.
+  The words of the hall count too: "Studio 1: Jazz Night" is not "Studio 2: Live Jazz".
+- The name of a Meetup group is in the address of its events: `meetup.com/loungeasia/…`
+  is "Lounge Asia" in the title at Eventbrite (#896). Three in five words of the shorter
+  text must be in the other one, ten at least. The prices are not compared: Meetup has no
+  field for what a host asks for in the text. The page at Eventbrite stays.
+- A group can have one text for all that it holds, and the title of the group in every one
+  of its pages. "Beginner Badminton @ Bedok" and "Intermediate Badminton @ Bedok" at one
+  time are two events, and nothing tells which of the two a page is for. So the rule takes
+  a group whose known meetups are all of one kind only (`holdsOneKind`), as the 26 of Lounge
+  Asia are. The two titles must also agree on the number, the level, for whom it is and the
+  place (`isItsPage`). When one of these is missing, the event shows twice.
+- One walk with a page on Meetup and one on Eventbrite that does not name the group has
+  two texts, so no rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
   (`oneEventOfSource`), on one SGT day. It takes the rows in the order of
   preference: what a reader can go to, listed last, shown now, first. So a
@@ -1789,13 +1813,14 @@ wrong answer hides an event and nobody is told.
   price for a solution provider, and a visitor pays 2,595. A free ticket costs
   0. A ticket that is sold out or that the source dropped still comes last. When
   a price is not known, or the two are in different currencies, the order above
-  stays. Only the prices of these rows are read, by id: 14 of 27,206 on
-  2026-12-25, 0.4 KB. A price column for every row would transfer 45 KB more
-  each run.
+  stays. Only the prices of these rows are read, by id, and those of the pages that can
+  be for one evening: 16 of 27,206 on 2026-12-25, 0.4 KB. A price column for every row
+  would transfer 45 KB more each run.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
-- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
-  only. The other sources have 2 MB of text that no rule needs.
+- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite, sistic)
+  only. The other sources have 2 MB of text that no rule needs. A meetup whose time and
+  group are those of a page at Eventbrite is read by its id (one on 2026-12-25).
 
 ### 2.10 Run Report — email digest
 
@@ -1904,7 +1929,7 @@ The 15 sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for the price and "sold out" of every paid event (#865); description fetch for 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819) | `start.utc` + `start.local` + `timezone` | `ticket_classes[].cost.value` of the tickets on sale | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for the price and "sold out" of every paid event (#865); the description of 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819), which comes with the price and is fetched only for a free event (#827) | `start.utc` + `start.local` + `timezone` | `ticket_classes[].cost.value` of the tickets on sale | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice`, both 0 = free. A `MinPrice` of 0 below a higher `MaxPrice` is stored as unknown (`price_min: null`): it is the rate of toddlers, seniors or residents, or has no reason at all, and the listing does not say which (#869) | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
@@ -1917,8 +1942,8 @@ The 15 sources fall into 4 ergonomic groups:
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710). At most `MAX_PAGES` = 40 pages of 20 a month; more = **budget** truncation (#262). After a 403 or 429 the next month is not asked for | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | The page of an online event for its timezone, and of an event without a venue for its country (#893) | API `dateTime` (gql-ext carries the offset of the group; gql2 stamped `+08:00`): the instant for an online event, which its page's JSON-LD overrides when they differ by 30 min or more, and the clock on the wall for one in Singapore (#893) | `feeSettings`, else the description text | Cloudflare 403/503 → `permanently_unverifiable` |
+| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents`. Without one, the event's own page (`takeFee`, #891): a line of its text that only says the fee ("Class Fee: $45"), because a ticket is "free" when the fee goes to the host, or the `ticket_types` of a sold-out event, which the listing gives no price. A no-show fee, a deposit or the price of a drink is no such line. When the text also says that the event is free, or that the money comes back, neither is written, and the digest says so. An event whose page was not read is never written as free: it keeps the fee we stored, or has none (`_feeUnread`) | Series parents (`event_type==="series"`) dropped, children kept. A page that only collects names for something later is no event: `dropPagesForNames` leaves it out and the digest names it (`kind: "no-event"`). A free one with "waitlist" or "interest" in its title is only a candidate, and its page is read first. It is left out when anybody can still register there and the first 200 characters say what for ("this is an interest check", "hear when new dates are announced"). A full event with a waitlist stays, and so does "Building a Waitlist That Converts". When the page does not say, the event stays with a line under Watch. Dedup priority `luma > eventbrite > meetup`. |
 
 **A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
 their whole listing to `reportMissingFields` (`lib/health/missing-fields.ts`),
@@ -2005,6 +2030,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   nor the lines after it may say that the event is weekly.
   Limit: a date RANGE keeps the old reading, a Saturday of it or its last day
   (#420, open), and so does a list under a heading.
+- **A day without the description keeps the times (#827).** The request can
+  fail, be refused, or be over the cap. The event then has only the times of
+  the listing, and `_descriptionUnread` has them as text. The stored
+  `raw_date_text` begins with the listed start and end of the day it was read
+  ("2026-08-01 08:00 | to 2026-08-15 12:00 | desc: …"). While both are the same
+  today, `planUpsert` keeps the stored start, end and sessions. Once they are
+  over the row takes the listing's: the purge would delete it while the event
+  is still listed.
 - **A row does not end before its last session (#612).** The weekly reading ends
   the row with the next session, and the daily purge deletes a row by its end.
   "Every Saturday (5 Dec, 12 Dec, 19 Dec)" has all of its sessions, so the row
@@ -2126,7 +2159,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (Age 60+)", "Volunteers", "LES Singapore Member", "TVC Individual
   Students", "Kids (4+)". Of the 25 events with a free ticket on sale on
   2026-12-25, 11 had only such ones. Each word is from one of them, so other
-  words still pass: "Wealth Manager Attendee" counts as free. When only
+  words still pass: "Wealth Manager Attendee" counts as free. When every
+  ticket of an event only registers an interest ("Interest Only"), the API
+  calls the event free, and it is stored without a price instead (#895):
+  what it costs is said later. When only
   the free ticket is left, the price stays that of the paid ones. Every
   printer of a price asks `paidBesideFree` (`packages/types/src/price.ts`),
   which says yes for Eventbrite alone. The 0 of another source can be the
@@ -2338,6 +2374,61 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   second time in the same scrape.
 - **A run starts with its next show (#849).** The time was that of the next weekday with a show, so
   a musical that opens on a Thursday at 8pm started at 2pm in the run of a Saturday.
+  - The listing of `intan2026` begins on the day of its sale, a month before the show. A page that has
+    its shows as its date ("Mon, 28 Dec 2026, 9am to 11am & 3pm to 5pm") starts with the next of them
+    (#868, `isDatedByShows`).
+  - The run of `lite_batiktotebag03` began on a Thursday, and it is on "Every Friday 8PM - 9.30PM". A
+    start that is over and has an hour, but no show on that day, moves to the next show (#903).
+- **A row ends with its last show (#868, `endByShows`).** The end had the hours of the next show:
+  "11AM - 12.30PM, 2PM - 3.30PM & 5PM - 6.30PM" was over at 12.30pm on its last day.
+  - When the last show has no end, the row has the day only.
+  - A run whose last show is before the last day of the listing keeps the listing's day. A page that has
+    its shows as its date ends with them: `marklee0127` is on on 8 and 9 January, and listed until
+    the 10th.
+- **A schedule in a form that one page has is rewritten before it is read (#868).** `spellSchedule`
+  (`src/lib/handlers/sistic-spelling.ts`) does it for SISTIC alone, so the shared parsers stay as they
+  are. A page that has none of these forms is not changed:
+
+  | On the page | Read as | Seen on |
+  | --- | --- | --- |
+  | "10.am - 2pm" | 10am - 2pm | `letsgoeast`, `letsgosentosa`, `letsgowest` |
+  | "1PM - 3PM & 4PM & 6PM" | 4PM - 6PM, when the page is taken down at 6pm (`publish_end_date_time`) | `lite_potterypainting1` |
+  | "Sun, 28 Jan", a Thursday, in a run until Sun, 28 Feb | the last day of the run; the digest names it under Watch | `ans0227`, `sa0227`, `sd0227` |
+  | A title right above each date, and no other line, such as "Postponed" | the dated lines | `1724160` |
+  | "Door opens 1 hour before show start" | left out | `piece0127` |
+  | The weekdays and their times in `event_date`, no notes | the notes | `nila0327` |
+  | "Every Sat & Sun", "From Oct - Dec 2026: 2pm" in `event_date`, the days in the notes | each line of days with its year and 2pm | `cruise0227` |
+  | "Every Wed & Thu, from Jan - Jun 2027" in `event_date`, the times and "Blocked out dates" in the notes | those weeks without the blocked days | `chinatown2027` |
+- **A weekly show is on on the dates of its line-up (#899).** The description of a jazz night
+  can have one: "8 & 9 Jan – Nesia Ardi", "• 05 December - Nesia". "Every Friday & Saturday" put
+  four of them on the site for 1 January 2027, when none was on. The shows
+  on other dates are left out, from today to the last date of the line-up (`byLineUp` in
+  `src/lib/handlers/sistic-line-up.ts`).
+  - A show is left out only when the line-up is sure to be the whole programme (#903). Else every week
+    stays, as the notes say:
+
+    | The page | Example |
+    | --- | --- |
+    | is open on more than three weekdays | an exhibition with "30 December – Artist Talk" |
+    | has no month with two dated lines | "14 Feb – Valentine's Special" |
+    | has a single one of the shows of a month, so that month stays | "31 Dec – Countdown" above the line-up of January |
+    | has for a weekday less than three dates, or at most half of its shows from the first date to the last | "9 Jan – Album Launch", "16 Jan – Special Guest" |
+    | has such dates for at most half of its weekdays | four Saturdays with a guest, and "Every Friday: resident trio" |
+    | has a dated line that is not read, or a day of a missing show in another line | "15 & 16 Jan (TBC)", "James Flynn – 15 & 16 Jan" |
+    | has a date that does not exist or is on another weekday | "30 Feb – Nesia", "Fri, 16 Jan" when the 16th is a Saturday |
+    | names all other nights, or a house band for these weekdays | "All other nights: The House Band" |
+
+  - A weekday that the line-up does not have keeps its shows: "Every Sunday – Open Jam". "2 Jan – Sold
+    out" says that there is a show, and does not count as a date of the line-up.
+  - All of this is read from the whole run, not from what is left of it today. Else 15 January was on
+    the site until the 8th and gone from the 9th on.
+  - The digest names the shows that are left out on one line under No action needed. It has a line under
+    Watch for the line that keeps a line-up from being used, and for a date of the line-up without a
+    weekly show, which gives none.
+  - The booking calendar has the dates too, but it is behind a queue page, so no run reads it.
+  - **Known limits:** three special nights of a show on Saturdays look like a line-up ("2 Jan – New Year
+    Special", "16 Jan – Anniversary Night", "30 Jan – Closing Party"). A line-up without years that
+    stays on the page for more than half a year is read as that of the next year.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
   A show more than half a year (183 days) after the run gives no session and no end. An event
@@ -2379,6 +2470,43 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   replaces `price_min` only when the API floor IS a restricted tier's
   price, never lowers it, never exceeds `price_max`; anything else
   (or an event without a detail this run) keeps the listing figure.
+- **The floor is a ticket that one adult can buy alone, today (#892).**
+  `ordinaryFloor` looks at what the passes before it end with. When that
+  is the price of a child, student, senior, member, bundle or dog, of an
+  early bird that is over ("Early Bird until 20 Dec 2026", or the days on a
+  line above the prices), or no number of the page at all, the floor is the
+  cheapest other ticket of the page. Raise-only, never above `price_max`.
+  - It stands when the page has no other ticket: a bundle of two
+    (`cnyws0127a`), a member's price alone (`lite_travelsketchingworkshop01`).
+  - Only the name of a ticket says who can buy it: "Child (Weekday)",
+    "S$9 - Child / Student". A note behind the price does not, "Cat 2: S$28
+    (children below 2 need no ticket)".
+  - It stands when the cheapest other ticket may be for a few too (#903):
+    "Standard: S$30 / Students: S$20" on one line, "Kids Trial Class", or
+    "Adult & Child", which can be for both together. So it does when that
+    ticket is for more than one or for more than the show: a family, a couple,
+    a table, a package, a VIP. The digest names such an event under Watch.
+  - A fee, a voucher or a deposit in a name says what the price includes, and
+    not who can buy it: "General Admission (incl. booking fee): S$25" stays.
+    A course is for one person, "Package of 4 sessions". Only a price that
+    its page calls early bird, promotion, super saver or introductory ends with
+    its days. After a presale, a priority sale or one for cardmembers the
+    tickets are on sale to all.
+  - A ticket for more than double has to be an adult's by its name. Beside
+    "Child: S$12", "Family Room: S$45" is no ticket for one.
+  - `nyecruise1226` is listed at S$295 to S$315, without the service charge
+    of 10% and the GST of 9%, and its page has S$353.71 for a child and
+    S$377.69 for an adult. When the cheapest ticket is the highest price of
+    the listing with these two, to the cent, it is the price of the event.
+    The highest price then has them too: 80 to 100 is S$95.92 to S$119.90.
+  - A seat with a restricted view counts as an ordinary ticket. Whether it
+    should is the owner's question (D35 in #69).
+  - **Known limit:** an event has one price range, so the S$48 of two
+    nights of `lite_coolcats12` is on all of its nights.
+- **"Free Entry" on the page makes an event free (#892)** when the listing
+  has no price: `lite_chinesechoralfestival9` had 0 as its highest price
+  and none as its lowest. The page has to say nothing else about prices: with
+  "Free entry for children" or "a complimentary drink" it is not free.
 - **Caps:** `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`, batch=5
   parallel detail fetches. `PAGE_SIZE=30` is the API's own ceiling —
   `limit=50` and `limit=100` return an empty body. **Both caps
@@ -2476,6 +2604,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   says nothing about places left), but the row carries
   `_soldOutObserved`, so `upsertEvents` clears a stored cancellation
   instead of keeping it.
+- **The description opens with the place (#853)**, `Venue`, and ends with
+  the community that runs the event, `Outlet`: "📍 Westwood Bowl (The
+  Frontier CC) — … (The Frontier CC)". A club holds events elsewhere, and
+  for an event with a text the site named only the club. The place is for
+  the reader: categories, the category prompt and the duplicate check take
+  it off first (`withoutPlace` in `handlers/onepa-description.ts`).
+  "Function Hall" and "Food Centre" say nothing about what an event is.
 
 #### visitsg (STB)
 
@@ -2595,6 +2730,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   itself and not the pipeline (`GbtbDateResult.settled`): the rules learned
   for gbtb come first there, and one of them gives the first day the last
   one's year.
+- **A year that is a slip (#868).** "Sat, 26 Dec - Sun, 27 Dec 2027" has both
+  weekdays of 2026, so `inYearOfWeekdays` puts 2026 in the text before anything
+  reads it, and the stored `raw_date_text` says 2026 too. Each such event is
+  named under Watch. The weekdays may also be left from last year's page, and
+  then the year before would take the event off the site. So the year that is
+  written stays when the run was over for more than 30 days in the year before,
+  or is nearer to today as written.
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
@@ -2637,8 +2779,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Flower Dome" is on six days a week, like "Ongoing Wed - Fri: 4.00pm". Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
-  the run, and the show was off the site when it ended (#681). The additional shows
-  are not stored.
+  the run, and the show was off the site when it ended (#681). `showsAhead()` adds
+  the additional shows on their days (#868); one whose days do not read is under Watch.
+  Weekday names are left out, and days without a year are of the last year in front of them.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 
@@ -2649,6 +2792,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
   A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
   Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **Only Singapore (#895).** The gallery also lists its exhibitions
+  abroad. Such a page has the hall in `location.name` ("Shanghai Art
+  Museum, …, Shanghai, P. R. China") and the gallery's own address below
+  it, so `placeAbroad` reads the name, with the cities of
+  `lib/handlers/foreign-places.ts`. A name with the gallery, one of its
+  two wings (City Hall, Supreme Court) or the Padang is at home, also when
+  the room is called after a city. The event is left out (`leftOut`) and
+  the digest names it.
 - **A programme with a page of its own is written once**, from that page:
   same title and start day, or the same slug once that page is skipped as
   ended. The page of its own takes over the sessions that the festival page
@@ -2967,6 +3118,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   all nights, that other hour is stored for every night. Do not add a special case for one of these texts: each
   one that was read in part gave some night a wrong clock or took away a right
   one.
+- **A card can list the shows of each day, a line for the days that have the
+  same ones (#868).** `13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM` and
+  `18, 19, 21 March 2027: 10:30AM, 2:30PM` (Disney On Ice, "13 - 21 Mar 2027")
+  are 15 shows, and none on 15 to 17 March. `kallangShowsByDay` reads it only
+  when `kallangRunClocks` reads nothing, and only to its end: the first and the
+  last day of the run are named, and every other line is a length
+  (`Act One: 55 Minutes`).
+- **Days that close later (#868).** `11AM till 9PM. Extended to 12AM on 17, 19,
+  20, 22, 31 Dec` in the clock row gives these days their own end
+  (`KallangDatesPanel.laterEnds`). When the days do not read, they end as the
+  others do, and the row is under Watch.
 
 #### mandai
 
@@ -3012,7 +3174,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   says how far the run read, every day, and does not escalate the
   subject. A page that fails after the first one ends the walk and
   escalates, and what was read is written; a 403 or 429 there also skips
-  the online event pages. A page that leads nowhere although the listing
+  the event pages. A page that leads nowhere although the listing
   goes on (empty, only events seen before, no cursor) ends the walk and
   escalates too (`cursorCheck`). Half a second between two pages.
 - **Online-event timezone detection.** gql2 stamped `+08:00`
@@ -3023,18 +3185,51 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
   (DST-tolerant). Reads at most 50 detail pages per run
-  (`ONLINE_TZ_FETCH_LIMIT`), failed pages included, 10s timeout; online
-  events past the cap reach the digest as a `budget` truncation (#236).
+  (`DETAIL_FETCH_LIMIT`), failed pages included, 10s timeout; events
+  past the cap reach the digest as a `budget` truncation (#236).
   A page that fails to load
   (non-2xx, network error, body timeout) is skipped and recorded as a
   `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages) (#126). A 403
   or 429 ends the reading, and the digest says how far it got (#807).
+- **Another timezone is not another country (#893).** A host in Singapore
+  whose group was set up in Brisbane types 7 PM, and the API says
+  `19:00+10:00`. So for a meetup that is not online and is in Singapore,
+  `keepWallClock` reads the clock and drops the offset. An online event
+  from Vietnam keeps its instant.
+- **Only Singapore (#893).** The country comes from `venue.country`. A
+  listed event at a place without a venue (10 of 88 on 2026-12-25) has its
+  own page read for it, in the same sweep and after the online ones. A
+  meetup in another country is left out by `dropAbroad`, and the digest
+  names it on the line of the shows outside Singapore. When the page fails
+  or names no country, the meetup stays, and the digest reports the page.
+- **In doubt it stays (#893).** A trip to Johor that starts at Woodlands
+  MRT is an event in Singapore, so a text that gives a place to meet here
+  keeps the meetup (`MEETS_HERE`, with the names of
+  `lib/handlers/singapore-towns.ts`). So does a country that is not two
+  letters, and a place that names Singapore. Each has a line under Watch.
+  With more than `MOST_ABROAD` (5) meetups abroad in one run, Meetup has
+  probably changed how it writes the country: all stay, and the digest
+  escalates. The listing had none with a venue abroad on 2026-12-25.
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
+- **Adults only (#895).** When the title says "adults only", or the full
+  text says that all participants must be 18 or older, the event gets the
+  label "Adults only", which `categorizeEvent` reads: it is never
+  `family`, whatever the text says of "your friends and family". A bar
+  that is for adults only, or an age for buying a drink, says nothing of
+  the event. The text that is stored ends after 500 characters, often
+  before the age.
 - **Per-event description price extraction.**
-  `lib/handlers/meetup-price.ts` reads `feeSettings` + JSON-LD
-  offers + description text.
+  `feeSettings`, and without it the description
+  (`lib/handlers/meetup-price.ts`): a labelled amount, else any `$` amount
+  that is no prize or voucher, else what one group of visitors pays, as a
+  party that is free for the ladies is not free ("Gents — SGD 20", #893;
+  the amount must follow the colon or the dash, and be no money that they
+  raised), else the words for free. The currency is the group's, except
+  for a fee by PayNow, which is in Singapore dollars (#893). "No PayNow"
+  and a text that names the group's own currency ("AUD 20 on Meetup, or
+  PayNow S$18") leave it as it is.
 - **ToS §5.4 caveat.** Meetup forbids commercial scraping;
   once-daily cadence to reduce volume.
 

@@ -30,3 +30,25 @@ test("E2E-06 a search from /about and /zh/about lands on that locale's home page
     });
   }
 });
+
+// #880. The box is in the HTML, so a visitor can type before the page's scripts have run.
+test("letters typed before the page is live stay in the box and start the search", async ({
+  page,
+}) => {
+  test.slow();
+  let run = () => {};
+  const visitorHasTyped = new Promise<void>((resolve) => (run = resolve));
+  await page.route("**/_next/static/**", async (route) => {
+    if (route.request().resourceType() === "script") await visitorHasTyped;
+    await route.fallback();
+  });
+
+  await page.goto("/", { waitUntil: "commit" });
+  const box = page.getByRole("searchbox", { name: "Search events" });
+  await box.pressSequentially("jazz");
+  run();
+
+  await expect(page).toHaveURL((url) => url.searchParams.get("search") === "jazz");
+  await expect(box).toHaveValue("jazz");
+  await expect(box).toBeFocused();
+});

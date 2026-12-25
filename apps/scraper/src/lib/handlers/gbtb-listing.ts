@@ -95,6 +95,6 @@ export function gbtbItemToEvent(
     raw_date_text: infoText,
     source_id: gbtbSourceId(item),
     source_url: sourceUrl,
-    ...(times.weekdays && showsAhead(infoText, times.weekdays)),
+    ...(times.weekdays && showsAhead(infoText, times.weekdays, title)),
   };
 }

@@ -16,7 +16,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   instagram weekend-essentials  pub 2026-03-06  target 14  floor 9
   repost    weekend-essentials  pub 2026-03-07 09:00  (instagram; social:repost after Phase D, no selection)
 
-=== rednote/next-week (pub 2026-03-01, audience=cn, floor=17) ===
+=== rednote/next-week (pub 2026-03-01, audience=cn, target=17) ===
   − unavailable (online: online attendance mode): eb-online@06
   − unavailable (full: this event is full): nparks-full@06
   − unavailable (full: registration closed): nlb-closed@06
@@ -55,7 +55,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-next-week.json
   ✓ ./output/social/2026-03-01/rednote/next-week/post.json (placeholder)
 
-=== rednote/week-preview (pub 2026-03-02, audience=cn, floor=17) ===
+=== rednote/week-preview (pub 2026-03-02, audience=cn, target=17) ===
   − unavailable (full: registration closed): nlb-closed@06
   − unavailable (online: online attendance mode): eb-online@06
   − unavailable (full: this event is full): nparks-full@06
@@ -95,7 +95,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-week-preview.json
   ✓ ./output/social/2026-03-02/rednote/week-preview/post.json (placeholder)
 
-=== rednote/tech (pub 2026-03-03, audience=cn, floor=6) ===
+=== rednote/tech (pub 2026-03-03, audience=cn, target=6) ===
   − unavailable (online: online attendance mode): eb-online@06
   − unavailable (full: closed event (participants only)): luma-members@06
   − unavailable (gone: event not found): meetup-deleted@06
@@ -116,7 +116,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-tech.json
   ✓ ./output/social/2026-03-03/rednote/tech/post.json (placeholder)
 
-=== rednote/family (pub 2026-03-04, audience=cn, floor=17) ===
+=== rednote/family (pub 2026-03-04, audience=cn, target=17) ===
   − unavailable (full: registration closed): nlb-closed@06
   − unavailable (adult: admits ages 12 and up): sistic-age-12@06
   − unavailable (adult: Adults): ng-adults@05
@@ -167,7 +167,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-family.json
   ✓ ./output/social/2026-03-04/rednote/family/post.json (placeholder)
 
-=== rednote/live-music (pub 2026-03-05, audience=cn, floor=17) ===
+=== rednote/live-music (pub 2026-03-05, audience=cn, target=17) ===
   − not music (genre "Theatre"): genre-theatre@12
   − not music (genre "comedy (title)"): genre-comedy-title@13
   − not music (genre "not a performance (title)"): genre-coding-jam@14
@@ -199,7 +199,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-live-music.json
   ✓ ./output/social/2026-03-05/rednote/live-music/post.json (placeholder)
 
-=== rednote/friday-night (pub 2026-03-06, audience=cn, floor=12) ===
+=== rednote/friday-night (pub 2026-03-06, audience=cn, target=12) ===
   − unavailable (full: registration closed): nlb-closed@06
   − unavailable (online: online attendance mode): eb-online@06
   − unavailable (full: this event is full): nparks-full@06
@@ -236,7 +236,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-friday-night.json
   ✓ ./output/social/2026-03-06/rednote/friday-night/post.json (placeholder)
 
-=== rednote/weekend-essentials (pub 2026-03-07, audience=cn, floor=17) ===
+=== rednote/weekend-essentials (pub 2026-03-07, audience=cn, target=17) ===
   − unavailable (gone: programme cancelled): nlb-cancelled@07
   − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@07
   − unavailable (full: registration closes 2026-03-04T00:00:00+08:00, before the post): eb-sales-ended@07
@@ -292,7 +292,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-weekend-essentials.json
   ✓ ./output/social/2026-03-07/rednote/weekend-essentials/post.json (placeholder)
 
-=== instagram/next-week (pub 2026-03-01, audience=general, floor=14) ===
+=== instagram/next-week (pub 2026-03-01, audience=general, target=14) ===
   − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@02
   − unavailable (full: closed event (participants only)): luma-members@02
   − unavailable (full: registration closed): nlb-closed@02
@@ -324,7 +324,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-next-week.json
   ✓ ./output/social/2026-03-01/instagram/next-week/post.json (placeholder)
 
-=== instagram/week-preview (pub 2026-03-02, audience=general, floor=14) ===
+=== instagram/week-preview (pub 2026-03-02, audience=general, target=14) ===
   − unavailable (full: registration closes 3 days before the event, before the post): nparks-days-before@02
   − unavailable (full: registration closed): nlb-closed@02
   − unavailable (full: closed event (participants only)): luma-members@02
@@ -363,7 +363,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-week-preview.json
   ✓ ./output/social/2026-03-02/instagram/week-preview/post.json (placeholder)
 
-=== instagram/tech (pub 2026-03-03, audience=general, floor=6) ===
+=== instagram/tech (pub 2026-03-03, audience=general, target=6) ===
   − unavailable (gone: event not found): luma-deleted@03
   − unavailable (gone: event not found): meetup-deleted@04
   − unavailable (gone: overseas venue: Makati Hub (ph)): meetup-overseas@05
@@ -385,7 +385,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-tech.json
   ✓ ./output/social/2026-03-03/instagram/tech/post.json (placeholder)
 
-=== instagram/family (pub 2026-03-04, audience=general, floor=14) ===
+=== instagram/family (pub 2026-03-04, audience=general, target=14) ===
   − unavailable (gone: event not found): nlb-deleted@04
   − unavailable (gone: libcal 404 page): nlb-whoops@05
   − unavailable (adult: Adults): ng-adults@05
@@ -431,7 +431,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-family.json
   ✓ ./output/social/2026-03-04/instagram/family/post.json (placeholder)
 
-=== instagram/live-music (pub 2026-03-05, audience=general, floor=14) ===
+=== instagram/live-music (pub 2026-03-05, audience=general, target=14) ===
   − not music (genre "Theatre"): genre-theatre@12
   − not music (genre "comedy (title)"): genre-comedy-title@13
   − not music (genre "not a performance (title)"): genre-coding-jam@14
@@ -461,7 +461,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-live-music.json
   ✓ ./output/social/2026-03-05/instagram/live-music/post.json (placeholder)
 
-=== instagram/friday-night (pub 2026-03-06, audience=general, floor=10) ===
+=== instagram/friday-night (pub 2026-03-06, audience=general, target=10) ===
   − unavailable (online: online attendance mode): eb-online@06
   − unavailable (full: this event is full): nparks-full@06
   − unavailable (gone: redirected to page-not-found): nparks-moved@06
@@ -490,7 +490,7 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   ✓ /tmp/instagram-friday-night.json
   ✓ ./output/social/2026-03-06/instagram/friday-night/post.json (placeholder)
 
-=== instagram/weekend-essentials (pub 2026-03-06, audience=general, floor=14) ===
+=== instagram/weekend-essentials (pub 2026-03-06, audience=general, target=14) ===
   − unavailable (gone: programme cancelled): nlb-cancelled@07
   − unavailable (full: registration closes 2026-03-05T23:59:59+08:00, before the post): nparks-form-date@07
   − unavailable (full: registration closes 2026-03-04T00:00:00+08:00, before the post): eb-sales-ended@07
@@ -547,7 +547,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
   rednote   live-music          pub 2026-03-12  target 17  floor 12
   instagram live-music          pub 2026-03-12  target 14  floor 9
 
-=== rednote/live-music (pub 2026-03-12, audience=cn, floor=17) ===
+=== rednote/live-music (pub 2026-03-12, audience=cn, target=17) ===
   9/17 selected from 9 candidates
   window: 10 Jun — 18 Aug
      1. [other] arena-2
@@ -566,7 +566,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
   ✓ /tmp/rednote-live-music.json
   ✓ ./output/social/2026-03-12/rednote/live-music/post.json (placeholder)
 
-=== instagram/live-music (pub 2026-03-12, audience=general, floor=14) ===
+=== instagram/live-music (pub 2026-03-12, audience=general, target=14) ===
   9/14 selected from 9 candidates
   window: 10 Jun — 18 Aug
      1. [other] arena-2
@@ -1004,7 +1004,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "source_url": "https://onepa.test/events/cluster-b-03-07?utm_source=sgtoday",
       "title": "cluster-b@07",
       "image_url": "https://img.test/cluster-b-03-07.jpg",
-      "time": "Sat, 12:00 am",
+      "time": "Sat, 时间见官网",
       "venue": "",
       "venue_zh": "",
       "price": "Free",

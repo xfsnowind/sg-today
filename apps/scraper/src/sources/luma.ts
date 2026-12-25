@@ -51,12 +51,16 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import { FEE_CONTEXT_RE, FREE_ADMISSION_RE, FREE_WORD_RE } from "../lib/handlers/_price-base.js";
+import { extractLabelledPrice } from "../lib/handlers/meetup-price.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
+import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { reportCutShort, withinChosenLimit } from "../lib/health/budget-cap.js";
 import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -163,6 +167,8 @@ interface NextData {
       initialData?: {
         data?: {
           events?: LumaEventEntry[];
+          // luma.com/<event>
+          ticket_types?: unknown;
         };
       };
       // luma.com/discover/singapore/<category>
@@ -219,7 +225,7 @@ export async function fetchListing(
         selector: "category pages",
         detail:
           `the site refused category page ${i + 1} of ${CATEGORY_SLUGS.length}, so that one and the ` +
-          "later ones are not read and no start time is checked this run",
+          "later ones are not read, and no start time and no fee is checked this run",
         url: LISTING_URL,
       });
       break;
@@ -346,6 +352,68 @@ export function filterSeriesParents(entries: LumaEventEntry[]): LumaEventEntry[]
   return entries.filter((e) => (e.event.event_type ?? "") !== "series");
 }
 
+/** What a run has to know of an event besides its row. */
+type LumaRow = ScraperEvent & {
+  /**
+   * Whether its page only collects names for something later: null as long as the page does not
+   * tell. Only for a title that can be of such a page.
+   */
+  _onlyNames?: boolean | null;
+};
+
+/**
+ * "Waitlist: <a workshop>", "<a meetup> - Call For Interest". Luma wants a date on every page, so the
+ * host wrote one on which nothing happens (#891). But "Building a Waitlist That Converts" is a talk
+ * and "Founders Dinner - Waitlist" is a full dinner, so a title only says which pages to look at.
+ */
+const MAY_COLLECT_NAMES =
+  /\bwait[- ]?list\b|\b(?:call for|expressions? of|register (?:your )?) ?interest\b|\binterest check\b/i;
+
+/** What such a page opens with: "this is an interest check", "Register here to hear when new dates are announced". */
+const ASKS_FOR_A_NAME =
+  /\bthis is (?:just |only )?an? (?:interest check|call for interest|wait[- ]?list)\b|\b(?:hear|know|notified|informed|told) when (?:the )?(?:new|next) (?:dates?|sessions?|workshops?|events?)\b|\bleave your (?:details|name|e-?mail|contacts?)\b/i;
+const OPENING = 200;
+
+/**
+ * Whether the page is no event: anybody can still register, and its first lines say that this only
+ * leaves a name. One that is full is an event, whatever its waitlist is called. Null when the page
+ * does not tell.
+ */
+function onlyCollectsNames(ld: JsonLdEvent | null): boolean | null {
+  const offers = [ld?.offers ?? []].flat() as Array<{ availability?: string }>;
+  if (offers.some(({ availability }) => availability?.endsWith("/SoldOut"))) return false;
+  const isOpen =
+    offers.length > 0 && offers.every(({ availability }) => availability?.endsWith("/InStock"));
+  return (isOpen && ASKS_FOR_A_NAME.test((ld?.description ?? "").slice(0, OPENING))) || null;
+}
+
+/** Drop the pages that are no event. The digest names them, and those that may be none. */
+function dropPagesForNames(events: LumaRow[]): LumaRow[] {
+  return events.filter(({ _onlyNames: onlyNames, source_id, source_url, title }) => {
+    if (onlyNames === undefined || onlyNames === false) return true;
+    recordStructureWarning({
+      source: "luma",
+      subject: source_id,
+      url: source_url ?? undefined,
+      sample: title,
+      ...(onlyNames
+        ? {
+            selector: "pages that only collect names",
+            detail: `${source_id} only collects names, so it is not on the site`,
+            kind: "no-event",
+          }
+        : {
+            selector: "pages that may only collect names",
+            detail:
+              `${source_id} may only collect names for a later event, but its page did not say so, ` +
+              "so it is on the site",
+            kind: "unwritten",
+          }),
+    });
+    return !onlyNames;
+  });
+}
+
 export function buildImageUrl(entry: LumaEventEntry): string | null {
   return entry.event.cover_url ?? null;
 }
@@ -403,17 +471,109 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
   };
 }
 
+interface LumaTicketType {
+  /** "free" or "fiat-price". */
+  type?: string | null;
+  cents?: number | null;
+  currency?: string | null;
+  is_hidden?: boolean | null;
+}
+
+type Fee = Pick<ScraperEvent, "price_min" | "price_max" | "currency">;
+
+/**
+ * What a visitor pays for the tickets of a page: null when one of them is free, and "unclear" when the
+ * page shows none, or one for money without an amount.
+ */
+function feeOfTickets(types: LumaTicketType[]): Fee | null | "unclear" {
+  const shown = types.filter((ticket) => !ticket.is_hidden);
+  if (shown.some(({ type }) => type === "free")) return null;
+  const cents = shown.map((ticket) => ticket.cents ?? 0);
+  if (cents.length === 0 || Math.min(...cents) === 0) return "unclear";
+  return {
+    price_min: Math.min(...cents) / 100,
+    price_max: Math.max(...cents) / 100,
+    currency: (shown[0].currency ?? "sgd").toUpperCase(),
+  };
+}
+
+/**
+ * A line that only says what the event costs: "Class Fee: $45 per class", "Fees (per pax) - SGD $45",
+ * or the amount on the next line. Of the other amounts in the texts of 2026-12-25 one was for a gift to bring and one for a
+ * robbery in a play. A fee for not showing up, a drink and another event have a label of their own.
+ */
+const FEE_LINE =
+  /^[^\p{L}\p{N}\n]*(?:(?:class|course|workshop|session|lesson|event|entry|entrance|admission|ticket|participation|registration|programme?) )?(?:fees?|price|cost|charges?|tickets?|entry|admission)(?: ?\([^()\n]*\)| per \p{L}+)?[ *]*(?:[:：–—-][\s*]*)?(?:(?:S?\$|SGD\s*\$?)\s*\d|\d[\d,.]*\s*SGD\b).*/gimu;
+const AMOUNT_FIRST = /(\d[\d,.]*)\s*SGD\b/gi;
+
+/** A sentence about money that is not what the event costs. */
+const SIDE_FEE = /\bno[- ]?show|\bcancel|\bdeposit|\brefund|\bdrinks?\b/i;
+
+/** Whether a text that calls nothing free names a fee anywhere: "Entrance fee is S$20, pay at the door." */
+function mentionsFee(text: string): boolean {
+  const sentences = text.split(/\n|[.!?](?=\s)/).filter((sentence) => !SIDE_FEE.test(sentence));
+  const fee = FREE_WORD_RE.test(text) ? null : extractLabelledPrice(sentences.join("\n"));
+  return fee !== null && !fee.isFree;
+}
+
+/**
+ * The fee in the text of an event, null without one. "unclear" when the text also says that the event
+ * is free, that the money comes back, or when the fee is somewhere in a sentence: luma says free too,
+ * so neither is written.
+ */
+function feeInText(text: string): Fee | null | "unclear" {
+  const lines = text.match(FEE_LINE)?.join("\n").replace(AMOUNT_FIRST, "SGD $1");
+  if (!lines) return mentionsFee(text) ? "unclear" : null;
+  const fee = extractLabelledPrice(lines);
+  if (!fee || FEE_CONTEXT_RE.test(lines) || FREE_ADMISSION_RE.test(text)) return "unclear";
+  return fee.isFree ? null : { price_min: fee.min, price_max: fee.max, currency: fee.currency };
+}
+
+/**
+ * Take from an event's own page what it costs, when the listing gives no price (#891). There are two
+ * of those: a "free" ticket for a class whose fee goes to the host, which only the text says, and a
+ * sold-out event, whose price only its tickets say. Without them a page does not tell, and the row
+ * stays `_feeUnread`. A page that is unclear leaves it so too, and then a stored "free" does not hold.
+ */
+function takeFee(event: ScraperEvent, ld: JsonLdEvent | null, tickets: unknown): void {
+  const isListedFree = event.is_free;
+  if (!ld || !(isListedFree || Array.isArray(tickets))) return;
+  const ofTickets = isListedFree ? null : feeOfTickets(tickets as LumaTicketType[]);
+  const fee =
+    ofTickets && ofTickets !== "unclear"
+      ? ofTickets
+      : (feeInText(ld.description ?? "") ?? ofTickets);
+  if (fee === "unclear") {
+    event._feeUnread = fee;
+    return;
+  }
+  Object.assign(event, fee, { is_free: fee === null });
+  delete event._feeUnread;
+}
+
+/** The event that the page is about, as `__NEXT_DATA__` has it. */
+function pageData(html: string): Record<string, unknown> {
+  try {
+    return parseNextData(html).props?.pageProps?.initialData?.data ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Take the times of an event's own page where the listing shows a "display
  * window" instead of the real run (issue #12 §3, same family as STB's
- * feature-window trap).
+ * feature-window trap), and its fee where the listing gives none.
  */
 export async function enrichFromDetailJsonLd(
-  events: ScraperEvent[],
+  events: LumaRow[],
   fetchFn?: typeof fetch,
 ): Promise<number> {
-  // What a run leaves out starts last, so it has its turn on a later day.
-  const startOf = (ev: ScraperEvent) => Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
+  const unpriced: Array<{ event: ScraperEvent; data: Record<string, unknown> }> = [];
+  // What a run leaves out starts last, so it has its turn on a later day. A page that says whether
+  // there is an event at all comes first.
+  const startOf = (ev: LumaRow) =>
+    ev._onlyNames === null ? 0 : Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
   const soonestFirst = [...events].sort((a, b) => startOf(a) - startOf(b));
   const { corrected } = await overrideFromDetailJsonLd(
     soonestFirst,
@@ -432,12 +592,28 @@ export async function enrichFromDetailJsonLd(
       cutShort: (read, why) => ({
         selector: "event pages",
         detail:
-          `read ${read} event pages before ${why}, so the start times of the rest are not ` +
-          "checked this run",
+          `read ${read} event pages before ${why}, so the start times and the fees of the rest are ` +
+          "not checked this run",
       }),
+      onPage: (event: LumaRow, ld, html) => {
+        if (event._onlyNames === null) event._onlyNames = onlyCollectsNames(ld);
+        if (!event._feeUnread) return;
+        const data = pageData(html);
+        unpriced.push({ event, data });
+        takeFee(event, ld, data.ticket_types);
+      },
     },
     fetchFn,
   );
+  reportMissingFields({
+    source: "luma",
+    list: "event pages",
+    url: LISTING_URL,
+    events: unpriced.map(({ event, data }) => ({ ...data, title: event.title, event })),
+    fields: {},
+    optional: { fee: ({ event }) => !event._feeUnread },
+    nameOf: ({ title }) => title,
+  });
   return corrected;
 }
 
@@ -464,9 +640,21 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   if (entries.length === 0) return null;
 
-  const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
+  const listed: LumaRow[] = entries.map((entry) => {
+    const event = normalizeEvent(entry);
+    if (event.price_min != null) return event;
+    return {
+      ...event,
+      is_free: entry.ticket_info?.is_free === true,
+      _feeUnread: true,
+      ...(MAY_COLLECT_NAMES.test(event.title) && { _onlyNames: null }),
+    };
+  });
 
-  if (!refused) await enrichFromDetailJsonLd(allEvents);
+  if (!refused) await enrichFromDetailJsonLd(listed);
+  const allEvents = dropPagesForNames(listed);
+  // The listing calls a class free whose fee goes to the host, so its word is not enough.
+  for (const event of allEvents) if (event._feeUnread) event.is_free = false;
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).

@@ -135,7 +135,7 @@ jscpd: 37 clones touching `apps/web`, 1,269 lines (baseline report filtered to `
 - target shape: `const { now, live } = useRenderClock()` and use `live ? now : null` where membership must wait for the live clock. Keep `mockNow` on the rail.
 - size: ~20 lines removed / 2 files
 - risk: medium. The render clock starts at build time, not null, so the first client render does change. `e2e/test14-prerender-hydration.spec.ts` hydrates `/concerts` with the clock 53 h ahead and must stay green against the production build.
-- verdict: not done. The render clock starts at build time, so moving onto it changes the first client render (D10 in #69). Both clocks stay as they are, and SWC-03 does not depend on this finding.
+- verdict: not done in the refactor. The render clock starts at build time, so moving onto it changes the first client render (D10 in #69), and SWC-03 does not depend on this finding. PR #901 moved `/concerts` onto `useNow()` as a fix: without a clock its HTML counted every release as still to come. The rail waits for the live clock (`use-concert-rail.ts`).
 
 ### WEB-16 FAQ locale files repeat their types, link components and lookup
 - kind: near-clone

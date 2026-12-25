@@ -84,6 +84,15 @@ describe("extractVenueFromDescription", () => {
       expect(extractVenueFromDescription("onepa", "📍 Punggol-Coral RC")).toBe("Punggol-Coral RC");
     });
 
+    it("reads the place in front of a summary, not the club behind it (#853)", () => {
+      expect(
+        extractVenueFromDescription(
+          "onepa",
+          "📍 Westwood Bowl (The Frontier CC) — Come and bowl. (The Frontier CC)",
+        ),
+      ).toBe("Westwood Bowl (The Frontier CC)");
+    });
+
     it("still reads the bracketed form that stored rows keep until the next scrape", () => {
       expect(extractVenueFromDescription("onepa", "(Kampong Ubi CC)")).toBe("Kampong Ubi CC");
     });

@@ -1,4 +1,5 @@
 import { readDonation } from "../handlers/_price-base.js";
+import { withoutPlace } from "../handlers/onepa-description.js";
 
 const CATEGORY_KEYWORDS: Record<string, string[]> = {
   music: [
@@ -207,6 +208,8 @@ const CATEGORY_KEYWORDS: Record<string, string[]> = {
     "meditate",
     "lecture",
     "talk",
+    "executive program",
+    "executive programme",
   ],
   // Only distinctive multi-word or unambiguous single-word terms belong here —
   // this tier matches title AND description. Generic tokens (`tech`, `ai`,
@@ -470,6 +473,13 @@ function matchesKeyword(haystack: string, keyword: string): boolean {
   return re.test(haystack);
 }
 
+/**
+ * In a title, or in the label that the source puts in front of one: the event is not for families,
+ * whatever its text says of them. "You may have spoken to your friends and family" is in the text of
+ * a support group for adults, in a bar (#895).
+ */
+const ADULTS_ONLY = /\badults?[- ]only\b/i;
+
 /** "📍 Dance Studio (Tampines CC)": where the event is, not what it is (#405). */
 const VENUE_ONLY = /^📍[^—]*$/u;
 
@@ -496,7 +506,7 @@ export interface Categorized {
 
 export function categorizeEvent(event: CategorizeInput): Categorized {
   const { title, source, isFree, priceMin, priceMax, learnedRules = [] } = event;
-  const scraped = event.description ?? "";
+  const scraped = withoutPlace(event);
   const description = VENUE_ONLY.test(scraped) ? "" : scraped;
 
   // Step 0 — DB-aware rules (sticky learning). When at least one DB rule fires,
@@ -504,8 +514,9 @@ export function categorizeEvent(event: CategorizeInput): Categorized {
   // block entirely. This is what makes every upsertEvents recompute reproduce
   // DeepSeek's correction instead of clobbering it.
   const learned = matchLearnedRules(learnedRules, title, description, source);
-  const matched =
+  const found =
     learned.fired.length > 0 ? learned.categories : matchHardcodedRules(title, description, source);
+  const matched = ADULTS_ONLY.test(title) ? found.filter((c) => c !== "family") : found;
 
   // A paid event is not free for the "complimentary drink" in its text (#813), nor is
   // "Free admission. Donation of $10 welcome" (#511).

@@ -37,6 +37,7 @@ import {
   OPEN_RUN_DAYS,
   runEndDay,
   scheduleDays,
+  sessionEndDay,
 } from "../occurrences/occurrence-generator.js";
 import {
   dailyHours,
@@ -44,6 +45,7 @@ import {
   parseDatedSchedule,
   parseOccurrenceText,
 } from "../occurrences/occurrence-text-parser.js";
+import { byLineUp } from "./sistic-line-up.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
@@ -77,6 +79,10 @@ export interface SisticDetailResponse extends TicketButtons {
     /** SISTIC's own id for the country. Empty for an event without a venue. */
     country?: string | null;
   } | null;
+  /** A list here, one string in the listing. */
+  thumb_image?: string[] | null;
+  /** What the show is, in HTML. That of a weekly one can have a line-up with dates (#899). */
+  description?: string | null;
   /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
   primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
@@ -666,6 +672,42 @@ function lastListedDay(startIso: string, endIso: string): string {
   return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
 }
 
+/** Whether the page has its shows as its date, and no run: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm" (#868). */
+export function isDatedByShows(detail: SisticDetailResponse | null | undefined): boolean {
+  return parseDatedSchedule(detail?.event_date ?? "", "") !== null;
+}
+
+/**
+ * The end of a row by its shows, earliest first (#868): that of the last one, when it is on the last
+ * day of the row. The hours of a run are those of its next show, which can be another weekday's or the
+ * first of the day: a workshop until 6.30pm was over at 12.30pm. A row whose page has its shows as its
+ * date ends with them, also when the listing goes on: marklee0127 is on on the 8th and the 9th, and
+ * listed until the 10th.
+ */
+export function endByShows(
+  event: ScraperEvent,
+  shows: readonly OccurrenceInsert[],
+  detail: SisticDetailResponse | null | undefined,
+): string | null {
+  const end = event.end_time ?? null;
+  const last = shows.at(-1);
+  if (!end || !last) return end;
+  const { date } = last;
+  const lastDay = lastListedDay(event.start_time, end);
+  const isBefore = date < lastDay && isDatedByShows(detail);
+  if (date !== lastDay && !isBefore) return end;
+  if (!last.start_time || !last.end_time) {
+    // The hour of an earlier show would end the day before this one.
+    return isBefore || clockTime(end) ? formatSgtIso(date, null) : end;
+  }
+  const ends = shows.flatMap(({ date: day, start_time, end_time }) =>
+    day === date && start_time && end_time
+      ? formatSgtIso(sessionEndDay(day, start_time, end_time), end_time)
+      : [],
+  );
+  return ends.sort().at(-1)!;
+}
+
 /** Put what the detail page says of the times on the row that the listing made. */
 export function applyDetailSchedule(
   event: ScraperEvent,
@@ -833,12 +875,18 @@ export function detailOccurrences(
     // waits on today for the backstop, and its weeks do not begin there (#598).
     if (!parsed.startDate && parsed.endDate && !start) return null;
     // RECURRING — need to generate via date range expansion
-    return generateOccurrences({
+    const weekly = generateOccurrences({
       ...scheduleDays(event, parsed),
       weekdays: parsed.weekdays,
       startTime: parsed.startTime ?? clockTime(event.start_time) ?? undefined,
       endTime: parsed.endTime ?? clockTime(event.end_time) ?? undefined,
       slots: parsed.slots,
+    });
+    return byLineUp(weekly, event, {
+      opens: run.startDate,
+      weekdays: parsed.weekdays,
+      notes: notesText(notes ?? "").trim(),
+      lines: textLines(detail.description ?? ""),
     });
   }
   return null;

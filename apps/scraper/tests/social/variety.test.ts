@@ -336,6 +336,8 @@ describe("checkVariety", () => {
     });
     const errs = checkVariety(good, plan, [n], hint).join("\n");
     expect(errs).toMatch(/closing line .* 2026-10-19/);
+    // A URL on RedNote is an error of caption-lint: the advice asked for one (#885).
+    expect(errs).not.toContain("sgtoday.sg");
   });
 
   it("fails more than 6 tags shared with a post 2 days either side", () => {

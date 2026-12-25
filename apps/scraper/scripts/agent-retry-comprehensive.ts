@@ -48,9 +48,6 @@ import {
   classifyRetry,
   countOutcomes,
   dateEvidence,
-  numericPrices,
-  parseDayMonYear,
-  priceRange,
   pricesFrom,
   selectCandidates,
   sgtDayOf,
@@ -63,6 +60,10 @@ import {
   type SourceProbeResult,
 } from "../src/lib/audit/audit-retry.js";
 import { sgtDate } from "../src/lib/dates/sgt-time.js";
+import type { SisticDetailResponse } from "../src/lib/handlers/sistic-detail.js";
+import { sisticListingToEvent, type SisticEvent } from "../src/lib/handlers/sistic-listing.js";
+import { sisticDetailPriceFloor } from "../src/lib/handlers/sistic-price.js";
+import { parseDateField } from "../src/lib/handlers/sistic.js";
 import { PATHS } from "./audit-paths.js";
 
 // ---------------------------------------------------------------------------
@@ -124,7 +125,7 @@ async function cdpProbe(url: string): Promise<ProbeResult> {
   let targetId: string | undefined;
   try {
     // Open background tab
-    const open = await fetch(`${PROXY}/new?url=${encodeURIComponent(stripUtmParams(url))}`);
+    const open = await fetch(`${PROXY}/new`, { method: "POST", body: stripUtmParams(url) });
     if (!open.ok) return failed(`proxy /new HTTP ${open.status}`);
     const openJson = (await open.json()) as { targetId?: string; error?: string };
     if (!openJson.targetId) return failed(openJson.error ?? "no targetId");
@@ -293,7 +294,13 @@ async function runEval(targetId: string): Promise<ProbeResult> {
 // Per-source dispatchers
 // ---------------------------------------------------------------------------
 
-/** SISTIC: hit cms.sistic.com.sg detail-API (no CDP needed). */
+/** The dates and prices of the listing, and the fields only the detail API has. */
+type SisticAnswer = Omit<SisticEvent, "venue_name" | "thumb_image"> & SisticDetailResponse;
+
+/**
+ * SISTIC: hit cms.sistic.com.sg detail-API (no CDP needed). The day and the price come
+ * from it the way the scraper takes them.
+ */
 async function probeSistic(candidate: RetryCandidate): Promise<SourceProbeResult> {
   if (!candidate.source_url) return { reason: "no source_url" };
   const aliasMatch = candidate.source_url.match(/\/events\/([^/?#]+)/);
@@ -303,32 +310,29 @@ async function probeSistic(candidate: RetryCandidate): Promise<SourceProbeResult
     const url = `https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=${encodeURIComponent(alias)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return { reason: `sistic API HTTP ${res.status}` };
-    const data = (await res.json()) as {
-      start_date?: string;
-      end_date?: string;
-      event_date?: string;
-      event_date_notes?: string;
-      tickets?: Array<{ price?: number | string }>;
+    const data = (await res.json()) as SisticAnswer;
+    const daily = /daily|ongoing/i.test(`${data.event_date} ${data.event_date_notes}`);
+    const [start] = parseDateField(data.event_date, data.start_date, data.end_date);
+    return {
+      ...(start && { matchedDate: start.slice(0, 10) }),
+      ...sisticPrice(data),
+      reason: daily ? "sistic event_date='Daily/Ongoing'" : "sistic API probed",
     };
-    const stripped = (data.event_date_notes ?? "").replace(/<[^>]+>/g, " ").trim();
-    const eventDateClean = (data.event_date ?? "").trim();
-
-    const result: SourceProbeResult = { reason: "sistic API probed" };
-
-    // Match priority: event_date first, then start_date, then daily/ongoing
-    const eventDateParsed = parseDayMonYear(eventDateClean);
-    if (eventDateParsed) result.matchedDate = eventDateParsed;
-    else if (data.start_date) result.matchedDate = data.start_date.slice(0, 10);
-
-    if (/daily|ongoing/i.test(stripped) || /daily|ongoing/i.test(eventDateClean)) {
-      result.reason = "sistic event_date='Daily/Ongoing'";
-    }
-
-    const tiers = numericPrices((data.tickets ?? []).map((t) => t.price));
-    return tiers.length > 0 ? { ...result, ...priceRange(tiers) } : result;
   } catch (err) {
     return { reason: `sistic API error: ${err instanceof Error ? err.message : String(err)}` };
   }
+}
+
+function sisticPrice(
+  data: SisticAnswer,
+): Pick<SourceProbeResult, "priceMin" | "priceMax" | "freeSignal"> {
+  const times = { start: "", end: null, missed: false };
+  const row = { ...data, venue_name: null, thumb_image: null };
+  const listed = sisticListingToEvent(row, data.id, "", times);
+  const priceMin = sisticDetailPriceFloor(listed, data) ?? listed.price_min;
+  const priceMax = listed.price_max ?? priceMin;
+  if (priceMin != null && priceMax != null) return { priceMin, priceMax };
+  return listed.is_free && priceMax == null ? { freeSignal: true } : {};
 }
 
 /** Eventbrite: hit per-event API (Bearer EVENTBRITE_API_KEY). */

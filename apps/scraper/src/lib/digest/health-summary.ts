@@ -151,6 +151,10 @@ export interface HealthSignals {
   truncations: TrackedStructureWarning[];
   /** A listed show that is not in Singapore, so the site does not have it. */
   overseas: TrackedStructureWarning[];
+  /** A listed page that is no event, so the site does not have it. */
+  noEvents: TrackedStructureWarning[];
+  /** The days of a weekly show that its line-up leaves out. */
+  lineUps: TrackedStructureWarning[];
   rulesThrew: RulesByKind<Tracked<RuleFailure>>;
   rulesUnread: RulesByKind<Tracked<RuleReadFailure>>;
 }
@@ -415,6 +419,8 @@ function sortSignals(health: ScrapeHealth): HealthSignals {
     missingPages: structureWarnings.filter((w) => w.kind === "listing-404"),
     truncations: structureWarnings.filter((w) => w.truncation),
     overseas: structureWarnings.filter((w) => w.kind === "overseas"),
+    noEvents: structureWarnings.filter((w) => w.kind === "no-event"),
+    lineUps: structureWarnings.filter((w) => w.kind === "line-up"),
     rulesThrew: rulesByKind(health.ruleFailures ?? []),
     rulesUnread: rulesByKind(health.ruleReadFailures ?? []),
   };
@@ -545,11 +551,13 @@ const scatteredItem = (f: TrackedFetchFailure): HealthItem => ({
  *   cap) is on a line of its own;
  * - a listed row this run did not update: it watches until upstream gives dates;
  * - a ceiling of the source, see `ceilingItems`;
- * - a show outside Singapore, see `overseasItems`;
+ * - a show outside Singapore, a page that is no event or a day that a line-up leaves out, see
+ *   `leftOutItems`;
  * - a limit we chose (`CHOSEN_LIMITS`), which says how far the run read.
  */
 function structureItems(w: TrackedStructureWarning): HealthItem[] {
   if (w.truncation === "upstream" || w.kind === "overseas") return [];
+  if (w.kind === "no-event" || w.kind === "line-up") return [];
   const clause = durationClause(w.history);
   const days = streakOf(w.history);
   if (w.truncation === "chosen") {
@@ -669,20 +677,30 @@ function ceilingItems(truncations: TrackedStructureWarning[]): HealthItem[] {
   });
 }
 
-/** One line per source that names every show, because one of them can be left out by mistake (#872). */
-function overseasItems(overseas: TrackedStructureWarning[]): HealthItem[] {
-  return [...groupBySource(overseas)].map(([source, ws]): HealthItem => {
+/**
+ * One line per source that names everything it leaves out by choice, because one of them can be left
+ * out by mistake (#872, #899). `what` says so, for so many of them.
+ */
+function leftOutItems(
+  leftOut: TrackedStructureWarning[],
+  what: (n: number) => string,
+): HealthItem[] {
+  return [...groupBySource(leftOut)].map(([source, ws]): HealthItem => {
     const { clause, days } = groupDuration(ws.map((w) => w.history));
     const names = ws.map((w) => w.sample).join("; ");
-    return {
-      tier: "fine",
-      line:
-        `${source}: ${plural(ws.length, "show")} outside Singapore ` +
-        `${ws.length === 1 ? "is" : "are"} not on the site, by choice: ${names}.${clause}`,
-      days,
-    };
+    return { tier: "fine", line: `${source}: ${what(ws.length)}: ${names}.${clause}`, days };
   });
 }
+
+const notOnSite = (n: number) => `${n === 1 ? "is" : "are"} not on the site`;
+const showsAbroad = (n: number) =>
+  `${plural(n, "show")} outside Singapore ${notOnSite(n)}, by choice`;
+const pagesForNames = (n: number) =>
+  `${plural(n, "page")} that only ${n === 1 ? "collects" : "collect"} names for a later event ` +
+  `${notOnSite(n)}, by choice`;
+const nightsOff = (n: number) =>
+  `${plural(n, "weekly show")} ${notOnSite(n)} on the days that ${n === 1 ? "its" : "their"} ` +
+  "line-up leaves out";
 
 function deadLinkItem(f: TrackedFetchFailure): HealthItem {
   const n = f.urlCount ?? f.urls?.length ?? f.count ?? 1;
@@ -853,7 +871,9 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
         ]
       : []),
     ...ceilingItems(signals.truncations),
-    ...overseasItems(signals.overseas),
+    ...leftOutItems(signals.overseas, showsAbroad),
+    ...leftOutItems(signals.noEvents, pagesForNames),
+    ...leftOutItems(signals.lineUps, nightsOff),
     ...signals.deadLinks.map(deadLinkItem),
     ...cleanupCounts,
     // Reported, never hidden — see the `expectedEmptySources` doc comment.

@@ -12,9 +12,12 @@ export const RAIL_MAX = 8;
 
 export function ExhibitionRail({
   events,
+  leftOut = 0,
   dateFilter = "today",
 }: {
   events: Event[];
+  /** Exhibitions to count that are not in `events`. */
+  leftOut?: number;
   /** "range" = custom from/to window (issue #45) — treated like any non-today filter (no status pill). */
   dateFilter?: DateView;
 }) {
@@ -29,9 +32,9 @@ export function ExhibitionRail({
 
   const ranked = useMemo(() => rankExhibitions(events, now), [events, now]);
   const railEvents = ranked.slice(0, RAIL_MAX);
-  const totalCount = ranked.length;
+  const totalCount = ranked.length + leftOut;
 
-  if (totalCount === 0) return null;
+  if (ranked.length === 0) return null;
 
   return (
     <Rail

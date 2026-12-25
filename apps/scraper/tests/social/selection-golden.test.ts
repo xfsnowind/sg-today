@@ -396,16 +396,38 @@ describe("what the scripts refuse and leave alone", () => {
     expect(world.files.get(`${dir}/post.json`)).toBe('{"cover":"cover.jpg"}');
   });
 
-  it("social:select records the links and titles of a new post, and keeps any post.json it finds", async () => {
-    await select("2026-03-03", "rednote", "tech");
-    const placeholder = JSON.parse(world.files.get(`${dir}/post.json`)!);
-    expect(placeholder._placeholder).toBe(true);
-    expect(placeholder.events).toEqual(
-      list("rednote", "tech").events.map(({ source_url, title }) => ({ source_url, title })),
-    );
-
+  // A placeholder left by an earlier run kept the earlier picks, and the posts
+  // after it were then checked for repeats against those (#885).
+  it("social:select replaces a placeholder with the one Phase A writes, and keeps a finished post", async () => {
     world.files.set(`${dir}/post.json`, '{"_placeholder":true}');
     await select("2026-03-03", "rednote", "tech");
-    expect(world.files.get(`${dir}/post.json`)).toBe('{"_placeholder":true}');
+    expect(posted()).toEqual(list("rednote", "tech").events.map((e) => e.source_url));
+    const bySelect = world.files.get(`${dir}/post.json`);
+
+    world.files.clear();
+    await run("social-phase-a", ...tech);
+    expect(bySelect).toBe(world.files.get(`${dir}/post.json`));
+
+    world.files.set(`${dir}/post.json`, '{"cover":"cover.jpg"}');
+    await select("2026-03-03", "rednote", "tech");
+    expect(world.files.get(`${dir}/post.json`)).toBe('{"cover":"cover.jpg"}');
+  });
+
+  it.each(PLATFORMS)("social:select picks the same events when it runs again (%s)", async (p) => {
+    for (const theme of ["tech", "family", "weekend-essentials"] as const) {
+      world.files.clear();
+      await select("2026-03-03", p, theme);
+      const first = world.files.get(`/tmp/${p}-${theme}.json`);
+      await select("2026-03-03", p, theme);
+      expect(world.files.get(`/tmp/${p}-${theme}.json`), theme).toBe(first);
+    }
+  });
+
+  // The Saturday repeat is Instagram's alone (#885).
+  it("social:phase-a lists a repeat only in a plan of its platform", async () => {
+    const plan = async (platform: Platform) =>
+      (await run("social-phase-a", "--dry-run", "--platform", platform)).out.join("\n");
+    expect(await plan("instagram")).toMatch(/^ {2}repost {4}weekend-essentials/m);
+    expect(await plan("rednote")).not.toContain("repost");
   });
 });

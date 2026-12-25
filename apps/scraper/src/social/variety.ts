@@ -401,7 +401,7 @@ export function checkVariety(
       if (open.length >= 4 && openingClause(n.body) === open)
         errs.push(`opening line repeats ${at(n)}`);
       if (close.length >= 4 && closingLine(n.body) === close)
-        errs.push(`closing line repeats ${at(n)} — reword the CTA (keep sgtoday.sg)`);
+        errs.push(`closing line repeats ${at(n)} — reword the CTA (no web address)`);
     }
     if (plan) {
       if (!post.bodyStyle) errs.push(`post.json body_style missing (plan: "${plan.body_style}")`);

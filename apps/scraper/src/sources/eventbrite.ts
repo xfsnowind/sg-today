@@ -16,6 +16,7 @@ import {
   hasLocationSignal,
   isLocatedInSingapore,
   isSingaporeEvent,
+  listedTimes,
   readTicketClasses,
   selectDescriptionCandidates,
   startsAfterRun,
@@ -48,7 +49,8 @@ const EVENT_URL = "https://www.eventbriteapi.com/v3/events";
 
 /**
  * A guard, not a sample: the runs from 2026-09-25 to 2026-12-24 had at most 18 descriptions to
- * read (#819). Each costs a request a run, and a DeepSeek call the first time it is read.
+ * read (#819). Each costs a DeepSeek call the first time it is read, and one of a free event a
+ * request a run.
  */
 const MAX_DESC_FETCHES = 50;
 /**
@@ -162,6 +164,8 @@ export async function fetchImageUrl(imageId: string | number): Promise<string | 
   );
 }
 
+const readDescription = (data: any): string | null => data.description?.text ?? null;
+
 /**
  * Fetch the full plain-text description for an Eventbrite event: null when it
  * has none. Rejects as `fetchDetail` does.
@@ -173,14 +177,21 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
     url,
     `${url}?token=${API_KEY}`,
     "description.text",
-    (data) => data.description?.text ?? null,
+    readDescription,
     ACCEPT_JSON,
   );
 }
 
+interface EventAnswer {
+  /** Null when the answer lists no ticket. */
+  tickets: TicketReading | null;
+  /** The same text as `fetchEventbriteDescription` gives. Not set when the answer has no such field. */
+  description?: string | null;
+}
+
 /**
- * Fetch what the tickets of a single Eventbrite event say: its price and
- * whether it is sold out.
+ * Fetch what the tickets of a single Eventbrite event say, its price and
+ * whether it is sold out, and the description that comes with them (#827).
  *
  * IMPORTANT: this reads the per-event `/ticket_classes/` endpoint, NOT the
  * `ticket_availability.minimum_ticket_price` field. Why: EB's
@@ -194,12 +205,11 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * service fee ($24.99–$58.46) is bundled into those numbers. Reading
  * `ticket_classes[].cost.value` instead gives the user-visible price.
  *
- * Returns null when the answer lists no ticket. The price is null when no
- * usable ticket cost is available, and `{0, 0, SGD, true}` when the API
- * explicitly marks the event free. Rejects as `fetchDetail` does.
+ * The price is null when no usable ticket cost is available, and
+ * `{0, 0, SGD, true}` when the API explicitly marks the event free. Rejects as
+ * `fetchDetail` does.
  */
-async function fetchEventbriteTickets(id: string): Promise<TicketReading | null> {
-  if (!API_KEY) return null;
+async function fetchEventbriteTickets(id: string): Promise<EventAnswer> {
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
   const url = `${EVENT_URL}/${id}/?expand=ticket_classes`;
@@ -209,7 +219,10 @@ async function fetchEventbriteTickets(id: string): Promise<TicketReading | null>
     url,
     `${url}&token=${API_KEY}`,
     "is_free|ticket_classes",
-    readTicketClasses,
+    (data) => ({
+      tickets: readTicketClasses(data),
+      ...("description" in data && { description: readDescription(data) }),
+    }),
     ACCEPT_JSON,
   );
 }
@@ -430,6 +443,8 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   // searches return at most 500 events, so this needs no cap of its own: one of
   // 250 left 60 of 310 events without a price on 2026-12-22.
   const needsPrice = rawEvents.filter(({ insert }) => !insert.is_free && insert.price_min == null);
+  /** The descriptions that come with a price, which need no request of their own (#827). */
+  const descriptions = new Map<ScraperEvent, string | null>();
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     const sweep = sweeps.price;
@@ -443,11 +458,16 @@ async function collectEventbrite(): Promise<PartlyCollected> {
     });
     let answered = 0;
     let withSaleStatus = 0;
-    answers.forEach((tickets, idx) => {
+    answers.forEach((answer, idx) => {
       const { insert } = needsPrice[idx];
-      if (tickets instanceof Error) recordDetailError(sweep, tickets);
-      else if (tickets !== "not asked") answered++;
-      if (tickets instanceof Error || tickets === "not asked" || tickets === null) {
+      const isAnswer = answer !== "not asked" && !(answer instanceof Error);
+      if (answer instanceof Error) recordDetailError(sweep, answer);
+      if (isAnswer) answered++;
+      if (isAnswer && answer.description !== undefined) {
+        descriptions.set(insert, answer.description);
+      }
+      const tickets = isAnswer ? answer.tickets : null;
+      if (tickets === null) {
         // No price was observed, so the row carries no price keys and
         // upsertEvents leaves the stored price alone (it writes only the
         // columns a row carries, #186). A null would clear it. The sold-out
@@ -505,9 +525,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
 
   // ── Description-based enrichment ────────────────────────────────────────────
   const candidates = selectDescriptionCandidates(rawEvents);
-  const unreadFrom = (index: number) =>
-    `so the events that start last, from ${sgtDate(candidates[index].event.start_time)} on, ` +
-    "have the times of the listing";
+  const keepTimes = "keep the times that are stored, and a new event has those of the listing";
 
   try {
     if (candidates.length > 0) {
@@ -515,10 +533,13 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         source: "eventbrite",
         selector: "event descriptions (MAX_DESC_FETCHES)",
         detail:
-          `read ${MAX_DESC_FETCHES} of ${listed} event descriptions, ` +
-          unreadFrom(MAX_DESC_FETCHES),
+          `read ${MAX_DESC_FETCHES} of ${listed} event descriptions, so the events that start last, ` +
+          `from ${sgtDate(candidates[MAX_DESC_FETCHES].event.start_time)} on, ${keepTimes}`,
         url: EVENT_URL,
       }));
+      for (const { eb, event } of candidates.slice(toDescribe.length)) {
+        event._descriptionUnread = listedTimes(eb);
+      }
       console.log(
         `[eventbrite] Fetching descriptions for ${toDescribe.length} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
       );
@@ -547,29 +568,28 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         await import("../lib/autofix/autofix-buffer.js");
 
       const sweep = sweeps.description;
-      for (const { eb, event, reason } of toDescribe) {
+      /** Undefined when it was not read. After a refusal only the ones that came with a price are. */
+      const descriptionOf = async ({ eb, event }: (typeof toDescribe)[number]) => {
+        if (descriptions.has(event)) return descriptions.get(event);
+        if (sweep.refused) return undefined;
         sweep.requested++;
-        const fullDesc = await fetchEventbriteDescription(String(eb.id)).catch((err: unknown) => {
+        return fetchEventbriteDescription(String(eb.id)).catch((err: unknown) => {
           sweep.refused = isRefused(err);
           recordDetailError(sweep, err);
-          return null;
+          return undefined;
         });
-        if (sweep.refused) {
-          reportCutShort({
-            source: "eventbrite",
-            selector: "event descriptions",
-            detail:
-              `read ${sweep.requested - sweep.failed.length} of ${toDescribe.length} event ` +
-              `descriptions before the API refused one, ${unreadFrom(sweep.requested - 1)}`,
-            url: EVENT_URL,
-          });
-          break;
+      };
+      let unread = 0;
+      for (const candidate of toDescribe) {
+        const { eb, event, reason } = candidate;
+        const fullDesc = await descriptionOf(candidate);
+        if (fullDesc === undefined) {
+          event._descriptionUnread = listedTimes(eb);
+          unread++;
+          continue;
         }
         if (!fullDesc || fullDesc.trim().length < 20) {
-          // PR 6c — description unfetchable now. The 5 AM cron that previously
-          // retried via the "occurrence_picked" flag is gone; applyOccurrenceAutoFix
-          // (in lib/store/upsert.ts) re-runs DeepSeek inline post-upsert.
-          continue;
+          continue; // it has none, or one too short to say when
         }
 
         // 1. Try schedule parsers first (fast, no API cost)
@@ -615,7 +635,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
                 parsedSchedule.end,
               ),
           );
-          appendDescriptionExcerpt(event, fullDesc);
+          appendDescriptionExcerpt(event, eb, fullDesc);
           console.log(
             `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
@@ -674,7 +694,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             }
             applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
-            appendDescriptionExcerpt(event, fullDesc);
+            appendDescriptionExcerpt(event, eb, fullDesc);
             console.log(
               `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -712,7 +732,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             applyDescribedTimes(event, readStart, readEnd);
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
-            appendDescriptionExcerpt(event, fullDesc);
+            appendDescriptionExcerpt(event, eb, fullDesc);
             console.log(
               `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -812,6 +832,16 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             kind: "database",
           });
         }
+      }
+      if (sweep.refused) {
+        reportCutShort({
+          source: "eventbrite",
+          selector: "event descriptions",
+          detail:
+            `read ${toDescribe.length - unread} of ${toDescribe.length} event descriptions ` +
+            `before the API refused one, so the others ${keepTimes}`,
+          url: EVENT_URL,
+        });
       }
     }
   } finally {
