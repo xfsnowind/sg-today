@@ -1,4 +1,6 @@
-/** The towns and estates of Singapore, as the alternatives of a regular expression. A name can be missing. */
+/** Places in Singapore, as the alternatives of a regular expression. A name can be missing. */
+
+/** The towns and estates that a community can be named after. */
 export const TOWNS =
   `Admiralty|Aljunied|AMK|Anchorvale|Ang Mo Kio|Ayer Rajah|Bedok|Bendemeer|Bidadari
   |Bishan|Boon Lay|Braddell Heights|Brickland|Buangkok|Bukit Batok|Bukit Gombak|Bukit Panjang
@@ -15,3 +17,6 @@ export const TOWNS =
     /\s*\n\s*/g,
     "",
   );
+
+/** The same, with places where people meet and nobody lives. */
+export const PLACES = `Bugis|Boat Quay|Botanic Gardens|Chinatown|City Hall|Clarke Quay|Dhoby Ghaut|East Coast|Golden Mile|HarbourFront|Kranji|Little India|Marina Bay|Newton|Orchard|Queen Street|Raffles Place|Sentosa|Somerset|Tanah Merah|Tuas|${TOWNS}`;
