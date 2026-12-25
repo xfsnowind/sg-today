@@ -2609,6 +2609,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   itself and not the pipeline (`GbtbDateResult.settled`): the rules learned
   for gbtb come first there, and one of them gives the first day the last
   one's year.
+- **A year that is a slip (#868).** "Sat, 26 Dec - Sun, 27 Dec 2027" has both
+  weekdays of 2026, so `inYearOfWeekdays` puts 2026 in the text before anything
+  reads it, and the stored `raw_date_text` says 2026 too. The year that is
+  written stays when it is the nearer one to today: then the weekdays may be
+  left from last year's page.
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
@@ -2651,8 +2656,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Flower Dome" is on six days a week, like "Ongoing Wed - Fri: 4.00pm". Dates in
   front of "Additional show(s) at …" are the days with more shows: `ADDITIONAL_SHOWS`
   takes them out of the text before any date is read. The first of them was read as
-  the run, and the show was off the site when it ended (#681). The additional shows
-  are not stored.
+  the run, and the show was off the site when it ended (#681). `showsAhead()` adds
+  the additional shows on their days (#868); one whose days do not read is under Watch.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 

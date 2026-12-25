@@ -13,7 +13,7 @@ import {
   ymdOrReport,
 } from "../dates/date-utils.js";
 import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
-import { addDays, SGT, sgtDate } from "../dates/sgt-time.js";
+import { addDays, dayDiff, SGT, sgtDate, weekdayOf } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import { shouldGenerateOccurrences } from "../occurrences/occurrence-classifier.js";
 import {
@@ -26,7 +26,8 @@ import {
   parseOccurrenceText,
 } from "../occurrences/occurrence-text-parser.js";
 import { buildPendingOccurrences } from "../occurrences/pending-occurrences.js";
-import type { ScraperEvent } from "@sg-today/types";
+import { readDays } from "./natgallery-when.js";
+import type { OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 
 const WEEKDAY_MAP: Record<string, number> = {
   sun: 0,
@@ -93,10 +94,11 @@ const AND = String.raw`\s*(?:[-–,&]|&amp;|\bto\b|\band\b)\s*`;
 /**
  * "27 Nov - 11 Dec 2026, 28 - 30 Dec: Additional show at 9.35pm": days on which an event
  * has more shows. They are not its run, and the hours are not those of its other days (#681).
+ * Its groups are the days and the hours.
  */
 const ADDITIONAL_SHOWS = new RegExp(
-  String.raw`\b${DAY}(?:${AND}${DAY})*\s*:\s*additional\s+shows?\b` +
-    String.raw`(?:\s+at\s+${CLOCK}(?:${AND}${CLOCK})*)?`,
+  String.raw`\b(${DAY}(?:${AND}${DAY})*)\s*:\s*additional\s+shows?\b` +
+    String.raw`(?:\s+at\s+(${CLOCK}(?:${AND}${CLOCK})*))?`,
   "gi",
 );
 const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " ");
@@ -132,6 +134,30 @@ const WEEK_WORDS = new RegExp(
 );
 /** "7.45pm & 8.45pm Supertree Grove", up to the place. */
 const SHOW_TIMES = new RegExp(String.raw`${CLOCK}(?:${AND}${CLOCK})+(?=[ \t]+[A-Z])`, "g");
+
+const NAMED_DAY = String.raw`([a-z]{3,5}),\s*(\d{1,2}\s+[a-z]{3,9})`;
+const NAMED_RANGE = new RegExp(String.raw`${NAMED_DAY}\s*[-–]\s*${NAMED_DAY}\s+(\d{4})\b`, "i");
+
+/**
+ * `text` with the year that it means: "Sat, 26 Dec - Sun, 27 Dec 2027" has both weekdays of
+ * 2026 (#868). They can also be left from last year's page, so the year that is written stays
+ * when it is the nearer one to today. It is changed in the text, not in the dates read from it,
+ * because the sessions are read from the text again.
+ */
+export function inYearOfWeekdays(text: string): string {
+  const [range, first, from, last, to, year] = NAMED_RANGE.exec(text) ?? [];
+  if (!range) return text;
+  const yearBefore = String(Number(year) - 1);
+  const written = readDays(`${from} - ${to} ${year}`);
+  const before = readDays(`${from} - ${to} ${yearBefore}`);
+  if (!written || !before) return text;
+  const isOn = (day: string, name: string) => weekdayOf(day) === WEEKDAY_MAP[name.toLowerCase()];
+  if (!isOn(before[0], first) || !isOn(before.at(-1)!, last)) return text;
+  const today = sgtDate(new Date().toISOString());
+  if (dayDiff(today, before.at(-1)!) >= dayDiff(written[0], today)) return text;
+  console.log(`[gbtb] "${range}" has the weekdays of ${yearBefore}, so it is read in that year`);
+  return text.replace(range, range.slice(0, -year.length) + yearBefore);
+}
 
 /** In front of the last day of a range, or of an "Until" date. */
 const BEFORE_END = /(?:[-–]|\b(?:to|until|through|till))(?:\s|&nbsp;)*(?:[A-Za-z]{2,4},\s*)?$/i;
@@ -320,16 +346,40 @@ export function handle(rawText: string): ScheduleResult | null {
   return { date, start: null, endDate, end: null };
 }
 
+/** The additional shows of `raw` (#868). One whose days do not read goes to the digest. */
+function additionalShows(raw: string, event: string): OccurrenceInsert[] {
+  return [...raw.replace(/&amp;/g, "&").matchAll(ADDITIONAL_SHOWS)].flatMap(
+    ([sample, days, hours]) => {
+      const dates = readDays(days);
+      const clocks = (hours ?? "").match(new RegExp(CLOCK, "gi"))?.map(parseTimeToHHMM) ?? [];
+      if (!dates || clocks.length === 0) {
+        recordStructureWarning({
+          source: "gbtb",
+          selector: `additional shows: ${event}`,
+          detail: "the additional shows are not on the site, as their days or hours do not read",
+          sample,
+          kind: "unwritten",
+        });
+        return [];
+      }
+      return dates.flatMap((date) =>
+        clocks.map((start_time) => ({ date, start_time, end_time: null })),
+      );
+    },
+  );
+}
+
 /**
  * The shows of a week without an end from today on, or null when no weekday is read. Every
  * scrape writes them again. `weekdays` adds to those that `parseOccurrenceText` reads.
  *
  * "Daily" and "Ongoing" become a week for that parser: a card would print the word "Daily"
- * in place of the time of a show.
+ * in place of the time of a show. `event` is the title that the digest shows.
  */
 export function showsAhead(
   raw: string,
   weekdays: number[],
+  event: string,
 ): Pick<ScraperEvent, "is_recurring" | "recurrence_pattern" | "_pendingOccurrences"> | null {
   const text = withoutAdditionalShows(raw);
   const week = isEveryDay(text) ? text.replace(DAILY, "Mon - Sun ") : text;
@@ -337,16 +387,20 @@ export function showsAhead(
   const lines = week.replace(SHOW_TIMES, "$&\n");
   const parsed: OccurrenceTextResult = parseOccurrenceText(lines, lines, "gbtb") ?? {};
   const today = sgtDate(new Date().toISOString());
+  const lastDay = addDays(today, OPEN_RUN_DAYS - 1);
   const shows = generateOccurrences({
     startDate: today,
-    endDate: addDays(today, OPEN_RUN_DAYS - 1),
+    endDate: lastDay,
     weekdays: [...weekdays, ...(parsed.weekdays ?? [])],
     startTime: parsed.startTime,
     endTime: parsed.endTime,
     slots: parsed.slots,
   });
   if (shows.length === 0) return null;
-  return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: shows };
+  const more = additionalShows(raw, event).filter(({ date }) => date >= today && date <= lastDay);
+  const at = ({ date, start_time }: OccurrenceInsert) => `${date} ${start_time}`;
+  const all = [...shows, ...more].sort((a, b) => at(a).localeCompare(at(b)));
+  return { is_recurring: true, recurrence_pattern: week, _pendingOccurrences: all };
 }
 
 /**
