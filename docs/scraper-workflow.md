@@ -1696,24 +1696,40 @@ names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by a pass
 of its own (`sameSource`), which runs between the shared URLs and the
-titles: "Workshop @ Tampines" and "Workshop @ Novena"
-are one series there, and one of them is hidden. They are compared
+titles. It hides one of two rows when their titles differ only in how
+they name one place ("Workshop @ Novena Square" and "Workshop @ Velocity
+Novena Square"), or when an organiser published an event twice. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
 A row that this pass has hidden is not compared again, so it hides no
 other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
-The same rule hides onePA events of different community centres that start
-at the same minute under similar titles. That is intended (see below).
+
+**What two places hold is two events, and the site shows both** (#852). The
+owner decided on 2026-12-25 that a storytime in five libraries is five cards. In
+one source, two rows stay apart, whatever their titles share, when:
+
+- their titles name two places, behind "@" or "at": "Workshop @ Tampines" and
+  "Workshop @ Novena". The place ends at a bracket, a bar or a dash, and dates are
+  no part of it. A club's own name counts too: "PAssion Wave @ Sembawang".
+- or two libraries hold them (nlb). Most titles do not name the library, so it is read
+  from the front of the text: "📍 Yishun Library — …". When that says "Others" or
+  "N/A", the title counts, also behind a bar. The names must be the same: Jurong and
+  Jurong West are two libraries.
+- or two communities run them (onepa). Those are one event only when both pages
+  have one text: at least 30 words in common, 80% of all, and no difference that
+  names either community. Of the 14 pages of the Family Sports & Health Fiesta of
+  October 2026, 13 are one card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
+  have no text, are two.
+
+When in doubt, both show: a card too many can be seen, a hidden event cannot.
 
 Similar titles that name different languages are two events, also at one
 start (#837): the National Orchid Garden has a `Tour` and a `Japanese Tour`
 at 09:00, each with its own page. A title that names no language differs
 from one that does. Between two sources the word does not count: the
 library's `PlayNow Tabletop Games Club 桌游活动 | Read Chinese` is on Meetup
-without the last part. Nor does it in the place at the end of a title whose
-name has 15 characters or more, so "@ Chinese Garden" and "@ Pasir Panjang
-Park" are still one series, nor in "Chinese New Year".
+without the last part. Nor does it in "Chinese New Year".
 
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
@@ -1725,30 +1741,28 @@ last listed. For a hidden row, `updated_at` is the time of its last listing
 only if that lies within a run of the source, because the write that hides
 a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
 
-**One card for one event under different titles** (#742). An activity that
-several communities hold at the same time gets one card: the owner decided
-that on 2026-12-24. The rules in `lib/dedup/one-event.ts` find what
-`areDuplicates` misses. Each names the sources it was checked on, because a
+**One card for one event under different titles** (#742). The rules in
+`lib/dedup/one-event.ts` find what `areDuplicates` misses. Each names the sources it was checked on, because a
 wrong answer hides an event and nobody is told.
 
 | Rule | Sources | Two rows are one event when |
 | --- | --- | --- |
-| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
+| Several sign-up pages | onepa | One community, or several with one text (see above). The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
-- A onePA description ends with the community that runs the event, and an
-  NLB title names the library. In ONE community, another start is another
-  session, and so is another date or number in the title. Two communities
-  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
-  the one of 15:00. Two titles that each name one day, and not the same one,
-  stay two; a title without a day has the day it starts on.
+- A onePA description ends with the community that runs the event. In ONE
+  community, another start is another session.
+- Two titles with different numbers are two events ("Z1 National Day Decoration" and
+  "Z4 …"), and so are two with different days. One day can be written in several ways
+  ("20270116", "16 January 2027", "16 Jan 27"). A title without a day stands for the
+  day it starts: "Christmas Party" from the 18th is not "Christmas Party (19 Dec)".
+- Two titles whose Chinese words differ are two events.
 - Some differences keep two rows apart, however long the titles are: a word
-  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
-  no date, two age ranges, a Chinese name in one title only. A page that
-  lets a room or a stall folds with no event, only with another such page.
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), and a number that
+  is no date.
 - SISTIC writes the museum in front of an exhibition: "ArtScience Museum at Marina Bay Sands ® -
   Es Devlin: A Memory Palace" (#849). It is taken off before two titles are compared, because it
   read as the place that ends a title, and all exhibitions that start on one day were one event.
@@ -1766,8 +1780,8 @@ wrong answer hides an event and nobody is told.
   `sameSource` has the same order while the source lists both rows.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
-- The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
-  only. With all sources, each run would transfer 9 MB more.
+- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
+  only. The other sources have 2 MB of text that no rule needs.
 
 ### 2.10 Run Report — email digest
 
@@ -2865,7 +2879,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   29 pages, 563 events. The first 5 hold 83 of the 386 events in
   Singapore and 15 of the 177 online ones, nearly all of which are held
   abroad. More pages would change what the home page shows first
-  (`docs/data-pipeline.md` §2), so the owner decides that. The digest
+  (`docs/data-pipeline.md` §2), and on 2026-12-25 the owner decided
+  against that. The digest
   says how far the run read, every day, and does not escalate the
   subject. A page that fails after the first one ends the walk and
   escalates, and what was read is written; a 403 or 429 there also skips
