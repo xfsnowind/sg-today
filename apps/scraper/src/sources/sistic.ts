@@ -652,10 +652,14 @@ function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[])
   // The time that `fetchDetailTime` read is that of the next weekday with a show, and the run can
   // begin on another one: MJ opens on a Sunday, at 1.30pm and not at 8pm.
   const today = sgtDate(new Date().toISOString());
-  const next = [...occurrences].sort(byTime).find(({ date }) => date >= today);
+  const startDay = sgtDate(event.start_time);
+  const shows = [...occurrences].sort(byTime);
+  const next = shows.find(({ date }) => date >= today);
+  // The line-up of the page can have no show on that weekday (#899).
+  const isBetweenShows = shows[0].date < startDay && !shows.some(({ date }) => date === startDay);
   const startsNext = run
     ? run.kind !== "since"
-    : next?.start_time && next.date === sgtDate(event.start_time);
+    : next?.start_time && (next.date === startDay || isBetweenShows);
   if (next && startsNext) event.start_time = formatSgtIso(next.date, next.start_time ?? null);
   if (run?.kind === "ahead") event.end_time = null; // no field has the last day
 }

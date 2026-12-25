@@ -10,7 +10,7 @@ import {
   type OccurrenceInsert,
   type ScraperEvent,
 } from "@sg-today/types";
-import { MONTH_MAP, parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
+import { MONTH_MAP, parseTimeRange, parseTimeToHHMM, ymd } from "../dates/date-utils.js";
 import {
   MONTH,
   nextListed,
@@ -40,9 +40,14 @@ import {
 } from "../occurrences/occurrence-generator.js";
 import {
   dailyHours,
+  DATED,
+  DATED_REMARK,
   isOneRun,
   parseDatedSchedule,
   parseOccurrenceText,
+  readPureDates,
+  readPureLines,
+  shortMonths,
 } from "../occurrences/occurrence-text-parser.js";
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
@@ -77,6 +82,8 @@ export interface SisticDetailResponse extends TicketButtons {
     /** SISTIC's own id for the country. Empty for an event without a venue. */
     country?: string | null;
   } | null;
+  /** What the show is, in HTML. That of a weekly one can have a line-up with dates (#899). */
+  description?: string | null;
   /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
   primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
@@ -777,6 +784,67 @@ function showsByDate(detail: SisticDetailResponse, eventDate: string) {
   return parseDatedSchedule(text.replace(LOST_BREAK, " "), eventDate, "sistic");
 }
 
+/** "18 & 19 Dec – James Flynn", "• 05 December - Nesia", "8 & 9 January | Dasha Logan". */
+const LINE_UP_LINE = new RegExp(
+  String.raw`^[^\p{L}\d]*([^–—|:]*?\b(${MONTH})\b(?:\s+\d{4})?)\s*[-–—|:](?!\s*\d)(.*\p{L}.*)$`,
+  "iu",
+);
+const NO_SHOW = /\b(?:closed|cancell?ed|no\s+(?:shows?|performances?))\b/i;
+
+/**
+ * The dates of the line-up in a description, or null when it has none (#899). A single dated line in
+ * a month can be a special night of a show that is on every week. So a line-up has a month with two.
+ */
+function lineUpDates(description: string, today: string): string[] | null {
+  const lines = textLines(description).flatMap((line) => {
+    const [, days, month, who] = LINE_UP_LINE.exec(line) ?? [];
+    const dated = `${shortMonths(days ?? "")}: 12am`;
+    const isDated = days && !NO_SHOW.test(who) && readPureLines(dated, DATED, DATED_REMARK).whole;
+    return isDated ? [{ dated, month: month.slice(0, 3).toLowerCase() }] : [];
+  });
+  if (new Set(lines.map(({ month }) => month)).size === lines.length) return null;
+  // It is of these weeks, and a run can have the same day in two years.
+  const yearNear = (month: number, day: number) => {
+    const away = (year: number) => Math.abs(dayDiff(ymd(year, month, day), today));
+    const year = Number(today.slice(0, 4));
+    return [year, year - 1, year + 1].reduce((best, its) => (away(its) < away(best) ? its : best));
+  };
+  const { sessions } = readPureDates(lines.map(({ dated }) => dated).join("\n"), yearNear);
+  return sessions.map(({ date }) => date);
+}
+
+/**
+ * The weekly shows without those of the weeks that the line-up of the page leaves out (#899). It
+ * counts for the months that it has, from today on: what is over is no longer in it.
+ */
+function byLineUp(
+  weekly: OccurrenceInsert[],
+  event: ScraperEvent,
+  detail: SisticDetailResponse,
+): OccurrenceInsert[] {
+  const today = sgtDate(new Date().toISOString());
+  const dates = lineUpDates(detail.description ?? "", today);
+  if (!dates) return weekly;
+  const months = new Set(dates.map((date) => date.slice(0, 7)));
+  const unknown = dates.filter((day) => day >= today && !weekly.some(({ date }) => date === day));
+  if (unknown.length > 0) {
+    recordStructureWarning({
+      source: "sistic",
+      selector: "line-up of a weekly show",
+      detail:
+        `${event.source_id}: its line-up has ${unknown.join(", ")}, and ` +
+        `"${notesText(detail.event_date_notes ?? "").trim()}" has no show on that day, ` +
+        "so the site has none either",
+      subject: event.source_id,
+      url: event.source_url ?? undefined,
+      kind: "unwritten",
+    });
+  }
+  return weekly.filter(
+    ({ date }) => date < today || !months.has(date.slice(0, 7)) || dates.includes(date),
+  );
+}
+
 /**
  * The sessions of a run by its detail page: from `event_date_notes`, or with the page's
  * `event_date` when the notes name no day. Null when neither says.
@@ -833,13 +901,14 @@ export function detailOccurrences(
     // waits on today for the backstop, and its weeks do not begin there (#598).
     if (!parsed.startDate && parsed.endDate && !start) return null;
     // RECURRING — need to generate via date range expansion
-    return generateOccurrences({
+    const weekly = generateOccurrences({
       ...scheduleDays(event, parsed),
       weekdays: parsed.weekdays,
       startTime: parsed.startTime ?? clockTime(event.start_time) ?? undefined,
       endTime: parsed.endTime ?? clockTime(event.end_time) ?? undefined,
       slots: parsed.slots,
     });
+    return byLineUp(weekly, event, detail);
   }
   return null;
 }
