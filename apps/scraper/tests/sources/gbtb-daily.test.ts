@@ -108,6 +108,23 @@ describe("a gbtb show that is on every day", () => {
     expect(applyDateAutoFix).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "whose last days have no year of their own",
+      "27 Nov - 25 Dec 2026, 28 - 30 Dec",
+      ["2026-12-24", "2026-12-25", "2026-12-28", "2026-12-29", "2026-12-30"],
+    ],
+    ["on one day with its weekday", "Thu, 31 Dec 2026", ["2026-12-31"]],
+    ["on a run with its weekdays", "Sat, 26 Dec - Sun, 27 Dec 2026", ["2026-12-26", "2026-12-27"]],
+  ])("has additional shows %s", async (_, when, days) => {
+    resetStructureWarnings();
+    const row = await scrape(`${DAILY}${when}:&nbsp;Additional show at 9.35pm${PLACE}`);
+
+    const more = row._pendingOccurrences!.filter((o) => o.start_time === "21:35");
+    expect(more.map((o) => o.date)).toEqual(days);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
   it("reports additional shows whose days it cannot read, and keeps the others", async () => {
     resetStructureWarnings();
     const MORE = "28 - 30 Dec:&nbsp;Additional show at 9.35pm";
