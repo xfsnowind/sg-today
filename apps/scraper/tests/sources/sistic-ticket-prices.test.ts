@@ -133,6 +133,14 @@ describe("SISTIC: the lowest price is that of a ticket one adult can buy alone (
     expect(await lowest(event)).toBe(70);
   });
 
+  it.each(["Promotion", "Promo price", "Super Saver", "Introductory price"])(
+    "is not that of a '%s' whose day is over (made up)",
+    async (name) => {
+      const event = made(65, 120, `${name} (until 20 Dec 2026): S$65`, "Standard: S$75");
+      expect(await lowest(event)).toBe(75);
+    },
+  );
+
   it.each([
     ["a child's in brackets", ["Standard (Child): S$20", "Standard (Adult): S$30"], 30],
     [
@@ -288,6 +296,9 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
   it.each([
     [["Priority Sale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "VIP Package", "S$188"]],
     [["Priority booking until 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["Promoter Presale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["Promoter's sale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["Promotional presale until 3 Dec 2026: S$98", "Suites: S$188"]],
     [["UOB Cardmembers: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
     [["Early access: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
     [["Standard: S$98 (exchange until 20 Dec 2026)", "Suites: S$188"]],
