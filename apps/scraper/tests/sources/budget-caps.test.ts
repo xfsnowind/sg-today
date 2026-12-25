@@ -334,7 +334,7 @@ const CAPS: Cap[] = [
     url: EVENTBRITE_EVENTS,
     details: [
       "read 50 of 52 event descriptions, so the events that start last, from 2027-02-20 on, " +
-        "have the times of the listing",
+        "keep the times that are stored, and a new event has those of the listing",
     ],
   },
   {

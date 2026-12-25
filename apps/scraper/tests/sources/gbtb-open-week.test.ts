@@ -16,6 +16,7 @@ vi.mock("../../src/lib/autofix/date-backstop.js", () => ({ applyDateAutoFix: vi.
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
+import { sgtDate } from "../../src/lib/dates/sgt-time.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -215,4 +216,27 @@ describe("a gbtb text that is not such a week", () => {
     await scrape("2026-12-24", info);
     expect(drainStructureWarnings()).toEqual([]);
   });
+});
+
+// #868: the page says 2027 for a workshop of this weekend, and the site had it for next year.
+it("a gbtb run with the weekdays of this year has its row and its sessions in this year", async () => {
+  const { row, shows } = await scrape(
+    "2026-12-25",
+    '<span class="gbb-event">Sat, 26 Dec - Sun, 27 Dec 2027</span> <span class="gbb-hours">10.00am - 6.00pm</span> <span class="gbb-location">Australian Garden, Flower Dome</span>',
+  );
+
+  expect([row.start_time, row.end_time].map((time) => sgtDate(time!))).toEqual([
+    "2026-12-26",
+    "2026-12-27",
+  ]);
+  expect(shows).toEqual(["Sat 12-26 10:00-18:00", "Sun 12-27 10:00-18:00"]);
+  expect(row._pendingOccurrences![0].date).toBe("2026-12-26");
+
+  const { subject, text } = await renderHealthDigest({
+    structureWarnings: drainStructureWarnings(),
+  });
+  expect(subject).not.toContain("ACTION REQUIRED");
+  expect(text).toContain(
+    "so the site has it in that year: Quick HIIT: Sat, 26 Dec - Sun, 27 Dec 2027",
+  );
 });

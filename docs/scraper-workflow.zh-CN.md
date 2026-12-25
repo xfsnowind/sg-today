@@ -1661,7 +1661,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 读每个付费活动的价格和售罄状态（#865）；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | 在售票种的 `ticket_classes[].cost.value` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 读每个付费活动的价格和售罄状态（#865）；08:00 开始和多日 recurring 的描述，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819），随价格一起返回，只有免费活动才另外请求（#827） | `start.utc` + `start.local` + `timezone` | 在售票种的 `ticket_classes[].cost.value` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice`，两个都是 0 才是免费。`MinPrice` 是 0 而 `MaxPrice` 更高时，最低价按未知存（`price_min: null`）：这个 0 是幼儿、长者或居民的价，或者根本没有理由，列表不说是哪一种（#869） | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
@@ -1745,6 +1745,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   正好是 API 的 `start_date` 和 `end_date`，标题、摘要和列表后面的文字都不能说活动是
   每周的。限制：日期**区间**保留原来的读法，即其中的一个周六或最后一天（#420，未修）；
   前面有标题行的列表也保留。
+- **没读到描述的那一天保留时间（#827）。** 请求可能失败、被拒绝，或者超过上限。
+  这时活动只有列表的时间，`_descriptionUnread` 把它写成文本。已存的 `raw_date_text`
+  以读到描述那天列表的开始和结束开头（"2026-08-01 08:00 | to 2026-08-15 12:00 |
+  desc: …"）。两个今天都没有变，`planUpsert` 就保留已存的开始、结束和场次。已存的
+  时间过去之后改用列表的时间：否则活动还在列表上，purge 就会把这一行删掉。
 - **一行的结束不早于它的最后一场（#612）。** 每周读法把行的结束写成下一场的结束，而每日的
   purge 按结束时间删行。“Every Saturday (5 Dec, 12 Dec, 19 Dec)”的场次是全的，所以现在
   行的结束是 API 范围内最后一场的结束。
@@ -2106,6 +2111,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
   InStock：列表不说还剩多少名额），但该行带 `_soldOutObserved`，
   所以 `upsertEvents` 会清掉之前存下的取消状态，而不是保留它。
+- **描述以地点开头（#853）**，也就是 `Venue`，以主办社区 `Outlet` 结尾：
+  "📍 Westwood Bowl (The Frontier CC) — … (The Frontier CC)"。社区会在别处
+  办活动，而有正文的活动以前在网站上只写了社区。地点是给读者看的：分类、
+  分类 prompt 和查重都先把它去掉（`handlers/onepa-description.ts` 的
+  `withoutPlace`）。"Function Hall"、"Food Centre" 说明不了活动是什么。
 
 #### visitsg (STB)
 
@@ -2197,6 +2207,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   今天开始。这种文本，以及从所写年份的前一年开始的范围（#599），由 scraper 直接问
   `handle()`，不走 pipeline（`GbtbDateResult.settled`）：为 gbtb 学到的规则排在
   前面，其中一条会把最后一天的年份给第一天。
+- **写错的年份（#868）。** "Sat, 26 Dec - Sun, 27 Dec 2027" 的两个星期几都是 2026 年的，
+  所以 `inYearOfWeekdays` 在读文本之前先把年份改成 2026，存下的 `raw_date_text` 也是
+  2026。每个这样的活动都在 Watch 里列出。星期几也可能是从去年的页面留下来的，这时改到
+  前一年，活动就从网站上消失了。所以档期在前一年已经结束超过 30 天，或者写的那一年离今天
+  更近时，不改年份。
 - **`info` 里没有任何文字（#710）**：活动不入库，已存的行算作 `unwritten`，不算
   abandoned。以前它每次运行都被改到当天。
 - **`info` 里没有日期，也不是下面几种写法**（"Ongoing 9.00am - 9.00pm
@@ -2231,7 +2246,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   重新写。文字里写了星期几时，"Ongoing" 不等于每天："Ongoing 10.00am - 5.00pm Tue - Sun
   Flower Dome" 一周六天，和 "Ongoing Wed - Fri: 4.00pm" 一样。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
-  网站上消失（#681）。加场本身不存。
+  网站上消失（#681）。`showsAhead()` 把加场放到各自的日子上（#868）；日子读不出的加场在
+  Watch 里列出。星期几不看，没写年份的日子用它前面最后写出的年份。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 
@@ -2492,6 +2508,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   都存结构化数据或 DeepSeek 的钟点。不要为其中某一种文字加
   特例：每一种只读一部分的写法，都曾让某一晚得到错误的钟点，或者丢掉正确的
   钟点。
+- **卡片可以列出每天的场次，场次相同的日子写成一行（#868）。**
+  `13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM` 和
+  `18, 19, 21 March 2027: 10:30AM, 2:30PM`（Disney On Ice，"13 - 21 Mar 2027"）
+  一共 15 场，3 月 15 日到 17 日没有演出。只有 `kallangRunClocks` 什么都没读出时才用
+  `kallangShowsByDay`，而且要整张读完：写出档期的第一天和最后一天，其余的行都是时长
+  （`Act One: 55 Minutes`）。
+- **有几天关门更晚（#868）。** 时钟行写 `11AM till 9PM. Extended to 12AM on 17, 19, 20,
+  22, 31 Dec` 时，这几天用自己的结束时间（`KallangDatesPanel.laterEnds`）。日子读不出时，
+  它们和其他日子一样结束，这一行在 Watch 里列出。
 
 #### mandai
 

@@ -1,6 +1,7 @@
 import { fetchRecorded } from "../lib/fetch/fetch-recorded.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
+import { describeOnepa } from "../lib/handlers/onepa-description.js";
 import { reportChosenLimit, reportPageCap, reportPageFailed } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
@@ -221,18 +222,6 @@ async function fetchEventsPage(
   return null;
 }
 
-/**
- * Where an event is held. `Outlet` is the community club that runs it, and the
- * event can be elsewhere: a light-up bus tour of Tampines West CC starts in
- * Orchard Rd. `Venue` is often only a room ("Studio A"), so both are named.
- */
-function placeOf(xp: NonNullable<OnepaItem["xp"]>): string {
-  const club = xp.Outlet?.Name?.trim() ?? "";
-  const venue = xp.Venue?.trim() ?? "";
-  if (!venue || !club) return venue || club;
-  return venue.toLowerCase().includes(club.toLowerCase()) ? venue : `${venue} (${club})`;
-}
-
 function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const xp = item.xp;
   if (!item.ID || !item.Name || !xp) return null;
@@ -252,16 +241,12 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   const lowestPrice = minPrice === 0 && maxPrice ? null : minPrice;
 
   const cancelled = flagSet(xp.Cancelled);
-  const venueLabel = xp.Outlet?.Name ?? xp.Venue ?? null;
   // The marker is for a venue: the card reads what follows it as the place.
   const summaryText = stripOnepaHtml(xp.SummaryBox).replace(/^📍\s*/u, "");
-  // #405 — most items carry no summary. "(Tampines CC)" alone is no description,
-  // so the venue takes the 📍 form that the event card reads (as nlb writes it).
-  const place = placeOf(xp);
-  const venueOnly = place ? `📍 ${place}` : "";
-  const composed =
-    summaryText && venueLabel ? `${summaryText} (${venueLabel})` : summaryText || venueOnly;
-  const description = composed.length > 0 ? composed.slice(0, 500) : null;
+  const description = describeOnepa(summaryText, {
+    club: xp.Outlet?.Name?.trim() ?? "",
+    venue: xp.Venue?.trim() ?? "",
+  });
 
   const sourceUrl = buildSourceUrl(item);
 

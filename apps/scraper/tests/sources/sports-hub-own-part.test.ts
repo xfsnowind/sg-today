@@ -176,7 +176,24 @@ describe("the hours of a sportshub event", () => {
     const sessions = row._pendingOccurrences as OccurrenceInsert[];
     expect(sessions).toHaveLength(21);
     expect(sessions.at(-1)).toEqual({ date: "2027-01-03", start_time: "11:00", end_time: "21:00" });
+    // "Extended to 12AM on 17, 19, 20, 22, 31 Dec" (#868).
+    expect(sessions.filter((o) => o.end_time !== "21:00")).toEqual(
+      ["12-17", "12-19", "12-20", "12-22", "12-31"].map((day) => ({
+        date: `2026-${day}`,
+        start_time: "11:00",
+        end_time: "00:00",
+      })),
+    );
+    expect(row.end_time).toBe("2027-01-03T21:00:00+08:00");
     expect(warnings).toEqual([]);
+  });
+
+  it("end the event after midnight when its last day closes later", async () => {
+    const page = recorded("hours-till").replace("17, 19, 20, 22, 31 Dec", "2 &amp; 3 Jan");
+
+    const { row } = await scrape(cheers, page);
+
+    expect(Date.parse(row.end_time as string)).toBe(Date.parse("2027-01-04T00:00:00+08:00"));
   });
 
   it("are none when only the card of another event has one", async () => {

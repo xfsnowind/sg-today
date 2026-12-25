@@ -97,7 +97,7 @@ const MAX_RUN_DAYS = 366;
  * read or comes before the one in front of it. A month or a year that is not written is
  * that of the day behind. `year` is for a text without any.
  */
-function readDays(text: string, year?: number): string[] | null {
+export function readDays(text: string, year?: number): string[] | null {
   const parts = text.split(AND).map((part) => DAY_OR_RUN.exec(part));
   if (!parts.every((part) => part !== null)) return null;
   const ends = parts.flatMap((m) => (m[4] ? [m.slice(1, 4), m.slice(4)] : [m.slice(1, 4)]));

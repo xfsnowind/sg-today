@@ -653,6 +653,18 @@ describe("categorizeEvent", () => {
       );
     });
 
+    // #853: onePA writes the place in front of its text too.
+    it("reads no category from the place in front of a onePA text", () => {
+      const text = "Come and meet your neighbours. (Bishan CC)";
+      const paid = { source: "onepa", isFree: false };
+      expect(categorize("Open House", `📍 Basketball Court (Bishan CC) — ${text}`, paid)).toEqual(
+        categorize("Open House", text, paid),
+      );
+      expect(categorize("Open House", "📍 MPH — Dance showcase (Bishan CC)", paid)).toContain(
+        "arts",
+      );
+    });
+
     it("categorizes K!DZ Pop Con as family", () => {
       expect(categorize("K!DZ Pop Con Asia 2026")).toContain("family");
     });

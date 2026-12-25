@@ -305,7 +305,7 @@ describe("scrapeEventbrite", () => {
         start_time: "08:00",
         end_date: "2026-04-20",
         end_time: "08:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/mid.jpg" },
         ticket_availability: { is_sold_out: false },
       },
@@ -393,7 +393,7 @@ describe("scrapeEventbrite", () => {
     expect(row.start_time).toBe("2026-04-01T01:00:00.000Z");
     expect(row.end_time).toBe("2026-04-01T02:00:00.000Z");
     expect(row.raw_date_text).toBe(
-      "2026-04-01 09:00 | desc: Every Tuesday, 9am to 10am. Bring your own yoga mat.",
+      "2026-04-01 09:00 | to 2026-06-30 10:00 | desc: Every Tuesday, 9am to 10am. Bring your own yoga mat.",
     );
   });
 
@@ -817,7 +817,7 @@ describe("scrapeEventbrite", () => {
         start_time: "10:00",
         end_date: "2026-06-30",
         end_time: "12:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/paint.jpg" },
         ticket_availability: { is_sold_out: false },
       },
@@ -1315,7 +1315,7 @@ describe("scrapeEventbrite occurrence integration", () => {
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(row.is_recurring).toBe(true);
     expect(row.raw_date_text).toBe(
-      "2026-04-01 07:00 | desc: Every Saturday, 7am to 8.30am. Meet at the park entrance.",
+      "2026-04-01 07:00 | to 2026-06-30 08:30 | desc: Every Saturday, 7am to 8.30am. Meet at the park entrance.",
     );
     expect(row.recurrence_pattern).toBe(row.raw_date_text);
     // 07:00-08:30 SGT on 1 Apr, the series start; the 30 Jun end is gone.
@@ -2128,7 +2128,9 @@ describe("a description only DeepSeek can read", () => {
     expect(row.start_time).toBe("2026-05-10T11:30:00.000Z");
     expect(row.review_status).toBe("auto_resolved");
     expect(row.deepseek_response).toEqual(reply);
-    expect(row.raw_date_text).toBe(`2026-05-10 08:00 | desc: ${DESCRIPTION.slice(0, 120)}`.trim());
+    expect(row.raw_date_text).toBe(
+      `2026-05-10 08:00 | to 2026-05-10 08:00 | desc: ${DESCRIPTION.slice(0, 120)}`.trim(),
+    );
     expect(drainAutoFix().date.autoResolved).toEqual([
       {
         title: "Mystery Night Show",
