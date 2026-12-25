@@ -1472,23 +1472,36 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 直接跳过，不打日志。摘要邮件不列出它们，因为邮件在 dedup 之前就已发出。
 
 同一个源的两行是另一个问题，由单独的一轮（`sameSource`）处理，排在
-比较 URL 之后、比较标题之前："Workshop @
-Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一行。
-它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
+比较 URL 之后、比较标题之前。两种情况下藏掉其中一行：标题只差同一个地点的
+写法（"Workshop @ Novena Square" 和 "Workshop @ Velocity Novena Square"），
+或者主办方把同一场活动发布了两次。它们在同一个 UTC 日期内比较，也就是 SGT 08:00 到次日 08:00。换成 SGT 日
 会多藏掉一些独立的场次，例如清晨 5 点场会藏掉同一天的 9 点场。
 这一轮藏掉的行不再参加比较，所以不会再藏同一个源的别的行（#768）：
 三巴旺公园的 "Mid-Autumn Festival" 和每个社区的中秋活动标题都相近，但
 这些社区的活动彼此并不相近。
-不同社区中心的 onePA 活动，如果同一分钟开始、标题相近，也会被这条规则
-互相藏掉。这是有意的（见下文）。
+
+**两个地方各办各的就是两场活动，网站上都显示**（#852）。所有者在 2026-12-25
+决定：五家图书馆的讲故事就是五张卡片。同一个源里，不管标题多相近，下面两种
+情况都让两行分开：
+
+- 标题写着两个地点，在 "@" 或 "at" 后面："Workshop @ Tampines" 和 "Workshop @
+  Novena"。地点到括号、竖线或破折号为止，日期不算。主办方名字里的地点也算：
+  "PAssion Wave @ Sembawang"。
+- 或者由两家图书馆主办（nlb）。大多数标题不写图书馆，所以从介绍的开头读：
+  "📍 Yishun Library — …"。那里写着 "Others" 或 "N/A" 时才看标题，竖线后面的也算。
+  馆名必须完全相同：Jurong 和 Jurong West 是两家图书馆。
+- 或者由两个社区主办（onepa）。只有两页的介绍也一样时才算同一场：至少有 30 个
+  词相同，占全部的八成，而且不同的词里没有任何一方社区的名字。2026 年 10 月的
+  Family Sports & Health Fiesta 有 14 个报名页，其中 13 个就这样合成一张卡片。两个
+  社区各自的中秋晚会，或者两个没写介绍的环球影城出游，是两场。
+
+拿不准时两行都显示：多一张卡片看得见，藏掉的活动没有人知道。
 
 标题相近但写明的语言不同，就是两场活动，同一时刻开始也一样（#837）：国家
 胡姬花园 09:00 有 `Tour` 和 `Japanese Tour`，各有自己的页面。一个标题写了
 语言、另一个没写，也算不同。两个源之间不看这个词：图书馆的
 `PlayNow Tabletop Games Club 桌游活动 | Read Chinese`，在 Meetup 上就没有后面
-那部分。标题结尾的地点里也不看（地点前面的名称不少于 15 个字符时），所以
-"@ Chinese Garden" 和 "@ Pasir Panjang Park" 仍然是一个系列。
-"Chinese New Year" 里的 Chinese 也不算语言。
+那部分。"Chinese New Year" 里的 Chinese 也不算语言。
 
 标题完全相同、开始时间不同的两行是两个场次，两行都保留（#789）：国家
 图书馆的 `原来我也很厉害！` 同一天 12:00 和 15:00 各有一场。但是源站更换 id
@@ -1498,26 +1511,25 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
 `updated_at`，所以对藏着的行，`updated_at` 落在这个源的某次运行期间，才是它
 最后一次被列出的时间。为此 dedup 要读 `scraper_runs` 里最近的 100 次运行。
 
-**标题不同的同一场活动只留一张卡片**（#742）。同一类活动在几个社区同时各办
-一场时，只留一张卡片：所有者在 2026-12-24 这样决定。`lib/dedup/one-event.ts`
+**标题不同的同一场活动只留一张卡片**（#742）。`lib/dedup/one-event.ts`
 里的规则负责找出 `areDuplicates` 漏掉的那些。每条规则都写明在哪些源上核对过，
 因为判断错了会藏掉一场活动，而且没有人会知道。
 
 | 规则 | 源 | 什么情况下两行算同一场活动 |
 | --- | --- | --- |
-| 同一类活动 | onepa、nlb | 去掉社区名、日期和 "celebration" 这类词之后标题相同；两场的时间有重叠，开始时间最多差一小时，结束时间最多差两天 |
+| 分开报名的几页 | onepa | 同一个社区，或者介绍相同的几个社区（见上文）；去掉社区名、日期和 "celebration" 这类词之后标题相同；时间有重叠，开始时间最多差一小时，结束时间最多差两天 |
 | 活动旁边的报名页 | onepa | 同一个社区、同一个开始时间，其中一个标题只多出 "Photobooth"、"Flea Market"、"For Vendors Only" 之类的词。保留活动本身，除非活动页已取消、售罄或撤下，而报名页还开放 |
 | 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同 |
 | 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词 |
 | 博物馆的售票页 | sistic、visitsg | 这张票看的是 ArtScience Museum 的展览，而且每个展览都有自己的卡片：VisitSG 的那张；一张票看几个展览时，也可以是它们各自的售票页 |
 
-- onePA 的描述以主办社区结尾，NLB 的标题写明是哪家图书馆。在同一个社区里，
-  开始时间不同就是另一场；标题里的日期或编号不同，也是另一场。两个社区的
-  时间必须有重叠：错过 14:00 到 14:30 那场讲故事的人，还可以去 15:00 那场。
-  两个标题各写明一天而且不是同一天，就是两场；没写日期的标题按开始那天算。
+- onePA 的描述以主办社区结尾。在同一个社区里，开始时间不同就是另一场。
+- 两个标题的编号不同就是两场（"Z1 National Day Decoration" 和 "Z4 …"），日子不同也
+  一样。同一天可以有几种写法（"20270116"、"16 January 2027"、"16 Jan 27"）。没写日子的
+  标题按开始那天算：18 日开始的 "Christmas Party" 不是 "Christmas Party (19 Dec)"。
+- 两个标题里的中文词不同就是两场。
 - 有些差别不管标题多长都让两行分开：写明给谁参加的词（"Seniors"、"Beginner"、
-  "Mandarin"）、不是日期的数字、不同的年龄范围、只有一个标题带中文名称。出租
-  房间或摊位的页面不和活动合并，只和另一个这样的页面合并。
+  "Mandarin"），以及不是日期的数字。
 - SISTIC 把博物馆写在展览名称前面："ArtScience Museum at Marina Bay Sands ® - Es Devlin: A Memory
   Palace"（#849）。比较标题之前先去掉它，因为它以前被当成标题结尾的地点，同一天开始的所有展览都算成
   了一场活动。不管哪一天都留 VisitSG 的那张卡片：它有第一天和最后一天，售票页两个都没有。售票页最后
@@ -1531,8 +1543,8 @@ Tampines" 和 "Workshop @ Novena" 在那里算一个系列，会藏掉其中一�
   （`unfitness`）。
   源站同时列出两行时，`sameSource` 也用这个顺序。
 - 两个源之间的比较和标题比较一起进行，`whyApart` 仍然可以让两行都保留。
-- 描述是另外读取的，只读 `DESCRIBED`（onepa、eventbrite）。如果所有源都读，
-  每次运行要多传 9 MB。
+- 描述是另外读取的，只读 `DESCRIBED`（onepa、nlb、eventbrite）。其他源的描述共 2 MB，
+  没有规则用得到。
 
 ### 2.10 运行报告 —— 邮件摘要
 
@@ -1634,7 +1646,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710）。超过 `MAX_PAGES` = 5 页 = **budget** 截断（#262） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
-| **sentosa** | API + JSS 兜底 | `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断）。至少从 2026-09-27 起，API 对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`（网站现在给请求签名），所以每次运行都退到 `/en/things-to-do/events/` 的 `__JSS_STATE__`，它只内嵌 `eventsResults.resultCount` 的前 9 条（2026-12-20 为 53 条）：每次运行一条 **budget** 截断（#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | API / JSS 的 `startDate`、`endDate`（`parseSentosaDate`） | 只认免费入场短语（`SENTOSA_FREE_ADMISSION_REGEX`） | 过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
+| **sentosa** | Sitemap + 活动页；API 和列表页兜底 | `sitemap.xml` → 所有 `/en/things-to-do/events/<slug>/` 页（2026-12-25 有 74 页，其中 51 个未结束），每次 3 页并发，每页请求一次。本页自己的活动在 `__JSS_STATE__` 的 `sitecore.context.pageData.dataSourceFields`（`lib/handlers/sentosa-page.ts`）；同一份 state 里的 `associatedEvents` 是**别的**活动。遇到 403 / 429，或一批全部读不到，就停止抓取；失败的页走 `recordSweepFailures`。每次运行都拿列表页的 `resultCount` 和这些页核对：列表数得更多就记 structure warning。活动页不带 GUID，所以按网址找库里已有的行（`loadStoredRows`；读库失败则整次运行失败），新活动用 slug 作 id。**兜底**（没有任何活动页给出活动时）：先是 API `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断），至少从 2026-09-27 起它对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`；再是列表页，只内嵌 `eventsResults.resultCount` 的前 9 条（**budget** 截断，#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | 活动页的 `startDate`、`endDate`（`parseSentosaDate`，只取日期）；早上 6 点前结束的算前一晚。已结束的活动只在要结束站上仍显示的行时才写。兜底路径用 API / JSS 的 `startDate`、`endDate` | 页面写有 "Free entry" / "Free admission" / "No ticket required" 且不卖票；兜底路径用 `SENTOSA_FREE_ADMISSION_REGEX` | 读不出名称或日期的页不入库，由 `reportMissingFields` 列出。过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form），每页 9 条，读到翻页器的最后一页，最多 `MAX_PAGES` = 30 页；更多 = **budget** 截断（#262） | 只补价格：卡片写 "Free" 或没有金额的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 300 个（更多 = **budget** 截断）；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346），遇到 403 或 429 就停止读 detail 页 | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html` 里的 `cardListing` JSON blob；读不到 blob 的那轮什么都不写（#293） | 每个 detail 页：日期和时间、票价、开票文字 | blob 的 `dates[]` → detail 页的 Dates 面板 → 页面上带标签的时间 | `extractKallangPrice`（锚定"Price"标签）→ `extractKallangPriceTable` | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
@@ -1653,7 +1665,8 @@ id、标题或开始时间。这样的活动不入库；以前 nlb、gbtb 和 se
 eventDate.startDateTime`。超过一半说明字段改名了：标题升级，这一行还列出那个位置
 现在有哪些字段名。一半及以下进 Watch，列出活动名。字段还在、只是读不出时，带上它的
 原文；超过一半时写明是格式变了，例如 sentosa 的 `startDate`（#736）。sentosa 的活动
-`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写。visitsg（#264）和
+`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写；它的活动页也这样数，
+但开始和结束日期缺一不可。visitsg（#264）和
 mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
 2 行（2026-12-23）。
 
@@ -1694,7 +1707,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   巡检最多 HEAD 500 个页面，零星几个失败只是网络抖动：记为 `scattered`，
   列在 Watch 里，不升级标题。只要有一个 403，或失败超过已检查页面的 10%，
   就当作被封，标题变成 ACTION REQUIRED（`lib/health/fetch-failure-stats.ts` 的
-  `recordSweepFailures`，luma、meetup、visitsg、nparks、gbtb 的详情页也用它）。
+  `recordSweepFailures`，luma、meetup、visitsg、nparks、gbtb 的详情页和 sentosa 的
+  活动页也用它）。
   巡检每轮最多 HEAD 500 行（`PRUNE_LIMIT`）。它先数 active 的未来行
   （`count: "exact"`）；超过 500 时按 id 排序、每 500 行一个窗口，每个
   新加坡日历日查下一个窗口，最后一个窗口不满时从排序开头补满，所以每轮都查
@@ -2198,10 +2212,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   开始时间时，这一页不入库，在 Watch 里列出（#598）。sitemap 里没有一个
   `/whats-on/<年份>/` 网址时，这一轮算失败（#734）：那是维护页，或网站搬了活动页，以前
   只当成 0 个活动。
+- sentosa：2026-12-25 起读 sitemap 里的活动页。在那之前约三个月，API
+  开始拒绝未签名请求，每次运行只看到 51 个活动里的 9 个。不要从活动页的
+  `associatedEvents` 取日期：那是别的活动。
 - sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
   Watch 里带标题列出（#598）。`startDate` 写的不是日子时也不入库，例如 `TBC`，或没填
   日期时的 `0001-01-01`：由 `reportMissingFields` 带原文列出（#736）。以前这样的活动
-  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。`endDate`
+  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。列表里的 `endDate`
   缺失或写的不是日子时，只丢结束时间：活动照样入库，也用同样的方式列出。没有结束时间
   的活动，网站只在第一天显示，所以已经开始的活动会从网站上消失，以前没有任何提示：
   2026-12-24 还没结束的 31 行里有 29 行已经开始。
@@ -2406,7 +2423,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **读 5 页，这是有意选的（#807）。** 2026-12-24 列表约 29 页、563 个活动。
   前 5 页有 386 个新加坡活动里的 83 个，有 177 个线上活动里的 15 个，线上活动
   几乎都在国外举办。多读会改变首页最先显示的活动（`docs/data-pipeline.md` §2），
-  所以由仓库所有者决定。digest 每天写明读到哪里，不升级标题。第一页之后有一页
+  仓库所有者 2026-12-25 决定不加。digest 每天写明读到哪里，不升级标题。第一页之后有一页
   失败时，翻页停下并升级标题，已读到的照常写入；如果是 403 或 429，也不再去读
   线上活动的 detail 页。列表还没完，某一页却走不下去时（空页、全是已见过的活动、
   没有游标），翻页也停下并升级标题（`cursorCheck`）。两页之间隔半秒。

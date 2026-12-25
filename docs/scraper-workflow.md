@@ -1696,24 +1696,40 @@ names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by a pass
 of its own (`sameSource`), which runs between the shared URLs and the
-titles: "Workshop @ Tampines" and "Workshop @ Novena"
-are one series there, and one of them is hidden. They are compared
+titles. It hides one of two rows when their titles differ only in how
+they name one place ("Workshop @ Novena Square" and "Workshop @ Velocity
+Novena Square"), or when an organiser published an event twice. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
 A row that this pass has hidden is not compared again, so it hides no
 other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
-The same rule hides onePA events of different community centres that start
-at the same minute under similar titles. That is intended (see below).
+
+**What two places hold is two events, and the site shows both** (#852). The
+owner decided on 2026-12-25 that a storytime in five libraries is five cards. In
+one source, two rows stay apart, whatever their titles share, when:
+
+- their titles name two places, behind "@" or "at": "Workshop @ Tampines" and
+  "Workshop @ Novena". The place ends at a bracket, a bar or a dash, and dates are
+  no part of it. A club's own name counts too: "PAssion Wave @ Sembawang".
+- or two libraries hold them (nlb). Most titles do not name the library, so it is read
+  from the front of the text: "📍 Yishun Library — …". When that says "Others" or
+  "N/A", the title counts, also behind a bar. The names must be the same: Jurong and
+  Jurong West are two libraries.
+- or two communities run them (onepa). Those are one event only when both pages
+  have one text: at least 30 words in common, 80% of all, and no difference that
+  names either community. Of the 14 pages of the Family Sports & Health Fiesta of
+  October 2026, 13 are one card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
+  have no text, are two.
+
+When in doubt, both show: a card too many can be seen, a hidden event cannot.
 
 Similar titles that name different languages are two events, also at one
 start (#837): the National Orchid Garden has a `Tour` and a `Japanese Tour`
 at 09:00, each with its own page. A title that names no language differs
 from one that does. Between two sources the word does not count: the
 library's `PlayNow Tabletop Games Club 桌游活动 | Read Chinese` is on Meetup
-without the last part. Nor does it in the place at the end of a title whose
-name has 15 characters or more, so "@ Chinese Garden" and "@ Pasir Panjang
-Park" are still one series, nor in "Chinese New Year".
+without the last part. Nor does it in "Chinese New Year".
 
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
@@ -1725,30 +1741,28 @@ last listed. For a hidden row, `updated_at` is the time of its last listing
 only if that lies within a run of the source, because the write that hides
 a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
 
-**One card for one event under different titles** (#742). An activity that
-several communities hold at the same time gets one card: the owner decided
-that on 2026-12-24. The rules in `lib/dedup/one-event.ts` find what
-`areDuplicates` misses. Each names the sources it was checked on, because a
+**One card for one event under different titles** (#742). The rules in
+`lib/dedup/one-event.ts` find what `areDuplicates` misses. Each names the sources it was checked on, because a
 wrong answer hides an event and nobody is told.
 
 | Rule | Sources | Two rows are one event when |
 | --- | --- | --- |
-| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
+| Several sign-up pages | onepa | One community, or several with one text (see above). The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
-- A onePA description ends with the community that runs the event, and an
-  NLB title names the library. In ONE community, another start is another
-  session, and so is another date or number in the title. Two communities
-  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
-  the one of 15:00. Two titles that each name one day, and not the same one,
-  stay two; a title without a day has the day it starts on.
+- A onePA description ends with the community that runs the event. In ONE
+  community, another start is another session.
+- Two titles with different numbers are two events ("Z1 National Day Decoration" and
+  "Z4 …"), and so are two with different days. One day can be written in several ways
+  ("20270116", "16 January 2027", "16 Jan 27"). A title without a day stands for the
+  day it starts: "Christmas Party" from the 18th is not "Christmas Party (19 Dec)".
+- Two titles whose Chinese words differ are two events.
 - Some differences keep two rows apart, however long the titles are: a word
-  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
-  no date, two age ranges, a Chinese name in one title only. A page that
-  lets a room or a stall folds with no event, only with another such page.
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), and a number that
+  is no date.
 - SISTIC writes the museum in front of an exhibition: "ArtScience Museum at Marina Bay Sands ® -
   Es Devlin: A Memory Palace" (#849). It is taken off before two titles are compared, because it
   read as the place that ends a title, and all exhibitions that start on one day were one event.
@@ -1766,8 +1780,8 @@ wrong answer hides an event and nobody is told.
   `sameSource` has the same order while the source lists both rows.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
-- The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
-  only. With all sources, each run would transfer 9 MB more.
+- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
+  only. The other sources have 2 MB of text that no rule needs.
 
 ### 2.10 Run Report — email digest
 
@@ -1882,7 +1896,7 @@ The 14 active sources fall into 4 ergonomic groups:
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710). More than `MAX_PAGES` = 5 pages = **budget** truncation (#262) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
-| **sentosa** | API + JSS fallback | `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation). Since at least 2026-09-27 the API answers HTTP 200 `{code: 500, success: false}` to every unsigned request (the site now signs its calls), so each run falls back to `/en/things-to-do/events/` `__JSS_STATE__`, which embeds only the first 9 of `eventsResults.resultCount` (53 on 2026-12-20): a **budget** truncation every run (#97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | API / JSS `startDate`, `endDate` (`parseSentosaDate`) | Free-admission phrases only (`SENTOSA_FREE_ADMISSION_REGEX`) | Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
+| **sentosa** | Sitemap + event pages; API and events page as fallback | `sitemap.xml` → every `/en/things-to-do/events/<slug>/` page (74 on 2026-12-25, 51 of them current), 3 at a time, one request each. The page's own event is at `__JSS_STATE__` `sitecore.context.pageData.dataSourceFields` (`lib/handlers/sentosa-page.ts`); `associatedEvents` in the same state are OTHER events. A 403 / 429, or a batch in which nothing loads, stops the crawl; failed pages go through `recordSweepFailures`. The events page's `resultCount` is compared with the pages every run: a listing that counts more is a structure warning. A page has no GUID, so it finds its stored row by address (`loadStoredRows`; an unreadable read fails the run) and a new event is stored under its slug. **Fallback**, for a run in which no event page gives an event: the API `apim.sentosa.com.sg/event/v1/eventlisting` POST, current + next month, 9 a page, paged until `resultCount` (at most `MAX_PAGES_PER_MONTH` = 10; more = **budget** truncation), which answers HTTP 200 `{code: 500, success: false}` to every unsigned request since at least 2026-09-27; then the events page, which embeds only the first 9 of `eventsResults.resultCount` (a **budget** truncation, #97). Every `success: false` answer, page 1 or later, is a fetch failure (`error`, no HTTP status); a month whose pages stop short of `resultCount`, a page with no events list, a missing/non-numeric `resultCount` (API or JSS), or a fallback page without its state script, its `EventListing` or its list (#710) is a structure warning | none | Page `startDate`, `endDate` (`parseSentosaDate`, the day only); an end before 6am is that of the night before. An event that is over is written only to end a row the site still shows. Fallback: API / JSS `startDate`, `endDate` | "Free entry" / "Free admission" / "No ticket required" on a page that sells no ticket; fallback: `SENTOSA_FREE_ADMISSION_REGEX` | A page that gives no name or no dates is not written and is named by `reportMissingFields`. Stale-row sweep runs after an API scrape only; a failed sweep UPDATE is a structure warning of `kind: "database"`, filed under "Database step failed" (#237) |
 | **nparks** | HTML form-encoded | `nparks.gov.sg/visit/events/EventList/` (POST form), 9 a page up to the pager's last page, at most `MAX_PAGES` = 30; more = **budget** truncation (#262) | Price only: the detail page of every card that says "Free" or shows no amount, at most `MAX_DETAIL_FETCHES` = 300 a run (more = **budget** truncation); a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #346), and a 403 or 429 ends the sweep | `event-card-particular` block + `parseDateRange` | `event-card-type-cost` pill (`$X` amount or "Free"), then the detail page's ticket panel (`extractNparksDetailPrice`) | `applyDateAutoFix` inline when card has no parseable date |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html`, the `cardListing` JSON blob; without it the run writes nothing (#293) | Every detail page, for its days and hours, its price and its release text | Blob `dates[]` → the detail page's Dates panel → its labelled time | `extractKallangPrice` (anchored on "Price" label) → `extractKallangPriceTable` | `applyDateAutoFix` inline when pipeline fails |
 | **esplanade** | Sitemap + `__NEXT_DATA__` (JSON-LD fallback) | `esplanade.com` sitemap → `selectDetailUrls`: rows ended >7d ago (and written in the last 30d) skipped, later years first, `MAX_DETAIL_FETCHES` = 1200; more eligible = **budget** truncation (escalates). Until 2026-12-06 the cap was 200 in sitemap order and silently dropped every `/whats-on/2027/` and festival page (6 live rows in December) | Per-detail-page | `__NEXT_DATA__` `DateScheduleByDays` / `DateAndTimeItems` (ISO instant); legacy JSON-LD `Event.startDate` | Per-page (blob tier prices → HTML table) | none. A loaded page with no event → structure warning (`explainEsplanadeMiss`), except a `[CANCELLED]`/`[POSTPONED]` page with no sessions (logged) |
@@ -1905,7 +1919,7 @@ half is a Watch line with the names of the events. A field that is there but
 cannot be read is given with its text, and past half of the events the line
 says that its format has changed: sentosa's `startDate` (#736). A sentosa
 event without a usable `endDate` is written without an end, and the line says
-that. visitsg (#264) and mandai (#594) draw the line at the same place. The
+that; its event pages, counted in the same way, need both dates. visitsg (#264) and mandai (#594) draw the line at the same place. The
 stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
 without a date (2026-12-23).
 
@@ -1951,7 +1965,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Any 403, or failures on more than 10% of the pages, is a block and makes
   the subject ACTION REQUIRED (`recordSweepFailures` in
   `lib/health/fetch-failure-stats.ts`, shared with the luma, meetup, visitsg,
-  nparks and gbtb detail-page passes).
+  nparks and gbtb detail-page passes and sentosa's event pages).
   The sweep HEADs at most 500 rows a run (`PRUNE_LIMIT`). It counts the
   active future rows first (`count: "exact"`); past 500 it takes them in id
   order in windows of 500, the next window each SGT day, the last one filled
@@ -2593,13 +2607,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   left out and named under Watch (#598). A sitemap without any
   `/whats-on/<year>/` address fails the run (#734): it was a maintenance page
   or a site that moved, and read as a day with 0 events.
+- sentosa: reads the sitemap's event pages since 2026-12-25. Before that
+  a run saw 9 of 51 events for about three months, because the API had
+  started to refuse unsigned requests. Never take a date from a page's
+  `associatedEvents`: those are other events.
 - sentosa: no backstop reads its dates, so an event whose `startDate` is not
   on the calendar is not written, and is named under Watch with its title
   (#598). Nor is one whose `startDate` names no day, `TBC` or the
   `0001-01-01` of an unset date: `reportMissingFields` names it with the text
   (#736). It used to start on the day of the run, and moved on every day. Its
-  id counts as seen, so the sweep leaves a stored row alone. An `endDate` that
-  is missing or names no day costs only the end: the event is written without
+  id counts as seen, so the sweep leaves a stored row alone. In a listing, an
+  `endDate` that is missing or names no day costs only the end: the event is
+  written without
   it and named in the same way. Once it has begun it is off the site, which
   shows an event without an end on its first day only, and that was silent
   before: 29 of the 31 rows not over on 2026-12-24 had begun.
@@ -2860,7 +2879,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   29 pages, 563 events. The first 5 hold 83 of the 386 events in
   Singapore and 15 of the 177 online ones, nearly all of which are held
   abroad. More pages would change what the home page shows first
-  (`docs/data-pipeline.md` §2), so the owner decides that. The digest
+  (`docs/data-pipeline.md` §2), and on 2026-12-25 the owner decided
+  against that. The digest
   says how far the run read, every day, and does not escalate the
   subject. A page that fails after the first one ends the walk and
   escalates, and what was read is written; a 403 or 429 there also skips

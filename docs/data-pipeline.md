@@ -105,7 +105,7 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 - **The order is checked.** An event that closes before the one in front of it, an event without a `TicketEndDate`, or a page that only repeats earlier ones: then the line is a **budget** truncation, escalates, and says what was seen. The six recorded pages of 2026-12-22 (288 events) have none of these; the pages after them were never recorded.
 - **Still an alarm:** a page that fails, and a `TotalPages` that is missing or too small.
 
-**meetup stops at 5 pages by choice (#807).** The digest says so every run: `read 5 of about 29 listing pages, by choice: two in three events on the rest are in Singapore (counted on 2026-12-24), but more of meetup would change what the home page shows first, which the owner decides`. The site gives no total, so the 29 is from one reading to the end, on 2026-12-24:
+**meetup stops at 5 pages by choice (#807).** The digest says so every run: `read 5 of about 29 listing pages, by choice: two in three events on the rest are in Singapore (counted on 2026-12-24), but more of meetup would change what the home page shows first, and the owner decided against that` (2026-12-25). The site gives no total, so the 29 is from one reading to the end, on 2026-12-24:
 
 | Pages | In Singapore | Online |
 | --- | --- | --- |
@@ -330,11 +330,11 @@ Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start 
 | natgallery | complete | every sitemap event page was read, those of ended rows aside; a 404 or 410 page is gone, not unread. A run with no event throws only after the check, so the last warning is carried and not called cleared. A sitemap with no page to read skips the check, then throws |
 | visitsg | complete | every `cardTitle_t` card on the one page parsed; a card with no readable start date (#264) is seen and returned as `unwritten` |
 | mandai | complete | one page holds the whole listing |
+| sentosa | complete | every event page of the sitemap was read; a 404 or 410 page is gone, not unread; a page with no name or no dates is seen and returned as `unwritten`. A run on the fallback (the API, then the events page) reads only part of the listing and skips it |
 | eventbrite, meetup, luma | partial | capped by design (`MAX_PAGES`, §2, the first 20 or 25 events of a luma page); 68 / 15 / 5 future rows unseen by the 2026-12-20 run |
 | esplanade | partial | detail pages are read under `MAX_DETAIL_FETCHES` |
 | nlb | partial | this month and next only; 35 future rows unseen on 2026-12-20, when it also stopped at 200 rows a month (#262) |
 | onepa | partial | the first 20 pages (§2), and an event leaves the listing when its registration closes, days before it happens for some. That looks like a withdrawn event: 23 future rows unseen on 2026-12-20 |
-| sentosa | partial | the month API covers this month and next only, and the JSS fallback wrote rows beyond it (Forest Run, 2027-04-23) |
 | activesg | partial | stub, lists nothing |
 
 **Repair (`scripts/retire-abandoned-rows.ts`).** It has a listing reader for sportshub only (`LISTING_READERS`); for any other source it exits with "No listing reader" until one is added.

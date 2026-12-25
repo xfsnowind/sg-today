@@ -1,30 +1,70 @@
 {
   "exchanges": [
     {
-      "body": "{\"featuredEventID\":\"\",\"language\":\"en\",\"month\":12,\"pageNumber\":1,\"pageSize\":9}",
-      "contentType": "application/json",
-      "file": "001-apim-sentosa-com-sg-event-v1-eventlisting.json",
-      "method": "POST",
+      "contentType": "text/xml; charset=utf-8",
+      "file": "001-www-sentosa-com-sg-sitemap-xml.xml",
+      "method": "GET",
       "status": 200,
-      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting"
-    },
-    {
-      "body": "{\"featuredEventID\":\"\",\"language\":\"en\",\"month\":1,\"pageNumber\":1,\"pageSize\":9}",
-      "contentType": "application/json",
-      "file": "002-apim-sentosa-com-sg-event-v1-eventlisting.json",
-      "method": "POST",
-      "status": 200,
-      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting"
+      "url": "https://www.sentosa.com.sg/sitemap.xml"
     },
     {
       "contentType": "text/html; charset=utf-8",
-      "file": "003-www-sentosa-com-sg-en-things-to-do-events.html",
+      "file": "002-www-sentosa-com-sg-en-things-to-do-events-christmas.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/christmas/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "003-www-sentosa-com-sg-en-things-to-do-events-forest-run-2027.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/forest-run-2027/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "004-www-sentosa-com-sg-en-things-to-do-events-live-music-performance.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/live-music-performance/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "005-www-sentosa-com-sg-en-things-to-do-events-mediacorp-lets-celebrate-2027-countdow.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/mediacorp-lets-celebrate-2027-countdown-show/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "006-www-sentosa-com-sg-en-things-to-do-events-oktober-scream.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/oktober-scream/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "007-www-sentosa-com-sg-en-things-to-do-events-singapore-cable-car-pokemon-day-to-nig.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/singapore-cable-car-pokemon-day-to-night-adventure/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "008-www-sentosa-com-sg-en-things-to-do-events-woobar-countdown.html",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.sentosa.com.sg/en/things-to-do/events/woobar-countdown/"
+    },
+    {
+      "contentType": "text/html; charset=utf-8",
+      "file": "009-www-sentosa-com-sg-en-things-to-do-events.html",
       "method": "GET",
       "status": 200,
       "url": "https://www.sentosa.com.sg/en/things-to-do/events/"
     }
   ],
-  "note": "The eventlisting API's two month requests as answered (success:false, so the run falls back to the events page). The events page's __JSS_STATE__ less APOLLO_STATE, the route's own fields and the GenericHero, Header and Footer components; EventListing, with its 9 embedded events, and every other component stay. The page around it as served, less style/svg/comments/link/external scripts.",
-  "recordedAt": "2026-12-22T14:54:28.707Z",
+  "note": "The sitemap cut to 9 of its <url> entries: 7 event pages, the events page and an attraction. Each event page's __JSS_STATE__ less APOLLO_STATE, the route's own fields, every component but AssociatedEvents, and the site's settings among the event's fields. The events page, asked for the number it lists, less APOLLO_STATE, the route's own fields and the GenericHero, Header and Footer components. The pages around their state as served, less style/svg/comments/link/external scripts. sentosa-fallback/ is the recording of 2026-12-22, when the run read the eventlisting API and the events page only.",
+  "recordedAt": "2026-12-25T02:20:44.544Z",
   "source": "sentosa"
 }
