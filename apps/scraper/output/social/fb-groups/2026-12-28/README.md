@@ -21,7 +21,7 @@ Every link uses `utm_source=facebook&utm_medium=group&utm_content=2027-01-w1`. E
 
 ## How to post
 
-Not armed yet. On your go-ahead: `pnpm social:fb-publish -- --arm output/social/fb-groups/2026-12-28` (from `apps/scraper`). The first slot is #13 on **Mon 28 Dec at 10am**, so arm by Sunday night. The launchd job then posts each one at its slot as the Sgtoday Page, with its card and photos (`photos.json`).
+Armed on Fri 25 Dec with the owner's go-ahead: nine posts, from #13 on Mon 28 Dec at 10:06 am to #7 on Fri 1 Jan at 12:03 pm. The launchd job then posts each one at its slot as the Sgtoday Page, with its card and photos (`photos.json`).
 
 - **#7 posts on New Year's Day** at 12pm. The Mac has to be awake then.
 - **#14, #15 and #16** go to the All About network, where every post is reviewed by hand. Never resend one that sits pending.
