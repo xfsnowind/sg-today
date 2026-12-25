@@ -115,7 +115,7 @@ beforeAll(async () => {
   retry = JSON.parse(h.files.get("audit-result-retry.json")!);
   await import("../../scripts/merge-retry.js");
   await import("../../scripts/generate-audit-report.js");
-  report = h.files.get(`${new Date().toISOString().slice(0, 10)}.md`)!;
+  report = [...h.files].find(([name]) => /^\d{4}-\d{2}-\d{2}\.md$/.test(name))![1];
 });
 
 afterAll(() => {
