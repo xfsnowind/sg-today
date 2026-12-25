@@ -9,7 +9,7 @@ Orchestrates **at most five** parallel marketing-audit subagents over `apps/web/
 
 ## Subagent budget
 
-**Maximum 5 parallel subagents per run.** Going beyond five rarely improves quality but reliably hits API limits. The split below combines Technical SEO and AI/LLM SEO into a single agent because their target files overlap heavily (`layout.tsx`, `page.tsx`, `robots.ts`, `json-ld.tsx`, `faq-data.tsx`) — one agent saves a slot and reduces redundant file reads. The report still surfaces six lens sections (the SEO agent emits two sub-reports).
+**Maximum 5 parallel subagents per run.** Going beyond five rarely improves quality but reliably hits API limits. The split below combines Technical SEO and AI/LLM SEO into a single agent because their target files overlap heavily (`layout.tsx`, `page.tsx`, `robots.txt/route.ts`, `json-ld.tsx`, `faq-data.en.tsx`) — one agent saves a slot and reduces redundant file reads. The report still surfaces six lens sections (the SEO agent emits two sub-reports).
 
 ## When to use
 
@@ -46,12 +46,14 @@ Keep that string — call it `<STAMP>` — and use it as the filename prefix for
 
 Quick-read for context (don't dump the whole tree — these few files are usually enough to brief the subagents):
 
-- `apps/web/app/layout.tsx`
-- `apps/web/app/page.tsx`
-- `apps/web/app/home-client.tsx`
-- `apps/web/app/robots.ts`
+- `apps/web/app/[locale]/layout.tsx` (metadata; `apps/web/app/layout.tsx` has only `<html>`, fonts and consent)
+- `apps/web/app/[locale]/page.tsx`
+- `apps/web/app/[locale]/home-client.tsx`
+- `apps/web/app/robots.txt/route.ts`
 - `apps/web/app/sitemap.ts`
 - `apps/web/components/json-ld.tsx`
+
+The site has two languages (English at `/`, Chinese at `/zh`): the pages are under `app/[locale]/`, most of their texts in `apps/web/messages/en.json` and `zh.json`.
 
 ### Phase 2 — Spawn five parallel subagents (single message, all at once)
 
@@ -78,35 +80,35 @@ The mapping from agent to report section is:
 #### Agent A — SEO + Schema + AI/LLM SEO (produces sections 1 and 2)
 
 - **Methodology**: `.agents/skills/marketing/seo/seo-audit/SKILL.md`, `seo/schema-markup/SKILL.md`, `seo/site-architecture/SKILL.md`, `seo/ai-seo/SKILL.md`
-- **Files**: `app/layout.tsx`, `page.tsx`, `home-client.tsx`, `sitemap.ts`, `robots.ts`, `manifest.ts`, `app/events/[date]/page.tsx`, `[date]/[category]/page.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/privacy/page.tsx`, `components/json-ld.tsx`, `event-card/`, `related-links.tsx`, `opengraph-image.tsx`, `next.config.ts`
+- **Files**: in `app/[locale]/`: `layout.tsx`, `page.tsx`, `home-client.tsx`, `events/[date]/page.tsx`, `events/[date]/[category]/page.tsx`, `exhibitions/page.tsx`, `concerts/page.tsx`, `about/page.tsx`, `faq/page.tsx`, `faq/faq-data.en.tsx`, `faq/faq-data.zh.tsx`, `contact/page.tsx`, `privacy/page.tsx`; in `app/`: `sitemap.ts`, `robots.txt/route.ts`, `llms.txt/route.ts`, `feed.xml/route.ts`, `manifest.ts`, `opengraph-image.tsx`; `components/json-ld.tsx`, `event-card/`, `related-links.tsx`, `static-events.tsx`, `lib/page-metadata.ts`, `lib/seo/event-schema.ts`, `next.config.ts`
 - **Output — split into TWO clearly-labelled sub-reports** so synthesis can drop them straight into report sections 1 and 2:
-  - **Sub-report 1 (Technical SEO + Schema)**: critical issues; top 5 opportunities w/ file:line; Schema.org coverage table (WebSite SearchAction / BreadcrumbList / Event / FAQ / ItemList / Organization); SSG quality (revalidate, canonicals, internal linking).
-  - **Sub-report 2 (AI / LLM SEO)**: LLM crawler access in `robots.ts` (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, etc.); citability gaps (does the homepage emit static answer-shaped text?); E-E-A-T entity signals (Organization JSON-LD, sameAs, author/publisher); top 3 file-specific opportunities; `/llms.txt` recommendation; FAQ structure-as-schema assessment.
+  - **Sub-report 1 (Technical SEO + Schema)**: critical issues; top 5 opportunities w/ file:line; Schema.org coverage table (WebSite / BreadcrumbList / Event / FAQ / ItemList / Organization; no SearchAction on purpose, Google retired it, see the comment in `json-ld.tsx`); SSG quality (every public page is `force-static` and rebuilt by the daily deploy, no `revalidate`; canonicals, hreflang, internal linking).
+  - **Sub-report 2 (AI / LLM SEO)**: LLM crawler access in `robots.txt/route.ts` (GPTBot, ClaudeBot, PerplexityBot, Google-Extended, etc.); citability gaps (does the homepage emit static answer-shaped text?); E-E-A-T entity signals (Organization JSON-LD, sameAs, author/publisher); top 3 file-specific opportunities; review of the existing `/llms.txt`; FAQ structure-as-schema assessment (`FAQPageJsonLd` exists).
 
 #### Agent B — Page CRO (produces section 3)
 
 - **Methodology**: `.agents/skills/marketing/conversion/page-cro/SKILL.md`, `conversion/form-cro/SKILL.md`
-- **Files**: `app/home-client.tsx`, `components/event-card/`, `nav.tsx`, `search-bar.tsx`, `mobile-filters.tsx`, `date-pills.tsx`, `category-tabs.tsx`, `time-section.tsx`, `open-today.tsx`, `load-more.tsx`, `footer.tsx`, `report-modal.tsx`, `scroll-to-top.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`
+- **Files**: in `app/[locale]/`: `home-client.tsx`, `_home/home-filter-bar.tsx`, `_home/home-empty-state.tsx`, `exhibitions/exhibitions-client.tsx`, `concerts/concerts-client.tsx`, `contact/contact-form.tsx`, `feedback/feedback-form.tsx`; in `components/`: `event-card/`, `nav.tsx`, `hero-summary.tsx`, `search-bar.tsx`, `mobile-filters.tsx`, `date-pills.tsx`, `date-range-picker/`, `category-tabs.tsx`, `time-section.tsx`, `exhibition-rail.tsx`, `concert-rail.tsx`, `load-more.tsx`, `footer.tsx`, `report-modal.tsx`, `scroll-to-top.tsx`
 - **Note for the agent**: SG Today has NO signup, NO paywall — conversion = event clickthrough, return visit, share, save, calendar export. Don't suggest signup flows.
-- **Reports**: hero/ATF; event card gaps; filter UX; empty states; engagement loops (email digest, save, share, ICS, push, RSS); top 5 changes w/ file:line
+- **Reports**: hero/ATF; event card gaps; filter UX; empty states; engagement loops (save, share, calendar export and RSS exist; email digest and push do not); top 5 changes w/ file:line
 
 #### Agent C — Copywriting (produces section 4)
 
 - **Methodology**: `.agents/skills/marketing/content/copy-editing/SKILL.md`, `content/copywriting/SKILL.md`, `content/content-strategy/SKILL.md`
-- **Files**: `app/home-client.tsx`, `app/page.tsx`, `app/layout.tsx` (metadata), `components/nav.tsx`, `footer.tsx`, `app/about/page.tsx`, `app/faq/faq-data.tsx`, `app/contact/page.tsx`, `app/contact/issue-categories.ts`, `components/event-card/`, `report-modal.tsx`
+- **Files**: `messages/en.json` and `messages/zh.json` (nearly all page texts), in `app/[locale]/`: `layout.tsx` (metadata), `page.tsx`, `home-client.tsx`, `_home/home-empty-state.tsx`, `loading.tsx`, `error.tsx`, `about/page.tsx`, `faq/faq-data.en.tsx`, `faq/faq-data.zh.tsx`, `contact/page.tsx`, `contact/issue-categories.ts`; in `components/`: `nav.tsx`, `footer.tsx`, `event-card/`, `report-modal.tsx`
 - **Reports**: voice/tone consistency; hero rating + 2-3 alternatives that preserve "things to do in Singapore today" SEO; meta title/description rewrites; microcopy gaps (empty/error/loading states); trust signals; top 8 specific edits as a `file:line | current | suggested` table
 
 #### Agent D — Analytics tracking (produces section 5)
 
 - **Methodology**: `.agents/skills/marketing/analytics/analytics-tracking/SKILL.md`
-- **Files**: `apps/web/components/ga4-script.tsx`, `analytics-init.tsx`, `packages/analytics/`, every `trackEvent(` call site, `home-client.tsx`, `event-card/`, `search-bar.tsx`, `report-modal.tsx`, `load-more.tsx`, `app/contact/contact-form.tsx`, `app/feedback/page.tsx`, `lib/url-utils.ts`
-- **Reports**: tracked events list (event name + file:line + params); critical gaps (esp event-card outbound, search submit, share, save, scroll-depth, contact_submit, faq_expand, SPA page_view); GA4 quality (consent, PII, env-gated load); UTM/attribution; top 5 events to add w/ file:line + exact `trackEvent(...)` call; PDPA/GDPR/cookie banner status
+- **Files**: `apps/web/components/ga4-script.tsx`, `analytics-init.tsx`, `packages/analytics/`, every `trackEvent(` call site, `app/[locale]/home-client.tsx`, `app/[locale]/_home/`, `event-card/`, `search-bar.tsx`, `report-modal.tsx`, `cookie-notice.tsx`, `app/[locale]/contact/contact-form.tsx`, `app/[locale]/feedback/feedback-form.tsx`, `lib/consent-state.ts`, `lib/url-utils.ts`
+- **Reports**: tracked events list (event name + file:line + params); critical gaps (event-card outbound, search submit, share, save, scroll-depth, contact_submit, faq_expand and SPA page_view are tracked: check that they still fire, do not report them as missing); GA4 quality (consent, PII, env-gated load); UTM/attribution; top 5 events to add w/ file:line + exact `trackEvent(...)` call; PDPA/GDPR/cookie banner status
 
 #### Agent E — Strategy & Growth (produces section 6)
 
 - **Methodology**: `.agents/skills/marketing/strategy/marketing-ideas/SKILL.md`, `strategy/competitor-profiling/SKILL.md`, `strategy/marketing-psychology/SKILL.md`, `seo/programmatic-seo/SKILL.md`
-- **Context**: free site, 20+ scrapers, currently ~35 SSG pages, no monetisation, Singapore-only audience, deployed on Cloudflare Pages
-- **Reports**: positioning recommendation; top 3 SG event-discovery competitors and SG Today's wedge; programmatic SEO expansion plan (extra page templates beyond `[date]/[category]`); ranked distribution channels (organic / Telegram / Reddit r/singapore / Xiaohongshu / Instagram / email digest / partnerships); year-1 monetisation paths; 5 growth experiments for the next 90 days (hypothesis / build / success metric)
+- **Context**: free site, 15 sources scraped daily, currently ~106 prerendered pages (53 each in English and Chinese), no monetisation, Singapore-only audience, deployed on Cloudflare Pages
+- **Reports**: positioning recommendation; top 3 SG event-discovery competitors and SG Today's wedge; programmatic SEO expansion plan (extra page templates beyond `[date]/[category]`, `/exhibitions` and `/concerts`); ranked distribution channels (organic / Telegram / Reddit r/singapore / Xiaohongshu / Instagram / email digest / partnerships); year-1 monetisation paths; 5 growth experiments for the next 90 days (hypothesis / build / success metric)
 
 ### Phase 3 — Synthesise into the English report
 
@@ -196,7 +198,7 @@ When the user later asks to **implement specific roadmap items**, this skill's r
 - `✅ Done — <commit-ish summary>` — shipped
 - `⏸ Deferred — <reason>` — explicitly skipped (e.g. platform incompatibility)
 
-Re-running the skill should preserve "Done" / "Deferred" markers when the underlying problem still exists in the code. Re-check each previously-Done item against the prior report (whichever timestamped report is most recent, or the legacy untimestamped one): if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
+Re-running the skill should preserve "Deferred" markers while the underlying problem still exists in the code. Re-check each previously-Done item against the prior report (whichever timestamped report is most recent, or the legacy untimestamped one): if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
 
 Each new run writes to a fresh `<STAMP>` filename, so prior reports are preserved as-is — no overwrite. Use `ls docs/audits/marketing/` sorted by name to see the full audit history.
 

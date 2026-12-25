@@ -1,7 +1,8 @@
 # Caption limits — one table, mechanically enforced
 
 Source of truth for caption length/shape across the platforms we write
-(rednote, instagram, facebook; Threads was dropped on 2026-10-01). The numbers
+(rednote, instagram; Threads was dropped on 2026-10-01, and Facebook became group
+posts on 2026-10-17, which `social:fb-lint` checks). The numbers
 here are the same ones in `apps/scraper/src/social/caption-lint.ts`; if you change
 one, change both (a test pins the platform list so a new platform can't silently
 skip linting).
@@ -32,7 +33,7 @@ is asked to police itself against.
 | `instagram` | `## Caption` | **150–500** | ≤ 30 (aim ≤ 20) | — |
 | `rednote` | `## 正文` | **600–800** | ≤ 10 | `## 标题` first line **≤ 20 chars, strict**; `#SGToday` **forbidden**; **no URL or `sgtoday.sg` on any line** |
 | `threads` | *retired 2026-10-01* | still linted (each post ≤ 500) only so the historical `threads/` files pass — write no new ones | — | — |
-| `facebook` | `## Page post` | 200–2500 | none | hook (first line) **60–80 chars**; `## Group post` section required |
+| `facebook` | *retired 2026-10-17*: `## Page post` | 200–2500, still linted for the historical `facebook/` files | none | hook (first line) **60–80 chars**; `## Group post` section required |
 
 Notes on the traps behind specific numbers:
 

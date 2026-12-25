@@ -120,7 +120,7 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   #SGWeekendPlans #SingaporeLocal`. The hook names the theme in its
   `instagramTitleHint` (`THEMES`) plus count / date — never a frame drawn from the
   picks (`direct-design.md` §3).
-- **No Facebook caption.** Facebook is per-group posts for the weekend, written by
+- **No Facebook caption.** Facebook is per-group posts for the week or weekend, written by
   `/sg-today-fb-groups`; the old `facebook/{theme}/caption.md` (Page + Group post
   reusing this reel) is no longer written.
 
@@ -137,13 +137,13 @@ As in `/sg-today-rednote` Step 6, with `platform: "instagram"`,
 `social:caption-lint -- {date}`, `social:variety-lint -- {date}` and
 `social:image-lint -- {date}` (canvas, dead band,
 reel size + aac, counts), then one **`sg-today-slide-auditor`** over `reel/*.jpg` and
-the three captions; route MUST-FIX per `direct-design.md` §6, re-render with `--only`,
+the caption; route MUST-FIX per `direct-design.md` §6, re-render with `--only`,
 **re-run `social:reel`** after any frame changes, re-audit what changed, until PASS.
 
 ### Step 9 — Report
 
 Frame count, output path, per frame `template` + one line, `_facts.json` rows and their
-audit, the reel's audio track, the three captions, any limitation.
+audit, the reel's audio track, the caption, any limitation.
 
 ## Does not
 

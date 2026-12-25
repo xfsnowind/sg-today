@@ -4,14 +4,13 @@ Publishes reviewed Instagram reels at scheduled times via the Instagram Graph AP
 
 ## ⚠️ This worker publishes publicly with no human in the loop
 
-Every other publish path in this repo stops at a draft
-(`sg-today-social-publish` never clicks Share). This one does not. Owner's
-decision, 2026-08-26 — the human gate moves earlier: reels are reviewed before
-being scheduled, then posted unattended.
+Owner's decision, 2026-08-26 — the human gate moves earlier: reels are reviewed
+before being scheduled, then posted unattended.
 
-`PUBLISH_ENABLED` is the kill switch and **ships as `"0"`**. In that state the
+`PUBLISH_ENABLED` is the kill switch. It is **`"1"` in `wrangler.toml` since
+2026-08-31, so a deployed worker publishes for real.** With any other value the
 worker logs what it would have posted and marks the post failed with a dry-run
-reason. Flip it to `"1"` only deliberately.
+reason. Set it to `"0"` and redeploy for a dry run or to stop publishing.
 
 ## Why Durable Object alarms rather than a cron trigger
 
@@ -92,8 +91,8 @@ response leaks it. Rotate the token in the Meta dashboard if that happens.
 For local work put the two secrets in `.dev.vars` (gitignored) and run
 `wrangler dev`.
 
-To go live: set `PUBLISH_ENABLED = "1"` in `wrangler.toml` and redeploy, or
-override it in the dashboard.
+`wrangler deploy` goes live at once: `PUBLISH_ENABLED` is `"1"` in
+`wrangler.toml`. For a dry run set it to `"0"` first, or override it in the dashboard.
 
 ## API
 
@@ -113,7 +112,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 
 - **Validation at schedule time**, not publish time — a bad URL fails while a
   human is still watching, rather than hours later.
-- **Staleness cut-off** (`STALE_AFTER_MS`, 6h): a post whose alarm fires much
+- **Staleness cut-off** (`STALE_AFTER_MS`, 20h): a post whose alarm fires much
   later than its slot is abandoned, not published. An outage must not push
   Friday's reel out on Sunday.
 - **Retriable vs permanent errors** are distinguished: 5xx/429 return the post to

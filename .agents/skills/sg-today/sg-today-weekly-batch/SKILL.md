@@ -13,8 +13,8 @@ Only **RedNote** (this skill) and **Facebook groups** (`/sg-today-fb-groups`) ar
 generated. Until the owner says Instagram is back, every step below runs for
 RedNote alone:
 
-- Step 0 / Phase A: `pnpm social:phase-a -- --dry-run --platform rednote`, then
-  `pnpm social:phase-a -- --platform rednote` — **7 jobs**, 7 target directories
+- Step 0 / Phase A: `pnpm --filter @sg-today/scraper social:phase-a -- --dry-run --platform rednote`, then
+  `pnpm --filter @sg-today/scraper social:phase-a -- --platform rednote` — **7 jobs**, 7 target directories
   (`{date}/rednote/{theme}/`, weekend-essentials on the Saturday).
 - Phase B: 7 `sg-today-slide-designer` agents, RedNote briefs only. No
   `social:reel`, no `reel/`, no Instagram caption.
@@ -40,14 +40,14 @@ orchestration. Everything about selection, dates and dedup is unchanged from the
 
 ## When, and which dates
 
-`pnpm social:phase-a -- --dry-run` prints the batch's Sunday anchor and every publish
+`pnpm --filter @sg-today/scraper social:phase-a -- --dry-run` prints the batch's Sunday anchor and every publish
 date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 
 | Run on (SGT) | Covers |
 |---|---|
-| Friday / Saturday | the coming Sun → the Fri after |
-| Sunday up to 14:30 | today → Fri (today's `next-week` still makes 17:30) |
-| Sunday after 14:30 | Mon → Fri — `next-week` is skipped; say so |
+| Friday / Saturday | the coming Sun → the Fri after (RedNote: the Sat) |
+| Sunday up to 14:30 | today → Fri / Sat (today's `next-week` still makes 17:30) |
+| Sunday after 14:30 | Mon → Fri / Sat — `next-week` is skipped; say so |
 | Monday–Thursday | **refused** — relay the warning and stop; `--date <a Sunday>` only if the user asks |
 
 Each theme writes to ITS OWN publish date:
@@ -59,13 +59,13 @@ Friday is the one date that holds two themes — `friday-night` (08:00) and
 the **Saturday** (09:00): `computePublishDates(anchor, "rednote")`
 (`PLATFORM_DAY_OFFSET` in `src/social/phase-a.ts`), so `{friday}/rednote/` holds only
 `friday-night` and `{saturday}/rednote/weekend-essentials/` is an ordinary post.
-Phase A drops candidates timed between Saturday 00:00 and 09:00 for it
-(`slotCutoff` / `dropStartedBeforeSlot` — all-day listings at midnight stay) and
-backfills. The dry run prints it as a `repost` line.
+Phase A drops candidates timed between Saturday 00:00 and 10:00 for it
+(`slotCutoff` + a 1h lead in `dropStartedBeforeSlot` — all-day listings at midnight stay)
+and backfills. The dry run prints the Instagram repeat as a `repost` line.
 
 ## Step 0 — Plan
 
-1. `pnpm social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
+1. `pnpm --filter @sg-today/scraper social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
 2. `--themes a,b` if the user named a subset (cadence order is kept; `weekend-guide`
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
@@ -76,7 +76,7 @@ backfills. The dry run prints it as a `repost` line.
 ## Phase A — Select (main thread, serial)
 
 ```bash
-cd apps/scraper && pnpm social:phase-a -- --platform rednote   # Instagram paused; [--themes a,b] [--date <Sunday>] [--force]
+pnpm --filter @sg-today/scraper social:phase-a -- --platform rednote   # Instagram paused; [--themes a,b] [--date <Sunday>] [--force]
 ```
 
 Fourteen jobs, strictly serial, so each placeholder `post.json` is on disk before the
@@ -106,7 +106,7 @@ cannot see each other and converged on one set.
 Then prep all fourteen (cheap, main thread):
 
 ```bash
-pnpm social:prep -- output/social/{publish_date}/{platform}/{theme}     # per post
+pnpm --filter @sg-today/scraper social:prep -- output/social/{publish_date}/{platform}/{theme}     # per post
 ```
 
 A `✗` (no usable photo) goes into that post's brief.
@@ -141,7 +141,8 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
 2. Slides — {rednote: slides/cover.html + slides/event-{n}.html, 1080×1440, Chinese |
    instagram: slides/00-cover.html + slides/NN.html by play position, 1080×1920,
    English}. Kicker: {kicker}. Render with
-   `pnpm --filter @sg-today/scraper social:render-html -- <post dir>`; fix every error;
+   `pnpm --filter @sg-today/scraper social:render-html -- output/social/{publish_date}/{platform}/{theme}`
+   (relative to `apps/scraper`); fix every error;
    read back every slide; iterate; finish with one full render (no --only).
       Headline: keeps {rednoteTitleHint|instagramTitleHint} — never reframe from the picks;
    {rednote: its structure is variety.title_style ({title_style}), not always "｜N场"}.
@@ -168,23 +169,25 @@ tags, anything unresolved.
 ## Phase C — Facebook: hand off to `/sg-today-fb-groups`
 
 Since 2026-10-17 Facebook means **group posts**, not a Page post per theme: one post
-per joined group for the coming weekend, each in that group's audience, language,
-area and rules, with its own 1080×1350 list card and UTM link
-(`src/social/fb-groups.ts`). That is a different unit from this batch — one weekend
+per joined group for the coming week or weekend, each in that group's audience,
+area and rules, in English, with its own 1080×1350 list card and UTM link
+(`src/social/fb-groups.ts`). That is a different unit from this batch — one week
 × every joined group, not seven themes — so it is its own skill. Write no
 `facebook/{theme}/caption.md`; older ones (the Page + Group captions that reused
-the Instagram reel) are history. Tell the user to run `/sg-today-fb-groups` for the
-weekend (it should be done by Wednesday, the first group slot).
+the Instagram reel) are history. Tell the user to run `/sg-today-fb-groups` right
+after the batch: the first group slot is Monday morning (four groups get the whole
+week's list on Monday or Tuesday, the others the weekend's list from Wednesday), so
+the week must be written, gated and armed by Sunday night.
 Threads was dropped on 2026-10-01: write no `threads/` captions.
 
 ## Phase D — Gates, independent audit, modify
 
-Per publish date (Sun … Fri):
+Per publish date (Sun … Fri, and the Saturday of RedNote's weekend-essentials):
 
 ```bash
-pnpm social:caption-lint -- {publish_date}
-pnpm social:image-lint   -- {publish_date}
-pnpm social:variety-lint -- {publish_date}
+pnpm --filter @sg-today/scraper social:caption-lint -- {publish_date}
+pnpm --filter @sg-today/scraper social:image-lint   -- {publish_date}
+pnpm --filter @sg-today/scraper social:variety-lint -- {publish_date}
 ```
 
 Fix what they name first (canvas, dead bands, reel size + aac, counts vs `post.json`,
@@ -209,7 +212,7 @@ broken even when every count passes.
 | A wrong price | the SOURCE price handler (e.g. `src/lib/handlers/sistic-price.ts`) + a test; it lands on the next scrape, then re-run Phase A / prep — never hand-edit `price_fact` |
 | Selection-level (duplicate event, off-persona lead) | Phase A logic, or surface as a known limitation — never silently shipped |
 | Content off-theme | a Phase A filter like `live-music.ts`; never retitle |
-| Source page shows registration closed / sold out | should not happen for NLB / Eventbrite / NParks (`availability.ts` filters them in Phase A) — if one slips through, ADD the rule there + a test. Drop it AND backfill the slot (owner's call, 2026-10-02: don't ship under target just because the floor is met): rank the theme's remaining candidates with the same `queryEvents` + `availablePool` + `narrowCandidates`, skip any URL already used on that platform this week, append to `_persist.json` with the next free `n`, and send the designer the additions |
+| Source page shows registration closed / sold out | should not happen for NLB / Eventbrite / Meetup / Luma / NParks / SISTIC (`availability.ts` filters them in Phase A) — if one slips through, ADD the rule there + a test. Drop it AND backfill the slot (owner's call, 2026-10-02: don't ship under target just because the floor is met): rank the theme's remaining candidates with the same `selectPost` (`src/social/phase-a-io.ts`, a larger `max`), skip any URL already used on that platform this week, append to `_persist.json` with the next free `n`, and send the designer the additions |
 
 Re-audit only the posts whose pixels changed. Do not go on with an unresolved FAIL.
 
@@ -232,7 +235,7 @@ RedNote out; `social:repost` no longer scaffolds a RedNote folder. Where the tex
 Start only after weekend-essentials has passed Phase D on Instagram:
 
 ```bash
-cd apps/scraper && pnpm social:repost -- --date {friday} --theme weekend-essentials
+pnpm --filter @sg-today/scraper social:repost -- --date {friday} --theme weekend-essentials
 ```
 
 It scaffolds `{saturday}/{rednote|instagram}/weekend-essentials/` WITHOUT copying any
@@ -241,15 +244,14 @@ image (owner, 2026-10-03): it copies only `_persist.json` / `_facts.json` /
 `_repost_pending: true`, title / text / tags cleared) whose `images` **reference the
 Friday post's event images** (`../../../{friday}/{platform}/weekend-essentials/…`).
 `social:reel` and `social:image-lint` follow those references (`repostFrames` in
-`src/social/repost.ts`), and the RedNote publish skill uploads `[post.cover,
-...post.images]`, which resolves into the Friday folder — so the Friday folder must
-stay on disk until the repeat has published. It never copies the cover, the caption,
+`src/social/repost.ts`), so the Friday folder must stay on disk until the repeat's
+reel is made and has passed the lints (Meta then fetches only the mp4). It never copies the cover, the caption,
 `_render.json` or the reel, and refuses to overwrite a folder that already has a new
 cover slide or caption (`--force`).
 
-- `⚠ starts before the 09:00 slot` — the weekend window opens at Saturday 00:00, so a
-  Saturday event before 09:00 (including a date-only listing stored at midnight) has
-  started by the slot. Friday-evening events are `friday-night`'s, not this post's. Dropping its slide changes every
+- `⚠ starts before the 09:00 slot + 1h lead` — the weekend window opens at Saturday 00:00, so a
+  Saturday event before 10:00 (including a date-only listing stored at midnight) has
+  started by the slot, or starts within an hour of it. Friday-evening events are `friday-night`'s, not this post's. Dropping its slide changes every
   other slide's printed `NN / TOTAL`, which a reference to Friday's pixels cannot fix,
   so that platform falls back to **copy mode** (the script says so): the event slides,
   slide HTML and `raw/` are copied, the designer drops the slide (and its `post.json`
@@ -263,7 +265,7 @@ still alive (it knows the post), otherwise a fresh `sg-today-slide-designer`:
 Saturday repeat of {platform}/weekend-essentials — publish {saturday} 09:00 SGT.
 Post directory: apps/scraper/output/social/{saturday}/{platform}/weekend-essentials/,
 scaffolded by social:repost from {friday}. The event slides are FINAL (audited on
-Friday): do not touch them{, except: drop these events, which start before 09:00
+Friday): do not touch them{, except: drop these events, which start before 10:00
 Saturday, and renumber NN / TOTAL: …}.
 Contract: .agents/skills/sg-today/_shared/direct-design.md.
 It must read as a NEW post, not a copy of Friday's ({friday} folder):
@@ -274,7 +276,7 @@ It must read as a NEW post, not a copy of Friday's ({friday} folder):
    Friday folder: `<img src="../../../../{friday}/{platform}/weekend-essentials/raw/event-N.jpg">`
    (no raw/ is copied; the renderer's broken-image check catches a wrong path). Write
    {rednote: slides/cover.html | instagram: slides/00-cover.html} and render ONLY it:
-   `pnpm --filter @sg-today/scraper social:render-html -- <post dir> --only {cover|00-cover}`
+   `pnpm --filter @sg-today/scraper social:render-html -- output/social/{saturday}/{platform}/weekend-essentials --only {cover|00-cover}`
    (_render.json then lists only the cover — expected).
 2. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {saturday}
    --platform instagram --theme weekend-essentials` — it plays the new cover, then the
@@ -301,7 +303,7 @@ over, "tonight", a sold-out session).
 Every theme has: RN `cover.jpg` + `event-*.jpg` + `caption.md` (`## 标题` / `## 正文`) +
 `post.json`; IG `reel/00-cover.jpg` + `reel/NN.jpg` (1080×1920) + `reel-{date}.mp4`
 with aac + `caption.md` (`## Caption` / `## Hashtags`) + `post.json`. The Saturday repeat has IG `reel/00-cover.jpg` + `reel-{saturday}.mp4` with aac +
-`caption.md` + `post.json` under `{saturday}/instagram/` (and NO `{saturday}/rednote/`), with every `post.json` `images` entry resolving into the Friday
+`caption.md` + `post.json` under `{saturday}/instagram/` (no RedNote repeat: `{saturday}/rednote/` holds only the ordinary weekend-essentials post), with every `post.json` `images` entry resolving into the Friday
 folder (image-lint fails a missing one) and no `_repost_pending` left. Soft warnings: a `source_url` in ≥ 3 themes
 on one platform (thin pool); RN↔IG overlap > 70% for a theme (persona separation).
 
@@ -310,8 +312,9 @@ counts, any floor / photo / skipped-Sunday limitation; the `translation` facts t
 passed audit (add them to `VENUE_ZH` with a test); then next steps for the user —
 `/sg-today-social-sync` (R2 push, required before IG scheduling — include the Saturday
 date), watch the reels, then `/sg-today-ig-schedule` (eight slots — Friday 08:00 and
-Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (no Saturday RedNote post), and
-`/sg-today-fb-groups` for the weekend's Facebook group posts.
+Saturday 09:00 included) and `/sg-today-social-publish {date} {theme}` per post (RedNote's
+weekend-essentials at Saturday 09:00 included), and `/sg-today-fb-groups` for the week's
+Facebook group posts.
 Also report each post's variety plan as used: cover, how many of the 30 slide
 templates the week used, and the RN title / body styles.
 
