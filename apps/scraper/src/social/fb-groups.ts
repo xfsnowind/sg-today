@@ -443,17 +443,51 @@ export function postByError(g: FbGroup, day: string, fri: string): string | null
 
 // Serangoon is NE only for the estate (library, North, Central, Gardens, NEX),
 // not for Serangoon Road in Little India.
+// Marina Country Club is on Punggol Seventeenth Ave.
 const NORTHEAST =
-  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
+  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale|marina\s+country\s+club)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
 
 // The estates Our Tampines Hub's members live in. Not Changi Airport or East
 // Coast Park: those are island-wide outings, not near home.
 const EAST = /\b(?:tampines|pasir\s+ris|simei|bedok|loyang)\b/i;
 
+/** onePA names a place as "<where> (<the club or network that runs it>)" (`placeOf`, sources/onepa.ts). */
+const ORGANISER = /\([^()]*\b(?:CC|CCC|CSN|RN|RC|NC)\)/g;
+
+/** A division whose blocks stand in Bedok, not in Punggol. */
+const BEDOK_RESERVOIR_PUNGGOL = /\bbedok\s+reservoir\s*-\s*punggol\b/gi;
+
+/** Words of a onePA venue that say what the spot is, not where: a court, a room, a block. */
+const UNNAMED_SPOT = new Set(
+  (
+    "blk block level lvl floor hard court courts hardcourt basketball badminton futsal arena " +
+    "pavilion pavillion void deck mph multi purpose hall communal auditorium link linkhouse house " +
+    "building residents network rn rc cc community club centre center karaoke activity culinary " +
+    "room studio classroom bbq pit playground garden marquee open field space area courtyard " +
+    "location next to beside in infront front of opp opposite behind between near at and the singapore"
+  ).split(" "),
+);
+
+function namesItsOwnPlace(where: string): boolean {
+  const words = where.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  return words.some((w) => !UNNAMED_SPOT.has(w) && !/^(?:\d+\p{L}?|\p{L})$/u.test(w));
+}
+
+function areaNamed(text: string): FbArea | null {
+  if (NORTHEAST.test(text)) return "northeast";
+  return EAST.test(text) ? "east" : null;
+}
+
+/**
+ * The area an event is held in. The organiser's name counts only when the place
+ * has none of its own ("BBQ Pit A (Fernvale Zone H RN)"): a Punggol network also
+ * runs events at the F1 pit and in Bedok (#900).
+ */
 export function areaOf(venue: string | null | undefined): FbArea | null {
   if (!venue) return null;
-  if (NORTHEAST.test(venue)) return "northeast";
-  return EAST.test(venue) ? "east" : null;
+  const text = venue.replace(BEDOK_RESERVOIR_PUNGGOL, "Bedok Reservoir");
+  const where = text.replace(ORGANISER, " ");
+  return areaNamed(where) ?? (namesItsOwnPlace(where) ? null : areaNamed(text));
 }
 
 const normUrl = (u: string) => u.trim().replace(/\/+$/, "");

@@ -74,7 +74,8 @@ cd apps/scraper && pnpm social:fb-pool -- --weekend {FRIDAY}
 It writes `_pool.json` + `_pool.txt` for the weekend (Fri–Sun) and
 `_pool-week.json` + `_pool-week.txt` for the week lists (Mon–Sun) — one line per
 event, `{NE}` marks
-Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
+Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok) — read from where the event is held; the onePA organiser in
+brackets counts only when the place is a bare room, court or block — `<…>` NLB audience tiers, `RUNNING` = started before the
 window (`RUNNING all week` in the week pool) — after dropping what the source page shows as full / gone / online, and
 prints each group's **list (`[week list]` / `[weekend list]`), post date and time** — the slot weekday, pushed later by the repost
 gap, or `SKIP this week` (repost gap). The gap counts from when the group's last post went up, as `--arm` does (`lastPostedDate`: every earlier week's
