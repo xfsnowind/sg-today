@@ -16,6 +16,7 @@ import {
   asNumber,
   extractJsonLdOffers,
   hasFeeContextBefore,
+  readDonation,
   toNumber,
 } from "../handlers/_price-base.js";
 import { pricedTickets, priceFromTicketClasses, type TicketClass } from "../handlers/eventbrite.js";
@@ -61,8 +62,9 @@ export interface EventRow {
   description: string | null;
 }
 
-/** The price fields of a row, all that a verdict looks at. */
-type DbPrice = Pick<EventRow, "price_min" | "price_max" | "is_free">;
+/** What a verdict looks at: the price fields of a row, and its text for a donation. */
+type DbPrice = Pick<EventRow, "price_min" | "price_max" | "is_free"> &
+  Partial<Pick<EventRow, "title" | "description">>;
 
 export interface Observed {
   priceMin: number | null;
@@ -469,8 +471,16 @@ export const HTML_OBSERVERS: Partial<Record<PriceSource, (html: string) => Obser
 
 // ---------- Verdict logic ----------
 
-export function classifyPrice(event: DbPrice, observed: Observed | null): PriceVerdict {
-  if (!observed) return "UNKNOWN";
+/** A free page of an event that asks an amount as a donation: the scraper stores that amount (#511). */
+function withDonation(event: DbPrice, page: Observed): Observed {
+  if (!page.isFree) return page;
+  const amount = readDonation(`${event.title ?? ""}\n${event.description ?? ""}`);
+  return amount === null ? page : { ...page, priceMin: amount, priceMax: amount, isFree: false };
+}
+
+export function classifyPrice(event: DbPrice, page: Observed | null): PriceVerdict {
+  if (!page) return "UNKNOWN";
+  const observed = withDonation(event, page);
 
   const dbHasPrice = event.price_min != null || event.price_max != null;
   const obsHasPrice = observed.priceMin != null || observed.priceMax != null;

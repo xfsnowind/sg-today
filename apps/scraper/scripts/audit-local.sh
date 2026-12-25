@@ -60,7 +60,7 @@ while [[ $# -gt 0 ]]; do
       echo "  --source <name1,name2>    scrape only the named sources (skips cross-source dedup)."
       echo "                            Valid: visitsg, gbtb, natgallery, sentosa, nparks,"
       echo "                            sportshub, esplanade, nlb, mandai, activesg,"
-      echo "                            eventbrite, meetup, sistic, onepa"
+      echo "                            eventbrite, meetup, sistic, onepa, luma"
       exit 0
       ;;
     *)                echo "[audit-local] unknown flag: $1" >&2; exit 1 ;;
@@ -78,7 +78,7 @@ if [[ "$WITH_DEEPSEEK" -eq 1 ]]; then
   # 25min into a baseline-equivalent audit.
   if ! grep -qE '^DEEPSEEK_API_KEY=.+' .env.audit 2>/dev/null; then
     echo "[audit-local] ⚠ --with-deepseek requested but DEEPSEEK_API_KEY is not set in .env.audit"
-    echo "[audit-local] ⚠ All four learning loops (date/category/price/occurrence) will skip."
+    echo "[audit-local] ⚠ All three learning loops (date/category/price) will skip."
     echo "[audit-local] ⚠ Add DEEPSEEK_API_KEY=sk-... to .env.audit, or drop --with-deepseek for the deterministic baseline."
     echo "[audit-local] ⚠ Continuing in 5s — Ctrl-C to abort."
     sleep 5
@@ -134,5 +134,5 @@ echo "  - audit.db                          events snapshot"
 echo "  - audit-is-recurring.json           {[event_id]: boolean}"
 echo "  - audit-occurrences.json            {[event_id]: [{date,start_time,end_time}]}"
 echo "  - audit-date-format-rules.json      seeded rules from prod (for debugging)"
-echo "  - audit-category-keywords.json      seeded keywords from prod (for debugging)"
+echo "  - audit-category-keywords.json      local keywords, from the migrations (for debugging)"
 echo "[audit-local] next: spawn /sg-today-event-audit Phase 2 verifier agents to compute accuracy"
