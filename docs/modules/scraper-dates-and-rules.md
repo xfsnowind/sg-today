@@ -42,7 +42,8 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 57 files and 13,433 lines.
+The slice has 60 files and 14,134 lines.
+The slice has 60 files and 14,134 lines.
 
 ### Chain and shared parsers
 
@@ -95,11 +96,13 @@ The slice has 57 files and 13,433 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 434 |
+| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 443 |
 | `handlers/onepa-description.ts` | The text of a onePA event from its place, what it says and the club that runs it, and the same text without the place, for the categories and the duplicate check (#853) | `describeOnepa`, `withoutPlace` | 49 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
 | `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 161 |
-| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 845 |
+| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `endByShows`, `isDatedByShows`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 893 |
+| `handlers/sistic-spelling.ts` | Rewrites a SISTIC schedule in a form that one page has as one that the parsers read (#868) | `spellSchedule` | 208 |
+| `handlers/sistic-line-up.ts` | The weekly SISTIC shows without those that the line-up of the page leaves out, when it is sure to be the whole programme (#899) | `byLineUp` | 236 |
 | `handlers/sistic-place.ts` | Where a SISTIC event takes place, and of a tour the part in Singapore (#872) | `placeOf`, `keepStopsInSingapore` | 171 |
 | `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC and National Gallery scrapers and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace`, `isForeignCity` | 81 |
 | `handlers/singapore-towns.ts` | Towns and meeting places in Singapore, for the community names of the dedup and the trips of meetup (#893) | `TOWNS`, `PLACES` | 22 |

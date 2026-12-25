@@ -67,7 +67,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 291 |
+| `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 293 |
 | `packages/types/src/price.ts` | For every place that prints a price: whether an event has a free ticket beside a paid one, and how its currency is written | `paidBesideFree`, `currencyCode`, `currencyPrefix` | 43 |
 | `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 44 |
 | `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
@@ -136,7 +136,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | --- | --- | --- |
 | `supabase/migrations/*.sql` (23 files) | Schema history. One row each in the migration ledger below | 8-93 each |
 | `supabase/database-types.sql` | Prints `packages/types/src/database.ts` from a local database. Run after a new migration; its header says how | 72 |
-| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 59 |
+| `supabase/maintenance/README.md` | Rules for hand-run repairs and the "Applied" ledger | 60 |
 | `supabase/maintenance/20260810-backfill-date-cache-created-at.sql` | Revive date-cache rows with frozen `created_at` (pending) | 70 |
 | `supabase/maintenance/20260810-deactivate-redundant-date-rules.sql` | Deactivate clone `date_format_rules` (pending) | 304 |
 | `supabase/maintenance/20260824-demote-orphan-recurring-events.sql` | Demote recurring events with no occurrences | 73 |

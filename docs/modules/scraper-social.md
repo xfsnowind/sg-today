@@ -64,19 +64,19 @@ Lines are `wc -l` at `a912c4d5`.
 | --- | --- | --- | --- |
 | `types.ts` | Theme table, cadence, slide counts, `post.json` shape | `THEMES`, `BATCH_THEMES`, `eventFloor`, `eventTarget`, `PostOutput` | 294 |
 | `theme-policy.ts` | The one table of what a theme does that the others do not | `policyOf`, `ThemePolicy` | 77 |
-| `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 135 |
+| `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 187 |
 | `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 77 |
 | `score.ts` | The points of one event | `scoreEvent`, `Audience` | 139 |
 | `select.ts` | Fills a post by score, within the category cap and a theme's quota | `selectEvents` | 87 |
 | `theme-window.ts` | The days a theme covers, the future-events guard, a post's date range | `computeDateWindow`, `assertEventsAreFuture`, `dateRangeOf` | 131 |
 | `post-history.ts` | URLs of the posts already on disk, for the repeat penalty | `loadRecentSelectedUrls`, `loadPreviousThemeUrls` | 121 |
-| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `jobFor`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 552 |
+| `phase-a.ts` | Publish dates, jobs, hard drops, cluster cap | `computePublishDates`, `resolveBatchAnchor`, `buildJobs`, `jobFor`, `availabilityOpts`, `slotCutoff`, `dropStartedBeforeSlot`, `narrowCandidates`, `clusterOf`, `decodeTitleEntities` | 574 |
 | `family.ts` | Family-theme adult and family-office drop | `isAdultOnly`, `isFamilyOfficeEvent` | 29 |
 | `live-music.ts` | What only live-music does: non-music drop rules, ticket news, its lifts and its quota | `dropNonMusicShows`, `liveMusicWindowPool`, `isTicketNews`, `liveMusicBonus`, `justOnSaleBonus`, `SPORTSHUB_QUOTA`, `sisticAlias`, `NON_MUSIC_SISTIC_GENRES` | 361 |
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
-| `availability.ts` | "Can a reader get in": a table of page rules by source, what a post drops, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES`, `PageReading` | 630 |
+| `availability.ts` | "Can a reader get in": a table of page rules by source, what a post drops, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES`, `PageReading` | 628 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 64 |
-| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop (cities from `lib/handlers/foreign-places.ts`) and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 435 |
+| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop (cities from `lib/handlers/foreign-places.ts`) and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 444 |
 | `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
 | `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
@@ -100,7 +100,7 @@ Lines are `wc -l` at `a912c4d5`.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `scopeOf`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 608 |
+| `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `scopeOf`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 619 |
 | `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 131 |
 | `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 262 |
 | `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 326 |
