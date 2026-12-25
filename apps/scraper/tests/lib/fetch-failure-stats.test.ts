@@ -254,6 +254,7 @@ describe("scattered fetch-failure callers", () => {
       "lib/cleanup-eventbrite.ts",
       "sources/luma.ts",
       "sources/meetup.ts",
+      "sources/sentosa.ts",
       "sources/stb.ts",
     ]);
   });

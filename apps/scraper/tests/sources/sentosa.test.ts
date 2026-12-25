@@ -1,3 +1,8 @@
+/**
+ * The fallback: the eventlisting API, then the events page behind it. A run
+ * takes it when the sitemap gives no event page, so the sitemap answers 502 in
+ * this whole file. The usual path is in `sentosa-event-pages.test.ts`.
+ */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // Stale-row sweep mock (P2b) — capture chained supabase update calls. The
@@ -18,6 +23,16 @@ const { supabaseChainCalls, sweepResult, mockSupabase } = vi.hoisted(() => {
   chain.lt = (...args: unknown[]) => {
     calls.push({ method: "lt", args });
     return Promise.resolve(result.value);
+  };
+  // The read of the stored rows, kept out of `calls`: no row is stored yet.
+  const read: Record<string, () => unknown> = {
+    eq: () => read,
+    order: () => read,
+    range: () => Promise.resolve({ data: [], count: 0, error: null }),
+  };
+  chain.select = () => {
+    calls.pop(); // its `from`
+    return read;
   };
   return {
     supabaseChainCalls: calls,
@@ -54,8 +69,11 @@ vi.mock("../../src/lib/handlers/sentosa.js", () => ({
   }),
 }));
 
+const SITEMAP_URL = "https://www.sentosa.com.sg/sitemap.xml";
 const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
+vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+  url === SITEMAP_URL ? Promise.resolve({ ok: false, status: 502 }) : mockFetch(url, init),
+);
 
 import { upsertEvents } from "../../src/lib/upsert.js";
 import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
@@ -66,6 +84,13 @@ import {
 import { scrapeSentosa, stripHtml, findEventListingComponent } from "../../src/sources/sentosa.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 import type { JssComponent } from "../../src/sources/sentosa.js";
+
+/** What the fallback's own requests recorded: every run here also has the sitemap's 502. */
+function drainFallbackFailures() {
+  const all = drainFetchFailures();
+  expect(all.filter((f) => f.url === SITEMAP_URL)).toHaveLength(1);
+  return all.filter((f) => f.url !== SITEMAP_URL);
+}
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -1067,7 +1092,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     const result = await scrapeSentosa();
     expect(result.found).toBe(0);
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = drainFallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({ source: "sentosa", status: 500, count: 3 });
     expect(f.urls).toEqual([
@@ -1082,7 +1107,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     const result = await scrapeSentosa();
     expect(result.found).toBe(0);
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = drainFallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({
       source: "sentosa",
@@ -1101,7 +1126,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     const result = await scrapeSentosa();
     expect(result.found).toBe(1);
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = drainFallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({ source: "sentosa", status: 503, count: 1 });
   });
@@ -1133,7 +1158,7 @@ describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not
     const result = await scrapeSentosa();
     expect(result.found).toBe(0);
 
-    expect(drainFetchFailures()).toEqual([]);
+    expect(drainFallbackFailures()).toEqual([]);
     const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
     expect(warnings).toHaveLength(1);
     expect(warnings[0].detail).toMatch(/not JSON/);
@@ -1371,7 +1396,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     await scrapeSentosa();
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = drainFallbackFailures();
     expect(rest).toEqual([]);
     expect(f).toMatchObject({ source: "sentosa", url: API_URL, count: 2 });
     expect(f.status).toBeUndefined();
@@ -1389,7 +1414,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     expect(result.found).toBe(9);
     expect(listingPages(12)).toEqual([1, 2]);
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = drainFallbackFailures();
     expect(rest).toEqual([]);
     expect(f.error).toMatch(/success:false/);
     const [warning, ...more] = drainStructureWarnings();
@@ -1409,7 +1434,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(9);
-    expect(drainFetchFailures()).toEqual([]);
+    expect(drainFallbackFailures()).toEqual([]);
     const details = drainStructureWarnings().map((w) => w.detail);
     expect(details).toHaveLength(2);
     expect(details.some((d) => /no events list/.test(d))).toBe(true);
@@ -1425,7 +1450,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(12);
-    expect(drainFetchFailures()).toEqual([]);
+    expect(drainFallbackFailures()).toEqual([]);
     const [warning, ...rest] = drainStructureWarnings();
     expect(rest).toEqual([]);
     expect(warning.truncation).toBeUndefined();
@@ -1507,7 +1532,7 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
 
     // The events were written before the sweep: the run still succeeds.
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
-    expect(drainFetchFailures()).toEqual([]);
+    expect(drainFallbackFailures()).toEqual([]);
     const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ source: "sentosa", selector: "stale-row sweep" });
@@ -1549,6 +1574,6 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
     expect(supabaseChainCalls.map((c) => c.method)).toContain("update");
     expect(drainStructureWarnings()).toEqual([]);
-    expect(drainFetchFailures()).toEqual([]);
+    expect(drainFallbackFailures()).toEqual([]);
   });
 });

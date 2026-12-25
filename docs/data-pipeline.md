@@ -274,7 +274,7 @@ Nine future rows were live on 2026-09-03 — BTS 71 days untouched with a start 
 | esplanade | no | detail pages are read under `MAX_DETAIL_FETCHES` |
 | nlb | no | two months, at most 200 rows each (`MAX_PAGES` × `PAGE_SIZE`), and the walk exits the cap silently; 35 future rows unseen on 2026-12-20 |
 | onepa | no | a recommendation carousel that drops events before they happen; 23 future rows unseen on 2026-12-20 |
-| sentosa | no | the month API covers this month and next only, and the JSS fallback wrote rows beyond it (Forest Run, 2027-04-23) |
+| sentosa | yes | every event page of the sitemap was read; a 404 or 410 page is gone, not unread. A run on the fallback (API, then the events page) reads only part of the listing and does not call it |
 | activesg | no | stub, lists nothing |
 
 **Repair (`scripts/retire-abandoned-rows.ts`).** It has a listing reader for sportshub only (`LISTING_READERS`); for any other source it exits with "No listing reader" until one is added.
