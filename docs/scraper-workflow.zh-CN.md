@@ -2019,11 +2019,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     | 每周开放超过三天 | 展览，介绍里有 “30 December – Artist Talk” |
     | 没有哪个月有两行日期 | “14 Feb – Valentine's Special” |
     | 某个月的场次里只写到一场，这个月就不动 | 一月的名单上面有一行 “31 Dec – Countdown” |
-    | 写到的场次不超过一半 | “9 Jan – Album Launch”、“16 Jan – Special Guest” |
+    | 某个星期几写了不到三个日期，或者不超过名单首尾日期之间场次的一半 | “9 Jan – Album Launch”、“16 Jan – Special Guest” |
+    | 这样写到的星期几不超过一半 | 四个周六有嘉宾，另有一行 “Every Friday: resident trio” |
     | 有一行日期读不懂，或者别的行里提到要去掉的那天 | “15 & 16 Jan (TBC)”、“James Flynn – 15 & 16 Jan” |
 
-  - 摘要邮件在 Watch 里各写一行：去掉了哪些场次、哪一行让名单没有用上、名单里哪个日期没有每周的
-    演出（这天不加场次）。
+  - 名单没写到的星期几，场次照旧保留：“Every Sunday – Open Jam”。“2 Jan – Sold out” 说明那天有
+    演出，但不算名单里的日期。
+  - 这些都按整段演期来看，不看今天还剩几场。否则 1 月 15 日那场到 8 日为止还在网站上，从 9 日起就没了。
+  - 摘要邮件在 No action needed 里用一行写出去掉了哪些场次；在 Watch 里写出哪一行让名单没有用上，
+    以及名单里哪个日期没有每周的演出（这天不加场次）。
   - 订票日历里也有日期，但它在排队页后面，抓取时读不到。
 - **年份写错的场次不要（#834）。** `lite_believermusicguitarcajon0605feb2026` 演到
   2027-03-31，页面却有一场写成 "Wed, 09 Dec 2029"，于是网站会一直列到那一天。比演期晚半年
@@ -2066,12 +2070,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   - 只看票名来判断谁能买：“Child (Weekday)”、“S$9 - Child / Student”。价格后面的
     说明不算，例如 “Cat 2: S$28 (children below 2 need no ticket)”。
   - 其余票里最便宜的那种也可能只卖给一部分人时，不变（#903）：一行里写了
-    “Standard: S$30 / Students: S$20”，或者 “Kids Trial Class”。
+    “Standard: S$30 / Students: S$20”、“Kids Trial Class”，或者可能是两个人一起的
+    “Adult & Child”。摘要邮件在 Watch 里写出这样的活动。
+  - 票名里的 fee、voucher、deposit 说的是票价含什么，不是谁能买：“General Admission
+    (incl. booking fee): S$25” 不变。课程套票是一个人买的：“Package of 4 sessions”。
+    预售结束不等于这个价格结束。
   - 贵一倍以上的票，票名要写明是成人票。和 “Child: S$12” 并列的 “Family Room:
     S$45” 不是一个人的票。
   - `nyecruise1226` 在 listing 里是 S$295 到 S$315，没算 10% 服务费和 9% 消费税；页面上
     儿童票 S$353.71，成人票 S$377.69。最便宜的票正好等于 listing 最高价加上这两项
-    （精确到分）时，就用这个价格。
+    （精确到分）时，就用这个价格，最高价也跟着算上：80 到 100 就是 S$95.92 到 S$119.90。
   - 视线受阻的座位算普通票。该不该算，由仓库所有者决定（#69 的 D35）。
   - **已知限制：** 一个活动只有一个价格范围，所以 `lite_coolcats12` 只有
     两晚卖的 S$48 会出现在每一晚上。

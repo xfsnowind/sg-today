@@ -881,6 +881,7 @@ export function detailOccurrences(
       slots: parsed.slots,
     });
     return byLineUp(weekly, event, {
+      opens: run.startDate,
       weekdays: parsed.weekdays,
       notes: notesText(notes ?? "").trim(),
       lines: textLines(detail.description ?? ""),

@@ -9,15 +9,18 @@
  * | --- | --- |
  * | is open on more than three weekdays | they are talks and specials, and the doors are open without them |
  * | has no month with two dated lines | one line is a special night |
- * | has a single one of the shows of a month, or at most half of all | these are special nights too |
+ * | has for a weekday less than three dates, or at most half of its shows from the first to the last | these are special nights too |
+ * | has such dates for at most half of its weekdays | "Every Friday: resident trio" is not in the dates of the Saturdays |
  * | has a dated line that is not read, or a day of a missing show in another line | that show can be on |
  *
- * The weeks after the last date of a line-up can be not announced yet, so they stay.
+ * A weekday without such dates keeps its shows. So do the weeks after the last date of a line-up,
+ * which can be not announced yet. All of this is read from the page, and not from what is left of it
+ * today: else a show would be on the site until one day and gone from the next.
  */
 import type { OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 import { MONTH_MAP, ymd } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
-import { dayDiff, sgtDate } from "../dates/sgt-time.js";
+import { addDays, dayDiff, sgtDate, weekdayOf } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import {
   DATED,
@@ -51,11 +54,15 @@ const HAS_NO_SHOW = new RegExp(NO_SHOW, "i");
 /** It is of the whole night at the beginning or the end: not in "Nesia Ardi (bar closed at 1am)". */
 const IS_NO_SHOW = new RegExp(String.raw`^\W*${NO_SHOW}|${NO_SHOW}\W*$`, "i");
 
+/** "2 Jan – Sold out" says that there is a show, and not who plays. */
+const IS_SOLD_OUT = /^\W*(?:sold[\s-]?out|fully[\s-]?booked)\W*$/i;
+
 interface Night {
   /** The dates as `DATED` has them, with an hour: "18 & 19 Dec: 12am". */
   dated: string;
   month: string;
   isOff: boolean;
+  isSoldOut: boolean;
 }
 
 /** The night of a line, or null when the line is no part of a line-up or is not read. */
@@ -71,7 +78,8 @@ function readNight(line: string): Night | null {
   const isOff = IS_NO_SHOW.test(who);
   const isRead =
     readPureLines(dated, DATED, DATED_REMARK).whole && (isOff || !HAS_NO_SHOW.test(who));
-  return isRead ? { dated, month: month.slice(0, 3).toLowerCase(), isOff } : null;
+  if (!isRead) return null;
+  return { dated, month: month.slice(0, 3).toLowerCase(), isOff, isSoldOut: IS_SOLD_OUT.test(who) };
 }
 
 /** The dates of these nights. One without a year is that of these weeks: a run can have it twice. */
@@ -85,23 +93,56 @@ function datesOf(nights: Night[], today: string): Set<string> {
   return new Set(sessions.map(({ date }) => date));
 }
 
+const monthOf = (day: string) => day.slice(0, 7);
+
 /**
- * The days from today on with a weekly show and none in the line-up, or none when that is not the
- * whole programme. What is over is no longer in it, so only the days since today or its first date
- * count.
+ * Every show of the run from the first of the month of `first` on, also those that are over: the
+ * weekly shows of a run that goes on for more than a year begin with today.
  */
-function missingShows(days: string[], lineUp: Set<string>, today: string): string[] {
-  const isIn = (day: string) => lineUp.has(day);
-  const inMonths = days.filter(
-    (day) => days.filter((its) => isIn(its) && its.slice(0, 7) === day.slice(0, 7)).length > 1,
+function showsSince(
+  first: string,
+  days: string[],
+  run: { opens?: string; weekdays: readonly number[] },
+): string[] {
+  const over: string[] = [];
+  const opens = run.opens ?? days[0];
+  for (let day = `${monthOf(first)}-01`; day < days[0]; day = addDays(day, 1)) {
+    if (day >= opens && run.weekdays.includes(weekdayOf(day))) over.push(day);
+  }
+  return [...over, ...days];
+}
+
+/** How many dates of one weekday are a programme. Two are a special night and one more. */
+const FEWEST_DATES = 3;
+
+/**
+ * The shows that the line-up leaves out, or none when it is not the whole programme.
+ *
+ * @param shows of the whole run, also those that are over
+ * @param lineUp the dates that say who plays, and all dates that say that there is a show
+ */
+function missingShows(
+  shows: string[],
+  lineUp: { played: Set<string>; on: Set<string> },
+  weekdays: readonly number[],
+): string[] {
+  const dates = shows.filter((day) => lineUp.played.has(day));
+  const inMonths = shows.filter(
+    (day) => dates.filter((date) => monthOf(date) === monthOf(day)).length > 1,
   );
-  const listed = inMonths.filter(isIn);
-  const last = listed.at(-1);
-  if (!last) return [];
-  const from = listed[0] < today ? listed[0] : today;
-  const programme = inMonths.filter((day) => day >= from && day <= last);
-  const isWhole = listed.length * 2 > programme.length;
-  return isWhole ? programme.filter((day) => day >= today && !isIn(day)) : [];
+  const listed = inMonths.filter((day) => lineUp.played.has(day));
+  const [first, last] = [listed[0], listed.at(-1)];
+  if (!first || !last) return [];
+  const isProgrammed = (weekday: number) => {
+    const count = (days: string[]) => days.filter((day) => weekdayOf(day) === weekday).length;
+    const between = inMonths.filter((day) => day >= first && day <= last);
+    return count(listed) >= FEWEST_DATES && count(listed) * 2 > count(between);
+  };
+  const programmed = weekdays.filter(isProgrammed);
+  if (programmed.length * 2 <= weekdays.length) return [];
+  return inMonths.filter(
+    (day) => day <= last && programmed.includes(weekdayOf(day)) && !lineUp.on.has(day),
+  );
 }
 
 /** Whether `line` has one of `days` in any words, whatever the year. A run has all its days. */
@@ -120,26 +161,35 @@ function namesOneOf(days: string[], line: string): boolean {
  * The weekly shows without those that the line-up leaves out. The digest names these, and the line
  * that keeps a line-up from being used.
  *
- * @param page its weekdays and its notes, and the lines of its description
+ * @param page the first day of its run, its weekdays and its notes, and the lines of its description
  */
 export function byLineUp(
   weekly: OccurrenceInsert[],
   event: ScraperEvent,
-  page: { weekdays: readonly number[]; notes: string; lines: readonly string[] },
+  page: {
+    opens?: string;
+    weekdays: readonly number[];
+    notes: string;
+    lines: readonly string[];
+  },
 ): OccurrenceInsert[] {
   const read = page.lines.map(readNight);
   const nights = read.flatMap((night) => (night && !night.isOff ? [night] : []));
-  const isLineUp = new Set(nights.map(({ month }) => month)).size < nights.length;
+  const named = nights.filter(({ isSoldOut }) => !isSoldOut);
+  const isLineUp = new Set(named.map(({ month }) => month)).size < named.length;
   if (!isLineUp || page.weekdays.length > MOST_WEEKDAYS) return weekly;
 
+  const about = {
+    source: "sistic",
+    subject: event.source_id,
+    url: event.source_url ?? undefined,
+  };
   const report = (selector: string, detail: string, days?: string[]) =>
     recordStructureWarning({
-      source: "sistic",
+      ...about,
       selector,
       detail: `${event.source_id}: ${detail}`,
       sample: days?.join(", "),
-      subject: event.source_id,
-      url: event.source_url ?? undefined,
       kind: "unwritten",
     });
   const today = sgtDate(new Date().toISOString());
@@ -154,8 +204,13 @@ export function byLineUp(
     );
   }
 
-  const missing = missingShows(days, lineUp, today);
-  if (missing.length === 0) return weekly;
+  const missing = missingShows(
+    showsSince([...lineUp].sort()[0], days, page),
+    { played: datesOf(named, today), on: lineUp },
+    page.weekdays,
+  );
+  const coming = missing.filter((day) => day >= today);
+  if (coming.length === 0) return weekly;
   const unread = page.lines.find((line, i) =>
     read[i]
       ? !read[i].isOff && namesOneOf(missing, line) // in another year
@@ -166,14 +221,16 @@ export function byLineUp(
       "unread line of a line-up",
       `its line-up is not used, because "${unread.slice(0, 100)}" is not read, ` +
         "and the site has shows on days that the rest of it does not have",
-      missing,
+      coming,
     );
     return weekly;
   }
-  report(
-    "shows outside a line-up",
-    "its line-up has no show on some days of its weeks, so the site has none either",
-    missing,
-  );
-  return weekly.filter(({ date }) => !missing.includes(date));
+  recordStructureWarning({
+    ...about,
+    selector: "shows outside a line-up",
+    detail: `${event.source_id} is not on the site on the days that its line-up leaves out`,
+    sample: `${event.title} (${coming.join(", ")})`,
+    kind: "line-up",
+  });
+  return weekly.filter(({ date }) => !coming.includes(date));
 }
