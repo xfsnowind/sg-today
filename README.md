@@ -41,7 +41,6 @@ sg-today/
 | Eventbrite                | REST API         | Active |
 | Meetup                    | GraphQL (gql2)   | Active |
 | Visit Singapore (STB)     | HTML scraping    | Active |
-| Reddit                    | JSON API         | Active |
 | Gardens by the Bay        | HTML scraping    | Active |
 | National Gallery          | HTML scraping    | Active |
 | OnePA (Community Centres) | HTML scraping    | Active |

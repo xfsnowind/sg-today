@@ -87,14 +87,7 @@ Subagents MUST follow them to keep the report signal high:
    mandai, visitsg, natgallery, gbtb, sportshub, nparks. These store both range
    ends faithfully — don't flag their range exhibitions as today-fallback
    bugs. nparks does so since 2026-06-21 (`3de3154db`): a row of it with
-   `end_time = today` is a regression → `wrong_end_time`. **Sources where
-   ongoing-exhibition `end_time` is problematic:** the two heritage ones, disabled
-   since 2026-08-26 (`ALL_SOURCES` in `lib/run/orchestrator.ts`), so a run has
-   no rows of them until they come back: heritage-museum (NULL end_time,
-   all-day cards by design but the NULL end_time means the row only shows on
-   the start_date — flag as `wrong_end_time` if you want them to keep
-   appearing day after day), heritage-fest (parser bails on ranges by
-   design — already classified `unverifiable`, not a bug).
+   `end_time = today` is a regression → `wrong_end_time`.
 8. **OnePA `wrong_time` verdict is mostly verifier-side timezone confusion,
    not a scraper bug.** OnePA's API writes the Singapore clock with a false
    `+00:00`: `raw_date_text` `2026-12-22T16:00:00+00:00` means 4:00 PM SGT. The
