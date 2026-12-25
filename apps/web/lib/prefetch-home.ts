@@ -1,6 +1,8 @@
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
-import { cardSections, orderCards } from "@/lib/events/sections";
+import { excludeFromExhibitionRail, selectConcertRail } from "@/lib/concert-rail-rank";
+import { countRenderedEvents } from "@/lib/events/classify";
+import { cardSections, NOTHING_LEFT_OUT, orderCards, type LeftOut } from "@/lib/events/sections";
 import { rankExhibitions } from "@/lib/exhibition-rail-rank";
 import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
@@ -13,6 +15,7 @@ export interface HomePrefetch {
   initialConcerts: Event[];
   initialConcertCount: number;
   initialHasMore: boolean;
+  initialLeftOut: LeftOut;
   /** The whole view in the order of its markdown page. Not a prop: the HTML would hold all of it. */
   forCrawlers: Event[];
 }
@@ -27,6 +30,7 @@ export const EMPTY_PREFETCH: HomePrefetch = {
   initialConcerts: [],
   initialConcertCount: 0,
   initialHasMore: false,
+  initialLeftOut: NOTHING_LEFT_OUT,
   forCrawlers: [],
 };
 
@@ -57,11 +61,30 @@ async function readFirstList(
     .filter(({ event }) => !event._occurrence_date)
     .sort((a, b) => a.place - b.place);
   const listed = new Set(oneOffs.slice(0, MAX_ONE_OFFS).map(({ event }) => event.id));
+  const isListed = (e: Event) => Boolean(e._occurrence_date) || listed.has(e.id);
   return {
-    events: data.filter((e) => e._occurrence_date || listed.has(e.id)),
+    now,
+    events: data.filter(isListed),
+    leftOut: data.filter((e) => !isListed(e)),
     count: dbMatchCount,
     hasMore: oneOffs.length > MAX_ONE_OFFS,
     whole: firstEventsFirst(data, view.date, { now }),
+  };
+}
+
+/** Counted as `HomeClient` counts the events it has, so the sums are those of the whole view. */
+function countLeftOut(
+  { leftOut, now }: { leftOut: Event[]; now: Date },
+  concerts: Event[],
+  date: DateParam,
+): LeftOut {
+  // The exhibition rail does not repeat what the concert rail shows.
+  const onConcertRail = selectConcertRail(concerts, null);
+  const sections = cardSections(orderCards(leftOut, date, { now }), date, { now });
+  return {
+    events: countRenderedEvents(leftOut),
+    exhibitions: rankExhibitions(excludeFromExhibitionRail(leftOut, onConcertRail), now).length,
+    sections: Object.fromEntries(sections.map(({ id, events }) => [id, events.length])),
   };
 }
 
@@ -85,6 +108,7 @@ export async function prefetchHome(
     initialConcerts: rail.concerts,
     initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
+    initialLeftOut: countLeftOut(list, rail.concerts, view.date),
     forCrawlers: list.whole,
   };
 }

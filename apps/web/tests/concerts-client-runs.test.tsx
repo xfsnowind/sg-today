@@ -33,6 +33,7 @@ vi.mock("@/components/footer", () => ({ Footer: () => null }));
 
 import { ConcertsClient } from "@/app/[locale]/concerts/concerts-client";
 import { EventCard } from "@/components/event-card";
+import { RenderClockProvider } from "@/lib/render-clock";
 import { makeEvent } from "./helpers/event";
 
 const nights = (clock: string) =>
@@ -133,7 +134,10 @@ describe("<ConcertsClient> left open while a night of a run starts", () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     vi.setSystemTime(new Date(`${sgt}+08:00`));
   };
-  /** The page re-reads the clock every 10 minutes. */
+  const inLayout = (page: React.ReactElement) => (
+    <RenderClockProvider renderedAt={Date.now()}>{page}</RenderClockProvider>
+  );
+  /** The clock of the layout ticks every 10 minutes. */
   const tenMinutesPass = () => act(() => void vi.advanceTimersByTime(600_000));
   const chooseRange = (from: string, to: string) => {
     window.history.replaceState(null, "", `/concerts?from=${from}&to=${to}`);
@@ -143,14 +147,14 @@ describe("<ConcertsClient> left open while a night of a run starts", () => {
 
   it("moves the run to its next night, then drops it after the last", () => {
     openAt("2027-04-13T19:55:00");
-    const { unmount } = render(<ConcertsClient events={[run("20:00")]} />);
+    const { unmount } = render(inLayout(<ConcertsClient events={[run("20:00")]} />));
     expect(screen.getByText("Two-night run")).toBeInTheDocument();
     tenMinutesPass();
     expect(screen.getByText(/Sat, 17 Apr · 8:00 pm/i)).toBeInTheDocument();
     unmount();
 
     openAt("2027-04-17T19:55:00");
-    render(<ConcertsClient events={[run("20:00")]} />);
+    render(inLayout(<ConcertsClient events={[run("20:00")]} />));
     expect(screen.getByText("Two-night run")).toBeInTheDocument();
     tenMinutesPass();
     expect(screen.queryByText("Two-night run")).toBeNull();
@@ -159,14 +163,14 @@ describe("<ConcertsClient> left open while a night of a run starts", () => {
   it("keeps a range on the later night, and empties one on the night that started", () => {
     openAt("2027-04-13T19:55:00");
     chooseRange("2027-04-17", "2027-04-17");
-    const { unmount } = render(<ConcertsClient events={[run("20:00")]} />);
+    const { unmount } = render(inLayout(<ConcertsClient events={[run("20:00")]} />));
     tenMinutesPass();
     expect(screen.getByText(/Sat, 17 Apr · 8:00 pm/i)).toBeInTheDocument();
     unmount();
 
     openAt("2027-04-13T19:55:00");
     chooseRange("2027-04-13", "2027-04-13");
-    render(<ConcertsClient events={[run("20:00")]} />);
+    render(inLayout(<ConcertsClient events={[run("20:00")]} />));
     expect(screen.getByText("Two-night run")).toBeInTheDocument();
     tenMinutesPass();
     expect(screen.queryByText("Two-night run")).toBeNull();
