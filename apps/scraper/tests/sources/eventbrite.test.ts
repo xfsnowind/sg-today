@@ -305,7 +305,7 @@ describe("scrapeEventbrite", () => {
         start_time: "08:00",
         end_date: "2026-04-20",
         end_time: "08:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/mid.jpg" },
         ticket_availability: { is_sold_out: false },
       },
@@ -817,7 +817,7 @@ describe("scrapeEventbrite", () => {
         start_time: "10:00",
         end_date: "2026-06-30",
         end_time: "12:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/paint.jpg" },
         ticket_availability: { is_sold_out: false },
       },

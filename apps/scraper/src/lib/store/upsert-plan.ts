@@ -12,12 +12,18 @@ import {
 } from "../category/categorize.js";
 import { fromISO, SGT } from "../dates/sgt-time.js";
 import { readDonation } from "../handlers/_price-base.js";
+import { isDescribed } from "../handlers/eventbrite.js";
 import { parseOccurrenceText } from "../occurrences/occurrence-text-parser.js";
 import { tagAffiliateUrl } from "./affiliate.js";
 import { type ConfirmedDrift, keepConfirmed, type StoredSchedule } from "./confirmed-row.js";
 import { hasEndedPastGrace } from "./ended-grace.js";
 import { oneLine, toWellFormedText } from "./well-formed-text.js";
-import type { EventInsert, ScraperEvent, SchedulePattern } from "@sg-today/types";
+import {
+  isEventOver,
+  type EventInsert,
+  type ScraperEvent,
+  type SchedulePattern,
+} from "@sg-today/types";
 
 /** The columns of a stored row that a write may have to keep. */
 export interface StoredRow extends StoredSchedule {
@@ -54,7 +60,7 @@ export interface UpsertPlan {
    * answer for such a row went unread and the hint's recompute overwrote it.
    */
   hintLifted: Set<string>;
-  /** The `source_id`s of the confirmed events whose stored sessions stay. */
+  /** The `source_id`s whose stored sessions stay: confirmed, or not read this run (#827). */
   keepSessionsOf: Set<string>;
   /** The confirmed events for which this run read another time. */
   drifts: ConfirmedDrift[];
@@ -123,11 +129,14 @@ export function planUpsert(events: ScraperEvent[], context: UpsertContext): Upse
   const keepSessionsOf = new Set<string>();
   const drifts: ConfirmedDrift[] = [];
   const rows = events.map((ev) => {
-    const { row, lifted } = planRow(ev, context, firedKeywords);
+    const { row: read, lifted } = planRow(ev, context, firedKeywords);
     if (lifted) hintLifted.add(ev.source_id);
     const stored = context.stored.get(ev.source_id);
+    const described = stored && describedSchedule(read, stored, ev, context.nowMs);
+    if (described) keepSessionsOf.add(ev.source_id);
+    const row = { ...read, ...described };
     if (stored?.review_status !== "confirmed") return row;
-    const sessions = ev._pendingOccurrences ?? [];
+    const sessions = described ? [] : (ev._pendingOccurrences ?? []);
     const { kept, keepsSessions, drift } = keepConfirmed(row, sessions, stored, context.nowMs);
     if (keepsSessions) keepSessionsOf.add(ev.source_id);
     if (drift) drifts.push(drift);
@@ -344,6 +353,30 @@ function keepStored(
     kept.is_sold_out_known = true;
   }
   return kept;
+}
+
+/**
+ * #827: the schedule that an earlier run read in the description, for a run that did not read
+ * it while the listing says what it said then. Null when it is over: the row would be hidden,
+ * and then purged, while the event is still listed.
+ */
+function describedSchedule(
+  row: EventInsert,
+  stored: StoredRow,
+  { _descriptionUnread, source }: ScraperEvent,
+  nowMs: number,
+): Partial<EventInsert> | null {
+  if (!_descriptionUnread || !isDescribed(stored.raw_date_text, row.raw_date_text)) return null;
+  const { start_time, end_time, raw_date_text, is_recurring, recurrence_pattern } = stored;
+  if (isEventOver({ start_time, end_time, source }, nowMs)) return null;
+  return {
+    start_time,
+    end_time,
+    raw_date_text,
+    is_recurring,
+    schedule_pattern: stored.schedule_pattern as SchedulePattern | null,
+    ...("recurrence_pattern" in row && { recurrence_pattern }),
+  };
 }
 
 /**
