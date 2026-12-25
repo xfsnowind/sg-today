@@ -165,24 +165,6 @@
     {
       "currency": "SGD",
       "description": null,
-      "end_time": "2026-12-31T08:00:00.000Z",
-      "image_url": "https://images.unsplash.com/photo-1686626348357-c018fda3a60d?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3wxMjQyMjF8MHwxfHNlYXJjaHw4fHxxdWV1ZXxlbnwwfHx8fDE3ODkzNzczODF8MA&ixlib=rb-4.1.0&q=80&w=1080",
-      "is_free": true,
-      "is_sold_out": false,
-      "is_sold_out_known": false,
-      "price_max": null,
-      "price_min": null,
-      "raw_date_text": "2026-12-31T01:00:00.000Z",
-      "source": "luma",
-      "source_id": "evt-daKCu2nqF7e1ILT",
-      "source_url": "https://luma.com/3iu15nnf",
-      "start_time": "2026-12-31T01:00:00.000Z",
-      "ticket_url": "https://luma.com/3iu15nnf",
-      "title": "Creative Building with Meng To Waitlist"
-    },
-    {
-      "currency": "SGD",
-      "description": null,
       "end_time": "2026-12-28T14:00:00.000Z",
       "image_url": "https://images.lumacdn.com/uploads/a3/b6fbfb02-14fc-48dc-8020-64d58fb29e63.jpg",
       "is_free": true,
@@ -293,7 +275,6 @@
   "requests": [
     "GET https://luma.com/25dcqvqb",
     "GET https://luma.com/2klx0g0t",
-    "GET https://luma.com/3iu15nnf",
     "GET https://luma.com/5adiodpb",
     "GET https://luma.com/5kqs6tlg",
     "GET https://luma.com/discover/singapore/ai",
@@ -322,10 +303,21 @@
     "GET https://luma.com/yvj6rc8n"
   ],
   "result": {
-    "created": 16,
-    "found": 16,
+    "created": 15,
+    "found": 15,
     "updated": 0
   },
-  "structureWarnings": [],
+  "structureWarnings": [
+    {
+      "count": 1,
+      "detail": "evt-daKCu2nqF7e1ILT only collects names, so it is not on the site",
+      "kind": "no-event",
+      "sample": "Creative Building with Meng To Waitlist",
+      "selector": "pages that only collect names",
+      "source": "luma",
+      "subject": "evt-daKCu2nqF7e1ILT",
+      "url": "https://luma.com/3iu15nnf"
+    }
+  ],
   "unrecorded": []
 }

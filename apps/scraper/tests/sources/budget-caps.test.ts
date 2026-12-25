@@ -49,6 +49,7 @@ import {
   esplanadeUrl,
   eventbriteEvent,
   gbtbItem,
+  jsonLd,
   kallangPage,
   kallangShows,
   lumaEntry,
@@ -118,7 +119,7 @@ const lumaSite = (listed: number): Record<string, Body | Answer> => {
     [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: popular } } }),
     [`${LUMA}/discover/singapore/`]: (url) =>
       page(nextData({ initialEvents: categories.shift() }), url),
-    [`${LUMA}/meetup-`]: "<html></html>",
+    [`${LUMA}/meetup-`]: jsonLd({}),
   };
 };
 /** Card `n` of nparks, on a day that exists whatever `n` is. */
