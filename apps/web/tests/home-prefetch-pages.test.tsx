@@ -54,12 +54,12 @@ beforeEach(() => {
   client.props = {};
   // No page reads a table by itself, so the client has nothing to answer.
   db.connect.mockReset().mockReturnValue({});
-  // The visitor's list is cut. The read for crawlers (`part`) then finds one event.
+  // One event starts in the view, and the read of those that run already is full.
   db.read.mockReset().mockImplementation(({ part }: EventFilters) =>
     Promise.resolve({
-      data: part && part !== "starting" ? [] : [jazz],
-      dbMatchCount: 41,
-      hasMore: !part,
+      data: part === "starting" ? [jazz] : [],
+      dbMatchCount: part === "starting" ? 40 : part === "running" ? 1 : 0,
+      hasMore: part === "running",
     }),
   );
   db.readConcerts
@@ -102,10 +102,13 @@ const show = async (page: (typeof PAGES)[number]) => renderToStaticMarkup(await 
 describe.each(PAGES)("$path", (page) => {
   const { category } = page.reads as { category?: string };
 
-  it("reads its list and the concert rail, each once", async () => {
+  it("reads its list, 200 events at most, and the concert rail, each once", async () => {
     await show(page);
-    const lists = db.read.mock.calls.map(([f]) => f).filter((f) => !f.part);
-    expect(lists).toEqual([{ ...page.reads, limit: 200 }]);
+    expect(db.read.mock.calls.map(([f]) => f)).toEqual([
+      { ...page.reads, part: "starting", limit: 200 },
+      { ...page.reads, part: "running", limit: 199 },
+      { ...page.reads, part: "over", limit: 199 },
+    ]);
     expect(db.readConcerts.mock.calls.map(([q]) => q)).toEqual([
       expect.objectContaining({ orderBy: "on_sale_at" }),
       expect.objectContaining({ source: "sportshub" }),

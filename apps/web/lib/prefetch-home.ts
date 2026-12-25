@@ -1,8 +1,8 @@
 import type { Event } from "@sg-today/types";
-import { getEvents } from "@sg-today/supabase-client";
-import { fetchFirstEvents, firstEventsFirst } from "@/lib/fetch-first-events";
+import { getEvents, type ViewPart } from "@sg-today/supabase-client";
+import { byStartAsc } from "@/lib/concert-rail-rank";
 import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
-import { MAX_LISTED_EVENTS, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
+import type { CategoryParam, DateParam } from "@/lib/ssg-constants";
 
 /** The first list of a page that renders `<HomeClient>`, under the names of its props. */
 export interface HomePrefetch {
@@ -25,6 +25,44 @@ export const EMPTY_PREFETCH: HomePrefetch = {
   initialHasMore: false,
 };
 
+/** One-off events in the first list. The HTML of the page holds all of them. */
+const MAX_ONE_OFFS = 200;
+
+/**
+ * The first list of a view: its rows in the order of `getEvents`, without the one-off
+ * events that have no place. What starts in the view and what runs already are each sure
+ * of half the places. When one of them took all, cards or the exhibition rail were
+ * missing until the browser had read the whole view, and the page jumped (#810).
+ */
+async function readFirstList(
+  supabase: Parameters<typeof getEvents>[0],
+  view: { date: DateParam; category?: CategoryParam },
+) {
+  const read = (part: ViewPart, limit: number) => getEvents(supabase, { ...view, part, limit });
+
+  const starting = await read("starting", MAX_ONE_OFFS);
+  const oneOffs = starting.data.filter((e) => !e._occurrence_date);
+  const running = await read("running", Math.max(MAX_ONE_OFFS / 2, MAX_ONE_OFFS - oneOffs.length));
+  const listed = [...oneOffs.slice(0, MAX_ONE_OFFS - running.data.length), ...running.data];
+  const pages = [starting, running];
+  if (listed.length < MAX_ONE_OFFS) {
+    const over = await read("over", MAX_ONE_OFFS - listed.length);
+    listed.push(...over.data);
+    pages.push(over);
+  }
+  listed.sort((a, b) => byStartAsc(a, b) || (a.id < b.id ? -1 : 1));
+
+  // As in `getEvents`, an event in both reads is listed once, as the one-off.
+  const ids = new Set(listed.map((e) => e.id));
+  const sessions = starting.data.filter((e) => e._occurrence_date && !ids.has(e.id));
+  return {
+    events: [...listed, ...sessions],
+    count: pages.reduce((sum, page) => sum + page.dbMatchCount, 0),
+    hasMore:
+      pages.some((page) => page.hasMore) || oneOffs.length + running.data.length > MAX_ONE_OFFS,
+  };
+}
+
 /**
  * The list and the concert rail of a home page view, read together. The rail
  * needs its own read: the list is bounded by a date and concerts run months
@@ -36,30 +74,14 @@ export async function prefetchHome(
   view: { date: DateParam; category?: CategoryParam },
 ): Promise<HomePrefetch> {
   const [list, rail] = await Promise.all([
-    getEvents(supabase, { ...view, limit: 200 }),
+    readFirstList(supabase, view),
     fetchHomeConcerts(supabase, { category: view.category }),
   ]);
   return {
-    initialEvents: list.data,
-    initialCount: list.dbMatchCount,
+    initialEvents: list.events,
+    initialCount: list.count,
     initialConcerts: rail.concerts,
     initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
   };
-}
-
-/**
- * The events of that view as the JSON-LD and the hidden list name them, in the order
- * of `fetchFirstEvents`. A `list` that is cut has the 200 events that started first,
- * and the ones that run for months can take all of its places. What starts in the
- * view is then read again, without the sessions, which `list` has.
- */
-export async function eventsForCrawlers(
-  supabase: Parameters<typeof getEvents>[0],
-  view: { date: DateParam; category?: CategoryParam },
-  list: Pick<HomePrefetch, "initialEvents" | "initialHasMore">,
-): Promise<Event[]> {
-  if (!list.initialHasMore) return firstEventsFirst(list.initialEvents, view.date);
-  const sessions = list.initialEvents.filter((e) => e._occurrence_date);
-  return (await fetchFirstEvents(supabase, view, MAX_LISTED_EVENTS, sessions)).events;
 }

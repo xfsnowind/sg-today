@@ -38,7 +38,8 @@ vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({}) }));
 vi.mock("@sg-today/analytics", () => ({ trackEvent: vi.fn() }));
 
 const catalogue = vi.hoisted(() => ({ read: vi.fn() }));
-vi.mock("@sg-today/supabase-client", () => ({
+vi.mock("@sg-today/supabase-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sg-today/supabase-client")>()),
   getEvents: (...args: unknown[]) => catalogue.read(...args),
   getConcerts: () => Promise.resolve({ data: [], dbMatchCount: 0, hasMore: false }),
 }));
