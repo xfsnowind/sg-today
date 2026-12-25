@@ -128,6 +128,7 @@
   },
   "eventCard": {
     "soldOut": "已售罄",
+    "freeToPaid": "免费 – {price}",
     "ended": "已结束",
     "newBadge": "新",
     "ticketsOpenSoon": "即将开售",

@@ -4,7 +4,7 @@ import { memo } from "react";
 import type { ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { isSGTMidnight, type DateView, type Event } from "@sg-today/types";
+import { isSGTMidnight, paidBesideFree, type DateView, type Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { httpUrlOrNull } from "@/lib/escape-html";
 import { cardBadge, categoryChips, venueLine } from "@/lib/event-card-view";
@@ -108,8 +108,10 @@ export const EventCard = memo(function EventCard({
       ? formatDay(event.start_time, locale)
       : formatTime(event, { dateFilter, locale, now }));
 
+  const paidPrice = paidBesideFree(event);
   let priceText = "";
   if (sold) priceText = t("soldOut");
+  else if (paidPrice !== null) priceText = t("freeToPaid", { price: `$${paidPrice}` });
   else if (event.price_min != null && event.price_min > 0) {
     priceText =
       event.price_max && event.price_max !== event.price_min

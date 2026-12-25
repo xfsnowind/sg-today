@@ -159,7 +159,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-range-picker/picker-footer.tsx` | Clear, Cancel, Apply | `PickerFooter` | 54 |
 | `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections` | 252 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
-| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 212 |
+| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 214 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
 | `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 246 |
 | `event-card/overflow-sheet.tsx` | The phone's sheet with share, calendar and report | `OverflowSheet` | 101 |
@@ -175,7 +175,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
 | `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 324 |
-| `static-events.tsx` | Hidden crawler list of 20 events, in the order they come | `StaticEventsForCrawlers` | 80 |
+| `static-events.tsx` | Hidden crawler list of 20 events, in the order they come | `StaticEventsForCrawlers` | 82 |
 | `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 76 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
 | `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
@@ -196,7 +196,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `events/classify.ts` | Which rows run all day, how many cards a list makes, one row per exhibition | `isAllDayEvent`, `ALL_DAY_SOURCES`, `NO_TIME_SOURCES`, `getSingaporeHour`, `countRenderedEvents`, `dedupExhibitionEvents` | 225 |
 | `events/display.ts` | Order within a section, the time line and the "New" badge of a card | `compareForDisplay`, `hasUsableImage`, `formatTime`, `formatDay`, `isNew` | 157 |
 | `events/sections.ts` | The cards of a date view in order, and the sections they stand in, for `TimeSections` and for the pick of `prefetchHome` | `orderCards`, `cardSections`, `hasDaySections`, `isSectionEnded`, `getRangeStartDateKey`, `dayAfter` | 116 |
-| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 271 |
+| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 284 |
 | `event-card-view.ts` | What an event card shows: its badge, venue line and categories | `cardBadge`, `venueLine`, `categoryChips` | 58 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `date-range.ts` | The from/to range of a page and its URL params | `DateRange`, `parseRangeParams`, `isRangeActive` | 17 |
@@ -268,7 +268,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
 | `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
-| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 205 |
+| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 214 |
 | `markdown/events.ts` | Home and `/events/*` markdown, with an "Ongoing" section after the days | `renderEventsMarkdown` | 117 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 47 |
@@ -290,7 +290,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `scripts/check-ga4-page-views.mjs` | Manual check that GA4 counts each page view once | n/a | 108 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
-| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 570, 570 |
+| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
 
 ## Data shapes
 

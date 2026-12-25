@@ -22,7 +22,7 @@ import { phaseAListPath } from "./post-dir.js";
 import { queryEvents } from "./query.js";
 import { policyOf } from "./theme-policy.js";
 import { dateRangeOf } from "./theme-window.js";
-import { THEMES, type SelectedEvent } from "./types.js";
+import { THEMES, type Platform, type SelectedEvent } from "./types.js";
 import { loadPostRecords } from "./variety-io.js";
 import { planVariety, VARIETY_WINDOW_DAYS, type CoverKey, type VarietyPlan } from "./variety.js";
 
@@ -36,9 +36,9 @@ export interface ListedEvent extends Omit<SelectedEvent, "source_url"> {
   source: string | null;
   source_url: string | null;
   /**
-   * The price to print. "unknown" means the source's fields disagree or quote
-   * no amount: print 详情见官网 / "See Official Page", and never read a free
-   * claim from `price` or `is_free` alone.
+   * The price to print, in the language of the post. "unknown" means the
+   * source's fields disagree or quote no amount: print 详情见官网 / "See Official
+   * Page", and never read a free claim from `price` or `is_free` alone.
    */
   price_fact: PriceFact;
   /** The Chinese venue name. A name left in English has no known translation; do not make one up. */
@@ -87,7 +87,7 @@ export async function selectPost(
     candidates: candidates.length,
     picked,
     dateRange: dateRangeOf(picked),
-    events: picked.map(listedEvent),
+    events: picked.map((e) => listedEvent(e, platform)),
     coverSignals,
     coverRanked,
     // Rotated against the platform's posts on disk, the placeholders of this
@@ -104,14 +104,14 @@ export async function selectPost(
   };
 }
 
-function listedEvent(e: Event): ListedEvent {
+function listedEvent(e: Event, platform: Platform): ListedEvent {
   const shown = toSelectedEvent(e);
   return {
     ...shown,
     description: e.description ?? "",
     source: e.source,
     source_url: e.source_url,
-    price_fact: priceFact(shown),
+    price_fact: priceFact(shown, platform === "rednote" ? "zh" : "en"),
     venue_zh: localizeVenueZh(shown.venue),
   };
 }

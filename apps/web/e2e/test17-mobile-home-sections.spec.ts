@@ -37,6 +37,9 @@ test.describe("E2E-08 time sections and cards (mobile)", () => {
       await expect(
         page.getByRole("link", { name: new RegExp(`E2E yoga ${DAY}`) }),
       ).not.toContainText("$");
+      await expect(
+        page.getByRole("link", { name: new RegExp(`E2E night ${DAY} 0`) }),
+      ).toContainText("Free – $19");
     });
 
     await test.step("View all expands to 12, the bottom Collapse returns to 10", async () => {

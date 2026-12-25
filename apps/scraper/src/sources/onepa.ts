@@ -246,6 +246,10 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
   // OnePA's new API gives a trustworthy price (unlike the old /pacesapi
   // listing, which always returned 0). min===0 && max===0 means free.
   const isFree = minPrice === 0 && maxPrice === 0;
+  // A 0 below a higher price is no ticket that anybody can have: it is the rate of toddlers,
+  // seniors or residents, or has no reason at all (a pedal boat for hire, 0 to 12). The listing
+  // does not say which (#869), so the lowest price is unknown.
+  const lowestPrice = minPrice === 0 && maxPrice ? null : minPrice;
 
   const cancelled = flagSet(xp.Cancelled);
   const venueLabel = xp.Outlet?.Name ?? xp.Venue ?? null;
@@ -278,7 +282,7 @@ function mapItemToEvent(item: OnepaItem): ScraperEvent | null {
     // or null flag is no reading.
     ...(cancelled && { is_sold_out_known: true }),
     ...(xp.Cancelled != null && { _soldOutObserved: true }),
-    price_min: minPrice,
+    price_min: lowestPrice,
     price_max: maxPrice,
     currency: "SGD",
     ticket_url: sourceUrl,
