@@ -206,7 +206,7 @@ const PLACES: Place[] = [
     rest: {
       [`${LUMA}/singapore`]: nextData({ initialData: { data: { events: [lumaEntry(1)] } } }),
       [`${LUMA}/discover/singapore/`]: nextData({ initialEvents: [] }),
-      [`${LUMA}/meetup-`]: "<html></html>",
+      [`${LUMA}/meetup-`]: jsonLd({}),
     },
   },
   {

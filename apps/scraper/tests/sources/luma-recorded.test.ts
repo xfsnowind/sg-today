@@ -24,6 +24,7 @@ it("turns the recorded listing, category and detail pages into these rows", asyn
   const run = await replayRecording("luma", scrapeLuma);
 
   expect(run.unrecorded).toEqual([]);
-  expect(run.events).toHaveLength(16);
+  // One of the 16 collects names for a workshop without a date (#891).
+  expect(run.events).toHaveLength(15);
   await expect(stableJson(run)).toMatchFileSnapshot("./__golden__/luma.json");
 });
