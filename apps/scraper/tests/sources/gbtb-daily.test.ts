@@ -20,6 +20,10 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { applyDateAutoFix } from "../../src/lib/autofix/date-backstop.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { planUpsert } from "../../src/lib/store/upsert-plan.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 import { takeUpserted } from "../helpers/upsert-capture.js";
@@ -77,23 +81,48 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers());
 
 describe("a gbtb show that is on every day", () => {
-  it.each([
-    ["with more shows on some days", RHAPSODY],
-    ["with the same shows on every day", DAILY + PLACE],
-  ])("has its shows today and on each of the 31 days after: %s", async (_, info) => {
+  const EVERY_DAY = ["19:45", "20:45"];
+  it.each<[string, string, (day: string) => string[]]>([
+    [
+      // Until #868 the additional shows were not on the site at all.
+      "with more shows on some days",
+      RHAPSODY,
+      (day) => {
+        if (day <= "2026-12-27") return ["19:10", ...EVERY_DAY, "21:35"];
+        return day <= "2027-01-03" ? [...EVERY_DAY, "21:35"] : EVERY_DAY;
+      },
+    ],
+    ["with the same shows on every day", DAILY + PLACE, () => EVERY_DAY],
+  ])("has its shows today and on each of the 31 days after: %s", async (_, info, showsOn) => {
     const row = await scrape(info);
 
     const shows = row._pendingOccurrences ?? [];
     const days = [...new Set(shows.map((o) => o.date))];
     expect(days).toHaveLength(32);
     expect([days[0], days[7], days.at(-1)]).toEqual(["2026-12-24", "2026-12-31", "2027-01-24"]);
-    for (const day of days) {
-      expect(shows.filter((o) => o.date === day)).toEqual([
-        { date: day, start_time: "19:45", end_time: null },
-        { date: day, start_time: "20:45", end_time: null },
-      ]);
-    }
+    expect(shows).toEqual(
+      days.flatMap((date) =>
+        showsOn(date).map((start_time) => ({ date, start_time, end_time: null })),
+      ),
+    );
     expect(applyDateAutoFix).not.toHaveBeenCalled();
+  });
+
+  it("reports additional shows whose days it cannot read, and keeps the others", async () => {
+    resetStructureWarnings();
+    const MORE = "28 - 30 Dec:&nbsp;Additional show at 9.35pm";
+    const row = await scrape(DAILY + MORE + PLACE);
+
+    const starts = new Set(row._pendingOccurrences?.map((o) => o.start_time));
+    expect([...starts]).toEqual(EVERY_DAY);
+    expect(drainStructureWarnings()).toMatchObject([
+      {
+        source: "gbtb",
+        selector: "additional shows: Garden Rhapsody",
+        kind: "unwritten",
+        sample: expect.stringContaining("28 - 30 Dec"),
+      },
+    ]);
   });
 
   // With an end weeks away the site takes the row for an exhibition. With a pattern
