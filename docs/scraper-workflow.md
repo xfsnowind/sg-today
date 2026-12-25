@@ -2338,6 +2338,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   second time in the same scrape.
 - **A run starts with its next show (#849).** The time was that of the next weekday with a show, so
   a musical that opens on a Thursday at 8pm started at 2pm in the run of a Saturday.
+- **A weekly show is on on the dates of its line-up (#899).** The description of a jazz night
+  can have one: "8 & 9 Jan – Nesia Ardi", "• 05 December - Nesia". "Every Friday & Saturday" put
+  four of them on the site for 1 January 2027, when none was on. In a month that the line-up has,
+  the shows on other dates are left out, from today on. Any other month keeps every week
+  (`byLineUp`).
+  - A line-up has at least two dated lines in one month. One line, "14 Feb – Valentine's Special",
+    is a special night of a show that goes on.
+  - A date without a weekly show gives none, and the digest names it.
+  - The booking calendar has the dates too, but it is behind a queue page, so no run reads it.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
   A show more than half a year (183 days) after the run gives no session and no end. An event

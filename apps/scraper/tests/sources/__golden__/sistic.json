@@ -494,26 +494,6 @@
           "start_time": "21:00"
         },
         {
-          "date": "2026-12-25",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
-          "date": "2026-12-26",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
-          "date": "2027-01-01",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
-          "date": "2027-01-02",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
           "date": "2027-01-08",
           "end_time": "23:30",
           "start_time": "21:00"
@@ -570,7 +550,7 @@
       "source": "sistic",
       "source_id": "lite_coolcats12",
       "source_url": "https://www.sistic.com.sg/events/lite_coolcats12",
-      "start_time": "2026-12-25T21:00:00+08:00",
+      "start_time": "2027-01-08T21:00:00+08:00",
       "ticket_url": "https://www.sistic.com.sg/events/lite_coolcats12",
       "title": "Live at Cool Cats"
     },
@@ -6092,16 +6072,6 @@
         },
         {
           "date": "2026-12-26",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
-          "date": "2027-01-01",
-          "end_time": "23:30",
-          "start_time": "21:00"
-        },
-        {
-          "date": "2027-01-02",
           "end_time": "23:30",
           "start_time": "21:00"
         },
