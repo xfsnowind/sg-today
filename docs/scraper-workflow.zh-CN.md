@@ -85,7 +85,8 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 > `KNOWN_EMPTY_SOURCES`：那个集合是给我们仍在请求的源用的，它的守卫测试会把活跃的
 > 403 挡在外面。heritage.sg 的两个源自 2026-08-26 起就是这样停用的，因为该网站对数据
 > 中心 IP 返回 HTTP 403。它们已于 2026-12-25 删除，同时删除的还有因内容质量而停用的
-> reddit。它们已入库的活动会留在网站上，直到活动结束。
+> reddit。它们已入库的活动留在数据库里。其中只有两个还没结束，年份是错的，由
+> `supabase/maintenance/20261225-heritage-fest-wrong-year.sql` 下架。
 
 
 ### 1.4 Cron 调度
@@ -1142,7 +1143,7 @@ throttle 的指数退避已经处理过瞬时错误）。
 
 `processAutoFix` 永远训练在 `event.raw_date_text` 上，所以把学规则统一
 走 `applyDateAutoFix` 能让可达性变成**结构性保证**，而不是每个调用点各自
-必须做对的事。其余 16 个源不执行任何规则，因此也不该学任何规则。
+必须做对的事。其余的源不执行任何规则，因此也不该学任何规则。
 
 sistic 和 eventbrite 也直接调 DeepSeek，这些调用**有意不学**规则。2026 年
 8 月它们学过，用的辅助函数已经删掉。`inline-rule-learning-text.test.ts`
