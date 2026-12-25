@@ -61,7 +61,7 @@ These rules must be validated after every scraper change or feature update.
 | GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |
 | Sports Hub | detail page "DOORS OPEN TIME" section (show time after doors) | Most concerts have time |
 | Esplanade | anchor scan | No |
-| National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders (see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
+| National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders, and to the "When:" and "Time:" blocks of a festival programme (#864; see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
 | Visit SG | `eventStartDate` | No |
 | Zouk | Fixed 10pm SGT (nightclub) | Always (hardcoded) |
 
@@ -88,7 +88,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
   - `end_time` is null — covers shapes the scraper has nulled out (e.g. NatGallery JSON-LD with year ≥ 2099 or `start === end` at 08:00 SGT, see `looksLikePlaceholderEnd`).
   - Span ≥ 2 days AND not recurring — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00 because the real meaning is "open during museum hours" (the visitsg pattern: Tchang Ju Chi, Peacock Power, GARDEN OF SENSES, Pokémon Day-to-Night).
 - **A `sportshub` or `visitsg` event of one or two days is not all-day**, though it starts at SGT midnight (#261): it is an event of that day whose time nobody gives. It is listed with the day's events, and its card prints the date alone ("Thu, 31 Dec"). On today's page it stands in the part of the day that is now, because "Early Birds" is called ended from noon on; on the page of another day it stands in "Early Birds".
-- **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day.
+- **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day. So are the festival programmes whose page gives hours, an installation with opening hours too (#864): it is listed on each day, with the hours of that day.
 - For SISTIC: if start_time is SGT midnight after enrichment, assume no time available → hide time.
 - **Validation**: NatGallery / VisitSG / Sports Hub multi-day exhibitions must NOT appear in time-bucketed sections like "Early Birds". They belong in "Exhibitions & Attractions". (Regression history: commit 5ca44b6 broke this; commits `f55b8dc` + `e2b1f42` restored it.)
 

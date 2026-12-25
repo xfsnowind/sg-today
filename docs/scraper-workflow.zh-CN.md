@@ -2158,7 +2158,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
   Night 2027 的主页没有 Event JSON-LD，子活动页才有。
 - **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
-  相同；自己的页面已结束被跳过时，看 slug 是否相同。以前按子活动存下的
+  相同；自己的页面已结束被跳过时，看 slug 是否相同。艺术节页写出的场次会
+  交给自己的页面那一行（#864）。以前按子活动存下的
   那行不再更新，digest 会把它列在 Watch（"repeat an event that this run
   wrote under another id"），直到活动结束或那行被隐藏。
 - **已结束的活动不再重读。** sitemap 保留所有过去的活动（2026-12-23
@@ -2194,6 +2195,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   开始是 08:00 或 23:59 占位、一场又超过 4 小时，那是展览的开放时间，仍
   存成一行。首尾都是 23:59 又仍是一行的，开始存成第一天的零点，表示钟点
   未知；结束不动，只有年份 ≥ 2099 的照上面清空（#774）。
+- **钟点写在单独一栏（#864）。** 艺术节的页面把 "When:"（"16, 23, 30 Jan
+  2027"）和 "Time:"（"8–9pm"）分成两块，JSON-LD 只有第一天和最后一天。
+  `readProgrammeSessions` 给每一天的每个钟点各生成一场，开放时间也一样
+  （"Mon–Thu, 10am – 7pm | Fri–Sun, 10am – 11pm"）；这一行从第一场开始，到
+  最后一场结束为止。因此写了开放时间的装置作品每天都带着钟点列出，不再放在
+  "Exhibitions & Attractions" 里。两段文字都要能读到底，而且互相一致；否则这
+  一行仍是一段没有钟点的日期，digest 在 Watch 里写出它。"All day" 不算钟点，
+  也不写进 digest。
 
 #### sentosa / esplanade / nlb / activesg
 
