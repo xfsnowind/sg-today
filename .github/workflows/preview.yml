@@ -1,0 +1,76 @@
+name: Preview
+
+# A Cloudflare Pages preview of a PR into main, to look at the site before the
+# merge: https://pr-<number>.sg-today.pages.dev
+#
+# Only when the label `preview` is put on the PR, never on a push: a build
+# prerenders from production Supabase (about 3 MB), and every page opened on
+# the preview reads it too. Cloudflare's own Git previews built one per push
+# and were switched off for that on 2026-12-23. For a newer commit, take the
+# label off and put it on again.
+#
+# The preview has the code of the PR and the data of production, as the scraper
+# on main wrote it. Its Cloudflare environment has no variables, so the forms
+# send no mail and the admin panel can be read but not used to change anything.
+on:
+  pull_request:
+    types: [labeled]
+    branches: [main]
+
+jobs:
+  preview:
+    # A PR from a fork gets no secrets, so it could only fail.
+    if: ${{ github.event.label.name == 'preview' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Here and not at the top: another label must not cancel a running build.
+    concurrency:
+      group: preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      pull-requests: write # the comment with the address
+
+    steps:
+      # The merge commit of the PR: the site as main would have it.
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v6.1.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # The same build as deploy.yml. The GA4 id is a stand-in, so that looking
+      # at a preview does not count as visits of the site.
+      - name: Build for Cloudflare Pages
+        run: pnpm --filter @sg-today/web build:cf
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          NEXT_PUBLIC_GA4_MEASUREMENT_ID: G-PREVIEW000
+
+      # Any branch but `main` is a preview for Cloudflare. `pr-` keeps it so.
+      - name: Upload the preview
+        run: pnpm --filter @sg-today/web exec wrangler pages deploy .vercel/output/static --project-name=sg-today --branch=pr-${{ github.event.pull_request.number }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Check that it answers and comment the address
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          url="https://pr-$PR.sg-today.pages.dev"
+          for page in / /zh /concerts /contact; do
+            curl -fsS -o /dev/null --retry 12 --retry-delay 5 --retry-all-errors "$url$page"
+          done
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --body "预览网址：$url（\`${HEAD_SHA:0:8}\`）
+
+          代码是这个 PR 的，数据是线上的。表单不会发邮件，后台只能看，不能保存。要换成更新的提交，把 \`preview\` 标签去掉再加上。"
