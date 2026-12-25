@@ -1,9 +1,11 @@
 import { fetchJsonRecorded, fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
 import { reportBudgetCap } from "../lib/health/budget-cap.js";
+import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-failure-stats.js";
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
-import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
 import { isSentosaDay } from "../lib/handlers/sentosa.js";
 import {
   apiEventToEvent,
@@ -17,7 +19,18 @@ import {
   type JssComponent,
   type SentosaEvent,
 } from "../lib/handlers/sentosa-listing.js";
+import {
+  pageEnd,
+  pageStart,
+  pageTitle,
+  pageToEvent,
+  readJssState,
+  readSentosaPage,
+  sentosaEventSlug,
+  type SentosaPage,
+} from "../lib/handlers/sentosa-page.js";
 import { supabase } from "../lib/store/supabase.js";
+import { fetchAllPages } from "@sg-today/supabase-client";
 import { startOfSgtDay, type ScraperEvent } from "@sg-today/types";
 
 // P2b (audit 2026-06-21): minimum healthy scrape size before the stale-row
@@ -365,13 +378,216 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
   }
 }
 
+// ---------------------------------------------------------------------------
+// The sitemap's event pages: every event, where the two listings give a part
+// ---------------------------------------------------------------------------
+
+const SITEMAP_URL = "https://www.sentosa.com.sg/sitemap.xml";
+const PAGE_CONCURRENCY = 3;
+const DAY_MS = 86_400_000;
+
+/** The sitemap's event pages. Empty when it gave none, which is recorded. */
+async function fetchEventPageUrls(): Promise<string[]> {
+  const sitemap = await fetchTextRecorded("sentosa", SITEMAP_URL, {
+    headers: BROWSER_HEADERS,
+    record: recordListingFailure,
+  });
+  if (!sitemap.ok) {
+    console.error(`[sentosa] sitemap: ${sitemap.error ?? `HTTP ${sitemap.status}`}`);
+    return [];
+  }
+  const urls = parseSitemapXml(sitemap.body).filter((url) => sentosaEventSlug(url) !== null);
+  if (urls.length === 0) {
+    const detail = "the sitemap names no page like /en/things-to-do/events/<name>/";
+    console.error(`[sentosa] ${detail}`);
+    recordStructureWarning({
+      source: "sentosa",
+      selector: "sitemap event pages",
+      detail,
+      url: SITEMAP_URL,
+      sample: sitemap.body.slice(0, 200),
+    });
+  }
+  return urls;
+}
+
+/** A page that answers 404 is gone, not unread. */
+const isGone = (failure: { status?: number }) => failure.status === 404 || failure.status === 410;
+
+/**
+ * Read the event pages, `PAGE_CONCURRENCY` at a time. A 403 or a 429, or a batch in
+ * which nothing loads, is the site refusing us: the run stops asking, and the pages
+ * left are recorded as not requested.
+ */
+async function readEventPages(
+  urls: string[],
+): Promise<{ pages: SentosaPage[]; gone: number; unread: number }> {
+  const pages: SentosaPage[] = [];
+  const failed: Array<Omit<FetchFailure, "count">> = [];
+  let refused = false;
+  for (let i = 0; i < urls.length && !refused; i += PAGE_CONCURRENCY) {
+    const failedBefore = failed.length;
+    const batch = urls.slice(i, i + PAGE_CONCURRENCY).map((url) =>
+      fetchTextRecorded("sentosa", url, {
+        headers: BROWSER_HEADERS,
+        record: (failure) => failed.push(failure),
+      }),
+    );
+    for (const page of await Promise.all(batch)) {
+      // After a redirect the page belongs to the address it came from.
+      if (page.ok) pages.push(readSentosaPage(page.finalUrl, page.body));
+    }
+    const lost = failed.slice(failedBefore).filter((f) => !isGone(f));
+    refused =
+      lost.length === PAGE_CONCURRENCY || lost.some((f) => f.status === 403 || f.status === 429);
+    if (refused) {
+      const left = urls.slice(i + PAGE_CONCURRENCY);
+      console.error(`[sentosa] event pages refused; ${left.length} not requested`);
+      const error = "not requested, the site refused the pages before it";
+      failed.push(...left.map((url) => ({ source: "sentosa", url, error })));
+    }
+  }
+  const gone = failed.filter(isGone).length;
+  recordSweepFailures(failed, urls.length, {
+    fewEscalate: refused,
+    answered: pages.length + gone,
+  });
+  return { pages, gone, unread: failed.length - gone };
+}
+
+interface StoredRow {
+  source_id: string;
+  source_url: string | null;
+  end_time: string | null;
+}
+
+/**
+ * The stored rows by their page's slug. An event page does not carry the GUID that the
+ * listings use as id and our rows are stored under, so a page finds its row by address;
+ * an event with no row yet is stored under its slug.
+ *
+ * Throws when the rows cannot be read: written blind, every event of the site would get
+ * a second row.
+ */
+async function loadStoredRows(): Promise<Map<string, StoredRow>> {
+  const { rows } = await fetchAllPages<StoredRow>(async (offset, pageSize) => {
+    const { data, count, error } = await supabase
+      .from("events")
+      .select("source_id, source_url, end_time", { count: "exact" })
+      .eq("source", "sentosa")
+      .order("id")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw new Error(`[sentosa] reading the stored rows failed: ${error.message}`);
+    return { rows: data ?? [], total: count };
+  });
+  const bySlug = new Map<string, StoredRow>();
+  for (const row of rows) {
+    const slug = sentosaEventSlug(row.source_url);
+    if (slug && !bySlug.has(slug)) bySlug.set(slug, row);
+  }
+  return bySlug;
+}
+
+/** Each event under the id its page's row is stored with, if it has one. */
+function withStoredIds(events: ScraperEvent[], stored: Map<string, StoredRow>): ScraperEvent[] {
+  const ids = new Set([...stored.values()].map((row) => row.source_id));
+  return events.map((event) => {
+    if (ids.has(event.source_id)) return event;
+    const row = stored.get(sentosaEventSlug(event.source_url) ?? "");
+    return row ? { ...event, source_id: row.source_id } : event;
+  });
+}
+
+/**
+ * Compare the pages with the count the site's own listing gives, so a sitemap that stops
+ * naming new events does not read as a quiet month. `held` counts the pages not known to
+ * be over.
+ */
+async function checkAgainstListing(held: number): Promise<void> {
+  const html = await fetchJssPage();
+  if (html === null) return;
+  const placeholders = readJssState<JssState>(html)?.sitecore?.route?.placeholders ?? {};
+  const listing = findEventListingComponent(Object.values(placeholders).flat());
+  const listed = parseResultCount(listing?.fields?.eventsResults?.resultCount);
+  if (listed !== null && listed <= held) return;
+  reportWrongPage(
+    "sitemap event pages against EventListing resultCount",
+    listed === null
+      ? "the events page gives no usable resultCount, so the run cannot tell whether the sitemap names every event"
+      : `the events page lists ${listed} events and the sitemap's pages hold ${held}, so the sitemap misses some`,
+  );
+}
+
+/** The events of the sitemap's pages, or null when no page gave one. */
+async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collected | null> {
+  const urls = await fetchEventPageUrls();
+  if (urls.length === 0) return null;
+  const { pages, gone, unread } = await readEventPages(urls);
+  reportMissingFields({
+    source: "sentosa",
+    list: "event page __JSS_STATE__ context.pageData.dataSourceFields",
+    url: pages[0]?.url ?? SITEMAP_URL,
+    events: pages,
+    fields: {
+      "eventName.value": pageTitle,
+      "startDate.value": pageStart,
+      "endDate.value": pageEnd,
+    },
+    nameOf: (page) => sentosaEventSlug(page.url) ?? page.url,
+  });
+
+  const today = startOfSgtDay(new Date()).getTime();
+  const events: ScraperEvent[] = [];
+  const unwritten = new Set<string>();
+  let over = 0;
+  for (const page of pages) {
+    const slug = sentosaEventSlug(page.url);
+    const row = stored.get(slug ?? "");
+    const event = pageToEvent(page);
+    if (!event?.end_time) {
+      if (slug) unwritten.add(row?.source_id ?? slug);
+      continue;
+    }
+    const lastDay = Date.parse(event.end_time);
+    // The listing can still count an event that ended last night.
+    if (lastDay < today - DAY_MS) over++;
+    // The sitemap keeps past events. One that is over is written only to end a stored
+    // row the site still shows (a run cut short).
+    const shown = row && (!row.end_time || Date.parse(row.end_time) >= today);
+    if (lastDay >= today || shown) events.push(event);
+  }
+  console.log(
+    `[sentosa] Sitemap: ${urls.length} event pages, ${pages.length} read, ${events.length} events to store`,
+  );
+  if (events.length === 0) return null;
+
+  await checkAgainstListing(urls.length - gone - over);
+  return {
+    events: withStoredIds(events, stored),
+    unwritten,
+    coverage: { read: urls.length - unread, total: urls.length, unit: "event pages" },
+  };
+}
+
 export const scrapeSentosa = defineSource({
   source: "sentosa",
-  listing: "partial",
+  listing: "complete",
   collect: collectSentosa,
 });
 
-async function collectSentosa(): Promise<PartlyCollected | null> {
+/** A run on the fallback read a part of the listing, so no row can be called abandoned. */
+const FALLBACK_COVERAGE = { read: 0, total: null, unit: "event pages" };
+
+/**
+ * The sitemap's event pages first. The API and the events page behind it are the
+ * fallback for a run in which no event page can be read: the API refuses unsigned
+ * requests since at least 2026-09-27, and the events page embeds only its first 9 events.
+ */
+async function collectSentosa(): Promise<Collected | null> {
+  const stored = await loadStoredRows();
+  const fromPages = await collectEventPages(stored);
+  if (fromPages) return fromPages;
+
   const now = new Date();
   const currentMonth = now.getMonth() + 1; // 1-12
   const nextMonth = currentMonth === 12 ? 1 : currentMonth + 1;
@@ -408,13 +624,22 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
 
   // If API returned events, use them
   if (allEvents.length > 0) {
-    const inserts = allEvents.flatMap((ev) => apiEventToEvent(ev) ?? []);
+    const inserts = withStoredIds(
+      allEvents.flatMap((ev) => apiEventToEvent(ev) ?? []),
+      stored,
+    );
+    // An event that gives no day is still listed: the sweep leaves its row alone.
+    const listedIds = new Set([...seen, ...inserts.map((ev) => ev.source_id)]);
 
     console.log(`[sentosa] Total events collected (API): ${inserts.length}`);
     // Stale-row sweep: P2b (audit 2026-06-21). Runs only after a healthy
     // API scrape — the JSS fallback path (below) is skipped because an API
     // outage means the seen set is unreliable.
-    return { events: inserts, afterwards: () => sweepStaleSentosaRows(seen) };
+    return {
+      events: inserts,
+      coverage: FALLBACK_COVERAGE,
+      afterwards: () => sweepStaleSentosaRows(listedIds),
+    };
   }
 
   // API returned nothing — try JSS fallback
@@ -427,5 +652,5 @@ async function collectSentosa(): Promise<PartlyCollected | null> {
   }
 
   console.log(`[sentosa] Total events collected (JSS fallback): ${jssInserts.length}`);
-  return { events: jssInserts };
+  return { events: withStoredIds(jssInserts, stored), coverage: FALLBACK_COVERAGE };
 }
