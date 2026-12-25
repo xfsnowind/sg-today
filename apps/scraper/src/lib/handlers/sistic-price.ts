@@ -17,7 +17,10 @@
  * and the API figure stands.
  */
 import type { ScraperEvent } from "@sg-today/types";
+import { sgtDate } from "../dates/sgt-time.js";
+import { FREE_ADMISSION_RE } from "./_price-base.js";
 import type { SisticDetailResponse } from "./sistic-detail.js";
+import { parseSisticRunEnd } from "./sistic.js";
 
 /** Tiers sold only to a specific group, not to the public. */
 const RESTRICTED_TIER_RE = /wheelchair/i;
@@ -114,6 +117,15 @@ function plainText(html: string): string {
     .replace(/&nbsp;/g, " ");
 }
 
+/** Whether the pricing text has a number within $1 of `price`: 31 for a S$31.50 tier. */
+function isWritten(price: number, html: string): boolean {
+  const numbers = plainText(html).match(/\d[\d,]*(?:\.\d+)?/g) ?? [];
+  return numbers.some((n) => isNear(Number(n.replace(/,/g, "")), price));
+}
+
+/** The listing rounds to whole dollars. */
+const isNear = (a: number, b: number) => Math.abs(a - b) < 1;
+
 /**
  * The cheapest regular tier when the listing floor is a promotion price.
  *
@@ -136,10 +148,7 @@ export function regularFloorOverPromotion(
   apiMax: number | null,
 ): number | null {
   if (!ticketPricingHtml || apiMin == null || apiMin <= 0 || promotionCount <= 0) return null;
-  const numbers = [...plainText(ticketPricingHtml).matchAll(/\d[\d,]*(?:\.\d+)?/g)].map((m) =>
-    Number(m[0].replace(/,/g, "")),
-  );
-  if (numbers.some((n) => Math.abs(n - apiMin) < 1)) return null;
+  if (isWritten(apiMin, ticketPricingHtml)) return null;
   const amounts = regularTierAmounts(ticketPricingHtml);
   if (amounts.length === 0) return null;
   const floor = Math.min(...amounts);
@@ -227,10 +236,98 @@ export function regularFloorOverDealTier(
   return floor;
 }
 
+// ─────────────────────────────────────────────────────────────────────────────
+// A fourth ADDED pass (#892), over the figure that the three above end with.
+
+/** Tickets for more than one, for an age or a status, and a dog's (dogcruise). */
+const NOT_FOR_ONE_ADULT_RE = new RegExp(
+  [
+    SUBSET_TIER_LABEL_RE.source,
+    String.raw`\bsnr\b|\belderly\b|\bchild(?:ren)?\b|\bkids?\b|\byouths?\b|\bunder\s+\d|\bdogs?\b`,
+    String.raw`(?<!\bnon[\s-]*)\bmembers?\b`,
+    String.raw`\bpackage\s+of\s+\d|\b\d+\s+adults?\b`,
+  ].join("|"),
+  "i",
+);
+/** A line that is for everyone too: "Adult or child", "S$25 (Standard) / S$19 (Concession)". */
+const FOR_EVERYONE_RE = /(?<!\d\s*)\badults?\b|\b(?:standard|general|public)\b/i;
+/** "20 Dec 2026", "30th Nov 2026". */
+const DAY_RE = /(\d{1,2})(?:st|nd|rd|th)?\s+([a-z]{3,9})\s+(20\d{2})/gi;
+
+/** Whether `line` ends a sale before `today`: "(Until 30th Nov 2026, 12PM)", "24 Aug 2026 - 13 Sep 2026". */
+function endsBefore(today: string, line: string): boolean {
+  const days = [...line.matchAll(DAY_RE)].flatMap(
+    ([, day, month, year]) => parseSisticRunEnd(`${day} ${month} ${year}`)?.slice(0, 10) ?? [],
+  );
+  const isEnd = days.length > 1 || (days.length > 0 && /\b(?:until|till)\b/i.test(line));
+  return isEnd && days.every((day) => day < today);
+}
+
+/**
+ * The prices of the page, apart for the tickets that one adult can buy alone today and for the
+ * others. Every line with a price counts, in whatever form: "S$17 - Adult", "- S$98, S$78". The days
+ * of a sale can stand on a line of their own, and hold for the prices right below it.
+ */
+function pricesOf(html: string, today: string): { ordinary: number[]; others: number[] } {
+  const prices = { ordinary: [] as number[], others: [] as number[] };
+  let isOver = false;
+  for (const line of htmlLines(html, { decodeAmp: true })) {
+    const amounts = amountsIn(line);
+    if (amounts.length === 0) {
+      isOver = endsBefore(today, line);
+      continue;
+    }
+    const isOther =
+      isOver ||
+      endsBefore(today, line) ||
+      RESTRICTED_TIER_RE.test(line) ||
+      DEAL_OR_ADDON_LABEL_RE.test(line) ||
+      NON_TICKET_LABEL_RE.test(line.slice(0, line.indexOf("$"))) ||
+      (NOT_FOR_ONE_ADULT_RE.test(line) && !FOR_EVERYONE_RE.test(line));
+    prices[isOther ? "others" : "ordinary"].push(...amounts);
+  }
+  return prices;
+}
+
+/**
+ * The cheapest ticket that one adult can buy alone, when `floor` is no such ticket's price.
+ *
+ * On 2026-12-25 the lowest price of khufu2027 was a child's, that of lite_voiceofagen2026 an early
+ * bird's whose sale was over, and that of finalfantasy0527 one that its page does not have.
+ *
+ * Lifts the floor only when ALL hold: it is above 0; it is the price of another ticket, or no number
+ * of the page at all; no ordinary ticket costs as little; and the cheapest ordinary one is not above
+ * the highest price of the listing. So a page whose tickets are all for two (cnyws0127a) or for
+ * members keeps the figure. A seat with a restricted view is an ordinary ticket here (D35 in #69).
+ */
+export function ordinaryFloor(
+  ticketPricingHtml: string | null | undefined,
+  floor: number | null,
+  apiMax: number | null,
+): number | null {
+  if (!ticketPricingHtml || floor == null || floor <= 0) return null;
+  const { ordinary, others } = pricesOf(ticketPricingHtml, sgtDate(new Date().toISOString()));
+  const isAnothers = others.some((price) => isNear(price, floor));
+  if (!isAnothers && isWritten(floor, ticketPricingHtml)) return null;
+  if (ordinary.length === 0) return null;
+  const lowest = Math.min(...ordinary);
+  if (lowest < floor || isNear(lowest, floor)) return null;
+  return apiMax != null && lowest > apiMax ? null : lowest;
+}
+
+/** Whether the page says that an event is free which has no price in the listing (#892). */
+export function isFreeByPage(
+  event: Pick<ScraperEvent, "price_min" | "price_max">,
+  detail: SisticDetailResponse | undefined,
+): boolean {
+  const text = plainText(detail?.ticket_pricing ?? "");
+  return !event.price_min && !event.price_max && !/\d/.test(text) && FREE_ADMISSION_RE.test(text);
+}
+
 /**
  * The price floor that the detail page gives an event, or null to keep the figure of
- * the listing. The passes above, in the order they were added: each is asked only
- * when the ones before it kept that figure.
+ * the listing. The passes above, in the order they were added: each of the first three is asked
+ * only when the ones before it kept that figure, and the fourth looks at what they end with.
  */
 export function sisticDetailPriceFloor(
   event: Pick<ScraperEvent, "price_min" | "price_max" | "is_free">,
@@ -239,14 +336,14 @@ export function sisticDetailPriceFloor(
   const pricing = detail?.ticket_pricing;
   const min = event.price_min ?? null;
   const max = event.price_max ?? null;
-  if (min == null) {
-    // A listing min_price "0" also parses to null but sets is_free (aaf1126,
-    // Under 16s: Free). That free claim is not this pass's to overrule.
-    return event.is_free ? null : floorWhenListingOmitsMin(pricing, max);
-  }
-  return (
-    publicPriceFloor(pricing, min, max) ??
-    regularFloorOverPromotion(pricing, detail?.promotions?.length ?? 0, min, max) ??
-    regularFloorOverDealTier(pricing, min, max)
-  );
+  // A listing min_price "0" also parses to null but sets is_free (aaf1126,
+  // Under 16s: Free). That free claim is not this pass's to overrule.
+  if (min == null && event.is_free) return null;
+  const floor =
+    min == null
+      ? floorWhenListingOmitsMin(pricing, max)
+      : (publicPriceFloor(pricing, min, max) ??
+        regularFloorOverPromotion(pricing, detail?.promotions?.length ?? 0, min, max) ??
+        regularFloorOverDealTier(pricing, min, max));
+  return ordinaryFloor(pricing, floor ?? min, max) ?? floor;
 }

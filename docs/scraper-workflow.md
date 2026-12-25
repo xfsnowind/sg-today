@@ -2379,6 +2379,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   replaces `price_min` only when the API floor IS a restricted tier's
   price, never lowers it, never exceeds `price_max`; anything else
   (or an event without a detail this run) keeps the listing figure.
+- **The floor is a ticket that one adult can buy alone, today (#892).**
+  `ordinaryFloor` looks at what the passes before it end with. When that
+  is the price of a child, student, senior, member, bundle or dog, of a
+  sale that is over ("Valid until 20 Dec 2026", or the days on a line
+  above the prices), or no number of the page at all, the floor is the
+  cheapest other ticket of the page. Raise-only, never above `price_max`.
+  - It stands when the page has no other ticket: a bundle of two
+    (`cnyws0127a`), a member's price alone (`lite_travelsketchingworkshop01`).
+  - It stands when a line cannot be told apart: "Standard: S$30 /
+    Students: S$20" is one line with both.
+  - A seat with a restricted view counts as an ordinary ticket. Whether it
+    should is the owner's question (D35 in #69).
+  - **Known limit:** an event has one price range, so the S$48 of two
+    nights of `lite_coolcats12` is on all of its nights.
+- **"Free Entry" on the page makes an event free (#892)** when the listing
+  has no price: `lite_chinesechoralfestival9` had 0 as its highest price
+  and none as its lowest.
 - **Caps:** `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`, batch=5
   parallel detail fetches. `PAGE_SIZE=30` is the API's own ceiling —
   `limit=50` and `limit=100` return an empty body. **Both caps

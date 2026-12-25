@@ -2016,6 +2016,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   受限票档的价格时才替换 `price_min`，绝不调低、绝不超过
   `price_max`；其他情况（或本轮没有拿到 detail 的事件）保留 listing
   的数值。
+- **最低价是一个成人今天能单独买到的票（#892）。** `ordinaryFloor` 检查
+  前面几步得出的数。如果它是儿童、学生、长者、会员、套票或狗的价格，是
+  已经结束的优惠（“Valid until 20 Dec 2026”，或者日期写在价格上面一行），
+  或者页面上根本没有这个数，最低价就改成页面上其余票里最便宜的一种。
+  只抬高，绝不超过 `price_max`。
+  - 页面没有别的票时不变：两张一套（`cnyws0127a`）、只有会员价
+    （`lite_travelsketchingworkshop01`）。
+  - 一行里分不开时不变：“Standard: S$30 / Students: S$20” 一行写了两种票。
+  - 视线受阻的座位算普通票。该不该算，由仓库所有者决定（#69 的 D35）。
+  - **已知限制：** 一个活动只有一个价格范围，所以 `lite_coolcats12` 只有
+    两晚卖的 S$48 会出现在每一晚上。
+- **页面写 “Free Entry” 的活动算免费（#892）**，前提是 listing 没有价格：
+  `lite_chinesechoralfestival9` 的最高价是 0，最低价没有写。
 - **上限：** `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`、batch=5
   并发 detail 抓取。`PAGE_SIZE=30` 是 API 自身上限 ——
   `limit=50` 与 `limit=100` 都返回空 body。**两个上限都会自我

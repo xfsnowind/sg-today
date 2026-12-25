@@ -167,6 +167,7 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     ["is written without a dollar", made(20, 80, "Students: 20 dollars", "Standard: S$30")],
     ["is above a price of the page", made(20, 80, "Standard: S$30, S$15", "Students: S$20")],
     ["is the one that is for sale", made(20, 80, "Until 30 Dec 2026: S$20", "Standard: S$30")],
+    ["ends in no year", made(20, 80, "Early Bird: S$20 (until 30 Nov)", "Standard: S$30")],
     ["is for sale from a day on", made(20, 80, "From 1 Dec 2026: S$20", "VIP: S$80")],
   ])("when it %s (made up)", async (_, event) => {
     expect(await lowest(event)).toBe(20);
