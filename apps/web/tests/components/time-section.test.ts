@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { isSectionEnded, getRangeStartDateKey } from "@/components/time-section";
+import { isSectionEnded, getRangeStartDateKey } from "@/lib/events/sections";
 
 describe("isSectionEnded", () => {
   it("returns true for today when section end hour is past current hour", () => {

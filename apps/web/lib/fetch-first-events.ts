@@ -4,7 +4,7 @@ import {
   type EventFilters,
   type ViewPart,
 } from "@sg-today/supabase-client";
-import { isEventOver, type DateFilter, type Event } from "@sg-today/types";
+import { isEventOver, type DateView, type Event } from "@sg-today/types";
 import { byStartAsc } from "@/lib/concert-rail-rank";
 
 /**
@@ -16,9 +16,9 @@ import { byStartAsc } from "@/lib/concert-rail-rank";
 const MAX_STARTING_READS = 4;
 
 /**
- * The order of a list that is cut: first what starts in the window, then what
- * runs already, the one that ends first in front, last what is over. By start time
- * alone, the events that run for months hid all of today's (#753, #760, #772).
+ * The order of a date view: first what starts in the window, then what runs
+ * already, the one that ends first in front, last what is over. By start time
+ * alone, the events that run for months hid all of today's (#753, #760, #772, #810).
  */
 function inListOrder({ starting, running, over }: Record<ViewPart, Event[]>): Event[] {
   const endMs = (e: Event) => new Date(e.end_time ?? e.start_time).getTime();
@@ -29,10 +29,17 @@ function inListOrder({ starting, running, over }: Record<ViewPart, Event[]>): Ev
   ];
 }
 
-/** The events of a date view that a page has read already, in the order of {@link fetchFirstEvents}. */
-export function firstEventsFirst(events: Event[], date: DateFilter): Event[] {
-  const now = new Date();
-  const windowStart = new Date(getDateRange(date, now).start).getTime();
+/**
+ * The events of a view that a page has read already, in the order of {@link fetchFirstEvents}.
+ * `from` is the first SGT day of a custom range, which then replaces `date`.
+ */
+export function firstEventsFirst(
+  events: Event[],
+  date: DateView,
+  { now = new Date(), from }: { now?: Date; from?: string } = {},
+): Event[] {
+  const start = from ? `${from}T00:00:00+08:00` : getDateRange(date, now).start;
+  const windowStart = new Date(start).getTime();
   const rows: Record<ViewPart, Event[]> = { starting: [], running: [], over: [] };
   for (const e of events) {
     const runs = new Date(e.start_time).getTime() < windowStart;
@@ -48,14 +55,11 @@ export function firstEventsFirst(events: Event[], date: DateFilter): Event[] {
  * `events` can be longer than `limit`: it has every session of the window.
  * `truncated` says that the window holds more than the list. When that is
  * because {@link MAX_STARTING_READS} ran out, the list ends where the reading did.
- *
- * `sessions` are those of the window, from a caller that has read them.
  */
 export async function fetchFirstEvents(
   supabase: Parameters<typeof getEvents>[0],
   view: Pick<EventFilters, "date" | "category" | "from" | "to">,
   limit: number,
-  sessions?: readonly Event[],
 ): Promise<{
   /** In the order they are listed. */
   events: Event[];
@@ -79,12 +83,10 @@ export async function fetchFirstEvents(
     }
     return added;
   };
-  const withSessions = !sessions;
   const readPart = async (part: ViewPart, size: number, offset = 0) => {
-    const page = await getEvents(supabase, { ...view, part, offset, limit: size, withSessions });
+    const page = await getEvents(supabase, { ...view, part, offset, limit: size });
     return { ...page, added: add(part, page.data) };
   };
-  if (sessions) add("starting", sessions);
 
   // The first read brings every session of the window, but only the earliest
   // one-off events. So a row counts once the one-off events are read up to its start.

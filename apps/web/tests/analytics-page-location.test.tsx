@@ -81,8 +81,9 @@ const typedSearch = () => new URLSearchParams(window.location.search).get("searc
 
 /**
  * What gtag.js records in the dataLayer when the URL changes through the
- * History API, as measured with the live container (enhanced measurement's
- * history page views). gtag sends `oldUrl` as the referrer of every later hit.
+ * History API while GA4's history events are on, as measured with the live
+ * container of 2026-12-23. gtag sends `oldUrl` as the referrer of every later hit.
+ * They are off since 2026-12-25 (#398), and the redaction must hold if they come back.
  */
 const gtagSawUrlChange = (oldUrl: string, newUrl: string) => {
   const w = window as { dataLayer?: unknown[] };
