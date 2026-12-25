@@ -912,7 +912,7 @@ describe("scrapeEventbrite", () => {
 
     it("extracts cost-only price + currency via per-event ticket_classes endpoint", async () => {
       // Issue: EB's ticket_availability.minimum_ticket_price is fee-inclusive
-      // (see fetchEventbritePrice doc). The user-visible cost lives in
+      // (see fetchEventbriteTickets doc). The user-visible cost lives in
       // ticket_classes[].cost.value (cents). This test pins that contract.
       const ev = [
         {
@@ -1080,7 +1080,7 @@ describe("scrapeEventbrite", () => {
     // After the fee-inclusive bug fix: paid events ALWAYS trigger a
     // per-event ticket_classes fetch, even when search-API exposed a price.
     // Reason: search-API price is fee-inclusive (cost + EB service fee)
-    // and unsafe — see fetchEventbritePrice docstring.
+    // and unsafe — see fetchEventbriteTickets docstring.
     it("ALWAYS re-enriches paid events via per-event fetch (search price is fee-inclusive)", async () => {
       const paidWithSearchPrice = [
         {

@@ -8,7 +8,6 @@ import {
 } from "../lib/dates/schedule-parser.js";
 import { sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
-import type { PriceOrFree } from "../lib/handlers/_price-base.js";
 import {
   appendDescriptionExcerpt,
   applyDescribedTimes,
@@ -17,12 +16,13 @@ import {
   hasLocationSignal,
   isLocatedInSingapore,
   isSingaporeEvent,
-  priceFromTicketClasses,
+  readTicketClasses,
   selectDescriptionCandidates,
   startsAfterRun,
   toUtc,
   type EventbriteResult,
   type ListedRun,
+  type TicketReading,
 } from "../lib/handlers/eventbrite.js";
 import { recordAnswerCacheFailure } from "../lib/deepseek/answer-cache-failure.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
@@ -179,7 +179,8 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
 }
 
 /**
- * Fetch ticket-level prices for a single Eventbrite event.
+ * Fetch what the tickets of a single Eventbrite event say: its price and
+ * whether it is sold out.
  *
  * IMPORTANT: this reads the per-event `/ticket_classes/` endpoint, NOT the
  * `ticket_availability.minimum_ticket_price` field. Why: EB's
@@ -193,11 +194,11 @@ export async function fetchEventbriteDescription(id: string): Promise<string | n
  * service fee ($24.99–$58.46) is bundled into those numbers. Reading
  * `ticket_classes[].cost.value` instead gives the user-visible price.
  *
- * Returns null when no usable ticket cost is available; `{0, 0, SGD,
- * true}` when the API explicitly marks the event free. Rejects as
- * `fetchDetail` does.
+ * Returns null when the answer lists no ticket. The price is null when no
+ * usable ticket cost is available, and `{0, 0, SGD, true}` when the API
+ * explicitly marks the event free. Rejects as `fetchDetail` does.
  */
-export async function fetchEventbritePrice(id: string): Promise<PriceOrFree | null> {
+async function fetchEventbriteTickets(id: string): Promise<TicketReading | null> {
   if (!API_KEY) return null;
   // The expand stays in the recorded url: it tells this request from the
   // description request for the same event.
@@ -208,7 +209,7 @@ export async function fetchEventbritePrice(id: string): Promise<PriceOrFree | nu
     url,
     `${url}&token=${API_KEY}`,
     "is_free|ticket_classes",
-    priceFromTicketClasses,
+    readTicketClasses,
     ACCEPT_JSON,
   );
 }
@@ -432,24 +433,36 @@ async function collectEventbrite(): Promise<PartlyCollected> {
   if (needsPrice.length > 0) {
     console.log(`[eventbrite] Enriching prices for ${needsPrice.length} paid events...`);
     const sweep = sweeps.price;
-    const prices = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, async ({ eb }) => {
+    const answers = await mapWithConcurrency(needsPrice, PRICE_CONCURRENCY, async ({ eb }) => {
       if (sweep.refused) return "not asked";
       sweep.requested++;
-      return fetchEventbritePrice(String(eb.id)).catch((err: unknown) => {
+      return fetchEventbriteTickets(String(eb.id)).catch((err: unknown) => {
         if (isRefused(err)) sweep.refused = true;
         throw err;
       });
     });
-    prices.forEach((price, idx) => {
+    let answered = 0;
+    let withSaleStatus = 0;
+    answers.forEach((tickets, idx) => {
       const { insert } = needsPrice[idx];
-      if (price instanceof Error || price === "not asked") {
-        if (price instanceof Error) recordDetailError(sweep, price);
+      if (tickets instanceof Error) recordDetailError(sweep, tickets);
+      else if (tickets !== "not asked") answered++;
+      if (tickets instanceof Error || tickets === "not asked" || tickets === null) {
         // No price was observed, so the row carries no price keys and
         // upsertEvents leaves the stored price alone (it writes only the
-        // columns a row carries, #186). A null would clear it.
+        // columns a row carries, #186). A null would clear it. The sold-out
+        // state stays as the search gave it, and unknown keeps the stored one.
         delete insert.price_min;
         delete insert.price_max;
-      } else if (price?.isFree) {
+        return;
+      }
+      const { price, soldOut, hasSaleStatus } = tickets;
+      if (hasSaleStatus) withSaleStatus++;
+      if (soldOut !== null) {
+        insert.is_sold_out = soldOut;
+        insert.is_sold_out_known = true;
+      }
+      if (price?.isFree) {
         // Per-event API canonical answer overrides search-API miss.
         insert.is_free = true;
         insert.price_min = null;
@@ -460,6 +473,18 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         insert.currency = price.currency;
       }
     });
+    // One event without tickets is that event's. Most of them is the API that
+    // renamed a field, and then prices and "sold out" stop moving without an error.
+    if ((answered - withSaleStatus) * 2 > answered) {
+      recordStructureWarning({
+        source: "eventbrite",
+        selector: "ticket_classes on_sale_status",
+        detail:
+          `${answered - withSaleStatus} of ${answered} events have no ticket that says whether it ` +
+          "is on sale, so the run cannot tell what is sold out, and a price can be of a ticket that is gone",
+        url: EVENT_URL,
+      });
+    }
     if (sweep.refused) {
       reportCutShort({
         source: "eventbrite",

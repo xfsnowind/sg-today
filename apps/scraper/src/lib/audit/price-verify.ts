@@ -18,6 +18,7 @@ import {
   hasFeeContextBefore,
   toNumber,
 } from "../handlers/_price-base.js";
+import { pricedTickets, type TicketClass } from "../handlers/eventbrite.js";
 import { kallangOwnPart } from "../handlers/kallang-detail.js";
 import { extractTicketBlock, parseTicketPrice } from "../handlers/natgallery-ticket.js";
 
@@ -130,11 +131,7 @@ function summariseDollars(text: string, maxLen = 120): string {
 /** What the verifier reads of `/v3/events/{id}/?expand=ticket_classes,ticket_availability`. */
 export interface EventbriteEventJson {
   is_free?: boolean;
-  ticket_classes?: Array<{
-    donation?: boolean;
-    hidden?: boolean;
-    cost?: { value?: number; currency?: string };
-  }>;
+  ticket_classes?: TicketClass[];
   ticket_availability?: {
     minimum_ticket_price?: { value?: number; currency?: string };
     maximum_ticket_price?: { value?: number; currency?: string };
@@ -143,7 +140,7 @@ export interface EventbriteEventJson {
 
 /**
  * `ticket_classes[].cost.value` is the user-visible cost in cents, what the
- * scraper stores (`src/sources/eventbrite.ts`). `ticket_availability` holds
+ * scraper stores (`src/sources/eventbrite.ts`), of the same tickets. `ticket_availability` holds
  * fee-inclusive prices (cost + EB service fee, ~5-10%) and is only the fallback
  * for an event without ticket classes. See
  * docs/audits/event/2026-06-21-price-fix-plan.md P0a. Null when the answer
@@ -152,10 +149,7 @@ export interface EventbriteEventJson {
 export function observeEventbriteApi(data: EventbriteEventJson): Observed | null {
   const apiIsFree = data.is_free === true;
   const classes = data.ticket_classes ?? [];
-  // Filter: donation tickets (free / pay-what-you-want), hidden tickets
-  // (admin-only), zero-cost RSVP rows. For a genuinely free event the
-  // entire array is donation/zero-cost.
-  const paid = classes.filter((tc) => !tc.donation && !tc.hidden && (tc.cost?.value ?? 0) > 0);
+  const paid = pricedTickets(classes);
 
   if (paid.length > 0) {
     const cents = paid.map((tc) => tc.cost!.value as number);
