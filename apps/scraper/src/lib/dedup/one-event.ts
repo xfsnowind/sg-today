@@ -226,7 +226,8 @@ const LIBRARY_OF_TITLE = /(?:@|\bat\b|\|)\s*([^@|]*? Library)\b/i;
 function libraryOf({ title, source, description }: Showing): string {
   if (source !== "nlb") return "";
   const name = LIBRARY_OF_TEXT.exec(description ?? "") ?? LIBRARY_OF_TITLE.exec(title);
-  return normalise(name?.[1] ?? "");
+  // Titles call the National Library Building by its short name.
+  return normalise(name?.[1] ?? "").replace(/^national library$/, "$& building");
 }
 
 /** The words of the place behind "@" or "at", up to a bracket, a bar or a dash. */
