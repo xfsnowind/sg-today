@@ -18,7 +18,12 @@ vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
 vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
 import { takeUpserted } from "../helpers/upsert-capture.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 interface Priced {
   min_price: string | null;
@@ -64,6 +69,7 @@ const made = (min: number, max: number | null, ...lines: string[]): Priced => ({
 
 beforeEach(() => {
   db.reset();
+  resetStructureWarnings();
   vi.useFakeTimers({ toFake: ["Date"] });
 });
 afterEach(() => {
@@ -151,6 +157,13 @@ describe("SISTIC: the lowest price is that of a ticket one adult can buy alone (
     ["a child's below that of one adult", ["1 Adult: S$35", "1 Child: S$20", "VIP: S$80"], 35],
     ["a child's or a student's", ["Child / Student: S$20", "Adult or student: S$25"], 25],
     ["a group's", ["Group of 4 adults: S$20", "Under 16s: S$22", "Adult: S$30"], 30],
+    ["a toddler's or a teenager's", ["Toddler: S$20", "Teen (13 to 17): S$25", "Adult: S$30"], 30],
+    [
+      "a child's that includes a fee",
+      ["Child (incl. booking fee): S$20", "Adult (incl. booking fee): S$30", "VIP: S$45"],
+      30,
+    ],
+    ["a child's beside a charge", ["Child: S$20", "Booking fee: S$4 a ticket", "Adult: S$30"], 30],
   ] as [string, string[], number][])("is not %s (made up)", async (_, lines, min) => {
     expect(await lowest(made(20, 400, ...lines))).toBe(min);
   });
@@ -159,6 +172,23 @@ describe("SISTIC: the lowest price is that of a ticket one adult can buy alone (
   // child's S$353.71 of the page, and 315 the adult's S$377.69.
   it("has the charges that the page has and the listing leaves out (nyecruise1226)", async () => {
     expect(await priceOf("nyecruise1226")).toEqual({ min: 377.69, max: 377.69, is_free: false });
+  });
+
+  it("has these charges in the highest price too (made up)", async () => {
+    const both = made(80, 100, "Cat 2: $95.92", "Cat 1: $119.90");
+    expect(await priceOf(both)).toMatchObject({ min: 95.92, max: 119.9 });
+    const ofThree = made(80, 200, "Child: $95.92", "Adult: $119.90", "VIP: $239.80");
+    expect(await priceOf(ofThree)).toMatchObject({ min: 119.9, max: 239.8 });
+  });
+
+  it.each([
+    [
+      "has the highest price of the listing",
+      ["Child: $80", "Adult: $95", "VIP: $100 ($119.90 nett)"],
+    ],
+    ["has no such price", ["Child: $80", "Adult: $95", "Dinner with a show: $120"]],
+  ])("keeps the highest price of the listing when the page %s (made up)", async (_, lines) => {
+    expect(await priceOf(made(80, 100, ...lines))).toMatchObject({ min: 95, max: 100 });
   });
 
   it.each([
@@ -212,8 +242,88 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     ["others, on a line with that of all", ["S$25 (Standard) / S$20 (Concession)", "VIP: S$80"]],
     ["a child, and no other is an adult's", ["Child: S$20", "Family Room: S$45"]],
     ["a child, and an adult comes with one", ["Child: S$20", "Adult & Child Bundle: S$35"]],
+    ["a child, and an adult pays for both", ["Child: S$20", "Adult & Child: S$35"]],
+    ["children and their parents", ["Kids & Parents: S$20 each", "VIP: S$35"]],
+    ["one group of seats", ["Group A: S$20", "VIP: S$35"]],
   ])("when it is that of a ticket for %s (made up)", async (_, lines) => {
     expect(await lowest(made(20, 80, ...lines))).toBe(20);
+  });
+
+  // A fee, a voucher and a deposit are what a price includes, and say nothing of who can buy it.
+  it.each([
+    [["General Admission (incl. booking fee): S$25", "VIP: S$45"]],
+    [["Advance (incl. booking fee): S$25", "At the door: S$30"]],
+    [["General Admission (includes 1 drink voucher): S$25", "VIP (includes a bottle): S$48"]],
+    [["Standard (deposit payable on site): S$25", "Premium: S$45"]],
+    [["Entry with drink voucher - $25", "Dinner set - $48"]],
+    [["Registration fee: S$25", "With event T-shirt: S$45"]],
+    [["S$25 (excludes booking fee)", "S$45 (VIP)"]],
+  ])("when it is that of %s (made up)", async (lines) => {
+    expect(await lowest(made(25, 48, ...lines))).toBe(25);
+  });
+
+  // The next ticket for one adult is that of S$25.
+  it("when the next ticket has a word for a charge in its name (made up)", async () => {
+    const event = made(20, 38, "Child: S$20", "Standard with a drink voucher: S$25", "VIP: S$38");
+    expect(await lowest(event)).toBe(20);
+  });
+
+  it.each([
+    ["children and teenagers", ["Child (4 to 6): S$20", "Teen (13 to 17): S$30"]],
+    ["toddlers and juniors", ["Toddler: S$20", "Junior: S$30"]],
+  ])("when every ticket is for %s (made up)", async (_, lines) => {
+    expect(await lowest(made(20, 30, ...lines))).toBe(20);
+  });
+
+  // One person comes to all of them.
+  it("when it is that of a package of sessions (made up)", async () => {
+    const event = made(120, 200, "Package of 4 sessions: S$120", "Unlimited pass: S$200");
+    expect(await lowest(event)).toBe(120);
+    const next = made(20, 38, "Child: S$20", "Package of 4 lessons: S$35", "Adult: S$38");
+    expect(await lowest(next)).toBe(20);
+  });
+
+  // A presale ends, and its tickets are on sale at the same price.
+  it.each([
+    [["Presale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "VIP: S$188"]],
+    [["Pre-sale", "1 Dec 2026, 10am - 3 Dec 2026, 10am", "Cat 2: S$98", "", "VIP: S$188"]],
+    [
+      [
+        "General sale: from 4 Dec 2026",
+        "Presale: 1 Dec 2026 - 3 Dec 2026",
+        "Cat 2: S$98",
+        "",
+        "Lounge: S$150",
+      ],
+    ],
+  ])("when it stands below the days of a presale that is over: %s (made up)", async (lines) => {
+    expect(await lowest(made(98, 188, ...lines))).toBe(98);
+  });
+
+  it.each([
+    ["a family room", ["Child: S$20", "Family Room: S$45"]],
+    ["a ticket with a voucher", ["Child: S$20", "Standard with a drink voucher: S$25"]],
+    ["lessons", ["Child: S$20", "Package of 4 lessons: S$35"]],
+    ["a price above the highest", ["Child: S$20", "Adult: S$90"]],
+  ])(
+    "and the digest says so, when it is a child's and the next is that of %s (made up)",
+    async (_, lines) => {
+      await priceOf(made(20, 80, ...lines));
+      const { text } = await renderHealthDigest({ structureWarnings: drainStructureWarnings() });
+      expect(text).toContain(
+        "⚠️ Watch (1):\n  - sistic: show1027: one adult cannot buy a ticket for its lowest price, S$20, " +
+          "and it is not clear from the page what one costs, so the site keeps that price.",
+      );
+    },
+  );
+
+  it.each([
+    ["is raised", ["Child: S$20", "Adult: S$30"]],
+    ["is that of every ticket", ["Child: S$20", "Student: S$30"]],
+    ["is that of anyone", ["Standard: S$20", "Family Room: S$45"]],
+  ])("and the digest says nothing, when it %s (made up)", async (_, lines) => {
+    await priceOf(made(20, 80, ...lines));
+    expect(drainStructureWarnings()).toEqual([]);
   });
 
   it("when the next price is that of a voucher (made up)", async () => {

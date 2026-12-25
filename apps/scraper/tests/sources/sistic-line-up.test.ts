@@ -22,6 +22,7 @@ import {
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 
 interface Recorded {
   listed: { alias: string; title: string; start_date: string; end_date: string };
@@ -56,12 +57,11 @@ const withLineUp = (...lines: string[]): Recorded => {
   return { listed, page: { ...page, description: `<p>${lines.join("<br>")}</p>` } };
 };
 
-/** The lines of the digest, which has them under Watch. */
+/** The lines of the digest under Watch. */
 const watched = () =>
-  drainStructureWarnings().map(({ detail, sample, kind }) => {
-    expect(kind).toBe("unwritten");
-    return sample ? `${detail}: ${sample}` : detail;
-  });
+  drainStructureWarnings()
+    .filter(({ kind }) => kind === "unwritten")
+    .map(({ detail, sample }) => (sample ? `${detail}: ${sample}` : detail));
 
 const january = (...days: number[]) => days.map((day) => `2027-01-${String(day).padStart(2, "0")}`);
 const EVERY_WEEK = ["2026-12-25", "2026-12-26"].concat(january(1, 2, 8, 9, 15, 16, 22, 23, 29, 30));
@@ -120,12 +120,20 @@ describe("SISTIC: a weekly show whose page has a line-up (#899)", () => {
     ]);
   });
 
-  it("names in the digest each show that a line-up leaves out", async () => {
-    await comingShows(recorded("lite_thejazzsocial11"));
-    expect(watched()).toEqual([
-      "lite_thejazzsocial11: its line-up has no show on some days of its weeks, so the site has none " +
-        "either: 2026-12-25, 2026-12-26, 2027-01-01, 2027-01-02",
-    ]);
+  // Nobody has to do anything about them, but one can be left out by mistake (#903).
+  it("names in one line of the digest the shows that the line-ups leave out", async () => {
+    for (const event of RECORDED) await comingShows(event);
+    const { text } = await renderHealthDigest({ structureWarnings: drainStructureWarnings() });
+    const days = "2026-12-25, 2026-12-26, 2027-01-01, 2027-01-02";
+    expect(text).toContain(
+      "✅ No action needed (1):\n" +
+        "  - sistic: 4 weekly shows are not on the site on the days that their line-up leaves out: " +
+        `The Jazz Social at The Lobby Lounge (${days}); ` +
+        `The Lobby Lounge: Live Jazz Night (${days}); ` +
+        `Live at Cool Cats (${days}); ` +
+        "Jazzing Around at The Capitol Jazz Club (2027-01-01, 2027-01-02).",
+    );
+    expect(text).not.toContain("Watch");
   });
 
   it("names a date of the line-up on which the show is not (made up)", async () => {
@@ -142,6 +150,7 @@ describe("SISTIC: a weekly show whose page has a line-up (#899)", () => {
     const event = withLineUp(
       "8 & 9 Jan – Nesia Ardi",
       "15 & 16 Jan – James Flynn",
+      "22 & 23 Jan – Jacintha",
       "More artists to be announced",
     );
     expect((await comingShows(event)).dates).toEqual([
@@ -156,7 +165,7 @@ describe("SISTIC: a weekly show whose page has a line-up (#899)", () => {
     "5 December – Album launch",
     "26 Dec – Boxing Day",
   ])("is on every week of a month that has '%s' alone (made up)", async (special) => {
-    const event = withLineUp(special, "8 & 9 Jan – Nesia Ardi", "15 & 16 Jan – James Flynn");
+    const event = withLineUp(special, ...around("15 & 16 Jan – James Flynn"));
     const { start, dates } = await comingShows(event);
     expect(start).toBe("2026-12-25T20:00:00+08:00");
     expect(dates).toEqual(["2026-12-25", "2026-12-26", ...january(8, 9, 15, 16, 22, 23, 29, 30)]);
@@ -215,12 +224,117 @@ describe("SISTIC: a weekly show whose line-up has a line that is not read (#899,
   });
 });
 
-describe("SISTIC: a weekly show whose page has dates that are no line-up (#899, made up)", () => {
-  const datesWith = async (notes: string, ...lines: string[]) => {
-    const { listed, page } = withLineUp(...lines);
-    const event = { listed, page: { ...page, event_date_notes: `<p>${notes}</p>` } };
-    return (await comingShows(event)).dates;
+/** The shows from `day` on of an event with these notes and this line-up. */
+const datesOn = async (day: string, notes: string, lines: string[], end = "Sat, 30 Jan 2027") => {
+  const { listed, page } = withLineUp(...lines);
+  const run = { event_date: `Fri, 06 Nov 2026 - ${end}` };
+  const event = {
+    listed: { ...listed, ...run, end_date: end },
+    page: { ...page, ...run, event_date_notes: `<p>${notes}</p>` },
   };
+  return (await comingShows(event, day)).dates;
+};
+
+// Whether a line-up is the whole programme is read from the page, and not from what is left of it
+// on the day of the run: 15 January was on the site until the 8th, and gone from the 9th on (#903).
+describe("SISTIC: a line-up leaves out the same shows on every day of the run (made up)", () => {
+  const FRI_SAT = "Every Friday & Saturday : 8PM - 10.30PM";
+  const FRI_TO_SUN = "Every Friday, Saturday & Sunday : 8PM - 10.30PM";
+  const THU_TO_SAT = "Every Thursday, Friday & Saturday : 8PM - 10.30PM";
+  const SATURDAYS = "Every Saturday : 8PM - 10.30PM";
+  const FULL = around("15 & 16 Jan – James Flynn");
+
+  it.each([
+    ["two special nights", FRI_SAT, ["9 Jan – Album Launch", "16 Jan – Special Guest"], []],
+    [
+      "guests on Saturdays, and a band on Fridays",
+      FRI_SAT,
+      ["Every Friday: resident trio", ...[9, 16, 23, 30].map((day) => `${day} Jan – Guest ${day}`)],
+      [],
+    ],
+    [
+      "a line-up without its Sundays",
+      FRI_TO_SUN,
+      [...FULL, "Every Sunday – Open Jam"],
+      january(1, 2),
+    ],
+    [
+      "a line-up without its Thursdays",
+      THU_TO_SAT,
+      ["Thursdays: The House Band", ...FULL],
+      january(1, 2),
+    ],
+    [
+      "a line-up with a single Friday",
+      FRI_SAT,
+      ["8 Jan – Gala", ...[9, 16, 23, 30].map((day) => `${day} Jan – Guest ${day}`)],
+      [],
+    ],
+    [
+      "guests on two weekends",
+      FRI_SAT,
+      ["8 & 9 Jan – Nesia Ardi", "22 & 23 Jan – Jacintha", "All other nights: The House Band"],
+      [],
+    ],
+    [
+      "a line-up with a weekend off",
+      FRI_SAT,
+      ["8 & 9 Jan – Nesia Ardi", "22 & 23 Jan – Jacintha", "29 & 30 Jan – Rob Collins"],
+      january(1, 2, 15, 16),
+    ],
+    [
+      "a line-up with a line that is not read",
+      FRI_SAT,
+      ["1 & 2 Jan – The Trio", "8 & 9 Jan – Jacintha", "Flynn – 15 & 16 Jan", "29 & 30 Jan – Rob"],
+      [],
+    ],
+    ["two nights that are sold out", SATURDAYS, ["2 Jan – Sold out", "16 Jan – Fully booked"], []],
+    [
+      "three nights that are sold out",
+      SATURDAYS,
+      ["2 Jan – SOLD OUT", "9 Jan – (Fully booked)", "23 Jan – sold-out!"],
+      [],
+    ],
+    [
+      "two special nights of a show on Saturdays",
+      SATURDAYS,
+      ["2 Jan – New Year Special", "16 Jan – Anniversary Night"],
+      [],
+    ],
+    [
+      "a line-up of a show on Saturdays",
+      SATURDAYS,
+      ["9 Jan – Nesia Ardi", "23 Jan – Jacintha", "30 Jan – Rob Collins"],
+      january(2, 16),
+    ],
+    [
+      "a line-up with nights that are sold out",
+      FRI_SAT,
+      around("15 & 16 Jan – SOLD OUT"),
+      january(1, 2),
+    ],
+  ])("%s", async (_, notes, lines, gone) => {
+    for (const day of ["2026-12-25", "2027-01-03", "2027-01-09", "2027-01-16", "2027-01-19"]) {
+      const everyWeek = await datesOn(day, notes, []);
+      const expected = everyWeek.filter((date) => !gone.includes(date));
+      expect({ day, dates: await datesOn(day, notes, lines) }).toEqual({ day, dates: expected });
+    }
+  });
+
+  // The weekly shows of a run that goes on for more than a year begin with the day of the run.
+  it("in a run that goes on for more than a year", async () => {
+    const lines = around("15 & 16 Jan – James Flynn").filter((line) => !line.startsWith("22"));
+    for (const day of ["2026-12-25", "2027-01-09", "2027-01-16", "2027-01-19"]) {
+      const dates = await datesOn(day, FRI_SAT, lines, "Fri, 28 Jan 2028");
+      expect(dates).toContain("2027-01-30");
+      expect(dates).not.toContain("2027-01-22");
+      expect(dates).not.toContain("2027-01-23");
+    }
+  });
+});
+
+describe("SISTIC: a weekly show whose page has dates that are no line-up (#899, made up)", () => {
+  const datesWith = (notes: string, ...lines: string[]) => datesOn("2026-12-25", notes, lines);
 
   // Talks and specials: the doors are open on the other days too.
   it.each([
