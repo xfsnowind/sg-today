@@ -3,11 +3,11 @@
  *
  * Three non-obvious things this file exists to pin:
  *
- *   1. `now` is null on first render (both ConcertRail and ConcertsClient).
- *      The server renders with the last BUILD time — Cloudflare has no ISR —
- *      so a `now` that decides list MEMBERSHIP must not exist during hydrate
- *      or React discards the subtree. Every assertion here therefore waits
- *      for `networkidle` so the effect has run. This file and its mobile
+ *   1. The render that hydrates has the time of the BUILD on /concerts, and no
+ *      clock at all in the concert rail — Cloudflare has no ISR — because a
+ *      `now` that decides list MEMBERSHIP must be the one of the HTML or React
+ *      discards the subtree. Every assertion here therefore waits for
+ *      `networkidle` so the live clock has taken over. This file and its mobile
  *      sister keep that wait on purpose (README §8b): the refetch below shows
  *      no loading state to wait for instead, and adding one would change the
  *      page.
