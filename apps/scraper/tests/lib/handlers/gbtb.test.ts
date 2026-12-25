@@ -494,12 +494,12 @@ describe("gbtb: a range with the weekdays of the year before", () => {
   afterEach(() => vi.useRealTimers());
   const readOn = (day: string, text: string) => {
     vi.useFakeTimers({ now: new Date(`${day}T03:00:00+08:00`), toFake: ["Date"] });
-    return inYearOfWeekdays(text);
+    return inYearOfWeekdays(text, "Christmas Poinsettia");
   };
   const SLIP = "Sat, 26 Dec - Sun, 27 Dec 2027  \n  10.00am - 6.00pm";
 
-  // It can still be in the calendar when it is over.
-  it.each(["2026-12-25", "2026-12-28"])("is in that year, read on %s", (day) => {
+  // It can still be in the calendar for a month after it is over.
+  it.each(["2026-12-25", "2026-12-28", "2027-01-26"])("is in that year, read on %s", (day) => {
     expect(readOn(day, SLIP)).toBe("Sat, 26 Dec - Sun, 27 Dec 2026  \n  10.00am - 6.00pm");
   });
 
@@ -523,9 +523,16 @@ describe("gbtb: a range with the weekdays of the year before", () => {
     expect(readOn("2026-12-25", text)).toBe(text);
   });
 
-  // Last year's page used again: the weekdays are the slip.
-  it("keeps the year that is written when that is nearer to today", () => {
-    expect(readOn("2027-10-01", SLIP)).toBe(SLIP);
+  // Last year's page used again: the weekdays are the slip. In the year before, the event would
+  // be over, and off the site.
+  it.each([
+    ["is over for longer than a month there", "2027-01-27", SLIP],
+    ["is over for half a year there", "2026-12-25", "Fri, 10 Jul - Sun, 12 Jul 2027"],
+    ["is on now in the year that is written", "2027-01-10", "Fri, 2 Jan - Thu, 31 Dec 2027"],
+  ])("keeps the year that is written when it %s", (_, day, text) => {
+    resetStructureWarnings();
+    expect(readOn(day, text)).toBe(text);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
 

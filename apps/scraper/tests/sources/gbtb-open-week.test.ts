@@ -231,4 +231,12 @@ it("a gbtb run with the weekdays of this year has its row and its sessions in th
   ]);
   expect(shows).toEqual(["Sat 12-26 10:00-18:00", "Sun 12-27 10:00-18:00"]);
   expect(row._pendingOccurrences![0].date).toBe("2026-12-26");
+
+  const { subject, text } = await renderHealthDigest({
+    structureWarnings: drainStructureWarnings(),
+  });
+  expect(subject).not.toContain("ACTION REQUIRED");
+  expect(text).toContain(
+    "so the site has it in that year: Quick HIIT: Sat, 26 Dec - Sun, 27 Dec 2027",
+  );
 });
