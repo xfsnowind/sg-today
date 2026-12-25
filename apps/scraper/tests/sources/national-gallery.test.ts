@@ -34,6 +34,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { readProgrammeSessions } from "../../src/lib/handlers/natgallery-when.js";
 import {
   scrapeNatGallery,
   slugFromUrl,
@@ -927,8 +928,10 @@ describe("a page that gives the days and the hours of a programme apart (#864)",
     _pendingOccurrences?: { date: string; start_time: string; end_time: string | null }[];
   }
 
-  async function scrape(days: [string, string], when: string, time: string): Promise<Row> {
-    const html = programmeHtml(days, when, time);
+  const scrape = (days: [string, string], when: string, time: string) =>
+    scrapePage(programmeHtml(days, when, time));
+
+  async function scrapePage(html: string): Promise<Row> {
     mockFetch.mockImplementation(async (u: string) => ({
       ok: true,
       status: 200,
@@ -1113,21 +1116,48 @@ describe("a page that gives the days and the hours of a programme apart (#864)",
         80,
         { "2027-03-05": FRI_SUN, "2027-03-08": MON_THU },
       ],
-    ])("%s", async (_name, when, time, count, hours) => {
-      const row = await scrape(["2027-01-15", "2027-04-04"], when, time);
+    ])("reads them: %s", (_name, when, time, count, hours) => {
+      const sessions = readProgrammeSessions({ when, time });
 
-      const byDay = new Map(sessionsOf(row)?.map((s) => s.split(" ") as [string, string]));
-      expect(row._pendingOccurrences).toHaveLength(count);
+      const byDay = new Map(sessions?.map((s) => [s.date, `${s.start_time}-${s.end_time}`]));
+      expect(sessions).toHaveLength(count);
       expect(Object.fromEntries(Object.keys(hours).map((day) => [day, byDay.get(day)]))).toEqual(
         hours,
       );
     });
 
-    // The site prints a pattern with a time on every card, and there are two times here.
-    it("states no pattern of its own", async () => {
-      const row = await scrape(["2027-01-15", "2027-01-31"], "15–31 Jan 2027", WEEK);
-      expect(row.recurrence_pattern).toBeUndefined();
+    // As for every other exhibition (#435): as a session a day it would be 80 cards.
+    it("is one row, from the first opening to the last closing, when it is open every day", async () => {
+      const row = await scrape(["2027-01-15", "2027-04-04"], "15 Jan – 4 Apr 2027", WEEK);
+
+      expect(sessionsOf(row)).toBeUndefined();
+      expect(row.is_recurring).toBeUndefined();
+      expect(instant(row.start_time)).toBe(instant("2027-01-15T10:00:00+08:00"));
+      expect(instant(row.end_time)).toBe(instant("2027-04-04T23:00:00+08:00"));
+      expect(unread()).toEqual([]);
     });
+
+    it("closes after midnight of its last day", async () => {
+      const days: [string, string] = ["2027-01-15", "2027-01-31"];
+      const row = await scrape(days, "15–31 Jan 2027", "Mon–Sun, 10am–midnight");
+      expect(instant(row.end_time)).toBe(instant("2027-02-01T00:00:00+08:00"));
+    });
+
+    // As one row it would read as open on the days between, too.
+    it("has a session for each day when it is not open every day", async () => {
+      const days: [string, string] = ["2027-01-15", "2027-01-24"];
+      const row = await scrape(days, "15–24 Jan 2027", "Fri–Sun, 10am – 11pm");
+
+      const open = [15, 16, 17, 22, 23, 24].map((day) => `2027-01-${day} 10:00-23:00`);
+      expect(sessionsOf(row)).toEqual(open);
+      expect(row.is_recurring).toBe(true);
+    });
+  });
+
+  // The site prints a pattern with a time on every card, and a run can have several times.
+  it("states no pattern of its own", async () => {
+    const row = await scrape(["2027-01-15", "2027-01-30"], "15, 30 Jan 2027", "8–9pm");
+    expect(row.recurrence_pattern).toBeUndefined();
   });
 
   it.each([
@@ -1152,6 +1182,21 @@ describe("a page that gives the days and the hours of a programme apart (#864)",
     expect(unread()).toMatchObject([
       { source: "natgallery", kind: "unwritten", url, sample: `${when} | ${time}` },
     ]);
+  });
+
+  // Without the two texts all programmes read as open day and night, and nothing says so.
+  it.each([
+    ["another tag", (html: string) => html.replaceAll(/<b>(\w+:)<\/b>/g, "<strong>$1</strong>")],
+    ["another label", (html: string) => html.replace("Time:", "Hours:")],
+    ["no such list", (html: string) => html.replace(/<ul class="page-info-list">.*?<\/ul>/s, "")],
+  ])("is named when its page has %s for the hours", async (_name, change) => {
+    const html = change(
+      programmeHtml(["2027-01-16", "2027-01-30"], "16, 23, 30 Jan 2027", "8–9pm"),
+    );
+    const row = await scrapePage(html);
+
+    expect(row.start_time).toBe("2027-01-16T00:00:00.000+08:00");
+    expect(unread()).toMatchObject([{ source: "natgallery", url }]);
   });
 
   it("stays as it was, without a word, when it is there all day", async () => {

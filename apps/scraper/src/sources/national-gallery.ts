@@ -36,13 +36,10 @@ import {
   whenLineEndsOn,
 } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
-import {
-  parseOccurrenceText,
-  type OccurrenceTextResult,
-} from "../lib/occurrences/occurrence-text-parser.js";
+import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import { generateOccurrences, sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
 import { DateTime } from "luxon";
-import { SGT, sgtDate } from "../lib/dates/sgt-time.js";
+import { dayDiff, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { isSGTMidnight, sgtParts } from "@sg-today/types";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -302,10 +299,12 @@ function isDayEndRun(start: string, end: string | null | undefined): boolean {
 /** A session longer than this is the opening hours of an exhibition, not a tour. */
 const MAX_TOUR_MINUTES = 4 * 60;
 
-/** Whether any session `When:` names is that long. "10am - 12am" is 14 hours. */
-function isOpeningHours({ startTime, endTime, occurrences = [] }: OccurrenceTextResult): boolean {
+type Hours = { [K in "start_time" | "end_time"]?: string | null };
+
+/** Whether any session is that long. "10am - 12am" is 14 hours. */
+function isOpeningHours(sessions: Hours[]): boolean {
   const minutes = (clock: string) => Number(clock.slice(0, 2)) * 60 + Number(clock.slice(3, 5));
-  return [{ start_time: startTime, end_time: endTime }, ...occurrences].some((s) => {
+  return sessions.some((s) => {
     if (!s.start_time || !s.end_time) return false;
     const length = minutes(s.end_time) - minutes(s.start_time);
     return (length > 0 ? length : length + 24 * 60) > MAX_TOUR_MINUTES;
@@ -334,7 +333,8 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
   const isRun = event.end_time && endsOnStamp(event.start_time, event.end_time);
   const isStampedRun =
     (isRun && isOpeningStamp(event.start_time)) || isDayEndRun(event.start_time, event.end_time);
-  if (isStampedRun && isOpeningHours(parsed)) return;
+  const hours = { start_time: parsed.startTime, end_time: parsed.endTime };
+  if (isStampedRun && isOpeningHours([hours, ...(parsed.occurrences ?? [])])) return;
 
   // Only lift the prose when we recovered a parseable schedule.
   event.raw_date_text = prose;
@@ -393,10 +393,21 @@ function applyWhenProse(event: ScraperEvent, prose: string | null): void {
  *
  * All sessions are kept, also those that are over: the row starts on the first day, by
  * which `repeatedProgrammes` finds the page that the programme can have besides this one.
+ * An installation that is open every day stays one row, as an exhibition does (#435).
  */
 function applyProgrammeTimes(event: ScraperEvent, html: string): void {
   if (!looksLikePlaceholderStart(event.start_time, event.end_time)) return;
   const times = extractProgrammeTimes(html);
+  if (!times && isNatGalleryProgrammeUrl(event.source_url ?? "")) {
+    recordStructureWarning({
+      source: "natgallery",
+      selector: "programme hours",
+      detail:
+        "a programme is stored without its days and hours: its page has no <b>When:</b> and " +
+        "<b>Time:</b> with a <div> behind each",
+      url: event.source_url ?? undefined,
+    });
+  }
   if (!times || /^all day$/i.test(times.time)) return;
 
   const sessions = readProgrammeSessions(times);
@@ -418,6 +429,10 @@ function applyProgrammeTimes(event: ScraperEvent, html: string): void {
     last.start_time && last.end_time
       ? sessionEndIso(last.date, last.start_time, last.end_time)
       : null;
+  const openDays = new Set(sessions.map((s) => s.date)).size;
+  const isOpenDaily = openDays > 1 && openDays === dayDiff(last.date, first.date) + 1;
+  if (isOpenDaily && isOpeningHours(sessions)) return;
+
   event.is_recurring = sessions.length > 1;
   // One session is written as well, so that a day which was taken off leaves the site.
   event._pendingOccurrences = sessions;

@@ -1813,14 +1813,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **显示的价格是现在还能买到的（#865）。** `ticket_classes` 列出活动有过的每一种票。
   价格范围只看 `on_sale_status: "AVAILABLE"` 的付费票；一种都没有时（还没开售、
   已截止、全部售罄）才看所有付费票。`2004018833277` 以前显示 "From $390"，那是已经
-  停售的一小时辅导，活动本身要 1,580。捐款、隐藏和 0 元的票从不计入。校验器
-  （`lib/audit/price-verify.ts`）读的是同一批票。
+  停售的一小时辅导，活动本身要 1,580。捐款、隐藏和 0 元的票从不计入。加购项
+  （`category: "add_on"`：停车、餐食、"Meet and Greet"）只在入场票都没有价格时才
+  计入；这种活动算不算免费见 #869。校验器（`lib/audit/price-verify.ts`）读的是
+  同一批票。
 - **售罄也从票种读（#865）。** 2026-12-25 的 419 个搜索结果都没有
   `ticket_availability`。有一种票是 `AVAILABLE` 就写"在售"，所以票放回来时已存的
   "售罄"会结束；全部是 `SOLD_OUT` 就写"售罄"，价格保留。捐款（"Buy me coffee!"）
-  不能入场，所以只剩它时活动不算在售。其余情况什么都不说，已存的状态不变：还没开售、
+  和加购项不能入场，所以只剩它们时活动不算在售。其余情况什么都不说，已存的状态不变：还没开售、
   已截止、请求失败。回答里一种票都没有时，已存的价格也不动。超过一半的回答没有带
-  销售状态的票时，structure warning（`ticket_classes on_sale_status`）说明 API 变了。
+  已知销售状态的票时，structure warning（`ticket_classes on_sale_status`）说明 API 变了。
   搜索标为免费的活动不去问，状态仍是未知。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
   （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
@@ -2214,12 +2216,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   未知；结束不动，只有年份 ≥ 2099 的照上面清空（#774）。
 - **钟点写在单独一栏（#864）。** 艺术节的页面把 "When:"（"16, 23, 30 Jan
   2027"）和 "Time:"（"8–9pm"）分成两块，JSON-LD 只有第一天和最后一天。
-  `readProgrammeSessions` 给每一天的每个钟点各生成一场，开放时间也一样
-  （"Mon–Thu, 10am – 7pm | Fri–Sun, 10am – 11pm"）；这一行从第一场开始，到
-  最后一场结束为止。因此写了开放时间的装置作品每天都带着钟点列出，不再放在
-  "Exhibitions & Attractions" 里。两段文字都要能读到底，而且互相一致；否则这
-  一行仍是一段没有钟点的日期，digest 在 Watch 里写出它。"All day" 不算钟点，
-  也不写进 digest。
+  `readProgrammeSessions` 给每一天的每个钟点各生成一场；这一行从第一场开始，
+  到最后一场结束为止。每天都开放的装置作品（"Mon–Thu, 10am – 7pm | Fri–Sun,
+  10am – 11pm"）写的是展览的开放时间，和上面一样保持一行；有几天不开的才保留
+  各场。两段文字都要能读到底，而且互相一致；否则这一行仍是一段没有钟点的日期，
+  digest 在 Watch 里写出它。"All day" 不算钟点，也不写进 digest。节目页上找不到
+  这两块时是 structure warning（`programme hours`）：页面标记变了。
 
 #### sentosa / esplanade / nlb / activesg
 

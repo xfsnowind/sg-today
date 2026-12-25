@@ -348,6 +348,7 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
   // would be that of an early bird again.
   it.each([
     ["renamed the sale status", { is_free: false, ticket_classes: [{ cost: { value: 2500 } }] }],
+    ["has other words for it", { is_free: false, ticket_classes: [{ on_sale_status: "ON_SALE" }] }],
     ["sends no tickets any more", { is_free: false }],
   ])("reports that the API %s", async (_what, changed) => {
     const sold = { is_free: false, ticket_classes: [{ on_sale_status: "SOLD_OUT" }] };
