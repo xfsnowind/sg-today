@@ -699,6 +699,107 @@ describe("one event with several pages", () => {
   });
 });
 
+/**
+ * SISTIC moves the start of a run to its next show, and the Esplanade keeps the first one. So
+ * from the second day on, the two no longer start on one day.
+ */
+describe("a show of the Esplanade that is on for several days (#876)", () => {
+  const show = (title: string, from: string, to: string): Listing => ({
+    title,
+    ...at(from, to, "esplanade"),
+  });
+  const ticket = (title: string, from: string, to: string | null = null): Listing => ({
+    title,
+    source: "sistic",
+    from,
+    to,
+  });
+
+  it.each<[string, Listing, Listing]>([
+    [
+      "one title",
+      show("Bach Collegium Japan: Handel’s Messiah", "2026-12-26 19:30", "2026-12-27 17:30"),
+      ticket("Bach Collegium Japan: Handel’s Messiah", "2026-12-27 16:00"),
+    ],
+    [
+      "a short title that SISTIC writes behind the festival",
+      show("SOLO", "2027-02-19 20:00", "2027-02-21 22:20"),
+      ticket(
+        "Esplanade Presents | Huayi 华艺节 SOLO 一部关于自由单身的音乐剧",
+        "2027-02-20 20:00",
+        "2027-02-21 00:00",
+      ),
+    ],
+    [
+      "a short title that SISTIC writes behind the orchestra",
+      show("Verdi's Requiem", "2027-04-29 19:30", "2027-04-30 21:10"),
+      ticket("SSO Gala: Verdi's Requiem", "2027-04-30 19:30"),
+    ],
+    [
+      "two weeks into the run",
+      show("Us", "2027-03-05 09:30", "2027-03-22 11:45"),
+      ticket("Esplanade Presents | PLAYtime! Us", "2027-03-19 09:30", "2027-03-22 11:45"),
+    ],
+  ])("has one card from its second day on: %s", async (_, own, sold) => {
+    expect(await shown(own, sold)).toEqual([sold.title]);
+  });
+
+  it.each<[string, Listing, Listing]>([
+    [
+      "the ticket is for a night after the run",
+      show("Bach Collegium Japan: Handel’s Messiah", "2026-12-26 19:30", "2026-12-27 17:30"),
+      ticket("Bach Collegium Japan: Handel’s Messiah", "2027-03-27 16:00"),
+    ],
+    [
+      "the ticket is for a night before the run",
+      show("Bach Collegium Japan: Handel’s Messiah", "2026-12-26 19:30", "2026-12-27 17:30"),
+      ticket("Bach Collegium Japan: Handel’s Messiah", "2026-12-20 16:00"),
+    ],
+    [
+      "the ticket is for another place",
+      show("Mandarin Music Storytelling", "2027-01-08 19:30", "2027-01-20 21:30"),
+      ticket("Mandarin Music Storytelling @ Tampines West", "2027-01-10 11:00"),
+    ],
+    [
+      "all that the two titles share is a short word",
+      show("Us", "2027-03-05 09:30", "2027-03-22 11:45"),
+      ticket("Sing Along With Us", "2027-03-19 19:30"),
+    ],
+    [
+      // The exhibitions are free and on for a week longer than the pass for the talks.
+      "the ticket is for a part of a festival",
+      show("Singapore International Photography Festival", "2026-10-15 08:00", "2026-12-06 23:30"),
+      ticket(
+        "10th Singapore International Photography Festival 2026",
+        "2026-10-16 10:00",
+        "2026-11-30 19:00",
+      ),
+    ],
+    [
+      // Made up.
+      "the ticket has the short name of a play, and the show is an exhibition about it",
+      show("Dracula in Pictures: A Foyer Exhibition", "2026-07-10 10:00", "2026-07-19 22:00"),
+      ticket("Dracula", "2026-07-15 20:00", "2026-07-19 00:00"),
+    ],
+    [
+      // The singer has two concerts, and gives a talk in the afternoon before the second one.
+      "the ticket is for a talk with the artist",
+      show("Gabrielle Cavassa", "2026-07-10 20:00", "2026-07-11 22:00"),
+      ticket(
+        "Esplanade Presents | Jazz in July Jazz Insights with Gabrielle Cavassa",
+        "2026-07-11 15:00",
+      ),
+    ],
+    [
+      "they are two shows of one festival",
+      show("Islands", "2027-02-26 20:00", "2027-02-28 15:55"),
+      ticket("Esplanade Presents | Huayi 华艺节 puppiebelly 汉堡黄", "2027-02-27 20:00"),
+    ],
+  ])("has a card each when %s", async (_, own, other) => {
+    expect((await shown(own, other)).sort()).toEqual([own.title, other.title].sort());
+  });
+});
+
 describe("the card that stays is one that the reader can go to", () => {
   const morning = at("2026-10-11 08:00", "2026-10-11 12:30");
   const open: Listing = {
