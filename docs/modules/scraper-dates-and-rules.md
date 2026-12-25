@@ -95,7 +95,8 @@ The slice has 56 files and 13,398 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 417 |
+| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 434 |
+| `handlers/onepa-description.ts` | The text of a onePA event from its place, what it says and the club that runs it, and the same text without the place, for the categories and the duplicate check (#853) | `describeOnepa`, `withoutPlace` | 49 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
 | `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 161 |
 | `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 845 |
@@ -103,13 +104,13 @@ The slice has 56 files and 13,398 lines.
 | `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC scraper and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace`, `isForeignCity` | 80 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
-| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 225 |
-| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 231 |
-| `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 398 |
-| `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 423 |
+| `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 235 |
+| `handlers/sportshub-time.ts` | The order in which a Kallang page is asked for the hour of a show, and the end of a run of days without one | `applyKallangTime`, `settleClocklessRun` | 232 |
+| `handlers/sportshub-dates-panel.ts` | The Kallang "Event Date" panel to calendar days | `extractKallangDatesPanel`, `splitMergedDateLine` | 451 |
+| `handlers/sportshub-match-split.ts` | Split a multi-match page into one event per match | `splitKallangSeries`, `extractKallangPriceColumns`, `extractKallangEventTimesByDate`, `parseClock` | 432 |
 | `handlers/sportshub-price-table.ts` | Ticket price from the category table | `extractKallangPriceTable`, `namesTicketPrices` | 91 |
 | `lib/handlers/kallang-detail.ts` | An event's own part of its page, that part as text, and the on-sale signature | `kallangOwnPart`, `detailToText`, `dropPromoCarousels`, `dropEscapedDataLayer`, `onsaleSignature`, `assertSignatureConsistent` | 329 |
-| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers | `parseDateRangeDetailed`, `handle`, `showsAhead`, `attachRunSessions` | 381 |
+| `handlers/gbtb.ts` | Range, until, from, single, "Daily", "Ongoing" and "Every" weekday dates, short or spelled-out months, "today" in SGT. A day it cannot read returns null to the later layers. The year of a run whose weekdays are those of the year before (#868) | `parseDateRangeDetailed`, `inYearOfWeekdays`, `handle`, `showsAhead`, `attachRunSessions` | 451 |
 | `handlers/gbtb-listing.ts` | An event of the gbtb calendar API to a row: the text of its spans, the `source_id`, the shows that are free by their title | `gbtbItemToEvent`, `gbtbInfoText`, `gbtbSourceId`, `GBTBItem`, `GBTBResponse`, `GBTB_SITE` | 100 |
 | `handlers/nparks.ts` | Card date range and AM/PM time range | `parseDateRange`, `handle` | 101 |
 | `handlers/nparks-listing.ts` | Listing cards to rows: title links, type and cost pill, days with their opening and closing time, free rule, page count | `parseEventCards`, `resolveNparksCardTimes`, `parseLastPage`, `normalizeEventType`, `slugFromPath` | 256 |
