@@ -737,6 +737,12 @@ describe("one evening of a hall that two sell at SISTIC (#896)", () => {
     expect((await shown(hotel, second)).sort()).toEqual([hotel.title, second.title].sort());
   });
 
+  it("but two rooms of one hall have two cards (made up)", async () => {
+    const hall = { ...evening, description: "Studio 1 and Studio 2, Art House" };
+    const titles = ["Studio 1: Jazz Night", "Studio 2: Live Jazz"];
+    expect(await shown(...titles.map((title) => ({ title, ...hall })))).toEqual(titles);
+  });
+
   it("but two workshops of one studio have two cards", async () => {
     const workshop = {
       ...at("2026-12-26 13:00", "2027-01-31 08:00", "sistic"),
