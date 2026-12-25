@@ -1,16 +1,20 @@
 import type { Event } from "@sg-today/types";
-import { getEvents, type ViewPart } from "@sg-today/supabase-client";
-import { byStartAsc } from "@/lib/concert-rail-rank";
+import { getEvents } from "@sg-today/supabase-client";
+import { cardSections, orderCards } from "@/lib/events/sections";
+import { rankExhibitions } from "@/lib/exhibition-rail-rank";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
 import type { CategoryParam, DateParam } from "@/lib/ssg-constants";
 
-/** The first list of a page that renders `<HomeClient>`, under the names of its props. */
+/** What a page that renders `<HomeClient>` reads. The `initial…` ones are props of it. */
 export interface HomePrefetch {
   initialEvents: Event[];
   initialCount: number;
   initialConcerts: Event[];
   initialConcertCount: number;
   initialHasMore: boolean;
+  /** The whole view in the order of its markdown page. Not a prop: the HTML would hold all of it. */
+  forCrawlers: Event[];
 }
 
 /**
@@ -23,43 +27,41 @@ export const EMPTY_PREFETCH: HomePrefetch = {
   initialConcerts: [],
   initialConcertCount: 0,
   initialHasMore: false,
+  forCrawlers: [],
 };
 
 /** One-off events in the first list. The HTML of the page holds all of them. */
 const MAX_ONE_OFFS = 200;
 
 /**
- * The first list of a view: its rows in the order of `getEvents`, without the one-off
- * events that have no place. What starts in the view and what runs already are each sure
- * of half the places. When one of them took all, cards or the exhibition rail were
- * missing until the browser had read the whole view, and the page jumped (#810).
+ * The first list of a view: its sessions, and the 200 one-off events that stand nearest
+ * the top of their section, the exhibition rail included. So the first cards of every
+ * section stay where they are when the browser has read the view itself. When the events
+ * that start first got the places, a Saturday had none left for its afternoon (#855).
+ *
+ * It reads the whole view, because a card with a picture stands in front of one without,
+ * and the database cannot sort by that.
  */
 async function readFirstList(
   supabase: Parameters<typeof getEvents>[0],
   view: { date: DateParam; category?: CategoryParam },
 ) {
-  const read = (part: ViewPart, limit: number) => getEvents(supabase, { ...view, part, limit });
-
-  const starting = await read("starting", MAX_ONE_OFFS);
-  const oneOffs = starting.data.filter((e) => !e._occurrence_date);
-  const running = await read("running", Math.max(MAX_ONE_OFFS / 2, MAX_ONE_OFFS - oneOffs.length));
-  const listed = [...oneOffs.slice(0, MAX_ONE_OFFS - running.data.length), ...running.data];
-  const pages = [starting, running];
-  if (listed.length < MAX_ONE_OFFS) {
-    const over = await read("over", MAX_ONE_OFFS - listed.length);
-    listed.push(...over.data);
-    pages.push(over);
-  }
-  listed.sort((a, b) => byStartAsc(a, b) || (a.id < b.id ? -1 : 1));
-
-  // As in `getEvents`, an event in both reads is listed once, as the one-off.
-  const ids = new Set(listed.map((e) => e.id));
-  const sessions = starting.data.filter((e) => e._occurrence_date && !ids.has(e.id));
+  const { data, dbMatchCount } = await getEvents(supabase, { ...view, fetchAll: true });
+  const now = new Date();
+  const sections = [
+    ...cardSections(orderCards(data, view.date, { now }), view.date, { now }).map((s) => s.events),
+    rankExhibitions(data, now),
+  ];
+  const oneOffs = sections
+    .flatMap((events) => events.map((event, place) => ({ event, place })))
+    .filter(({ event }) => !event._occurrence_date)
+    .sort((a, b) => a.place - b.place);
+  const listed = new Set(oneOffs.slice(0, MAX_ONE_OFFS).map(({ event }) => event.id));
   return {
-    events: [...listed, ...sessions],
-    count: pages.reduce((sum, page) => sum + page.dbMatchCount, 0),
-    hasMore:
-      pages.some((page) => page.hasMore) || oneOffs.length + running.data.length > MAX_ONE_OFFS,
+    events: data.filter((e) => e._occurrence_date || listed.has(e.id)),
+    count: dbMatchCount,
+    hasMore: oneOffs.length > MAX_ONE_OFFS,
+    whole: firstEventsFirst(data, view.date, { now }),
   };
 }
 
@@ -83,5 +85,6 @@ export async function prefetchHome(
     initialConcerts: rail.concerts,
     initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
+    forCrawlers: list.whole,
   };
 }

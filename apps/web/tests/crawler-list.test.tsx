@@ -216,7 +216,7 @@ describe("a view with more one-off events than the 200 a page takes", () => {
     expect(list.numberOfItems).toBe(50);
   });
 
-  it.each(PAGES)("%s names them from the list of the visitor", async (_, view, page) => {
+  it.each(PAGES)("%s names them from the read of the visitor's list", async (_, view, page) => {
     putBusyDay();
     await prefetchHome(db.client, view);
     const reads = transcript(db.sent);
@@ -228,7 +228,11 @@ describe("a view with more one-off events than the 200 a page takes", () => {
 
   it("the 50 have no gap when more than 200 of them start in it", async () => {
     putBusyDay();
-    const day = ["a", "b", "c", "d"].flatMap((name) => putSixty(name, "2026-06-03", "2026-06-03"));
+    // The cards with a picture stand in front, so the 60 without one have no place in the HTML.
+    const picture = { image_url: "https://example.com/a.jpg" };
+    const day = [{}, picture, picture, picture, picture].flatMap((more, i) =>
+      putSixty(`talk ${i}`, "2026-06-03", "2026-06-03", more),
+    );
     const first = day
       .map((title) => db.events.find((e) => e.title === title)!)
       .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))

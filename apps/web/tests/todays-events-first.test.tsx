@@ -1,6 +1,7 @@
 import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { hydrateRoot } from "react-dom/client";
+import { renderToStaticMarkup, renderToString } from "react-dom/server";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { Event } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeEvent } from "./helpers/event";
@@ -37,6 +38,8 @@ vi.mock("@/components/related-links", () => ({ RelatedLinks: () => null }));
 import DateCategoryPage from "@/app/[locale]/events/[date]/[category]/page";
 import DatePage from "@/app/[locale]/events/[date]/page";
 import Home from "@/app/[locale]/page";
+import { prefetchHome } from "@/lib/prefetch-home";
+import { CLOCK_TICK_MS, RenderClockProvider } from "@/lib/render-clock";
 
 const at = (sgt: string) => vi.setSystemTime(new Date(`${sgt}:00+08:00`));
 const IMAGE = "https://example.com/a.jpg";
@@ -87,14 +90,18 @@ async function opened(element: React.ReactElement): Promise<{ first: Cards; afte
   db.sent = [];
   const { container, unmount } = render(element);
   const first = cardsOf(container);
-  await waitFor(() => {
-    expect(db.sent.length).toBeGreaterThan(0);
-    expect(screen.queryByText("Loading events…")).toBeNull();
-  });
+  await browserRead();
   const after = cardsOf(container);
   unmount();
   return { first, after };
 }
+
+/** Waits for the browser's read, since `db.sent` was last emptied, to be on the screen. */
+const browserRead = () =>
+  waitFor(() => {
+    expect(db.sent.length).toBeGreaterThan(0);
+    expect(screen.queryByText("Loading events…")).toBeNull();
+  });
 
 beforeEach(() => {
   db.events = [];
@@ -106,6 +113,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("what starts in the window comes before what runs already", () => {
@@ -224,7 +232,10 @@ describe("what counts as starting in the window", () => {
 });
 
 describe("the cards stay where they are when the browser's read lands", () => {
-  /** A Saturday with more events than a page takes, on both sides. One in four has a picture, as on 19 Dec 2026. */
+  /**
+   * A Saturday with more events than a page takes, on both sides, 20 of an hour each in
+   * every hour from 9:00 on, and a Sunday with 40. One in four has a picture, as on 19 Dec 2026.
+   */
   function putBusySaturday(): void {
     const pad = (n: number) => String(n).padStart(2, "0");
     for (let i = 0; i < 220; i++) {
@@ -233,11 +244,15 @@ describe("the cards stay where they are when the browser's read lands", () => {
       put(`course ${i}`, start, end, i % 2 ? picture : {});
       if (i < 40) put(`museum ${i}`, start, end, { source: "natgallery" });
     }
-    for (let i = 0; i < 260; i++) {
-      const clock = `${pad(9 + Math.floor(i / 20))}:${pad((i * 3) % 60)}`;
-      put(`event ${i}`, `2026-06-06T${clock}`, "2026-06-06T23:00", i % 4 ? {} : picture);
+    for (let i = 0; i < 300; i++) {
+      const [day, hour] =
+        i < 260 ? [6, 9 + Math.floor(i / 20)] : [7, 9 + Math.floor((i - 260) / 20)];
+      const clock = (h: number) => `2026-06-0${day}T${pad(h)}:${pad((i * 3) % 60)}`;
+      put(`event ${i}`, clock(hour), clock(hour + 1), i % 4 ? {} : picture);
     }
   }
+  /** Ten events with a picture, from number `i` on. */
+  const tenFrom = (i: number) => Array.from({ length: 10 }, (_, k) => `event ${i + 4 * k}`);
   const RAIL = "Exhibitions and Attractions";
 
   it.each(["today", "weekend", "week"])("on the busiest %s", async (date) => {
@@ -251,6 +266,51 @@ describe("the cards stay where they are when the browser's read lands", () => {
     expect(first[section]).toEqual(after[section]);
     expect(first[RAIL]).toHaveLength(8);
     expect(first[RAIL]).toEqual(after[RAIL]);
+  });
+
+  // The 100 that start first were all of the places once, and they ran out before noon.
+  it.each([
+    ["today", "2026-06-06T03:10", "2026-06-06T15:00", "Afternoon Plans", 100],
+    ["today", "2026-06-06T03:10", "2026-06-06T19:00", "After Dark", 180],
+    ["weekend", "2026-06-05T03:10", "2026-06-05T15:00", "Sunday, 7 Jun", 260],
+    ["week", "2026-06-06T03:10", "2026-06-06T15:00", "Tomorrow", 260],
+  ])("in every section of the busiest %s, built %s and opened %s", async (...row) => {
+    const [date, build, visit, section, firstEvent] = row;
+    putBusySaturday();
+    at(build);
+    const page = await datePage(date);
+
+    at(visit);
+    const { first, after } = await opened(page);
+    expect(after[section]).toEqual(tenFrom(firstEvent));
+    expect(first).toEqual(after);
+  });
+
+  it.each(["today", "weekend", "week"] as const)(
+    "with 200 one-off events in the HTML of the busiest %s, and no more",
+    async (date) => {
+      putBusySaturday();
+      at("2026-06-06T03:10");
+      const { initialEvents } = await prefetchHome(db.client, { date });
+      expect(initialEvents.filter((e) => !e._occurrence_date)).toHaveLength(200);
+    },
+  );
+
+  it("in a page that was built while an event ended", async () => {
+    put("ends at five", "2026-06-03T16:00", "2026-06-03T17:00");
+    put("ends at six", "2026-06-03T16:30", "2026-06-03T18:00");
+    vi.setSystemTime(new Date("2026-06-03T16:59:59.950+08:00"));
+    // Each request takes a tenth of a second.
+    db.sent.push = (...sent) => {
+      vi.setSystemTime(Date.now() + 100);
+      return Array.prototype.push.apply(db.sent, sent);
+    };
+    const page = await home();
+
+    at("2026-06-03T17:10");
+    const { first, after } = await opened(page);
+    expect(after).toEqual({ "Afternoon Plans": ["ends at six", "ends at five"] });
+    expect(first).toEqual(after);
   });
 
   it("in a page that was built at 03:10 and is opened in the afternoon", async () => {
@@ -270,6 +330,114 @@ describe("the cards stay where they are when the browser's read lands", () => {
       "early matinee",
     ]);
     expect(first).toEqual(after);
+  });
+});
+
+describe("the cards stay where they are while the visitor reads", () => {
+  /** Opens a page inside the render clock of the layout, whose tick the test moves. */
+  async function open(page: React.ReactElement) {
+    const now = Date.now();
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"], now });
+    db.sent = [];
+    const { container } = render(
+      <RenderClockProvider renderedAt={Date.now()}>{page}</RenderClockProvider>,
+    );
+    await browserRead();
+    return {
+      cards: () => cardsOf(container),
+      tick: () => act(async () => void vi.advanceTimersByTime(CLOCK_TICK_MS)),
+    };
+  }
+
+  it("when an event ends, until the visitor picks another view", async () => {
+    at("2026-06-03T14:00");
+    put("ends at 14:05", "2026-06-03T13:00", "2026-06-03T14:05", picture);
+    put("ends at four", "2026-06-03T13:30", "2026-06-03T16:00", picture);
+    put("course", "2026-04-01T14:00", "2026-07-01T17:00", picture);
+    const { cards, tick } = await open(await home());
+    const before = ["ends at 14:05", "ends at four", "course"];
+    expect(cards()).toEqual({ "Afternoon Plans": before });
+
+    await tick();
+    expect(cards()).toEqual({ "Afternoon Plans": before });
+
+    db.sent = [];
+    fireEvent.click(screen.getByRole("button", { name: /Arts/ }));
+    await browserRead();
+    expect(cards()).toEqual({ "Afternoon Plans": ["ends at four", "course", "ends at 14:05"] });
+  });
+
+  it("while a part of the day ends and the next one moves to the top", async () => {
+    at("2026-06-03T11:55");
+    put("breakfast", "2026-06-03T09:00", "2026-06-03T11:58", picture);
+    put("brunch", "2026-06-03T10:00", "2026-06-03T13:00", picture);
+    put("matinee", "2026-06-03T14:00", "2026-06-03T16:00", picture);
+    const { cards, tick } = await open(await home());
+    const order = () => Object.entries(cards());
+    const early: [string, string[]] = ["Early Birds", ["breakfast", "brunch"]];
+    expect(order()).toEqual([early, ["Afternoon Plans", ["matinee"]]]);
+    expect(screen.queryByText("Ended")).toBeNull();
+
+    await tick();
+    expect(order()).toEqual([["Afternoon Plans", ["matinee"]], early]);
+    expect(
+      within(screen.getByRole("region", { name: "Early Birds" })).getByText("Ended"),
+    ).toBeTruthy();
+  });
+
+  it("in a search, where the card of what has ended says so", async () => {
+    at("2026-06-03T14:00");
+    window.history.replaceState(null, "", "/?search=talk");
+    put("lunch talk", "2026-06-03T13:00", "2026-06-03T14:05");
+    put("tea talk", "2026-06-03T13:30", "2026-06-03T16:00");
+    const { cards, tick } = await open(await home());
+    expect(cards()).toEqual({ "Afternoon Plans": ["lunch talk", "tea talk"] });
+    expect(screen.queryByText("Ended")).toBeNull();
+
+    await tick();
+    expect(cards()).toEqual({ "Afternoon Plans": ["lunch talk", "tea talk"] });
+    expect(screen.getAllByText("Ended")).toHaveLength(1);
+  });
+
+  it("the first render in the browser is the HTML of the build, hours later too", async () => {
+    at("2026-06-03T03:10");
+    put("breakfast", "2026-06-03T09:00", "2026-06-03T10:00", picture);
+    put("brunch", "2026-06-03T10:00", "2026-06-03T13:00", picture);
+    put("matinee", "2026-06-03T14:00", "2026-06-03T16:00", picture);
+    const tree = <RenderClockProvider renderedAt={Date.now()}>{await home()}</RenderClockProvider>;
+    const root = document.body.appendChild(document.createElement("div"));
+    root.innerHTML = renderToString(tree);
+
+    at("2026-06-03T12:30");
+    db.sent = [];
+    const onRecoverableError = vi.fn();
+    const page = await act(async () => hydrateRoot(root, tree, { onRecoverableError }));
+    await browserRead();
+    expect(onRecoverableError).not.toHaveBeenCalled();
+    expect(cardsOf(root)).toEqual({
+      "Afternoon Plans": ["matinee"],
+      "Early Birds": ["brunch", "breakfast"],
+    });
+    await act(async () => page.unmount());
+    root.remove();
+  });
+
+  it("in the order of the visitor's clock when the browser's own read fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    at("2026-06-03T03:10");
+    put("breakfast", "2026-06-03T09:00", "2026-06-03T10:00");
+    put("brunch", "2026-06-03T10:00", "2026-06-03T13:00");
+    const tree = <RenderClockProvider renderedAt={Date.now()}>{await home()}</RenderClockProvider>;
+
+    at("2026-06-03T11:00");
+    db.sent = [];
+    db.sent.push = () => {
+      throw new Error("down");
+    };
+    const { container } = render(tree);
+    await waitFor(() => expect(console.error).toHaveBeenCalled());
+    expect(cardsOf(container)).toEqual({ "Early Birds": ["brunch", "breakfast"] });
   });
 });
 

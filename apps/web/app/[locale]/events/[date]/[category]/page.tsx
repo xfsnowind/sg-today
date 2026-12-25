@@ -1,5 +1,4 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
@@ -90,7 +89,7 @@ export default async function DateCategoryPage({
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
-  const forCrawlers = firstEventsFirst(prefetched.initialEvents, date);
+  const { forCrawlers, ...firstList } = prefetched;
 
   const copy = await cellCopy(locale as Locale, date, category);
   const { dateLabel, categoryLabel } = copy;
@@ -114,7 +113,7 @@ export default async function DateCategoryPage({
         heading={`${CATEGORY_LABELS[category]} Events in Singapore ${DATE_LABELS[date]}`}
       />
       <HomeClient
-        {...prefetched}
+        {...firstList}
         initialDate={date}
         initialCategory={category}
         heroVariant="date-category"
