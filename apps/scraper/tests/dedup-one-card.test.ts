@@ -30,6 +30,9 @@ interface Listing {
   soldOut?: boolean;
   /** The day the source listed it last, when that was not today. */
   listed?: string;
+  /** What the cheapest ticket costs, or 0 when it is free. */
+  price?: number;
+  url?: string;
 }
 
 const utc = (sgt: string) => new Date(`${sgt.replace(" ", "T")}:00+08:00`).toISOString();
@@ -44,7 +47,10 @@ const visible = () =>
 async function shown(...listings: Listing[]) {
   db.reset({
     events: listings.map(
-      ({ title, from, to, source = "onepa", by, text, description, soldOut, listed }, i) => ({
+      (
+        { title, from, to, source = "onepa", by, text, description, soldOut, listed, price, url },
+        i,
+      ) => ({
         id: `id-${i}`,
         title,
         source,
@@ -53,7 +59,10 @@ async function shown(...listings: Listing[]) {
         end_time: to && utc(to),
         status: "active",
         is_sold_out: soldOut ?? false,
-        source_url: null,
+        source_url: url ?? null,
+        is_free: price === 0,
+        price_min: price || null,
+        currency: "SGD",
         created_at: "2026-09-01T19:00:00.000Z",
         updated_at: `${listed ?? "2026-12-23"}T19:00:00.000Z`,
       }),
@@ -696,6 +705,99 @@ describe("one event with several pages", () => {
         { title: ticket, ...at("2027-02-19 20:00", "2027-02-20 00:00", "sistic") },
       ),
     ).toEqual([ticket]);
+  });
+});
+
+/** The rows of 2026-12-25, except where a test says that they are made up. */
+describe("one evening of a hall that two sell at SISTIC (#896)", () => {
+  const evening = {
+    ...at("2026-12-26 20:00", "2027-01-30 22:30", "sistic"),
+    description: "The Lobby Lounge, Frasers House, a Luxury Collection Hotel",
+    price: 38,
+  };
+  const hotel = { title: "The Lobby Lounge: Live Jazz Night", ...evening };
+  const organiser = { title: "The Jazz Social at The Lobby Lounge", ...evening };
+
+  it("has one card", async () => {
+    expect(await shown(hotel, organiser)).toEqual([hotel.title]);
+  });
+
+  it.each<[string, Partial<Listing>]>([
+    ["another price", { price: 58 }],
+    ["a price that is not known", { price: undefined }],
+    ["another hall of that hotel", { description: "The Ballroom, Frasers House" }],
+    ["another last night", { to: "2027-01-23 22:30" }],
+    ["another hour", { from: "2026-12-26 18:00" }],
+    ["other music", { title: "The Blues Social at The Lobby Lounge" }],
+    ["a second session", { title: "The Jazz Social 2 at The Lobby Lounge" }],
+    ["a name without the hall", { title: "The Jazz Social" }],
+    ["a name that says nothing but the hall", { title: "A Social Night at The Lobby Lounge" }],
+  ])("but two with %s have two cards (made up)", async (_what, other) => {
+    const second = { ...organiser, ...other };
+    expect((await shown(hotel, second)).sort()).toEqual([hotel.title, second.title].sort());
+  });
+
+  it("but two workshops of one studio have two cards", async () => {
+    const workshop = {
+      ...at("2026-12-26 13:00", "2027-01-31 08:00", "sistic"),
+      description: "Mochiart Art Studio Prosper House",
+      price: 46,
+    };
+    const titles = ["Mini Tingkat Painting Workshop", "Batik Painting Workshop"];
+    expect(await shown(...titles.map((title) => ({ title, ...workshop })))).toEqual(titles);
+  });
+});
+
+/** The rows of 2026-12-25, with the hour of the meetup right (#893). */
+describe("a meetup whose group sells it at Eventbrite too (#896)", () => {
+  const evening = (day: string, source: string) => at(`${day} 19:00`, `${day} 23:59`, source);
+  const meetup = {
+    title: "🍜Asian Background Social: Lounge Asia Singapore  (Easy English) @7pm",
+    description:
+      "**🌏 Make new international friends in Singapore. Come alone, practise your English, and " +
+      "enjoy a relaxed social night. 😊**\n\n**A friendly meetup for networking, language exchange, " +
+      "and real conversation — open to everyone.**\n\n**Why People Love Lounge Asia**\n**🍜** " +
+      "**Asian-focused** **event**\n**🤝 Many guests come alone**\n**💬 No need for perfect " +
+      "English**\n**🌏 No games or forced introductions — just enjoy the conversation**\n\n**Lounge " +
+      "Asia began within the Asian community, so people from Asia ofte",
+    url: "https://www.meetup.com/loungeasia/events/317808163/?utm_source=sgtoday",
+    price: 0,
+    ...evening("2027-01-02", "meetup"),
+  };
+  const page = {
+    title: "Asian-Friendly International Social Meetup in Singapore Lounge Asia",
+    description:
+      "Meet new international friends in Singapore. Come alone, use easy English, and enjoy " +
+      "relaxed conversations in an Asian-friendly community",
+    price: 7,
+    ...evening("2027-01-02", "eventbrite"),
+  };
+  /** Made up: its title has a number and a place, which a page can contradict. */
+  const numbered = {
+    ...meetup,
+    title: "Asian Background Social: Lounge Asia Singapore 1 @ Mogambo",
+  };
+
+  it("has one card, and the group's other Saturdays keep theirs", async () => {
+    const later = { ...meetup, ...evening("2027-01-09", "meetup") };
+    expect(await shown(meetup, page, later)).toEqual([page.title, meetup.title]);
+    expect(await shown(numbered, page)).toEqual([page.title]);
+  });
+
+  it.each<[string, Partial<Listing>]>([
+    ["starts at another hour", { from: "2027-01-02 17:00" }],
+    ["ends at another hour", { to: "2027-01-02 21:59" }],
+    ["does not name the group", { title: "Asian-Friendly International Social Meetup" }],
+    ["has another number", { title: "Lounge Asia Singapore: Social Meetup, Table 2" }],
+    ["is at another place", { title: "Asian Background Social: Lounge Asia @ Boat Quay" }],
+    [
+      "has a text of its own",
+      { description: "Sing the hits of the 90s with us in a private room. Two drinks included." },
+    ],
+    ["has no text", { description: "" }],
+  ])("but a page that %s has a card of its own (made up)", async (_what, other) => {
+    const second = { ...page, ...other };
+    expect((await shown(numbered, second)).sort()).toEqual([numbered.title, second.title].sort());
   });
 });
 
