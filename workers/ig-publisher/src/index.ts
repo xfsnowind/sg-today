@@ -189,7 +189,8 @@ export class IgScheduler {
         tokenDaysLeft: daysUntilExpiry(stored, Date.now()),
         tokenRotated: stored !== null,
         publishEnabled: this.env.PUBLISH_ENABLED === "1",
-        nextAlarmAt: nextAlarmAt(posts, Date.now()),
+        // The alarm itself, not the one the queue should have: ig:queue warns when it is lost (#885).
+        nextAlarmAt: await this.state.storage.getAlarm(),
         posts,
       });
     }

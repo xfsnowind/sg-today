@@ -5,7 +5,8 @@
  * one date and theme. Each script had its own copy once, and a backfill then
  * took events that Phase A drops (2026-12-13..19 batch).
  */
-import { writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Event } from "@sg-today/types";
 import { availablePool } from "./availability-io.js";
 import { coverSignalsFor, rankCoverTemplates, type CoverSignals } from "./cover-signals.js";
@@ -133,4 +134,54 @@ export function writePhaseAList(
   };
   writeFileSync(path, JSON.stringify(list, null, 2));
   return path;
+}
+
+/**
+ * Leaves a placeholder `post.json` in `outDir` for the posts selected after this
+ * one: the -5 for a repeat (`loadRecentSelectedUrls`) and the variety plan
+ * (`loadPostRecords`) both read it. False when a finished post is there: the
+ * designer's metadata cannot be made again from a selection, and its links
+ * serve the repeat check as well.
+ */
+export function writePlaceholder(
+  outDir: string,
+  { platform, theme }: PhaseAJob,
+  { events, dateRange, variety }: SelectedPost,
+): boolean {
+  const path = join(outDir, "post.json");
+  if (isFinishedPost(path)) return false;
+  mkdirSync(outDir, { recursive: true });
+  const placeholder = {
+    platform,
+    theme,
+    generated_at: new Date().toISOString(),
+    date_range: dateRange,
+    cover_template: variety.cover_template,
+    variety,
+    _placeholder: true,
+    _note: "Phase A — the Phase B sub-agent overwrites this with slide metadata",
+    events: events.map((e) => ({
+      source_url: e.source_url,
+      title: e.title,
+      image_url: e.image_url,
+      time: e.time,
+      venue: e.venue,
+      venue_zh: e.venue_zh,
+      price: e.price,
+      price_fact: e.price_fact,
+    })),
+  };
+  writeFileSync(path, JSON.stringify(placeholder, null, 2));
+  return true;
+}
+
+/** A file that is not JSON is no finished post, and is replaced. */
+function isFinishedPost(path: string): boolean {
+  if (!existsSync(path)) return false;
+  try {
+    const post = JSON.parse(readFileSync(path, "utf8")) as { _placeholder?: boolean };
+    return post._placeholder !== true;
+  } catch {
+    return false;
+  }
 }

@@ -19,7 +19,7 @@
  * social:select runs too. The job list and the dates are in `phase-a.ts`.
  */
 
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildJobs,
@@ -28,7 +28,7 @@ import {
   resolveBatchAnchor,
   SUNDAY_NEXT_WEEK_CUTOFF,
 } from "../src/social/phase-a.js";
-import { selectPost, writePhaseAList } from "../src/social/phase-a-io.js";
+import { selectPost, writePhaseAList, writePlaceholder } from "../src/social/phase-a-io.js";
 import { REPOSTS, repostDate } from "../src/social/repost.js";
 import { eventFloor, type Platform } from "../src/social/types.js";
 
@@ -102,8 +102,10 @@ async function main() {
   }
   // Repeat posts are NOT Phase A jobs: they reuse their source post's audited
   // events (`social:repost`, after Phase D) — listed so the plan shows them.
-  const themesInRun = new Set(jobs.map((j) => j.theme));
-  for (const r of REPOSTS.filter((r) => themesInRun.has(r.theme))) {
+  const repeats = REPOSTS.filter((r) =>
+    jobs.some((j) => j.theme === r.theme && r.platforms.includes(j.platform)),
+  );
+  for (const r of repeats) {
     const hhmm = `${String(r.hour).padStart(2, "0")}:${String(r.minute).padStart(2, "0")}`;
     console.log(
       `  repost    ${r.theme.padEnd(19)} pub ${repostDate(publishDates[r.theme], r)} ${hhmm}` +
@@ -129,10 +131,10 @@ async function main() {
       continue;
     }
 
-    console.log(`=== ${label} (pub ${pub}, audience=${job.audience}, floor=${job.max}) ===`);
+    console.log(`=== ${label} (pub ${pub}, audience=${job.audience}, target=${job.max}) ===`);
 
     const post = await selectPost(job, pub);
-    const { candidates, picked, dateRange, events, coverSignals: signals, variety } = post;
+    const { candidates, picked, dateRange, coverSignals: signals, variety } = post;
     console.log(`  ${picked.length}/${job.max} selected from ${candidates} candidates`);
     console.log(`  window: ${dateRange}`);
     picked.forEach((e, i) =>
@@ -169,56 +171,13 @@ async function main() {
     const listPath = writePhaseAList(job, pub, post);
     console.log(`  ✓ ${listPath}`);
 
-    // The placeholder must land before the next theme's queryEvents runs — that
-    // is what makes the -5 cross-post dedup penalty fire.
-    //
-    // But NEVER downgrade a finished post.json back to a placeholder. With
-    // --force this clobbered three already-rendered posts in one batch: the
-    // renderer's final metadata (cover, images, reel, per-slide fields) is not
-    // reconstructible from Phase A, so losing it means rebuilding by hand.
-    // A finished post already has its source_urls on disk for the dedup scan,
-    // so skipping the write costs nothing.
-    mkdirSync(outDir, { recursive: true });
-    const postPath = join(outDir, "post.json");
-    if (existsSync(postPath)) {
-      try {
-        const existing = JSON.parse(readFileSync(postPath, "utf8")) as { _placeholder?: boolean };
-        if (existing._placeholder !== true) {
-          console.log(`  ↷ kept finalised ${postPath} (not overwriting with a placeholder)`);
-          continue;
-        }
-      } catch {
-        // Unreadable JSON — fall through and rewrite it.
-      }
+    // Before the next job selects: it reads this one's picks and variety plan off disk.
+    if (!writePlaceholder(outDir, job, post)) {
+      console.log(
+        `  ↷ kept finalised ${join(outDir, "post.json")} (not overwriting with a placeholder)`,
+      );
+      continue;
     }
-    writeFileSync(
-      postPath,
-      JSON.stringify(
-        {
-          platform: job.platform,
-          theme: job.theme,
-          generated_at: new Date().toISOString(),
-          date_range: dateRange,
-          cover_template: coverTemplate,
-          // Read back by loadPostRecords: the next job rotates away from this plan.
-          variety,
-          _placeholder: true,
-          _note: "Phase A — the Phase B sub-agent overwrites this with slide metadata",
-          events: events.map((e) => ({
-            source_url: e.source_url,
-            title: e.title,
-            image_url: e.image_url,
-            time: e.time,
-            venue: e.venue,
-            venue_zh: e.venue_zh,
-            price: e.price,
-            price_fact: e.price_fact,
-          })),
-        },
-        null,
-        2,
-      ),
-    );
     console.log(`  ✓ ${outDir}/post.json (placeholder)\n`);
   }
 
