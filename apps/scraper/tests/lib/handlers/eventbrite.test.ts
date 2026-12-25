@@ -145,10 +145,9 @@ describe("priceFromTicketClasses", () => {
       { min: 28, max: 88 },
     ],
     [
-      // Free entry with a paid extra: what such a card should say is #869.
       "the extras when nothing else has a price",
       [
-        { ...ticket(0, "AVAILABLE"), category: "admission" },
+        { ...ticket(0, "SOLD_OUT"), category: "admission" },
         { ...ticket(1900, "AVAILABLE"), category: "add_on" },
       ],
       { min: 19, max: 19 },
@@ -164,7 +163,6 @@ describe("priceFromTicketClasses", () => {
       { min: 20, max: 30 },
     ],
     ["every ticket when none has a status", [ticket(2000), ticket(3000)], { min: 20, max: 30 }],
-    // What to show for a free ticket beside paid ones waits for the owner (#869).
     [
       "every paid ticket when only a free one is on sale",
       [ticket(0, "AVAILABLE"), ticket(2000, "SOLD_OUT"), ticket(3000, "UNAVAILABLE")],
@@ -183,6 +181,51 @@ describe("priceFromTicketClasses", () => {
     expect(priceFromTicketClasses({ is_free: false, ticket_classes })).toMatchObject(
       expected as object,
     );
+  });
+
+  // #869, the owner's decision: "Free – S$19". Neither ticket is hidden from the reader.
+  describe("a free ticket beside paid ones", () => {
+    /** As the API sends it: `free` and no `cost`. */
+    const freeTicket = (on_sale_status = "AVAILABLE", extra: object = {}) => ({
+      category: "admission",
+      free: true,
+      on_sale_status,
+      ...extra,
+    });
+    const paid = (value: number, on_sale_status = "AVAILABLE", category = "admission") => ({
+      ...ticket(value, on_sale_status),
+      category,
+    });
+    type Tickets = Parameters<typeof priceFromTicketClasses>[0]["ticket_classes"];
+    const read = (ticket_classes: Tickets) =>
+      priceFromTicketClasses({ is_free: false, ticket_classes });
+
+    it.each<[string, Tickets, number]>([
+      // 2006239306773 on 2026-12-25: "Free entry", or a drink and a booster pack.
+      ["paid entry", [freeTicket(), paid(1000), paid(1900)], 19],
+      // 2006240100146: free entry to the party, "Free-flow Drinks" for 35.85.
+      ["paid extras only", [freeTicket(), paid(3585, "AVAILABLE", "add_on")], 35.85],
+      ["a dearer ticket that is gone", [freeTicket(), paid(1000), paid(9900, "SOLD_OUT")], 10],
+      ["a dearer extra", [freeTicket(), paid(1000), paid(4700, "AVAILABLE", "add_on")], 10],
+      ["paid entry, when its cost is 0", [ticket(0, "AVAILABLE"), paid(1000)], 10],
+    ])("makes a range from 0, beside %s", (_what, tickets, max) => {
+      expect(read(tickets)).toEqual({ min: 0, max, currency: "SGD", isFree: false });
+    });
+
+    it.each<[string, NonNullable<Tickets>[number]]>([
+      ["is sold out", freeTicket("SOLD_OUT")],
+      ["is no longer on sale", freeTicket("UNAVAILABLE")],
+      ["is not on sale yet", freeTicket("NOT_YET_ON_SALE")],
+      ["is an extra", freeTicket("AVAILABLE", { category: "add_on" })],
+      ["is hidden", freeTicket("AVAILABLE", { hidden: true })],
+      ["is a donation", freeTicket("AVAILABLE", { donation: true })],
+      [
+        "has no cost and is not called free",
+        { category: "admission", on_sale_status: "AVAILABLE" },
+      ],
+    ])("does not count a free ticket that %s", (_what, other) => {
+      expect(read([other, paid(1000), paid(1900)])).toMatchObject({ min: 10, max: 19 });
+    });
   });
 });
 
