@@ -980,6 +980,9 @@ Pipeline inside the script:
    - all others → CDP probe via `http://localhost:3456` proxy (5s + 4×2s
      hydration) → JSON-LD scan + body-text festival range scanner +
      daily/ongoing marker + tier-anchored body $X price extraction.
+     Until #883 item 8 is fixed the script opens tabs with GET `/new`, which the proxy
+     refuses, so every page fails: change that one call in `cdpProbe` to POST with the
+     URL in the body first, or use Phase 4b.
 3. **Universal classifier ladder** (apply in order, first match wins; the
    checks are in `apps/scraper/src/lib/audit/audit-retry.ts`):
    - dt: JSON-LD startDate match → range covers DB+today → subEvent[] match
@@ -1000,7 +1003,7 @@ Override the run-date (for replay against historical
 
 **Why single-round is the default:** the comprehensive agent bakes ALL the
 known retry strategies (placeholder JSON-LD, festival ranges, daily markers,
-venue allow-list, SISTIC API, Eventbrite API, skip-list, etc.) into one
+SISTIC API, Eventbrite API, skip-list, etc.) into one
 script, so the next audit doesn't have to rediscover them across multiple
 rounds.
 
@@ -1247,7 +1250,8 @@ below), and `dailyMarkers` (true for `/\b(Daily|Open daily|Ongoing|Always
 3. **JSON-LD `subEvent[]` session matches DB** — for series events whose
    parent has placeholder dates but children have concrete sessions.
 4. **Festival date range scanner** — full-text regex
-   `/(<weekday>,\s+)?<day>\s+<mon>(<year>)?\s*[-–—to]\s*(<weekday>,\s+)?<day>\s+<mon>\s+<year>/i`
+   `/(<weekday>,\s+)?<day>\s+<mon>(\s+<year>)?\s*(?:[-–—]|to)\s*(<weekday>,\s+)?<day>\s+<mon>\s+<year>/i`
+   (the script's own regex misses a weekday before the second date)
    captures: `"30 Apr – 3 May 2026"` (start year omitted, inherit from end),
    `"7 May to 7 June 2026"`, `"Fri, 21 Aug - Sun, 27 Sep 2026"`. Match if DB
    equals the range start, the range end, OR falls within `[start, end]`.

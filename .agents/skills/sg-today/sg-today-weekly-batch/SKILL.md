@@ -13,8 +13,8 @@ Only **RedNote** (this skill) and **Facebook groups** (`/sg-today-fb-groups`) ar
 generated. Until the owner says Instagram is back, every step below runs for
 RedNote alone:
 
-- Step 0 / Phase A: `pnpm social:phase-a -- --dry-run --platform rednote`, then
-  `pnpm social:phase-a -- --platform rednote` — **7 jobs**, 7 target directories
+- Step 0 / Phase A: `pnpm --filter @sg-today/scraper social:phase-a -- --dry-run --platform rednote`, then
+  `pnpm --filter @sg-today/scraper social:phase-a -- --platform rednote` — **7 jobs**, 7 target directories
   (`{date}/rednote/{theme}/`, weekend-essentials on the Saturday).
 - Phase B: 7 `sg-today-slide-designer` agents, RedNote briefs only. No
   `social:reel`, no `reel/`, no Instagram caption.
@@ -40,7 +40,7 @@ orchestration. Everything about selection, dates and dedup is unchanged from the
 
 ## When, and which dates
 
-`pnpm social:phase-a -- --dry-run` prints the batch's Sunday anchor and every publish
+`pnpm --filter @sg-today/scraper social:phase-a -- --dry-run` prints the batch's Sunday anchor and every publish
 date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 
 | Run on (SGT) | Covers |
@@ -65,7 +65,7 @@ and backfills. The dry run prints the Instagram repeat as a `repost` line.
 
 ## Step 0 — Plan
 
-1. `cd apps/scraper && pnpm social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
+1. `pnpm --filter @sg-today/scraper social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
 2. `--themes a,b` if the user named a subset (cadence order is kept; `weekend-guide`
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
@@ -76,7 +76,7 @@ and backfills. The dry run prints the Instagram repeat as a `repost` line.
 ## Phase A — Select (main thread, serial)
 
 ```bash
-cd apps/scraper && pnpm social:phase-a -- --platform rednote   # Instagram paused; [--themes a,b] [--date <Sunday>] [--force]
+pnpm --filter @sg-today/scraper social:phase-a -- --platform rednote   # Instagram paused; [--themes a,b] [--date <Sunday>] [--force]
 ```
 
 Fourteen jobs, strictly serial, so each placeholder `post.json` is on disk before the
@@ -106,7 +106,7 @@ cannot see each other and converged on one set.
 Then prep all fourteen (cheap, main thread):
 
 ```bash
-pnpm social:prep -- output/social/{publish_date}/{platform}/{theme}     # per post
+pnpm --filter @sg-today/scraper social:prep -- output/social/{publish_date}/{platform}/{theme}     # per post
 ```
 
 A `✗` (no usable photo) goes into that post's brief.
@@ -185,9 +185,9 @@ Threads was dropped on 2026-10-01: write no `threads/` captions.
 Per publish date (Sun … Fri, and the Saturday of RedNote's weekend-essentials):
 
 ```bash
-pnpm social:caption-lint -- {publish_date}
-pnpm social:image-lint   -- {publish_date}
-pnpm social:variety-lint -- {publish_date}
+pnpm --filter @sg-today/scraper social:caption-lint -- {publish_date}
+pnpm --filter @sg-today/scraper social:image-lint   -- {publish_date}
+pnpm --filter @sg-today/scraper social:variety-lint -- {publish_date}
 ```
 
 Fix what they name first (canvas, dead bands, reel size + aac, counts vs `post.json`,
@@ -235,7 +235,7 @@ RedNote out; `social:repost` no longer scaffolds a RedNote folder. Where the tex
 Start only after weekend-essentials has passed Phase D on Instagram:
 
 ```bash
-cd apps/scraper && pnpm social:repost -- --date {friday} --theme weekend-essentials
+pnpm --filter @sg-today/scraper social:repost -- --date {friday} --theme weekend-essentials
 ```
 
 It scaffolds `{saturday}/{rednote|instagram}/weekend-essentials/` WITHOUT copying any
