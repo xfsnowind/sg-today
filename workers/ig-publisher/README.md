@@ -113,7 +113,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 
 - **Validation at schedule time**, not publish time — a bad URL fails while a
   human is still watching, rather than hours later.
-- **Staleness cut-off** (`STALE_AFTER_MS`, 6h): a post whose alarm fires much
+- **Staleness cut-off** (`STALE_AFTER_MS`, 20h): a post whose alarm fires much
   later than its slot is abandoned, not published. An outage must not push
   Friday's reel out on Sunday.
 - **Retriable vs permanent errors** are distinguished: 5xx/429 return the post to
