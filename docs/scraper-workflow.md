@@ -2109,17 +2109,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   when none has it: the sale has not begun, is over, or all are gone.
   `2004018833277` read "From $390", an hour of coaching no longer sold;
   the event costs 1,580. Donations, hidden and zero-cost tickets never
-  count. The verifier (`lib/audit/price-verify.ts`) reads the same
-  tickets.
+  count. An add-on (`category: "add_on"`: parking, a meal, "Meet and
+  Greet") counts only where no admission ticket has a price; whether such
+  an event is free is #869. The verifier (`lib/audit/price-verify.ts`)
+  reads the same tickets.
 - **Sold out comes from the tickets too (#865).** The search left out
   `ticket_availability` in all 419 results of 2026-12-25. One ticket
   `AVAILABLE` writes "on sale", so tickets that come back end a stored
   "sold out"; all `SOLD_OUT` writes "sold out" and keeps the price. A
-  donation ("Buy me coffee!") is no way in, so it keeps no event on sale.
+  donation ("Buy me coffee!") or an add-on is no way in, so it keeps no
+  event on sale.
   Anything else says nothing and the stored state stays: not yet on
   sale, sale over, a failed request. An answer that lists no ticket
   leaves the stored price alone as well. When more than half of the
-  answers have no ticket with a sale status, a structure warning
+  answers have no ticket with a sale status we know, a structure warning
   (`ticket_classes on_sale_status`) says that the API has changed. An
   event the search calls free is not asked, so its state stays unknown.
 - **A failed detail request is recorded, not read as "none" (#289).**
@@ -2617,13 +2620,15 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
 - **Hours under a label of their own (#864).** The festival pages have
   "When:" ("16, 23, 30 Jan 2027") and "Time:" ("8–9pm") in two blocks, and
   their JSON-LD has only the first and the last day. `readProgrammeSessions`
-  makes one session for each day and hour, opening hours too ("Mon–Thu, 10am –
-  7pm | Fri–Sun, 10am – 11pm"), and the row goes from the first session to the
-  end of the last one. An installation with opening hours is then listed on
-  each day with its hours, and no longer under Exhibitions & Attractions.
+  makes one session for each day and hour, and the row goes from the first
+  session to the end of the last one. An installation that is open every day
+  ("Mon–Thu, 10am – 7pm | Fri–Sun, 10am – 11pm") is an exhibition with its
+  opening hours, and stays one row, as above. One that is closed on some days
+  keeps its sessions.
   Both texts must read to the end and agree. If they do not, the row stays a
   run of days without an hour, and the digest names it under Watch. "All day"
-  is no hour, and is not named.
+  is no hour, and is not named. A programme page without the two blocks is a
+  structure warning (`programme hours`): the markup has changed.
 
 #### sentosa / esplanade / nlb / activesg
 

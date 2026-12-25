@@ -193,11 +193,16 @@ export function eventbriteToEvent(eb: EventbriteResult): ScraperEvent {
   };
 }
 
+/** The words for `on_sale_status`. UNAVAILABLE is a ticket whose sale is over. */
+const SALE_STATUSES = ["AVAILABLE", "SOLD_OUT", "NOT_YET_ON_SALE", "UNAVAILABLE"];
+
 export interface TicketClass {
+  /** "admission", "add_on" or "donation". */
+  category?: string;
   donation?: boolean;
   hidden?: boolean;
   cost?: { value?: number; currency?: string };
-  /** AVAILABLE, SOLD_OUT, NOT_YET_ON_SALE, or UNAVAILABLE once its sale is over. */
+  /** One of `SALE_STATUSES`. */
   on_sale_status?: string;
 }
 
@@ -209,19 +214,26 @@ interface TicketClassesAnswer {
 const isOnSale = (ticket: TicketClass): boolean => ticket.on_sale_status === "AVAILABLE";
 
 /** Not a donation ("Buy me coffee!") and not hidden (admin-only / private). */
-const isAdmission = (ticket: TicketClass): boolean => !ticket.donation && !ticket.hidden;
+const isOffered = (ticket: TicketClass): boolean => !ticket.donation && !ticket.hidden;
+
+/** Lets a visitor in, which a parking coupon, a meal or a "Meet and Greet" does not. */
+const isAdmission = (ticket: TicketClass): boolean =>
+  isOffered(ticket) && ticket.category !== "add_on";
 
 /**
  * The tickets that make the price: the paid ones on sale now, because nobody
  * can pay the price of an early bird that is gone (#865), and every paid one
  * when none is on sale. Zero-cost tickets are typically the RSVP rows of an
  * event with one paid and one free option. A genuinely free event has only
- * donation and zero-cost tickets, so this is empty.
+ * donation and zero-cost tickets, so this is empty. Add-ons count only where
+ * entry has no price: whether such an event is free is #869.
  */
 export function pricedTickets(classes: TicketClass[]): TicketClass[] {
-  const paid = classes.filter((tc) => isAdmission(tc) && (tc.cost?.value ?? 0) > 0);
-  const onSale = paid.filter(isOnSale);
-  return onSale.length > 0 ? onSale : paid;
+  const paid = classes.filter((tc) => isOffered(tc) && (tc.cost?.value ?? 0) > 0);
+  const admission = paid.filter(isAdmission);
+  const tickets = admission.length > 0 ? admission : paid;
+  const onSale = tickets.filter(isOnSale);
+  return onSale.length > 0 ? onSale : tickets;
 }
 
 /**
@@ -255,7 +267,7 @@ export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree |
 export interface TicketReading {
   price: PriceOrFree | null;
   soldOut: boolean | null;
-  /** Whether a ticket says if it is on sale. No answer without one can tell. */
+  /** Whether a ticket says if it is on sale, in a word we know. No answer without one can tell. */
   hasSaleStatus: boolean;
 }
 
@@ -266,7 +278,7 @@ export function readTicketClasses(data: TicketClassesAnswer): TicketReading | nu
   return {
     price: priceFromTicketClasses(data),
     soldOut: soldOutFromTicketClasses(data),
-    hasSaleStatus: classes.some((tc) => !!tc.on_sale_status),
+    hasSaleStatus: classes.some((tc) => SALE_STATUSES.includes(tc.on_sale_status ?? "")),
   };
 }
 

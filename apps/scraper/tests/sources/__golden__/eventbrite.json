@@ -152,7 +152,7 @@
       "is_free": false,
       "is_sold_out": false,
       "is_sold_out_known": true,
-      "price_max": 120,
+      "price_max": 100,
       "price_min": 100,
       "raw_date_text": "2026-12-31 18:00",
       "source": "eventbrite",

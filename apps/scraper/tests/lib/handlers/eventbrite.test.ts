@@ -135,6 +135,25 @@ describe("priceFromTicketClasses", () => {
       { min: 899, max: 1199 },
     ],
     [
+      // 2005065402594 on 2026-12-25: the seven tickets were gone, "Meet and Greet" was not.
+      "the tickets, not an extra beside them",
+      [
+        { ...ticket(2800, "SOLD_OUT"), category: "admission" },
+        { ...ticket(8800, "SOLD_OUT"), category: "admission" },
+        { ...ticket(800, "AVAILABLE"), category: "add_on" },
+      ],
+      { min: 28, max: 88 },
+    ],
+    [
+      // Free entry with a paid extra: what such a card should say is #869.
+      "the extras when nothing else has a price",
+      [
+        { ...ticket(0, "AVAILABLE"), category: "admission" },
+        { ...ticket(1900, "AVAILABLE"), category: "add_on" },
+      ],
+      { min: 19, max: 19 },
+    ],
+    [
       "every ticket when the sale has not begun",
       [ticket(2000, "NOT_YET_ON_SALE"), ticket(3000, "NOT_YET_ON_SALE")],
       { min: 20, max: 30 },
@@ -189,6 +208,11 @@ describe("soldOutFromTicketClasses (#865)", () => {
       [ticket("SOLD_OUT"), ticket("AVAILABLE", { hidden: true })],
       true,
     ],
+    [
+      "only an extra is left, which lets nobody in",
+      [ticket("SOLD_OUT", { category: "admission" }), ticket("AVAILABLE", { category: "add_on" })],
+      true,
+    ],
   ])("when %s", (_what, ticket_classes, expected) => {
     expect(soldOutFromTicketClasses({ ticket_classes })).toBe(expected);
   });
@@ -199,6 +223,7 @@ describe("soldOutFromTicketClasses (#865)", () => {
     ["the sale is over", [ticket("UNAVAILABLE"), ticket("SOLD_OUT")]],
     ["a ticket has no status", [ticket("SOLD_OUT"), ticket()]],
     ["there is only a donation", [ticket("AVAILABLE", { donation: true })]],
+    ["there is only an extra", [ticket("AVAILABLE", { category: "add_on" })]],
     ["there is no ticket", []],
     ["the answer has no tickets", undefined],
   ])("says nothing when %s", (_what, ticket_classes) => {
