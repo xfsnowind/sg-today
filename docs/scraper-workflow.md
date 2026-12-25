@@ -2452,9 +2452,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     a table, a package, a VIP. The digest names such an event under Watch.
   - A fee, a voucher or a deposit in a name says what the price includes, and
     not who can buy it: "General Admission (incl. booking fee): S$25" stays.
-    A course is for one person, "Package of 4 sessions". Only an early bird's
-    price ends with its days. After a presale, a priority sale or one for
-    cardmembers the tickets are on sale to all.
+    A course is for one person, "Package of 4 sessions". Only a price that
+    its page calls early bird, promotion, super saver or introductory ends with
+    its days. After a presale, a priority sale or one for cardmembers the
+    tickets are on sale to all.
   - A ticket for more than double has to be an adult's by its name. Beside
     "Child: S$12", "Family Room: S$45" is no ticket for one.
   - `nyecruise1226` is listed at S$295 to S$315, without the service charge

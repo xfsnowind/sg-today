@@ -66,12 +66,12 @@ const IS_NO_SHOW = new RegExp(String.raw`^\W*${NO_SHOW}|${NO_SHOW}\W*$`, "i");
 /** "2 Jan – Sold out" says that there is a show, and not who plays. */
 const IS_SOLD_OUT = /^\W*(?:sold[\s-]?out|fully[\s-]?booked)\W*$/i;
 
-/** "All other nights: The House Band", "on every other weekend". */
+/** "All other Fridays: The House Band", "Other nights: …", "on every other weekend". */
 const OTHER_NIGHTS =
-  /\b(?:all|any|every)\s+(?:the\s+)?other\s+(?:nights?|evenings?|days?|dates?|weekends?|weeks?)\b/i;
+  /\b(?:all|any|every)\s+(?:the\s+)?other\b|\bother\s+(?:nights?|evenings?|days?|dates?|weekends?|weeks?)\b/i;
 /** Who plays when there is no guest. */
 const HOUSE_BAND =
-  /\bhouse\s+band\b|\bresident\s+(?:artists?|band|dj|duo|group|musicians?|pianist|quartet|quintet|singer|trio)\b/i;
+  /\bhouse\s+band\b|\bresident\s+(?:\w+\s+){0,2}(?:artists?|band|dj|duo|group|musicians?|pianist|quartet|quintet|singer|trio)\b/i;
 
 interface Night {
   dates: string[];
@@ -177,11 +177,10 @@ function namesOneOf(days: string[], line: string): boolean {
 /** Whether a line that is no night of the line-up can say that one of the `missing` shows is on. */
 function canHaveOneOf(missing: string[], line: string): boolean {
   if (OTHER_NIGHTS.test(line) || BEGINS_WITH_DAY.test(line)) return true;
-  if (HOUSE_BAND.test(line)) {
-    const its = extractWeekdaysFromDaysPart(line);
-    return its.length === 0 || missing.some((day) => its.includes(weekdayOf(day)));
-  }
-  return !HAS_NO_SHOW.test(line) && namesOneOf(missing, line);
+  if (!HAS_NO_SHOW.test(line) && namesOneOf(missing, line)) return true;
+  const its = extractWeekdaysFromDaysPart(line);
+  const isOnThen = its.length === 0 || missing.some((day) => its.includes(weekdayOf(day)));
+  return HOUSE_BAND.test(line) && isOnThen;
 }
 
 /**
