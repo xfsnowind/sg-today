@@ -26,7 +26,7 @@ import {
   type SisticEvent,
 } from "../lib/handlers/sistic-listing.js";
 import { keepStopsInSingapore, placeOf } from "../lib/handlers/sistic-place.js";
-import { sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
+import { isFreeByPage, sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
 import {
   fetchJsonRecorded,
   fetchRecorded,
@@ -993,6 +993,7 @@ async function collectSistic(
   for (const { event, detail } of rows) {
     const floor = sisticDetailPriceFloor(event, detail);
     if (floor != null) event.price_min = floor;
+    if (isFreeByPage(event, detail)) event.is_free = true;
   }
 
   // Fix A — drop events that enrichWithDetailTimes recovered a real
