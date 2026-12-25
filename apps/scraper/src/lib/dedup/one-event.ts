@@ -378,21 +378,30 @@ export function isSignUpFor(row: Showing, event: Showing): boolean {
 }
 
 /**
+ * The conference that an Eventbrite page sells a ticket for: its start, its end, its text and
+ * the name in front of the ticket. Null for a page without one of them.
+ */
+export function conferenceOf(page: Showing): string | null {
+  const { source, title, start_time, end_time, description } = page;
+  if (source !== "eventbrite" || !end_time || !description) return null;
+  const name = normalise(withoutDates(title.split(/[|(]/)[0]));
+  return name ? [start_time, end_time, name, description].join("\n") : null;
+}
+
+/**
  * Two Eventbrite pages of one conference, each with the ticket for another visitor:
  * "ADC Asia Congress (#ADCAsia) | Solution Provider" and "… | BioPharma | Outside Asia".
- * They have one start, one end, one text and one name in front of the ticket.
  *
  * Nothing less is enough. One organiser can hold two courses at one time and write one
  * text for both, and Meetup and Eventbrite have two texts for one walk, so that walk
  * shows twice.
  */
-function isTicketOfConference(a: Showing, b: Showing): boolean {
-  if (a.source !== "eventbrite" || b.source !== "eventbrite") return false;
-  if (a.start_time !== b.start_time || !a.end_time || a.end_time !== b.end_time) return false;
-  if (!a.description || a.description !== b.description) return false;
-  const [x, y] = [a, b].map(({ title }) => normalise(withoutDates(title.split(/[|(]/)[0])));
+export function isTicketOfConference(a: Showing, b: Showing): boolean {
+  if (a.start_time !== b.start_time || a.description !== b.description) return false;
+  const conference = conferenceOf(a);
+  if (!conference || conference !== conferenceOf(b)) return false;
   const [allOfA, allOfB] = [a, b].map(({ title }) => wordSet(normalise(withoutDates(title))));
-  return x !== "" && x === y && !isForOthers(allOfA, allOfB);
+  return !isForOthers(allOfA, allOfB);
 }
 
 /**

@@ -1749,7 +1749,7 @@ wrong answer hides an event and nobody is told.
 | --- | --- | --- |
 | Several sign-up pages | onepa | One community, or several with one text (see above). The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
-| Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
+| Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(`. The cheapest stays |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
@@ -1778,6 +1778,14 @@ wrong answer hides an event and nobody is told.
   comes last, and one for the residents of an estate or the members of a club
   before it (`unfitness`).
   `sameSource` has the same order while the source lists both rows.
+- Of the tickets of one conference, the cheapest shows (#866): the visitor's
+  costs less than the vendor's. The Clinical Trials Festival showed 4,895, the
+  price for a solution provider, and a visitor pays 2,595. A free ticket costs
+  0. A ticket that is sold out or that the source dropped still comes last. When
+  a price is not known, or the two are in different currencies, the order above
+  stays. Only the prices of these rows are read, by id: 14 of 27,206 on
+  2026-12-25, 0.4 KB. A price column for every row would transfer 45 KB more
+  each run.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
 - The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
