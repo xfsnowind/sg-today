@@ -1,4 +1,6 @@
 import {
+  currencyCode,
+  currencyPrefix,
   eventLastDay,
   isDateOnlyEnd,
   isSGTMidnight,
@@ -54,6 +56,7 @@ export function buildEventSchema(event: {
   is_sold_out_known?: boolean | null;
   price_min?: number | null;
   price_max?: number | null;
+  currency?: string | null;
   schedule_pattern?: SchedulePattern | null;
 }) {
   const image = event.image_url && /^https?:\/\//i.test(event.image_url) ? event.image_url : null;
@@ -75,9 +78,11 @@ export function buildEventSchema(event: {
       ? "https://schema.org/SoldOut"
       : "https://schema.org/InStock"
     : null;
+  const priceCurrency = currencyCode(event.currency);
+  const $ = currencyPrefix(event.currency);
   const priceRange =
     event.price_min != null && event.price_max != null && event.price_max > event.price_min
-      ? `$${event.price_min}–$${event.price_max}`
+      ? `${$}${event.price_min}–${$}${event.price_max}`
       : null;
 
   const paidPrice = paidBesideFree(event);
@@ -87,7 +92,7 @@ export function buildEventSchema(event: {
     offers = {
       "@type": "Offer",
       price: 0,
-      priceCurrency: "SGD",
+      priceCurrency,
       ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),
     };
@@ -97,7 +102,7 @@ export function buildEventSchema(event: {
       "@type": "AggregateOffer",
       lowPrice: 0,
       highPrice: paidPrice,
-      priceCurrency: "SGD",
+      priceCurrency,
       ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),
     };
@@ -105,7 +110,7 @@ export function buildEventSchema(event: {
     offers = {
       "@type": "Offer",
       price: event.price_min,
-      priceCurrency: "SGD",
+      priceCurrency,
       ...(availability ? { availability } : {}),
       ...(offerUrl ? { url: offerUrl } : {}),
       ...(priceRange ? { priceSpecification: { "@type": "PriceSpecification", priceRange } } : {}),

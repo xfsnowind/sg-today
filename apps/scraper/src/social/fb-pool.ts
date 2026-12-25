@@ -10,9 +10,9 @@
  * on the 2026-10-26 week, 7 of the picks had a stored time or price that the
  * organiser page contradicted.
  */
-import { eventLastDay, paidBesideFree, type Event } from "@sg-today/types";
+import { currencyPrefix, eventLastDay, paidBesideFree, type Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT, sgtDate } from "../lib/dates/sgt-time.js";
-import { currencyPrefix, extractVenueFromDescription } from "./event-facts.js";
+import { extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
 
 export interface Window {

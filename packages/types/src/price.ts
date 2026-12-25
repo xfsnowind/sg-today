@@ -24,3 +24,20 @@ export function paidBesideFree({
 }: StoredPrice): number | null {
   return source === "eventbrite" && !is_free && price_min === 0 && price_max ? price_max : null;
 }
+
+/** The ISO code of a price. A row that names no currency is in Singapore dollars. */
+export function currencyCode(currency: string | null | undefined): string {
+  return (currency ?? "").trim().toUpperCase() || "SGD";
+}
+
+const CURRENCY_PREFIX: Record<string, string> = { USD: "US$", AUD: "A$", GBP: "£", EUR: "€" };
+
+/**
+ * What to print in front of an amount. A reader in Singapore takes a bare "$" for Singapore
+ * dollars, so only those get it: the 2026-10-06 tech posts printed "$9–$53" for a price in US
+ * dollars, and so did the event cards (#894). `sgd` is for a page that writes "S$".
+ */
+export function currencyPrefix(currency: string | null | undefined, sgd = "$"): string {
+  const code = currencyCode(currency);
+  return code === "SGD" ? sgd : (CURRENCY_PREFIX[code] ?? `${code} `);
+}

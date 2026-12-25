@@ -5,7 +5,7 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
-import { paidBesideFree, type Event } from "@sg-today/types";
+import { currencyPrefix, paidBesideFree, type Event } from "@sg-today/types";
 import { FOREIGN_VENUE_TOKENS, namesForeignPlace } from "../lib/handlers/foreign-places.js";
 import type { SelectedEvent } from "./types.js";
 
@@ -300,18 +300,6 @@ export function formatEventTime(isoTime: string): string {
     timeZone: "Asia/Singapore",
   });
   return `${day}, ${time}`;
-}
-
-/**
- * Prefix for a non-SGD amount. A bare "$" reads as SGD to a Singapore
- * audience: the 2026-10-06 tech posts printed "$9–$53" for an Eventbrite
- * event priced in USD. SGD and a missing currency keep the bare "$".
- */
-const CURRENCY_PREFIX: Record<string, string> = { USD: "US$", AUD: "A$" };
-export function currencyPrefix(currency: string | null | undefined): string {
-  const code = (currency ?? "").trim().toUpperCase();
-  if (code === "" || code === "SGD") return "$";
-  return CURRENCY_PREFIX[code] ?? `${code} `;
 }
 
 export function formatEventPrice(

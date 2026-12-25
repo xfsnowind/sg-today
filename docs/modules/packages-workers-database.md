@@ -68,7 +68,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `packages/types/src/event.ts` | Row and insert shapes | `Event`, `EventInsert`, `ScraperEvent`, `OccurrenceInsert`, `OnSaleTier`, `SchedulePattern`, `Venue`, `DateFormatRule`, `DeepSeekResponse`, `DateFilter` | 284 |
-| `packages/types/src/price.ts` | Whether an event has a free ticket beside a paid one, for every place that prints a price | `paidBesideFree` | 26 |
+| `packages/types/src/price.ts` | For every place that prints a price: whether an event has a free ticket beside a paid one, and how its currency is written | `paidBesideFree`, `currencyCode`, `currencyPrefix` | 43 |
 | `packages/types/src/scraper-run.ts` | The `scraper_runs` row and its quality report | `ScraperRun`, `ExtractionReport`, `FailedEvent` | 44 |
 | `packages/types/src/categories.ts` | Tables the pages draw from: categories, sections of a day, card colours | `CATEGORIES`, `CATEGORY_IDS`, `CategoryId`, `TIME_SECTIONS`, `CATEGORY_GRADIENTS` | 43 |
 | `packages/types/src/time.ts` | SGT day and clock math for the web app, the packages and the workers (fixed +8h), and the one parser for a `from`/`to` day range | `IsoDay`, `isValidIsoDay`, `DayRange`, `parseDayRange`, `sgtDayOf`, `sgtParts`, `startOfSgtDay`, `formatSgtDayShort`, `formatSgtShort`, `formatSgtIso`, `isSGTMidnight`, `isShowAhead`, `EventTimes`, `isDateOnlyEnd`, `eventEndMs`, `eventLastDay`, `isEventOver`, `DEFAULT_EVENT_DURATION_MS` | 259 |
