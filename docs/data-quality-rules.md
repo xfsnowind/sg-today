@@ -150,5 +150,5 @@ Run after every scraper change:
 - Visit SG: a card gives days and no time, so its row starts and ends at SGT midnight (#261). Rows last written before that change say 08:00 SGT; the frontend recognises the multi-day ones via `isAllDayEvent` Rule 9. A card of one or two days is an event of that day, not an exhibition (Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
-- Sentosa: APIM API refuses unsigned requests (500 in a 200), so events come from the sitemap's event pages. A page has no GUID: a new event is stored under its slug, an older one keeps its GUID
+- Sentosa: APIM API refuses unsigned requests (500 in a 200), so events come from the sitemap's event pages. A page has no GUID: a new event is stored under its slug (with a number after it when another row has that id), an older one keeps its GUID
 - ActiveSG: HubSpot API requires browser context — no automated scraping
