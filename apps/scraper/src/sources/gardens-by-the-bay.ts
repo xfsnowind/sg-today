@@ -12,6 +12,7 @@ import {
   attachRunSessions,
   type GbtbDateResult,
   handle,
+  inYearOfWeekdays,
   parseDateRangeDetailed,
 } from "../lib/handlers/gbtb.js";
 import {
@@ -53,9 +54,9 @@ async function collectGBTB(): Promise<Collected | null> {
   const unwritten = new Set<string>();
   for (const item of items) {
     const { title } = item;
-    const infoText = gbtbInfoText(item);
-    if (title && infoText) {
-      dated.push({ item: { ...item, title }, date: parseDateRangeDetailed(infoText, title) });
+    const info = inYearOfWeekdays(gbtbInfoText(item));
+    if (title && info) {
+      dated.push({ item: { ...item, title, info }, date: parseDateRangeDetailed(info, title) });
     } else if (item.url) {
       // Without a date text it was written on today's date, and moved on with every run (#710).
       unwritten.add(gbtbSourceId(item));
