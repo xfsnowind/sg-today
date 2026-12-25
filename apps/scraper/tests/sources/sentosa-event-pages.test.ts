@@ -579,6 +579,81 @@ describe("sentosa — an event whose page moved keeps its row (#858)", () => {
     const named = abandoned().join();
     expect(["guid-zumba", "guid-b"].filter((id) => named.includes(id))).toEqual(left);
   });
+
+  // The upsert writes one of two events that share an id, so the other is not on the site.
+  describe("and another event takes its old address", () => {
+    const kidsPage = () => eventPage({ eventName: "Zumba Kids" });
+    const idByTitle = () => Object.fromEntries(written().map((e) => [e.title, e.source_id]));
+    /** The row was stored under its slug, and has followed its page. */
+    const moved = zumba({ source_id: "zumba", source_url: pageUrl("zumba-2027") });
+
+    it.each([
+      ["after", ["zumba-2027", "zumba"]],
+      ["before", ["zumba", "zumba-2027"]],
+    ])("writes both when the sitemap names it %s the moved one", async (_, order) => {
+      db.reset({ events: [moved] });
+      const pages: Record<string, string> = { zumba: kidsPage(), "zumba-2027": zumbaPage() };
+      serve(Object.fromEntries(order.map((slug) => [slug, pages[slug]])), { listed: 2 });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({ "Zumba & Friends": "zumba", "Zumba Kids": "zumba-2" });
+    });
+
+    it("gives the new event an id that no row and no other page has", async () => {
+      const other = storedRow("zumba-2", "other", runsOn);
+      db.reset({ events: [moved, other] });
+      serve(
+        {
+          zumba: kidsPage(),
+          "zumba-2027": zumbaPage(),
+          other: eventPage({ eventName: "Other" }),
+          "zumba-3": eventPage({ eventName: "Third" }),
+        },
+        { listed: 4 },
+      );
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({
+        "Zumba & Friends": "zumba",
+        "Zumba Kids": "zumba-4",
+        Other: "zumba-2",
+        Third: "zumba-3",
+      });
+    });
+
+    it("does not say that the moved one was not read when the new one gives no date", async () => {
+      db.reset({ events: [moved] });
+      const undated = eventPage({ eventName: "Zumba Kids", startDate: "TBC" });
+      serve({ zumba: undated, "zumba-2027": zumbaPage(), other: eventPage() }, { listed: 3 });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toMatchObject({ "Zumba & Friends": "zumba" });
+      expect(abandoned()).toEqual([]);
+    });
+
+    it("writes both on a run that reads the listing, which names them by GUID", async () => {
+      db.reset({ events: [zumba()] });
+      const listed = (id: string, eventName: string, slug: string) => ({
+        id,
+        eventName,
+        startDate: "2026-12-31T10:00:00Z",
+        endDate: "2027-01-31T10:00:00Z",
+        detailPageUrl: [pageUrl(slug)],
+      });
+      const events = [
+        listed("guid-kids", "Zumba Kids", "zumba"),
+        listed("guid-zumba", "Zumba", "zumba-2027"),
+      ];
+      serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(2, events) } });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({ "Zumba Kids": "guid-kids", Zumba: "guid-zumba" });
+    });
+  });
 });
 
 describe("sentosa — free admission on an event page", () => {
@@ -615,6 +690,29 @@ describe("sentosa — free admission on an event page", () => {
     [
       "on a page that sells tickets",
       { hoursDetails: "<p>Free</p>", ticketOptions: [{ fields: { price: { value: "35" } } }] },
+    ],
+    [
+      "in a table of prices",
+      {
+        hoursDetails:
+          "<table><tr><td><p>Adult</p></td><td><p>$20</p></td></tr>" +
+          "<tr><td><p>Child below 3</p></td><td><p>Free</p></td></tr></table>",
+      },
+    ],
+    [
+      "under the heading of one age group",
+      { hoursDetails: "<p>Adult</p><p>S$20</p><p>Child below 3</p><p>Free</p>" },
+    ],
+    [
+      "as a later item of a list of prices",
+      {
+        hoursDetails:
+          "<ul><li>Admission<ul><li>Adult SGD 20</li><li>Child below 3</li><li>Free</li></ul></li></ul>",
+      },
+    ],
+    [
+      "when the description names the price",
+      { hoursDetails: "<p>Child below 3</p><p>Free</p>", description: "<p>Adults pay $20.</p>" },
     ],
   ])("does not take 'Free' %s as free admission", async (_, fields) => {
     expect(await freeOf(fields)).toBe(false);
@@ -786,6 +884,38 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
     expect(rest).toEqual([]);
     expect(warning.detail).toContain("the field was probably renamed");
     expect(warning.kind).toBeUndefined();
+  });
+
+  it("keeps the stored end on a run that reads the listing, too", async () => {
+    db.reset({ events: [storedRow("guid-a", "a", "2027-01-30T16:00:00+00:00")] });
+    const listed = {
+      id: "guid-a",
+      eventName: "Stored Show",
+      startDate: "2026-11-01T02:00:00Z",
+      endDate: "0001-01-01T00:00:00Z",
+      detailPageUrl: [pageUrl("a")],
+    };
+    serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(1, [listed]) } });
+
+    await scrapeSentosa();
+
+    expect(written().map((e) => [e.source_id, e.end_time])).toEqual([
+      ["guid-a", "2027-01-30T16:00:00+00:00"],
+    ]);
+  });
+
+  it("does not write an event without an end again once its stored end has passed", async () => {
+    // Without its end it would leave the list of past events.
+    db.reset({ events: [storedRow("guid-a", "a", "2026-12-23T16:00:00+00:00")] });
+    const endless = eventPage({
+      startDate: "2026-11-01T02:00:00Z",
+      endDate: "0001-01-01T00:00:00Z",
+    });
+    serve({ a: endless, b: eventPage(), c: eventPage() }, { listed: 2 });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["b", "c"]);
   });
 
   it("escalates a field renamed on every page, and falls back to the listings", async () => {
