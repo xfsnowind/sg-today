@@ -79,19 +79,26 @@ function cardsOf(root: HTMLElement): Cards {
 type Page = () => Promise<React.ReactElement>;
 
 /** The page as its HTML has it. */
-async function built(page: Page): Promise<Cards> {
+async function built(page: Page): Promise<Cards>;
+async function built<T>(page: Page, read: (root: HTMLElement) => T): Promise<T>;
+async function built(page: Page, read: (root: HTMLElement) => unknown = cardsOf) {
   const root = document.createElement("div");
   root.innerHTML = renderToStaticMarkup(await page());
-  return cardsOf(root);
+  return read(root);
 }
 
 /** What `render` has put on the screen, before the browser's own read and after it. */
-async function opened(element: React.ReactElement): Promise<{ first: Cards; after: Cards }> {
+async function opened(element: React.ReactElement): Promise<{ first: Cards; after: Cards }>;
+async function opened<T>(
+  element: React.ReactElement,
+  read: (root: HTMLElement) => T,
+): Promise<{ first: T; after: T }>;
+async function opened(element: React.ReactElement, read: (root: HTMLElement) => unknown = cardsOf) {
   db.sent = [];
   const { container, unmount } = render(element);
-  const first = cardsOf(container);
+  const first = read(container);
   await browserRead();
-  const after = cardsOf(container);
+  const after = read(container);
   unmount();
   return { first, after };
 }
@@ -231,26 +238,26 @@ describe("what counts as starting in the window", () => {
   });
 });
 
-describe("the cards stay where they are when the browser's read lands", () => {
-  /**
-   * A Saturday with more events than a page takes, on both sides, 20 of an hour each in
-   * every hour from 9:00 on, and a Sunday with 40. One in four has a picture, as on 19 Dec 2026.
-   */
-  function putBusySaturday(): void {
-    const pad = (n: number) => String(n).padStart(2, "0");
-    for (let i = 0; i < 220; i++) {
-      const start = `2026-0${1 + (i % 5)}-${pad(1 + (i % 28))}T10:${pad(i % 60)}`;
-      const end = `2026-0${7 + (i % 3)}-${pad(1 + (i % 28))}T12:00`;
-      put(`course ${i}`, start, end, i % 2 ? picture : {});
-      if (i < 40) put(`museum ${i}`, start, end, { source: "natgallery" });
-    }
-    for (let i = 0; i < 300; i++) {
-      const [day, hour] =
-        i < 260 ? [6, 9 + Math.floor(i / 20)] : [7, 9 + Math.floor((i - 260) / 20)];
-      const clock = (h: number) => `2026-06-0${day}T${pad(h)}:${pad((i * 3) % 60)}`;
-      put(`event ${i}`, clock(hour), clock(hour + 1), i % 4 ? {} : picture);
-    }
+/**
+ * A Saturday with more events than a page takes, on both sides, 20 of an hour each in
+ * every hour from 9:00 on, and a Sunday with 40. One in four has a picture, as on 19 Dec 2026.
+ */
+function putBusySaturday(): void {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  for (let i = 0; i < 220; i++) {
+    const start = `2026-0${1 + (i % 5)}-${pad(1 + (i % 28))}T10:${pad(i % 60)}`;
+    const end = `2026-0${7 + (i % 3)}-${pad(1 + (i % 28))}T12:00`;
+    put(`course ${i}`, start, end, i % 2 ? picture : {});
+    if (i < 40) put(`museum ${i}`, start, end, { source: "natgallery" });
   }
+  for (let i = 0; i < 300; i++) {
+    const [day, hour] = i < 260 ? [6, 9 + Math.floor(i / 20)] : [7, 9 + Math.floor((i - 260) / 20)];
+    const clock = (h: number) => `2026-06-0${day}T${pad(h)}:${pad((i * 3) % 60)}`;
+    put(`event ${i}`, clock(hour), clock(hour + 1), i % 4 ? {} : picture);
+  }
+}
+
+describe("the cards stay where they are when the browser's read lands", () => {
   /** Ten events with a picture, from number `i` on. */
   const tenFrom = (i: number) => Array.from({ length: 10 }, (_, k) => `event ${i + 4 * k}`);
   const RAIL = "Exhibitions and Attractions";
@@ -330,6 +337,68 @@ describe("the cards stay where they are when the browser's read lands", () => {
       "early matinee",
     ]);
     expect(first).toEqual(after);
+  });
+});
+
+// The HTML holds 200 of the one-off events, and its numbers were those of the 200.
+describe("the numbers in the HTML are the ones after the browser's read (#881)", () => {
+  /** Where the page says how many events there are, and what it says. */
+  function numbersOf(root: HTMLElement): Record<string, (string | null)[]> {
+    const textsOf = (elements: Element[]) => elements.map((e) => e.textContent);
+    const numbers: Record<string, (string | null)[]> = {
+      page: textsOf([
+        within(root).getByRole("heading", { level: 1 }),
+        root.querySelector("[data-speakable]")!,
+        ...within(root).getAllByRole("button", { pressed: true }),
+      ]),
+    };
+    for (const region of within(root).queryAllByRole("region")) {
+      numbers[region.getAttribute("aria-label")!] = textsOf([
+        within(region).getByRole("heading", { level: 2 }),
+        ...within(region).queryAllByText(/^(View all \d+|See all \d+|Show \d+ more|\d+ ongoing)/),
+        ...within(region).queryAllByText(/^\+\d+$/),
+      ]);
+    }
+    return numbers;
+  }
+
+  const RAIL = "Exhibitions and Attractions";
+  it.each([
+    ["today", 520, 40, { "Early Birds": 280, "Afternoon Plans": 120, "After Dark": 80 }],
+    ["weekend", 560, 40, { Today: 480, Tomorrow: 40 }],
+    ["week", 560, 40, { Today: 480, Tomorrow: 40 }],
+    ["next-week", 260, 40, { "Monday, 8 Jun": 220 }],
+  ])("on /events/%s", async (date, events, exhibitions, sections) => {
+    putBusySaturday();
+    at("2026-06-06T03:10");
+    const page = () => datePage(date);
+
+    const html = await built(page, numbersOf);
+    expect(html.page[0]).toContain(`${events} events`);
+    expect(html[RAIL]).toContain(`${exhibitions} ongoing`);
+    expect(Object.keys(html).sort()).toEqual(["page", RAIL, ...Object.keys(sections)].sort());
+    for (const [name, count] of Object.entries(sections))
+      expect(html[name]).toContain(`View all ${count} →`);
+
+    const { first, after } = await opened(await page(), numbersOf);
+    expect(html).toEqual(after);
+    expect(first).toEqual(after);
+  });
+
+  it("without the show that is on the concert rail already", async () => {
+    putBusySaturday();
+    // They open first, so the HTML has no place for the show in the exhibition rail.
+    for (let i = 0; i < 120; i++)
+      put(`gallery ${i}`, "2026-06-08T10:00", "2026-07-01T19:00", { source: "natgallery" });
+    put("show", "2026-06-13T00:00", null, { source: "sistic", category: ["music"] });
+    at("2026-06-06T03:10");
+    const page = () => datePage("next-week");
+
+    const { initialEvents } = await prefetchHome(db.client, { date: "next-week" });
+    expect(initialEvents.map((e) => e.title)).not.toContain("show");
+    const html = await built(page, numbersOf);
+    expect(html[RAIL]).toContain("160 ongoing");
+    expect(html).toEqual((await opened(await page(), numbersOf)).after);
   });
 });
 

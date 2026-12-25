@@ -51,6 +51,7 @@ import { GET as markdown } from "@/app/api/md/[[...path]]/route";
 import { GET as feed } from "@/app/feed.xml/route";
 import sitemap from "@/app/sitemap";
 import { CollectionPageJsonLd } from "@/components/json-ld";
+import { NOTHING_LEFT_OUT } from "@/lib/events/sections";
 import { prefetchHome } from "@/lib/prefetch-home";
 
 const at = (sgt: string) => vi.setSystemTime(new Date(`${sgt}+08:00`));
@@ -110,7 +111,13 @@ async function homeClient(filters: HomeFilters, search = "", loadMore = false) {
       filters,
       search,
       mockDate: undefined,
-      initial: { events: NONE, concerts: NONE, concertCount: 0, hasMore: false },
+      initial: {
+        events: NONE,
+        leftOut: NOTHING_LEFT_OUT,
+        concerts: NONE,
+        concertCount: 0,
+        hasMore: false,
+      },
     }),
   );
   const settled = () =>

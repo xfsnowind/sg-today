@@ -148,7 +148,7 @@ describe("toPoolRow", () => {
     const paid = { is_free: false, price_min: 20, price_max: 30 };
     expect(toPoolRow(ev({ ...paid, currency: "USD" }), W).price).toBe("US$20–30");
     expect(toPoolRow(ev({ ...paid, currency: "AUD", price_max: 20 }), W).price).toBe("A$20");
-    expect(toPoolRow(ev({ ...paid, currency: "EUR" }), W).price).toBe("EUR 20–30");
+    expect(toPoolRow(ev({ ...paid, currency: "EUR" }), W).price).toBe("€20–30");
   });
 });
 

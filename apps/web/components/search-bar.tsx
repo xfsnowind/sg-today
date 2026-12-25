@@ -5,7 +5,7 @@ import { useTranslations } from "next-intl";
 import { useRouter, usePathname } from "next/navigation";
 import { trackEvent } from "@sg-today/analytics";
 import { isSmViewport } from "@/lib/breakpoints";
-import { useRenderSearchParams } from "@/lib/url-state";
+import { useHydrated, useRenderSearchParams } from "@/lib/url-state";
 
 interface SearchBarProps {
   // The page renders this box itself instead of the [locale] layout, so a
@@ -41,6 +41,7 @@ export function SearchBar({ leavesWithPage = false }: SearchBarProps) {
   const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
+  const live = useHydrated();
   const urlSearch = useRenderSearchParams().get("search") ?? "";
   const [value, setValue] = useState(urlSearch);
   // Tracks whether the next URL change was caused by SearchBar itself
@@ -63,10 +64,11 @@ export function SearchBar({ leavesWithPage = false }: SearchBarProps) {
   // Skip the sync when the URL change matches our own last emit (i.e.
   // the user is the source of truth right now).
   useEffect(() => {
+    if (!live) return; // `urlSearch` is still the build's
     if (lastEmittedRef.current === urlSearch) return;
     lastEmittedRef.current = urlSearch;
     setValue(urlSearch);
-  }, [urlSearch]);
+  }, [live, urlSearch]);
 
   // Pages that own client-side search filter IN PLACE (?search=
   // on the same path) instead of bouncing to the home page. Every other page
@@ -147,6 +149,21 @@ export function SearchBar({ leavesWithPage = false }: SearchBarProps) {
     // Mount only: a box that is already there has nothing to take over.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Take over what was typed into the HTML before React ran (#880). It is still in
+  // the input now, and the next render would put `value` in its place. It wins over
+  // the address: this box never showed what that asks for.
+  useLayoutEffect(() => {
+    const typed = inputRef.current?.value;
+    if (live || !typed) return;
+    const searched = new URLSearchParams(window.location.search).get("search") ?? "";
+    lastEmittedRef.current = searched;
+    setValue(typed);
+    if (typed.trim() !== searched) searchAfterPause(typed);
+    // Mount only: later letters come through `handleChange`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   useLayoutEffect(() => {
     if (!resumed) return;
     const input = resumed.inMobilePanel ? mobileInputRef.current : inputRef.current;
