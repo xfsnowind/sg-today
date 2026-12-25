@@ -7,9 +7,8 @@ import { expect, it, vi } from "vitest";
  * through the real time zone handling, price-from-text reader and occurrence
  * path. `__golden__/meetup.json` is the whole output.
  *
- * Lounge Asia's Singapore social is listed at +10:00 (its group's time zone),
- * and its row keeps that offset: the open "Meetup AEST group time zone" lead
- * (batch 2026-11-29 follow-ups), pinned as it is.
+ * Lounge Asia's Singapore social is listed at 19:00+10:00, the time zone of its
+ * group. Its row has 7 PM in Singapore, the clock that the host typed (#893).
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
