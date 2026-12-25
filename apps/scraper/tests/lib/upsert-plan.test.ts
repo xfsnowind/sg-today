@@ -327,6 +327,18 @@ describe("planUpsert: fee, currency and free", () => {
     expect(pick(rowFor({ ...sent, _feeUnread: true }, before))).toEqual(written);
   });
 
+  // #891: luma says "free", and the text of the page names a fee that cannot be read.
+  it.each<[string, Partial<StoredRow>, object]>([
+    [
+      "keeps a stored fee",
+      { price_min: 45, price_max: 45, currency: "SGD" },
+      { is_free: false, price_min: 45, price_max: 45, currency: "SGD" },
+    ],
+    ["does not keep a stored free", { is_free: true }, { is_free: false, ...NO_PRICE_KEYS }],
+  ])("a row whose page is unclear about the fee %s", (_, before, written) => {
+    expect(pick(rowFor({ is_free: false, _feeUnread: "unclear" }, before))).toEqual(written);
+  });
+
   it("does not read the stored fee for a row whose fee was read", () => {
     const row = rowFor({ is_free: true }, { price_min: 50, price_max: 80, currency: "USD" });
 

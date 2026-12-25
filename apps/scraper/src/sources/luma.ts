@@ -51,7 +51,7 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
-import { FEE_CONTEXT_RE, FREE_ADMISSION_RE } from "../lib/handlers/_price-base.js";
+import { FEE_CONTEXT_RE, FREE_ADMISSION_RE, FREE_WORD_RE } from "../lib/handlers/_price-base.js";
 import { extractLabelledPrice } from "../lib/handlers/meetup-price.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
@@ -481,11 +481,15 @@ interface LumaTicketType {
 
 type Fee = Pick<ScraperEvent, "price_min" | "price_max" | "currency">;
 
-/** What a visitor pays for the tickets of a page, or null when one of them is free or has no price. */
-function feeOfTickets(types: LumaTicketType[]): Fee | null {
+/**
+ * What a visitor pays for the tickets of a page: null when one of them is free, and "unclear" when the
+ * page shows none, or one for money without an amount.
+ */
+function feeOfTickets(types: LumaTicketType[]): Fee | null | "unclear" {
   const shown = types.filter((ticket) => !ticket.is_hidden);
+  if (shown.some(({ type }) => type === "free")) return null;
   const cents = shown.map((ticket) => ticket.cents ?? 0);
-  if (cents.length === 0 || Math.min(...cents) === 0) return null;
+  if (cents.length === 0 || Math.min(...cents) === 0) return "unclear";
   return {
     price_min: Math.min(...cents) / 100,
     price_max: Math.max(...cents) / 100,
@@ -494,20 +498,32 @@ function feeOfTickets(types: LumaTicketType[]): Fee | null {
 }
 
 /**
- * A line that only says what the event costs: "Class Fee: $45 per class", or the amount on the next
- * line. Of the other amounts in the texts of 2026-12-25 one was for a gift to bring and one for a
+ * A line that only says what the event costs: "Class Fee: $45 per class", "Fees (per pax) - SGD $45",
+ * or the amount on the next line. Of the other amounts in the texts of 2026-12-25 one was for a gift to bring and one for a
  * robbery in a play. A fee for not showing up, a drink and another event have a label of their own.
  */
 const FEE_LINE =
-  /^[^\p{L}\p{N}\n]*(?:(?:class|course|workshop|session|lesson|event|entry|entrance|admission|ticket|participation|registration|programme?) )?(?:fees?|price|cost|charges?|tickets?|entry|admission)[ *]*[:：][\s*]*(?:S?\$|SGD)\s*\d.*/gimu;
+  /^[^\p{L}\p{N}\n]*(?:(?:class|course|workshop|session|lesson|event|entry|entrance|admission|ticket|participation|registration|programme?) )?(?:fees?|price|cost|charges?|tickets?|entry|admission)(?: ?\([^()\n]*\)| per \p{L}+)?[ *]*(?:[:：–—-][\s*]*)?(?:(?:S?\$|SGD\s*\$?)\s*\d|\d[\d,.]*\s*SGD\b).*/gimu;
+const AMOUNT_FIRST = /(\d[\d,.]*)\s*SGD\b/gi;
+
+/** A sentence about money that is not what the event costs. */
+const SIDE_FEE = /\bno[- ]?show|\bcancel|\bdeposit|\brefund|\bdrinks?\b/i;
+
+/** Whether a text that calls nothing free names a fee anywhere: "Entrance fee is S$20, pay at the door." */
+function mentionsFee(text: string): boolean {
+  const sentences = text.split(/\n|[.!?](?=\s)/).filter((sentence) => !SIDE_FEE.test(sentence));
+  const fee = FREE_WORD_RE.test(text) ? null : extractLabelledPrice(sentences.join("\n"));
+  return fee !== null && !fee.isFree;
+}
 
 /**
  * The fee in the text of an event, null without one. "unclear" when the text also says that the event
- * is free, or that the money comes back: luma says free too, so neither is written.
+ * is free, that the money comes back, or when the fee is somewhere in a sentence: luma says free too,
+ * so neither is written.
  */
 function feeInText(text: string): Fee | null | "unclear" {
-  const lines = text.match(FEE_LINE)?.join("\n");
-  if (!lines) return null;
+  const lines = text.match(FEE_LINE)?.join("\n").replace(AMOUNT_FIRST, "SGD $1");
+  if (!lines) return mentionsFee(text) ? "unclear" : null;
   const fee = extractLabelledPrice(lines);
   if (!fee || FEE_CONTEXT_RE.test(lines) || FREE_ADMISSION_RE.test(text)) return "unclear";
   return fee.isFree ? null : { price_min: fee.min, price_max: fee.max, currency: fee.currency };
@@ -517,15 +533,20 @@ function feeInText(text: string): Fee | null | "unclear" {
  * Take from an event's own page what it costs, when the listing gives no price (#891). There are two
  * of those: a "free" ticket for a class whose fee goes to the host, which only the text says, and a
  * sold-out event, whose price only its tickets say. Without them a page does not tell, and the row
- * stays `_feeUnread`.
+ * stays `_feeUnread`. A page that is unclear leaves it so too, and then a stored "free" does not hold.
  */
 function takeFee(event: ScraperEvent, ld: JsonLdEvent | null, tickets: unknown): void {
   const isListedFree = event.is_free;
   if (!ld || !(isListedFree || Array.isArray(tickets))) return;
+  const ofTickets = isListedFree ? null : feeOfTickets(tickets as LumaTicketType[]);
   const fee =
-    (isListedFree ? null : feeOfTickets(tickets as LumaTicketType[])) ??
-    feeInText(ld.description ?? "");
-  if (fee === "unclear") return;
+    ofTickets && ofTickets !== "unclear"
+      ? ofTickets
+      : (feeInText(ld.description ?? "") ?? ofTickets);
+  if (fee === "unclear") {
+    event._feeUnread = fee;
+    return;
+  }
   Object.assign(event, fee, { is_free: fee === null });
   delete event._feeUnread;
 }
