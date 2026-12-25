@@ -204,6 +204,17 @@ describe("SISTIC: a weekly show whose line-up has a line that is not read (#899,
     "James Flynn is back from 14 to 17 January!",
     "15 & 16 January 2026 – James Flynn", // a mistyped year
     "15 & 16 Jan – James Flynn (the bar is closed at 1am)",
+    "15th & 16th of January – James Flynn",
+    "Friday 15th and Saturday 16th of January – James Flynn",
+    "15&16Jan – James Flynn",
+    "15/1 & 16/1 – James Flynn",
+    "1月15日和16日 – James Flynn",
+    "Fri, 16 Jan – James Flynn", // a mistyped day
+    "15 & 32 Jan – James Flynn",
+    "All other nights: The House Band",
+    "On all other weekends, our resident trio takes the stage.",
+    "The House Band plays every Friday & Saturday.",
+    "Our resident trio is back in the new year!",
   ])("is on every week beside '%s', and the digest has the line", async (line) => {
     expect((await comingShows(withLineUp(...around(line)))).dates).toEqual(EVERY_WEEK);
     expect(watched()).toEqual([
@@ -214,6 +225,7 @@ describe("SISTIC: a weekly show whose line-up has a line that is not read (#899,
   it.each([
     "Tickets for January are on sale from 1 December",
     "The lounge is closed on 1 & 2 January",
+    "Every Wednesday: The House Band",
   ])("follows its line-up beside '%s'", async (line) => {
     const lines = around("15 & 16 Jan – James Flynn");
     expect((await comingShows(withLineUp(line, ...lines))).dates).toEqual([
@@ -274,6 +286,17 @@ describe("SISTIC: a line-up leaves out the same shows on every day of the run (m
       "guests on two weekends",
       FRI_SAT,
       ["8 & 9 Jan – Nesia Ardi", "22 & 23 Jan – Jacintha", "All other nights: The House Band"],
+      [],
+    ],
+    [
+      "guests on three weekends",
+      FRI_SAT,
+      [
+        "8 & 9 Jan – Nesia",
+        "22 & 23 Jan – Jacintha",
+        "29 & 30 Jan – Rob",
+        "All other nights: Band",
+      ],
       [],
     ],
     [
@@ -358,6 +381,7 @@ describe("SISTIC: a weekly show whose page has dates that are no line-up (#899, 
     ["hours", ["8 & 9 Jan: 8pm", "15 & 16 Jan: 8pm"]],
     ["days without a show", ["1 & 2 Jan – No show", "8 & 9 Jan – Closed"]],
     ["no dates", ["A new chapter every weekend"]],
+    ["days that do not exist", ["30 Feb – Nesia Ardi", "31 Feb – Jacintha"]],
   ])("is on every week beside %s", async (_, lines) => {
     expect((await comingShows(withLineUp(...lines))).dates).toEqual(EVERY_WEEK);
   });

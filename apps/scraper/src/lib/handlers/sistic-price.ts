@@ -264,6 +264,12 @@ const CHARGE_NOTE_RE = new RegExp(
 );
 /** One person comes to all of them, and a single one can cost less. */
 const COURSE_RE = /\b(?:package|bundle)s?\s+of\s+\d+\s+(?:sessions?|class(?:es)?|lessons?)\b/gi;
+/** A ticket for more than one person, or for more than the show. It says nothing of what one adult pays. */
+const NOT_ORDINARY_RE =
+  /\bfamil(?:y|ies)\b|\bcouples?\b|\bpairs?\b|\btables?\b|\bprivate\b|\bpackages?\b|\bvip\b|\b(?:[2-9]|\d{2,})\s*pax\b/i;
+/** "Teens & above" is for adults too, and "Seniors & above" is not. */
+const AND_ABOVE_RE =
+  /\b(?:child(?:ren)?|kids?|juniors?|teen(?:ager)?s?|youths?)\s*(?:&|\band\b)\s*(?:above|older|up)\b/gi;
 const setOf = (words: string) => new Set(words.split(" "));
 /** These are in the names of shows too: they count when the name has nothing else but `PLAIN_WORDS`. */
 const FEW_BUYERS = setOf(
@@ -316,7 +322,8 @@ function buyerOf(line: string): Omit<Price, "amount"> {
     .replace(/&\w+;/g, " ")
     .replace(CHARGE_NOTE_RE, " ")
     .replace(/\bpublic\s+holidays?\b/gi, "holiday")
-    .replace(/\bnon[\s-]*members?\b/gi, "public");
+    .replace(/\bnon[\s-]*members?\b/gi, "public")
+    .replace(AND_ABOVE_RE, "public");
   const text = written.replace(COURSE_RE, " ");
   const names = namesOn(text);
   const parts = names
@@ -325,11 +332,13 @@ function buyerOf(line: string): Omit<Price, "amount"> {
   // "Adult & Child Bundle" is for both together, and "Adult & Child" can be.
   const isTogether =
     /\b(?:bundle|package)|\badults?\s*(?:[&+]|and\b)|(?:[&+]|\band)\s*adults?\b/i.test(text);
-  const isForAdults = names.length === 1 && parts.includes("adult") && !isTogether;
+  const isOrdinary = !NOT_ORDINARY_RE.test(names.join(" "));
+  const isForAdults = names.length === 1 && parts.includes("adult") && !isTogether && isOrdinary;
   const isForOthers = parts.length > 0 && parts.every((its) => its === "others");
   const hasFewBuyers = wordsOf(names.join(" ")).some((word) => FEW_BUYERS.has(word));
   const isCharge = CHARGE_RE.test(text);
-  const isUnsure = hasFewBuyers || NOT_FOR_ONE_RE.test(text) || isCharge || text !== written;
+  const isUnsure =
+    !isOrdinary || hasFewBuyers || NOT_FOR_ONE_RE.test(text) || isCharge || text !== written;
   const buyer = isForOthers ? "others" : isForAdults || !isUnsure ? "anyone" : "unsure";
   return { buyer, isForAdults, isCharge };
 }
@@ -353,8 +362,11 @@ interface Price {
   isCharge: boolean;
 }
 
-/** After it the tickets are on sale to all, and can cost the same. */
-const PRESALE_RE = /\bpre[\s-]?sales?\b/i;
+/**
+ * Only such a price ends with its sale. After a presale, a priority sale or one for cardmembers the
+ * tickets are on sale to all, and can cost the same.
+ */
+const EARLY_PRICE_RE = /\bearly[\s-]?birds?\b|\bpromo|\bsuper[\s-]?savers?\b|\bintroductory\b/i;
 
 /**
  * The prices of the page and who can pay each today. Every line with a price counts, in whatever form:
@@ -371,7 +383,7 @@ function pricesOf(html: string, today: string): Price[] {
     if (amounts.length === 0) {
       // An empty line can stand between the days and their prices.
       if (line.trim() !== "" || !isAbovePrices) {
-        isOver = endsBefore(today, line) && !PRESALE_RE.test(`${above} ${line}`);
+        isOver = endsBefore(today, line) && EARLY_PRICE_RE.test(`${above} ${line}`);
         above = line;
       }
       isAbovePrices = true;
@@ -379,7 +391,8 @@ function pricesOf(html: string, today: string): Price[] {
     }
     isAbovePrices = false;
     const read = buyerOf(line);
-    const buyer = isOver || endsBefore(today, line) ? "others" : read.buyer;
+    const isEnded = isOver || (EARLY_PRICE_RE.test(line) && endsBefore(today, line));
+    const buyer = isEnded ? "others" : read.buyer;
     prices.push(...amounts.map((amount) => ({ ...read, amount, buyer })));
   }
   return prices;
@@ -489,8 +502,8 @@ export function sisticDetailPriceFloor(
     source: "sistic",
     selector: "lowest price for one adult",
     detail:
-      `${event.source_id}: one adult cannot buy a ticket for its lowest price, S$${lowest}, and it is ` +
-      "not clear from the page what one costs, so the site keeps that price",
+      `${event.source_id}: its page does not say that one adult can buy a ticket for its lowest price, ` +
+      `S$${lowest}, nor what one costs, so the site keeps that price`,
     subject: event.source_id,
     url: event.source_url ?? undefined,
     kind: "unwritten",
