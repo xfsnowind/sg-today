@@ -4,6 +4,8 @@ import {
   applyPageRun,
   detailDeepSeekText,
   detailOccurrences,
+  endByShows,
+  isDatedByShows,
   hasShowsOfOneDay,
   keepPageTimes,
   mapDetailToTicketFields,
@@ -26,6 +28,7 @@ import {
   type SisticEvent,
 } from "../lib/handlers/sistic-listing.js";
 import { keepStopsInSingapore, placeOf } from "../lib/handlers/sistic-place.js";
+import { spellSchedule } from "../lib/handlers/sistic-spelling.js";
 import { isFreeByPage, sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
 import {
   fetchJsonRecorded,
@@ -207,9 +210,18 @@ function isNoSuchEvent(body: unknown): boolean {
   return Array.isArray(data) && data.length === 0;
 }
 
+/** The detail page of a row, with its schedule in a form that the parsers read. */
+async function pageOf(
+  { event: { source_id }, bounds }: SisticRow,
+  getDetail: GetDetail,
+): Promise<SisticDetailResponse | null> {
+  const detail = await getDetail(source_id);
+  return detail && spellSchedule(source_id, detail, listedRun(bounds));
+}
+
 /** Ask for the detail page of a row, and keep it on the row. */
 async function askForPage(row: SisticRow, getDetail: GetDetail): Promise<void> {
-  row.detail = (await getDetail(row.event.source_id)) ?? undefined;
+  row.detail = (await pageOf(row, getDetail)) ?? undefined;
   row.unread = !row.detail;
 }
 
@@ -628,7 +640,7 @@ export async function generateSisticOccurrences(
 
     // `getDetail` records and returns null on any failure, so nothing throws.
     const isAsked = row.unread || row.overBudget;
-    const detail = row.detail ?? (isAsked ? null : await getDetail(ev.source_id));
+    const detail = row.detail ?? (isAsked ? null : await pageOf(row, getDetail));
     const occurrences = detailOccurrences(ev, detail, row.bounds, row.run);
 
     setSessions(row, occurrences ?? []);
@@ -644,7 +656,7 @@ export async function generateSisticOccurrences(
  * Only flip is_recurring when there is at least one session: a recurring event without any is
  * nowhere on the site (the occurrence_empty bug).
  */
-function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[]): void {
+function setSessions({ event, run, detail }: SisticRow, occurrences: OccurrenceInsert[]): void {
   if (occurrences.length === 0) return;
   event.is_recurring = true;
   event.recurrence_pattern = event.raw_date_text ?? null;
@@ -655,12 +667,16 @@ function setSessions({ event, run }: SisticRow, occurrences: OccurrenceInsert[])
   const startDay = sgtDate(event.start_time);
   const shows = [...occurrences].sort(byTime);
   const next = shows.find(({ date }) => date >= today);
-  // The line-up of the page can have no show on that weekday (#899).
-  const isBetweenShows = shows[0].date < startDay && !shows.some(({ date }) => date === startDay);
+  // Or no show is on that day: the line-up of the page has none (#899), or the listing has the day of
+  // the sale, and the page has its shows as its date (#868).
+  const isOffDay =
+    !shows.some(({ date }) => date === startDay) &&
+    (shows[0].date < startDay || isDatedByShows(detail));
   const startsNext = run
     ? run.kind !== "since"
-    : next?.start_time && (next.date === startDay || isBetweenShows);
+    : next?.start_time && (next.date === startDay || isOffDay);
   if (next && startsNext) event.start_time = formatSgtIso(next.date, next.start_time ?? null);
+  event.end_time = endByShows(event, shows, detail);
   if (run?.kind === "ahead") event.end_time = null; // no field has the last day
 }
 
