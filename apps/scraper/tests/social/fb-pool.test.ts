@@ -126,9 +126,12 @@ describe("toPoolRow", () => {
     expect(ex.running).toBe(true);
   });
 
-  it("prints the price as free, a range, or unknown", () => {
+  it("prints the price as free, a range, a range from free, or unknown", () => {
     expect(toPoolRow(ev({}), W).price).toBe("free");
     expect(toPoolRow(ev({ is_free: false, price_min: 20, price_max: 30 }), W).price).toBe("$20–30");
+    expect(toPoolRow(ev({ is_free: false, price_min: 0, price_max: 19 }), W).price).toBe(
+      "free – $19",
+    );
     expect(toPoolRow(ev({ is_free: false }), W).price).toBe("?");
   });
 

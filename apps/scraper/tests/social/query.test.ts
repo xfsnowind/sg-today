@@ -255,6 +255,12 @@ describe("formatEventPrice", () => {
     expect(formatEventPrice(false, 12.5, 12.5)).toBe("$12.50");
   });
 
+  // #869: "$0–$19" hides that a reader can get in for nothing.
+  it("names the free ticket beside the dearest paid one", () => {
+    expect(formatEventPrice(false, 0, 19)).toBe("Free – $19");
+    expect(formatEventPrice(false, 0, 35.5, "USD")).toBe("Free – US$35.50");
+  });
+
   it("keeps the bare $ for SGD or an unknown currency", () => {
     expect(formatEventPrice(false, 20, 80, "SGD")).toBe("$20–$80");
     expect(formatEventPrice(false, 20, 80, null)).toBe("$20–$80");

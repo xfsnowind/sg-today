@@ -267,7 +267,7 @@ export const HEADLINE = { rows: [...TIMED, EXHIBITION], occurrences: OCCURRENCES
 // E2E-08: one day of rows. One free row in the morning. In the afternoon a
 // paid row and a sold-out row that starts earlier, so only the sold-out rule
 // puts it last. Twelve rows in the evening, two more than a section shows
-// collapsed.
+// collapsed. The first of them has a free ticket and a paid one (#869).
 export const at = (day: string, h: number, m = 0) =>
   sgt(day, `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:00`);
 
@@ -304,6 +304,7 @@ export const dayRows = (day: string) => [
       title: `E2E night ${day} ${i}`,
       start_time: at(day, 20, i),
       end_time: at(day, 22, i),
+      ...(i === 0 && { price_min: 0, price_max: 19 }),
     }),
   ),
 ];

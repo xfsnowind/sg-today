@@ -37,6 +37,22 @@ describe("priceFact", () => {
     expect(f.text).toBe("$188 - $288");
   });
 
+  // #869: the event has both tickets, so the text says both and it is no free event.
+  it("passes a price from free on as a paid one", () => {
+    expect(priceFact({ price: "Free – $19", is_free: false })).toEqual({
+      kind: "paid",
+      text: "Free – $19",
+    });
+  });
+
+  it("writes the text in Chinese for a Chinese post", () => {
+    const zh = (price: string, is_free: boolean) => priceFact({ price, is_free }, "zh").text;
+    expect(zh("Free – $19", false)).toBe("免费 – $19");
+    expect(zh("Free", true)).toBe("免费");
+    expect(zh("$20–$80", false)).toBe("$20–$80");
+    expect(zh("Free", false)).toBe("");
+  });
+
   it("treats a missing or blank price as unknown, never as free", () => {
     expect(priceFact({ price: "", is_free: false }).kind).toBe("unknown");
     expect(priceFact({ price: null, is_free: false }).kind).toBe("unknown");
