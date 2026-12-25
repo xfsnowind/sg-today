@@ -219,4 +219,41 @@ describe("the HTML counts the concerts it does not hold (#881)", () => {
     expect(before.matching).toBe(held);
     expect(after.matching).toBe(all);
   });
+
+  // It said "All · 0", "No concerts matching" and "No concerts match these filters", then "All · 1".
+  it("says that it loads, and not that nothing matches, when only a concert it does not hold can match", async () => {
+    window.history.replaceState(null, "", "/concerts?search=spring 29");
+    const page = await build();
+    db.sent = [];
+    const { container } = render(page);
+    expect(shownIn(container)).toMatchObject({ chips, choices: chips, matching: undefined });
+    expect(container.querySelector("main")!.textContent).toBe("Loading…");
+
+    await browserRead();
+    expect(shownIn(container)).toMatchObject({
+      matching: "1 concert matching",
+      choices: ["All · 1", "Tickets available · 1"],
+    });
+    expect(container.textContent).not.toContain("Loading…");
+  });
+
+  it("says that nothing matches once it has read them all, or could not", async () => {
+    window.history.replaceState(null, "", "/concerts?search=nobody");
+    const page = await build();
+    db.sent = [];
+    const { container, unmount } = render(page);
+    await browserRead();
+    expect(container.querySelector("main")!.textContent).toContain(
+      "No concerts match these filters",
+    );
+    unmount();
+
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    db.events = null as never;
+    const second = render(page);
+    await waitFor(() => expect(error).toHaveBeenCalled());
+    expect(second.container.querySelector("main")!.textContent).toContain(
+      "No concerts match these filters",
+    );
+  });
 });

@@ -78,10 +78,12 @@ export function ConcertsClient({
 }) {
   const t = useTranslations("concerts");
   const tFilters = useTranslations("concerts.filters");
+  const tCommon = useTranslations("common");
 
-  const [{ events, leftOut }, setConcerts] = useState({
+  const [{ events, leftOut, reading }, setConcerts] = useState({
     events: initialEvents,
     leftOut: initialLeftOut,
+    reading: true,
   });
 
   // The clock decides which concerts are in the list, their order and the chip
@@ -105,8 +107,9 @@ export function ConcertsClient({
           fetchAll: true,
         });
         if (cancelled) return;
-        setConcerts({ events: data, leftOut: NO_CONCERTS_LEFT_OUT });
+        setConcerts({ events: data, leftOut: NO_CONCERTS_LEFT_OUT, reading: false });
       } catch (err) {
+        if (!cancelled) setConcerts((held) => ({ ...held, reading: false }));
         // The SSR payload is already on screen, so a failed refresh degrades to
         // "slightly stale" rather than an empty page.
         console.error("Failed to refresh concerts:", err);
@@ -134,19 +137,30 @@ export function ConcertsClient({
   );
   const scoped = useMemo(() => applyConcertScope(upcoming, scope), [upcoming, scope]);
 
-  // Whether a left-out concert matches a search or a date range is not known here,
-  // so those count the concerts the page has until the read above has landed.
-  const beyond = search || isRangeActive(range) ? NO_CONCERTS_LEFT_OUT : leftOut;
-  const counts = useMemo(
-    () => addCounts(concertFilterCounts(upcoming, now, scope), beyond.stadium, beyond.rest),
-    [upcoming, now, scope, beyond],
-  );
   const chosen = active ?? "all";
 
   // `scoped` already carries search + range, so only the chip axis is left.
   const filtered = useMemo(
     () => scoped.filter((e) => matchesConcertFilter(e, active, now)),
     [scoped, active, now],
+  );
+
+  // No concert the page holds matches, but one it does not hold still can: it says neither
+  // "0" nor "no results" before the read above has ended, and keeps the numbers of the HTML.
+  const waiting = reading && filtered.length === 0 && leftOut.stadium.all + leftOut.rest.all > 0;
+
+  // Whether a left-out concert matches a search or a date range is not known here,
+  // so those count the concerts the page has until the read above has landed.
+  const isScoped = !!search || isRangeActive(range);
+  const beyond = isScoped && !waiting ? NO_CONCERTS_LEFT_OUT : leftOut;
+  const counts = useMemo(
+    () =>
+      addCounts(
+        concertFilterCounts(upcoming, now, waiting ? {} : scope),
+        beyond.stadium,
+        beyond.rest,
+      ),
+    [upcoming, now, waiting, scope, beyond],
   );
 
   // Two labelled blocks instead of one undifferentiated grid. `orderBy:
@@ -257,7 +271,7 @@ export function ConcertsClient({
       </div>
 
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
-        {filtersActive && (
+        {filtersActive && !waiting && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">
             {t("matchingCount", { count: counts[chosen] })}
           </p>
@@ -266,7 +280,9 @@ export function ConcertsClient({
         {/* Layer 2 — filtered down to nothing. The filter bar STAYS, because
             the user needs the control that got them here to get back out. */}
         {filtered.length === 0 ? (
-          <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
+          <p className="text-base text-[var(--color-text-muted)] py-8">
+            {waiting ? tCommon("loading") : t("noResults")}
+          </p>
         ) : (
           <>
             {/* Sports Hub block first. Rendered only when it has rows — an
