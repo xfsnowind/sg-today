@@ -128,4 +128,26 @@ describe("classifyPrice", () => {
     };
     expect(classifyPrice({ price_min, price_max, is_free }, observed)).toBe(verdict);
   });
+
+  // #883: such a row is stored with the amount it asks (#511), while the page still says "Free".
+  const freePage = observeNparksHtml(
+    `<div class="event-card-type-cost"><p><span>Free</span></p></div>`,
+  );
+  it.each<[string, string, Db, string]>([
+    ["asks $10", "Suggested donation of $10.", [10, 10, false], "MATCH"],
+    ["asks another amount", "Suggested donation of $10.", [25, 25, false], "DB_WRONG"],
+    [
+      "asks $10 of a row that is free",
+      "Suggested donation of $10.",
+      [null, null, true],
+      "IS_FREE_MISMATCH",
+    ],
+    ["names no amount", "Donations are welcome.", [10, 10, false], "IS_FREE_MISMATCH"],
+  ])(
+    "a free page of an event that %s",
+    (_, description, [price_min, price_max, is_free], verdict) => {
+      const row = { title: "Night walk", description, price_min, price_max, is_free };
+      expect(classifyPrice(row, freePage)).toBe(verdict);
+    },
+  );
 });

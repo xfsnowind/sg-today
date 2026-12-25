@@ -47,20 +47,34 @@ const EVENTS = [
   event("onepa", "correct", { occurrence_issue: "tbc" }),
   // It does not recur, but the audit missed its sessions.
   event("gbtb", "correct", { occurrence_issue: "occurrence_empty" }),
+  // Right in all four checks, right in all but its sessions, and without any session to check.
+  event("mandai", "correct", { is_recurring: true, occurrence_issue: "occurrence_correct" }),
+  event("esplanade", "correct", { is_recurring: true, occurrence_issue: "occurrence_missing" }),
+  event("luma", "correct"),
+];
+/** Two events that no agent sent a verdict on. */
+const UNCHECKED = [
+  { id: "1", source: "nlb" },
+  { id: "2", source: "nlb" },
 ];
 
 let report: string;
+let fileName: string;
 
 beforeAll(async () => {
-  writeFileSync(MERGED, JSON.stringify({ results: EVENTS }));
+  // 6am on Boxing Day in Singapore.
+  vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-25T22:00:00Z") });
+  writeFileSync(MERGED, JSON.stringify({ results: EVENTS, unchecked: UNCHECKED }));
   vi.spyOn(console, "log").mockImplementation(() => {});
   await import("../../scripts/generate-audit-report.js");
   const out = join(dir, "docs/audits/event");
-  report = readFileSync(join(out, readdirSync(out)[0]), "utf8");
+  [fileName] = readdirSync(out);
+  report = readFileSync(join(out, fileName), "utf8");
 });
 
 afterAll(() => {
   rmSync(dir, { recursive: true, force: true });
+  vi.useRealTimers();
   vi.restoreAllMocks();
 });
 
@@ -84,6 +98,33 @@ function table(heading: string): Record<string, Record<string, string>> {
 }
 
 describe("generate-audit-report", () => {
+  it("is named and dated by the day in Singapore", () => {
+    expect(fileName).toBe("2026-12-26.md");
+    expect(report.split("\n")[0]).toBe("# SG Today Event Audit Report — 26 Dec 2026");
+  });
+
+  it("says how many events it covers, and claims no number of agents", () => {
+    expect(report).toContain(
+      `**Events verified:** ${EVENTS.length}/${EVENTS.length + 2} — 90.0% coverage\n`,
+    );
+    expect(report).toContain(" across parallel subagents (Phase 2)");
+  });
+
+  it("lists as 100% only the sources that are right in all four checks", () => {
+    const perfect = report
+      .split("## Sources with 100% Accuracy")[1]
+      .split("---\n")[0]
+      .split("\n")
+      .filter((l) => l.startsWith("|"))
+      .slice(2);
+    expect(perfect).toEqual([
+      "| luma | 1 | dt: 1/1, occ: 0/0, cat: 1/1, px: 1/1 |",
+      "| mandai | 1 | dt: 1/1, occ: 1/1, cat: 1/1, px: 1/1 |",
+      // Nobody could verify its sessions, which the note shows.
+      "| onepa | 3 | dt: 3/3, occ: 0/0, cat: 3/3, px: 3/3 |",
+    ]);
+  });
+
   it("counts the wrong dates by the kind of error, and an unknown verdict as unverifiable", () => {
     expect(table("Date/Time Accuracy")).toMatchObject({
       gbtb: {
@@ -101,11 +142,11 @@ describe("generate-audit-report", () => {
         Accuracy: "50.0%",
       },
       TOTAL: {
-        Correct: "8",
+        Correct: "11",
         "Wrong Date": "2",
         "Wrong Time": "1",
         Unverifiable: "3",
-        Accuracy: "72.7%",
+        Accuracy: "78.6%",
       },
     });
   });
