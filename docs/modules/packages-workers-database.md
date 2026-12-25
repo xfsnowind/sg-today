@@ -144,7 +144,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `supabase/maintenance/20261224-karaoke-category-answer.sql` | Correct one guessed category answer and delete a stray one (#790, pending) | 85 |
 | `supabase/maintenance/20261224-organiser-category-rules.sql` | Switch off 118 category rules that are only the name of an organiser, after listing the ones learned since (#796, pending) | 121 |
 | `supabase/maintenance/20261225-sistic-overseas-shows.sql` | List the SISTIC rows stored since, then cancel the 17 shows outside Singapore (#872, pending) | 119 |
-| `supabase/maintenance/20261225-events-that-are-not-here.sql` | Cancel 5 stored rows that the fixed code leaves out: a show in Shanghai, a meetup in Manila, three luma pages that only collect names (#891, #893, #895, pending) | 73 |
+| `supabase/maintenance/20261225-events-that-are-not-here.sql` | List the meetups and luma pages stored since, then cancel the 5 stored rows that the fixed code leaves out: a show in Shanghai, a meetup in Manila, three luma pages that only collect names (#891, #893, #895, pending) | 102 |
 | `supabase/config.toml` | Local stack config (Postgres 17, seeds `./seed.sql`, which does not exist) | 406 |
 | `supabase/.gitignore` | CLI temp files | 8 |
 | `wrangler.toml` (root) | Cloudflare Pages project `sg-today`, output dir `apps/web/.vercel/output/static` | 4 |

@@ -462,8 +462,8 @@ const CAPS: Cap[] = [
     url: `${LUMA}/singapore`,
     details: [
       "reads at most 80 of 82 event pages, by choice: the site refused the 98th of a run on 2026-12-25. " +
-        "The pages of the events that start first are read, and the others keep the times of " +
-        "the listing",
+        "The pages of the events that start first are read. The others keep the times of the listing, " +
+        "and a new one that it calls free is stored without a price",
     ],
   },
 ];

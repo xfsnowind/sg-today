@@ -44,7 +44,7 @@ describe("the National Gallery's exhibition in Shanghai", () => {
     const run = await visit(
       () => scrapeNatGallery({ sleep: async () => {} }),
       siteWith({
-        [NATGALLERY]: sitemap([1, 2, 3].map(natgalleryUrl)),
+        [NATGALLERY]: sitemap([1, 2, 3, 4, 5].map(natgalleryUrl)),
         [natgalleryUrl(1)]: page(
           "Lim Tze Peng: A Singapore Story in Ink",
           "Shanghai Art Museum, 205 Shangnan Road, Pudong New District, Shanghai, P. R. China",
@@ -54,10 +54,18 @@ describe("the National Gallery's exhibition in Shanghai", () => {
           "National Gallery Singapore, City Hall Wing, Level 3, Tokyo Room",
         ),
         [natgalleryUrl(3)]: page("Ink", "City Hall Wing, Level 4, Wu Guanzhong Gallery"),
+        // The gallery leaves its own name out of half of its places.
+        [natgalleryUrl(4)]: page("Fans", "Supreme Court Wing, Level 3, Paris Room"),
+        [natgalleryUrl(5)]: page("Sale", "Padang Atrium, London Counter"),
       }),
     );
 
-    expect(run.rows.map(({ title }) => title)).toEqual(["Tokyo and Singapore", "Ink"]);
+    expect(run.rows.map(({ title }) => title)).toEqual([
+      "Tokyo and Singapore",
+      "Ink",
+      "Fans",
+      "Sale",
+    ]);
     const { subject, text } = await renderHealthDigest({ structureWarnings: run.warnings });
     expect(text).toContain(
       "✅ No action needed (1):\n" +
@@ -99,6 +107,7 @@ describe("a support group for adults, in a bar", () => {
       `You may have spoken to your friends and family countless times. ${LONG}` +
       "All participants must be at least 18 years old and agree to our participation guidelines.";
     expect(categoriesOf("Heartbreak Support – You're Not Alone", text)).toEqual(["others"]);
+    expect(categoriesOf("Family Matters (Adults Only)", LONG)).toEqual(["others"]);
   });
 
   it.each([
@@ -107,6 +116,8 @@ describe("a support group for adults, in a bar", () => {
       "Parents' Circle",
       `A support group for the whole family. ${LONG}Children under 18 must come with an adult.`,
     ],
+    ["Family Day", "Kids welcome. The rooftop bar is adults only."],
+    ["Family Picnic", "Kids welcome. All guests must be at least 18 years old to buy a drink."],
   ])("%s is", (title, text) => {
     expect(categoriesOf(title, text)).toEqual(["family"]);
   });
