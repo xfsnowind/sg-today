@@ -45,9 +45,10 @@ Subagents MUST follow them to keep the report signal high:
    for VisitSG events: venue JSON-LD via the allow-listed `ctaUrl` venues → STB
    API `eventStartDate` (often an editorial "feature window") → labelled
    "Date:" prose only as a last resort.
-4. **Respect source-aware category defaults.** NatGallery/Esplanade/SISTIC art
-   venues are correctly `arts`; SportsHub/Kallang are correctly `sports`; Mandai
-   exhibits are correctly `family`; Meetup networking/language/boardgame
+4. **Respect source-aware category defaults.** GBTB and NatGallery events are
+   correctly `arts`. A SportsHub row tagged `Entertainment` at the National Stadium or
+   the Singapore Indoor Stadium (comedy and theatre included), and a SISTIC/SportsHub
+   title with "tour" or "live", is correctly `music`. Meetup networking/language/boardgame
    defaults to `others`. Don't suggest `music` for a "Curator Tour" or `workshops`
    for a "Sunday Reading" — those are scraper-correct. (Detail rules below in "Category verdict".)
 5. **Mark Cloudflare-blocked domains permanently_unverifiable.** Don't retry
@@ -252,7 +253,7 @@ Pass `--with-deepseek` to the wrapper when the goal is the opposite — verify t
 - **Price**: visitsg / mandai scrapers ask DeepSeek on hardcoded-extractor miss (`applyPriceAutoFix`, `lib/price/price-backstop.ts`) and save `raw_price_text` → `runPriceFix` asks about the stored texts not asked in the last 30 days → new rows in `price_patterns`.
 - **Occurrence** (learns no rule): sessions are read and stored during the scrape. When the schedule text of an `is_recurring=true` event gives none, `applyOccurrenceAutoFix` (`lib/occurrences/occurrence-backstop.ts`, called inside `upsertEvents`) asks DeepSeek for one session and takes it from confidence 80. An event that still has none is stored with `is_recurring=false`. There is no step for this after the scrape.
 
-The audit Phase-1 (`src/audit.ts:main`) runs three sweeps of its own after scrape and dedup (date, category, price). Production has none: it asks DeepSeek during the scrape only. So `--with-deepseek` exercises the scrape as prod runs it, plus a second look at every stored event. The DeepSeek call counts (per source for date + price, per batch for category) are persisted to `tmp/deepseek-stats.json` and surfaced as a "DeepSeek Calls" section in the audit report.
+The audit Phase-1 (`src/audit.ts:main`) runs three sweeps of its own after scrape and dedup (date, category, price). Production has none: it asks DeepSeek during the scrape only. So `--with-deepseek` exercises the scrape as prod runs it, plus a second look at the stored events that each sweep selects (dates: sources without authoritative JSON-LD, rows without a `review_status`; prices: unpriced rows with a `raw_price_text`). The DeepSeek call counts (per source for date + price, per batch for category) are persisted to `tmp/deepseek-stats.json` and surfaced as a "DeepSeek Calls" section in the audit report.
 
 Accuracy is **non-deterministic** — depends on what DeepSeek learned mid-run; not directly comparable to baseline `--with-deepseek=off` runs. Use it for verifying that events actually feed through to rule writes. Don't use it for week-over-week accuracy regression diffing — for that, stick to the deterministic default.
 
@@ -484,7 +485,7 @@ const datetimeIssue = dbDate === sourceDate ? "correct" : "wrong_date";
 ```
 
 Apply the same rule to occurrence dates. Slicing UTC instead makes correct
-SGT-9am storage drift to the "previous UTC day" — a pure measurement bug that
+SGT-midnight storage (every date-only row) drift to the "previous UTC day" — a pure measurement bug that
 mislabels correct scrapers as `wrong_date`.
 
 **Detect & accept placeholder source dates** — some CMS-driven sources (notably
@@ -628,8 +629,10 @@ offers parser. The shared module lives at
 - `extractJsonLdOffers(html)` — Event.offers / AggregateOffer parser
   returning `{min, max, currency, isFree}`.
 - `readDonation(text)` — the amount a text asks as a donation, or null. An
-  event with one is not free, also beside the words "free admission" (#511);
-  the scraper stores that amount as its price.
+  event with one is not free, also beside the words "free admission" (#511).
+  The scraper stores the amount as the price of a row that would otherwise be free
+  and has no other fee. Call it yourself: the `observe*` helpers and the Phase-4
+  retry do not (#883), so they can report a false `is_free_mismatch` here.
 
 **Mandate:** verifier price/free helpers MUST import from
 `apps/scraper/src/lib/handlers/_price-base.ts` — never re-implement
@@ -1119,7 +1122,7 @@ CDP run: "部分站点对浏览器自动化操作检测严格，存在账号封�
 **Probe pattern** (build per agent retry, in a throwaway
 `apps/scraper/scripts/agent-*.ts`, gitignored):
 
-1. **Open** a background tab via `curl -s "http://localhost:3456/new?url={cleanUrl}"`
+1. **Open** a background tab via `curl -s -X POST --data-raw '{cleanUrl}' http://localhost:3456/new`
    — strip `utm_*` and `aff` params; keep the rest. Returns `{targetId}`.
 2. **Wait + poll** for hydration. Initial buffer 2.5s, then up to 4 re-evals
    spaced 1.5s apart. Exit early when JSON-LD `startDate` OR JSON-LD `offers`

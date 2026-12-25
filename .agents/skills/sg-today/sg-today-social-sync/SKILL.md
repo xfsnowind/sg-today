@@ -197,7 +197,7 @@ A push of the weekly batch does not cover this: the batch's dated folders
 
 ## Environment
 
-The push/pull scripts require four env vars in `.env` at the project root:
+The push/pull scripts require three env vars in `.env` at the project root; `R2_BUCKET` is optional:
 
 ```
 R2_ACCOUNT_ID=<32-char hex from R2 endpoint URL>
@@ -206,7 +206,7 @@ R2_SECRET_ACCESS_KEY=<from same screen>
 R2_BUCKET=<bucket name; code default sgtoday-social>
 ```
 
-If any are missing, the script throws on first invocation with a list of the
+If one of the three is missing, the script throws on first invocation with a list of the
 missing keys. Direct the user to Cloudflare Dashboard → R2 → Manage API
 Tokens to mint them.
 
