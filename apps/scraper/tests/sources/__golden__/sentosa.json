@@ -1,164 +1,113 @@
 {
   "events": [
     {
-      "_categoryHint": "Siloso Point SUSTAINABILITY",
-      "description": "Embark on an experiential journey along Sentosa's Northen coastline led by our volunteer guides!\nOne of...",
-      "end_time": "2026-12-26T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/siloso-headland-intertidal-programme/siloso-headland-intertidal-programme_hero.jpg?revision=e253bcb8-e7c1-4b3a-bf8f-73b78ab44573",
-      "is_free": false,
-      "is_sold_out": false,
-      "source": "sentosa",
-      "source_id": "03e63867cd404b70a187017653b3a86a",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/siloso-headland-intertidal-programme/",
-      "start_time": "2026-03-05T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/siloso-headland-intertidal-programme/",
-      "title": "Siloso Headland Intertidal Programme"
-    },
-    {
-      "_categoryHint": "Palawan Kidz City ENTERTAINMENT",
-      "description": "Calling all movie lovers, beach bums, and stargazers! Sentosa invites you to a magical experience under the...",
+      "_categoryHint": "Sensoryscape ENTERTAINMENT",
+      "description": "Celebrate the magic of Christmas at Sentosa! Step into a festive wonderland featuring a dazzling 9.5-metre centrepiece surrounded by glowing flowers and twinkling lights at Tactile Trellis. Spread the festive cheer with a limited-edition Sentosa Festive Postcard and drop it into the Posting Box at Tactile Trellis to awaken the christmas tree with music, lights & bubbles. Send a Little Festive Joy! Write Pen your festive message on the postcard at the writing booth near Tactile Trellis. Keep it a",
       "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/movies-by-the-beach/movies-by-the-beach_new-kv-2025.jpg?revision=1537ec38-e3cb-4d98-a047-1b01035ccc46",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2026-christmas/christmas_tactile-trellis_27-nov.jpg?revision=486351e5-de31-4b11-9b3e-cf5933fad5fe",
       "is_free": false,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "1c421f82eb294415a598875730b81f1c",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/movies-by-the-beach/",
-      "start_time": "2026-07-03T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/movies-by-the-beach/",
-      "title": "Movies by the Beach"
+      "source_id": "christmas",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/christmas/",
+      "start_time": "2026-11-24T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/christmas/",
+      "title": "Christmas on Sentosa"
     },
     {
-      "_categoryHint": "Palawan Ridge FOOD AND DRINKS",
-      "description": "Enjoy a BTS THE CITY-inspired limited-time menu featuring themed mocktails and Korean-inspired bites at...",
-      "end_time": "2026-12-22T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/1ac-food-korean.jpg?revision=fba982dc-c252-47f0-a69b-ad5686b00af9",
+      "_categoryHint": "Palawan Green LIFESTYLE",
+      "description": "Take on Sentosa itself across tropical greenery, coastal stretches, heritage landmarks and lesser-seen paths with Forest Run @ Sentosa . With changing terrain, fresh views and something new around every turn, it’s a dynamic island race built to challenge, surprise and keep you moving. Race Category • 7KM - Flag off at 7am on 24 April 2027 • 14KM - Flag off at 8.30am on 24 April 2027 • 21KM - Flag off at 7am on 25 April 2027 Flag-off timings are subject to change. Race Entitlements • Finisher T-s",
+      "end_time": "2027-04-24T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2027-forest-run/forest-run-sentosa-2027.jpg?revision=ab679681-c413-4c53-8c66-851e5c730831",
       "is_free": false,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "30cfc396262e4fca9501832ec5e7e778",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-1-altitude-coast/",
-      "start_time": "2026-12-03T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-1-altitude-coast/",
-      "title": "BTS THE CITY ARIRANG at 1-Altitude Coast"
+      "source_id": "forest-run-2027",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/forest-run-2027/",
+      "start_time": "2027-04-23T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/forest-run-2027/",
+      "title": "Forest Run @ Sentosa"
     },
     {
-      "_categoryHint": "Singapore Oceanarium GUIDED TOURS",
-      "description": "Sea jellies have entralled many with their mesmerising nature. Now is the chance to go behind-the-scenes as Singapore Oceanarium sheds light...",
+      "_categoryHint": "Sensoryscape ENTERTAINMENT",
+      "description": "Immerse yourself in the vibrant atmosphere of Sentosa as talented singers serenade you with captivating tunes! Stroll along the scenic walkways or relax by the beach as a variety of musical styles fill the air. Catch Kenneth & Evelyn at Glow Garden, Sensoryscape Amplify Music brings together singers and musicians with a shared appreciation for live performance and the connection that music creates. With a diverse repertoire spanning familiar favourites, timeless classics and songs across languag",
       "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/singapore-oceanarium-immersive-programme/sgo-immersive-programmes_animalspotlightseajellies_family_1840x1035.jpg?revision=c8783068-1da4-41f9-b298-443cd0e41aa4",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2026-rhythms-of-harmony/glow-garden-performance.jpg?revision=690d9123-9d74-49ad-857e-058a7ab24ebe",
       "is_free": false,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "45a03907276c463b934b65193910ca6d",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/animal-spotlight-sea-jellies/",
-      "start_time": "2025-12-15T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/animal-spotlight-sea-jellies/",
-      "title": "Animal Spotlight Sea Jellies"
+      "source_id": "live-music-performance",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/live-music-performance/",
+      "start_time": "2025-12-31T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/live-music-performance/",
+      "title": "​Live Music Performance at Sentosa Sensoryscape"
     },
     {
-      "_categoryHint": "Imbiah Lookout ENTERTAINMENT",
-      "description": "Ready, Set, Shoot!\nThe Desperados at 4D AdventureLand is an action-packed screening which is based on the famous computer game by Spellbound...",
+      "_categoryHint": "Siloso Beach ENTERTAINMENT",
+      "description": "Ring in 2027 by the sea as Mediacorp Let’s Celebrate 2027 returns to Siloso Beach, Sentosa, for an “Out of This World” countdown celebration! Headlined by K-pop icon Taemin, the event will feature live performances by homegrown talents, humanoid robots and a host of cosmic-themed activities. Partygoers can also enjoy interactive games, photo opportunities and a variety of food options throughout the evening. Come midnight, the celebrations will culminate in simultaneous 10-minute fireworks displ",
       "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/attractions/sentosa-4d-adventureland/4dadventureland_hero.jpg?revision=5dbc41db-0fde-4c84-90d3-317af2d9a1ec",
-      "is_free": false,
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2026-countdown/mediacorp-lets-celebrate-2027.jpg?revision=186b730a-43a2-4d13-ac61-0b8ea6ab7c57",
+      "is_free": true,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "539c1d28ea7544aaa3a5376951f2e7af",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/sentosa-4d-adventureland-desperados-challenge/",
-      "start_time": "2026-10-16T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/sentosa-4d-adventureland-desperados-challenge/",
-      "title": "Desperados Shooting Game Challenge"
+      "source_id": "mediacorp-lets-celebrate-2027-countdown-show",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/mediacorp-lets-celebrate-2027-countdown-show/",
+      "start_time": "2026-12-30T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/mediacorp-lets-celebrate-2027-countdown-show/",
+      "title": "Mediacorp Let's Celebrate 2027"
     },
     {
-      "_categoryHint": "MARQUEE EVENT",
-      "description": "Strike your most iconic poses as five unique and immersive installations invite fans to discover their own...",
-      "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/photopoints/escape-photo-point.jpg?revision=e46d3da8-eebe-4abf-ab41-b19beba2fac9",
+      "_categoryHint": "Singapore Cable Car ENTERTAINMENT",
+      "description": "Brand-new Pokémon adventure in the sky! Two Adventures, One Ride on the Mount Faber Line Discover an all-new chapter of the Pokémon Day-to-Night Adventure, featuring a refreshed experience inspired by the Pokémon world. Journey across all nine Pokémon regions aboard one of 18 specially themed cabins, from Kanto's Charmander to Paldea's Fuecoco. Complete with vibrant interiors, customised seats and fun facts, every ride offers a unique adventure. Receive a complimentary Poké Ball-themed silhouett",
+      "end_time": "2027-01-20T16:00:00.000Z",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2025-pokemon-singapore-cable-car/pokemon-daytonight-adventure-presented-by-singapore-cable-car--charmander.jpg?revision=ae6eec56-a4a4-43fd-8cbe-975ad00ee8bb",
       "is_free": false,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "55c58b2052604f7792e058cd62202bf8",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-photo-points/",
-      "start_time": "2026-12-03T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-photo-points/",
-      "title": "BTS THE CITY ARIRANG Photo points at Central Beach Bazaar & Palawan Green"
+      "source_id": "singapore-cable-car-pokemon-day-to-night-adventure",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/singapore-cable-car-pokemon-day-to-night-adventure/",
+      "start_time": "2026-05-29T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/singapore-cable-car-pokemon-day-to-night-adventure/",
+      "title": "Pokémon Day-to-Night Adventure"
     },
     {
-      "_categoryHint": "FOOD AND DRINKS",
-      "description": "Sip, cavor, and celebrate the spirit of ARIRANG\nReady to sip, snap and explore? This December, make Starbucks...",
+      "_categoryHint": "Sentosa Cove LIFESTYLE",
+      "description": "The night transforms as darkness meets festivities. Step into ECLIPSE, our most dramatic New Year's Eve yet, where black and bronze set the stage for a night of electrifying energy, live music, and unstoppable grooves that carry you straight into 2027. Event highlights: Live DJ Performance by Bobswarleyman, RPDM, Sivanesh, Taz Angullia. Lucky Draw with amazing prizes, including a room stay, dining experiences and more. Dress your best in the theme “Black & Bronze” Pre-event ticket $50++ | At the",
       "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/starbucks-bts-menu.jpg?revision=2c223a0e-474b-4886-b850-8d014e00a272",
+      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2026-countdown/w-hotel.png?revision=e83a7525-c442-4059-ba43-a94378bb8b81",
       "is_free": false,
       "is_sold_out": false,
       "source": "sentosa",
-      "source_id": "e80b5342073b4630846a6388c09dd287",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-starbucks/",
-      "start_time": "2026-11-30T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-starbucks/",
-      "title": "BTS THE CITY ARIRANG at Starbucks"
-    },
-    {
-      "_categoryHint": "Sensoryscape MARQUEE EVENT",
-      "description": "Discover a different side of Sentosa Sensoryscape as BTS THE CITY ARIRANG Singapore takes over the...",
-      "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/sensoryscape-tape-hammock.jpg?revision=a19d559c-2cd4-4415-8439-8b51c964681f",
-      "is_free": false,
-      "is_sold_out": false,
-      "source": "sentosa",
-      "source_id": "f8028d5df81545f8be8651de9fe155c5",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-sensoryscape-tape-hammock/",
-      "start_time": "2026-12-03T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-sensoryscape-tape-hammock/",
-      "title": "BTS THE CITY ARIRANG Tape Hammock at Sensoryscape​"
-    },
-    {
-      "_categoryHint": "Beach Station MARQUEE EVENT",
-      "description": "This December, discover the unique BTS THE CITY ARIRANG experiences at AltitudeX. BTS THE CITY ARIRANG Indoor...",
-      "end_time": "2026-12-30T16:00:00.000Z",
-      "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/campaigns/2026-btsthecity/island-partner-experience/btsthecity-altitudex.jpg?revision=68b1d298-18d5-4610-878b-180af7db25d3",
-      "is_free": false,
-      "is_sold_out": false,
-      "source": "sentosa",
-      "source_id": "fb69e61dbaa24f0d870e3913d525776c",
-      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-altitudex/",
-      "start_time": "2026-12-03T16:00:00.000Z",
-      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/btsthecityarirangsg-altitudex/",
-      "title": "BTS THE CITY ARIRANG @ AltitudeX"
+      "source_id": "woobar-countdown",
+      "source_url": "https://www.sentosa.com.sg/en/things-to-do/events/woobar-countdown/",
+      "start_time": "2026-12-30T16:00:00.000Z",
+      "ticket_url": "https://www.sentosa.com.sg/en/things-to-do/events/woobar-countdown/",
+      "title": "ECLIPSE: Black & Bronze"
     }
   ],
-  "fetchFailures": [
-    {
-      "allUrls": [
-        "https://apim.sentosa.com.sg/event/v1/eventlisting"
-      ],
-      "count": 2,
-      "error": "eventlisting API answered success:false (code 500)",
-      "source": "sentosa",
-      "url": "https://apim.sentosa.com.sg/event/v1/eventlisting",
-      "urlCount": 1,
-      "urls": [
-        "https://apim.sentosa.com.sg/event/v1/eventlisting"
-      ]
-    }
-  ],
+  "fetchFailures": [],
   "requests": [
     "GET https://www.sentosa.com.sg/en/things-to-do/events/",
-    "POST https://apim.sentosa.com.sg/event/v1/eventlisting {\"featuredEventID\":\"\",\"language\":\"en\",\"month\":1,\"pageNumber\":1,\"pageSize\":9}",
-    "POST https://apim.sentosa.com.sg/event/v1/eventlisting {\"featuredEventID\":\"\",\"language\":\"en\",\"month\":12,\"pageNumber\":1,\"pageSize\":9}"
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/christmas/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/forest-run-2027/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/live-music-performance/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/mediacorp-lets-celebrate-2027-countdown-show/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/oktober-scream/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/singapore-cable-car-pokemon-day-to-night-adventure/",
+    "GET https://www.sentosa.com.sg/en/things-to-do/events/woobar-countdown/",
+    "GET https://www.sentosa.com.sg/sitemap.xml"
   ],
   "result": {
-    "created": 9,
-    "found": 9,
+    "created": 6,
+    "found": 6,
     "updated": 0
   },
   "structureWarnings": [
     {
       "count": 1,
-      "detail": "not a fetch cap: the eventlisting API returned no events this run (since at least 2026-09-27 it refuses requests without the site's request signature, answering HTTP 200 success:false), and the fallback page embeds only the first 9 of 49 listed events",
-      "selector": "__JSS_STATE__ EventListing eventsResults.resultCount",
+      "detail": "the events page lists 51 events and the sitemap's pages hold 6, so the sitemap misses some",
+      "selector": "sitemap event pages against EventListing resultCount",
       "source": "sentosa",
-      "truncation": "budget",
       "url": "https://www.sentosa.com.sg/en/things-to-do/events/"
     }
   ],
