@@ -4,7 +4,7 @@
  * and both ticket APIs are stubs, and the pauses between requests are counted
  * instead of waited for.
  */
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
@@ -25,13 +25,27 @@ interface Case {
   page?: Page;
   /** The page's text, read by the script that runs in the page. */
   text?: string;
-  /** What SISTIC's event-detail API says of it. */
-  sistic?: Record<string, string | null>;
+  /** What SISTIC's event-detail API says of it, where that is not `ANSWER`. */
+  sistic?: Record<string, unknown>;
   reasons?: string[];
   row?: Record<string, unknown>;
   outcome: Record<string, string>;
   notes: string;
 }
+
+/** SISTIC's answers as the scraper recorded them. */
+const RECORDED = join(import.meta.dirname, "../fixtures/recorded/sistic");
+const ANSWERS: Record<string, unknown>[] = readdirSync(RECORDED)
+  .filter((file) => file.endsWith("event-detail.json"))
+  .map((file) => JSON.parse(readFileSync(join(RECORDED, file), "utf8")));
+/** One of them, without its price: the fields a case does not name keep their real shape. */
+const ANSWER = {
+  ...ANSWERS.find((a) => a.alias === "lite_heritageinacup2025"),
+  min_price: null,
+  max_price: null,
+  price: null,
+  ticket_pricing: null,
+};
 
 const DATE = ["dt:unverifiable"];
 const PRICE = ["px:price_unverifiable"];
@@ -268,6 +282,36 @@ const CASES: Case[] = [
   },
 ];
 
+/** The rows that the scraper made of those answers, as `sources/sistic.ts` stores them. */
+const STORED: {
+  source_id: string;
+  start_time: string;
+  price_min: number | null;
+  price_max: number | null;
+}[] = JSON.parse(
+  readFileSync(join(import.meta.dirname, "../sources/__golden__/sistic.json"), "utf8"),
+).events;
+
+for (const answer of ANSWERS) {
+  const stored = STORED.find((e) => e.source_id === answer.alias);
+  if (!stored) continue;
+  // The start of a weekly show is its next show, and the answer has only the run.
+  const daily = answer.event_date === "Daily";
+  CASES.push({
+    id: stored.source_id,
+    source: "sistic",
+    sistic: answer,
+    reasons: daily ? [...DATE, ...PRICE] : PRICE,
+    row: {
+      stored_start: stored.start_time,
+      stored_price_min: stored.price_min,
+      stored_price_max: stored.price_max,
+    },
+    outcome: { ...(daily && confirmed), price_issue: "price_correct" },
+    notes: daily ? "sistic event_date='Daily/Ongoing'" : "sistic API probed",
+  });
+}
+
 const rows = CASES.map((c) => ({
   event_id: c.id,
   title: c.id,
@@ -327,7 +371,10 @@ async function answer(input: string, init?: RequestInit): Promise<Response> {
     return Response.json({ value: JSON.stringify({ ...EMPTY_PAGE, ...page }) });
   }
   if (url.host === "cms.sistic.com.sg")
-    return Response.json(CASES.find((c) => c.id === url.searchParams.get("code"))!.sistic);
+    return Response.json({
+      ...ANSWER,
+      ...CASES.find((c) => c.id === url.searchParams.get("code"))!.sistic,
+    });
   if (url.host === "www.eventbriteapi.com")
     return Response.json({
       start: { utc: "2027-05-30T11:00:00Z" },
@@ -386,6 +433,10 @@ describe("agent-retry-comprehensive", () => {
     expect(result(id).notes).toBe(notes);
   });
 
+  it("reads every SISTIC answer on record", () => {
+    expect(CASES.filter((c) => STORED.some((e) => e.source_id === c.id))).toHaveLength(7);
+  });
+
   it("gives up on a candidate the merged file does not hold", () => {
     expect(result("not-merged")).toEqual({
       event_id: "not-merged",
@@ -395,12 +446,12 @@ describe("agent-retry-comprehensive", () => {
   });
 
   it("counts what it tried and what came of it", () => {
-    expect(output.total_attempted).toBe(30);
-    expect(output.counts).toEqual({ skipped: 1, sistic: 6, eventbrite: 1, meetup: 1, cdp: 20 });
+    expect(output.total_attempted).toBe(37);
+    expect(output.counts).toEqual({ skipped: 1, sistic: 13, eventbrite: 1, meetup: 1, cdp: 20 });
     expect(output.verdict_counts).toEqual({
-      dt_correct: 14,
+      dt_correct: 16,
       dt_perm: 10,
-      px_correct: 6,
+      px_correct: 13,
       px_is_free_mismatch: 2,
       px_perm: 2,
       occ_empty: 0,

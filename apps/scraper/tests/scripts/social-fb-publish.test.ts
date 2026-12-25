@@ -207,6 +207,20 @@ describe("social:fb-publish --due", () => {
     ]);
   });
 
+  it.each([
+    [{ "2.6.0": true, "2.6.0-beta.1": true }, "2.6.0"],
+    // The plugin cache also names a folder by its commit.
+    [{ "1.0.1": true, d182ca456ca0: true }, "1.0.1"],
+    [{ "1.0.1": false, d182ca456ca0: true }, "d182ca456ca0"],
+  ])("takes a released version before any other folder: %o", (versions, taken) => {
+    const r = runDue([[1, DUE]], "no-browser", [], versions);
+
+    expectContained(r);
+    expect(of(r, "check-deps")).toEqual([
+      expect.objectContaining({ script: `${WEB_ACCESS}/${taken}/scripts/check-deps.mjs` }),
+    ]);
+  });
+
   it("holds the post and names the plugin when web-access is not installed", () => {
     const r = runDue([[1, DUE]], "no-browser", [], {});
 

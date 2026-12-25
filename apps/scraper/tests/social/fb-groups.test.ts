@@ -412,8 +412,7 @@ describe("areaOf", () => {
     expect(areaOf("East Coast Park")).toBeNull();
   });
 
-  // onePA names a place as "<where> (<the club or network that runs it>)", and
-  // "Bedok Reservoir-Punggol" is a division: its blocks stand in Bedok (#900).
+  // onePA names a place as "<where> (<the club or network that runs it>)" (#900).
   it("reads where the event is, not who runs it", () => {
     expect(
       areaOf(
@@ -422,8 +421,21 @@ describe("areaOf", () => {
     ).toBe("east");
     expect(areaOf("Open Field next to Blk 716 Bedok Reservoir Road (Punggol CC)")).toBe("east");
     expect(areaOf("PAssionWave Bedok Reservoir (Punggol CC)")).toBe("east");
-    expect(areaOf("Bedok Reservoir-Punggol Garden RN")).toBe("east");
     expect(areaOf("Blk 537 Hougang St 52 N5 Marquee (Ang Mo Kio-Hougang Angsana RN)")).toBe(
+      "northeast",
+    );
+  });
+
+  // "Bedok Reservoir-Punggol" is a division with two parts. onePA gives the
+  // address of each network: Garden and Rise are in Bedok (470719, 470707), the
+  // others in Hougang (Heights 530422, Crest 530521, Harmony 530415, Park Crescent 537475).
+  it("knows on which side of its division a Bedok Reservoir-Punggol network is", () => {
+    expect(areaOf("Bedok Reservoir-Punggol Garden RN")).toBe("east");
+    expect(areaOf("Bedok Reservoir-Punggol Rise RN")).toBe("east");
+    expect(areaOf("719 Community Garden (Bedok Reservoir-Punggol Garden RN)")).toBe("east");
+    for (const name of ["Heights", "Crest", "Harmony", "Park Crescent"])
+      expect(areaOf(`Bedok Reservoir-Punggol ${name} RN`), name).toBe("northeast");
+    expect(areaOf("BRP Park Crescent RN (Bedok Reservoir-Punggol Park Crescent RN)")).toBe(
       "northeast",
     );
   });
@@ -440,6 +452,44 @@ describe("areaOf", () => {
     expect(areaOf("Studio A (Tampines West CC)")).toBe("east");
     expect(areaOf("Blk 757 RN Centre Karaoke Room (Pasir Ris Zone 2 RN)")).toBe("east");
     expect(areaOf("Hardcourt in front of Blk 268B (Bedok Reservoir-Punggol Rise RN)")).toBe("east");
+  });
+
+  it("takes the area of the organiser when the place carries its name", () => {
+    expect(areaOf("Greenverge Residents Network Centre (Tampines Greenverge RN)")).toBe("east");
+    expect(areaOf("Ixora Residents' Committee Centre (Bedok Ixora RC)")).toBe("east");
+    expect(areaOf("Parc Vera Condominium Function Room (Hougang Parc Vera RN)")).toBe("northeast");
+    expect(areaOf("Piermont Grand Residences (Punggol Piermont Grand RN)")).toBe("northeast");
+    expect(areaOf("Waterway Sunrise 1 RN (Punggol Waterway Sunrise 1 RN)")).toBe("northeast");
+  });
+
+  // The words of these names stand for other places too.
+  it("does not take a common word or another town for the organiser's name", () => {
+    expect(areaOf("Jewel Changi Airport (Punggol Jewel RN)")).toBeNull();
+    expect(areaOf("AMK Hub, 53 Ang Mo Kio Ave 3 (Ang Mo Kio-Hougang Palmview RN)")).toBeNull();
+    expect(areaOf("West Coast Park (Punggol West CC)")).toBeNull();
+    expect(areaOf("Gardens by the Bay (Serangoon Gardens CC)")).toBeNull();
+  });
+
+  it("knows the streets, malls and clubs of an area that do not carry its name", () => {
+    expect(areaOf("683 Edgedale Plains, Multi-Purpose Hall (Punggol Link RN)")).toBe("northeast");
+    expect(areaOf("673 Edgefield Plains, Multi-Purpose Hall (Punggol Sunrise RN)")).toBe(
+      "northeast",
+    );
+    expect(areaOf("Shaw Theatres, Waterway Point (Punggol Sapphirald RN)")).toBe("northeast");
+    expect(areaOf("Northshore Plaza II (Punggol North CC)")).toBe("northeast");
+    expect(areaOf("Culinary Studio 1 (inside OTH Library, Level 2) (Tampines Central CC)")).toBe(
+      "east",
+    );
+    expect(areaOf("Time Park Pavilion (Pasir Ris Zone 2 RN)")).toBe("east");
+    expect(areaOf("Siglap CC (Bedok CC)")).toBe("east");
+    // In Pasir Ris, whoever runs the outing.
+    expect(areaOf("Downtown East (Punggol West CC)")).toBe("east");
+  });
+
+  it("reads a zone, a postcode or no place at all as a spot of the organiser", () => {
+    expect(areaOf("Zone 10 RN Centre - Blk 192 #01-06 (Pasir Ris Zone 10 RN)")).toBe("east");
+    expect(areaOf("Multi Purpose Hall (S512245) (Pasir Ris Zone 9 RN)")).toBe("east");
+    expect(areaOf("NA (Tampines North Zone 4 RN)")).toBe("east");
   });
 
   it("reads a bracket that names no organiser as part of the place", () => {

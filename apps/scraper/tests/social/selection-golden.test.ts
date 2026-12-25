@@ -413,6 +413,16 @@ describe("what the scripts refuse and leave alone", () => {
     expect(world.files.get(`${dir}/post.json`)).toBe('{"cover":"cover.jpg"}');
   });
 
+  it.each(PLATFORMS)("social:select picks the same events when it runs again (%s)", async (p) => {
+    for (const theme of ["tech", "family", "weekend-essentials"] as const) {
+      world.files.clear();
+      await select("2026-03-03", p, theme);
+      const first = world.files.get(`/tmp/${p}-${theme}.json`);
+      await select("2026-03-03", p, theme);
+      expect(world.files.get(`/tmp/${p}-${theme}.json`), theme).toBe(first);
+    }
+  });
+
   // The Saturday repeat is Instagram's alone (#885).
   it("social:phase-a lists a repeat only in a plan of its platform", async () => {
     const plan = async (platform: Platform) =>
