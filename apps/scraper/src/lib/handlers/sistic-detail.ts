@@ -10,12 +10,15 @@ import {
   type OccurrenceInsert,
   type ScraperEvent,
 } from "@sg-today/types";
-import { parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
+import { MONTH_MAP, parseTimeRange, parseTimeToHHMM } from "../dates/date-utils.js";
 import {
+  MONTH,
   nextListed,
   parseEventDateExplicit,
   parseMultiSessionNotes,
+  readRange,
   type ScheduleResult,
+  WEEKDAY,
   weekdaysFit,
 } from "../dates/schedule-parser.js";
 import {
@@ -44,7 +47,11 @@ import {
 import { listedRun, listedStart, type RunBounds } from "./sistic-listing.js";
 import { parseSisticRunEnd } from "./sistic.js";
 
-export interface SisticDetailResponse {
+interface TicketButtons {
+  buttons?: { text?: string | null }[] | null;
+}
+
+export interface SisticDetailResponse extends TicketButtons {
   event_date?: string | null; // e.g. "Sun, 5 Apr 2026, 2pm" — most reliable time source
   event_date_notes?: string | null; // HTML with detailed schedule
   /**
@@ -65,6 +72,8 @@ export interface SisticDetailResponse {
   primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */
   soldout_status?: number | null;
+  /** The ticket buttons. ArtScience Museum has them under the month of the tickets: "Jan 2027". */
+  button_groups?: ({ title?: string | null } & TicketButtons)[] | null;
   /** Discounts (concessions, bundles); read by regularFloorOverPromotion. */
   promotions?: Array<{ title?: string | null }> | null;
 }
@@ -243,12 +252,6 @@ export function normalizeOverflowTime(
 const YEARS = 730;
 /** The day that SISTIC lists can be beside the run. moulin0427 has it a week after its last show. */
 const LONGEST_GAP_DAYS = 7;
-/**
- * How long after its day in the listing an exhibition is on by its page alone. ArtScience Museum has
- * its exhibitions for five to eight months. Nobody changes the page of one that has closed: two of
- * them were listed 244 and 254 days after that day. So one that is on for longer needs a person.
- */
-const LONGEST_EXHIBITION_DAYS = 183;
 
 /** The run of an event whose page knows more of it than the listing. */
 export interface PageRun {
@@ -257,7 +260,7 @@ export interface PageRun {
   /**
    * `page`: the days that the page writes. `since`: an attraction that is open every day since
    * its tickets are on sale, and that the listing puts on its last day alone. `ahead`: open every
-   * day, and these are the next `OPEN_RUN_DAYS`, because no field has the last one.
+   * day, and these are the next `OPEN_RUN_DAYS` at most, because no field has the last one.
    */
   kind: "page" | "since" | "ahead";
   /** What the page writes of its date. */
@@ -270,6 +273,44 @@ function boundsOf(startDate: string, endDate: string): RunBounds {
   return { startDate: written(startDate), endDate: written(endDate) };
 }
 
+/** "Jan 2027", "Jan - Dec 2027", "Nov 2026 - Jan 2027", "January & February 2027", and no more. */
+const MONTHS = new RegExp(
+  String.raw`^\s*(${MONTH})(?:(?:\s+(\d{4}))?\s*(?:[-–—&]|to|and)\s*(${MONTH}))?\s+(\d{4})\s*$`,
+  "i",
+);
+
+/** The first and the last day of the months that `text` is, or null when it is anything else (#863). */
+function daysOfMonths(text: string): { start: string; end: string } | null {
+  const [, from, fromYear, to = from, year] = MONTHS.exec(text) ?? [];
+  if (!from) return null;
+  const [first, last] = [from, to].map((name) => MONTH_MAP[name.slice(0, 3).toLowerCase()]);
+  return readRange(
+    { year: fromYear ? Number(fromYear) : null, month: first, day: 1 },
+    { year: Number(year), month: last, day: 31 },
+    text,
+  );
+}
+
+/** A button's label that begins with a month, whatever comes after it. */
+const BEGINS_WITH_MONTH = new RegExp(String.raw`^\s*(?:${MONTH})\b`, "i");
+
+/** From the first to the last month that a ticket button of the page is for. */
+function ticketMonths(
+  detail: SisticDetailResponse,
+  report: (verdict: string) => void,
+): { start: string; end: string } | null {
+  const groups = detail.button_groups ?? [];
+  const buttons = [detail, ...groups].flatMap((its) => its.buttons ?? []);
+  const labels = [...groups.map(({ title }) => title), ...buttons.map(({ text }) => text)];
+  const texts = labels.map((label) => notesText(label ?? "").trim());
+  const months = texts.flatMap((text) => daysOfMonths(text) ?? []);
+  if (months.length === 0) return null;
+  const unread = texts.find((text) => BEGINS_WITH_MONTH.test(text) && !daysOfMonths(text));
+  if (unread) report(`Its ticket button "${unread}" is not read, so check its months`);
+  const ends = months.map(({ end }) => end).sort();
+  return { start: months.map(({ start }) => start).sort()[0], end: ends.at(-1)! };
+}
+
 /**
  * The run of an event when it is not that of the listing, by this table, and null when it is.
  *
@@ -277,9 +318,11 @@ function boundsOf(startDate: string, endDate: string): RunBounds {
  * | --- | --- | --- |
  * | one day | `Daily`, on sale for more than two years before that day | since the sale began (#826) |
  * | one day | `Daily`, up for years, and its newest picture is years old | from today on (#849) |
- * | one day | `Daily` | from that day on, for `LONGEST_EXHIBITION_DAYS`, and while the page is up |
+ * | one day | `Daily`, and its ticket buttons have months | in these months, but for the one it can open in (#863) |
+ * | one day | `Daily`, and no month | the listing's |
  * | one day | one run with that day in it, or at most `LONGEST_GAP_DAYS` from it | the page's (#849) |
  * | several days | one run that has a day of it and ends later | until the end of the page (#844) |
+ * | several days | months alone, `Jan - Dec 2027` | its days in these months (#863) |
  * | any | a list of dates, and its notes have the shows until the last one | as one run |
  * | any | other days that are no certain run (`doubtOfRun`) | the listing's |
  * | over | `Daily` or `Ongoing` | the listing's |
@@ -316,6 +359,14 @@ export function pageRun(
     if (endDate < sgtDate(new Date().toISOString())) report("The listing stands, and it is over");
     return null;
   }
+  const months = isOneDay ? null : daysOfMonths(dateText);
+  if (months) {
+    const first = startDate > months.start ? startDate : months.start;
+    const last = endDate < months.end ? endDate : months.end;
+    if (first > last) report("The listing stands, because the two have no day in common");
+    if (first > last || (first === startDate && last === endDate)) return null;
+    return { kind: "page", bounds: boundsOf(first, last), dateText };
+  }
 
   const { firstDate, lastDate } =
     parseEventDateExplicit(detail.event_date, undefined, startDate) ?? {};
@@ -334,8 +385,15 @@ export function pageRun(
 /**
  * The run of a page that says "Daily" and that the listing has on one day (#849).
  *
- * No field says when the doors open: tickets are sold before, and that day can be before too. So
- * the event is on no day before it, unless the page is that of an attraction that is open already.
+ * No field says when the doors open or close, and the day of the listing can be the last one with a
+ * ticket (asmed2027) or weeks before the opening (asmmth2026). So the event is on in the months that
+ * its tickets are for (#863), and without them on the day of the listing alone. The month after its
+ * sale began does not count: asmmth2026 and asmed2027 each open a month after theirs, asmed2027 on 23
+ * January with a button for January. A day too few is better than one on which the doors are closed.
+ *
+ * Nobody changes the page of an exhibition that has closed: three still said "Daily" at the end of
+ * December, and their last months were April and May. An attraction that has been open for years
+ * sells the next weeks alone, and stays open after them.
  */
 function dailyRun(
   detail: SisticDetailResponse,
@@ -350,21 +408,38 @@ function dailyRun(
   const upUntil = (detail.publish_end_date_time ?? "").slice(0, 10);
   const isAttraction = isYearsAfter(upUntil, day) && isYearsAfter(day, newestPicture(detail));
   const today = sgtDate(new Date().toISOString());
-  const first = day < today || isAttraction ? today : day;
-  const longest = isAttraction ? upUntil : addDays(day, LONGEST_EXHIBITION_DAYS);
-  if (upUntil && upUntil < first) {
+  const open = isAttraction ? { start: today, end: upUntil } : ticketMonths(detail, report);
+  if (!open) {
+    report("The listing stands, because no ticket button has a month");
+    return null;
+  }
+  const next = open.start > today ? open.start : today;
+  if (upUntil && upUntil < next) {
     report(`The listing stands, because its page was up until ${upUntil}`);
     return null;
   }
-  if (longest < first) {
-    report(`The listing stands, because that is ${dayDiff(today, day)} days ago`);
+  if (open.end < next) {
+    report(`The listing stands, because its tickets were for the months until ${open.end}`);
     return null;
   }
+  const openForSure = isAttraction || !saleDay ? next : firstOfMonthAfter(saleDay, 2);
+  const first = openForSure > next ? openForSure : next;
+  if (open.end < first || (upUntil && upUntil < first)) {
+    report("The listing stands, because no field says on which day it opens");
+    return null;
+  }
+  if (first > next) report(`No field says on which day it opens, so it is on from ${first}`);
+  if (day > open.end) report("The page stands, and the event is not on the day of the listing");
   if (/\b(?:closed|opens)\b/i.test(notesText(detail.event_date_notes ?? ""))) {
     report('Its notes say "closed" or "opens", so check its days');
   }
-  const [last] = [addDays(first, OPEN_RUN_DAYS - 1), longest, upUntil || longest].sort();
+  const [last] = [addDays(first, OPEN_RUN_DAYS - 1), open.end, upUntil || open.end].sort();
   return { kind: "ahead", bounds: boundsOf(first, last), dateText: "Daily" };
+}
+
+/** The first day of the month that is `months` after the month of `day`. */
+function firstOfMonthAfter(day: string, months: number): string {
+  return fromSGTWallClock(day).startOf("month").plus({ months }).toFormat("yyyy-MM-dd");
 }
 
 /** The first day of the month in which the newest picture of the page was uploaded. */
@@ -681,10 +756,16 @@ export function hasShowsOfOneDay(detail: SisticDetailResponse, bounds: RunBounds
   return startDate === endDate && shows.length > 1 && shows.every(({ date }) => date === startDate);
 }
 
+/** A lost line break of `event_date`: "7.30pmSat, 9 January 2027", "7.30pm28 Feb 2027" (#862). */
+const LOST_BREAK = new RegExp(
+  String.raw`(?<=\d\s*[ap]m)(?=(?:${WEEKDAY},?\s+)?\d{1,2}\s+${MONTH}\b)`,
+  "gi",
+);
+
 /** The shows of a page that says nothing but their dates and times. */
 function showsByDate(detail: SisticDetailResponse, eventDate: string) {
   const text = `${detail.event_date ?? ""} ${detail.event_date_notes ?? ""}`;
-  return parseDatedSchedule(text, eventDate, "sistic");
+  return parseDatedSchedule(text.replace(LOST_BREAK, " "), eventDate, "sistic");
 }
 
 /**
