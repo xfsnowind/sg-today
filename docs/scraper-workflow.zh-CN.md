@@ -1646,7 +1646,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710）。超过 `MAX_PAGES` = 5 页 = **budget** 截断（#262） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
-| **sentosa** | Sitemap + 活动页；API 和列表页兜底 | `sitemap.xml` → 所有 `/en/things-to-do/events/<slug>/` 页（2026-12-25 有 74 页，其中 51 个未结束），每次 3 页并发，每页请求一次。本页自己的活动在 `__JSS_STATE__` 的 `sitecore.context.pageData.dataSourceFields`（`lib/handlers/sentosa-page.ts`）；同一份 state 里的 `associatedEvents` 是**别的**活动。遇到 403 / 429，或一批全部读不到，就停止抓取；失败的页走 `recordSweepFailures`。每次运行都拿列表页的 `resultCount` 和这些页核对：列表数得更多就记 structure warning。活动页不带 GUID，所以按网址找库里已有的行（`loadStoredRows`；读库失败则整次运行失败），新活动用 slug 作 id。**兜底**（没有任何活动页给出活动时）：先是 API `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断），至少从 2026-09-27 起它对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`；再是列表页，只内嵌 `eventsResults.resultCount` 的前 9 条（**budget** 截断，#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | 活动页的 `startDate`、`endDate`（`parseSentosaDate`，只取日期）；早上 6 点前结束的算前一晚。已结束的活动只在要结束站上仍显示的行时才写。兜底路径用 API / JSS 的 `startDate`、`endDate` | 页面写有 "Free entry" / "Free admission" / "No ticket required" 且不卖票；兜底路径用 `SENTOSA_FREE_ADMISSION_REGEX` | 读不出名称或日期的页不入库，由 `reportMissingFields` 列出。过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
+| **sentosa** | Sitemap + 活动页；API 和列表页兜底 | `sitemap.xml` → 所有 `/en/things-to-do/events/<slug>/` 页（2026-12-25 有 74 页，其中 51 个未结束），每次 3 页并发，两批之间停 3 秒（平均每秒一个请求，见 `legal-compliance-audit.md`），每页请求一次。本页自己的活动在 `__JSS_STATE__` 的 `sitecore.context.pageData.dataSourceFields`（`lib/handlers/sentosa-page.ts`）；同一份 state 里的 `associatedEvents` 是**别的**活动。遇到 403 / 429，或一批全部读不到，就停止抓取；失败的页走 `recordSweepFailures`。每次运行都拿列表页的 `resultCount` 和这些页核对：列表数得更多就记 structure warning，并跳过 abandoned 检查。活动页不带 GUID，所以按网址找库里已有的行（`loadStoredRows`；读库失败则整次运行失败），新活动用 slug 作 id。活动页换了网址时仍用原来的行（`followMovedPages`，#858）。**兜底**（没有任何活动页给出活动时）：先是 API `apim.sentosa.com.sg/event/v1/eventlisting` POST，当月 + 下月，每页 9 条，按 `resultCount` 翻页（最多 `MAX_PAGES_PER_MONTH` = 10 页；更多 = **budget** 截断），至少从 2026-09-27 起它对所有未签名请求都回 HTTP 200 `{code: 500, success: false}`；再是列表页，只内嵌 `eventsResults.resultCount` 的前 9 条（**budget** 截断，#97）。每个 `success: false` 回答（第 1 页或之后的页）都记为 fetch failure（`error`，没有 HTTP 状态码）；某月各页加起来不足 `resultCount`、某页没有 events 列表、`resultCount` 缺失/非数字（API 或 JSS）、或后备页缺少状态脚本、`EventListing` 或活动列表（#710）都记为 structure warning | 无 | 活动页的 `startDate`、`endDate`（`parseSentosaDate`、`parseSentosaEnd`，只取日期）；早上 6 点前结束的算前一晚。已结束的活动只在要结束站上仍显示的行时才写。兜底路径用 API / JSS 的 `startDate`、`endDate`，由同样两个函数读取；API 给的日期不带时区，是午夜占位，日子不变 | 页面写有 "Free entry" / "Free admission" / "No ticket required"，或 `hoursDetails` 里某一段、某一项只写着 "Free" 而整页没有写价格，且不卖票；兜底路径用 `SENTOSA_FREE_ADMISSION_REGEX` | 读不出名称或开始日期的页不入库，由 `reportMissingFields` 列出。没有结束日期的页照样入库并列出，库里已有的行保留原来的结束日期。过期行清理只在 API 抓取后运行；清理的 UPDATE 失败记一条 `kind: "database"` 的结构警告，归在 "Database step failed" 下（#237） |
 | **nparks** | HTML 表单编码 | `nparks.gov.sg/visit/events/EventList/`（POST form），每页 9 条，读到翻页器的最后一页，最多 `MAX_PAGES` = 30 页；更多 = **budget** 截断（#262） | 只补价格：卡片写 "Free" 或没有金额的活动都读 detail 页，每次 run 最多 `MAX_DETAIL_FETCHES` = 300 个（更多 = **budget** 截断）；加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#346），遇到 403 或 429 就停止读 detail 页 | `event-card-particular` 块 + `parseDateRange` | `event-card-type-cost` pill（`$X` 金额或 "Free"），再看 detail 页的票价栏（`extractNparksDetailPrice`） | 卡片无可解析日期时内联跑 `applyDateAutoFix` |
 | **sportshub** (Kallang) | HTML | `thekallang.com.sg/en/things-to-do/events.html` 里的 `cardListing` JSON blob；读不到 blob 的那轮什么都不写（#293） | 每个 detail 页：日期和时间、票价、开票文字 | blob 的 `dates[]` → detail 页的 Dates 面板 → 页面上带标签的时间 | `extractKallangPrice`（锚定"Price"标签）→ `extractKallangPriceTable` | 流水线失败时内联跑 `applyDateAutoFix` |
 | **esplanade** | Sitemap + `__NEXT_DATA__`（JSON-LD 兜底） | `esplanade.com` sitemap → `selectDetailUrls`：跳过结束超过 7 天（且 30 天内写过）的行，年份新的优先，`MAX_DETAIL_FETCHES` = 1200；可读页数超过上限 = **budget** 截断（会升级标题）。2026-12-06 之前上限是 200、按 sitemap 顺序截取，`/whats-on/2027/` 和 festival 页全部被静默丢掉（12 月只剩 6 个未结束的行） | 单 detail 页 | `__NEXT_DATA__` 的 `DateScheduleByDays` / `DateAndTimeItems`（ISO 瞬间）；旧版 JSON-LD `Event.startDate` | 单页（blob 分档价格 → HTML 表格） | 无。页面加载成功但没解析出活动 → structure warning（`explainEsplanadeMiss`），`[CANCELLED]`/`[POSTPONED]` 且没有场次的页面除外（只写日志） |
@@ -1665,9 +1665,8 @@ id、标题或开始时间。这样的活动不入库；以前 nlb、gbtb 和 se
 eventDate.startDateTime`。超过一半说明字段改名了：标题升级，这一行还列出那个位置
 现在有哪些字段名。一半及以下进 Watch，列出活动名。字段还在、只是读不出时，带上它的
 原文；超过一半时写明是格式变了，例如 sentosa 的 `startDate`（#736）。sentosa 的活动
-`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写；它的活动页也这样数，
-但开始和结束日期缺一不可。visitsg（#264）和
-mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
+`endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写；它的活动页也这样数。
+visitsg（#264）和 mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
 2 行（2026-12-23）。
 
 > **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
@@ -2215,13 +2214,19 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - sentosa：2026-12-25 起读 sitemap 里的活动页。在那之前约三个月，API
   开始拒绝未签名请求，每次运行只看到 51 个活动里的 9 个。不要从活动页的
   `associatedEvents` 取日期：那是别的活动。
+- sentosa：活动页换了网址时，活动仍用原来的行（#858）。sitemap 里可能还是旧网址，
+  打开后跳转到新网址。不跳转时，按标题和开始日期去找：只有恰好一个没有行的页面和一个
+  没有页面的行两者都相同，而且站上正显示这一行，才沿用。拿不准时写新的一行，旧的那行
+  报为 abandoned。新活动用了别的行搬走后留下的网址时，它的 slug 可能已经是那一行的
+  id，这时 id 用 slug 加一个数字，例如 `zumba-2`。
 - sentosa：没有后备会再读它的日期，所以 `startDate` 在日历上不存在的活动不入库，在
   Watch 里带标题列出（#598）。`startDate` 写的不是日子时也不入库，例如 `TBC`，或没填
   日期时的 `0001-01-01`：由 `reportMissingFields` 带原文列出（#736）。以前这样的活动
-  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。列表里的 `endDate`
+  从抓取当天开始，每天往后挪。它的 id 仍算见过，清理旧行时不动已存的行。`endDate`
   缺失或写的不是日子时，只丢结束时间：活动照样入库，也用同样的方式列出。没有结束时间
   的活动，网站只在第一天显示，所以已经开始的活动会从网站上消失，以前没有任何提示：
-  2026-12-24 还没结束的 31 行里有 29 行已经开始。
+  2026-12-24 还没结束的 31 行里有 29 行已经开始。所以活动没有结束日期时，库里已有的行
+  保留原来的结束日期，走兜底路径时也一样（`onStoredRows`，#858）。
 
 #### nparks
 

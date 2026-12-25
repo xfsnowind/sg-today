@@ -33,7 +33,7 @@
       "description": "Immerse yourself in the vibrant atmosphere of Sentosa as talented singers serenade you with captivating tunes! Stroll along the scenic walkways or relax by the beach as a variety of musical styles fill the air. Catch Kenneth & Evelyn at Glow Garden, Sensoryscape Amplify Music brings together singers and musicians with a shared appreciation for live performance and the connection that music creates. With a diverse repertoire spanning familiar favourites, timeless classics and songs across languag",
       "end_time": "2026-12-30T16:00:00.000Z",
       "image_url": "https://www.sentosa.com.sg/-/media/sentosa/hero-asset/events-and-tours/2026-rhythms-of-harmony/glow-garden-performance.jpg?revision=690d9123-9d74-49ad-857e-058a7ab24ebe",
-      "is_free": false,
+      "is_free": true,
       "is_sold_out": false,
       "source": "sentosa",
       "source_id": "live-music-performance",
@@ -103,6 +103,13 @@
     "updated": 0
   },
   "structureWarnings": [
+    {
+      "count": 1,
+      "detail": "abandoned-row check skipped (read 6 of 51 listed events)",
+      "selector": "abandonedRows check",
+      "skippedCheck": "abandonedRows",
+      "source": "sentosa"
+    },
     {
       "count": 1,
       "detail": "the events page lists 51 events and the sitemap's pages hold 6, so the sitemap misses some",
