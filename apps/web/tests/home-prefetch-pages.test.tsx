@@ -42,12 +42,14 @@ import DateCategoryPage from "@/app/[locale]/events/[date]/[category]/page";
 const jazz = makeEvent({ id: "jazz", title: "Jazz Tonight" });
 const arena = makeEvent({ id: "arena", title: "Arena Show", source: "sportshub" });
 const RAIL = { initialConcerts: [arena], initialConcertCount: 7 };
+const NOTHING = { events: 0, exhibitions: 0, sections: {} };
 const EMPTY = {
   initialEvents: [],
   initialCount: 0,
   initialConcerts: [],
   initialConcertCount: 0,
   initialHasMore: false,
+  initialLeftOut: NOTHING,
 };
 
 beforeEach(() => {
@@ -111,12 +113,13 @@ describe.each(PAGES)("$path", (page) => {
       initialEvents: [jazz],
       initialCount: 41,
       initialHasMore: false,
+      initialLeftOut: NOTHING,
       ...RAIL,
       ...page.own,
     });
   });
 
-  it("hands on 200 events at most, and says that there are more", async () => {
+  it("hands on 200 events at most, and says how many there are more", async () => {
     const events = Array.from({ length: 201 }, (_, i) => makeEvent({ id: `jazz ${i}` }));
     db.read.mockResolvedValue({ data: events, dbMatchCount: 201, hasMore: false });
     await show(page);
@@ -124,6 +127,7 @@ describe.each(PAGES)("$path", (page) => {
       initialEvents: events.slice(0, 200),
       initialCount: 201,
       initialHasMore: true,
+      initialLeftOut: { events: 1, exhibitions: 0 },
     });
   });
 

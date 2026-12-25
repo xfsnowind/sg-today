@@ -3,6 +3,7 @@ import { getConcerts, getEvents } from "@sg-today/supabase-client";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
 import { countRenderedEvents } from "@/lib/events/classify";
+import { NOTHING_LEFT_OUT, type LeftOut } from "@/lib/events/sections";
 import { useHydrated } from "@/lib/url-state";
 import { dateViewOf, rangeOf, type HomeFilters } from "./home-filters";
 import { buildHomeQueries, mergeConcertReads, PAGE_SIZE, type HomeView } from "./home-queries";
@@ -48,6 +49,8 @@ interface HomeRows {
    * and kept a "Load more" that only fetched empty pages (M4).
    */
   hasMore: boolean;
+  /** What the view has beyond the server's `events`. The browser's own read brings all of it. */
+  leftOut: LeftOut;
   /** Where the read stopped, which is where the next page starts. 0 until a read of the view succeeds. */
   offset: number;
 }
@@ -94,6 +97,7 @@ export function useHomeEvents({ filters, search, mockDate, initial }: HomeEvents
           concerts,
           concertCount,
           hasMore: list.hasMore,
+          leftOut: NOTHING_LEFT_OUT,
           // A whole-window read consumes a varying number of rows, so the next
           // page starts where the server says this one stopped.
           offset: list.nextOffset ?? start + PAGE_SIZE,

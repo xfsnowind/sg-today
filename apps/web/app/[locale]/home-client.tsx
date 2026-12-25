@@ -13,6 +13,7 @@ import { ExhibitionRail } from "@/components/exhibition-rail";
 import { ConcertRail } from "@/components/concert-rail";
 import { excludeFromExhibitionRail } from "@/lib/concert-rail-rank";
 import { countRenderedEvents } from "@/lib/events/classify";
+import { NOTHING_LEFT_OUT, type LeftOut } from "@/lib/events/sections";
 import { ScrollToTop } from "@/components/scroll-to-top";
 import { RenderClockOverride, useNow } from "@/lib/render-clock";
 import { emptyStateOf, HomeEmptyState } from "./_home/home-empty-state";
@@ -43,6 +44,8 @@ interface HomeClientProps {
   // `events.length < initialCount` formula (which over-counts and could flash a
   // wrong button before the mount refetch corrects it).
   initialHasMore?: boolean;
+  /** What the server read and did not put into `initialEvents` (#881). */
+  initialLeftOut?: LeftOut;
   initialDate?: DateFilter;
   initialCategory?: string;
   // HeroSummary is rendered inside HomeClient (not above) so its inline
@@ -60,6 +63,7 @@ function HomeClientInner({
   initialConcerts = [],
   initialConcertCount = 0,
   initialHasMore,
+  initialLeftOut = NOTHING_LEFT_OUT,
   initialDate,
   initialCategory,
   heroVariant,
@@ -81,19 +85,30 @@ function HomeClientInner({
   const dateView = dateViewOf(when);
   useScrollDepth(filters);
 
-  const { events, concerts, concertCount, hasMore, offset, loading, fetchError, loadMore, retry } =
-    useHomeEvents({
-      filters,
-      search,
-      mockDate,
-      initial: {
-        events: initialEvents,
-        concerts: initialConcerts,
-        concertCount: initialConcertCount,
-        // The count formula is for a caller that passes no `initialHasMore`.
-        hasMore: initialHasMore ?? initialEvents.length < initialCount,
-      },
-    });
+  const {
+    events,
+    leftOut,
+    concerts,
+    concertCount,
+    hasMore,
+    offset,
+    loading,
+    fetchError,
+    loadMore,
+    retry,
+  } = useHomeEvents({
+    filters,
+    search,
+    mockDate,
+    initial: {
+      events: initialEvents,
+      leftOut: initialLeftOut,
+      concerts: initialConcerts,
+      concertCount: initialConcertCount,
+      // The count formula is for a caller that passes no `initialHasMore`.
+      hasMore: initialHasMore ?? initialEvents.length < initialCount,
+    },
+  });
   // The number shown by the hero stat, the active date pill, the range trigger
   // and MobileFilters. DERIVED from `events`, never reported alongside them:
   // until 2026-09-12 all four read getEvents' `dbMatchCount`, the pre-filter PostgREST
@@ -101,8 +116,9 @@ function HomeClientInner({
   // rendered cards while the reported `?date=weekend&category=tech&search=ai`
   // announced 5 above 2. A count computed from a different set than the one on
   // screen keeps finding new ways to disagree with it — see countRenderedEvents
-  // for how the timed / all-day buckets are counted.
-  const totalCount = useMemo(() => countRenderedEvents(events), [events]);
+  // for how the timed / all-day buckets are counted. The HTML holds only the
+  // first 200 one-off events, so its number adds the ones it left out (#881).
+  const totalCount = useMemo(() => countRenderedEvents(events) + leftOut.events, [events, leftOut]);
   // Measured 2026-09-03: 24 future music events satisfy BOTH the concert set
   // and `isAllDayEvent` (8 sportshub, 16 sistic — BTS, Jay Chou and Maroon 5
   // among them), because both sources are in NO_TIME_SOURCES and their listing
@@ -164,9 +180,14 @@ function HomeClientInner({
           />
           {events.length > 0 && (
             <>
-              <ExhibitionRail events={exhibitionRailEvents} dateFilter={dateView} />
+              <ExhibitionRail
+                events={exhibitionRailEvents}
+                leftOut={leftOut.exhibitions}
+                dateFilter={dateView}
+              />
               <TimeSections
                 events={events}
+                leftOut={leftOut.sections}
                 dateFilter={dateView}
                 // A search keeps already-ended matches in the result set
                 // (getEvents' search carve-out) — hiding a named thing the user
