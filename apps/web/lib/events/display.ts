@@ -28,8 +28,8 @@ type RankableEvent = Pick<Event, "image_url" | "is_sold_out"> & EventTimes;
  * search results contain events that have already ended (see getEvents' search
  * carve-out), and there chronological order would otherwise lead with the dead
  * ones — they started earlier in the day. Browse views pass nothing and keep the
- * original two-tier ranking, which is also what stops the "today" view from
- * re-sorting its dimmed morning section out of time order.
+ * original two-tier ranking: what is over today comes last inside each tier
+ * already (`firstEventsFirst`).
  */
 function displayRank(e: RankableEvent, nowMs?: number): number {
   if (nowMs != null && isEventOver(e, nowMs)) return 3;
@@ -44,9 +44,9 @@ function displayRank(e: RankableEvent, nowMs?: number): number {
  * onepa — whose API carries no image at all, so this permanently sinks ~23% of
  * the catalogue (measured + accepted 2026-08-15).
  *
- * Returns 0 for equal ranks by design: `getEvents` orders by `start_time` and
- * Array.sort is stable, so each tier stays chronological. A tiebreak here would
- * make a section called "Evening" stop reading in time order.
+ * Returns 0 for equal ranks by design: Array.sort is stable, so each tier keeps
+ * the order `orderCards` gives it, what starts in the view before what has run
+ * for months (`firstEventsFirst`, #810). A tiebreak here would undo that.
  *
  * Not ranked on `category` — it is multi-valued, and ranking genres is an
  * editorial claim with no data behind it.

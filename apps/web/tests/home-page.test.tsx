@@ -363,7 +363,8 @@ vi.mock("@supabase/supabase-js", () => ({
 const mockGetEvents = vi.fn().mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
 // The concert rail's two reads. Empty unless a test is about the rail.
 const mockGetConcerts = vi.fn().mockResolvedValue({ data: [], dbMatchCount: 0, hasMore: false });
-vi.mock("@sg-today/supabase-client", () => ({
+vi.mock("@sg-today/supabase-client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@sg-today/supabase-client")>()),
   getEvents: (...args: unknown[]) => mockGetEvents(...args),
   getConcerts: (...args: unknown[]) => mockGetConcerts(...args),
 }));

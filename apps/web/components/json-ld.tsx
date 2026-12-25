@@ -63,8 +63,8 @@ function eventItems(events: Event[]) {
 }
 
 /**
- * The list is cut, so the date pages pass `eventsForCrawlers` (#783, #810) and /exhibitions
- * passes `firstEventsFirst`.
+ * The list is cut, so the date pages and /exhibitions pass theirs in the order of
+ * `firstEventsFirst` (#783, #810).
  */
 export function EventListJsonLd({
   events,
