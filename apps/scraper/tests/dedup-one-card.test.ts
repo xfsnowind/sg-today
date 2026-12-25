@@ -562,6 +562,17 @@ describe("what two places hold is two events (#852)", () => {
     ).toHaveLength(1);
   });
 
+  it("but the National Library is one place, under both of its names", async () => {
+    const lola = at("2026-09-06 11:00", "2026-09-06 18:00", "nlb");
+    const title = "[LOLA 2026] Celebrate LOLA @ National Library";
+    expect(
+      await shown(
+        { title, description: "📍 National Library Building — LOLA is back", ...lola },
+        { title: `${title} (6 Sep)`, description: "📍 N/A — LOLA is back", ...lola },
+      ),
+    ).toHaveLength(1);
+  });
+
   it("but one name of a place in the other is one place", async () => {
     const course = "This Is Home - Voice & Keyboard Playing For Beginners";
     const novena = at("2026-12-23 10:00", "2026-12-23 11:00", "sistic");
