@@ -11,9 +11,9 @@
  *      sister keep that wait on purpose (README §8b): the refetch below shows
  *      no loading state to wait for instead, and adding one would change the
  *      page.
- *   2. The page refetches with `fetchAll: true` on mount, so the visible card
- *      count can EXCEED the SSR_LIMIT=100 payload. Never assert a count
- *      against the server number.
+ *   2. The page refetches with `fetchAll: true` on mount, so it can show MORE
+ *      cards than its HTML holds (`lib/prefetch-concerts.ts`). Never assert a
+ *      card count against the HTML.
  *   3. `showPresets={false}` — the picker's presets (today/weekend/+7d/+30d)
  *      are all shorter than the concert catalogue's span, so the concerts
  *      picker renders none of them. Do NOT copy test9's preset-click flow.

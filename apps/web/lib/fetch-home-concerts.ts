@@ -9,7 +9,7 @@ import { HEADLINER_SOURCE, rankConcertList } from "@/lib/concert-rail-rank";
 const RAIL_LIMITS = { main: 16, headliners: 12 };
 
 /**
- * Server-side concerts for the home rail (#60) and for `/concerts`.
+ * Server-side concerts for the home rail (#60).
  *
  * Shared by the three pages that render `<HomeClient>` so the rail's first
  * paint cannot differ between them.
@@ -21,14 +21,11 @@ const RAIL_LIMITS = { main: 16, headliners: 12 };
  */
 export async function fetchHomeConcerts(
   supabase: Parameters<typeof getConcerts>[0],
-  {
-    limits = RAIL_LIMITS,
-    ...view
-  }: { category?: string; mockDate?: string; limits?: typeof RAIL_LIMITS } = {},
+  view: { category?: string; mockDate?: string } = {},
 ): Promise<{ concerts: Event[]; dbMatchCount: number }> {
   const [main, headliners] = await Promise.all([
-    getConcerts(supabase, { ...view, orderBy: "on_sale_at", limit: limits.main }),
-    getConcerts(supabase, { ...view, source: HEADLINER_SOURCE, limit: limits.headliners }),
+    getConcerts(supabase, { ...view, orderBy: "on_sale_at", limit: RAIL_LIMITS.main }),
+    getConcerts(supabase, { ...view, source: HEADLINER_SOURCE, limit: RAIL_LIMITS.headliners }),
   ]);
   const seen = new Set(main.data.map((e) => e.id));
   const merged = [...main.data, ...headliners.data.filter((e) => !seen.has(e.id))];

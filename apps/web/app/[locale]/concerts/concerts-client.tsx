@@ -16,12 +16,15 @@ import { DateRangePicker } from "@/components/date-range-picker";
 import { isRangeActive } from "@/lib/date-range";
 import {
   CONCERT_FILTER_KEYS,
+  NO_CONCERTS_LEFT_OUT,
+  addCounts,
   applyConcertScope,
   concertFilterCounts,
   matchesConcertFilter,
   parseConcertFilter,
   upcomingConcerts,
   type ConcertFilterKey,
+  type ConcertsLeftOut,
 } from "@/lib/concert-filters";
 import { dedupConcerts, splitStadiumConcerts } from "@/lib/concert-rail-rank";
 
@@ -65,15 +68,21 @@ function ConcertGrid({ events, priorityFrom }: { events: Event[]; priorityFrom: 
 
 export function ConcertsClient({
   events: initialEvents,
+  leftOut: initialLeftOut = NO_CONCERTS_LEFT_OUT,
   browseAllSlot,
 }: {
   events: Event[];
+  /** What the server read and did not put into `events` (#881). */
+  leftOut?: ConcertsLeftOut;
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("concerts");
   const tFilters = useTranslations("concerts.filters");
 
-  const [events, setEvents] = useState<Event[]>(initialEvents);
+  const [{ events, leftOut }, setConcerts] = useState({
+    events: initialEvents,
+    leftOut: initialLeftOut,
+  });
 
   // The clock decides which concerts are in the list, their order and the chip
   // counts. The render that hydrates gets the time of the build, as the HTML did.
@@ -83,10 +92,10 @@ export function ConcertsClient({
   const [range, setRange] = useUrlRange();
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
-  // The server fetch is capped (its payload ships in the HTML), so pull the
-  // complete set once mounted. `fetchAll` is count-driven inside getConcerts —
-  // never a `batch.length < pageSize` heuristic, which has silently truncated
-  // this codebase twice.
+  // The HTML holds only part of the concerts, so pull the complete set once
+  // mounted. `fetchAll` is count-driven inside getConcerts — never a
+  // `batch.length < pageSize` heuristic, which has silently truncated this
+  // codebase twice.
   useEffect(() => {
     let cancelled = false;
     (async () => {
@@ -96,7 +105,7 @@ export function ConcertsClient({
           fetchAll: true,
         });
         if (cancelled) return;
-        setEvents(data);
+        setConcerts({ events: data, leftOut: NO_CONCERTS_LEFT_OUT });
       } catch (err) {
         // The SSR payload is already on screen, so a failed refresh degrades to
         // "slightly stale" rather than an empty page.
@@ -125,10 +134,14 @@ export function ConcertsClient({
   );
   const scoped = useMemo(() => applyConcertScope(upcoming, scope), [upcoming, scope]);
 
-  // The hero/see-all number tracks the scoped set for the same reason.
-  const totalCount = scoped.length;
-
-  const counts = useMemo(() => concertFilterCounts(upcoming, now, scope), [upcoming, now, scope]);
+  // Whether a left-out concert matches a search or a date range is not known here,
+  // so those count the concerts the page has until the read above has landed.
+  const beyond = search || isRangeActive(range) ? NO_CONCERTS_LEFT_OUT : leftOut;
+  const counts = useMemo(
+    () => addCounts(concertFilterCounts(upcoming, now, scope), beyond.stadium, beyond.rest),
+    [upcoming, now, scope, beyond],
+  );
+  const chosen = active ?? "all";
 
   // `scoped` already carries search + range, so only the chip axis is left.
   const filtered = useMemo(
@@ -150,7 +163,7 @@ export function ConcertsClient({
     trackEvent("concert_filter_change", {
       old_value: active ?? "all",
       new_value: next ?? "all",
-      total_count: totalCount,
+      total_count: counts.all,
     });
     setActiveFilter(next);
   };
@@ -176,7 +189,7 @@ export function ConcertsClient({
   // offering filters over an empty set is offering a control that cannot do
   // anything.
   //
-  // 🚨 Keyed on the UNSCOPED pool, not `totalCount`. Once `totalCount` became
+  // 🚨 Keyed on the UNSCOPED pool, not `counts.all`. Once that number became
   // scope-aware (so the chips stop lying during a search), a search matching
   // nothing would otherwise render "No upcoming concerts" AND drop the filter
   // bar — telling the user the site has no concerts and removing the only
@@ -200,7 +213,7 @@ export function ConcertsClient({
   const filters = {
     keys: CONCERT_FILTER_KEYS,
     labels: {
-      all: tFilters("all", { count: totalCount }),
+      all: tFilters("all", { count: counts.all }),
       "opening-soon": tFilters("openingSoon"),
       "on-sale-recent": tFilters("onSaleRecent"),
       "has-tickets": tFilters("hasTickets"),
@@ -237,7 +250,7 @@ export function ConcertsClient({
               disablePast
               maxAheadDays={MAX_AHEAD_DAYS}
               showPresets={false}
-              count={filtered.length}
+              count={counts[chosen]}
             />
           </div>
         </div>
@@ -246,7 +259,7 @@ export function ConcertsClient({
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
         {filtersActive && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">
-            {t("matchingCount", { count: filtered.length })}
+            {t("matchingCount", { count: counts[chosen] })}
           </p>
         )}
 
@@ -268,7 +281,7 @@ export function ConcertsClient({
                     <span aria-hidden>🏟️</span>
                     {t("stadiumSection")}
                     <span className="text-sm font-semibold text-[var(--color-text-muted)] tabular-nums">
-                      {stadium.length}
+                      {stadium.length + beyond.stadium[chosen]}
                     </span>
                   </h2>
                   <p className="mt-0.5 text-sm text-[var(--color-text-muted)]">{t("stadiumSub")}</p>
@@ -289,7 +302,7 @@ export function ConcertsClient({
                   >
                     {t("restSection")}
                     <span className="text-sm font-semibold text-[var(--color-text-muted)] tabular-nums">
-                      {rest.length}
+                      {rest.length + beyond.rest[chosen]}
                     </span>
                   </h2>
                 )}
