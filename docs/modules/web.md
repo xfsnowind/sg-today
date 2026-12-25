@@ -60,17 +60,17 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `_home/home-empty-state.tsx` | Failed read, no match, nothing here, and their ways out | `emptyStateOf`, `HomeEmptyState` | 187 |
 | `_home/loading-overlay.tsx` | Loading status over the old cards | `LoadingOverlay` | 33 |
 | `loading.tsx`, `error.tsx`, `not-found.tsx` | Route boundaries, copy from the layout's client provider | default | 17, 29, 10 |
-| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 83 |
+| `events/[date]/page.tsx` | Date page prefetch and copy | `generateStaticParams`, `generateMetadata`, default | 84 |
 | `events/[date]/[category]/page.tsx` | Date x category cell, 40 cells per locale | `generateStaticParams`, `generateMetadata`, default | 127 |
 | `concerts/page.tsx` | Concerts prefetch (main + headliners), JSON-LD | `generateMetadata`, default | 107 |
 | `concerts/concerts-client.tsx` | Concert list, chips, range, stadium split | `ConcertsClient` | 329 |
 | `exhibitions/page.tsx` | Exhibitions prefetch (week walk, dedup, all-day) | `generateMetadata`, default | 92 |
-| `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 238 |
+| `exhibitions/exhibitions-client.tsx` | Type sections, chips, visit window, toasts | `ExhibitionsClient` | 239 |
 | `exhibitions/last-chance-rail.tsx` | Closing-soon rail | `LastChanceRail` | 39 |
 | `exhibitions/recently-ended.tsx` | Archive `<details>` | `RecentlyEnded` | 32 |
 | `exhibitions/type-section.tsx` | One type heading plus grid | `TypeSection` | 51 |
 | `exhibitions/visit-date-picker.tsx` | Wrapper over `DateRangePicker` | `VisitDatePicker` | 40 |
-| `about/page.tsx` | Mission page | default | 144 |
+| `about/page.tsx` | Mission page | default | 145 |
 | `faq/page.tsx` | FAQ accordion, `FAQPageJsonLd` | default | 123 |
 | `faq/faq-data.en.tsx`, `faq-data.zh.tsx`, `faq-data.tsx` | FAQ content per locale, and the types, link components and lookup both use | `FAQ_SECTIONS`, `ContactLink`, `ExtLink`, `findFaqItem` | 242, 232, 49 |
 | `contact/page.tsx`, `contact/contact-form.tsx` | Contact page and form (reads `?category=` after mount) | default, `ContactForm` | 79, 165 |
@@ -90,11 +90,11 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `fonts/*.woff2`, `fonts/OFL-*.txt` | Font files and licences (6 files) | n/a | binary |
 | `icon.tsx`, `icon1.tsx`, `icon2.tsx`, `apple-icon.tsx` | Generated logo at 32, 192, 512, 180 px | `size`, `contentType`, default | 43, 41, 41, 43 |
 | `manifest.ts` | Web manifest pointing at the icons | default | 26 |
-| `opengraph-image.tsx` | The 1200x630 share image of every page, X included | `alt`, `size`, default | 155 |
+| `opengraph-image.tsx` | The 1200x630 share image of every page, X included | `alt`, `size`, default | 156 |
 | `sitemap.ts` | Sitemap rows per route and locale, cell lastmod from a paged read of the 14-day bucket window | default | 150 |
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
-| `feed.xml/route.ts` | RSS of today's events | `GET` | 55 |
+| `feed.xml/route.ts` | RSS of today's events | `GET` | 56 |
 | `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 72 |
 
 ### API routes (`app/api/`)
@@ -146,7 +146,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `footer.tsx` | Footer, year from render clock | `Footer` | 102 |
 | `search-bar.tsx` | Nav search, in-place on `SELF_FILTERING_ROUTES`; hands typing over when its search unmounts it (404 page) | `SearchBar` | 422 |
 | `locale-switcher.tsx` | en/zh switch keeping the query | `LocaleSwitcher` | 54 |
-| `hero-summary.tsx` | H1 and stat row | `HeroSummary`, `HeroSummaryInner` | 126 |
+| `hero-summary.tsx` | H1 and stat row | `HeroSummary`, `HeroSummaryInner` | 132 |
 | `date-pills.tsx` | Date preset pills with overflow "More" | `DatePills`, `getDateLabels` | 190 |
 | `category-tabs.tsx` | Category tabs with overflow "More" | `CategoryTabs` | 136 |
 | `mobile-filters.tsx` | Two `<select>` pills under 640 px | `MobileFilters` | 189 |
@@ -174,8 +174,8 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `exhibition-time-line.tsx` | Renders a `TimeDisplay` | `ExhibitionTimeLine` | 84 |
 | `rail.tsx` | The shell of both home rails: header, scrolling row, "+N more" card | `Rail` | 123 |
 | `rail-header.tsx` | Rail title and "See all N" | `RailHeader` | 50 |
-| `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 325 |
-| `static-events.tsx` | Hidden crawler list of 20 events, in the order they come | `StaticEventsForCrawlers` | 79 |
+| `json-ld.tsx` | All JSON-LD components | `EventListJsonLd`, `WebsiteJsonLd`, 7 more | 324 |
+| `static-events.tsx` | Hidden crawler list of 20 events, in the order they come | `StaticEventsForCrawlers` | 80 |
 | `browse-all-nav.tsx` | Server hub links | `BrowseAllNav` | 76 |
 | `related-links.tsx` | Sibling cell links | `RelatedLinks` | 76 |
 | `faq-anchor.tsx` | Opens the answer the hash names, and scrolls to it | `FaqAnchor` | 25 |
@@ -218,7 +218,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `ssg-constants.ts` | Prerendered dates, categories, labels, and the guards of a date or category param | `DATES`, `CATEGORIES`, `DATE_LABELS`, `isDateParam`, `isCategoryParam` | 58 |
 | `sitemap-cells.ts` | The newest event of each `/events` page: rows by SGT date view and first known category | `bucketLastModified`, `bucketWindow` | 75 |
 | `ssg-utils.ts` | Related-cell links | `generateRelatedLinks` | 51 |
-| `page-metadata.ts` | Canonical, hreflang, openGraph, and the share image's address, size and alt text | `pageMetadata`, `absoluteUrl`, `SHARE_IMAGE`, `SITE_URL` | 67 |
+| `page-metadata.ts` | Canonical, hreflang, openGraph, and the share image's address, size and alt text | `pageMetadata`, `absoluteUrl`, `SHARE_IMAGE`, `SITE_URL` | 64 |
 | `render-clock.tsx` | Build-time clock, then live, or stopped at a mocked time | `RenderClockProvider`, `RenderClockOverride`, `useNow`, `useRenderClock` | 128 |
 | `url-state.ts` | Hydration-safe query reads for prerendered pages, History API query writer, and both as filter state | `useRenderSearchParams`, `useUrlState`, `useUrlParam`, `useUrlRange`, `useHydrated`, `replaceSearchParams` | 120 |
 | `use-scroll-lock.ts` | Page scroll lock while a modal or sheet is open | `useScrollLock` | 13 |
@@ -282,7 +282,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `i18n/routing.ts` | Locales, prefix rule, alternates | `routing`, `localizedPath`, `buildAlternates` | 43 |
 | `i18n/navigation.ts` | Locale-aware `Link`, `usePathname`, `useRouter` | re-exports | 15 |
 | `i18n/request.ts` | next-intl request config | default | 13 |
-| `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 133 |
+| `middleware.ts` | Admin redirect, markdown rewrite, intl, headers, consent cookie | `middleware`, `config` | 132 |
 | `next.config.ts` | Root env, production guard, image loader, redirects, next-intl plugin | default | 90 |
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
@@ -290,7 +290,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `scripts/check-ga4-page-views.mjs` | Manual check that GA4 counts each page view once | n/a | 108 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
-| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
+| `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 570, 570 |
 
 ## Data shapes
 

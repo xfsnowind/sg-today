@@ -332,6 +332,15 @@ const STRUCTURE_WARNINGS: StructureWarnings = [
     detail: "1 card has no readable date",
     kind: "unwritten",
   },
+  ...["Skylark (Rivertown Arena)", "Low Tide (Various Venues, Atlantis)"].map((sample, i) => ({
+    source: "sistic",
+    selector: "shows outside Singapore",
+    detail: `abroad-${i + 1} is outside Singapore, so it is not on the site`,
+    subject: `abroad-${i + 1}`,
+    sample,
+    kind: "overseas" as const,
+    history: i === 0 ? running(14) : fresh,
+  })),
   {
     source: "onepa",
     selector: "skipped",
@@ -471,7 +480,9 @@ const HEADLINE_CAUSES: Array<[cause: string, signals: Partial<Health>]> = [
     "nothing with a headline",
     {
       occurrenceFallbackHits: 1,
-      structureWarnings: only((w) => !!w.skippedCheck || w.kind === "unwritten"),
+      structureWarnings: only(
+        (w) => !!w.skippedCheck || w.kind === "unwritten" || w.kind === "overseas",
+      ),
     },
   ],
 ];

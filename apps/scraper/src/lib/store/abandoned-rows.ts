@@ -90,6 +90,10 @@ export type ListingCoverage = { read: number; total: number | null; unit: string
  * active row among them gets a Watch line too, in words of its own, because its
  * date was read (PR #640 review).
  *
+ * `leftOut`: the ids in `seenIds` of the events that are not for the site (sistic: a show
+ * abroad, #872). A stored active row among them gets a Watch line until somebody takes it off
+ * the site.
+ *
  * Best-effort: this is telemetry, so a read failure must never fail a scrape
  * that has already fetched and upserted its events.
  */
@@ -99,6 +103,7 @@ export async function reportAbandonedRows(
   coverage?: ListingCoverage,
   unwritten: Set<string> = new Set(),
   repeated: Set<string> = new Set(),
+  leftOut: Set<string> = new Set(),
 ): Promise<void> {
   if (coverage && (coverage.total === null || coverage.read < coverage.total)) {
     recordStructureWarning({
@@ -124,6 +129,7 @@ export async function reportAbandonedRows(
     );
     const held = await findStoredRows(source, unwritten);
     const twice = await findStoredRows(source, repeated);
+    const shown = await findStoredRows(source, leftOut);
 
     const watch = (rows: AbandonedRow[], what: string) => {
       if (rows.length === 0) return;
@@ -147,6 +153,11 @@ export async function reportAbandonedRows(
       twice,
       "repeat an event that this run wrote under another id, so nothing updates them and " +
         "the site lists the event twice",
+    );
+    watch(
+      shown,
+      "are of events that this run leaves out by choice, so nothing updates them and the site " +
+        "still lists them",
     );
     if (stale.length === 0) return;
 

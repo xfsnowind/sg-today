@@ -2164,6 +2164,37 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2026-12-24). A page that repeats an event gets a second read centred
   on its boundary. If ids are still missing, the abandoned-row check is
   skipped, since the missing show may still be on sale.
+- **Only shows in Singapore are listed (#872).** SISTIC also sells shows in Japan, Australia,
+  New Zealand, Malaysia and Indonesia, and the site does not say where a show is. `placeOf`
+  (`src/lib/handlers/sistic-place.ts`) reads the place, by the first line of this table that fits:
+
+  | What SISTIC says | Events of 2026-12-25 | Where it is |
+  | --- | --- | --- |
+  | The venue has another country than 15, SISTIC's id for Singapore | 5: 4 in Japan, 1 in Johor Bahru with an id like any other | Abroad |
+  | The venue has country 15 and a point on the map | 278, all points in Singapore | Singapore |
+  | The id begins with `axs-`, or the tag is `Japan` or `AUS & NZ` | 2, both at "Various Venues" | Abroad, or a tour when the venue text names Singapore |
+  | The venue text has a dated line for each stop, and one names a city abroad | None | Abroad when all do, a tour when another names Singapore |
+  | Anything else | 7 | Singapore |
+
+  - Only evidence takes a show off the site. The title is none, because acts from Japan and Korea
+    play in Singapore too. A show that says nothing stays.
+  - The country does not decide alone. "Various Venues" has country 15 for FOO FIGHTERS' tour of
+    Australia and New Zealand too, and no point on the map.
+  - A tour is listed with its stops in Singapore. Their days, times and hall come from the venue
+    text. A price or a note counts only from a line that begins with "Singapore", so a price of
+    another city never shows. A tour whose days in Singapore cannot be read is not listed, and the
+    digest names it under Watch. **No recorded event is such a tour**, so this part is tested with a
+    made-up one.
+  - **Known limit:** several nights in Singapore without a clock time become one run, also when a
+    day between them has no show.
+  - The digest says how many shows were left out and names each with its hall, under "No action
+    needed". When SISTIC changes its ids, tags or countries, that number falls.
+  - The ids still count as listed, so no stored row reads as abandoned. A stored active row of such
+    a show is not updated and stays on the site, so one line under Watch names it until it is
+    `cancelled`. `supabase/maintenance/20261225-sistic-overseas-shows.sql` does that for the 16 rows
+    stored until 2026-12-23.
+  - The cities come from `FOREIGN_VENUE_TOKENS` (`src/lib/handlers/foreign-places.ts`), the list of
+    the social posts, which still check every venue themselves.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show
@@ -2991,6 +3022,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    `ScraperEvent` and return `{ events }`, or `null` when there is nothing
    to write. A complete listing also returns `coverage` when it has more
    than one page, and `unwritten`, the ids it names and you do not write.
+   The ids of events that are not for the site, a show in Tokyo, go into
+   `leftOut` instead.
    Do not call `upsertEvents` yourself, a test fails on it. Ask for every
    page through `fetchTextRecorded` or `fetchJsonRecorded`
    (`lib/fetch/fetch-recorded.ts`), the listing with
