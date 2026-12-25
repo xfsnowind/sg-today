@@ -1640,7 +1640,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 补缺失价格；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 读每个付费活动的价格和售罄状态（#865）；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | 在售票种的 `ticket_classes[].cost.value` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
@@ -1805,6 +1805,18 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **每个付费活动都会去问价格。** 2026-12-22 上限是 250 个，310 个里有 60 个
   没有价格。两个搜索合起来最多 500 个活动。遇到 403 或 429 就不再问，digest
   写明问到了多少个，其余活动保留已存的价格。
+- **显示的价格是现在还能买到的（#865）。** `ticket_classes` 列出活动有过的每一种票。
+  价格范围只看 `on_sale_status: "AVAILABLE"` 的付费票；一种都没有时（还没开售、
+  已截止、全部售罄）才看所有付费票。`2004018833277` 以前显示 "From $390"，那是已经
+  停售的一小时辅导，活动本身要 1,580。捐款、隐藏和 0 元的票从不计入。校验器
+  （`lib/audit/price-verify.ts`）读的是同一批票。
+- **售罄也从票种读（#865）。** 2026-12-25 的 419 个搜索结果都没有
+  `ticket_availability`。有一种票是 `AVAILABLE` 就写"在售"，所以票放回来时已存的
+  "售罄"会结束；全部是 `SOLD_OUT` 就写"售罄"，价格保留。捐款（"Buy me coffee!"）
+  不能入场，所以只剩它时活动不算在售。其余情况什么都不说，已存的状态不变：还没开售、
+  已截止、请求失败。回答里一种票都没有时，已存的价格也不动。超过一半的回答没有带
+  销售状态的票时，structure warning（`ticket_classes on_sale_status`）说明 API 变了。
+  搜索标为免费的活动不去问，状态仍是未知。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
   （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
   和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
@@ -1975,8 +1987,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   完了。一行都没有的 0 就是真的 0。
 - **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
   带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
-  `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
-  `false` 的源。`parseOnSaleDate` 先校验**形状**再解析，因为
+  `soldout_status`，是真实的售罄状态，而不是硬编码的
+  `false`。`parseOnSaleDate` 先校验**形状**再解析，因为
   Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
   `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
   warning；字段缺失是非票务活动的正常情况，保持静默。

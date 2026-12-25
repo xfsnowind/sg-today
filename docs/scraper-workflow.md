@@ -1890,7 +1890,7 @@ The 14 active sources fall into 4 ergonomic groups:
 
 | Source | Group | Listing endpoint | Detail enrichment | Primary date signal | Price signal | Notable risk-tags |
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
-| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for missing prices; description fetch for 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819) | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
+| **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for the price and "sold out" of every paid event (#865); description fetch for 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819) | `start.utc` + `start.local` + `timezone` | `ticket_classes[].cost.value` of the tickets on sale | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
 | **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
@@ -2095,6 +2095,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   310 events without one on 2026-12-22. The two searches return at most
   500 events. A 403 or 429 ends these requests, and the digest says how
   many prices were read; the other events keep the stored price.
+- **The price is one that can still be paid (#865).** `ticket_classes`
+  lists every ticket the event ever had. The range comes from the paid
+  tickets with `on_sale_status: "AVAILABLE"`, and from every paid ticket
+  when none has it: the sale has not begun, is over, or all are gone.
+  `2004018833277` read "From $390", an hour of coaching no longer sold;
+  the event costs 1,580. Donations, hidden and zero-cost tickets never
+  count. The verifier (`lib/audit/price-verify.ts`) reads the same
+  tickets.
+- **Sold out comes from the tickets too (#865).** The search left out
+  `ticket_availability` in all 419 results of 2026-12-25. One ticket
+  `AVAILABLE` writes "on sale", so tickets that come back end a stored
+  "sold out"; all `SOLD_OUT` writes "sold out" and keeps the price. A
+  donation ("Buy me coffee!") is no way in, so it keeps no event on sale.
+  Anything else says nothing and the stored state stays: not yet on
+  sale, sale over, a failed request. An answer that lists no ticket
+  leaves the stored price alone as well. When more than half of the
+  answers have no ticket with a sale status, a structure warning
+  (`ticket_classes on_sale_status`) says that the API has changed. An
+  event the search calls free is not asked, so its state stays unknown.
 - **A failed detail request is recorded, not read as "none" (#289).**
   The image (`/v3/media/{id}/`), ticket-class price
   (`/v3/events/{id}/?expand=ticket_classes`) and description
@@ -2312,8 +2331,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   real 0.
 - **`on_sale_at` / `is_sold_out_known` (#60).** The detail payload
   carries `on_sale_date` (SGT wall-clock, **no offset**) and
-  `soldout_status` — the only source that reports real sold-out
-  state rather than hardcoding `false`. `parseOnSaleDate` validates
+  `soldout_status`, a real sold-out state rather than a hardcoded
+  `false`. `parseOnSaleDate` validates
   the SHAPE before parsing, because Luxon's `{ zone }` is only a
   DEFAULT: an offset-bearing string stays `isValid` and lands 8
   hours off. A shape it does not recognise raises a structure
