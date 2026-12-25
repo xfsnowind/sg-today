@@ -16,15 +16,18 @@ const VISIT_KEY = "sg-today-first-visit";
 
 export function AnalyticsInit() {
   const pathname = usePathname();
-  // @next/third-parties' <GoogleAnalytics> injects the gtag config, which
-  // sends the ONE initial page_view on load — but it does NOT listen to the
-  // client-side router, so SPA navigations (/, /exhibitions, /faq) and locale
-  // switches (/ ↔ /zh) previously fired no page_view (#7). Fire it on pathname
-  // change, skipping the first run so we don't double-count the initial view.
-  // We intentionally key on pathname only, not the querystring: on-page filter
-  // / search state (?date=, ?category=, ?search=) already emits dedicated
-  // filter_change / view_search_results events, so counting those as page_views
-  // would double-instrument and inflate the metric.
+  // gtag sends the page_view of the load, and this effect the one of every
+  // client-side navigation and locale switch (#7). It skips the first run, or
+  // the load would count twice. It keys on the pathname, not on the query: a
+  // filter or a search has events of its own (filter_change,
+  // view_search_results) and is no page view.
+  //
+  // This is right only while "Page changes based on browser history events" is
+  // OFF in the GA4 admin (Data streams → Enhanced measurement → Page views →
+  // Show advanced settings), as it is since 2026-12-25. With it on, gtag sends
+  // a second page_view for each navigation and one for each filter, with the
+  // search as typed (#398). No unit test can see that switch: check it with
+  // `node scripts/check-ga4-page-views.mjs <measurement id>`.
   const firstView = useRef(true);
   useEffect(() => {
     if (firstView.current) {

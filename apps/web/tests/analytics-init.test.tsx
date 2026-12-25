@@ -2,11 +2,9 @@ import React from "react";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render } from "@testing-library/react";
 
-// Marketing-audit #7: @next/third-parties' <GoogleAnalytics> does NOT fire a
-// page_view on client-side navigation — it only injects the gtag config (which
-// sends the ONE initial page_view on load). So SPA route + locale changes went
-// uncounted. AnalyticsInit must fire trackPageView on pathname change, but NOT
-// on first mount (that would double-count the initial gtag page_view).
+// gtag sends the page_view of the load only (marketing audit #7), as long as its
+// history events are off in the GA4 admin (#398). So AnalyticsInit must fire
+// trackPageView when the pathname changes, but not on the first mount.
 
 const { trackPageView, trackEvent } = vi.hoisted(() => ({
   trackPageView: vi.fn(),

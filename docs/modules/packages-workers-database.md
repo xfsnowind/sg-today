@@ -85,7 +85,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/supabase-client/src/index.ts` | Barrel | re-exports | 6 |
 | `packages/rule-safety/src/index.ts` | Static gates for learned rule bodies and regexes | `isRuleBodySafe`, `isRegexPatternSafe`, `MAX_RULE_BODY_LENGTH`, `MAX_REGEX_PATTERN_LENGTH` | 152 |
 | `packages/analytics/src/tracker.ts` | Provider registry, PII scrubbing of params | `setProvider`, `trackEvent`, `trackPageView`, `setUserProperties`, `AnalyticsProvider` | 117 |
-| `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 48 |
+| `packages/analytics/src/ga4.ts` | `window.gtag` provider | `createGA4Provider` | 49 |
 | `packages/analytics/src/index.ts` | Barrel | re-exports | 3 |
 | `packages/integrations/src/resend.ts` | One mail through the Resend API, for the digest, the web mail routes and the worker alerts. The caller sets the time limit and reads the answer | `sendResendEmail`, `ResendEmail` | 38 |
 | `packages/integrations/src/index.ts` | Barrel | re-exports | 1 |
