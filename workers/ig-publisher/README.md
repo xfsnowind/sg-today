@@ -7,10 +7,11 @@ Publishes reviewed Instagram reels at scheduled times via the Instagram Graph AP
 Owner's decision, 2026-08-26 — the human gate moves earlier: reels are reviewed
 before being scheduled, then posted unattended.
 
-`PUBLISH_ENABLED` is the kill switch. It is **`"1"` in `wrangler.toml` since
-2026-08-31, so a deployed worker publishes for real.** With any other value the
-worker logs what it would have posted and marks the post failed with a dry-run
-reason. Set it to `"0"` and redeploy for a dry run or to stop publishing.
+`PUBLISH_ENABLED` is the kill switch. It is **`"0"` in `wrangler.toml` and on the
+live worker since 2026-12-25, while Instagram is paused, so nothing is
+published.** With any value but `"1"` the worker logs what it would have posted
+and marks the post failed with a dry-run reason. To resume, set it to `"1"` and
+redeploy.
 
 ## Why Durable Object alarms rather than a cron trigger
 
@@ -91,8 +92,8 @@ response leaks it. Rotate the token in the Meta dashboard if that happens.
 For local work put the two secrets in `.dev.vars` (gitignored) and run
 `wrangler dev`.
 
-`wrangler deploy` goes live at once: `PUBLISH_ENABLED` is `"1"` in
-`wrangler.toml`. For a dry run set it to `"0"` first, or override it in the dashboard.
+`wrangler deploy` takes `PUBLISH_ENABLED` from `wrangler.toml`, where it is `"0"`:
+the worker runs, and nothing is posted. To publish for real set it to `"1"` first.
 
 ## API
 
