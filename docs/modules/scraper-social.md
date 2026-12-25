@@ -66,7 +66,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `theme-policy.ts` | The one table of what a theme does that the others do not | `policyOf`, `ThemePolicy` | 77 |
 | `phase-a-io.ts` | Selects one post, and writes the list Phase B reads | `selectPost`, `writePhaseAList`, `ListedEvent` | 135 |
 | `query.ts` | Reads all of a theme's events from Supabase and ranks them | `queryEvents` | 77 |
-| `score.ts` | The points of one event | `scoreEvent`, `Audience` | 136 |
+| `score.ts` | The points of one event | `scoreEvent`, `Audience` | 139 |
 | `select.ts` | Fills a post by score, within the category cap and a theme's quota | `selectEvents` | 87 |
 | `theme-window.ts` | The days a theme covers, the future-events guard, a post's date range | `computeDateWindow`, `assertEventsAreFuture`, `dateRangeOf` | 131 |
 | `post-history.ts` | URLs of the posts already on disk, for the repeat penalty | `loadRecentSelectedUrls`, `loadPreviousThemeUrls` | 115 |
@@ -76,7 +76,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
 | `availability.ts` | "Can a reader get in": a table of page rules by source, what a post drops, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES`, `PageReading` | 630 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 64 |
-| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 484 |
+| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 497 |
 | `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
 | `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |
@@ -101,7 +101,7 @@ Lines are `wc -l` at `a912c4d5`.
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
 | `fb-groups.ts` | Group registry, rules, post day, UTM link, area | `FB_GROUPS`, `DROPPED_FB_GROUPS`, `scopeOf`, `postDate`, `postByError`, `groupLink`, `weekDir`, `fridayOfWeek`, `areaOf` | 552 |
-| `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 120 |
+| `fb-pool.ts` | Weekend and week windows, pool rows | `weekendWindow`, `weekWindow`, `overlaps`, `toPoolRow`, `poolLine` | 121 |
 | `fb-lint.ts` | Post parser, per-group and per-week rules, the publisher's week check | `parseFbPost`, `lintFbPost`, `lintFbWeek`, `checkWeek`, `ReadyPost`, `FbFinding`, `similarity`, `postedOn`, `postFiles` | 262 |
 | `fb-schedule.ts` | Publish clock, catch-up, repost gap, an armed post's state and outcome | `publishAt`, `publishAtAfterGap`, `catchUpUntil`, `lastPostAt`, `repostGapError`, `stateOf`, `PostState`, `Outcome`, `dueTarget` | 326 |
 | `fb-publish.ts` | What `--arm` schedules and what one `--due` run does, with no IO | `planArm`, `planDue`, `sgt` | 193 |

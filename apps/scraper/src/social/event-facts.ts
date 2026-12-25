@@ -37,7 +37,8 @@ export function priceFact(
   const raw = (e.price ?? "").trim();
   const isFree = e.is_free === true;
   const looksFree = raw !== "" && FREE_TEXT.test(raw);
-  const text = language === "zh" ? raw.replace(/^free\b/i, "免费") : raw;
+  const text =
+    language === "zh" ? raw.replace(/^free\b/i, "免费").replace(/^up to\b/i, "不超过") : raw;
 
   if (isFree && looksFree) return { kind: "free", text };
   if (isFree || looksFree) return { kind: "unknown", text: "" }; // the fields disagree
@@ -381,18 +382,24 @@ export function formatEventPrice(
   priceMin: number | null,
   priceMax: number | null,
   currency?: string | null,
+  source = "",
 ): string {
   const $ = currencyPrefix(currency);
   // "$52.2" read as a typo on the 2026-10-07 family posts; cents get two digits.
   const amt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-  if (isFree || (priceMin == null && priceMax == null)) return "Free";
-  const paidPrice = paidBesideFree({ is_free: isFree, price_min: priceMin, price_max: priceMax });
+  if (isFree) return "Free";
+  if (priceMin == null) return priceMax == null ? "Free" : `Up to ${$}${amt(priceMax)}`;
+  const paidPrice = paidBesideFree({
+    source,
+    is_free: isFree,
+    price_min: priceMin,
+    price_max: priceMax,
+  });
   if (paidPrice !== null) return `Free – ${$}${amt(paidPrice)}`;
-  if (priceMin != null && priceMax != null && priceMin !== priceMax) {
+  if (priceMax != null && priceMin !== priceMax) {
     return `${$}${amt(priceMin)}–${$}${amt(priceMax)}`;
   }
-  if (priceMin != null) return `${$}${amt(priceMin)}`;
-  return "Free";
+  return `${$}${amt(priceMin)}`;
 }
 
 // Source-aware venue extraction from event.description.
@@ -475,7 +482,13 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
     time: formatEventTime(event.start_time),
     start_time: event.start_time,
-    price: formatEventPrice(event.is_free, event.price_min, event.price_max, event.currency),
+    price: formatEventPrice(
+      event.is_free,
+      event.price_min,
+      event.price_max,
+      event.currency,
+      event.source,
+    ),
     category: event.category,
     source_url: event.source_url ?? "",
     image_url: event.image_url,

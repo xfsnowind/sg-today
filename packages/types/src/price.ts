@@ -1,5 +1,6 @@
 /** The price of an event as its row stores it. */
 interface StoredPrice {
+  source: string;
   is_free: boolean;
   price_min?: number | null;
   price_max?: number | null;
@@ -11,7 +12,15 @@ interface StoredPrice {
  *
  * Every place that prints a price asks this one and writes "Free – S$19": "S$0–S$19" hides the
  * free ticket, and so does printing nothing.
+ *
+ * Only for Eventbrite, whose scraper reads the tickets one by one. The 0 of another source can be
+ * the rate of a toddler or a resident, as in the rows that onepa stored before #869.
  */
-export function paidBesideFree({ is_free, price_min, price_max }: StoredPrice): number | null {
-  return !is_free && price_min === 0 && price_max ? price_max : null;
+export function paidBesideFree({
+  source,
+  is_free,
+  price_min,
+  price_max,
+}: StoredPrice): number | null {
+  return source === "eventbrite" && !is_free && price_min === 0 && price_max ? price_max : null;
 }
