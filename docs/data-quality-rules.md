@@ -24,7 +24,6 @@ These rules must be validated after every scraper change or feature update.
 
 - Every card link must open the specific event page, NOT a generic listing page
 - Eventbrite: use `https://www.eventbrite.sg/e/{event_id}` format (universal)
-- Zouk: use individual event URLs parsed from page HTML
 - Events without individual URLs may link to the source's listing page — acceptable
 - All links must return HTTP 200 (or 301/302 redirect to valid page)
 - **Dead links (404/5xx) must be detected and events with dead links must be tagged `status='dead_link'` and hidden from display**
@@ -63,7 +62,6 @@ These rules must be validated after every scraper change or feature update.
 | Esplanade | anchor scan | No |
 | National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders, and to the "When:" and "Time:" blocks of a festival programme (#864; see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
 | Visit SG | `eventStartDate` | No |
-| Zouk | Fixed 10pm SGT (nightclub) | Always (hardcoded) |
 
 ## Rule 7: Sold Out Events
 

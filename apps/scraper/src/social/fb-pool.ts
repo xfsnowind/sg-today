@@ -10,7 +10,7 @@
  * on the 2026-10-26 week, 7 of the picks had a stored time or price that the
  * organiser page contradicted.
  */
-import { eventLastDay, type Event } from "@sg-today/types";
+import { eventLastDay, paidBesideFree, type Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { currencyPrefix, extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
@@ -67,8 +67,11 @@ function priceOf(e: Event): string {
   if (e.is_free) return "free";
   const { price_min: lo, price_max: hi } = e;
   const $ = currencyPrefix(e.currency);
+  const paidPrice = paidBesideFree(e);
+  if (paidPrice !== null) return `free – ${$}${paidPrice}`;
   if (lo != null && hi != null && lo !== hi) return `${$}${lo}–${hi}`;
   if (lo != null) return `${$}${lo}`;
+  if (hi != null) return `up to ${$}${hi}`;
   return "?";
 }
 

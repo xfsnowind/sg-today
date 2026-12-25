@@ -26,6 +26,7 @@ vi.stubGlobal("fetch", mockFetch);
 
 import { LLM_API_URL, type ScraperEvent } from "@sg-today/types";
 import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { planUpsert } from "../../src/lib/store/upsert-plan.js";
 import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
 import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
 import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
@@ -565,6 +566,50 @@ describe("scrapeEventbrite", () => {
       const row = await scrapeWithTickets([], { ticket_availability: { is_sold_out: true } });
       expect(row).toMatchObject({ is_sold_out: true, is_sold_out_known: true });
     });
+  });
+
+  // #869: 2006239306773 on 2026-12-25. The price has to reach the database as it was read: a
+  // later step that takes 0 for "unknown" or for "free" would undo it.
+  it("writes a free ticket beside paid ones as a price from 0, and not as a free event", async () => {
+    const event = {
+      ...sampleEvents[0],
+      name: "Card & Culture",
+      summary: "Free entry, or a drink and a booster pack",
+      ticket_availability: undefined,
+    };
+    const ticket_classes = [
+      { category: "admission", free: true, on_sale_status: "AVAILABLE" },
+      ...[1000, 1900].map((value) => ({
+        category: "admission",
+        cost: { value, currency: "SGD" },
+        on_sale_status: "AVAILABLE",
+      })),
+    ];
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => ({
+      ok: true,
+      json: async () =>
+        opts?.method === "POST"
+          ? makeSearchResponse([event], null)
+          : { is_free: false, ticket_classes },
+    }));
+
+    await scrapeEventbrite();
+
+    const rows = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0] as ScraperEvent[];
+    const { requests } = planUpsert(rows, {
+      source: "eventbrite",
+      stored: new Map(),
+      keywords: [],
+      nowMs: Date.now(),
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0][0]).toMatchObject({
+      price_min: 0,
+      price_max: 19,
+      currency: "SGD",
+      is_free: false,
+    });
+    expect(requests[0][0].category).not.toContain("free");
   });
 
   // The search often omits ticket_availability; `?? false` there is a guess,

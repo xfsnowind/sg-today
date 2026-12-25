@@ -167,12 +167,9 @@ vi.mock("../../src/sources/nlb.js", () => ({ scrapeNLB: stubScrape }));
 vi.mock("../../src/sources/mandai.js", () => ({ scrapeMandai: stubScrape }));
 vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }));
 vi.mock("../../src/sources/luma.js", () => ({ scrapeLuma: stubScrape }));
-vi.mock("../../src/sources/heritage.js", () => ({
-  scrapeHeritageMuseum: stubScrape,
-  scrapeHeritageFest: stubScrape,
-}));
 
 import { runScrapers, ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
+import { getScraperSchedules } from "../../src/lib/run/scraper-schedule.js";
 import { classifyHealth, type ScrapeHealth } from "../../src/lib/digest/health-summary.js";
 import { structureWarningSignal } from "../../src/lib/health/health-history.js";
 import {
@@ -292,6 +289,9 @@ describe("runScrapers", () => {
       .map((s) => s.replace("runScraper:", ""));
 
     expect(ALL_SOURCES.map((s) => s.source).sort()).toEqual(scraperNames.sort());
+    // The site's number of sources is counted from the schedule (#884).
+    const scheduled = getScraperSchedules().filter((s) => s.group !== "disabled");
+    expect(scheduled.map((s) => s.source).sort()).toEqual(scraperNames);
   });
 
   // The exit code is decided in run-daily, which can only see what

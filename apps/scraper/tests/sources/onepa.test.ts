@@ -196,6 +196,19 @@ describe("scrapeOnePA", () => {
     expect(ev.price_max).toBe(0);
   });
 
+  // #869: PA-Event-29128476, a pedal boat for hire. The site calls a price from 0 a free ticket.
+  it("leaves the lowest price unknown when it is 0 and the highest is not", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ MinPrice: 0, MaxPrice: 12 })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    // `null`, not a missing key: the upsert then clears a 0 of an earlier run.
+    expect(ev).toMatchObject({ is_free: false, price_min: null, price_max: 12 });
+  });
+
   it("marks Cancelled events with is_sold_out=true", async () => {
     mockFetch
       .mockResolvedValueOnce(mockToken())

@@ -73,7 +73,7 @@ redeploy.
 
 | Aspect | Value |
 |--------|-------|
-| Active sources | 15 (heritage-museum / heritage-fest disabled — see below) |
+| Active sources | 15 |
 | Active events at any time | ~1,200 across 8 categories |
 | Where it runs | `.github/workflows/scraper.yml`, dispatched daily by the Cloudflare worker `workers/scraper-trigger` (the workflow's own cron is a guarded backup) |
 | Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → scrape → dedup) |
@@ -83,17 +83,15 @@ redeploy.
 | LLM answer caches | `deepseek_date_cache`, `deepseek_category_cache` |
 | Config | `.env` (prod), `.env.audit` (local audit) |
 
-> **heritage-museum / heritage-fest are DISABLED since 2026-08-26.** heritage.sg's
-> CloudFront returns HTTP 403 to datacenter ASNs — verified from the Azure `eastus`
-> GitHub runner and an unrelated cloud proxy, while the same parsers return 13 and
-> 127 events from a Singapore IP, and robots.txt allows all. It is an IP block, not
-> a parser break and not a ToS refusal, so nothing in this repo can fix it; it sat
-> dry for 43 days holding the digest's ACTION REQUIRED line. Both rows are removed
-> from `ALL_SOURCES` and marked `group: "disabled"` in `SCHEDULES`. They are
-> deliberately NOT in `KNOWN_EMPTY_SOURCES` — that set is for sources we still
-> request, and putting a live 403 there is exactly what its guard test forbids.
-> `sources/heritage.ts` + tests are kept intact; re-enable both rows the day an SG
-> egress path (residential proxy / self-hosted SG runner) exists.
+> **Switching a source off.** A source that cannot be fetched at all leaves
+> `ALL_SOURCES` and is marked `group: "disabled"` in `SCHEDULES`, with the reason
+> for /admin/scrapers. It does NOT go into `KNOWN_EMPTY_SOURCES`: that set is for
+> sources we still request, and its guard test keeps a live 403 out. The two
+> heritage.sg sources were off this way from 2026-08-26, because the site answers
+> datacenter IPs with HTTP 403. They were deleted on 2026-12-25 together with
+> reddit, which was off for its content. Their stored events stay in the
+> database. The only two that were still to come had the wrong year, and
+> `supabase/maintenance/20261225-heritage-fest-wrong-year.sql` takes them off.
 
 
 ### 1.4 Cron schedule
@@ -387,8 +385,7 @@ range with it. A range whose FIRST day does not exist is not read at all:
 its last day is no start. The gbtb and nparks handlers say so with
 `NO_DATE`, a result that holds nothing. After a `null`, Layer 3.5 took
 "Wed, 31 Feb 2027 09:00AM" for every Wednesday, and the last day of such a
-range for its start. The heritage-fest handler, whose source is switched
-off, still builds the day with `Date.UTC` and rolls over.
+range for its start.
 
 **A range writes its year once (#599).** `readRange` in
 `schedule-parser.ts` reads the "28 Dec - 3 Jan 2027" of gbtb and mandai: the
@@ -1323,7 +1320,7 @@ and all four read the value stored in `raw_date_text`:
 
 `processAutoFix` always trains on `event.raw_date_text`, so routing
 learning through `applyDateAutoFix` makes reachability structural instead
-of something each call site must independently get right. The remaining 16
+of something each call site must independently get right. The other
 sources execute no rules, so they must learn none.
 
 sistic and eventbrite also call DeepSeek directly, and those calls learn
@@ -1891,7 +1888,7 @@ audit skill (`/sg-today-event-audit`).
 
 ## 3. Notes & quirks (per source)
 
-The 14 active sources fall into 4 ergonomic groups:
+The 15 sources fall into 4 ergonomic groups:
 
 1. **API-first, deterministic** — sources with structured JSON APIs
    that give canonical `start_date` + `start_time` + `timezone`.
@@ -1909,7 +1906,7 @@ The 14 active sources fall into 4 ergonomic groups:
 |--------|-------|------------------|-------------------|---------------------|--------------|-------------------|
 | **eventbrite** | API-first multi-session | POST `eventbriteapi.com/v3/destination/search/` twice — `places: ["85632605"]` (Singapore) then `q: "Singapore"`, 5 pages × 50 each (`MAX_PAGES`, a **chosen** truncation, reported every run, #807), merged by id; body `"expand.destination_event": ["primary_venue"]` — then `isSingaporeEvent` drops non-Singapore rows | `GET /v3/events/{id}/?expand=ticket_classes` for the price and "sold out" of every paid event (#865); description fetch for 08:00 starts and multi-day recurring, first start first (`MAX_DESC_FETCHES` = 50/run, more = **budget** truncation, #819) | `start.utc` + `start.local` + `timezone` | `ticket_classes[].cost.value` of the tickets on sale | Per-event inline `callDeepSeek` for multi-day midnight-UTC rows; sets `review_status="auto_resolved"` directly. Does NOT route through `applyDateAutoFix`. Confident answers memoized to `deepseek_date_cache` so repeat scrapes skip the HTTP call. |
 | **sistic** | API-first multi-session | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` for `event_date_notes` schedule + `ticket_pricing` tier list (cap `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`). A detail with neither `alias` nor `event_date` is a structure warning (#575); `{"data":[],"header":[]}` is SISTIC's answer for an event it no longer has, counted with the 404s that need no action. Once more than half of a run's details, and at least 5, answer 404 or that, the API has moved and the subject escalates (#601); any other failure escalates by itself | `event_date_notes` (EXPLICIT/RECURRING/GROUPED) → DeepSeek inline → `event_date` time-only fallback | Listing `min_price` / `max_price`; `price_min` raised past wheelchair-only tiers via the detail `ticket_pricing` (`publicPriceFloor` in `src/lib/handlers/sistic-price.ts`, raise-only, never above `price_max`) | `applyDateAutoFix` inline (via per-run `needsAutoFix` Set, after `enrichWithDetailTimes` + expired filter) when extractDateTime AND parseDateField BOTH bottom out and the detail page does not give both a date and a time. Per-source DeepSeek answers memoized to `deepseek_date_cache`. |
-| **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice` | None for dates. No row is marked recurring. |
+| **onepa** | API-first multi-session | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile` (anonymous token, pages of 48 up to `Meta.TotalPages`, at most `MAX_PAGES` = 20: a **chosen** truncation, reported every run, #733). A `TotalPages` that is too small is a structure warning. A token answer without `access_token` or a page without an `Items` list is a structure warning, unless the page is past `Meta.TotalPages` (#575) | None | `xp.StartDate` / `xp.EndDate` (SGT wall clock sent as `+00:00`) | `xp.MinPrice` / `xp.MaxPrice`, both 0 = free. A `MinPrice` of 0 below a higher `MaxPrice` is stored as unknown (`price_min: null`): it is the rate of toddlers, seniors or residents, or has no reason at all, and the listing does not say which (#869) | None for dates. No row is marked recurring. |
 | **visitsg** (STB) | HTML + JSON-LD with venue redirect | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-listed for 7 venues (Esplanade, GBTB, NatGallery, Sentosa, Kempinski, Mandai, MalayHeritage); `ENRICH_FETCH_LIMIT=50`; a venue page that fails to load → `recordSweepFailures` under `visitsg` (`scattered` unless a block, #126) | STB API `eventStartDate` → venue JSON-LD → labelled "Date:" prose (last resort) | `cardPillCategory` "Free*" → keyword regex → negative-short-circuit on `S$X` in copy | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories also memoized to `deepseek_category_cache` end-of-batch. |
 | **gbtb** | API-first deterministic | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`. A page with neither an `items` nor a `searchResults` list is a structure warning and ends the walk, unless page 1 states a total of zero (#575). With `searchResults` alone it reads those and says so (#710). More than `MAX_PAGES` = 5 pages = **budget** truncation (#262) | Detail page for "Admission From $X" / "Activity Fee $X" prose; a page that fails to load → `recordSweepFailures`, and the row keeps its stored price (#574) | `info` HTML span (date range) → `parseDateRangeDetailed` | Detail-page prose | `applyDateAutoFix` inline when extractDateTime returns null |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml` filtered to event/exhibition paths | Per-detail-page Event JSON-LD parsing + ticket-information block for prices | JSON-LD `Event.startDate` (already SGT) | `lib/handlers/natgallery-ticket.ts` lifts numeric prices from "Ticket Information:" block | Long-running placeholder ranges (`endDate − startDate ≥ 365d`) treated as `unverifiable` |
@@ -1922,8 +1919,6 @@ The 14 active sources fall into 4 ergonomic groups:
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
-| **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
-| **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
 **A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
 their whole listing to `reportMissingFields` (`lib/health/missing-fields.ts`),
@@ -1939,10 +1934,6 @@ event without a usable `endDate` is written without an end, and the line says
 that. Its event pages are counted in the same way. visitsg (#264) and mandai
 (#594) draw the line at the same place. The stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
 without a date (2026-12-23).
-
-> **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
-> but is commented out in `lib/run/orchestrator.ts:182`. See
-> `docs/legal-compliance-audit.md` for the ToS context.
 
 ### File map per source
 
@@ -2117,11 +2108,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   tickets with `on_sale_status: "AVAILABLE"`, and from every paid ticket
   when none has it: the sale has not begun, is over, or all are gone.
   `2004018833277` read "From $390", an hour of coaching no longer sold;
-  the event costs 1,580. Donations, hidden and zero-cost tickets never
-  count. An add-on (`category: "add_on"`: parking, a meal, "Meet and
-  Greet") counts only where no admission ticket has a price; whether such
-  an event is free is #869. The verifier (`lib/audit/price-verify.ts`)
-  reads the same tickets.
+  the event costs 1,580. Donations and hidden tickets never count. An
+  add-on (`category: "add_on"`: parking, a meal, "Meet and Greet") counts
+  only where no admission ticket has a price. The verifier
+  (`lib/audit/price-verify.ts`) calls the same function.
+- **A free ticket beside a paid one makes a range from 0 (#869, owner
+  2026-12-25).** When an admission ticket that costs nothing
+  (`free: true`) is on sale and so is a paid ticket of the range above, an
+  add-on included, the row gets `price_min: 0`, the dearest price as
+  `price_max` and `is_free: false`. `2006239306773` read "$10 to 19"
+  though its page says "Free entry". The site prints "Free – $19", and
+  the free filters leave the event out. A free ticket that is sold out or
+  not on sale does not count, nor does a free add-on. Nor does one for a
+  few people, told by its name (`FOR_A_FEW` in `handlers/eventbrite.ts`):
+  "register your interest" and "waitlist", where a request for payment
+  follows, "Company Sponsored / Apply for training grant", "H&W Subsidy
+  (Age 60+)", "Volunteers", "LES Singapore Member", "TVC Individual
+  Students", "Kids (4+)". Of the 25 events with a free ticket on sale on
+  2026-12-25, 11 had only such ones. Each word is from one of them, so other
+  words still pass: "Wealth Manager Attendee" counts as free. When only
+  the free ticket is left, the price stays that of the paid ones. Every
+  printer of a price asks `paidBesideFree` (`packages/types/src/price.ts`),
+  which says yes for Eventbrite alone. The 0 of another source can be the
+  rate of a toddler or a resident.
 - **Sold out comes from the tickets too (#865).** The search left out
   `ticket_availability` in all 419 results of 2026-12-25. One ticket
   `AVAILABLE` writes "on sale", so tickets that come back end a stored
@@ -2173,6 +2182,51 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   2026-12-24). A page that repeats an event gets a second read centred
   on its boundary. If ids are still missing, the abandoned-row check is
   skipped, since the missing show may still be on sale.
+- **Only shows in Singapore are listed (#872).** SISTIC also sells shows in Japan, Australia,
+  New Zealand, Malaysia, Indonesia and Thailand, and the site does not say where a show is. `placeOf`
+  (`src/lib/handlers/sistic-place.ts`) reads the place, by the first line of this table that fits:
+
+  | What SISTIC says | Events of 2026-12-25 | Where it is |
+  | --- | --- | --- |
+  | The venue has country 15, SISTIC's id for Singapore, or none, and a point in Singapore on the map or "Singapore" in its name | 278 | Singapore |
+  | The venue has another country, the id begins with `axs-`, or the tag is `Japan` or `AUS & NZ` | 7: 4 in Japan, 1 in Johor Bahru with an id like any other, 2 at "Various Venues" | Abroad, or a tour when a line of the venue text names Singapore |
+  | A line of the venue text has a date and a city abroad | None | A tour when another line names Singapore, abroad when every dated line has such a city, else unclear |
+  | The venue text has a city abroad among other words, or the point on the map is far away | None | Unclear |
+  | Anything else | 7 | Singapore |
+
+  - A place counts as Singapore or as abroad only when SISTIC says so. The title does not count,
+    because acts from Japan and Korea play in Singapore too.
+  - The country does not decide alone. "Various Venues" has country 15 for FOO FIGHTERS' tour of
+    Australia and New Zealand too, and no point on the map.
+  - A tour is listed with its stops in Singapore, whatever the country of its venue: the lines that
+    name Singapore and no city abroad. Their days, times and hall come from that line. A price or a
+    note counts only from a line that begins with "Singapore:", so a price of another city never
+    shows.
+  - What is not clear is named under Watch, with the line that SISTIC wrote. An unclear show is on
+    the site as SISTIC lists it. A tour whose day in Singapore cannot be read is not. A tour with one
+    stop that can be read and one that cannot has the first. **No recorded event is a tour with a
+    stop in Singapore, or unclear**, so these parts are tested with made-up ones.
+  - **When SISTIC gives Singapore another id**, nearly every show reads as abroad. So a run with more
+    than 15 shows that do not say that they are in Singapore (`MOST_ABROAD` in
+    `src/sources/sistic.ts`) leaves none of them out and changes none. One line under "Needs action"
+    says how many they are and which countries and tags they have, and the subject escalates. There
+    were 7 on 2026-12-25, and 17 in the 1,121 rows of the eight months before. A change that touches
+    fewer shows takes them off the site, and only their names in the digest tell.
+  - The digest says how many shows were left out and names each with its hall, under "No action
+    needed".
+  - The ids still count as listed, so no stored row reads as abandoned. A stored active row of such
+    a show is not updated and stays on the site, so one line under Watch names it until it is
+    `cancelled`. `supabase/maintenance/20261225-sistic-overseas-shows.sql` does that for the 17 rows
+    stored until 2026-12-23.
+  - **Known limits:** several nights in Singapore without a clock time become one run, also when a
+    day between them has no show. A new show abroad with an ordinary id is written from the listing
+    when its page cannot be read on that day. The next run leaves it out, and the Watch line for
+    stored rows names it. No run makes a `cancelled` row active again, also when SISTIC adds a night
+    in Singapore under the same id, and the digest does not tell. The script has the line that
+    brings such a row back.
+  - The cities come from `FOREIGN_VENUE_TOKENS` (`src/lib/handlers/foreign-places.ts`), the list of
+    the social posts, which still check every venue themselves. A city counts as a whole word, and
+    not in the name of a street: "Parish Hall" and "111 Penang Road" are in Singapore.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show
@@ -3000,6 +3054,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
    `ScraperEvent` and return `{ events }`, or `null` when there is nothing
    to write. A complete listing also returns `coverage` when it has more
    than one page, and `unwritten`, the ids it names and you do not write.
+   The ids of events that are not for the site, a show in Tokyo, go into
+   `leftOut` instead.
    Do not call `upsertEvents` yourself, a test fails on it. Ask for every
    page through `fetchTextRecorded` or `fetchJsonRecorded`
    (`lib/fetch/fetch-recorded.ts`), the listing with
@@ -3131,7 +3187,7 @@ cd apps/scraper && pnpm run audit:diff 2026-05-01.md 2026-05-02.md
 - `docs/deployment-and-ops.md` §2 — local audit (shadow Supabase)
 - `docs/data-quality-rules.md` — verdict definitions
 - `docs/legal-compliance-audit.md` — per-source ToS / robots.txt
-  status (Reddit currently disabled per this audit)
+  status
 - `docs/audits/event/YYYY-MM-DD.md` — historical audit reports
 - `.agents/skills/sg-today/sg-today-event-audit/SKILL.md` — audit
   skill invocation contract

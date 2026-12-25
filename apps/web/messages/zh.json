@@ -2,7 +2,7 @@
   "metadata": {
     "siteTitle": "SG Today — 新加坡活动指南",
     "siteShortName": "SG Today",
-    "siteDescription": "查找新加坡今日活动 — 演唱会、展览、市集、工作坊。每天从 20+ 来源刷新，永久免费。"
+    "siteDescription": "查找新加坡今日活动 — 演唱会、展览、市集、工作坊。每天从 {sources} 个来源刷新，永久免费。"
   },
   "nav": {
     "mainNavAriaLabel": "主导航",
@@ -128,6 +128,7 @@
   },
   "eventCard": {
     "soldOut": "已售罄",
+    "freeToPaid": "免费 – {price}",
     "ended": "已结束",
     "newBadge": "新",
     "ticketsOpenSoon": "即将开售",
@@ -361,12 +362,12 @@
     "eventCount": "{count} 场活动",
     "eventsWord": "场活动",
     "noEvents": "{dateLabel} 暂无活动 — 请尝试其他日期。",
-    "citationDefault": "新加坡 {dateLabel} 共 {count} 场活动，每天从 20+ 官方来源刷新。",
-    "citationCategory": "新加坡 {dateLabel} 共 {count} 场 {categoryLabel} 活动，每天从 20+ 官方来源刷新。"
+    "citationDefault": "新加坡 {dateLabel} 共 {count} 场活动，每天从 {sources} 个官方来源刷新。",
+    "citationCategory": "新加坡 {dateLabel} 共 {count} 场 {categoryLabel} 活动，每天从 {sources} 个官方来源刷新。"
   },
   "about": {
     "metaTitle": "关于 SG Today",
-    "metaDescription": "非商业性新加坡活动聚合平台，收录 Eventbrite、SISTIC、NParks、OnePA、NLB 及 15+ 来源 — 每天刷新，免费使用，不售票。",
+    "metaDescription": "非商业性新加坡活动聚合平台，收录 Eventbrite、SISTIC、NParks、OnePA、NLB 等 {sources} 个来源 — 每天刷新，免费使用，不售票。",
     "backLink": "← SG Today",
     "h1": "关于 SG Today",
     "introPre": "SG Today 是一个",
@@ -518,9 +519,8 @@
   },
   "seo": {
     "home": {
-      "title": "新加坡今日活动指南 — 汇集 20+ 官方来源",
-      "ogTitle": "新加坡今日活动指南",
-      "description": "查找新加坡今天的活动 — 演唱会、展览、亲子活动、免费工作坊。每天从 20+ 官方来源刷新。"
+      "title": "新加坡今日活动指南",
+      "description": "查找新加坡今天的活动 — 演唱会、展览、亲子活动、免费工作坊。每天从 {sources} 个官方来源刷新。"
     },
     "dates": {
       "today": "今天",
@@ -531,7 +531,7 @@
     },
     "dateTitle": "新加坡{date}活动",
     "dateDescriptions": {
-      "today": "发现新加坡今天的活动 — 演唱会、展览、市集、工作坊、体育赛事等。每天从 20+ 官方来源刷新。",
+      "today": "发现新加坡今天的活动 — 演唱会、展览、市集、工作坊、体育赛事等。每天从 {sources} 个官方来源刷新。",
       "tomorrow": "提前规划新加坡明天的活动 — 演唱会、展览、工作坊、美食活动等。每日更新。",
       "weekend": "发现新加坡本周末最值得去的活动 — 演唱会、展览、市集、户外活动等。每日更新。",
       "week": "浏览新加坡本周的全部活动 — 演唱会、展览、工作坊、美食节等。每日更新。",

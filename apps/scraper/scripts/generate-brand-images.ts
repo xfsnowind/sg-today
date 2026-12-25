@@ -140,7 +140,7 @@ function ogSvg(width: number, height: number): string {
 
     <rect x="${padding}" y="${height - padding - 56}" width="200" height="56" rx="28" ry="28" fill="rgba(0,0,0,0.2)"/>
     <text x="${padding + 24}" y="${height - padding - 18}" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="600" fill="white">sgtoday.sg</text>
-    <text x="${width - padding}" y="${height - padding - 18}" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="500" fill="rgba(255,255,255,0.85)">20+ sources · Updated daily</text>
+    <text x="${width - padding}" y="${height - padding - 18}" text-anchor="end" font-family="Helvetica, Arial, sans-serif" font-size="24" font-weight="500" fill="rgba(255,255,255,0.85)">Updated daily</text>
   </svg>`;
 }
 
@@ -411,7 +411,7 @@ async function writeIgCtaCard(filename: string) {
 
   ctx.fillStyle = "rgba(255,255,255,0.9)";
   ctx.font = `500 36px Helvetica, Arial, sans-serif`;
-  ctx.fillText("Daily event guide · 20+ sources", size / 2, 740);
+  ctx.fillText("Daily event guide", size / 2, 740);
 
   // Big URL pill
   const pillText = "sgtoday.sg";

@@ -1,6 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Server-rendered H1 + tight stat-row subtitle.
 // Mounted on `/`, `/events/[date]`, `/events/[date]/[category]` so non-JS LLM
@@ -91,8 +92,13 @@ export function HeroSummaryInner({
                 count: totalCount,
                 categoryLabel: categoryLabel.toLowerCase(),
                 dateLabel: dateLabel.toLowerCase(),
+                sources: SOURCE_COUNT,
               })
-            : t("citationDefault", { count: totalCount, dateLabel: dateLabel.toLowerCase() })}
+            : t("citationDefault", {
+                count: totalCount,
+                dateLabel: dateLabel.toLowerCase(),
+                sources: SOURCE_COUNT,
+              })}
         </p>
       )}
     </div>

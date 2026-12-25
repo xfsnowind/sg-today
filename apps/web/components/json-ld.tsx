@@ -3,6 +3,7 @@ import { buildEventSchema, buildBreadcrumbSchema, escapeJsonLd } from "@/lib/seo
 import type { Locale } from "@/i18n/routing";
 import { localeToBCP47 } from "@/lib/format-date";
 import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 import { MAX_LISTED_EVENTS } from "@/lib/ssg-constants";
 
 // JSON-LD helpers for Google Rich Results structured data.
@@ -154,8 +155,7 @@ export function OrganizationJsonLd() {
           "@type": "ImageObject",
           url: `${SITE_URL}/apple-icon`,
         },
-        description:
-          "Non-commercial Singapore event aggregator. Daily-fresh listings of concerts, exhibitions, workshops, family activities and free events from 20+ official sources.",
+        description: `Non-commercial Singapore event aggregator. Daily-fresh listings of concerts, exhibitions, workshops, family activities and free events from ${SOURCE_COUNT} official sources.`,
         foundingDate: "2026-04",
         founder: { "@id": `${SITE_URL}/#founder` },
         email: "ops@sgtoday.sg",
@@ -222,8 +222,7 @@ export function DatasetJsonLd() {
         "@type": "Dataset",
         "@id": `${SITE_URL}/#dataset`,
         name: "SG Today — Singapore Events Dataset",
-        description:
-          "Aggregated factual metadata (title, date, venue, category, price) for public events happening in Singapore. Refreshed daily from 20+ official sources including Eventbrite, SISTIC, NParks, NLB, OnePA, Esplanade, National Gallery and Gardens by the Bay.",
+        description: `Aggregated factual metadata (title, date, venue, category, price) for public events happening in Singapore. Refreshed daily from ${SOURCE_COUNT} official sources including Eventbrite, SISTIC, NParks, NLB, OnePA, Esplanade, National Gallery and Gardens by the Bay.`,
         url: SITE_URL,
         license: `${SITE_URL}/about`,
         isAccessibleForFree: true,

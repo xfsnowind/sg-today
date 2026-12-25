@@ -37,7 +37,6 @@ import { pruneCancelledEventbriteEvents } from "../../src/lib/store/cleanup-even
 import { scrapeEsplanade } from "../../src/sources/esplanade.js";
 import { scrapeEventbrite } from "../../src/sources/eventbrite.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { scrapeHeritageFest, scrapeHeritageMuseum } from "../../src/sources/heritage.js";
 import { scrapeLuma } from "../../src/sources/luma.js";
 import { scrapeMandai } from "../../src/sources/mandai.js";
 import { scrapeMeetup } from "../../src/sources/meetup.js";
@@ -56,9 +55,6 @@ import {
   jsonLd,
   nextData,
   sitemap,
-  HERITAGE,
-  museumCard,
-  festCard,
   ESPLANADE,
   esplanadeUrl,
   esplanadePage,
@@ -167,20 +163,6 @@ interface Place {
 }
 
 const PLACES: Place[] = [
-  {
-    name: "heritage-museum listing",
-    run: () => scrapeHeritageMuseum(),
-    asks: `${HERITAGE}/changichapelmuseum/whats-on/exhibitions`,
-    good: museumCard,
-    rest: { [HERITAGE]: "<html></html>" },
-  },
-  {
-    name: "heritage-fest listing, page 2",
-    run: () => scrapeHeritageFest(),
-    asks: `${HERITAGE}/sgheritagefest/programmes?page=2`,
-    good: festCard(2),
-    rest: { [HERITAGE]: `${festCard(1)}<a href="?page=2">2</a>` },
-  },
   {
     name: "esplanade sitemap",
     run: scrapeEsplanade,

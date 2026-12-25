@@ -149,6 +149,8 @@ export interface HealthSignals {
   missingPages: TrackedStructureWarning[];
   /** The listing holds more than we read, by our own cap or by the source's. */
   truncations: TrackedStructureWarning[];
+  /** A listed show that is not in Singapore, so the site does not have it. */
+  overseas: TrackedStructureWarning[];
   rulesThrew: RulesByKind<Tracked<RuleFailure>>;
   rulesUnread: RulesByKind<Tracked<RuleReadFailure>>;
 }
@@ -412,6 +414,7 @@ function sortSignals(health: ScrapeHealth): HealthSignals {
     database: structureWarnings.filter((w) => w.kind === "database"),
     missingPages: structureWarnings.filter((w) => w.kind === "listing-404"),
     truncations: structureWarnings.filter((w) => w.truncation),
+    overseas: structureWarnings.filter((w) => w.kind === "overseas"),
     rulesThrew: rulesByKind(health.ruleFailures ?? []),
     rulesUnread: rulesByKind(health.ruleReadFailures ?? []),
   };
@@ -542,10 +545,11 @@ const scatteredItem = (f: TrackedFetchFailure): HealthItem => ({
  *   cap) is on a line of its own;
  * - a listed row this run did not update: it watches until upstream gives dates;
  * - a ceiling of the source, see `ceilingItems`;
+ * - a show outside Singapore, see `overseasItems`;
  * - a limit we chose (`CHOSEN_LIMITS`), which says how far the run read.
  */
 function structureItems(w: TrackedStructureWarning): HealthItem[] {
-  if (w.truncation === "upstream") return [];
+  if (w.truncation === "upstream" || w.kind === "overseas") return [];
   const clause = durationClause(w.history);
   const days = streakOf(w.history);
   if (w.truncation === "chosen") {
@@ -660,6 +664,21 @@ function ceilingItems(truncations: TrackedStructureWarning[]): HealthItem[] {
       line:
         `${source}: ${ws.length === 1 ? "a listing is" : `${ws.length} listings are`} capped by ` +
         `the source itself; we deliberately read no further.${clause}`,
+      days,
+    };
+  });
+}
+
+/** One line per source that names every show, because one of them can be left out by mistake (#872). */
+function overseasItems(overseas: TrackedStructureWarning[]): HealthItem[] {
+  return [...groupBySource(overseas)].map(([source, ws]): HealthItem => {
+    const { clause, days } = groupDuration(ws.map((w) => w.history));
+    const names = ws.map((w) => w.sample).join("; ");
+    return {
+      tier: "fine",
+      line:
+        `${source}: ${plural(ws.length, "show")} outside Singapore ` +
+        `${ws.length === 1 ? "is" : "are"} not on the site, by choice: ${names}.${clause}`,
       days,
     };
   });
@@ -834,6 +853,7 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
         ]
       : []),
     ...ceilingItems(signals.truncations),
+    ...overseasItems(signals.overseas),
     ...signals.deadLinks.map(deadLinkItem),
     ...cleanupCounts,
     // Reported, never hidden — see the `expectedEmptySources` doc comment.

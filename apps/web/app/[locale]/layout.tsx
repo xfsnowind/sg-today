@@ -11,6 +11,7 @@ import { HtmlLang } from "@/components/html-lang";
 import { RenderClockProvider } from "@/lib/render-clock";
 import { localeToBCP47 } from "@/lib/format-date";
 import { SITE_URL, absoluteUrl } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 import { routing, buildAlternates, type Locale } from "@/i18n/routing";
 
 // <html>/<body>, fonts, globals.css and the consent-default <script> live in
@@ -32,7 +33,7 @@ export async function generateMetadata({
   return {
     metadataBase: new URL(SITE_URL),
     title: { default: t("siteTitle"), template: `%s | ${t("siteShortName")}` },
-    description: t("siteDescription"),
+    description: t("siteDescription", { sources: SOURCE_COUNT }),
     keywords: [
       "things to do in Singapore",
       "Singapore events today",
@@ -65,7 +66,7 @@ export async function generateMetadata({
       url: absoluteUrl("/", locale),
       siteName: t("siteShortName"),
       title: t("siteTitle"),
-      description: t("siteDescription"),
+      description: t("siteDescription", { sources: SOURCE_COUNT }),
     },
     // No title or description: every page would keep them on X. Next fills them,
     // and the picture, from the page's openGraph.

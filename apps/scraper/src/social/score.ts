@@ -1,4 +1,4 @@
-import type { Event } from "@sg-today/types";
+import { paidBesideFree, type Event } from "@sg-today/types";
 import { policyOf } from "./theme-policy.js";
 import type { ThemeKey, ValueBias } from "./types.js";
 
@@ -105,9 +105,12 @@ export function scoreEvent(
     if (signature) score += 1;
   } else if (bias === "value") {
     if (event.is_free) score += 0;
-    if (!event.is_free && event.price_min != null) {
-      if (event.price_min >= 80) score += 3;
-      else if (event.price_min >= 30) score += 2;
+    // A free ticket beside the paid one does not make a show a smaller draw. The row keeps the
+    // dearest price of such an event (#869).
+    const price = paidBesideFree(event) ?? event.price_min;
+    if (!event.is_free && price != null) {
+      if (price >= 80) score += 3;
+      else if (price >= 30) score += 2;
       else score += 1;
     }
     if (signature) score += 3;

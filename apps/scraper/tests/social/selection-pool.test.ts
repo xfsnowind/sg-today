@@ -113,6 +113,25 @@ describe("a week with more than 200 events", () => {
   });
 });
 
+// #869: a slide prints the text as it is, so it is in the language of the platform's posts.
+it("writes the price in Chinese for RedNote and in English for Instagram", async () => {
+  const start = "2027-01-13T19:00:00+08:00";
+  db.reset({
+    events: [
+      event("Free Talk", start, { is_free: true, price_min: null, price_max: null }),
+      event("Card & Culture", start, { price_min: 0, price_max: 19, source: "eventbrite" }),
+    ],
+  });
+  const prices = async (platform: "rednote" | "instagram") => {
+    const job = { platform, theme: "next-week", audience: "general", max: 2 } as const;
+    const { events } = await selectPost(job, SUNDAY);
+    return events.map((e) => e.price_fact.text).sort();
+  };
+
+  expect(await prices("rednote")).toEqual(["免费", "免费 – $19"]);
+  expect(await prices("instagram")).toEqual(["Free", "Free – $19"]);
+});
+
 it("live-music finds the ticket news of a show months out behind 200 others", async () => {
   const arena = event("Arena Headliner", "2027-04-10T20:00:00+08:00", {
     category: ["music"],

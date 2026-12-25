@@ -204,31 +204,6 @@ describe("getScraperSchedules row → group mapping", () => {
   // had silently drifted from the orchestrator: luma / heritage-museum /
   // heritage-fest were being scraped but never listed, so an admin reading the
   // page saw 14 sources where 17 were running. Pin the two lists together.
-  /**
-   * heritage-museum / heritage-fest disabled 2026-08-26 after 43 consecutive dry
-   * days. heritage.sg's CloudFront returns 403 to datacenter ASNs (verified from
-   * the Azure `eastus` runner and an unrelated cloud proxy); the parsers return
-   * 13 and 127 events from a Singapore IP, so nothing in this repo can fix it.
-   *
-   * Pinned because the two failure modes must not be confused: DISABLED means no
-   * request is issued, so there is no failure to report. Putting the sources in
-   * KNOWN_EMPTY_SOURCES instead would have kept requesting and then hidden the
-   * 403 — see the guard in zero-streaks.test.ts.
-   */
-  it("keeps the geo-blocked heritage sources disabled, not silenced", () => {
-    for (const source of ["heritage-museum", "heritage-fest"]) {
-      const row = rows.find((r) => r.source === source);
-      expect(row, `${source} must stay listed so /admin/scrapers explains the gap`).toBeDefined();
-      expect(row!.enabled).toBe(false);
-      expect(row!.group).toBe("disabled");
-      // The reason has to name the cause; "broken" would send the next reader
-      // looking for a selector bug that does not exist.
-      expect(row!.disabledReason).toMatch(/403|egress/i);
-      // A disabled source must not carry a cron, or the workflow would still fire.
-      expect(row!.cron).toBe("");
-    }
-  });
-
   it("lists every source the orchestrator actually scrapes", () => {
     const listed = rows
       .filter((r) => r.enabled)
@@ -270,13 +245,6 @@ describe("getScraperSchedules row → group mapping", () => {
   it("no longer exposes fast/slow groups", () => {
     expect(rows.some((s) => s.group === ("fast" as string))).toBe(false);
     expect(rows.some((s) => s.group === ("slow" as string))).toBe(false);
-  });
-
-  it("marks reddit as disabled with a reason", () => {
-    const reddit = rows.find((s) => s.source === "reddit");
-    expect(reddit).toBeDefined();
-    expect(reddit?.enabled).toBe(false);
-    expect(reddit?.disabledReason).toMatch(/low content quality/i);
   });
 
   it("each schedule has a human-readable label distinct from the source key", () => {

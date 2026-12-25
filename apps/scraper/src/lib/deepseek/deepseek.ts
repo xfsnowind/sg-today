@@ -599,9 +599,8 @@ function parseAnswer<A extends { extracted: object }>(
 }
 
 /**
- * Extra context the digest's per-event call log needs. Optional at every call
- * site so a caller with no event in hand (e.g. `scripts/audit-rules.ts`) can
- * keep passing two args; the log then falls back to a raw-text excerpt.
+ * Extra context the digest's per-event call log needs. Without it the log falls
+ * back to a raw-text excerpt.
  */
 export interface DeepSeekCallContext extends Pick<DateFieldOptions, "keepHoursPastMidnight"> {
   /** Event title, used verbatim as the call-log label. */
