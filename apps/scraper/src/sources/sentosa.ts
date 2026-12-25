@@ -6,6 +6,7 @@ import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
 import { sgtDate } from "../lib/dates/sgt-time.js";
+import { htmlToText } from "../lib/fetch/html-utils.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
 import { isSentosaDay } from "../lib/handlers/sentosa.js";
@@ -31,7 +32,6 @@ import {
   sentosaEventSlug,
   type SentosaPage,
 } from "../lib/handlers/sentosa-page.js";
-import { normaliseTitle } from "../lib/store/abandoned-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { fetchAllPages } from "@sg-today/supabase-client";
 import { startOfSgtDay, type ScraperEvent } from "@sg-today/types";
@@ -534,8 +534,9 @@ function followMovedPages(
     if (row && !stored.has(slug)) stored.set(slug, row);
   }
 
+  // The title of a listing is stored as written, that of a page as its text.
   const nameAndDay = (e: { title: string; start_time: string }) =>
-    `${normaliseTitle(e.title)} ${sgtDate(e.start_time)}`;
+    `${htmlToText(e.title)} ${sgtDate(e.start_time)}`;
   const left = [...shown].filter(([slug]) => !claimed.has(slug)).map(([, row]) => row);
   const rowless = events.filter((event) => !stored.has(event.source_id));
   for (const event of rowless) {
