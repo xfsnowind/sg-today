@@ -2,6 +2,7 @@ import { politeFetch } from "../lib/fetch/fetch.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
+import { TOWNS } from "../lib/handlers/singapore-towns.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
 import { fromISO, SGT, toUtcIso } from "../lib/dates/sgt-time.js";
@@ -153,27 +154,62 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
 /** Where a meetup is held: "A hall, Manila" and "ph". */
 interface Place {
   name: string;
+  /** As Meetup writes it, in small letters. Singapore is always `HERE`. */
   country: string;
 }
+const HERE = "sg";
 
 /** What a run has to know of a meetup besides its row. */
 type MeetupEvent = ScraperEvent & {
   _meetupOnline?: boolean;
   /** Null for a meetup that is not online and whose place is not known. */
   _meetupPlace?: Place | null;
+  /** The text gives a place in Singapore where people meet: a trip to Johor starts there. */
+  _meetsHere?: boolean;
 };
 
 function placeOf(country: unknown, ...names: unknown[]): Place | null {
   if (typeof country !== "string" || !country.trim()) return null;
   const known = names.filter((name) => typeof name === "string" && name.trim());
-  return { name: known.join(", "), country: country.trim().toLowerCase() };
+  const code = country.trim().toLowerCase();
+  return { name: known.join(", "), country: code === "singapore" ? HERE : code };
 }
 
-/** Where a text says that everybody there is an adult. "Children under 18 with an adult" does not. */
-const ONLY_ADULTS =
-  /\b(?:participants|attendees|guests|members|everyone) must be (?:at least |over |above )?(?:18|19|20|21)\b|\badults? only\b|\bstrictly (?:18|21)\b/i;
+/** A few words of one sentence. The dot of "7.30am" does not end it. */
+const WORDS = String.raw`(?:[^\n.]|\.\d){0,60}?`;
+/**
+ * "Meet at Woodlands MRT", "Meeting point: Kranji", "Departs from HarbourFront at 9am". "Meet founders
+ * from Singapore" is no place to meet.
+ */
+const MEET = [
+  String.raw`(?:meet(?:ing|[- ]?up)?|gathering|assembly|pick[- ]?up) (?:point|place|spot|location|venue)\b`,
+  String.raw`(?:meet|gather|assemble|pick[- ]?up)\b${WORDS}(?:\b(?:at|in|outside|near)\b|[@:：])`,
+  String.raw`(?:depart(?:s|ing|ure)?|leav(?:e|es|ing)|set(?:ting)? off)\b${WORDS}\bfrom\b`,
+].join("|");
+const PLACES = `MRT|LRT|Singapore|Kranji|Tuas|HarbourFront|Tanah Merah|Bugis|City Hall|Newton|Orchard|Golden Mile|Queen Street|${TOWNS}`;
+const MEETS_HERE = new RegExp(String.raw`\b(?:${MEET})${WORDS}\b(?:${PLACES})\b`, "i");
 
-const PAY_NOW = /\bpay\s?now\b/i;
+const ADULTS_ONLY = /\badults? only\b|\bstrictly (?:18|21)\b/i;
+/**
+ * A text that says so of everybody there. "The bar is adults only", "children under 18 with an adult"
+ * and "must be 18 to buy a drink" do not.
+ */
+const ALL_ARE_ADULTS =
+  /\b(?:(?:all|every) (?:participants?|attendees?|guests?|members?)|everyone|participants|attendees) must be (?:at least |over |above )?(?:18|19|20|21)\b(?![^\n.]{0,25}\bto (?:drink|buy|purchase|order|consume)\b)/i;
+
+const PAY_NOW = /\bPayNow\b/i;
+const NO_PAY_NOW =
+  /\b(?:no|not|without|cannot|can't|don't)\b[^.,;\n]{0,30}\bPayNow\b|\bPayNow\b[^.,;\n]{0,15}\b(?:not|isn't|unavailable)\b/i;
+
+/**
+ * Whether a fee is paid by PayNow, which transfers Singapore dollars only. Meetup takes the currency
+ * from the group, and one that was set up in Australia asks "A$5.20" for a game in Punggol (#893).
+ * A text that names that currency itself means it.
+ */
+function isPaidByPayNow(text: string, currency: string): boolean {
+  const named = new RegExp(String.raw`\b(?:${currency}(?![a-z])|${currency.slice(0, 2)}?\$)`, "i");
+  return PAY_NOW.test(text) && !NO_PAY_NOW.test(text) && !named.test(text);
+}
 
 export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
   const feeAmount = node.feeSettings?.amount ?? null;
@@ -204,12 +240,9 @@ export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
   }
 
   // Undefined for an online event, null when the listing gives no venue.
-  const { name, city, country } = node.venue ?? {};
-  const place = isOnlineEvent(node) ? undefined : placeOf(country, name, city);
-  // Meetup takes the currency from the group, and one that was set up in Australia asks
-  // "A$5.20" for a game in Punggol. PayNow transfers Singapore dollars only (#893).
-  const isHere = place === null || place?.country === "sg";
-  if (isHere && PAY_NOW.test(rawDescription ?? "")) currency = "SGD";
+  const { name, address, city, country } = node.venue ?? {};
+  const place = isOnlineEvent(node) ? undefined : placeOf(country, name, address, city);
+  if (place !== undefined && isPaidByPayNow(rawDescription ?? "", currency)) currency = "SGD";
 
   const insert: MeetupEvent = {
     title: node.title ?? "Untitled",
@@ -230,12 +263,15 @@ export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
   };
 
   // The text that is stored can end before it says so (#895).
-  if (ONLY_ADULTS.test(rawDescription ?? "")) insert._categoryHint = "Adults only";
+  if (ADULTS_ONLY.test(insert.title) || ALL_ARE_ADULTS.test(rawDescription ?? "")) {
+    insert._categoryHint = "Adults only";
+  }
 
   // Tag online events so enrichOnlineEventTimezones can find them later.
   // Like every `_` field, the marker is not written to the database.
   if (place === undefined) insert._meetupOnline = true;
   else insert._meetupPlace = place;
+  if (MEETS_HERE.test(rawDescription ?? "")) insert._meetsHere = true;
 
   return insert;
 }
@@ -249,26 +285,77 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
 /** The place that an event page names, the one in Singapore first. */
 function placeOnPage(ld: JsonLdEvent | null): Place | null {
   const places = [ld?.location ?? []].flat().flatMap(({ "@type": type, name, address }) => {
-    const { addressLocality: town, addressCountry: country } = address ?? {};
-    return (type === "Place" && placeOf(country, name, town)) || [];
+    const { streetAddress, addressLocality: town, addressCountry: country } = address ?? {};
+    return (type === "Place" && placeOf(country, name, streetAddress, town)) || [];
   });
-  return places.find(({ country }) => country === "sg") ?? places[0] ?? null;
+  return places.find(({ country }) => country === HERE) ?? places[0] ?? null;
 }
 
-/** Leaves out the meetups that are held in another country, and names them in the digest (#893). */
+/**
+ * With more meetups than this in another country, it is Meetup that has changed how it writes the
+ * country. The listing is one of Singapore: none of its 88 on 2026-12-25 had a venue abroad.
+ */
+const MOST_ABROAD = 5;
+
+/** Why a meetup at a place that is not in Singapore by its country may be here all the same. */
+function whyHere({ _meetupPlace: place, _meetsHere }: MeetupEvent): string | null {
+  if (!place) return null;
+  if (!/^[a-z]{2}$/.test(place.country)) {
+    return `has the country code "${place.country}", which we do not know`;
+  }
+  if (/\bsingapore\b/i.test(place.name)) {
+    return "is in another country by its code, but its place names Singapore";
+  }
+  return _meetsHere
+    ? "is in another country, but its text gives a place to meet in Singapore"
+    : null;
+}
+
+/**
+ * Leaves out the meetups that are held in another country (#893). The digest names them, and those
+ * that may be here after all, which stay. When there are many, all stay: the run would look fine
+ * while nearly every meetup left the site (#872).
+ */
 function dropAbroad(events: MeetupEvent[]): MeetupEvent[] {
-  return events.filter(({ _meetupPlace: place, source_id, source_url, title }) => {
-    if (!place || place.country === "sg") return true;
+  const abroad = new Set(events.filter(({ _meetupPlace: p }) => p && p.country !== HERE));
+  if (abroad.size > MOST_ABROAD) {
+    const detail =
+      `${abroad.size} of ${events.length} meetups are not in Singapore by their country, more than ` +
+      `${MOST_ABROAD}, so Meetup has probably changed how it writes the country — all are written, ` +
+      "also those abroad";
+    console.error(`[meetup] ${detail}`);
+    const countries = new Set([...abroad].map((event) => event._meetupPlace?.country));
     recordStructureWarning({
       source: "meetup",
-      selector: "meetups outside Singapore",
-      detail: `${source_id} is outside Singapore, so it is not on the site`,
+      selector: "venue.country",
+      detail,
+      url: GQL_ENDPOINT,
+      sample: `countries: ${[...countries].join(", ")}`,
+    });
+    return events;
+  }
+  return events.filter((event) => {
+    if (!abroad.has(event)) return true;
+    const { _meetupPlace: place, source_id, source_url, title } = event;
+    const doubt = whyHere(event);
+    recordStructureWarning({
+      source: "meetup",
       subject: source_id,
       url: source_url ?? undefined,
-      sample: `${title} (${[place.name, place.country].filter(Boolean).join(", ")})`,
-      kind: "overseas",
+      sample: `${title} (${[place?.name, place?.country].filter(Boolean).join(", ")})`,
+      ...(doubt
+        ? {
+            selector: "meetups that may be outside Singapore",
+            detail: `${source_id} ${doubt}, so it is on the site`,
+            kind: "unwritten",
+          }
+        : {
+            selector: "meetups outside Singapore",
+            detail: `${source_id} is outside Singapore, so it is not on the site`,
+            kind: "overseas",
+          }),
     });
-    return false;
+    return doubt !== null;
   });
 }
 
@@ -278,7 +365,7 @@ function dropAbroad(events: MeetupEvent[]): MeetupEvent[] {
  * Singapore: "2027-01-02T19:00+10:00" (#893). An online event has a host in that timezone.
  */
 function keepWallClock(event: MeetupEvent): void {
-  if (event._meetupPlace?.country !== "sg" || event.start_time !== event.raw_date_text) return;
+  if (event._meetupPlace?.country !== HERE || event.start_time !== event.raw_date_text) return;
   const start = fromISO(event.start_time);
   if (!start.isValid || start.offset === start.setZone(SGT).offset) return;
   const inSingapore = (iso: string) => toUtcIso(fromISO(iso).setZone(SGT, { keepLocalTime: true }));
