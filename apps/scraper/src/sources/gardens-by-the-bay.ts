@@ -54,8 +54,9 @@ async function collectGBTB(): Promise<Collected | null> {
   const unwritten = new Set<string>();
   for (const item of items) {
     const { title } = item;
-    const info = inYearOfWeekdays(gbtbInfoText(item));
-    if (title && info) {
+    const text = gbtbInfoText(item);
+    if (title && text) {
+      const info = inYearOfWeekdays(text, title);
       dated.push({ item: { ...item, title, info }, date: parseDateRangeDetailed(info, title) });
     } else if (item.url) {
       // Without a date text it was written on today's date, and moved on with every run (#710).

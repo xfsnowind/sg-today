@@ -106,6 +106,8 @@ const withoutAdditionalShows = (raw: string) => raw.replace(ADDITIONAL_SHOWS, " 
 /** "Daily 7.45pm & 8.45pm" or "Ongoing 9.00am - 9.00pm", up to its first hour. */
 const DAILY = new RegExp(String.raw`^\s*(?:daily|ongoing)[\s,:]+(?=${CLOCK})`, "i");
 const WEEKDAY_NAME = new RegExp(String.raw`\b(?:${Object.keys(WEEKDAY_MAP).join("|")})s?\b`, "i");
+/** Those in front of a day: "Thu, 31 Dec". */
+const WEEKDAY_NAMES = new RegExp(String.raw`${WEEKDAY_NAME.source},?\s*`, "gi");
 /**
  * "Daily" says so. "Ongoing" says only that it is on, and that is every day where no weekday
  * follows: "Ongoing 10.00am - 5.00pm Tue - Sun" is closed on Mondays.
@@ -138,13 +140,18 @@ const SHOW_TIMES = new RegExp(String.raw`${CLOCK}(?:${AND}${CLOCK})+(?=[ \t]+[A-
 const NAMED_DAY = String.raw`([a-z]{3,5}),\s*(\d{1,2}\s+[a-z]{3,9})`;
 const NAMED_RANGE = new RegExp(String.raw`${NAMED_DAY}\s*[-–]\s*${NAMED_DAY}\s+(\d{4})\b`, "i");
 
+/** How long an event that is over can still be in the calendar. */
+const LISTED_AFTER_END_DAYS = 30;
+
 /**
  * `text` with the year that it means: "Sat, 26 Dec - Sun, 27 Dec 2027" has both weekdays of
- * 2026 (#868). They can also be left from last year's page, so the year that is written stays
- * when it is the nearer one to today. It is changed in the text, not in the dates read from it,
- * because the sessions are read from the text again.
+ * 2026 (#868). They can also be left from last year's page, and the year before would then take
+ * the event off the site. So the year that is written stays when the run was over for longer
+ * than `LISTED_AFTER_END_DAYS` in the year before, or is nearer to today as written. It is
+ * changed in the text, not in the dates read from it, because the sessions are read from the
+ * text again. `event` is the title that the digest shows.
  */
-export function inYearOfWeekdays(text: string): string {
+export function inYearOfWeekdays(text: string, event: string): string {
   const [range, first, from, last, to, year] = NAMED_RANGE.exec(text) ?? [];
   if (!range) return text;
   const yearBefore = String(Number(year) - 1);
@@ -154,8 +161,15 @@ export function inYearOfWeekdays(text: string): string {
   const isOn = (day: string, name: string) => weekdayOf(day) === WEEKDAY_MAP[name.toLowerCase()];
   if (!isOn(before[0], first) || !isOn(before.at(-1)!, last)) return text;
   const today = sgtDate(new Date().toISOString());
-  if (dayDiff(today, before.at(-1)!) >= dayDiff(written[0], today)) return text;
-  console.log(`[gbtb] "${range}" has the weekdays of ${yearBefore}, so it is read in that year`);
+  const daysOver = dayDiff(today, before.at(-1)!);
+  if (daysOver > LISTED_AFTER_END_DAYS || daysOver >= dayDiff(written[0], today)) return text;
+  recordStructureWarning({
+    source: "gbtb",
+    selector: `year of a run: ${event}`,
+    detail: `both weekdays of a run are those of ${yearBefore}, so the site has it in that year`,
+    sample: `${event}: ${range}`,
+    kind: "unwritten",
+  });
   return text.replace(range, range.slice(0, -year.length) + yearBefore);
 }
 
@@ -350,7 +364,9 @@ export function handle(rawText: string): ScheduleResult | null {
 function additionalShows(raw: string, event: string): OccurrenceInsert[] {
   return [...raw.replace(/&amp;/g, "&").matchAll(ADDITIONAL_SHOWS)].flatMap(
     ([sample, days, hours]) => {
-      const dates = readDays(days);
+      // "27 Nov - 11 Dec 2026, 28 - 30 Dec": the last days are of the year in front of them.
+      const year = days.match(/\d{4}/g)?.at(-1);
+      const dates = readDays(days.replace(WEEKDAY_NAMES, ""), year ? Number(year) : undefined);
       const clocks = (hours ?? "").match(new RegExp(CLOCK, "gi"))?.map(parseTimeToHHMM) ?? [];
       if (!dates || clocks.length === 0) {
         recordStructureWarning({

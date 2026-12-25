@@ -2196,7 +2196,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   前面，其中一条会把最后一天的年份给第一天。
 - **写错的年份（#868）。** "Sat, 26 Dec - Sun, 27 Dec 2027" 的两个星期几都是 2026 年的，
   所以 `inYearOfWeekdays` 在读文本之前先把年份改成 2026，存下的 `raw_date_text` 也是
-  2026。写的那一年离今天更近时不改：那可能是沿用了去年页面上的星期几。
+  2026。每个这样的活动都在 Watch 里列出。星期几也可能是从去年的页面留下来的，这时改到
+  前一年，活动就从网站上消失了。所以档期在前一年已经结束超过 30 天，或者写的那一年离今天
+  更近时，不改年份。
 - **`info` 里没有任何文字（#710）**：活动不入库，已存的行算作 `unwritten`，不算
   abandoned。以前它每次运行都被改到当天。
 - **`info` 里没有日期，也不是下面几种写法**（"Ongoing 9.00am - 9.00pm
@@ -2232,7 +2234,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   Flower Dome" 一周六天，和 "Ongoing Wed - Fri: 4.00pm" 一样。"Additional show(s) at …" 前面的日期是加场的日子，`ADDITIONAL_SHOWS` 在读
   任何日期之前先把它们去掉。以前第一段加场日期被读成整个起止，这段日期一过活动就从
   网站上消失（#681）。`showsAhead()` 把加场放到各自的日子上（#868）；日子读不出的加场在
-  Watch 里列出。
+  Watch 里列出。星期几不看，没写年份的日子用它前面最后写出的年份。
 - **非免费事件的 detail 页价格 enrichment**（cap 100/run）。
   免费事件跳过（省带宽）。
 

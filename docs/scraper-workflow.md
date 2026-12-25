@@ -2611,9 +2611,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   one's year.
 - **A year that is a slip (#868).** "Sat, 26 Dec - Sun, 27 Dec 2027" has both
   weekdays of 2026, so `inYearOfWeekdays` puts 2026 in the text before anything
-  reads it, and the stored `raw_date_text` says 2026 too. The year that is
-  written stays when it is the nearer one to today: then the weekdays may be
-  left from last year's page.
+  reads it, and the stored `raw_date_text` says 2026 too. Each such event is
+  named under Watch. The weekdays may also be left from last year's page, and
+  then the year before would take the event off the site. So the year that is
+  written stays when the run was over for more than 30 days in the year before,
+  or is nearer to today as written.
 - **`info` without any text (#710)**: the event is not written, and its
   stored row is `unwritten`, not abandoned. It used to move to the day of
   each run.
@@ -2658,6 +2660,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   takes them out of the text before any date is read. The first of them was read as
   the run, and the show was off the site when it ended (#681). `showsAhead()` adds
   the additional shows on their days (#868); one whose days do not read is under Watch.
+  Weekday names are left out, and days without a year are of the last year in front of them.
 - **Detail-page price enrichment** for non-free events (cap
   100/run). Skipped for free events (saves bandwidth).
 
