@@ -41,17 +41,6 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | stb           | https://www.visitsingapore.com          | Public events API          | 24h      |
 | activesg      | https://www.activesgcircle.gov.sg       | HTML scrape                | 24h      |
 
-## Paused sources
-
-Listed for transparency: previously collected, not currently fetched. Events
-already gathered may still appear until their dates pass.
-
-| Source        | Origin                                  | Paused since | Reason                    |
-| ------------- | --------------------------------------- | ------------ | ------------------------- |
-| heritage-museum | https://www.heritage.sg               | 2026-07-13   | Origin returns HTTP 403 to our requests |
-| heritage-fest | https://www.heritage.sg/sgheritagefest  | 2026-07-13   | Origin returns HTTP 403 to our requests |
-| reddit        | https://www.reddit.com/r/singapore      | —            | Disabled — content quality |
-
 ## Re-running and freshness
 
 The scraper (apps/scraper) runs once a day in GitHub Actions and starts a
