@@ -247,13 +247,6 @@ describe("getScraperSchedules row → group mapping", () => {
     expect(rows.some((s) => s.group === ("slow" as string))).toBe(false);
   });
 
-  it("marks reddit as disabled with a reason", () => {
-    const reddit = rows.find((s) => s.source === "reddit");
-    expect(reddit).toBeDefined();
-    expect(reddit?.enabled).toBe(false);
-    expect(reddit?.disabledReason).toMatch(/low content quality/i);
-  });
-
   it("each schedule has a human-readable label distinct from the source key", () => {
     for (const s of rows) {
       expect(s.label.length).toBeGreaterThan(0);

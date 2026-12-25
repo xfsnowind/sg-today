@@ -13,6 +13,7 @@
 // `timezone` option). Change one, change all three — the parity tests fail
 // otherwise.
 
+/** `disabled`: /admin/scrapers lists the source with its `disabledReason`, and no run requests it. */
 export type ScraperGroup = "scrape" | "disabled";
 
 export interface ScheduleGroupSpec {
@@ -106,18 +107,6 @@ const SCHEDULES: ScraperSchedule[] = [
   // group's frequency, split meetup back out into its own slower slot rather
   // than letting it inherit the new cadence.
   { source: "meetup", label: "Meetup", ...SCRAPE_DEFAULTS },
-
-  // Disabled
-  {
-    source: "reddit",
-    label: "Reddit (r/singapore)",
-    group: "disabled",
-    cron: "",
-    timezone: "Asia/Singapore",
-    frequency: "Disabled",
-    enabled: false,
-    disabledReason: "Temporarily disabled — low content quality",
-  },
 ];
 
 export function getScraperSchedules(): ScraperSchedule[] {

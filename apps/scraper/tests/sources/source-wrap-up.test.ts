@@ -43,7 +43,6 @@ import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
 import { scrapeNLB } from "../../src/sources/nlb.js";
 import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeOnePA } from "../../src/sources/onepa.js";
-import { scrapeReddit } from "../../src/sources/reddit.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeSportsHub } from "../../src/sources/sports-hub.js";
@@ -171,18 +170,6 @@ const sisticOver = (n: number) => ({
   event_date: "Sat, 05 Dec 2026",
   start_date: "Sat, 5 Dec 2026",
   end_date: "Sat, 5 Dec 2026",
-});
-const redditPosts = (...ids: string[]) => ({
-  data: {
-    children: ids.map((id) => ({
-      data: {
-        id,
-        title: `Post ${id}`,
-        created_utc: Date.parse("2026-12-23T12:00:00Z") / 1000,
-        permalink: `/r/singapore/${id}`,
-      },
-    })),
-  },
 });
 
 const SOURCES: Source[] = [
@@ -447,13 +434,6 @@ const SOURCES: Source[] = [
     readInPart: () => ({
       [MEETUP_API]: inTurn(meetups({ hasNextPage: true, endCursor: "c" }, "1"), fails),
     }),
-  },
-  {
-    name: "reddit",
-    run: scrapeReddit,
-    goodDay: () => ({ "https://www.reddit.com": inTurn(redditPosts("a"), redditPosts("b")) }),
-    noEvent: () => ({ "https://www.reddit.com": redditPosts() }),
-    readInPart: () => ({ "https://www.reddit.com": inTurn(redditPosts("a"), fails) }),
   },
 ];
 
