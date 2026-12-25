@@ -2183,36 +2183,50 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   on its boundary. If ids are still missing, the abandoned-row check is
   skipped, since the missing show may still be on sale.
 - **Only shows in Singapore are listed (#872).** SISTIC also sells shows in Japan, Australia,
-  New Zealand, Malaysia and Indonesia, and the site does not say where a show is. `placeOf`
+  New Zealand, Malaysia, Indonesia and Thailand, and the site does not say where a show is. `placeOf`
   (`src/lib/handlers/sistic-place.ts`) reads the place, by the first line of this table that fits:
 
   | What SISTIC says | Events of 2026-12-25 | Where it is |
   | --- | --- | --- |
-  | The venue has another country than 15, SISTIC's id for Singapore | 5: 4 in Japan, 1 in Johor Bahru with an id like any other | Abroad |
-  | The venue has country 15 and a point on the map | 278, all points in Singapore | Singapore |
-  | The id begins with `axs-`, or the tag is `Japan` or `AUS & NZ` | 2, both at "Various Venues" | Abroad, or a tour when the venue text names Singapore |
-  | The venue text has a dated line for each stop, and one names a city abroad | None | Abroad when all do, a tour when another names Singapore |
+  | The venue has country 15, SISTIC's id for Singapore, or none, and a point in Singapore on the map or "Singapore" in its name | 278 | Singapore |
+  | The venue has another country, the id begins with `axs-`, or the tag is `Japan` or `AUS & NZ` | 7: 4 in Japan, 1 in Johor Bahru with an id like any other, 2 at "Various Venues" | Abroad, or a tour when a line of the venue text names Singapore |
+  | A line of the venue text has a date and a city abroad | None | A tour when another line names Singapore, abroad when every dated line has such a city, else unclear |
+  | The venue text has a city abroad among other words, or the point on the map is far away | None | Unclear |
   | Anything else | 7 | Singapore |
 
-  - Only evidence takes a show off the site. The title is none, because acts from Japan and Korea
-    play in Singapore too. A show that says nothing stays.
+  - A place counts as Singapore or as abroad only when SISTIC says so. The title does not count,
+    because acts from Japan and Korea play in Singapore too.
   - The country does not decide alone. "Various Venues" has country 15 for FOO FIGHTERS' tour of
     Australia and New Zealand too, and no point on the map.
-  - A tour is listed with its stops in Singapore. Their days, times and hall come from the venue
-    text. A price or a note counts only from a line that begins with "Singapore", so a price of
-    another city never shows. A tour whose days in Singapore cannot be read is not listed, and the
-    digest names it under Watch. **No recorded event is such a tour**, so this part is tested with a
-    made-up one.
-  - **Known limit:** several nights in Singapore without a clock time become one run, also when a
-    day between them has no show.
+  - A tour is listed with its stops in Singapore, whatever the country of its venue: the lines that
+    name Singapore and no city abroad. Their days, times and hall come from that line. A price or a
+    note counts only from a line that begins with "Singapore:", so a price of another city never
+    shows.
+  - What is not clear is named under Watch, with the line that SISTIC wrote. An unclear show is on
+    the site as SISTIC lists it. A tour whose day in Singapore cannot be read is not. A tour with one
+    stop that can be read and one that cannot has the first. **No recorded event is a tour with a
+    stop in Singapore, or unclear**, so these parts are tested with made-up ones.
+  - **When SISTIC gives Singapore another id**, nearly every show reads as abroad. So a run with more
+    than 15 shows that do not say that they are in Singapore (`MOST_ABROAD` in
+    `src/sources/sistic.ts`) leaves none of them out and changes none. One line under "Needs action"
+    says how many they are and which countries and tags they have, and the subject escalates. There
+    were 7 on 2026-12-25, and 17 in the 1,121 rows of the eight months before. A change that touches
+    fewer shows takes them off the site, and only their names in the digest tell.
   - The digest says how many shows were left out and names each with its hall, under "No action
-    needed". When SISTIC changes its ids, tags or countries, that number falls.
+    needed".
   - The ids still count as listed, so no stored row reads as abandoned. A stored active row of such
     a show is not updated and stays on the site, so one line under Watch names it until it is
-    `cancelled`. `supabase/maintenance/20261225-sistic-overseas-shows.sql` does that for the 16 rows
+    `cancelled`. `supabase/maintenance/20261225-sistic-overseas-shows.sql` does that for the 17 rows
     stored until 2026-12-23.
+  - **Known limits:** several nights in Singapore without a clock time become one run, also when a
+    day between them has no show. A new show abroad with an ordinary id is written from the listing
+    when its page cannot be read on that day. The next run leaves it out, and the Watch line for
+    stored rows names it. No run makes a `cancelled` row active again, also when SISTIC adds a night
+    in Singapore under the same id, and the digest does not tell. The script has the line that
+    brings such a row back.
   - The cities come from `FOREIGN_VENUE_TOKENS` (`src/lib/handlers/foreign-places.ts`), the list of
-    the social posts, which still check every venue themselves.
+    the social posts, which still check every venue themselves. A city counts as a whole word, and
+    not in the name of a street: "Parish Hall" and "111 Penang Road" are in Singapore.
 - **Multi-session via `event_date_notes`.** Three formats: EXPLICIT
   (`Sun, 5 Apr, 2pm`), RECURRING (weekday pattern + range), GROUPED
   (multiple date groups). One EXPLICIT form is a dated line per show

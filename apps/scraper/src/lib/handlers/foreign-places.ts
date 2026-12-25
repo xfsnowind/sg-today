@@ -39,6 +39,7 @@ export const FOREIGN_VENUE_TOKENS = [
   "manila",
   "kuala lumpur",
   "johor",
+  "johor bahru",
   "penang",
   "genting",
   "hanoi",
@@ -65,10 +66,15 @@ export const FOREIGN_VENUE_TOKENS = [
   "ciputra",
 ];
 
-/** Whether a venue text names a place abroad, and not Singapore. */
-export function namesForeignPlace(text: string): boolean {
-  const venue = text.toLowerCase();
-  return (
-    !venue.includes("singapore") && FOREIGN_VENUE_TOKENS.some((place) => venue.includes(place))
-  );
-}
+/** A whole word: "paris" is in "Parish Hall". And no street: Singapore has a Penang Road. */
+const FOREIGN_PLACE = new RegExp(
+  String.raw`\b(?:${FOREIGN_VENUE_TOKENS.join("|")})\b(?!\s+(?:road|rd|street|st)\b)`,
+  "i",
+);
+
+/** Whether a venue text has the name of a place abroad among its words: "Tokyo Dome City Hall". */
+export const namesForeignPlace = (text: string): boolean => FOREIGN_PLACE.test(text);
+
+/** Whether a text is the name of a place abroad and no more: "Tokyo". */
+export const isForeignCity = (text: string): boolean =>
+  FOREIGN_VENUE_TOKENS.includes(text.toLowerCase());

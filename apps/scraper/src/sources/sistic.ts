@@ -126,8 +126,8 @@ export interface SisticRow {
   bounds: RunBounds;
   /** The tag of the listing: "Japan". */
   tag?: string | null;
-  /** Why it is not for the site (#872): it is abroad, or on a day in Singapore that cannot be read. */
-  leftOut?: "abroad" | "day unread";
+  /** It is not for the site: it is abroad, or on a day in Singapore that cannot be read (#872). */
+  leftOut?: boolean;
   /** The run by its page, when that is another one. */
   run?: PageRun | null;
   /**
@@ -207,8 +207,14 @@ function isNoSuchEvent(body: unknown): boolean {
   return Array.isArray(data) && data.length === 0;
 }
 
+/** Ask for the detail page of a row, and keep it on the row. */
+async function askForPage(row: SisticRow, getDetail: GetDetail): Promise<void> {
+  row.detail = (await getDetail(row.event.source_id)) ?? undefined;
+  row.unread = !row.detail;
+}
+
 /**
- * Fetch the detail page of a row, keep it on the row, and return the time(s) it gives.
+ * Return the time(s) that the detail page of a row gives. It is asked for when the row has none.
  * For multi-session events, returns the next upcoming session.
  *
  * Strategy:
@@ -221,14 +227,9 @@ export async function fetchDetailTime(
   getDetail: GetDetail = fetchDetail,
 ): Promise<ScheduleResult | null> {
   try {
-    const alias = row.event.source_id;
-    const page = await getDetail(alias);
-    row.unread = !page;
-    if (!page) return null;
-    row.detail = page;
-    keepSingapore(row);
-    if (row.leftOut) return null;
+    if (!row.detail) await askForPage(row, getDetail);
     const { detail } = row;
+    if (!detail) return null;
     row.run = pageRun(row.event, detail, row.bounds);
     if (row.run) applyPageRun(row.event, row.run);
     const bounds = row.run?.bounds ?? row.bounds;
@@ -237,7 +238,7 @@ export async function fetchDetailTime(
     // An attraction starts on the day it opened, and not with the next day that it is open.
     if (read) return row.run?.kind === "since" ? { ...read, date: null } : read;
     const question = process.env.DEEPSEEK_API_KEY ? detailDeepSeekText(detail) : null;
-    const answer = question ? await askDetailDeepSeek(alias, question, bounds) : null;
+    const answer = question ? await askDetailDeepSeek(row.event.source_id, question, bounds) : null;
     return answer ?? parseDetailTimeOnly(detail);
   } catch {
     // swallow errors for individual detail fetches
@@ -245,24 +246,47 @@ export async function fetchDetailTime(
   return null;
 }
 
-/** Mark a row that is not in Singapore, and keep of a tour its stops in Singapore (#872). */
-function keepSingapore(row: SisticRow): void {
-  const { event, tag, detail } = row;
-  const place = placeOf(event.source_id, tag, detail?.venue_name);
-  if (place.is === "abroad") row.leftOut = "abroad";
-  if (place.is !== "both") return;
-  const part = detail && keepStopsInSingapore(event, detail, place.stops);
-  if (part) Object.assign(row, part, { needsAutoFix: false });
-  else row.leftOut = "day unread";
-}
+/**
+ * With more shows than this that do not say that they are in Singapore, it is SISTIC that has
+ * changed how it says so. It had 7 on 2026-12-25, and 17 in all of the eight months before. A page
+ * that was not read adds none: without it only the id and the tag count, and they do with it too.
+ */
+const MOST_ABROAD = 15;
 
-/** Name in the digest the rows that are not for the site, and return the others. */
-function withoutLeftOut(rows: readonly SisticRow[]): SisticRow[] {
-  for (const { event, tag, detail, leftOut } of rows) {
-    if (!leftOut) continue;
-    const { source_id: subject, title, description, source_url } = event;
-    const about = { source: "sistic", subject, url: source_url ?? undefined };
-    if (leftOut === "abroad") {
+/**
+ * Mark the shows that are not in Singapore, and keep of a tour its stops in Singapore (#872). The
+ * digest names each show that is left out or cannot be placed. All rows are judged before one is
+ * changed: if SISTIC gave Singapore another id, nearly every show would leave the site, and the run
+ * would look fine.
+ */
+function keepSingapore(rows: readonly SisticRow[]): void {
+  const judged = rows.map((row) => ({
+    row,
+    place: placeOf(row.event, row.tag, row.detail?.venue_name),
+  }));
+  const odd = judged.filter(({ place }) => place.is !== "singapore" || place.unclear.length > 0);
+  if (odd.length > MOST_ABROAD) {
+    const detail =
+      `${odd.length} of ${rows.length} shows do not say that they are in Singapore, more than ` +
+      `${MOST_ABROAD}, so SISTIC has probably changed its country ids or tags — every show is ` +
+      "written as SISTIC lists it, also those abroad";
+    console.error(`[sistic] ${detail}`);
+    const seen = odd.map(({ row }) => `${row.detail?.venue_name?.country} ${row.tag ?? ""}`.trim());
+    recordStructureWarning({
+      source: "sistic",
+      selector: "venue_name.country",
+      detail,
+      url: DETAIL_API_URL,
+      sample: `countries and tags: ${[...new Set(seen)].join(", ")}`,
+    });
+    return;
+  }
+  for (const { row, place } of odd) {
+    const { event, tag, detail } = row;
+    const { source_id: subject, title, description } = event;
+    const about = { source: "sistic", subject, url: event.source_url ?? undefined };
+    row.leftOut = place.is !== "singapore" && place.stops.length === 0;
+    if (place.is === "abroad") {
       recordStructureWarning({
         ...about,
         selector: "shows outside Singapore",
@@ -270,19 +294,21 @@ function withoutLeftOut(rows: readonly SisticRow[]): SisticRow[] {
         sample: `${title} (${[description, tag].filter(Boolean).join(", ")})`,
         kind: "overseas",
       });
-    } else {
+    } else if (place.unclear.length > 0) {
       recordStructureWarning({
         ...about,
-        selector: "shows in Singapore of a tour",
+        selector: "shows that cannot be placed",
         detail:
-          `${subject} is in Singapore and abroad, but no day in Singapore could be read, ` +
-          "so it is not on the site",
-        sample: textLines(detail?.venue_name?.description ?? "").join("; "),
+          `${subject} has a stop whose place or day is not clear, so ` +
+          (row.leftOut ? "it is not on the site" : "check what the site has of it"),
+        sample: place.unclear.join("; "),
         kind: "unwritten",
       });
     }
+    if (detail && place.stops.length > 0) {
+      Object.assign(row, keepStopsInSingapore(event, detail, place.stops), { needsAutoFix: false });
+    }
   }
-  return rows.filter((row) => !row.leftOut);
 }
 
 /**
@@ -533,8 +559,16 @@ export async function enrichWithDetailTimes(
       `(${forTime} need a start time, ${forOnSale} need a release time)`,
   );
 
-  const readPage = async (row: SisticRow) => {
-    const reading = await fetchDetailTime(row, getDetail);
+  await eachRow(candidates, (row) => askForPage(row, getDetail));
+  // Once more for an event of several days: without its page it is not written.
+  const again = candidates.filter((row) => row.unread && shouldHaveSessions(row));
+  await eachRow(again, (row) => askForPage(row, getDetail));
+  // Before a time is read, because that of a tour can be of another city.
+  keepSingapore(rows);
+
+  const toRead = candidates.filter((row) => row.detail && !row.leftOut);
+  await eachRow(toRead, async (row) => {
+    const reading = await fetchDetailTime(row);
     const { event } = row;
     if (!reading?.start) return;
     row.reading = reading;
@@ -545,13 +579,16 @@ export async function enrichWithDetailTimes(
     console.log(
       `[sistic] Enriched "${event.title?.slice(0, 40)}" → ${event.start_time}${endInfo}${dateInfo}`,
     );
-  };
-  const enriched = await mapWithConcurrency(candidates, DETAIL_CONCURRENCY, readPage);
-  // Once more for an event of several days: without its page it is not written.
-  const again = candidates.filter((row) => row.unread && shouldHaveSessions(row));
-  enriched.push(...(await mapWithConcurrency(again, DETAIL_CONCURRENCY, readPage)));
-  // A failed request is a null. What is thrown is a bug in here, and fails the run.
-  const thrown = enriched.find((result) => result instanceof Error);
+  });
+}
+
+/** A failed request is a null. What is thrown is a bug in here, and fails the run. */
+async function eachRow(
+  rows: readonly SisticRow[],
+  step: (row: SisticRow) => Promise<void>,
+): Promise<void> {
+  const results = await mapWithConcurrency(rows, DETAIL_CONCURRENCY, step);
+  const thrown = results.find((result) => result instanceof Error);
   if (thrown) throw thrown;
 }
 
@@ -942,9 +979,7 @@ async function collectSistic(
   );
 
   await enrichWithDetailTimes(listed, knownOnSaleIds, getDetail);
-  // Without its page, the id and the tag of a row still say that it is abroad.
-  for (const row of listed) if (!row.detail) keepSingapore(row);
-  const rows = withoutLeftOut(listed);
+  const rows = listed.filter((row) => !row.leftOut);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
