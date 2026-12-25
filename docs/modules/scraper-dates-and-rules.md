@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 56 files and 13,398 lines.
+The slice has 57 files and 13,433 lines.
 
 ### Chain and shared parsers
 
@@ -101,7 +101,8 @@ The slice has 56 files and 13,398 lines.
 | `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 161 |
 | `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 845 |
 | `handlers/sistic-place.ts` | Where a SISTIC event takes place, and of a tour the part in Singapore (#872) | `placeOf`, `keepStopsInSingapore` | 171 |
-| `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC and National Gallery scrapers and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace`, `isForeignCity` | 80 |
+| `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC and National Gallery scrapers and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace`, `isForeignCity` | 81 |
+| `handlers/singapore-towns.ts` | Towns and meeting places in Singapore, for the community names of the dedup and the trips of meetup (#893) | `TOWNS`, `PLACES` | 22 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
 | `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 235 |

@@ -36,10 +36,19 @@ interface Listed {
   page?: Body | Answer;
 }
 
-/** An event page: its text, and its tickets when it names them. */
-const eventPage = (description: string, ticket_types: object[] | undefined = [FREE_TICKET]) =>
-  jsonLd({ startDate: "2027-01-01T11:00:00.000Z", description }) +
-  nextData({ initialData: { data: { ticket_types } } });
+/** An event page: its text, its tickets when it names them, and whether one can be had. */
+const eventPage = (
+  description: string,
+  ticket_types: object[] | undefined = [FREE_TICKET],
+  availability: string | null = "InStock",
+) =>
+  jsonLd({
+    startDate: "2027-01-01T11:00:00.000Z",
+    description,
+    ...(availability && {
+      offers: [{ "@type": "Offer", availability: `https://schema.org/${availability}` }],
+    }),
+  }) + nextData({ initialData: { data: { ticket_types } } });
 
 const entry = (n: number, { name, tickets = FREE }: Listed) => {
   const { event, ...rest } = lumaEntry(n);
@@ -76,41 +85,103 @@ const IS_FREE = { is_free: true, price: [null, null], currency: "SGD" };
 const costs = (from: number, to = from) => ({ is_free: false, price: [from, to], currency: "SGD" });
 
 describe("luma: a page that only collects names is no event (#891)", () => {
+  /** Each with the first lines of its own page. */
   const NO_EVENTS = [
-    "Waitlist: Get Better Results from AI Agents in One Day (For Non-Technical Professionals)",
-    "Creative Building with Meng To Waitlist",
-    "Founders Co-working Monday - Call For Interest",
+    [
+      "Waitlist: Get Better Results from AI Agents in One Day (For Non-Technical Professionals)",
+      "Interested in the next workshop? Register here to hear when new dates are announced...\n" +
+        "You've been using AI chat for a while now.",
+    ],
+    [
+      "Creative Building with Meng To Waitlist",
+      "Unable to attend the upcoming session, but still interested to keep updated on the next?\n" +
+        "RSVP to leave your details here.",
+    ],
+    [
+      "Founders Co-working Monday - Call For Interest",
+      "this is an interest check. sign up if you'd actually show up.\nthe format\nmondays, 10am to 6pm.",
+    ],
   ];
+  const [WAITLIST] = NO_EVENTS;
 
-  it("does not write it, and the digest names each", async () => {
+  it("does not write it when its page says so, and the digest names each", async () => {
     const run = await scrape([
-      { name: NO_EVENTS[0] },
       {},
-      ...NO_EVENTS.slice(1).map((name) => ({ name })),
+      ...NO_EVENTS.map(([name, text]) => ({ name, page: eventPage(text) })),
     ]);
 
-    expect(run.rows.map(({ title }) => title)).toEqual(["Meetup 2"]);
-    // Nothing on such a page is needed, so it is not asked for.
-    expect(run.asked.filter((asked) => asked.includes("/meetup-"))).toEqual([
-      `GET ${LUMA}/meetup-2`,
-    ]);
+    expect(run.rows.map(({ title }) => title)).toEqual(["Meetup 1"]);
+    // Their pages come first: without them the site would show all three.
+    expect(run.asked.filter((asked) => asked.includes("/meetup-"))).toEqual(
+      [2, 3, 4, 1].map((n) => `GET ${LUMA}/meetup-${n}`),
+    );
     const { text, subject } = await renderHealthDigest({ structureWarnings: run.warnings });
     expect(text).toContain(
       "✅ No action needed (1):\n" +
         "  - luma: 3 pages that only collect names for a later event are not on the site, by " +
-        `choice: ${NO_EVENTS.join("; ")}.\n`,
+        `choice: ${NO_EVENTS.map(([name]) => name).join("; ")}.\n`,
     );
     expect(text).not.toContain("Watch");
     expect(subject).not.toContain("ACTION REQUIRED");
   });
 
   it.each([
-    ["whose text says that a full event has a waitlist", {}, "If it is full, join the waitlist."],
-    ["that is full", { name: "Pottery Night [Waitlist]" }, "Meet people."],
-    ["that is full, in other words", { name: "Pottery Night - waitlist only" }, "Meet people."],
-    ["of an interest group", { name: "AI Interest Group: Agents" }, "Meet people."],
-  ])("keeps an event %s", async (_what, event, text) => {
-    const run = await scrape([{ ...event, page: eventPage(text) }]);
+    "From Waitlist to Paying Customers: a GTM workshop",
+    "Building a Waitlist That Converts",
+    "How we got 10,000 people on our waitlist",
+    "Founders Dinner | FULL, join waitlist",
+    "SOLD OUT - join the waitlist: Founders Dinner",
+    "Founders Dinner (FULL) - waitlist available",
+    "Founders Dinner - Waitlist",
+    "Founders Dinner [Waitlist]",
+    "Waitlist: Founders Dinner",
+    "Call for Interest Groups: Community Fair",
+    "Interest Check: Run Club",
+  ])("keeps %j, whose page does not say so, and the digest asks for a look", async (name) => {
+    const run = await scrape([{ name, page: eventPage("Dinner with other founders, at 7pm.") }]);
+
+    expect(run.rows.map(({ title }) => title)).toEqual([name]);
+    const { text, subject } = await renderHealthDigest({ structureWarnings: run.warnings });
+    expect(text).toContain(
+      "⚠️ Watch (1):\n  - luma: evt-1 may only collect names for a later event, but its page did " +
+        `not say so, so it is on the site: ${name}.`,
+    );
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  it.each<[string, Listed]>([
+    ["is not read", { page: BAD_ANSWERS["HTTP 500"] }],
+    ["does not say whether one can register", { page: eventPage(WAITLIST[1], undefined, null) }],
+    ["says it far below", { page: eventPage(`${"A dinner. ".repeat(40)}${WAITLIST[1]}`) }],
+  ])("keeps one whose page %s, and the digest asks for a look", async (_what, more) => {
+    const run = await scrape([{ name: WAITLIST[0], ...more }]);
+
+    expect(run.rows).toHaveLength(1);
+    expect(run.warnings).toContainEqual(
+      expect.objectContaining({ subject: "evt-1", sample: WAITLIST[0], kind: "unwritten" }),
+    );
+  });
+
+  const full = (text: string) => eventPage(text, [FREE_TICKET], "SoldOut");
+  it.each<[string, Listed]>([
+    ["that is full and has a waitlist", { name: "Founders Dinner - Waitlist", page: full("7pm.") }],
+    [
+      "that is full, whose text asks for a name",
+      { name: "Waitlist: Founders Dinner", page: full("Leave your details here for a seat.") },
+    ],
+    [
+      "that has a price",
+      {
+        name: WAITLIST[0],
+        tickets: { ...FREE, is_free: false, price: { cents: 2000, currency: "sgd" } },
+        page: eventPage(WAITLIST[1]),
+      },
+    ],
+    ["whose text says that it has a waitlist", { page: eventPage("If full, join the waitlist.") }],
+    ["whose text asks for a name", { page: eventPage("Cannot come? Leave your details here.") }],
+    ["of an interest group", { name: "AI Interest Group: Agents" }],
+  ])("keeps an event %s", async (_what, event) => {
+    const run = await scrape([event]);
 
     expect(run.rows).toHaveLength(1);
     expect(run.warnings).toEqual([]);
@@ -164,6 +235,47 @@ describe("luma: what an event costs that the listing does not price (#891)", () 
 
     expect(run.rows.map(feeOf)).toEqual([fee]);
     expect(run.warnings).toEqual([]);
+  });
+
+  it.each([
+    "Free event. No-show fee: $20 if you do not turn up.",
+    "RSVP and come.\nNo-show fee: $20",
+    "Late cancellation fee: $15",
+    "Entry: free. Drinks from $12.",
+    "Drinks price: $12",
+    "Admission: Free\n$15 for a drink if you want one",
+    "Tickets to the main conference cost $499; this side event is free.",
+    "Bring cash.\nThe entry fee of the museum next door: $25",
+    "Our group raised $5,000 for charity.\nMoney raised: $5,000",
+    "Cost: Free (worth $80)",
+  ])("%j is no price of a free event", async (text) => {
+    const run = await scrape([{ page: eventPage(text) }]);
+
+    expect(run.rows.map(feeOf)).toEqual([IS_FREE]);
+    expect(run.warnings).toEqual([]);
+  });
+
+  it.each([
+    ["💰 Class Fee: S$45 per class, no refund for a no-show", costs(45)],
+    ["**Course fee:** SGD 120 - SGD 150", costs(120, 150)],
+    ["Entry fee: $10\nDrinks: $12", costs(10)],
+    ["Tickets: $26 at the door", costs(26)],
+  ])("%j is one, though the ticket of luma is free", async (text, fee) => {
+    const run = await scrape([{ page: eventPage(`Come and dance.\n${text}`) }]);
+
+    expect(run.rows.map(feeOf)).toEqual([fee]);
+  });
+
+  it.each([
+    "Free event for members of the club.\nTickets: $499 for the conference on the next day",
+    "Fee: $10 deposit, returned at the door",
+  ])("%j is unclear, so nothing is written and the digest says so", async (text) => {
+    const run = await scrape([{ page: eventPage(text) }, {}, {}]);
+
+    expect(run.rows.map(feeOf)).toEqual([NOTHING_KNOWN, IS_FREE, IS_FREE]);
+    expect(run.warnings).toEqual([
+      expect.objectContaining({ selector: "event pages fee", kind: "unwritten" }),
+    ]);
   });
 
   it("keeps the price of the listing", async () => {

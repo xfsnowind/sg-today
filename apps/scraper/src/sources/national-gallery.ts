@@ -272,11 +272,13 @@ function extractEvents(pages: Page[]): {
  * The hall of a show that the gallery holds in another country, or null for one at home. The
  * address of the place is no help: on 2026-12-25 it was the gallery's own for "Shanghai Art Museum,
  * 205 Shangnan Road, Pudong New District, Shanghai, P. R. China" too (#895). A room of the gallery
- * can be called after a city.
+ * can be called after a city, and half of its places have the wing and not the gallery.
  */
+const AT_HOME = /\b(?:singapore|national gallery|city hall|supreme court|padang)\b/i;
+
 function placeAbroad(ld: JsonLdEvent | null): string | null {
   const name = [ld?.location ?? []].flat()[0]?.name?.trim() ?? "";
-  return namesForeignPlace(name) && !/\b(?:singapore|national gallery)\b/i.test(name) ? name : null;
+  return namesForeignPlace(name) && !AT_HOME.test(name) ? name : null;
 }
 
 function reportAbroad({ source_id, source_url, title }: ScraperEvent, place: string): void {
