@@ -5,6 +5,7 @@ import { fetchFirstEvents } from "@/lib/fetch-first-events";
 import { formatWhenLine } from "@/lib/markdown/format";
 import { SITE_URL } from "@/lib/page-metadata";
 import { READ_FAILED_HEADERS } from "@/lib/read-error";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 export const runtime = "edge";
 
@@ -16,7 +17,7 @@ const MAX_ONE_OFF_EVENTS = 50;
 // `today` filter, what starts today in front, and let CDN cache for 1h to keep
 // costs low.
 export async function GET() {
-  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n<title>SG Today — What's on in Singapore today</title>\n<link>${SITE_URL}/</link>\n<atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n<description>Today's events in Singapore from 20+ official sources. Refreshed daily.</description>\n<language>en-SG</language>\n`;
+  let xml = `<?xml version="1.0" encoding="UTF-8"?>\n<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">\n<channel>\n<title>SG Today — What's on in Singapore today</title>\n<link>${SITE_URL}/</link>\n<atom:link href="${SITE_URL}/feed.xml" rel="self" type="application/rss+xml"/>\n<description>Today's events in Singapore from ${SOURCE_COUNT} official sources. Refreshed daily.</description>\n<language>en-SG</language>\n`;
 
   let events: Event[];
   try {

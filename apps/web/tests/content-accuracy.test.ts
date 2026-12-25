@@ -52,7 +52,7 @@ describe("content accuracy — the number of sources (#884)", () => {
 
   it("is written out by hand nowhere", () => {
     const byHand =
-      /\d+\+?\s*(?:official\s+)?(?:Singapore\s+)?sources|\d+\+?\s*(?:个)?(?:官方)?来源/i;
+      /\d+\+\s*more|\d+\+?\s*(?:official\s+)?(?:Singapore\s+)?sources|\d+\+?\s*(?:个)?(?:官方)?来源/i;
     const offenders = files
       .filter((f) => !f.startsWith(join(process.cwd(), "app/admin")))
       .filter((f) => byHand.test(readFileSync(f, "utf8")));

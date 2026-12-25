@@ -9,6 +9,7 @@ import { BrowseAllNav } from "@/components/browse-all-nav";
 import type { Locale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
 import { stopDeployOnFailedRead } from "@/lib/prerender-read";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
 // Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
@@ -26,8 +27,7 @@ export async function generateMetadata({
     locale,
     path: "/",
     title: t("home.title"),
-    ogTitle: t("home.ogTitle"),
-    description: t("home.description"),
+    description: t("home.description", { sources: SOURCE_COUNT }),
   });
 }
 
@@ -54,7 +54,7 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
 
   return (
     <>
-      <EventListJsonLd events={forCrawlers} pageTitle={tSeo("home.ogTitle")} locale={locale} />
+      <EventListJsonLd events={forCrawlers} pageTitle={tSeo("home.title")} locale={locale} />
       <DatasetJsonLd />
       <StaticEventsForCrawlers events={forCrawlers} />
       <HomeClient {...firstList} heroVariant="home" heroDateLabel={heroDateLabel} />

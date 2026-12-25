@@ -36,7 +36,7 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | natgallery    | https://www.nationalgallery.sg          | Sitemap + JSON-LD          | 24h      |
 | gbtb          | https://www.gardensbythebay.com.sg      | HTML scrape                | 24h      |
 | mandai        | https://www.mandai.com                  | HTML scrape                | 24h      |
-| sentosa       | https://www.sentosa.com.sg              | Public events API          | 24h      |
+| sentosa       | https://www.sentosa.com.sg              | Sitemap + event pages      | 24h      |
 | sportshub     | https://www.kallangalive.sg             | HTML scrape + price panel  | 24h      |
 | stb           | https://www.visitsingapore.com          | Public events API          | 24h      |
 | activesg      | https://www.activesgcircle.gov.sg       | HTML scrape                | 24h      |

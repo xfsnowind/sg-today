@@ -190,7 +190,7 @@ describe("message keys the code references", () => {
     const keys = refs.flatMap((r) => r.keys);
     expect(refs.length).toBeGreaterThan(300);
     expect(keys).toContain("contact.form.submit");
-    expect(keys).toContain("seo.home.ogTitle");
+    expect(keys).toContain("seo.home.title");
     expect(keys).toContain("eventCard.shareEvent");
     expect(keys).toContain("concerts.datePicker.heading");
   });
