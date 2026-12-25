@@ -1750,7 +1750,7 @@ wrong answer hides an event and nobody is told.
 | Several sign-up pages | onepa | One community, or several with one text (see above). The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(`. The cheapest stays |
-| Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
+| Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other. For a later day of a run (#876), see below |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
 - A onePA description ends with the community that runs the event. In ONE
@@ -1768,6 +1768,15 @@ wrong answer hides an event and nobody is told.
   read as the place that ends a title, and all exhibitions that start on one day were one event.
   The card of VisitSG stays, on any day: it has the first and the last day, and the ticket page
   has neither. A card that was over when the ticket was last listed hides nothing.
+- A show of the Esplanade that is on for several days keeps its first start, and SISTIC moves
+  the start to the next show. So from the second day on the two start on different days, and
+  the site had a card for each (#876). A ticket that starts on a later day of the run and ends
+  on its last day is compared with the show, by `areDuplicates` or by the rule above. One that
+  ends before is for a part of it, such as the pass for a festival. For the rule above, a title
+  of one or two words must then be named as such: it is a part of SISTIC's title between `:` or
+  `\|`, or SISTIC's title begins with "Esplanade Presents" and has no "with", "by" or
+  "featuring" in front of the name. "Jazz Insights with Gabrielle Cavassa" is a talk, and not
+  her concert.
 - One walk with a page on Meetup and one on Eventbrite has two texts, so no
   rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
