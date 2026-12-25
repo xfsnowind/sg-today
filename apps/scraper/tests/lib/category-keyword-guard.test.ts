@@ -123,6 +123,8 @@ describe("an anchor that only names the organiser (#796)", () => {
     ["Zhenghua CC - Rummy O", "📍 Dance Studio (Zhenghua CC)", null],
     ["Zhenghua CC - Rummy O", "📍 Zhenghua CC, MPH", null],
     ["Zhenghua CC - Rummy O", "📍 Zhenghua CC MPH (Level 2)", null],
+    // The place stands in front of a summary (#853).
+    ["Zhenghua CC - Rummy O", "📍 Dance Studio (Zhenghua CC) — A night. (Zhenghua CC)", null],
     // Cut inside the label of the organiser, who is not the club of the event.
     ["[Limbang - SMP] Simplified Physical Yoga Exercise", "(Stagmont Park RN)", null],
   ])("learns nothing from %j %j", (title, description, modelAnchor) => {
@@ -143,6 +145,11 @@ describe("an anchor that only names the organiser (#796)", () => {
     expect(
       learned("Dance Studio Open Day", "📍 Dance Studio (Tampines CC)", "Dance Studio"),
     ).toEqual(["dance studio"]);
+  });
+
+  it("takes neither the place nor the text for the organiser (#853)", () => {
+    const description = "📍 Dance Studio (Admiralty CSN) — Come to our open day. (Admiralty CSN)";
+    expect(learned("Dance Studio Open Day", description, "Dance Studio")).toEqual(["dance studio"]);
   });
 
   it("learns a name when the event does not say who runs it", () => {

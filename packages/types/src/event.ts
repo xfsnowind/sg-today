@@ -219,6 +219,13 @@ export interface ScraperEvent extends Omit<EventInsert, "category"> {
    * replacing it on the card's word. Never stored.
    */
   _feeUnread?: boolean;
+  /**
+   * The description that has the time of the event was not read this run (#827), so
+   * `start_time` and `end_time` are only those of the listing. This is what the listing
+   * says of them, and `upsertEvents` keeps the ones that an earlier run read when it said
+   * the same then. Never stored.
+   */
+  _descriptionUnread?: string;
 }
 
 /**

@@ -63,7 +63,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/lib/store/supabase.ts` | Service-role client, throws at import without env | `supabase` | 13 |
 | `src/lib/store/upsert.ts` | Batch upsert of events and occurrences: the requests, their order and their failures | `upsertEvents`, `upsertOccurrences` | 419 |
-| `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `selectBackstopTargets`, `countWritten`, `StoredRow` | 416 |
+| `src/lib/store/upsert-plan.ts` | What a batch writes, decided from the scraped events and the stored rows, without I/O | `planUpsert`, `keepFirstPerSourceId`, `selectBackstopTargets`, `countWritten`, `StoredRow` | 449 |
 | `src/lib/store/confirmed-row.ts` | What a write keeps of an event the operator confirmed, and how this run's reading differs from it | `keepConfirmed`, `agreesWithConfirmed`, `StoredSchedule`, `ConfirmedDrift` | 179 |
 | `src/lib/store/upsert-error.ts` | Error that carries the fetched and written counts | `UpsertEventsError` | 24 |
 | `src/lib/store/well-formed-text.ts` | Lone-surrogate repair, safe truncation, and a short one-line form for a message | `toWellFormedText`, `truncateWellFormed`, `oneLine` | 25 |
@@ -80,7 +80,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
 | `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), a page that failed (Watch), or one that leads nowhere | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `withinChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportDeadEnd`, `reportCutShort` | 140 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 83 |
-| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 155 |
+| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 156 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
 | `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 542 |
 | `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 448 |
@@ -108,7 +108,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 188 |
 | `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `pricesToRead`, `meetupsToRead`, `DedupRow`, `SourceRun` | 539 |
-| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isRestOfRun`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `conferenceOf`, `isTicketOfConference`, `eveningOf`, `isOnEventbrite`, `DESCRIBED` | 526 |
+| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isRestOfRun`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `conferenceOf`, `isTicketOfConference`, `eveningOf`, `isOnEventbrite`, `DESCRIBED` | 452 |
 | `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 233 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix` | 346 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
@@ -126,12 +126,12 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 837 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 867 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 1143 |
-| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 410 |
+| `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 395 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, pages that only collect names, the fee on an event page | 590 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
-| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 278 |
+| `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 280 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 685 |
 | `sources/sentosa.ts` | sentosa | sitemap, `__JSS_STATE__` per event page; APIM POST per month, then the events page, when no event page gives an event | records, APIM `success: false` included; throws when the stored rows cannot be read | Finds each page's stored row by address, or by title and start day when the page moved, and compares the pages with the number the events page lists. Stale-row sweep after an APIM scrape (a failed UPDATE is a database structure warning). An event page becomes a row in `lib/handlers/sentosa-page.ts`, the listings in `lib/handlers/sentosa-listing.ts` | 748 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 308 |

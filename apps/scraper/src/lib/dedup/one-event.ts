@@ -11,6 +11,7 @@ import { spells } from "../category/category-anchor.js";
 import { MONTH_MAP } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
 import { sgtDate } from "../dates/sgt-time.js";
+import { withoutPlace } from "../handlers/onepa-description.js";
 import {
   alikeInOtherLetters,
   jaccard,
@@ -49,8 +50,10 @@ const FOR_SOME = [
 ].map((pattern) => new RegExp(pattern, "i"));
 
 /** "The Criterion Residents Only", "Exclusively for residents of Regent Grove": not everybody can go. */
-export function isForSome({ title, description }: Showing): boolean {
-  return FOR_SOME.some((re) => re.test(title) || re.test(description ?? ""));
+export function isForSome(row: Showing): boolean {
+  // The place can be a "Residents' Network Centre".
+  const text = withoutPlace(row);
+  return FOR_SOME.some((re) => re.test(row.title) || re.test(text));
 }
 
 /**
@@ -103,7 +106,7 @@ const LAST_BRACKETS = /\(([^()]*)\)\s*$/;
 /**
  * The community in the brackets that end a onePA description, "(Tampines West CC)".
  * An event without a text has a 📍 line instead, and in that line a room can
- * follow the name: "📍 Limbang CC MPH (Level 2)" (`onepa.ts`).
+ * follow the name: "📍 Limbang CC MPH (Level 2)" (`onepa-description.ts`).
  */
 function communityOf(description: string): string {
   const brackets = LAST_BRACKETS.exec(description)?.[1] ?? "";
@@ -186,7 +189,7 @@ function activityOf(row: Showing): Activity {
   let activity = activities.get(row);
   if (!activity) {
     const title = row.title.normalize("NFKC");
-    const description = row.description ?? "";
+    const description = withoutPlace(row);
     const host = communityOf(description);
     const name = host.split(" ");
     const namesHost = (word: string) => name.some((_, i) => spells(word, name.slice(i)));

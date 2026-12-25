@@ -1,5 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { parseDateRangeDetailed, handle } from "../../../src/lib/handlers/gbtb.js";
+import {
+  handle,
+  inYearOfWeekdays,
+  parseDateRangeDetailed,
+} from "../../../src/lib/handlers/gbtb.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
@@ -482,6 +486,53 @@ describe("gbtb: a range whose first day has no year", () => {
       start: `${start}T00:00:00.000Z`,
       end: `${end}T00:00:00.000Z`,
     });
+  });
+});
+
+/** #868. That the row and its sessions follow is in gbtb-open-week.test.ts. */
+describe("gbtb: a range with the weekdays of the year before", () => {
+  afterEach(() => vi.useRealTimers());
+  const readOn = (day: string, text: string) => {
+    vi.useFakeTimers({ now: new Date(`${day}T03:00:00+08:00`), toFake: ["Date"] });
+    return inYearOfWeekdays(text, "Christmas Poinsettia");
+  };
+  const SLIP = "Sat, 26 Dec - Sun, 27 Dec 2027  \n  10.00am - 6.00pm";
+
+  // It can still be in the calendar for a month after it is over.
+  it.each(["2026-12-25", "2026-12-28", "2027-01-26"])("is in that year, read on %s", (day) => {
+    expect(readOn(day, SLIP)).toBe("Sat, 26 Dec - Sun, 27 Dec 2026  \n  10.00am - 6.00pm");
+  });
+
+  it("is in that year when it runs into the next", () => {
+    // 28 December 2026 is a Monday, and 3 January 2027 a Sunday.
+    expect(readOn("2026-12-20", "Mon, 28 Dec – Sun, 3 Jan 2028")).toBe(
+      "Mon, 28 Dec – Sun, 3 Jan 2027",
+    );
+  });
+
+  it.each([
+    ["has no weekdays", "26 Dec - 27 Dec 2027"],
+    ["has the weekdays of its own year", "Sun, 26 Dec - Mon, 27 Dec 2027"],
+    ["has only one weekday", "Sat, 26 Dec - 27 Dec 2027"],
+    ["has a weekday of neither year", "Sat, 26 Dec - Wed, 27 Dec 2027"],
+    ["says the year twice", "Sat, 26 Dec 2027 - Sun, 27 Dec 2027"],
+    ["has a day that is not on the calendar", "Sat, 26 Dec - Sun, 32 Dec 2027"],
+    ["is one day", "Sat, 26 Dec 2027"],
+    ["is no range", "Daily 7.45pm"],
+  ])("keeps the year that is written when it %s", (_, text) => {
+    expect(readOn("2026-12-25", text)).toBe(text);
+  });
+
+  // Last year's page used again: the weekdays are the slip. In the year before, the event would
+  // be over, and off the site.
+  it.each([
+    ["is over for longer than a month there", "2027-01-27", SLIP],
+    ["is over for half a year there", "2026-12-25", "Fri, 10 Jul - Sun, 12 Jul 2027"],
+    ["is on now in the year that is written", "2027-01-10", "Fri, 2 Jan - Thu, 31 Dec 2027"],
+  ])("keeps the year that is written when it %s", (_, day, text) => {
+    resetStructureWarnings();
+    expect(readOn(day, text)).toBe(text);
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });
 

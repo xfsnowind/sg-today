@@ -25,6 +25,8 @@ interface Listing {
   by?: string;
   /** What a onePA page says in front of that name. */
   text?: string;
+  /** Where it is held, which stands in front of that text since #853. */
+  place?: string;
   description?: string;
   /** Also how onepa.ts stores an event that was cancelled. */
   soldOut?: boolean;
@@ -48,13 +50,15 @@ async function shown(...listings: Listing[]) {
   db.reset({
     events: listings.map(
       (
-        { title, from, to, source = "onepa", by, text, description, soldOut, listed, price, url },
+        { title, from, to, source = "onepa", by, text, place, description, soldOut, listed, price, url },
         i,
       ) => ({
         id: `id-${i}`,
         title,
         source,
-        description: description ?? (by ? `${text ?? "Come and join us!"} (${by})` : null),
+        description:
+          description ??
+          (by ? `${place ? `📍 ${place} — ` : ""}${text ?? "Come and join us!"} (${by})` : null),
         start_time: utc(from),
         end_time: to && utc(to),
         status: "active",
@@ -79,6 +83,10 @@ beforeEach(() => {
   vi.spyOn(console, "log").mockImplementation(() => {});
 });
 afterEach(() => vi.restoreAllMocks());
+
+/** The same pages with the place in front of their text (#853), a room of the community. */
+const withPlace = (listings: Listing[]) =>
+  listings.map((page) => ({ ...page, place: page.by && `Hall 1 (${page.by})` }));
 
 const at = (from: string, to: string, source?: string) => ({ from, to, source });
 
@@ -241,6 +249,9 @@ describe("one event with a sign-up page in several communities", () => {
   ])("%s", async (_, listings) => {
     expect(await shown(...listings)).toHaveLength(1);
     expect(await shown(...[...listings].reverse())).toHaveLength(1);
+    expect(await shown(...withPlace(listings))).toHaveLength(1);
+    // A page that has left the listing keeps the form it was stored in.
+    expect(await shown(...withPlace(listings.slice(0, 1)), ...listings.slice(1))).toHaveLength(1);
   });
 });
 
@@ -551,6 +562,7 @@ describe("what two places hold is two events (#852)", () => {
     const titles = listings.map(({ title }) => title);
     expect(await shown(...listings)).toEqual(titles);
     expect(await shown(...[...listings].reverse())).toEqual([...titles].reverse());
+    expect(await shown(...withPlace(listings))).toEqual(titles);
   });
 
   it("but one library is one place, wherever its name stands", async () => {
@@ -638,6 +650,7 @@ describe("the card that stays is the event, not a sign-up beside it", () => {
   ])("%s", async (_, event, signUp) => {
     expect(await shown(event, signUp)).toEqual([event.title]);
     expect(await shown(signUp, event)).toEqual([event.title]);
+    expect(await shown(...withPlace([event, signUp]))).toEqual([event.title]);
   });
 
   const dance: Listing = {
@@ -926,6 +939,11 @@ describe("the card that stays is one that the reader can go to", () => {
       "not the one for the residents of an estate, by its text",
       { ...other, text: `${FIESTA} This event is exclusively for residents of Pioneer only.` },
       open,
+    ],
+    [
+      "not the one for the residents of an estate, but the one in a Residents' Network Centre",
+      forResidents,
+      { ...open, place: "Residents Network Centre (Yuhua CC)", text: `Only $2. ${FIESTA}` },
     ],
     [
       "not the one for members",

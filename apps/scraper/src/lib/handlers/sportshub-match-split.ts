@@ -34,7 +34,7 @@
  */
 import { DateTime } from "luxon";
 import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
-import { parseDateLine, type KallangDatesPanel } from "./sportshub-dates-panel.js";
+import { daysNamed, type KallangDatesPanel } from "./sportshub-dates-panel.js";
 import { MONTH_MAP, MONTH_RE } from "../dates/date-utils.js";
 import { SGT } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
@@ -251,7 +251,7 @@ function readRunCard(
       clocks.push(clock);
       continue;
     }
-    const nights = labelDays(text, runDays);
+    const nights = daysNamed(text, runDays);
     if (!nights || nights.some((night) => byNight.has(night))) return null;
     clocks = [];
     for (const night of nights) byNight.set(night, clocks);
@@ -259,27 +259,36 @@ function readRunCard(
   return [...byNight.values()].every((own) => own.length > 0) ? byNight : null;
 }
 
+/** "Act One: 55 Minutes" */
+const LENGTH = /^[^\d:]+:\s*\d+\s*(?:min(?:ute)?s?|hours?|hrs?)$/i;
+
 /**
- * Every day a card label names, or null when a part of it is not read or a day is outside
- * the run. A label without a year gets the one that puts all its days in the run.
+ * The clocks of each day that has a show, from an "Event Time" card with a line for the days
+ * that have the same ones: "13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM" (#868).
+ *
+ * Null unless every line is read and the first and the last day of the run are named. Only then
+ * a day of the run that the card does not name is one without a show.
  */
-function labelDays(label: string, runDays: readonly string[]): string[] | null {
-  // `parseDateLine` drops a name before a colon, and "Doors: 14 Nov" is not a show.
-  if (label.includes(":")) return null;
-  const line = label
-    .replace(/&[nm]dash;/gi, "-")
-    .replace(/\band\b/gi, "&")
-    .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
-  const years = /\b\d{4}\b/.test(line) ? [""] : runDays.map((day) => ` ${day.slice(0, 4)}`);
-  for (const year of years) {
-    const { dates } = parseDateLine(line + year);
-    // It also drops a number it cannot use: "12 13 & 14 Nov" gives 14 Nov alone.
-    const read = new Set(dates.flatMap((date) => [+date.slice(0, 4), +date.slice(8)]));
-    const numbers = (line + year).match(/\d+\w*/g) ?? [];
-    if (numbers.every((n) => read.has(Number(n))) && dates.every((date) => runDays.includes(date)))
-      return dates;
+export function kallangShowsByDay(
+  html: string,
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const cards = eventTimeCards(html);
+  if (cards.length !== 1) return null;
+  const lines = cards[0].split(/<\/p>|<br\s*\/?>/i).map(cellText);
+  const byDay = new Map<string, string[]>();
+  for (const line of lines) {
+    if (!line || LENGTH.test(line)) continue;
+    const [, label = "", times = ""] = /^([^:]+):(.+)$/.exec(line) ?? [];
+    const days = daysNamed(label, runDays);
+    const clocks = times.split(",").flatMap((time) => parseClock(time) ?? []);
+    const isRead = clocks.length === times.split(",").length;
+    const isInOrder = clocks.every((clock, i) => i === 0 || clocks[i - 1] < clock);
+    if (!days || !isRead || !isInOrder || days.some((day) => byDay.has(day))) return null;
+    for (const day of days) byDay.set(day, clocks);
   }
-  return null;
+  if (!byDay.has(runDays[0]) || !byDay.has(runDays.at(-1)!)) return null;
+  return new Map([...byDay].sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** Lower-case words only, padded so containment is whole-word. */

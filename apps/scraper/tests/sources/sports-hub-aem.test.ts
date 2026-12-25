@@ -756,6 +756,62 @@ describe("scrapeSportsHub — a run of days without a clock in its panel (#499, 
     });
   });
 
+  // #868. The text of the live card of Disney On Ice, which has no show on 15 to 17 March.
+  const DISNEY =
+    "<p><b>13, 14, 20 March 2027: </b>10:30AM, 2:30PM, 6:30PM<br />\n" +
+    "<b>18, 19, 21 March 2027:</b> 10:30AM, 2:30PM </p>\n<p> </p>\n" +
+    "<p><b>Act One:</b> 55 Minutes<br />\n<b>Intermission:</b> 20 Minutes<br />\n" +
+    "<b>Act Two:</b> 40 Minutes</p>";
+  const textCard = (text: string) => `<section class="tkg-text-card">
+  <div class="tkg-text-card__title"> <h4>Event Time</h4> </div>
+  <div class="tkg-text-card__items"> <div class="tkg-text-card__item">
+    <div class="tkg-text-card__item-description"> ${text} </div>
+  </div> </div>
+</section>`;
+
+  it("lists every show of a run whose card has the shows of each day", async () => {
+    const event = await firstScraped(panel("13 - 21 Mar 2027", textCard(DISNEY)));
+
+    const [two, three] = [
+      ["10:30", "14:30"],
+      ["10:30", "14:30", "18:30"],
+    ];
+    const shows = { 13: three, 14: three, 18: two, 19: two, 20: three, 21: two };
+    expect(event).toMatchObject({
+      start_time: "2027-03-13T10:30:00+08:00",
+      end_time: null,
+      is_recurring: true,
+      _pendingOccurrences: Object.entries(shows).flatMap(([day, clocks]) =>
+        clocks.map((start_time) => ({ date: `2027-03-${day}`, start_time })),
+      ),
+    });
+  });
+
+  // Without the whole card nobody knows what a day that it does not name means.
+  it.each([
+    ["does not name the last day", ["18, 19, 21 March", "18, 19 March"]],
+    ["does not name the first day", ["13, 14, 20 March", "14, 20 March"]],
+    ["names a day outside the run", ["18, 19, 21 March", "18, 19, 21, 22 March"]],
+    ["names a day twice", ["18, 19, 21 March", "18, 19, 20, 21 March"]],
+    ["has a list of days that is not read", ["13, 14, 20 March", "13 14, 20 March"]],
+    ["has a clock that is not read", ["6:30PM", "evening"]],
+    ["has the clocks of a day in another order", ["10:30AM, 2:30PM, 6:30PM", "2:30PM, 10:30AM"]],
+    ["says something else", ["<b>Act One:</b> 55 Minutes", "No show at 2:30PM on 18 March"]],
+    ["has all days on one line", ["<br />\n<b>18, 19, 21 March 2027:</b>", ", "]],
+  ])("keeps the days of a run whose card %s", async (_card, [from, to]) => {
+    const html = textCard(DISNEY.replace(from, to));
+    expect(html).not.toBe(textCard(DISNEY));
+
+    const event = await firstScraped(panel("13 - 21 Mar 2027", html));
+
+    expect(event).toMatchObject({
+      start_time: "2027-03-13T00:00:00+08:00",
+      end_time: "2027-03-21T00:00:00+08:00",
+      is_recurring: false,
+    });
+    expect(event._pendingOccurrences).toBeUndefined();
+  });
+
   it("reads the live Jay Chou card, which writes day and clock on one line", async () => {
     const event = await firstScraped(loadFixture("kallang", "jaychou-detail.html"));
     expect(event).toMatchObject({

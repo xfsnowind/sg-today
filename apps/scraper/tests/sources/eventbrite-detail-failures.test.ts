@@ -266,8 +266,8 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
       {
         kind: "unwritten",
         detail:
-          "read 2 of 4 event descriptions before the API refused one, so the events that start " +
-          "last, from 2027-01-13 on, have the times of the listing",
+          "read 2 of 4 event descriptions before the API refused one, so the others keep the " +
+          "times that are stored, and a new event has those of the listing",
       },
     ]);
   });
