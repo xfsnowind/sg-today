@@ -39,7 +39,7 @@ Saturday repeat — "仅对素材做少量修改就发布…核心内容并未�
 were Friday's). The owner kept the Saturday slot and dropped Friday 17:30, so the
 publish date is the Saturday (`computePublishDates(anchor, "rednote")`); a 09:00 post
 has "today" = Saturday, so write the caption for the reader waking up to it, and
-`social:select` drops events timed between 00:00 and 09:00 that day (`slotCutoff`).
+`social:select` drops events timed between 00:00 and 10:00 that day (`slotCutoff` + 1h).
 There is no RedNote repeat (`REPOSTS` pins it out). Never re-post a RedNote note with
 a new cover over the same slides.
 
@@ -174,8 +174,7 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
 - Every fact in the caption follows the same sourcing as the slides.
 
 Heading contract (the publish skill parses it): exactly `## 标题` and `## 正文`.
-The companion Facebook caption comes from the Instagram post (`/sg-today-instagram`),
-not from here.
+Facebook is group posts, written by `/sg-today-fb-groups`, not from here.
 
 ### Step 6 — `post.json`
 

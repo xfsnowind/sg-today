@@ -1,6 +1,6 @@
 ---
 name: sg-today-fb-groups
-description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Sengkang–Punggol and Tampines neighbours, and theme groups for arts, fitness, food and nightlife), each in that group's own audience, area and rules, always in English, with a 1080×1350 list card and a per-group UTM link. Most groups get the coming weekend's list (posted Wed–Fri); four get the whole week's list on Monday or Tuesday, linking to the week page. Pulls the weekend and week pools (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`), downloads 0–3 event photos per post (`social:fb-photos`), gates the posts (`social:fb-lint`), and on the owner's go-ahead arms the week (`social:fb-publish -- --arm`) so a launchd job publishes each post at its slot through the owner's Chrome. Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Meta closed group posting to apps, so publishing drives the logged-in browser (web-access CDP proxy), as the Sgtoday Page. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
+description: Write the week's SG Today Facebook GROUP posts — one post per joined group (expat events, kids/parents, Sengkang–Punggol and Tampines neighbours, and theme groups for arts, fitness and food), each in that group's own audience, area and rules, always in English, with a 1080×1350 list card and a per-group UTM link. Most groups get the coming weekend's list (posted Wed–Fri); four get the whole week's list on Monday or Tuesday, linking to the week page. Pulls the weekend and week pools (`social:fb-pool`), picks per group, fact-checks every pick on the organiser's page with parallel subagents, writes `output/social/fb-groups/{monday}/{n}-{slug}.md` + `cards.json`, renders the cards (`social:fb-cards`), downloads 0–3 event photos per post (`social:fb-photos`), gates the posts (`social:fb-lint`), and on the owner's go-ahead arms the week (`social:fb-publish -- --arm`) so a launchd job publishes each post at its slot through the owner's Chrome. Use for "generate the facebook posts", "FB group posts for next week", "写下周的 Facebook 小组帖", "facebook for this weekend", or a results review of last week's groups. Meta closed group posting to apps, so publishing drives the logged-in browser (web-access CDP proxy), as the Sgtoday Page. This replaces the old per-theme Facebook Page/Group captions that reused the Instagram reel.
 ---
 
 # SG Today — Facebook group posts
@@ -129,11 +129,11 @@ Rules of thumb that came from the reference weeks:
   `(sign-up closes …)` tag with this group's own post date), and NLB rows whose audience tiers
   are adults only for a kids group.
 - **Different lead per group.** Groups with `sharesMembersWith` get different
-  order and wording. There are four kids groups and one Page posting into all
+  order and wording. There are three kids groups and one Page posting into all
   of them, and Facebook flags a Page that pastes the same list around: each
-  kids post follows its own `angle` (outdoors first, shows with prices, a
-  Saturday + Sunday plan, primary-school 7–12), and no two of them
-  share a lead item or more than half their items.
+  kids post follows its own `angle` (outdoors first, shows with prices,
+  primary-school 7–12), and no two of them share a lead item or more than half
+  their items.
 - **Not last week's list.** A group's post must read as new against its last
   post (`repost-not-rewritten` fails > 0.6 similarity); recurring programmes
   can return, but not as the lead.
@@ -284,7 +284,8 @@ pnpm social:fb-publish -- --arm     output/social/fb-groups/{monday}
 pnpm social:fb-publish -- --status
 ```
 
-`--arm` re-runs the lint, refuses a post that would go up inside its group's
+`--arm` checks each post again (not against the other posts or last week: only
+`social:fb-lint` does that), refuses a post that would go up inside its group's
 repost gap or after its group's `postBy` day (`post-by: …`, the All About
 network's Thursday), and writes `_schedule.json`: each post's time is its
 `- Post on:` date at the group's post time plus a fixed 0–19-minute offset per

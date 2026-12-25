@@ -7,9 +7,9 @@ Facebook has a hook + body, Instagram has caption + hashtags, Threads has
 a main thread + reply variants, Xiaohongshu has 标题 + 正文 + inline 标签.
 
 The publish skill itself only drives Xiaohongshu. The facebook / threads /
-instagram parsers are kept because those captions are still generated
-upstream and posted by hand — the parser is the convenient way to pull the
-right section out for a manual copy-paste.
+instagram parsers are kept for the caption.md files of earlier weeks — the
+parser is the convenient way to pull the right section out for a manual
+copy-paste. The Facebook group posts (`fb-groups/`) have another layout.
 
 Usage:
     parse_caption.py --platform facebook    --file caption.md   # prints text

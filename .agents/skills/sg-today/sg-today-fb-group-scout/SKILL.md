@@ -124,10 +124,10 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
   Quote the rule in a comment above the flag, and put the date the rules were
   read in the comment above the group (`// … rules read 2026-MM-DD`).
 - `audience`: `events` / `kids` / `neighbourhood`, or a theme — `nightlife` /
-  `music` / `arts` / `fitness` / `food` — whose `link.landing` is that category's
+  `arts` / `fitness` / `food` — whose `link.landing` is that category's
   weekend page (`weekend/music`, `weekend/arts`, `weekend/sports`,
-  `weekend/food`); a new theme needs a row in `/sg-today-fb-groups`' pick
-  table. A neighbourhood group needs
+  `weekend/food`); a new theme needs an `FbAudience` value and a row in
+  `/sg-today-fb-groups`' pick table. A neighbourhood group needs
   an `area`; if its estates are not covered by `areaOf`, ADD an area (a new
   `FbArea` value, its regex, and its `{tag}` in `fb-pool.ts` `AREA_TAG`), with
   tests for venues in and out of it.

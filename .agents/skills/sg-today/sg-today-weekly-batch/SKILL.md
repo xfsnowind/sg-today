@@ -59,9 +59,9 @@ Friday is the one date that holds two themes — `friday-night` (08:00) and
 the **Saturday** (09:00): `computePublishDates(anchor, "rednote")`
 (`PLATFORM_DAY_OFFSET` in `src/social/phase-a.ts`), so `{friday}/rednote/` holds only
 `friday-night` and `{saturday}/rednote/weekend-essentials/` is an ordinary post.
-Phase A drops candidates timed between Saturday 00:00 and 09:00 for it
-(`slotCutoff` / `dropStartedBeforeSlot` — all-day listings at midnight stay) and
-backfills. The dry run prints it as a `repost` line.
+Phase A drops candidates timed between Saturday 00:00 and 10:00 for it
+(`slotCutoff` + a 1h lead in `dropStartedBeforeSlot` — all-day listings at midnight stay)
+and backfills. The dry run prints the Instagram repeat as a `repost` line.
 
 ## Step 0 — Plan
 
@@ -141,7 +141,8 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
 2. Slides — {rednote: slides/cover.html + slides/event-{n}.html, 1080×1440, Chinese |
    instagram: slides/00-cover.html + slides/NN.html by play position, 1080×1920,
    English}. Kicker: {kicker}. Render with
-   `pnpm --filter @sg-today/scraper social:render-html -- <post dir>`; fix every error;
+   `pnpm --filter @sg-today/scraper social:render-html -- output/social/{publish_date}/{platform}/{theme}`
+   (relative to `apps/scraper`); fix every error;
    read back every slide; iterate; finish with one full render (no --only).
       Headline: keeps {rednoteTitleHint|instagramTitleHint} — never reframe from the picks;
    {rednote: its structure is variety.title_style ({title_style}), not always "｜N场"}.
@@ -179,7 +180,7 @@ Threads was dropped on 2026-10-01: write no `threads/` captions.
 
 ## Phase D — Gates, independent audit, modify
 
-Per publish date (Sun … Fri):
+Per publish date (Sun … Fri, and the Saturday of RedNote's weekend-essentials):
 
 ```bash
 pnpm social:caption-lint -- {publish_date}
@@ -209,7 +210,7 @@ broken even when every count passes.
 | A wrong price | the SOURCE price handler (e.g. `src/lib/handlers/sistic-price.ts`) + a test; it lands on the next scrape, then re-run Phase A / prep — never hand-edit `price_fact` |
 | Selection-level (duplicate event, off-persona lead) | Phase A logic, or surface as a known limitation — never silently shipped |
 | Content off-theme | a Phase A filter like `live-music.ts`; never retitle |
-| Source page shows registration closed / sold out | should not happen for NLB / Eventbrite / NParks (`availability.ts` filters them in Phase A) — if one slips through, ADD the rule there + a test. Drop it AND backfill the slot (owner's call, 2026-10-02: don't ship under target just because the floor is met): rank the theme's remaining candidates with the same `queryEvents` + `availablePool` + `narrowCandidates`, skip any URL already used on that platform this week, append to `_persist.json` with the next free `n`, and send the designer the additions |
+| Source page shows registration closed / sold out | should not happen for NLB / Eventbrite / Meetup / Luma / NParks / SISTIC (`availability.ts` filters them in Phase A) — if one slips through, ADD the rule there + a test. Drop it AND backfill the slot (owner's call, 2026-10-02: don't ship under target just because the floor is met): rank the theme's remaining candidates with the same `selectPost` (`src/social/phase-a-io.ts`, a larger `max`), skip any URL already used on that platform this week, append to `_persist.json` with the next free `n`, and send the designer the additions |
 
 Re-audit only the posts whose pixels changed. Do not go on with an unresolved FAIL.
 
@@ -247,9 +248,9 @@ stay on disk until the repeat has published. It never copies the cover, the capt
 `_render.json` or the reel, and refuses to overwrite a folder that already has a new
 cover slide or caption (`--force`).
 
-- `⚠ starts before the 09:00 slot` — the weekend window opens at Saturday 00:00, so a
-  Saturday event before 09:00 (including a date-only listing stored at midnight) has
-  started by the slot. Friday-evening events are `friday-night`'s, not this post's. Dropping its slide changes every
+- `⚠ starts before the 09:00 slot + 1h lead` — the weekend window opens at Saturday 00:00, so a
+  Saturday event before 10:00 (including a date-only listing stored at midnight) has
+  started by the slot, or starts within an hour of it. Friday-evening events are `friday-night`'s, not this post's. Dropping its slide changes every
   other slide's printed `NN / TOTAL`, which a reference to Friday's pixels cannot fix,
   so that platform falls back to **copy mode** (the script says so): the event slides,
   slide HTML and `raw/` are copied, the designer drops the slide (and its `post.json`
@@ -263,7 +264,7 @@ still alive (it knows the post), otherwise a fresh `sg-today-slide-designer`:
 Saturday repeat of {platform}/weekend-essentials — publish {saturday} 09:00 SGT.
 Post directory: apps/scraper/output/social/{saturday}/{platform}/weekend-essentials/,
 scaffolded by social:repost from {friday}. The event slides are FINAL (audited on
-Friday): do not touch them{, except: drop these events, which start before 09:00
+Friday): do not touch them{, except: drop these events, which start before 10:00
 Saturday, and renumber NN / TOTAL: …}.
 Contract: .agents/skills/sg-today/_shared/direct-design.md.
 It must read as a NEW post, not a copy of Friday's ({friday} folder):
@@ -274,7 +275,7 @@ It must read as a NEW post, not a copy of Friday's ({friday} folder):
    Friday folder: `<img src="../../../../{friday}/{platform}/weekend-essentials/raw/event-N.jpg">`
    (no raw/ is copied; the renderer's broken-image check catches a wrong path). Write
    {rednote: slides/cover.html | instagram: slides/00-cover.html} and render ONLY it:
-   `pnpm --filter @sg-today/scraper social:render-html -- <post dir> --only {cover|00-cover}`
+   `pnpm --filter @sg-today/scraper social:render-html -- output/social/{saturday}/{platform}/weekend-essentials --only {cover|00-cover}`
    (_render.json then lists only the cover — expected).
 2. {instagram only: `pnpm --filter @sg-today/scraper social:reel -- --date {saturday}
    --platform instagram --theme weekend-essentials` — it plays the new cover, then the
