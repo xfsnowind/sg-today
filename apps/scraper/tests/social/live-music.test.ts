@@ -518,6 +518,7 @@ describe("dropNonMusicShows — courses, trainings and conferences", () => {
       "🌟 FREE TRIAL: Kids K-Pop Dance Class (Ages 5-7)",
       "Madah & Melodi: Song Creation Masterclass by Zainal Ismail",
       "Certificate Course in Audio Engineering",
+      "Fingerstyle Guitar Level 1 Course",
       "Asia Music Business Conference 2027",
     ];
     const { kept, dropped } = await run(titles);
@@ -530,6 +531,9 @@ describe("dropNonMusicShows — courses, trainings and conferences", () => {
       "Piano Masterclass in Concert | UWCSEA",
       "The Four Great Classics: Iconic Screen Music Concert",
       "World Class Jazz Night",
+      "Jazz Night with 5-Course Dinner",
+      "Jazz Night with 5 Course Dinner",
+      "Candlelight Strings & Four-Course Tasting Menu",
       "THE BLOOMING CHAPTER FAN MEETING CONCERT - SINGAPORE",
       "Mandopop Live Music & Social Meetup",
     ];
