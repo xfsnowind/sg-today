@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 54 files and 12,859 lines.
+The slice has 55 files and 13,000 lines.
 
 ### Chain and shared parsers
 
@@ -117,8 +117,8 @@ The slice has 54 files and 12,859 lines.
 | `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 144 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 267 |
-| `handlers/sentosa-page.ts` | An event page's embedded state to a row: its own event, never the `associatedEvents`; days only, an end before 6am is that of the night before; free rule for a whole page | `readSentosaPage`, `pageToEvent`, `sentosaEventSlug`, `readJssState` | 126 |
-| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, parse `MM-DD-YYYY` | `parseSentosaDate`, `parseDate` | 62, 22 |
+| `handlers/sentosa-page.ts` | An event page's embedded state to a row: its own event, never the `associatedEvents`; free rule for a whole page | `readSentosaPage`, `pageToEvent`, `sentosaEventSlug`, `readJssState` | 125 |
+| `handlers/sentosa.ts`, `handlers/stb.ts` | Floor to SGT midnight, where an end before 6am is that of the night before; parse `MM-DD-YYYY` | `parseSentosaDate`, `parseSentosaEnd`, `parseDate` | 78, 22 |
 | `handlers/visitsg-cards.ts` | visitsg listing cards to rows: entity decode, brace-walking extractor, free wording, `source_id` checked against the stored rows | `decodeEntities`, `extractCards`, `cardToEvent`, `cardEnd`, `isVisitSgFree`, `toSourceId`, `cardSourceIds` | 277 |
 | `handlers/visitsg-venue.ts` | Which venue sites visitsg reads, and the dates and price of such a page: JSON-LD event, Singapore leg of a tour, offers, then body text | `venueOf`, `readVenuePage`, `applyVenuePatch` | 481 |
 | `lib/run/parse-step-mode.ts` | `--mode` argv parsing for `src/index.ts` | `parseStepMode`, `VALID_MODES` | 47 |
