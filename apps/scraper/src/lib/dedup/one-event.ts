@@ -418,32 +418,32 @@ function isTicketOfShow(a: Showing, b: Showing): boolean {
   const isAlike =
     x.size > 0 && y.size > 0 && oneHasAll(x, y) && alikeInOtherLetters(show.title, ticket.title);
   if (!isAlike || show.start_time === ticket.start_time) return isAlike;
-  return isOnLaterDay(show, ticket) && namesShow(ticket.title, show.title);
+  return isRestOfRun(show, ticket) && namesShow(ticket.title, show.title);
 }
 
 /**
- * Whether the ticket is for a later day of the show's run. SISTIC moves the start of a run to
- * its next show, and the Esplanade keeps the first one (#876).
+ * Whether the ticket is for what is left of the show's run: it starts on a later day and ends on
+ * the same one. SISTIC moves the start of a run to its next show, and the Esplanade keeps the
+ * first one (#876). A ticket that ends before is for a part, such as the pass for a festival.
  */
-export function isOnLaterDay(show: Showing, ticket: Showing): boolean {
+export function isRestOfRun(show: Showing, ticket: Showing): boolean {
   if (show.source !== "esplanade" || ticket.source !== "sistic" || !show.end_time) return false;
   return (
-    Date.parse(ticket.start_time) <= Date.parse(show.end_time) &&
-    sgtDate(ticket.start_time) > sgtDate(show.start_time)
+    sgtDate(ticket.start_time) > sgtDate(show.start_time) &&
+    sgtDate(ticket.end_time ?? ticket.start_time) === sgtDate(show.end_time)
   );
 }
 
 /**
- * Whether a ticket names the show: with a long title, or with a short one that is a part of
- * its own or that follows "Esplanade Presents". "Jazz Insights with Gabrielle Cavassa" is a
- * talk, and not her concert.
+ * Whether a ticket names the show: both titles are long, or a short one is a part of the ticket's
+ * title or follows "Esplanade Presents" in it. "Jazz Insights with Gabrielle Cavassa" is a talk,
+ * and not her concert.
  */
 function namesShow(ticket: string, show: string): boolean {
   const name = normalise(show);
-  if (wordSet(name).size >= 3) return true;
+  const title = normalise(ticket);
+  if ([name, title].every((text) => wordSet(text).size >= 3)) return true;
   if (ticket.split(/[|:]/).some((part) => normalise(part) === name)) return true;
-  const isAbout = [" with ", " by ", " featuring "].some((word) =>
-    normalise(ticket).includes(word + name),
-  );
+  const isAbout = [" with ", " by ", " featuring "].some((word) => title.includes(word + name));
   return /^\W*Esplanade Presents\b/i.test(ticket) && !isAbout;
 }
