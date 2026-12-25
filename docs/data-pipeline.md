@@ -105,7 +105,7 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 - **The order is checked.** An event that closes before the one in front of it, an event without a `TicketEndDate`, or a page that only repeats earlier ones: then the line is a **budget** truncation, escalates, and says what was seen. The six recorded pages of 2026-12-22 (288 events) have none of these; the pages after them were never recorded.
 - **Still an alarm:** a page that fails, and a `TotalPages` that is missing or too small.
 
-**meetup stops at 5 pages by choice (#807).** The digest says so every run: `read 5 of about 29 listing pages, by choice: two in three events on the rest are in Singapore (counted on 2026-12-24), but more of meetup would change what the home page shows first, which the owner decides`. The site gives no total, so the 29 is from one reading to the end, on 2026-12-24:
+**meetup stops at 5 pages by choice (#807).** The digest says so every run: `read 5 of about 29 listing pages, by choice: two in three events on the rest are in Singapore (counted on 2026-12-24), but more of meetup would change what the home page shows first, and the owner decided against that` (2026-12-25). The site gives no total, so the 29 is from one reading to the end, on 2026-12-24:
 
 | Pages | In Singapore | Online |
 | --- | --- | --- |
