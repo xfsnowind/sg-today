@@ -34,4 +34,18 @@ describe("<HeroSummary> data-speakable citation (#102)", () => {
       "5 things to do in Singapore today, refreshed daily from 15 official sources.",
     );
   });
+
+  it("names the category and the sources on a category page", () => {
+    const { container } = render(
+      <HeroSummary
+        totalCount={5}
+        variant="date-category"
+        dateLabel="today"
+        categoryLabel="Music"
+      />,
+    );
+    expect(container.querySelector("p[data-speakable]")?.textContent).toBe(
+      "5 music events in Singapore today, refreshed daily from 15 official sources.",
+    );
+  });
 });

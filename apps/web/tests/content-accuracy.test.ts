@@ -11,7 +11,7 @@ import { SOURCE_COUNT } from "@/lib/source-utils";
 // claimed "every 6 hours". That stale phrase leaks into <meta> descriptions
 // and JSON-LD an LLM quotes verbatim. This guard fails if the phrase creeps
 // back into any indexed / cited surface.
-const SCAN_DIRS = ["app", "components", "messages"];
+const SCAN_DIRS = ["app", "components", "lib", "messages"];
 const SCAN_EXT = /\.(tsx?|json)$/;
 const STALE_CADENCE = /every\s+6\s+hours|every\s+six\s+hours|six\s+hours/i;
 
@@ -52,7 +52,7 @@ describe("content accuracy — the number of sources (#884)", () => {
 
   it("is written out by hand nowhere", () => {
     const byHand =
-      /\d+\+\s*more|\d+\+?\s*(?:official\s+)?(?:Singapore\s+)?sources|\d+\+?\s*(?:个)?(?:官方)?来源/i;
+      /\d+\+?\s+(?:[a-z]+\s+){0,3}sources\b|\d+\+?\s*多?\s*个?[\u4e00-\u9fff]{0,4}来源|\d+\+?\s+more\b/i;
     const offenders = files
       .filter((f) => !f.startsWith(join(process.cwd(), "app/admin")))
       .filter((f) => byHand.test(readFileSync(f, "utf8")));

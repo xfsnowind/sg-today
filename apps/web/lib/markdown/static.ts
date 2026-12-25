@@ -6,14 +6,14 @@ import { SITE_URL } from "@/lib/page-metadata";
 export function renderAboutMarkdown(): string {
   return `# About SG Today
 
-SG Today is a **non-commercial events aggregator** for Singapore. We pull public listings from official venues, ticketing platforms, and statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA, NParks and ${SOURCE_COUNT - 6}+ more — the [FAQ](${SITE_URL}/faq) has the full list) and surface them on a single mobile-friendly page so locals and visitors can see what's on today. Built and maintained by an independent Singapore-based team.
+SG Today is a **non-commercial events aggregator** for Singapore. We pull public listings from ${SOURCE_COUNT} sources: official venues, ticketing platforms, and statutory boards (Eventbrite, SISTIC, National Gallery, Esplanade, OnePA and NParks among them — the [FAQ](${SITE_URL}/faq) has the full list) and surface them on a single mobile-friendly page so locals and visitors can see what's on today. Built and maintained by an independent Singapore-based team.
 
 ## What we do
 
 - Aggregate factual event metadata (title, date, venue, short description)
 - Always link back to the original source for tickets and full details
 - Display events with attribution to the originating site
-- Refresh event data every six hours
+- Refresh event data once a day
 
 ## What we don't do
 
