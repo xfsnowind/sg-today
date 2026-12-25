@@ -75,7 +75,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/database.ts` | The columns of each table, printed by `supabase/database-types.sql`. Not edited by hand | `Database` | 227 |
 | `packages/types/src/index.ts` | Barrel | re-exports | 6 |
 | `packages/supabase-client/src/events.ts` | The two queries of a date view, built from its plan | `getEvents` | 137 |
-| `packages/supabase-client/src/read-plan.ts` | What a date view, or one part of it, reads and what it drops. Pure | `EventFilters`, `ViewPart`, `ReadPlan`, `planEventRead`, `rowsToShow` | 181 |
+| `packages/supabase-client/src/read-plan.ts` | What a date view, or one part of it, reads and what it drops. Pure | `EventFilters`, `ViewPart`, `ReadPlan`, `planEventRead`, `rowsToShow` | 178 |
 | `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `RowPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
@@ -202,7 +202,7 @@ Functions: `update_updated_at()` (trigger on `events`, `venues`) and `replace_ev
 - `Database` has one row type per table. A column with a CHECK list is a union of its values, and a `jsonb` column is `unknown`: the reader says what is in it. In a write, tsc checks the type of a known column but not a misspelled one (postgrest-js 2.101).
 - `Event` mirrors every `events` column except `price_asked_at`, plus query-layer fields `_occurrence_date`, `_occurrences`, `_parent_start_time`, `_parent_end_time`.
 - `EventInsert` is the upsert payload. `ScraperEvent` is what a source builds: `category` is optional, because `upsertEvents` computes it, and it adds `_pendingOccurrences`, `_pendingOnSaleText` and `_categoryHint` (the source's own label, which `upsertEvents` prepends to the title when it categorizes), stripped before upsert.
-- `EventFilters.part` reads one part of a window, for the markdown pages (#753), `feed.xml` (#760) and the crawler lists of the pages whose own list is cut (#810), which list 50 events. `withSessions: false` leaves the sessions out, for a caller that has them.
+- `EventFilters.part` reads one part of a window, for the markdown pages (#753) and `feed.xml` (#760), which list 50 events, and for the first list of the home, date and category pages (#810).
 - `EventFilters.source` is a list, and becomes `.in()` on both of `getEvents()`'s queries. `ConcertQuery.source` is one source.
 - `Event.status` is typed `"active" | "cancelled" | "postponed"`. The scraper also writes `duplicate` and `inactive` (PWD-13).
 - Worker shapes stay local: `WorkflowRun` (GitHub run), `ScheduledPost` (DO storage key `posts`, with `publishingSince` on posts that reached `publishing`), `StoredToken` (key `token`), `ResizeJob`.
