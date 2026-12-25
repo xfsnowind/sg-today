@@ -109,7 +109,33 @@ describe("meetup: the currency of a group in another country (#893)", () => {
 
   it.each([
     ["is the Singapore dollar, for a fee by PayNow", { ...GAME, description: PAY_NOW }, "SGD"],
+    [
+      "is it too, when cash is refused",
+      { ...GAME, description: "$5.20 a player. No cash, PayNow only." },
+      "SGD",
+    ],
+    [
+      "is it too, when nothing says where the meetup is",
+      { ...GAME, venue: null, description: PAY_NOW },
+      "SGD",
+    ],
     ["stays, without a word on how to pay", GAME, "AUD"],
+    [
+      "stays, when the host takes no PayNow",
+      { ...GAME, description: "$5.20 by card. Sorry, no PayNow." },
+      "AUD",
+    ],
+    [
+      "stays, when PayNow is not accepted",
+      { ...GAME, description: "$5.20 by card, PayNow is not accepted." },
+      "AUD",
+    ],
+    [
+      "stays, when the text asks for it by name",
+      { ...GAME, description: "Pay AUD 5.20 on Meetup, or PayNow S$4.80." },
+      "AUD",
+    ],
+    ["stays, for a button to pay now", { ...GAME, description: "Pay now to save a seat!" }, "AUD"],
     [
       "stays, for an online meetup",
       { ...ONLINE, description: PAY_NOW, feeSettings: { amount: 6, currency: "EUR" } },
@@ -137,6 +163,10 @@ describe("meetup: a meetup that is free for the ladies (#893)", () => {
     ],
     ["Ladies: $10\nGents: $25", [10, 25]],
     ["Free entry for ladies and gents aged 21–45.", null],
+    ["Women who raised SGD 5000 for charity share their story. Free entry.", null],
+    ["Men: we raised SGD 500 last year. Free entry.", null],
+    ["Women: SGD 5000 raised so far. Free entry.", null],
+    ["Guys, SGD 10 for the first 20 who sing! Free entry.", null],
   ])("%s", async (description, price) => {
     const run = await scrape([meetup({ title: "Meet New Friends | Ladies FREE", description })]);
 
@@ -183,6 +213,108 @@ describe("meetup: a meetup in another country (#893)", () => {
     );
     expect(text).not.toContain("Watch");
     expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  const JOHOR = { name: "Mount Austin", city: "Johor Bahru", country: "my" };
+  const DAY_TRIP =
+    "Meet at Woodlands MRT, Singapore at 8am. We take the bus to Johor together, back by 9pm.";
+
+  it("stays when it is a trip that starts in Singapore, and the digest asks for a look", async () => {
+    const run = await scrape(
+      [
+        meetup({ title: "Durian Day", description: DAY_TRIP, venue: JOHOR }),
+        meetup({ title: "Makan Day", description: `${"x".repeat(600)}\n${DAY_TRIP}`, venue: null }),
+      ],
+      { 2: pageIn("MY") },
+    );
+
+    expect(run.rows.map(({ title }) => title)).toEqual(["Durian Day", "Makan Day"]);
+    const { subject, text } = await digestOf(run);
+    expect(text).toContain(
+      "⚠️ Watch (2):\n" +
+        "  - meetup: 1 is in another country, but its text gives a place to meet in Singapore, so " +
+        "it is on the site: Durian Day (Mount Austin, Johor Bahru, my).\n",
+    );
+    expect(text).not.toContain("No action needed");
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  it.each([
+    ["**Meeting point:** Kranji MRT Exit B, 7.30am", true],
+    ["Pick-up at 7.30am @ Tanah Merah Ferry Terminal", true],
+    ["We gather at Jurong East and cross at Tuas", true],
+    ["Departs from HarbourFront at 9am", true],
+    ["Meet founders from Singapore and Johor", false],
+    ["Meet the team in person. Our speaker joins from Singapore", false],
+    ["Our meetup for friends of Singapore, held at the mall", false],
+    ["Meet at the mall in Johor Bahru", false],
+  ])("one in Johor whose text says %j is a trip: %s", async (description, isTrip) => {
+    const run = await scrape([meetup({ description, venue: JOHOR })]);
+
+    expect(run.rows).toHaveLength(isTrip ? 1 : 0);
+  });
+
+  it.each([
+    ["Singapore written in full", { ...SPORT_HALL, country: "Singapore" }, undefined],
+    ["Singapore by a code that we do not know", { ...SPORT_HALL, country: "SGP" }, 'code "sgp"'],
+    ["a country written in full", { ...JOHOR, country: "Malaysia" }, 'code "malaysia"'],
+    ["a town that the country contradicts", { ...SPORT_HALL, country: "us" }, "names Singapore"],
+  ])("stays with %s", async (_what, venue, reported) => {
+    const run = await scrape([meetup({ venue })]);
+
+    expect(run.rows).toHaveLength(1);
+    expect(run.warnings).toEqual(
+      reported
+        ? [
+            expect.objectContaining({
+              subject: "1",
+              detail: expect.stringContaining(reported),
+              kind: "unwritten",
+            }),
+          ]
+        : [],
+    );
+  });
+
+  it("has the clock on the wall with a page that writes Singapore in full", async () => {
+    const times = { dateTime: "2027-01-02T19:00:00+10:00", endTime: null };
+    const run = await scrape([meetup({ ...times, venue: null })], { 1: pageIn("Singapore") });
+
+    expect(run.rows[0].start_time).toBe("2027-01-02T11:00:00.000Z");
+    expect(run.warnings).toEqual([]);
+  });
+
+  describe("when Meetup changes how it writes the country", () => {
+    const here = (country: string, count: number) =>
+      Array.from({ length: count }, () => meetup({ venue: { ...SPORT_HALL, name: "", country } }));
+
+    it.each(["SGP", "si", "my"])("to %j, all stay and the subject says so", async (country) => {
+      const venue = { name: "A hall", country };
+      const run = await scrape([
+        ...here("sg", 2),
+        ...[1, 2, 3, 4, 5, 6].map(() => meetup({ venue })),
+      ]);
+
+      expect(run.rows).toHaveLength(8);
+      expect(run.warnings).toHaveLength(1);
+      const { subject, text } = await digestOf(run);
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toContain(
+        "6 of 8 meetups are not in Singapore by their country, more than 5, so Meetup has " +
+          "probably changed how it writes the country — all are written, also those abroad",
+      );
+      expect(text).toContain(`Saw "countries: ${country.toLowerCase()}"`);
+    });
+
+    it("but five of them are only abroad", async () => {
+      const run = await scrape([
+        ...here("sg", 2),
+        ...[1, 2, 3, 4, 5].map(() => meetup({ venue: JOHOR })),
+      ]);
+
+      expect(run.rows).toHaveLength(2);
+      expect(run.warnings.map(({ kind }) => kind)).toEqual(Array(5).fill("overseas"));
+    });
   });
 
   it("stays when it is online: anybody in Singapore can join", async () => {
