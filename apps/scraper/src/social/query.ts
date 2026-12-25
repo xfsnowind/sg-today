@@ -51,7 +51,7 @@ export async function queryEvents(
   // drifted once and a post shipped events that were over (2026-05-20).
   assertEventsAreFuture(rows, releaseDate, `queryEvents (window [${window.start}, ${window.end}))`);
 
-  const posted = loadRecentSelectedUrls(releaseDate, platform);
+  const posted = loadRecentSelectedUrls(releaseDate, platform, theme.key);
   if (policy.avoidsLastEdition) {
     for (const url of loadPreviousThemeUrls(releaseDate, platform, theme.key)) posted.add(url);
   }
