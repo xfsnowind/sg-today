@@ -316,8 +316,7 @@ function buyerOf(line: string): Omit<Price, "amount"> {
     .replace(/&\w+;/g, " ")
     .replace(CHARGE_NOTE_RE, " ")
     .replace(/\bpublic\s+holidays?\b/gi, "holiday")
-    .replace(/\bnon[\s-]*members?\b/gi, "public")
-    .replace(/\bgroup\s+[a-z\d]\b/gi, "seats");
+    .replace(/\bnon[\s-]*members?\b/gi, "public");
   const text = written.replace(COURSE_RE, " ");
   const names = namesOn(text);
   const parts = names
