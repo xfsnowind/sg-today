@@ -407,12 +407,43 @@ export function isTicketOfConference(a: Showing, b: Showing): boolean {
 /**
  * SISTIC sells the shows of the Esplanade under longer titles: "SOLO" there is
  * "Esplanade Presents | Huayi 华艺节 SOLO 一部关于自由单身的音乐剧" here. One start and every
- * word of the shorter title make them one show.
+ * word of the shorter title make them one show. On a later day of a run the start says less,
+ * and every word of "Us" is in many titles, so there the ticket has to name the show.
  */
 function isTicketOfShow(a: Showing, b: Showing): boolean {
-  if (![a, b].some(({ source }) => source === "esplanade")) return false;
-  if (![a, b].some(({ source }) => source === "sistic")) return false;
-  if (a.start_time !== b.start_time) return false;
-  const [x, y] = [a, b].map(({ title }) => wordSet(normalise(title)));
-  return x.size > 0 && y.size > 0 && oneHasAll(x, y) && alikeInOtherLetters(a.title, b.title);
+  const show = [a, b].find(({ source }) => source === "esplanade");
+  const ticket = [a, b].find(({ source }) => source === "sistic");
+  if (!show || !ticket) return false;
+  const [x, y] = [show, ticket].map(({ title }) => wordSet(normalise(title)));
+  const isAlike =
+    x.size > 0 && y.size > 0 && oneHasAll(x, y) && alikeInOtherLetters(show.title, ticket.title);
+  if (!isAlike || show.start_time === ticket.start_time) return isAlike;
+  return isOnLaterDay(show, ticket) && namesShow(ticket.title, show.title);
+}
+
+/**
+ * Whether the ticket is for a later day of the show's run. SISTIC moves the start of a run to
+ * its next show, and the Esplanade keeps the first one (#876).
+ */
+export function isOnLaterDay(show: Showing, ticket: Showing): boolean {
+  if (show.source !== "esplanade" || ticket.source !== "sistic" || !show.end_time) return false;
+  return (
+    Date.parse(ticket.start_time) <= Date.parse(show.end_time) &&
+    sgtDate(ticket.start_time) > sgtDate(show.start_time)
+  );
+}
+
+/**
+ * Whether a ticket names the show: with a long title, or with a short one that is a part of
+ * its own or that follows "Esplanade Presents". "Jazz Insights with Gabrielle Cavassa" is a
+ * talk, and not her concert.
+ */
+function namesShow(ticket: string, show: string): boolean {
+  const name = normalise(show);
+  if (wordSet(name).size >= 3) return true;
+  if (ticket.split(/[|:]/).some((part) => normalise(part) === name)) return true;
+  const isAbout = [" with ", " by ", " featuring "].some((word) =>
+    normalise(ticket).includes(word + name),
+  );
+  return /^\W*Esplanade Presents\b/i.test(ticket) && !isAbout;
 }

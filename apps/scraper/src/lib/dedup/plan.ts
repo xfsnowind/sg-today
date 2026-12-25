@@ -10,6 +10,7 @@ import {
   exhibitionsOf,
   isElsewhere,
   isForSome,
+  isOnLaterDay,
   isOtherLanguage,
   isSignUpFor,
   isTicketOfConference,
@@ -73,7 +74,7 @@ interface DedupPlan {
  * 1. rows of several sources that link to one page, on any day;
  * 2. rows of one source on one UTC day;
  * 3. rows of one source on one SGT day that a rule of `one-event.ts` joins;
- * 4. rows of two sources with one title on one SGT day.
+ * 4. rows of two sources with one title on one SGT day, or on two days of one run.
  *
  * Every pass but the first skips a row that it has hidden itself. The third also
  * skips what the second hid, and the last one what any other hid, so it comes last:
@@ -458,12 +459,13 @@ function loserOfOneSource(
  *
  * The day is the SGT day, not the UTC one: a day without a clock is stored as
  * SGT midnight, which is 16:00 UTC the day before, and it never met the evening
- * show of its own day (#183).
+ * show of its own day (#183). A show of the Esplanade is also compared with the tickets
+ * that SISTIC has for its later days (#876).
  */
 function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decision[] {
   const hidden = new Set(hiddenBefore);
   const decisions: Decision[] = [];
-  for (const [date, a, b] of pairsByDay(rows, sgtDate)) {
+  for (const [date, a, b] of pairsToCompare(rows)) {
     if (a.source === b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
     const why = areDuplicates(a.title, b.title) ? "title match" : whyOneEvent(a, b);
     if (!why) continue;
@@ -487,13 +489,28 @@ function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decisio
 }
 
 /** Every two rows that start on one day, in the order of the rows. */
-function* pairsByDay(
-  rows: DedupRow[],
-  dayOf: (iso: string) => string,
-): Generator<[date: string, a: DedupRow, b: DedupRow]> {
+function* pairsByDay(rows: DedupRow[], dayOf: (iso: string) => string): Generator<Pair> {
   for (const [date, group] of groupBy(rows, (row) => dayOf(row.start_time))) {
     for (let i = 0; i < group.length; i++) {
       for (let j = i + 1; j < group.length; j++) yield [date, group[i], group[j]];
+    }
+  }
+}
+
+type Pair = [date: string, a: DedupRow, b: DedupRow];
+
+/** Every two rows that start on one day, and every show of the Esplanade with the tickets for its later days. */
+function* pairsToCompare(rows: DedupRow[]): Generator<Pair> {
+  yield* pairsByDay(rows, sgtDate);
+  const tickets = rows
+    .filter((row) => row.source === "sistic")
+    .map((row) => ({ row, starts: Date.parse(row.start_time) }));
+  for (const show of rows) {
+    if (show.source !== "esplanade" || !show.end_time) continue;
+    const [first, last] = [Date.parse(show.start_time), Date.parse(show.end_time)];
+    for (const { row, starts } of tickets) {
+      const isInRun = starts > first && starts <= last;
+      if (isInRun && isOnLaterDay(show, row)) yield [sgtDate(row.start_time), show, row];
     }
   }
 }
