@@ -602,6 +602,180 @@ describe("a row of one source that is hidden hides no other (#768)", () => {
   });
 });
 
+/**
+ * A run of the source that lists `listed`, and then dedup. It stores each event ten
+ * seconds after the one before, as a run does that sends several requests.
+ */
+async function run(started_at: string, listed: EventRow[], outcome: object = {}) {
+  const after = (seconds: number) =>
+    new Date(Date.parse(started_at) + seconds * 1000).toISOString();
+  for (const [i, row] of listed.entries()) {
+    const updated_at = after(10 + 10 * i);
+    const stored = db.rows("events").find(({ id }) => id === row.id);
+    if (stored) stored.updated_at = updated_at;
+    else db.rows("events").push({ ...row, created_at: updated_at, updated_at });
+  }
+  db.rows("scraper_runs").push({
+    id: started_at,
+    source: listed[0]?.source ?? "nlb",
+    started_at,
+    finished_at: after(60),
+    events_found: listed.length,
+    status: "success",
+    ...outcome,
+  });
+  trigger.now = after(300);
+  await dedup();
+  return statuses();
+}
+/** Dedup once more on the same day, twenty minutes later. */
+async function dedupAgain() {
+  trigger.now = new Date(Date.parse(trigger.now) + 20 * 60_000).toISOString();
+  await dedup();
+  return statuses();
+}
+
+describe("the ticket that the card of a conference shows (#866)", () => {
+  /** The pages of three conferences in the catalogue of 2026-12-25, with the text each pair shares. */
+  const ticket = (id: string, title: string, description: string, price: object) =>
+    makeEvent({
+      id,
+      source: "eventbrite",
+      title,
+      description,
+      start_time: "2027-03-23T00:00:00+00:00",
+      end_time: "2027-03-24T10:00:00+00:00",
+      is_free: false,
+      currency: "SGD",
+      ...price,
+    });
+  const trials = "Asia’s Foremost Clinical Trials Conference Uniting Clinical Trials Leaders";
+  const vendor = ticket(
+    "vendor",
+    "Clinical Trials Festival Asia 2027 (#CTFA) | Solution Provider",
+    trials,
+    { price_min: 4895 },
+  );
+  const visitor = ticket(
+    "visitor",
+    "Clinical Trials Festival Asia 2027 (#CTFA) | BioPharma | Outside Asia",
+    trials,
+    { price_min: 2595 },
+  );
+  const peptides = "Don't miss out on Oligos & Peptides World Asia 2027!";
+  const genes = "Don't miss out on the 11th Annual Cell & Gene Therapy World Asia 2027!";
+  const conferences: [string, EventRow, EventRow][] = [
+    ["Clinical Trials Festival", vendor, visitor],
+    [
+      "Oligos & Peptides World",
+      ticket("vendor", "Oligos & Peptides World Asia 2027 (#OPWA) | Solution Provider", peptides, {
+        price_min: 4895,
+      }),
+      ticket("visitor", "Oligos & Peptides World Asia 2027 (#OPWA) | Biopharma | Asia", peptides, {
+        price_min: 2095,
+      }),
+    ],
+    [
+      "Cell & Gene Therapy World",
+      ticket("vendor", "Cell & Gene Therapy World Asia 2027 (#CGTWA) | Solution Provider", genes, {
+        price_min: 4895,
+      }),
+      ticket(
+        "visitor",
+        "Cell & Gene Therapy World Asia 2027 (#CGTWA) | Biopharma | Outside Asia",
+        genes,
+        { price_min: 2595 },
+      ),
+    ],
+  ];
+  const card = { vendor: "duplicate", visitor: "active" };
+  const now = (row: EventRow, status: string, change: object = {}) => ({
+    ...row,
+    status,
+    ...change,
+  });
+
+  const states = conferences.flatMap(([name, ...tickets]) =>
+    [
+      { shown: "both", was: ["active", "active"] },
+      { shown: "the vendor's", was: ["active", "duplicate"] },
+      { shown: "its own", was: ["duplicate", "active"] },
+    ].map(({ shown, was }) => ({
+      name,
+      shown,
+      listed: tickets.map((row, i) => now(row, was[i])),
+    })),
+  );
+  it.each(states)("is the visitor's: $name, after a day with $shown", async ({ listed }) => {
+    expect(await run("2026-12-25T19:00:00Z", listed)).toEqual(card);
+    expect(await dedupAgain()).toEqual(card);
+    expect(await run("2026-12-26T19:00:00Z", listed)).toEqual(card);
+  });
+
+  it("is the visitor's too when the source listed only the vendor's today", async () => {
+    await run("2026-12-24T19:00:00Z", [vendor, visitor]);
+    expect(await run("2026-12-25T19:00:00Z", [vendor])).toEqual(card);
+  });
+
+  it("is a free one before any other (made up)", async () => {
+    const free = now(visitor, "active", { is_free: true, price_min: null });
+    expect(await run("2026-12-25T19:00:00Z", [vendor, free])).toEqual(card);
+  });
+
+  it("is the cheaper of two whose titles hardly differ, which the older pass folds (made up)", async () => {
+    const title = "Biologics Manufacturing Asia 2027 (#BMA) | BioPharma | Asia";
+    const listed = [
+      now(vendor, "active", { title: `${title} (SG)` }),
+      now(visitor, "duplicate", { title }),
+    ];
+    expect(await run("2026-12-25T19:00:00Z", listed)).toEqual(card);
+    expect(await dedupAgain()).toEqual(card);
+  });
+
+  // The order without the prices: the one that the site shows, else the first.
+  it.each([
+    ["a price that is not known", { price_min: null }],
+    ["prices in two currencies", { currency: "USD" }],
+    ["one price for both", { price_min: 4895 }],
+  ])("stays the one that it was with %s", async (_what, change) => {
+    for (const status of [
+      { vendor: "active", visitor: "duplicate" },
+      { vendor: "duplicate", visitor: "active" },
+    ]) {
+      db.reset();
+      const listed = [now(vendor, status.vendor), now(visitor, status.visitor, change)];
+      expect(await run("2026-12-25T19:00:00Z", listed)).toEqual(status);
+      expect(await dedupAgain()).toEqual(status);
+    }
+  });
+
+  it("is the vendor's when the visitor's is sold out", async () => {
+    const gone = now(visitor, "active", { is_sold_out: true });
+    const other = { vendor: "active", visitor: "duplicate" };
+    expect(await run("2026-12-25T19:00:00Z", [gone, vendor])).toEqual(other);
+    expect(await dedupAgain()).toEqual(other);
+  });
+
+  it("asks for prices only when one conference has two tickets", async () => {
+    const reads = async (...listed: EventRow[]) => {
+      db.reset();
+      await run("2026-12-25T19:00:00Z", listed);
+      return db.requests.filter(({ op, table }) => op === "select" && table === "events").length;
+    };
+    const alone = await reads(vendor, now(visitor, "active", { description: "Another text" }));
+    expect(await reads(vendor, visitor)).toBe(alone + 1);
+  });
+
+  it("fails and changes no row when the prices cannot be read", async () => {
+    db.reset({ events: [now(vendor, "active"), now(visitor, "duplicate")] });
+    let reads = 0;
+    db.fault = ({ op, table }) =>
+      op === "select" && table === "events" && ++reads === 3 ? { error: READ_TIMEOUT } : undefined;
+    await expect(dedup()).rejects.toThrow("Failed to fetch the prices");
+    expect(statuses()).toEqual({ vendor: "active", visitor: "duplicate" });
+  });
+});
+
 describe("two sessions of one source with one title on one UTC day (#789)", () => {
   const event = (id: string, start_time: string, overrides: Partial<EventRow> = {}) =>
     makeEvent({
@@ -614,38 +788,6 @@ describe("two sessions of one source with one title on one UTC day (#789)", () =
   const noon = event("noon", "2027-01-16T04:00:00+00:00");
   const three = event("three", "2027-01-16T07:00:00+00:00");
 
-  /**
-   * A run of the source that lists `listed`, and then dedup. It stores each event ten
-   * seconds after the one before, as a run does that sends several requests.
-   */
-  async function run(started_at: string, listed: EventRow[], outcome: object = {}) {
-    const after = (seconds: number) =>
-      new Date(Date.parse(started_at) + seconds * 1000).toISOString();
-    for (const [i, row] of listed.entries()) {
-      const updated_at = after(10 + 10 * i);
-      const stored = db.rows("events").find(({ id }) => id === row.id);
-      if (stored) stored.updated_at = updated_at;
-      else db.rows("events").push({ ...row, created_at: updated_at, updated_at });
-    }
-    db.rows("scraper_runs").push({
-      id: started_at,
-      source: "nlb",
-      started_at,
-      finished_at: after(60),
-      events_found: listed.length,
-      status: "success",
-      ...outcome,
-    });
-    trigger.now = after(300);
-    await dedup();
-    return statuses();
-  }
-  /** Dedup once more on the same day, twenty minutes later. */
-  async function dedupAgain() {
-    trigger.now = new Date(Date.parse(trigger.now) + 20 * 60_000).toISOString();
-    await dedup();
-    return statuses();
-  }
   const both = { noon: "active", three: "active" };
 
   it("shows both on the day they are new, and on the days after", async () => {
