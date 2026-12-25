@@ -244,6 +244,8 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     ["a child, and an adult comes with one", ["Child: S$20", "Adult & Child Bundle: S$35"]],
     ["a child, and an adult pays for both", ["Child: S$20", "Adult & Child: S$35"]],
     ["children and their parents", ["Kids & Parents: S$20 each", "VIP: S$35"]],
+    ["teenagers and all above", ["Teens & above: S$20", "Premium: S$35"]],
+    ["all, and the page has a VIP's alone", ["General Admission: see below", "VIP: S$35"]],
   ])("when it is that of a ticket for %s (made up)", async (_, lines) => {
     expect(await lowest(made(20, 80, ...lines))).toBe(20);
   });
@@ -282,8 +284,13 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     expect(await lowest(next)).toBe(20);
   });
 
-  // A presale ends, and its tickets are on sale at the same price.
+  // Only the price of an early bird ends: after a sale for a few the tickets are on sale to all.
   it.each([
+    [["Priority Sale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "VIP Package", "S$188"]],
+    [["Priority booking until 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["UOB Cardmembers: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["Early access: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "Suites: S$188"]],
+    [["Standard: S$98 (exchange until 20 Dec 2026)", "Suites: S$188"]],
     [["Presale: 1 Dec 2026 - 3 Dec 2026", "Cat 2: S$98", "", "VIP: S$188"]],
     [["Pre-sale", "1 Dec 2026, 10am - 3 Dec 2026, 10am", "Cat 2: S$98", "", "VIP: S$188"]],
     [
@@ -295,7 +302,7 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
         "Lounge: S$150",
       ],
     ],
-  ])("when it stands below the days of a presale that is over: %s (made up)", async (lines) => {
+  ])("when it stands beside the days of a sale that is over: %s (made up)", async (lines) => {
     expect(await lowest(made(98, 188, ...lines))).toBe(98);
   });
 
@@ -304,21 +311,27 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     ["a ticket with a voucher", ["Child: S$20", "Standard with a drink voucher: S$25"]],
     ["lessons", ["Child: S$20", "Package of 4 lessons: S$35"]],
     ["a price above the highest", ["Child: S$20", "Adult: S$90"]],
+    ["a family of 4", ["Child: S$20", "Family of 4: S$38"]],
+    ["a couple", ["Child: S$20", "Couple: S$38"]],
+    ["a table", ["Child: S$20", "Table for 4: S$38"]],
+    ["a class for six", ["Child: S$20", "Adult (private class for 6): S$80"]],
   ])(
     "and the digest says so, when it is a child's and the next is that of %s (made up)",
     async (_, lines) => {
       await priceOf(made(20, 80, ...lines));
       const { text } = await renderHealthDigest({ structureWarnings: drainStructureWarnings() });
       expect(text).toContain(
-        "⚠️ Watch (1):\n  - sistic: show1027: one adult cannot buy a ticket for its lowest price, S$20, " +
-          "and it is not clear from the page what one costs, so the site keeps that price.",
+        "⚠️ Watch (1):\n  - sistic: show1027: its page does not say that one adult can buy a ticket for its " +
+          "lowest price, S$20, nor what one costs, so the site keeps that price.",
       );
     },
   );
 
   it.each([
     ["is raised", ["Child: S$20", "Adult: S$30"]],
+    ["is raised past that of a sale that is over", ["Early Bird until 20 Dec 2026: S$20", "S$30"]],
     ["is that of every ticket", ["Child: S$20", "Student: S$30"]],
+    ["is that of a senior", ["Seniors 60 & above: S$20", "Standard: S$30"]],
     ["is that of anyone", ["Standard: S$20", "Family Room: S$45"]],
   ])("and the digest says nothing, when it %s (made up)", async (_, lines) => {
     await priceOf(made(20, 80, ...lines));

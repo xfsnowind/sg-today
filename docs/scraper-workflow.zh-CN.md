@@ -2022,6 +2022,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     | 某个星期几写了不到三个日期，或者不超过名单首尾日期之间场次的一半 | “9 Jan – Album Launch”、“16 Jan – Special Guest” |
     | 这样写到的星期几不超过一半 | 四个周六有嘉宾，另有一行 “Every Friday: resident trio” |
     | 有一行日期读不懂，或者别的行里提到要去掉的那天 | “15 & 16 Jan (TBC)”、“James Flynn – 15 & 16 Jan” |
+    | 有一个日期不存在，或者和写的星期几对不上 | “30 Feb – Nesia”；16 日是周六，却写 “Fri, 16 Jan” |
+    | 写了其他晚上也有演出，或者这几个星期几由驻场乐队演 | “All other nights: The House Band” |
 
   - 名单没写到的星期几，场次照旧保留：“Every Sunday – Open Jam”。“2 Jan – Sold out” 说明那天有
     演出，但不算名单里的日期。
@@ -2029,6 +2031,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   - 摘要邮件在 No action needed 里用一行写出去掉了哪些场次；在 Watch 里写出哪一行让名单没有用上，
     以及名单里哪个日期没有每周的演出（这天不加场次）。
   - 订票日历里也有日期，但它在排队页后面，抓取时读不到。
+  - **已知限制：** 只在周六演的活动，写了三个特别场就会被当成名单（“2 Jan – New Year Special”、
+    “16 Jan – Anniversary Night”、“30 Jan – Closing Party”）。没写年份的名单在页面上留了半年以上，
+    会被当成下一年的。
 - **年份写错的场次不要（#834）。** `lite_believermusicguitarcajon0605feb2026` 演到
   2027-03-31，页面却有一场写成 "Wed, 09 Dec 2029"，于是网站会一直列到那一天。比演期晚半年
   （183 天）以上的场次不存，也不用来定结束时间。没有别的场次时，活动就没有场次，按整段演期列出。
@@ -2062,7 +2067,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   的数值。
 - **最低价是一个成人今天能单独买到的票（#892）。** `ordinaryFloor` 检查
   前面几步得出的数。如果它是儿童、学生、长者、会员、套票或狗的价格，是
-  已经结束的优惠（“Valid until 20 Dec 2026”，或者日期写在价格上面一行），
+  已经结束的早鸟价（“Early Bird until 20 Dec 2026”，或者日期写在价格上面一行），
   或者页面上根本没有这个数，最低价就改成页面上其余票里最便宜的一种。
   只抬高，绝不超过 `price_max`。
   - 页面没有别的票时不变：两张一套（`cnyws0127a`）、只有会员价
@@ -2071,10 +2076,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
     说明不算，例如 “Cat 2: S$28 (children below 2 need no ticket)”。
   - 其余票里最便宜的那种也可能只卖给一部分人时，不变（#903）：一行里写了
     “Standard: S$30 / Students: S$20”、“Kids Trial Class”，或者可能是两个人一起的
-    “Adult & Child”。摘要邮件在 Watch 里写出这样的活动。
+    “Adult & Child”。那种票是给几个人的，或者不只是看演出时，也不变：家庭票、
+    双人票、整桌、套餐、VIP。摘要邮件在 Watch 里写出这样的活动。
   - 票名里的 fee、voucher、deposit 说的是票价含什么，不是谁能买：“General Admission
     (incl. booking fee): S$25” 不变。课程套票是一个人买的：“Package of 4 sessions”。
-    预售结束不等于这个价格结束。
+    只有早鸟价会随日期结束。预售、优先购票、持卡人专场结束之后，票向所有人开放。
   - 贵一倍以上的票，票名要写明是成人票。和 “Child: S$12” 并列的 “Family Room:
     S$45” 不是一个人的票。
   - `nyecruise1226` 在 listing 里是 S$295 到 S$315，没算 10% 服务费和 9% 消费税；页面上

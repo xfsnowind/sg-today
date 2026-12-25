@@ -2379,6 +2379,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     | has for a weekday less than three dates, or at most half of its shows from the first date to the last | "9 Jan – Album Launch", "16 Jan – Special Guest" |
     | has such dates for at most half of its weekdays | four Saturdays with a guest, and "Every Friday: resident trio" |
     | has a dated line that is not read, or a day of a missing show in another line | "15 & 16 Jan (TBC)", "James Flynn – 15 & 16 Jan" |
+    | has a date that does not exist or is on another weekday | "30 Feb – Nesia", "Fri, 16 Jan" when the 16th is a Saturday |
+    | names all other nights, or a house band for these weekdays | "All other nights: The House Band" |
 
   - A weekday that the line-up does not have keeps its shows: "Every Sunday – Open Jam". "2 Jan – Sold
     out" says that there is a show, and does not count as a date of the line-up.
@@ -2388,6 +2390,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     Watch for the line that keeps a line-up from being used, and for a date of the line-up without a
     weekly show, which gives none.
   - The booking calendar has the dates too, but it is behind a queue page, so no run reads it.
+  - **Known limits:** three special nights of a show on Saturdays look like a line-up ("2 Jan – New Year
+    Special", "16 Jan – Anniversary Night", "30 Jan – Closing Party"). A line-up without years that
+    stays on the page for more than half a year is read as that of the next year.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
   A show more than half a year (183 days) after the run gives no session and no end. An event
@@ -2431,9 +2436,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (or an event without a detail this run) keeps the listing figure.
 - **The floor is a ticket that one adult can buy alone, today (#892).**
   `ordinaryFloor` looks at what the passes before it end with. When that
-  is the price of a child, student, senior, member, bundle or dog, of a
-  sale that is over ("Valid until 20 Dec 2026", or the days on a line
-  above the prices), or no number of the page at all, the floor is the
+  is the price of a child, student, senior, member, bundle or dog, of an
+  early bird that is over ("Early Bird until 20 Dec 2026", or the days on a
+  line above the prices), or no number of the page at all, the floor is the
   cheapest other ticket of the page. Raise-only, never above `price_max`.
   - It stands when the page has no other ticket: a bundle of two
     (`cnyws0127a`), a member's price alone (`lite_travelsketchingworkshop01`).
@@ -2442,12 +2447,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     (children below 2 need no ticket)".
   - It stands when the cheapest other ticket may be for a few too (#903):
     "Standard: S$30 / Students: S$20" on one line, "Kids Trial Class", or
-    "Adult & Child", which can be for both together. The digest names such an
-    event under Watch.
+    "Adult & Child", which can be for both together. So it does when that
+    ticket is for more than one or for more than the show: a family, a couple,
+    a table, a package, a VIP. The digest names such an event under Watch.
   - A fee, a voucher or a deposit in a name says what the price includes, and
     not who can buy it: "General Admission (incl. booking fee): S$25" stays.
-    A course is for one person, "Package of 4 sessions". A price does not end
-    with its presale.
+    A course is for one person, "Package of 4 sessions". Only an early bird's
+    price ends with its days. After a presale, a priority sale or one for
+    cardmembers the tickets are on sale to all.
   - A ticket for more than double has to be an adult's by its name. Beside
     "Child: S$12", "Family Room: S$45" is no ticket for one.
   - `nyecruise1226` is listed at S$295 to S$315, without the service charge
