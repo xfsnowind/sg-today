@@ -98,6 +98,7 @@ describe("one event with a sign-up page in several communities", () => {
     ...at("2026-08-09 08:00", "2026-08-09 09:30"),
     text: FIESTA.replaceAll("Fiesta", "Briskwalk"),
   };
+  const sports = at("2027-01-16 08:00", "2027-01-16 12:00");
 
   it.each<[string, Listing[]]>([
     [
@@ -163,7 +164,7 @@ describe("one event with a sign-up page in several communities", () => {
       ],
     ],
     [
-      "a date in front, behind, and not at all",
+      "a date in front, behind, and not at all (the text is made up)",
       [
         {
           title: "SG61 Tampines GRC Briskwalk (Tampines Boulevard)",
@@ -182,8 +183,55 @@ describe("one event with a sign-up page in several communities", () => {
         },
       ],
     ],
+    [
+      "a month and a year, which are no 26th (the text is made up)",
+      [
+        {
+          title: "Ang Mo Kio-Hougang Acacia RN - Singapore Food Expo (May 26)",
+          by: "Ang Mo Kio-Hougang Acacia RN",
+          text: FIESTA,
+          ...at("2026-05-30 11:00", "2026-05-30 15:00"),
+        },
+        {
+          title: "Singapore Food Expo (Yuhua)",
+          by: "Yuhua CC",
+          text: FIESTA,
+          ...at("2026-05-30 11:00", "2026-05-30 15:00"),
+        },
+      ],
+    ],
+    [
+      "one day written in four ways (made up)",
+      [
+        {
+          title: "Family Sports Fiesta (Yuhua) - 16 January 2027",
+          by: "Yuhua CC",
+          text: FIESTA,
+          ...sports,
+        },
+        {
+          title: "20270116 Family Sports Fiesta (Pioneer)",
+          by: "Pioneer CC",
+          text: FIESTA,
+          ...sports,
+        },
+        {
+          title: "Family Sports Fiesta (Nanyang) 16 Jan 27",
+          by: "Nanyang CC",
+          text: FIESTA,
+          ...sports,
+        },
+        {
+          title: "Family Sports Fiesta (Jurong Spring) 16.1.27",
+          by: "Jurong Spring CC",
+          text: FIESTA,
+          ...sports,
+        },
+      ],
+    ],
   ])("%s", async (_, listings) => {
     expect(await shown(...listings)).toHaveLength(1);
+    expect(await shown(...[...listings].reverse())).toHaveLength(1);
   });
 });
 
@@ -229,6 +277,58 @@ describe("what two places hold is two events (#852)", () => {
         },
         {
           title: "Learn Digital Smartphone Photography Basics With Friends | Bishan Library",
+          ...telling,
+        },
+      ],
+    ],
+    [
+      "libraries that only the text names",
+      [
+        {
+          title: "Library Learning Journey",
+          description: "📍 Serangoon Library — About the Programme",
+          ...at("2027-01-08 11:30", "2027-01-08 13:00", "nlb"),
+        },
+        {
+          title: "Library Learning Journey",
+          description: "📍 Clementi Library — About the Programme",
+          ...at("2027-01-08 11:30", "2027-01-08 13:00", "nlb"),
+        },
+      ],
+    ],
+    [
+      "libraries that only the text names, behind a title that ends like a place",
+      [
+        {
+          title: "Police Pals @ Libraries",
+          description: "📍 Central Library — About the Event",
+          ...at("2026-11-21 11:30", "2026-11-21 12:00", "nlb"),
+        },
+        {
+          title: "Police Pals @ Libraries",
+          description: "📍 Tampines Library",
+          ...at("2026-11-21 11:30", "2026-11-21 12:00", "nlb"),
+        },
+      ],
+    ],
+    [
+      "two libraries, one with all the words of the other (made up pair)",
+      [
+        { title: "Toploader Jam | Jurong Library", ...telling },
+        { title: "Toploader Jam | Jurong West Library", ...telling },
+      ],
+    ],
+    [
+      "places that only the title names, while the page says Others",
+      [
+        {
+          title: "Kelab Membaca Ilham Pustaka @ Wisma Geylang Serai",
+          description: "📍 Others — About the Event",
+          ...telling,
+        },
+        {
+          title: "Kelab Membaca Ilham Pustaka @ Our Tampines Hub",
+          description: "📍 Others — About the Event",
           ...telling,
         },
       ],
@@ -444,6 +544,24 @@ describe("what two places hold is two events (#852)", () => {
     expect(await shown(...[...listings].reverse())).toEqual([...titles].reverse());
   });
 
+  it("but one library is one place, wherever its name stands", async () => {
+    const tales = at("2027-01-16 14:00", "2027-01-16 14:45", "nlb");
+    expect(
+      await shown(
+        {
+          title: "Fantastical Tales at Bishan Library",
+          description: "📍 N/A — About the Event",
+          ...tales,
+        },
+        {
+          title: "Fantastical Tales",
+          description: "📍 Bishan Library — About the Event",
+          ...tales,
+        },
+      ),
+    ).toHaveLength(1);
+  });
+
   it("but one name of a place in the other is one place", async () => {
     const course = "This Is Home - Voice & Keyboard Playing For Beginners";
     const novena = at("2026-12-23 10:00", "2026-12-23 11:00", "sistic");
@@ -639,7 +757,45 @@ describe("the card that stays is one that the reader can go to", () => {
 });
 
 describe("two events that stay two", () => {
+  const christmas = at("2026-12-18 19:00", "2026-12-19 22:00");
   it.each<[string, Listing[]]>([
+    [
+      "two lessons of one club that only their Chinese names tell apart (made up)",
+      [
+        {
+          title: "Digital Club @ Ayer Rajah - 加入数码益终身: 数码俱乐部",
+          by: "Ayer Rajah CC",
+          ...at("2027-01-12 10:00", "2027-01-12 12:00"),
+        },
+        {
+          title: "Digital Club @ Ayer Rajah - 设置和使用智能设备",
+          by: "Ayer Rajah CC",
+          ...at("2027-01-12 10:00", "2027-01-12 12:00"),
+        },
+      ],
+    ],
+    [
+      "a party of one club, and the one whose title names the next day (made up)",
+      [
+        { title: "Christmas Party", by: "Yuhua CC", ...christmas },
+        { title: "Christmas Party (19 Dec)", by: "Yuhua CC", ...christmas },
+      ],
+    ],
+    [
+      "two runs of one class of a club, each with its days in the title (made up)",
+      [
+        {
+          title: "Line Dance (5, 12 Jan 2027)",
+          by: "Yuhua CC",
+          ...at("2027-01-05 10:00", "2027-01-12 12:00"),
+        },
+        {
+          title: "Line Dance (6, 13 Jan 2027)",
+          by: "Yuhua CC",
+          ...at("2027-01-05 10:00", "2027-01-13 12:00"),
+        },
+      ],
+    ],
     [
       "the afternoon and the evening of one club",
       [
