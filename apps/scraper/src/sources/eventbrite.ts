@@ -16,6 +16,7 @@ import {
   hasLocationSignal,
   isLocatedInSingapore,
   isSingaporeEvent,
+  listedTimes,
   readTicketClasses,
   selectDescriptionCandidates,
   startsAfterRun,
@@ -536,7 +537,9 @@ async function collectEventbrite(): Promise<PartlyCollected> {
           `from ${sgtDate(candidates[MAX_DESC_FETCHES].event.start_time)} on, ${keepTimes}`,
         url: EVENT_URL,
       }));
-      for (const { event } of candidates.slice(toDescribe.length)) event._descriptionUnread = true;
+      for (const { eb, event } of candidates.slice(toDescribe.length)) {
+        event._descriptionUnread = listedTimes(eb);
+      }
       console.log(
         `[eventbrite] Fetching descriptions for ${toDescribe.length} events (${candidates.filter((c) => c.reason === "midnight").length} midnight, ${candidates.filter((c) => c.reason === "multi-day").length} multi-day)`,
       );
@@ -581,7 +584,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
         const { eb, event, reason } = candidate;
         const fullDesc = await descriptionOf(candidate);
         if (fullDesc === undefined) {
-          event._descriptionUnread = true;
+          event._descriptionUnread = listedTimes(eb);
           unread++;
           continue;
         }
@@ -632,7 +635,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
                 parsedSchedule.end,
               ),
           );
-          appendDescriptionExcerpt(event, fullDesc);
+          appendDescriptionExcerpt(event, eb, fullDesc);
           console.log(
             `[eventbrite] Parser enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
           );
@@ -691,7 +694,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             }
             applyDescribedTimes(event, cached.startTime, cached.endTime);
             event.review_status = "auto_resolved";
-            appendDescriptionExcerpt(event, fullDesc);
+            appendDescriptionExcerpt(event, eb, fullDesc);
             console.log(
               `[eventbrite] cache hit: "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
@@ -729,7 +732,7 @@ async function collectEventbrite(): Promise<PartlyCollected> {
             applyDescribedTimes(event, readStart, readEnd);
             event.review_status = "auto_resolved";
             event.deepseek_response = ds as unknown as Record<string, unknown>;
-            appendDescriptionExcerpt(event, fullDesc);
+            appendDescriptionExcerpt(event, eb, fullDesc);
             console.log(
               `[eventbrite] DeepSeek enriched "${event.title.slice(0, 40)}" (${reason}) → ${event.start_time}`,
             );
