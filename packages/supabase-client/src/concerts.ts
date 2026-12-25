@@ -17,8 +17,8 @@ export interface ConcertQuery {
   category?: string;
   search?: string;
   /**
-   * Restrict to one scraper source. Added for the /concerts SSR payload:
-   * a bounded read ordered by `on_sale_at` contained ZERO thekallang rows
+   * Restrict to one scraper source, for a second read beside one with a `limit`:
+   * that one, ordered by `on_sale_at`, contained ZERO thekallang rows
    * (every headliner has a null release time, so they sort to the tail of
    * ~250), and ordering by `start_time` instead still cut 19 of 22 because
    * 100 chronological rows only reach a month out. Fetching the headliners
@@ -29,7 +29,10 @@ export interface ConcertQuery {
   orderBy?: "start_time" | "on_sale_at";
   offset?: number;
   limit?: number;
-  /** Read every concert instead of one page of `limit`. Not for a server page. */
+  /**
+   * Read every concert instead of one page of `limit`. A server page puts only
+   * some of them in its HTML (`prefetchConcerts`).
+   */
   fetchAll?: boolean;
   /** Dev-only clock, see `readClock`. */
   mockDate?: string;

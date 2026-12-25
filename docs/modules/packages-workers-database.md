@@ -77,7 +77,7 @@ Line counts: `git ls-files packages workers supabase wrangler.toml | grep -v -E 
 | `packages/types/src/index.ts` | Barrel | re-exports | 7 |
 | `packages/supabase-client/src/events.ts` | The two queries of a date view, built from its plan | `getEvents` | 137 |
 | `packages/supabase-client/src/read-plan.ts` | What a date view, or one part of it, reads and what it drops. Pure | `EventFilters`, `ViewPart`, `ReadPlan`, `planEventRead`, `rowsToShow` | 178 |
-| `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 204 |
+| `packages/supabase-client/src/concerts.ts` | The upcoming concerts, each run as one row at its next performance | `getConcerts`, `ConcertQuery` | 207 |
 | `packages/supabase-client/src/query.ts` | What both reads share: the clock, the search filter, one page or the walk to the end | `EventPage`, `RowPage`, `readClock`, `searchFilter`, `readPage`, `readToEnd` | 121 |
 | `packages/supabase-client/src/date-window.ts` | The SGT window of a preset or a `from`/`to` range | `getDateRange`, `getCustomRange`, `DAY_MS` | 78 |
 | `packages/supabase-client/src/occurrence-row.ts` | One occurrence of a recurring event as an `Event` row | `occurrenceRow`, `extractSGTTime`, `startMs`, `OccurrenceTimes` | 65 |

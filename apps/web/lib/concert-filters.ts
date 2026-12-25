@@ -73,6 +73,9 @@ export function matchesConcertFilter(e: Event, key: ConcertFilterKey | null, now
   return sinceRelease <= JUST_ON_SALE_DAYS;
 }
 
+/** How many concerts "All" and each chip stand for. */
+export type ConcertCounts = Record<ConcertFilterKey | "all", number>;
+
 /** The non-chip axes a chip count must already respect. */
 export type ConcertScope = {
   /** Lowercased search term, matched against title and description. */
@@ -156,7 +159,7 @@ export function concertFilterCounts(
   events: Event[],
   now: Date,
   scope: ConcertScope = {},
-): Record<ConcertFilterKey, number> & { all: number } {
+): ConcertCounts {
   const scoped = applyConcertScope(events, scope);
   return {
     all: scoped.length,
@@ -165,3 +168,22 @@ export function concertFilterCounts(
     "has-tickets": scoped.filter((e) => matchesConcertFilter(e, "has-tickets", now)).length,
   };
 }
+
+/** The counts of lists that share no concert, as one. */
+export function addCounts(...lists: ConcertCounts[]): ConcertCounts {
+  const total = (key: keyof ConcertCounts) => lists.reduce((sum, counts) => sum + counts[key], 0);
+  return {
+    all: total("all"),
+    "opening-soon": total("opening-soon"),
+    "on-sale-recent": total("on-sale-recent"),
+    "has-tickets": total("has-tickets"),
+  };
+}
+
+/**
+ * How many concerts of each section the HTML of /concerts does not hold. Every number on
+ * the page adds them to the concerts it has, until the browser has read all of them (#881).
+ */
+export type ConcertsLeftOut = Record<"stadium" | "rest", ConcertCounts>;
+
+export const NO_CONCERTS_LEFT_OUT: ConcertsLeftOut = { stadium: addCounts(), rest: addCounts() };

@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { getServerSupabase } from "@/lib/supabase-server";
-import type { Event } from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { absoluteUrl, pageMetadata } from "@/lib/page-metadata";
 import { stopDeployOnFailedRead } from "@/lib/prerender-read";
@@ -12,7 +11,7 @@ import {
   StaticBreadcrumbJsonLd,
 } from "@/components/json-ld";
 import { StaticEventsForCrawlers } from "@/components/static-events";
-import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
+import { EMPTY_CONCERTS, prefetchConcerts } from "@/lib/prefetch-concerts";
 import { ConcertsClient } from "./concerts-client";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
@@ -23,27 +22,6 @@ import { ConcertsClient } from "./concerts-client";
 // client re-filters against a live clock (see concerts-client.tsx); this fetch
 // exists for SEO and first paint.
 export const dynamic = "force-static";
-
-/**
- * Server-side ceiling. `fetchAll` is deliberately NOT set: `ConcertQuery`
- * documents that a server page should not use it because the payload
- * is embedded in the rendered output, and this page's HTML ships to every
- * visitor. The client refetches the complete set on mount.
- *
- * 🚨 A LIMIT interacts badly with `orderBy: "on_sale_at"`. Every thekallang
- * headliner has `on_sale_at = null`, so a release-time sort with nulls last
- * puts all of them at the TAIL of ~250 rows — and at limit 100 the SSR payload
- * contained ZERO of them (measured). First paint, the JSON-LD and
- * `StaticEventsForCrawlers` all showed community karaoke instead of Post
- * Malone, so crawlers and LLMs saw the wrong page entirely. `rankConcertList`
- * therefore has to run on the SERVER too, not just after hydration — but
- * ordering alone cannot fix a truncated fetch, so the headliners are fetched
- * explicitly (see `fetchHomeConcerts`).
- */
-const SSR_LIMIT = 100;
-
-/** Headliner rows are few (measured 19) and must never be truncated away. */
-const HEADLINER_SSR_LIMIT = 40;
 
 export async function generateMetadata({
   params,
@@ -64,15 +42,9 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
   const { locale } = await params;
   const tSeo = await getTranslations({ locale, namespace: "seo" });
   const tNav = await getTranslations({ locale, namespace: "nav" });
-  let initialEvents: Event[] = [];
-  let initialCount = 0;
-
+  let concerts = EMPTY_CONCERTS;
   try {
-    const { concerts, dbMatchCount } = await fetchHomeConcerts(getServerSupabase(), {
-      limits: { main: SSR_LIMIT, headliners: HEADLINER_SSR_LIMIT },
-    });
-    initialEvents = concerts;
-    initialCount = dbMatchCount;
+    concerts = await prefetchConcerts(getServerSupabase());
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client renders the empty state if the prefetch fails.
@@ -90,18 +62,22 @@ export default async function ConcertsPage({ params }: { params: Promise<{ local
         url={absoluteUrl("/concerts", locale)}
         name={tSeo("concertsCollection")}
         description={tSeo("concertsCollectionDescription")}
-        itemCount={initialCount}
+        itemCount={concerts.count}
         locale={locale}
       />
       {/* Concerts emit MusicEvent (a schema.org subtype of Event) via
           buildEventSchema's performer-derived type, so this list is eligible
           for music-specific rich results. */}
-      <EventListJsonLd events={initialEvents} pageTitle={tSeo("concertsList")} locale={locale} />
+      <EventListJsonLd events={concerts.events} pageTitle={tSeo("concertsList")} locale={locale} />
       <StaticEventsForCrawlers
-        events={initialEvents.slice(0, 30)}
+        events={concerts.events.slice(0, 30)}
         heading="Upcoming concerts and live music in Singapore"
       />
-      <ConcertsClient events={initialEvents} browseAllSlot={<BrowseAllNav locale={locale} />} />
+      <ConcertsClient
+        events={concerts.events}
+        leftOut={concerts.leftOut}
+        browseAllSlot={<BrowseAllNav locale={locale} />}
+      />
     </>
   );
 }
