@@ -387,7 +387,7 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
 const SITEMAP_URL = "https://www.sentosa.com.sg/sitemap.xml";
 const PAGE_CONCURRENCY = 3;
-/** At most one request a second, as `docs/legal-compliance-audit.md` sets for sentosa. */
+/** One request a second on average, as `docs/legal-compliance-audit.md` sets for sentosa. */
 const BATCH_PAUSE_MS = PAGE_CONCURRENCY * 1000;
 const DAY_MS = 86_400_000;
 
