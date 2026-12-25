@@ -11,7 +11,8 @@
  *
  * It downloads the public container (or reads the saved one) and drives it in
  * an offline browser. Every request of the page is answered here, so GA4
- * receives nothing. Exit code 1 means the counts are wrong.
+ * receives nothing. Exit code 1 means the counts are wrong, or that the check
+ * could not run.
  */
 import { readFileSync } from "node:fs";
 import { chromium } from "@playwright/test";
@@ -97,9 +98,11 @@ try {
 const expected = [`${SITE}/`, `${SITE}/exhibitions`, `${SITE}/zh/exhibitions`];
 console.log(views.map((url) => `page_view ${url}`).join("\n") || "no page_view was sent");
 if (JSON.stringify(views) !== JSON.stringify(expected)) {
-  console.error(
-    `FAIL: expected ${expected.length} page views, got ${views.length}. In the GA4 admin open Data streams → Enhanced measurement → Page views → Show advanced settings, and check that "Page changes based on browser history events" is off.`,
-  );
+  const why =
+    views.length > expected.length
+      ? 'In the GA4 admin open Data streams → Enhanced measurement → Page views → Show advanced settings, and check that "Page changes based on browser history events" is off.'
+      : "Is the measurement id right, and is the saved container the one of this id?";
+  console.error(`FAIL: expected ${expected.length} page views, got ${views.length}. ${why}`);
   process.exit(1);
 }
 console.log("OK: one page view per page, none for a filter");

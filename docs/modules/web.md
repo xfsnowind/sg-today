@@ -285,7 +285,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `postcss.config.mjs`, `next-env.d.ts` | Tailwind v4 PostCSS plugin, Next's generated type references | default, n/a | 6, 6 |
 | `playwright.config.ts` | E2E projects (the `gate` no-data check and `prewarm` run first), base URL, dev-server start, and the JSON report CI reads for the skip count (the specs are documented with the tests) | default | 113 |
 | `scripts/check-prerender.mjs` | Build gate over the Vercel output | n/a | 240 |
-| `scripts/check-ga4-page-views.mjs` | Manual check that GA4 counts each page view once | n/a | 105 |
+| `scripts/check-ga4-page-views.mjs` | Manual check that GA4 counts each page view once | n/a | 108 |
 | `scripts/prime-vercel-project.mjs` | `.vercel/project.json` stub | n/a | 36 |
 | `scripts/check-link-imports.sh` | Bans `next/link` outside admin, run by `lint` | n/a | 29 |
 | `messages/en.json`, `messages/zh.json` | UI strings, same key tree | n/a | 571, 571 |
