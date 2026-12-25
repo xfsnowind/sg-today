@@ -117,8 +117,8 @@ def main() -> int:
         help=(
             "Comma-separated method order to try. Default: all 5 methods in the "
             "standard fallback sequence. For known-good platforms specify ONE method "
-            "to avoid the 4-method accumulation bug — see SKILL.md 'Per-platform "
-            "known-good methods' for the per-platform recommended value."
+            "to avoid the 4-method accumulation bug — see SKILL.md 'Pasting the "
+            "caption' for the recommended value."
         ),
     )
     args = parser.parse_args()

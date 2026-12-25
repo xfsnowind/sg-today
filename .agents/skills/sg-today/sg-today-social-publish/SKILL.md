@@ -1,6 +1,6 @@
 ---
 name: sg-today-social-publish
-description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". Also use it to replace an already-scheduled RedNote post or edit an already-published one ("replace Friday's 小红书 post", "fix the published note's caption", "swap the slides on the live note"). **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook is NOT handled here either** — its caption is still generated upstream but is posted by hand (Threads was dropped on 2026-10-01). Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
+description: Publish pre-generated SG Today social posts to Xiaohongshu (RedNote) by walking the rendered carousel images + caption through the platform's web composer using CDP browser automation, setting the location to 新加坡 and arming XHS's own 定时发布 timer at the theme's slot. The post is SCHEDULED, not saved as a draft — it goes public unattended, so the human review happens BEFORE the run. Reads from `apps/scraper/output/social/{date}/rednote/{theme}/`. Use whenever the user wants to "publish today's social post", "push to RedNote", "schedule the 小红书 post", "upload the weekend-guide post to 小红书", or any phrasing that means "take the rendered post.json + images + caption.md and queue them on the platform". Also use it to replace an already-scheduled RedNote post or edit an already-published one ("replace Friday's 小红书 post", "fix the published note's caption", "swap the slides on the live note"). **Instagram is NOT handled here** — IG reels publish automatically through `/sg-today-ig-schedule` and the Cloudflare worker; route any IG request there. **Facebook is NOT handled here either** — its group posts are written, armed and published through `/sg-today-fb-groups` (Threads was dropped on 2026-10-01). Depends on the `web-access` skill for CDP control and assumes the RedNote account is already logged into the user's daily Chrome.
 ---
 
 # SG Today — Social Publish (Scheduled)
@@ -34,7 +34,7 @@ Upstream skills (`/sg-today-rednote`, `/sg-today-instagram`, `/sg-today-weekly-b
 RedNote is the only platform it drives:
 
 - **Instagram** — its reels publish unattended via `/sg-today-ig-schedule`; the CDP web composer cannot upload a Reel at all.
-- **Facebook** — not automated. Since 2026-10-17 it is per-group posts written by `/sg-today-fb-groups` into `fb-groups/{monday}/`, pasted in by hand: Meta closed group posting to apps. (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
+- **Facebook** — its own schedule. Since 2026-10-17 it is per-group posts written by `/sg-today-fb-groups` into `fb-groups/{monday}/`; once a week is armed, a launchd job publishes them (`social:fb-publish`). (Threads was dropped on 2026-10-01; older `threads/` folders are history only.)
 
 Instagram and RedNote behave the same way: generate → review → schedule → it ships itself.
 
@@ -45,11 +45,11 @@ Trigger on phrases like:
 - "Publish today's post to RedNote / 小红书"
 - "Schedule the 09-01 tech post on RedNote"
 - "Push the weekend-guide post to 小红书"
-- "Queue the weekend-essentials carousel for its Friday slot"
+- "Queue the weekend-essentials carousel for its Saturday slot"
 - "Replace the scheduled 10-03 小红书 post with the new slides"
 - "Edit the published family note — fix the caption / swap slide 4"
 
-Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook have no automation — say so and point the user at the generated `caption.md` to copy by hand. Threads is no longer generated.
+Do NOT trigger on phrases like "generate the social images" / "write the rednote caption" — those go to `/sg-today-rednote`, which is this skill's *upstream*. Requests aimed at Instagram go to `/sg-today-ig-schedule`. Requests aimed at Facebook go to `/sg-today-fb-groups`. Threads is no longer generated.
 
 ## Invocation
 
@@ -81,7 +81,7 @@ Read from `apps/scraper/output/social/{DATE}/`:
 > format for a reel-first account.
 >
 > **Facebook is not published here either.** Its group posts and cards live in
-> `fb-groups/{monday}/` (`/sg-today-fb-groups`) and are posted by hand. Older
+> `fb-groups/{monday}/` and are published through `/sg-today-fb-groups`. Older
 > `facebook/{theme}/caption.md` files (Page posts reusing the reel) are history.
 
 **RedNote weekend-essentials goes out ONCE, on Saturday 09:00** (owner's call,
@@ -178,7 +178,7 @@ inconsistently to break commands:
 
 `scripts/smart_paste.py` emits a self-checking JS expression that tries break
 methods in order, stops at the first one producing ≥ 80% of the expected newline
-count **and** ≥ 50% of the expected text length, and returns `{method, len, nl, expected, sample}` so the orchestrator can
+count **and** ≥ 50% of the expected text length, and returns `{method, len, nl, expected, expectedLen, sample}` so the orchestrator can
 verify before continuing.
 
 **Pass the single known-good method — never the default 5-method chain.**

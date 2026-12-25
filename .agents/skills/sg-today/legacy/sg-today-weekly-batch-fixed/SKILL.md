@@ -1,15 +1,21 @@
 ---
 name: sg-today-weekly-batch-fixed
-description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg-today-weekly-batch. Use only when the user names this -fixed skill. Batch-generate SG Today social posts for the entire upcoming week — all SEVEN cadence themes (week-preview + tech + family + live-music + friday-night + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 14 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 14 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 7 FB + 7 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 14 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Run it Friday evening or at the weekend: one batch covers the upcoming Sunday through the Friday after it, in feed order next-week (Sun) → week-preview (Mon) → tech (Tue) → family (Wed) → live-music (Thu) → friday-night (Fri 08:00) → weekend-essentials (Fri 17:30), each written to its own publish-date directory (the two Friday themes share the Friday folder) — NOT all under one folder. A Sunday run after 14:30 SGT skips that day's next-week; a Monday–Thursday run is refused with a warning. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all seven themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
+description: FIXED-TEMPLATE PIPELINE — kept for comparison; the default is /sg-today-weekly-batch. Use only when the user names this -fixed skill. Batch-generate SG Today social posts for the entire upcoming week — all SEVEN cadence themes (week-preview + tech + family + live-music + friday-night + weekend-essentials + next-week) × all FOUR platforms (Xiaohongshu + Instagram + Facebook + Threads). Uses a Phase A / Phase B / Phase C / Phase D architecture — Phase A picks events for all 14 (theme × RN/IG) posts SERIALLY in the main thread (so the −5 cross-post dedup penalty in `loadRecentSelectedUrls` fires correctly), then Phase B fans out 14 parallel sub-agents (one per post) to render slides + write captions, then Phase C writes 7 FB + 7 Threads captions in the main thread reusing IG image sets, then Phase D runs the mechanical gates (caption-lint + image-lint) and fans out 14 fresh INDEPENDENT auditors (one per RN/IG post, not the renderer) that view every rendered image and adversarially re-check the 6 axes + persona/tag rules — findings route by blast radius, one slide back to its renderer and anything shared to the main thread, until every post passes (renderer self-audits over-claim, so this independent pass is mandatory). Run it Friday evening or at the weekend: one batch covers the upcoming Sunday through the Friday after it, in feed order next-week (Sun) → week-preview (Mon) → tech (Tue) → family (Wed) → live-music (Thu) → friday-night (Fri 08:00) → weekend-essentials (Fri 17:30, on RedNote Sat 09:00), each written to its own publish-date directory (on Instagram the two Friday themes share the Friday folder) — NOT all under one folder. A Sunday run after 14:30 SGT skips that day's next-week; a Monday–Thursday run is refused with a warning. weekend-guide (Sat) is NOT part of the weekly cadence — ad-hoc only. Use whenever the user wants the full weekly social cadence in a single shot — phrases like "generate next week's posts", "do this week's social", "下周的全部帖子", "weekly batch", "all seven themes", "all four platforms", "rednote + IG + FB + Threads together". Stops at "drafts ready for review" — does NOT auto-sync to R2 or auto-publish.
 ---
 
 # SG Today — Weekly Four-Platform × Seven-Theme Batch
 
 > ⏸ **Instagram PAUSED (owner, 2026-11-28)** — run RedNote jobs only (`--platform rednote`); skip every Instagram step. See `/sg-today-weekly-batch`.
 
+> ⚠ **Newer rules win over the text below.** This skill is kept for comparison only.
+>
+> - **RedNote carries no URL**, in no image, caption or PDF (owner, 2026-10-22, after a note was restricted). The P×S library prints `sgtoday.sg` on its slides and covers, and `social:render-ps` does not check for it. Do not publish a RedNote post rendered here; make it with `/sg-today-rednote`.
+> - **No Threads captions** (dropped 2026-10-01) **and no per-theme Facebook captions** (replaced by `/sg-today-fb-groups`). Skip those steps.
+> - **No 12-hour lead-time cut.** Phase A is the only place that drops events for time; see "lead time" in `../_shared/social-post-self-audit.md`.
+
 One-shot wrapper that produces the entire weekly social cadence for **all four platforms × all seven themes** in a single invocation, following the strategy in `docs/marketing/strategy/overview.md` §2 Social Media Strategy.
 
-**Total output per run:** 6 themes × 4 platforms = **24 caption.md files** + 6 RN image sets + 6 IG image sets (FB and Threads reuse IG images at publish time).
+**Total output per run:** 7 themes × 4 platforms = **28 caption.md files** + 7 RN image sets + 7 IG image sets (FB and Threads reuse IG images at publish time).
 
 **`weekend-guide` (Sat) is not in the weekly cadence** — Friday's `weekend-essentials` already covers the weekend. It still exists in the code for ad-hoc use via `/sg-today-rednote-fixed <theme>` + `/sg-today-instagram-fixed <theme>`.
 
@@ -52,7 +58,7 @@ Phase B  (14 parallel sub-agents) One sub-agent per (theme × platform). Each re
                                   re-query Supabase — they read the pre-selected
                                   list from /tmp/{platform}-{theme}.json.
 
-Phase C  (main thread, serial)    Write 6 facebook/{theme}/caption.md + 6
+Phase C  (main thread, serial)    Write 7 facebook/{theme}/caption.md + 7
                                   threads/{theme}/caption.md by reading each IG
                                   caption + post.json. Pure text — no rendering.
 
@@ -84,7 +90,7 @@ Verify   (main thread)            Check all 28 caption files + 14 image sets exi
 
 **Each theme writes to its own publish-date directory, matching the `overview.md` §2 weekly cadence.** This is what `sg-today-social-publish` expects when it walks the directory tree.
 
-Given the Sunday anchor (see "Resolving the dates" below), the seven themes map to six publish-date directories, in feed order — Friday holds two themes (08:00 and 17:30); nothing publishes Sat except the weekend-essentials repeat:
+Given the Sunday anchor (see "Resolving the dates" below), the seven themes map to six publish-date directories, in feed order — on Instagram Friday holds two themes (08:00 and 17:30) and Saturday only the weekend-essentials repeat; on RedNote `weekend-essentials` publishes on the Saturday (`PLATFORM_DAY_OFFSET`):
 
 | Theme | Publish weekday | Publish date (e.g. run Fri 2026-09-25 → anchor Sun 2026-09-27) | Directory |
 |---|---|---|---|
@@ -94,7 +100,7 @@ Given the Sunday anchor (see "Resolving the dates" below), the seven themes map 
 | `family` | Wed | 2026-09-30 | `apps/scraper/output/social/2026-09-30/{platform}/family/` |
 | `live-music` | Thu | 2026-10-01 | `apps/scraper/output/social/2026-10-01/{platform}/live-music/` |
 | `friday-night` | Fri 08:00 | 2026-10-02 | `apps/scraper/output/social/2026-10-02/{platform}/friday-night/` |
-| `weekend-essentials` | Fri | 2026-10-02 | `apps/scraper/output/social/2026-10-02/{platform}/weekend-essentials/` |
+| `weekend-essentials` | Fri 17:30 (RedNote: Sat 09:00) | 2026-10-02 (RedNote: 2026-10-03) | `apps/scraper/output/social/2026-10-02/instagram/weekend-essentials/` (RedNote: `…/2026-10-03/rednote/weekend-essentials/`) |
 
 **Common mistakes to avoid:**
 
@@ -118,7 +124,7 @@ Given the Sunday anchor (see "Resolving the dates" below), the seven themes map 
 
 Compute these once in Step 0 and pass them through every subsequent step. Use `Asia/Singapore` for all date math.
 
-`resolveBatchAnchor(today, nowHHMM)` and `computePublishDates(anchor)` in
+`resolveBatchAnchor(today, nowHHMM)` and `computePublishDates(anchor, platform)` in
 `src/social/phase-a.ts` do this (unit-tested); `social:phase-a` calls them.
 **Never compute these by hand.**
 
@@ -134,11 +140,11 @@ publish_dates = {
   family:              anchor + 3 days   // Wed
   live-music:          anchor + 4 days   // Thu
   friday-night:        anchor + 5 days   // Fri 08:00
-  weekend-essentials:  anchor + 5 days   // Fri 17:30
+  weekend-essentials:  anchor + 5 days   // Fri 17:30 — on rednote anchor + 6, Sat 09:00
 }
 ```
 
-| Run on (SGT) | anchor | next-week pub | week-preview pub | weekend-essentials pub |
+| Run on (SGT) | anchor | next-week pub | week-preview pub | weekend-essentials pub (RedNote: +1 day) |
 |---|---|---|---|---|
 | Fri 2026-09-25 20:00 | 2026-09-27 | 2026-09-27 | 2026-09-28 | 2026-10-02 |
 | Sat 2026-09-26 | 2026-09-27 | 2026-09-27 | 2026-09-28 | 2026-10-02 |
@@ -148,7 +154,7 @@ publish_dates = {
 
 **Each theme's selection uses its own publish_date as the releaseDate argument to `queryEvents`** — NOT the anchor. This is what keeps the dateFilter window aligned with what the reader sees ("future" relative to the day the post lands in their feed).
 
-`next-week` published Sun needs the Mon–Sun that starts the next day (`dateFilter: "next-week"` resolves the Monday after its release date — which, for a Sunday, is tomorrow). `week-preview` published Mon needs events from Mon onwards. `tech` published Tue needs the rest of the calendar week (`dateFilter: "week"`, clamped to the release date). `family` published Wed needs events from Wed onwards. `live-music` published Thu needs Thu through the weekend (`weekend-lookahead`, the same window `family` uses). `friday-night` published Fri 08:00 needs that evening (`dateFilter: "tonight"` = the release day 17:00 to midnight). `weekend-essentials` published Fri needs the upcoming weekend. Each theme's `queryEvents({ releaseDate: publish_dates[theme], platform })` resolves this automatically — DO NOT pass the anchor as releaseDate for all 7 themes.
+`next-week` published Sun needs the Mon–Sun that starts the next day (`dateFilter: "next-week"` resolves the Monday after its release date — which, for a Sunday, is tomorrow). `week-preview` published Mon needs events from Mon onwards. `tech` published Tue needs the rest of the calendar week (`dateFilter: "week"`, clamped to the release date). `family` published Wed needs events from Wed onwards. `live-music` published Thu needs next week's Mon–Sun (`dateFilter: "next-week"`) plus the shows whose tickets just went on sale (`isTicketNews`). `friday-night` published Fri 08:00 needs that evening (`dateFilter: "tonight"` = the release day 17:00 to midnight). `weekend-essentials` published Fri (RedNote: Sat) needs that weekend. Each theme's `queryEvents(THEMES[theme], max, audience, { releaseDate: publish_dates[theme], platform })` resolves this automatically — DO NOT pass the anchor as releaseDate for all 7 themes.
 
 ## Cross-theme event dedup — automatic via `loadRecentSelectedUrls`
 
@@ -164,14 +170,14 @@ For weekly-batch the dedup chain works out as:
 | family | Wed | Sun + Mon + Tue ✓ |
 | live-music | Thu | Sun + Mon + Tue + Wed ✓ |
 | friday-night | Fri 08:00 | Sun + Mon + Tue + Wed + Thu ✓ |
-| weekend-essentials | Fri 17:30 | Sun + Mon + Tue + Wed + Thu + Fri's friday-night ✓ |
+| weekend-essentials | Fri 17:30 (RedNote: Sat 09:00) | Sun + Mon + Tue + Wed + Thu + Fri's friday-night ✓ |
 
 `tech` and `live-music` are category-filtered, so in practice they overlap far
 less with the "all"-category themes than those themes do with each other — but the
 penalty still applies and still matters, because a marquee concert is exactly the
 kind of event `week-preview` and `weekend-essentials` also want.
 
-The 6-day window covers the whole cadence. **Friday is the one same-day pair** — `friday-night` and `weekend-essentials` share a directory, and `loadRecentSelectedUrls` scans the release date itself, so weekend-essentials still dedups against friday-night as long as Phase A runs them in that order (it does: `BATCH_THEMES`). Their windows do not overlap (Fri evening vs Sat–Sun), so the penalty rarely fires between them.
+The 6-day window covers the whole cadence. **On Instagram, Friday is the one same-day pair** — `friday-night` and `weekend-essentials` share a directory, and `loadRecentSelectedUrls` scans the release date itself, so weekend-essentials still dedups against friday-night as long as Phase A runs them in that order (it does: `BATCH_THEMES`). Their windows do not overlap (Fri evening vs Sat–Sun), so the penalty rarely fires between them.
 
 **Phase A's serial discipline is what makes this work.** If Phase A wrote next-week and week-preview in parallel, week-preview's `queryEvents` would scan its 6-day window before next-week's post.json existed → dedup empty → the same marquee on Sunday and again on Monday. Strict serial order in Phase A guarantees each theme's placeholder post.json (containing `events[].source_url`) is on disk before the next theme's selection runs.
 
@@ -181,7 +187,7 @@ The 6-day window covers the whole cadence. **Friday is the one same-day pair** �
 
 1. **Resolve the anchor with `pnpm social:phase-a -- --dry-run`** — it prints the Sunday anchor and every publish date. Do not compute them yourself.
    - **Monday–Thursday:** it exits with `⚠ weekly-batch runs Friday evening to Sunday; today (…) is a …`. **Show that warning to the user and stop.** Do not add `--date` to get past it on your own — only when the user explicitly asks to run anyway.
-   - **Sunday after 14:30 SGT:** it prints `· next-week skipped: …` and plans five themes (Mon–Fri). Tell the user today's Sunday slot will have no post.
+   - **Sunday after 14:30 SGT:** it prints `· next-week skipped: …` and plans the six other themes. Tell the user today's Sunday slot will have no post.
 2. **Apply `--date` override only if the user gave one.** It must be a **Sunday** (the anchor) and not in the past; the script rejects anything else.
 3. **Resolve theme set.** Default = all 7 themes in canonical feed order (next-week → week-preview → tech → family → live-music → friday-night → weekend-essentials). If `--themes a,b,c` is given, filter the canonical order. Reject invalid names (`weekend-guide` is NOT valid here — it is not in the weekly cadence; point the user at the single-theme skills instead).
 4. **Check for existing output.** For each `(platform, theme)` pair, check if `{publish_dates[theme]}/{platform}/{theme}/caption.md` already exists. (The first Friday after the 2026-09-26 switch hits this for `next-week`: the old Monday-anchored batch already produced — and scheduled — that Sunday's post. Skip it; do not regenerate a post that is already queued.) If any exist, list them and ask the user:
@@ -189,11 +195,11 @@ The 6-day window covers the whole cadence. **Friday is the one same-day pair** �
    - **Overwrite all.** Delete the existing target directories and regenerate.
    - **Cancel.** Don't write anything.
    Default if the user shrugs: cancel.
-5. **Echo the resolved plan.** Show the 24 target directories (6 themes × 4 platforms) with their dates so the user can confirm before kicking off. This skill writes a lot — a typo on `--date` would clobber a lot.
+5. **Echo the resolved plan.** Show the 28 target directories (7 themes × 4 platforms) with their dates so the user can confirm before kicking off. This skill writes a lot — a typo on `--date` would clobber a lot.
 
 ### Step 1 — Phase A: pick events for all 14 posts (serial, main thread)
 
-For each theme in canonical broad→narrow order, AND for each platform in `[rednote, instagram]`:
+For each platform in `[rednote, instagram]`, AND for each theme in canonical feed order:
 
 **Event count has TWO numbers, both PER THEME, and they mean different things.** Read them from `src/social/types.ts`; never hardcode:
 
@@ -217,7 +223,7 @@ For each theme in canonical broad→narrow order, AND for each platform in `[red
 
 `tech` deliberately does NOT expand — target and floor are both 6. Its category pool is thin (roughly 5-14 usable per week), so a 17-wide ask only reaches the cluster-cap backfill and pads the post with generic digital-skills workshops. **A 6-slide tech post is correct output, not a failure.**
 
-`queryEvents` is asked for `max * 3` candidates (so 51 for a 17-target RN post) precisely so the count survives the local filters (cancelled / networking / online / lead-time) and the ≤2-per-cluster cap walk. `narrowCandidates` backfills past the cluster cap when that is the only way to reach the target. **At a 17 target the cap barely constrains** — real weeks cluster tighter than 16 clusters × 2, so the backfill branch fires on most posts. **Repetition, not shortfall, is therefore the failure mode to expect**, and Phase D's rhythm axis is what catches it: weight that check heavily.
+`queryEvents` is asked for `max * 3` candidates (so 51 for a 17-target RN post) precisely so the count survives the local filters (cancelled / networking / online / sold out) and the ≤2-per-cluster cap walk. `narrowCandidates` backfills past the cluster cap when that is the only way to reach the target. **At a 17 target the cap barely constrains** — real weeks cluster tighter than 16 clusters × 2, so the backfill branch fires on most posts. **Repetition, not shortfall, is therefore the failure mode to expect**, and Phase D's rhythm axis is what catches it: weight that check heavily.
 
 Phase B renderers render every event in their `/tmp/{platform}-{theme}.json` and MUST NOT trim below the **floor**; if a renderer must drop a genuinely broken pick, it backfills to keep the count where it can.
 
@@ -243,14 +249,15 @@ pnpm social:phase-a -- --themes tech,live-music
 |---|---|
 | `--date YYYY-MM-DD` | Override the batch's Sunday anchor. Must be a Sunday and not in the past. Also the only way past the Mon–Thu refusal. |
 | `--themes a,b` | Restrict to a subset; cadence order is preserved regardless of the order you type. |
+| `--platform rednote\|instagram` | Restrict to one platform. |
 | `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
 | `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
 
 The script derives its 14 jobs from `BATCH_THEMES` + `eventTarget()` in
 `src/social/types.ts`, so **adding or removing a theme needs no change here** —
 edit `types.ts` and the next run picks it up. Selection logic lives in
-`src/social/phase-a.ts` and is unit-tested (`tests/social/phase-a.test.ts`); the
-script is just the IO shell. It runs the jobs serially for the dedup reason
+`src/social/phase-a.ts` and is unit-tested (`tests/social/phase-a.test.ts`);
+`selectPost` in `src/social/phase-a-io.ts` runs it for one post, and the script is just the shell. It runs the jobs serially for the dedup reason
 above, and prints an `⚠ UNDER FLOOR` line plus an end-of-run summary for any
 post whose pool could not fill its floor — **surface those to the user; never
 pad them.**
@@ -285,15 +292,16 @@ output/social/2026-09-29/{rednote,instagram}/tech/post.json                (plac
 output/social/2026-09-30/{rednote,instagram}/family/post.json              (placeholder)
 output/social/2026-10-01/{rednote,instagram}/live-music/post.json          (placeholder)
 output/social/2026-10-02/{rednote,instagram}/friday-night/post.json        (placeholder)
-output/social/2026-10-02/{rednote,instagram}/weekend-essentials/post.json  (placeholder)
+output/social/2026-10-02/instagram/weekend-essentials/post.json            (placeholder)
+output/social/2026-10-03/rednote/weekend-essentials/post.json              (placeholder)
 ```
 
 **Local cluster cap walk + filters that Phase A applies on top of the score.ts scoring:**
 
 `narrowCandidates()` drops these BEFORE the cluster cap walk:
-- `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title
-- `isNetworking(e)` — `BNI|Networking Meeting|business meeting` (RN persona doesn't read these)
-- `isVietnameseOrOnline(e)` — `miễn phí|online.*conversation practice|🌎.*online` (these are not Singapore-physical)
+- `isCancelled(e)` — `^\[CANCELLED\]|cancelled` in title, or "is / has been / was cancelled" in the description
+- `isNetworking(e)` — `BNI|business meeting|networking (meeting|hub|event)|virtual (career|job)` (RN persona doesn't read these)
+- `isVietnameseOrOnline(e)` — `miễn phí|online.*conversation practice|🌎.*online`, or an explicit online format: `(Online)`, `[Virtual]`, `webinar`, NLB's `📍 N/A`, or prose in the description (these are not Singapore-physical)
 - `isLearnLang(e)` — `learn mandarin|learn chinese|mandarin practice|...` (RN audience already speaks Mandarin; this is offensive promotion)
 - `isSalesPitch(e)` — pitch/seminar listings whose subject is the sale, not the event
 - `isTitleTooShort(e)` — a title too short to carry a slide
@@ -307,19 +315,19 @@ parenthetical, everything after a `|`, a trailing `— Singapore …`, and all
 punctuation, then lowercasing and truncating. **Read the function, do not
 reimplement it** — the rules accrete and a copy goes stale silently.
 
-Then cluster cap walk (≤ 2 per cluster), with **backfill past the cap if that is the only way to reach the floor** — a short post reads as broken, a third event from one cluster only reads as slightly repetitive. `narrowCandidates()` / `clusterOf()` in `src/social/phase-a.ts` implement all of this; the script calls them. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
+Then cluster cap walk (≤ 2 per cluster), with **backfill past the cap if that is the only way to reach the target** — a short post reads as broken, a third event from one cluster only reads as slightly repetitive. `narrowCandidates()` / `clusterOf()` in `src/social/phase-a.ts` implement all of this; the script calls them. Concrete clusters: `library-reading`, `wellness-movement`, `social-game`, `craft-workshop`, `music-live`, `food`, `outdoor-nature`, `tech`, `tour-walk`, `comedy`, `cinema`, `exhibition`, `religion`, `festival`, `sport`, `other`.
 
 **The two category-filtered themes (`tech` Tue, `live-music` Thu) need extra care in Phase A.**
 
 Both narrow the pool with `categoryFilter` before any scoring happens, so the usual "widen the date window" escape hatch is weaker for them:
 
 - **`tech`** (`categoryFilter: "tech"`, `dateFilter: "week"`). The pool is dominated by AI/GenAI workshops, library MakeIT sessions and meetups. Two consequences: (1) the existing `isNetworking` filter drops a real slice of it (virtual career/networking hubs), so expect the post-filter count to fall well short of what the other themes reach — that is why both its target and its floor are 6; (2) the cluster cap does almost nothing, because nearly everything lands in one or two clusters. **Prefer variety of format** (hands-on workshop vs. talk vs. hackathon vs. meetup) over strict cluster arithmetic here, and prefer events at a named venue over a generic community-centre room.
-- **`live-music`** (`categoryFilter: "music"`, `dateFilter: "weekend-lookahead"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
+- **`live-music`** (`categoryFilter: "music"`, `dateFilter: "next-week"`, `valueBias: "value"`). The pool is healthy (12–18 usable most weeks), but `music` mixes marquee concerts with community-band and music-appreciation listings. `scoreEvent` applies a **+2 `LIVE_MUSIC_KEYWORDS` bonus** (festival / fest / concert / party / live / gig / tour / night) ONLY for this theme, and `valueBias: "value"` already rewards ticket price and signature venues. Do NOT hard-filter on those keywords — a marquee show often has only the artist's name in the title. If the top of the ranking still reads as community-hall recitals, that is a signal to check the week rather than to loosen the filter.
 
-**Assign a cover C-template per theme — Phase A's job, NOT the renderer's, and `social:phase-a` does it.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so left to them they converge on one template. The script runs the catalog's signal-driven selector as code (`rankCoverTemplates` in `src/social/cover-signals.ts`) on proxies of the signals it can compute before any photo is downloaded (`src/social/cover-signals.ts`: one poster source = one look, key art = its own look; a marquee hero is key art or a music / festival / exhibition / cinema pick at the top; low appeal is under three photos or posters dominating with ≤ 3 looks; a count headline is ≥ 8 picks on a count theme), then **de-collides in feed order** per platform — no two consecutive themes share a template — and writes `cover_template` into `/tmp/{platform}-{theme}.json` and the placeholder `post.json`. Each job prints its line:
+**Assign a cover C-template per theme — Phase A's job, NOT the renderer's, and `social:phase-a` does it.** The cover template is a *run-level* decision: the parallel Phase B renderers can't see each other, so left to them they converge on one template. The script runs the catalog's signal-driven selector as code (`rankCoverTemplates` in `src/social/cover-signals.ts`) on proxies of the signals it can compute before any photo is downloaded (`src/social/cover-signals.ts`: one poster source = one look, key art = its own look; a marquee hero is key art or a music / festival / exhibition / cinema pick at the top; low appeal is under three photos or posters dominating with ≤ 3 looks; a count headline is ≥ 8 picks on a count theme), then **rotates it** per platform (`planVariety` in `src/social/variety.ts`: never an adjacent day's cover or the theme's last one, least recently used first) — and writes `cover_template` into `/tmp/{platform}-{theme}.json` and the placeholder `post.json`. Each job prints its line:
 
 ```
-  cover: C07-swiss-color-block  (distinct 4, similar 2, hero no, ok photo appeal, no count headline; C06-photo-grid-stacked bumped — C06-photo-grid-stacked is the previous day)
+  cover: C07-swiss-color-block  (distinct 4, similar 2, hero no, ok photo appeal, no count headline; C06-photo-grid-stacked rotated out — used nearby)
 ```
 
 Read those lines. The proxies cannot see a photo: if one is plainly wrong for a theme (the "posters" are in fact varied key art; the "hero" is a stock image), edit `cover_template` in that theme's `/tmp` file **with the reason in your report**, keeping the no-two-consecutive rule. Never leave the field unset, never hardcode one template for the run: every cover coming out the same is a Phase A miss, not an aesthetic choice.
@@ -341,7 +349,7 @@ The repo root (run `git rev-parse --show-toplevel` if unsure). All pnpm/tsx from
 ## What's already done — DO NOT redo
 Event list pre-selected, cluster-cap-walked, image-enriched, persisted to
 `/tmp/{platform}-{theme}.json`. AUTHORITATIVE — do NOT re-query Supabase, do NOT
-re-rank, do NOT drop/add events. **Render EVERY event in that file.** Phase A already applied the lead-time, cluster
+re-rank, do NOT drop/add events. **Render EVERY event in that file.** Phase A already applied the availability, cluster
 and dedup filters and backfilled as far as the pool allowed, so the file IS the post.
 Do NOT trim for lead-time, cluster, or image reasons. If one pick has a genuinely
 unusable image, use a photo-light P×S combo rather than dropping the slide.
@@ -555,7 +563,7 @@ slides as equally suspect.
 
 ```bash
 cd apps/scraper
-pnpm social:caption-lint -- {publish_date}     # once per publish date (Sun … Fri)
+pnpm social:caption-lint -- {publish_date}     # once per publish date (Sun … Fri, RedNote also Sat)
 pnpm social:image-lint   -- {publish_date}
 pnpm social:check-combos -- {publish_date}
 ```
@@ -619,10 +627,10 @@ Expected — instagram: reel/00-cover.jpg + reel/01..NN.jpg + reel-{publish_date
    though every count check passes. Weight Axis D heavily and call
    out runs of same-cluster slides so the renderer can re-order them apart.
    **Lead-time — note it, do NOT raise it as a MUST-FIX.** There is deliberately **no per-event
-   lead-time filter anywhere in `src/social/`**; the only lead-time concept in code is at the
+   lead-time filter in `src/social/`** except the 1 h after a Saturday 09:00 slot (`SLOT_LEAD_MS`); the other lead-time concept in code is at the
    batch level (`resolveBatchAnchor` refuses a Mon–Thu run and drops a Sunday's `next-week`
    after 14:30). Meanwhile
-   `week-preview`/`tech`/`family`/`live-music`/`friday-night` publish at **08:00 on the day they open**, so a
+   `week-preview`/`tech`/`family`/`friday-night` publish at **08:00 on the day they open**, so a
    same-day pick is structural to those themes, and the count floor is hard — dropping a pick
    would ship short, which is the worse defect. Report a sub-12h pick in one line as a known
    limitation and move on — it is NOT a MUST-FIX.
@@ -672,7 +680,7 @@ Re-audit ONLY the posts whose pixels actually changed. Repeat until every post i
 
 ### Step 5 — Verification + report
 
-Verify all 24 caption files + 12 image sets:
+Verify all 28 caption files + 14 image sets:
 
 | Per theme | Required files |
 |---|---|
@@ -683,7 +691,7 @@ Verify all 24 caption files + 12 image sets:
 
 Two soft cross-checks (warn, don't block):
 
-1. **Cross-theme URL overlap per platform.** Collect `events[].source_url` from all 6 RN `post.json` files; if any URL appears in ≥ 3 themes, warn — the −5 dedup penalty was overridden by an unusually strong marquee repeatedly, usually a thin-pool signal. Same check for IG.
+1. **Cross-theme URL overlap per platform.** Collect `events[].source_url` from all 7 RN `post.json` files; if any URL appears in ≥ 3 themes, warn — the −5 dedup penalty was overridden by an unusually strong marquee repeatedly, usually a thin-pool signal. Same check for IG.
 2. **RN ↔ IG persona separation per theme.** For each theme, compare RN's and IG's event sets. If they share > 70% of `source_url` values, warn — RN's CN persona and IG's general persona should produce different rankings; high overlap means the event pool that week is so narrow that persona signal can't differentiate. Soft fail.
 
 **Report:**
@@ -777,11 +785,12 @@ Two soft cross-checks (warn, don't block):
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Tue}    # tech assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Wed}    # family assets
   pnpm --filter @sg-today/scraper social:r2-push -- --date {Thu}    # live-music assets
-  pnpm --filter @sg-today/scraper social:r2-push -- --date {Fri}    # weekend-essentials assets
+  pnpm --filter @sg-today/scraper social:r2-push -- --date {Fri}    # friday-night + IG weekend-essentials assets
+  pnpm --filter @sg-today/scraper social:r2-push -- --date {Sat}    # RedNote weekend-essentials assets
 
-  # 2. Watch the six reels yourself, then schedule them. IG publishes
+  # 2. Watch the seven reels yourself, then schedule them. IG publishes
   #    UNATTENDED at its slot, so this is the last human gate.
-  /sg-today-ig-schedule                                             # all six IG reels
+  /sg-today-ig-schedule                                             # all seven IG reels
 
   # 3. The other platforms stay manual (CDP composer, stops before Share).
   /sg-today-social-publish {Sun date} next-week                     # RedNote only (FB / Threads: manual)
@@ -794,7 +803,8 @@ Two soft cross-checks (warn, don't block):
 | Flag | Effect |
 |---|---|
 | `--date YYYY-MM-DD` | Override the batch's Sunday anchor. Must be a Sunday, not in the past. publish_dates derive from it. The only way past the Mon–Thu refusal — use it only when the user asks. |
-| `--themes a,b,c` | Restrict to a subset of {next-week, week-preview, tech, family, live-music, weekend-essentials}. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
+| `--themes a,b,c` | Restrict to a subset of {next-week, week-preview, tech, family, live-music, friday-night, weekend-essentials}. Phase A still iterates in canonical order; this flag drops names. Useful for partial retries. |
+| `--platform rednote\|instagram` | Restrict to one platform. |
 | `--dry-run` | Print the resolved plan and exit. No queries, nothing written. |
 | `--force` | Re-select even where a finished `caption.md` already exists (default is to skip those). |
 
@@ -825,7 +835,7 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - **Does not run a single theme.** Use `/sg-today-rednote-fixed <theme>` + `/sg-today-instagram-fixed <theme>` directly.
 - **Does not generate `weekend-guide`.** Not part of the weekly cadence — Friday's weekend-essentials already covers the weekend. For an ad-hoc one, use the single-theme skills.
 - **Does not anchor to today, and does not run Monday–Thursday.** The anchor is the batch's Sunday in SGT (Fri/Sat → the coming Sunday, Sun → today); each theme's publish date is that anchor + theme offset. A weekday run is refused with a warning.
-- **Does not pile all 6 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
+- **Does not pile all 7 themes into one folder.** Each theme writes to its own publish-date directory matching the `overview.md` §2 cadence and `sg-today-social-publish`'s date-walking convention.
 - **Does not treat the renderer's Phase B self-audit as the final gate.** Phase D's independent audit is mandatory; a run with an unresolved Phase D FAIL is NOT complete, regardless of what the renderer self-reported.
 
 ## Source of truth
@@ -838,5 +848,5 @@ These are the flags `pnpm social:phase-a` parses; there are no others.
 - Derived event facts: `apps/scraper/src/social/event-facts.ts` (`priceFact`, `isNonSingapore`, `localizeVenueZh` / `VENUE_ZH`). Tests: `tests/social/event-facts.test.ts`.
 - FB / Threads caption.md file format: `sg-today-social-publish`'s `scripts/parse_caption.py` (`--platform facebook|threads`) is the reference extractor, though that skill only publishes RedNote.
 - Output directory convention: `apps/scraper/output/social/{publish_date}/{platform}/{theme}/`.
-- Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.
+- Phase A implementation: `apps/scraper/src/social/phase-a.ts` (logic, unit-tested) + `phase-a-io.ts` (`selectPost`, one post) + `apps/scraper/scripts/social-phase-a.ts` (`pnpm social:phase-a`). Job list derives from `BATCH_THEMES` + `eventTarget()`; `eventFloor()` is only the lint/audit threshold.
 - Standing constraints: all four platforms get a caption; generation goes through the skills, never `pnpm generate:social`; RN takes ≤10 tags and never `#SGToday`.

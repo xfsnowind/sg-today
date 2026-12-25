@@ -18,7 +18,7 @@ The Facebook group posts live in a second tree, `fb-groups/{monday}/`, which
 - **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
 - **facebook/{theme}/** — `caption.md` only (git-tracked; history since 2026-10-17, when Facebook became group posts in `fb-groups/{monday}/`), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
-- **fb-groups/{monday}/** — NOT under a date: one folder per week, named by its Monday (written by `/sg-today-fb-groups`). Synced only with `--platform fb-groups --date {monday}`: `card-{n}-*.png` (the 1080×1350 list cards), `photo-{n}-{k}.jpg` (event photos from `social:fb-photos`), `cards.json` + `photos.json` (also in git), `_pool.json` + `_pool.txt` (the week's event pool — the picks were made from it, and a re-run of `social:fb-pool` later returns a different pool), and any `_dryrun-{n}.png` / `_failed-{n}.png` publisher screenshots. The post `*.md` files and `README.md` stay in git. The photos are the part that matters: the cards can be re-rendered from `cards.json`, but an organiser's page can change or drop the image `social:fb-photos` downloaded.
+- **fb-groups/{monday}/** — NOT under a date: one folder per week, named by its Monday (written by `/sg-today-fb-groups`). Synced only with `--platform fb-groups --date {monday}`: `card-{n}-*.png` (the 1080×1350 list cards), `photo-{n}-{k}.jpg` (event photos from `social:fb-photos`), `cards.json` + `photos.json` (also in git), `_pool.json` + `_pool.txt` and `_pool-week.json` + `_pool-week.txt` (the week's event pools — the picks were made from them, and a re-run of `social:fb-pool` later returns a different pool), and any `_dryrun-{n}.png` / `_failed-{n}.png` publisher screenshots. The post `*.md` files and `README.md` stay in git. The photos are the part that matters: the cards can be re-rendered from `cards.json`, but an organiser's page can change or drop the image `social:fb-photos` downloaded.
 
 ## Why this skill exists
 
@@ -42,7 +42,7 @@ Trigger on phrases like:
 Do NOT trigger on:
 
 - "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
-- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: manual)
+- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: `/sg-today-fb-groups`)
 - "Schedule / publish the IG reels" → `/sg-today-ig-schedule` (IG is automated; it needs assets on R2 FIRST, because Meta fetches the video from a public URL)
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 
@@ -62,7 +62,7 @@ pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD> [--platfor
 
 Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` (recursively,
 so the IG `reel/` subfolder is included) and uploads every `*.jpg` / `*.jpeg` /
-`*.png` / `*.mp4` / `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
+`*.png` / `*.mp4` / `*.json` / `*.txt` to `r2://<bucket>/<date>/<platform>/<theme>/...`
 using the same relative path as the R2 key. That includes `selection.json`,
 `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`, not just the
 slides. `caption.md` and other extensions are skipped — notably the
@@ -85,8 +85,8 @@ separately.
 belong to the one Mac whose launchd job publishes: `social:fb-publish -- --due`
 arms every week `_schedule.json` it finds, so a pulled copy would arm a week
 without the owner's go-ahead, and a `--force` pull of an older `_published.json`
-would make posts that already went up look due again (a double post in a public
-group). `.fb-publish-clicks.txt` (every click on Post),
+would drop the results added since: a post put up by hand would look due again
+(a double post in a public group). `.fb-publish-clicks.txt` (every click on Post),
 `.fb-publish-alerts.json` and `.fb-publish.lock` sit at the `fb-groups/` root,
 outside any week, and are never walked either.
 
@@ -276,7 +276,7 @@ composed `reel-{date}.mp4`. If a contributor has these in their working tree,
 `git status` will not flag them — they stay on disk and sync via this skill.
 
 **FB group weeks** (`fb-groups/{monday}/`): the post `*.md`, `README.md`,
-`cards.json` and `photos.json` are in git; cards, photos and the `_pool.*` files
+`cards.json` and `photos.json` are in git; cards, photos and the `_pool*` files
 are in R2; `_schedule.json`, `_published.json` (and the root-level
 `.fb-publish-clicks.txt`, `.fb-publish-alerts.json`, `.fb-publish.lock`) are
 local only, on the publishing Mac. A wiped disk loses them, and the week must be

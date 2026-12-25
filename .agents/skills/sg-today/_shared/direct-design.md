@@ -144,8 +144,8 @@ Allowed sources, in order of trust:
 3. **The event's own `source_url` page** — fetched once, e.g. an NParks meeting
    point or ferry instruction. Not a search engine, not a third-party site.
 4. **An established Chinese name** for a venue `venue_zh` left in English or
-   half-translated (`Capitol Theatre` → `Capitol 剧院` from the token table; the
-   name in use is 首都戏院). Only for venues `VENUE_ZH` still lacks — names it holds
+   half-translated (`Capitol Theatre` arrived as `Capitol 剧院` until 首都戏院 was
+   added). Only for venues `VENUE_ZH` still lacks — names it holds
    whole (新加坡室内体育馆, 维多利亚剧院) already arrive in `venue_zh`. Only a name you
    are sure is the one in use; otherwise keep the English.
 
