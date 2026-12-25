@@ -1720,6 +1720,10 @@ one source, two rows stay apart, whatever their titles share, when:
   names either community. Of the 14 pages of the Family Sports & Health Fiesta of
   October 2026, 13 are one card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
   have no text, are two.
+- or the 📍 lines of two onePA pages both have numbers, of a block or a bus stop, and
+  share none. Two barbecue pits with one text stand at "Blk 75 and Blk 76" and "Blk 121
+  and 124", and two coaches of one club leave from two places. "Void Deck of Blk 841" and
+  "Void Deck Blk 841" are one.
 
 When in doubt, both show: a card too many can be seen, a hidden event cannot.
 

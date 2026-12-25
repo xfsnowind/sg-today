@@ -50,7 +50,20 @@ async function shown(...listings: Listing[]) {
   db.reset({
     events: listings.map(
       (
-        { title, from, to, source = "onepa", by, text, place, description, soldOut, listed, price, url },
+        {
+          title,
+          from,
+          to,
+          source = "onepa",
+          by,
+          text,
+          place,
+          description,
+          soldOut,
+          listed,
+          price,
+          url,
+        },
         i,
       ) => ({
         id: `id-${i}`,
@@ -603,6 +616,64 @@ describe("what two places hold is two events (#852)", () => {
         { title: `${course} @ Velocity Novena Square (Level 2)`, ...novena },
       ),
     ).toHaveLength(1);
+  });
+
+  // Rows of the replay of 2026-12-25.
+  it("also the barbecue pits of two blocks, whose pages have one text", async () => {
+    const pit = {
+      ...at("2026-01-01 10:00", "2026-12-31 22:00"),
+      text:
+        "Please read below before making any payment:1. Please register your booking at least 14 " +
+        "days before your preferred booking slot.2. Allow up to 5 to 7 working days (Monday to " +
+        "Friday, excluding PH) between 10am to 6pm for us to get back to you with regards to your " +
+        "booking via email.3. Successful applicant be redirected here",
+    };
+    const mulberry = {
+      ...pit,
+      title: "[Fengshan Mulberry RN] BBQ Pit Booking - 2026",
+      by: "Fengshan Mulberry RN",
+      place: "BBQ Pit at Blk 75 and Blk 76 Bedok North Road (Fengshan Mulberry RN)",
+    };
+    const aspen = {
+      ...pit,
+      title: "[Fengshan Aspen RN] BBQ Pit Booking - 2026",
+      by: "Fengshan Aspen RN",
+      place: "BBQ Pit Between Blk 121 and 124 Bedok North Road (Fengshan Aspen RN)",
+    };
+    expect(await shown(mulberry, aspen)).toEqual([mulberry.title, aspen.title]);
+  });
+
+  it("also two coaches of one community that leave from two places", async () => {
+    const tour = at("2027-01-16 08:00", "2027-01-16 17:00");
+    const first = {
+      ...tour,
+      title: "Changi SCEC - CNY Local Shopping Tour 1 (16 Jan 2027)",
+      description: "📍 Pick up point Bus Stop B78161 near Blk 216 Pasir Ris Drive 4 (Changi CC)",
+    };
+    const second = {
+      ...tour,
+      title: "Changi SCEC - CNY Local Shopping Tour 2 (16 Jan 2027)",
+      description: "📍 Pick up point at Pasir Ris Zone 11 RN Centre (Changi CC)",
+    };
+    expect(await shown(first, second)).toEqual([first.title, second.title]);
+  });
+
+  it("but one block is one place, however a page writes it", async () => {
+    const market = at("2026-12-27 08:30", "2026-12-27 14:00");
+    const name = "Table - Nee Soon South Zone D Flea Market (27 December 2026)";
+    const titles = await shown(
+      {
+        ...market,
+        title: `(ONLY FOR BALLOTED MEMBERS IN NOVEMBER) Single ${name}`,
+        description: "📍 Void Deck of Blk 841 Yishun St 81 (Nee Soon South Zone D RN)",
+      },
+      {
+        ...market,
+        title: `(ONLY FOR BALLOTED MEMBERS IN NOVEMBER) Double ${name}`,
+        description: "📍 Void Deck Blk 841 Yishun St 81 (Nee Soon South Zone D RN)",
+      },
+    );
+    expect(titles).toHaveLength(1);
   });
 });
 
