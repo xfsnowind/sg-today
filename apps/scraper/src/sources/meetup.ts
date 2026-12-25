@@ -29,7 +29,7 @@ const GQL_ENDPOINT = "https://api.meetup.com/gql-ext";
  * events on about 29 pages: 386 in Singapore and 177 online, nearly all of them held abroad. The
  * first 5 pages held 83 and 15 of these, the first 15 hold 248 and 34. With 15 pages, meetup would
  * have 45 of the 90 cards that the home page shows first over three days, instead of 21 (#812
- * review), so the owner decides that.
+ * review). The owner decided against that on 2026-12-25.
  */
 const MAX_PAGES = 5;
 /** The site does not say how many pages there are. */

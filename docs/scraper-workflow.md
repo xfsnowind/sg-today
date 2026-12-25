@@ -2867,7 +2867,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   29 pages, 563 events. The first 5 hold 83 of the 386 events in
   Singapore and 15 of the 177 online ones, nearly all of which are held
   abroad. More pages would change what the home page shows first
-  (`docs/data-pipeline.md` §2), so the owner decides that. The digest
+  (`docs/data-pipeline.md` §2), and on 2026-12-25 the owner decided
+  against that. The digest
   says how far the run read, every day, and does not escalate the
   subject. A page that fails after the first one ends the walk and
   escalates, and what was read is written; a 403 or 429 there also skips
