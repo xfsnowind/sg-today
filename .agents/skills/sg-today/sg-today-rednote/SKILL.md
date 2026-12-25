@@ -29,8 +29,8 @@ measure against it).
 | `friday night` / `tonight` / `周五晚` | `friday-night` | tonight — the publish day 17:00 to midnight | all | balanced (+2 night-out title lift, `nightOutBonus`) |
 | `next week` | `next-week` | next-week | all | balanced |
 
-Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft +1,
-never a filter or a quota — ship whatever the ranking produces, and never headline
+Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is at most a
+soft +1 (0 where the bias is value), never a filter or a quota — ship whatever the ranking produces, and never headline
 a price claim (免费 / 0元) the carousel does not deliver.
 
 **weekend-essentials publishes on Saturday 09:00 on RedNote, once** (owner's call,
@@ -39,7 +39,7 @@ Saturday repeat — "仅对素材做少量修改就发布…核心内容并未�
 were Friday's). The owner kept the Saturday slot and dropped Friday 17:30, so the
 publish date is the Saturday (`computePublishDates(anchor, "rednote")`); a 09:00 post
 has "today" = Saturday, so write the caption for the reader waking up to it, and
-`social:select` drops events timed between 00:00 and 09:00 that day (`slotCutoff`).
+`social:select` drops events timed between 00:00 and 10:00 that day (`slotCutoff` + 1h).
 There is no RedNote repeat (`REPOSTS` pins it out). Never re-post a RedNote note with
 a new cover over the same slides.
 
@@ -147,7 +147,7 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
   bilingual title duplication. Plain text only (no markdown).
 - **Hook — `hook_style`** (`HOOK_STYLES`: scene / data / suspense / exclamation /
   question), then a personal tip only this week's events could give.
-- **Burned phrases fail the lint:** `排好` in any form (按时间排好 / 帮你排好 / 一周排好),
+- **Burned phrases fail the lint:** `排好` (按时间排好 / 帮你排好 / 一周排好; only `安排好` passes),
   `收藏起来照着走`, `先别刷手机`, `挑一个就出门`. The opening clause and the closing
   line must not repeat any RN post within 7 days — reword the 收藏 CTA every time.
 - **No URL anywhere** — no `sgtoday.sg`, no `www.`, no `https://`, no bare
@@ -174,8 +174,7 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
 - Every fact in the caption follows the same sourcing as the slides.
 
 Heading contract (the publish skill parses it): exactly `## 标题` and `## 正文`.
-The companion Facebook caption comes from the Instagram post (`/sg-today-instagram`),
-not from here.
+Facebook is group posts, written by `/sg-today-fb-groups`, not from here.
 
 ### Step 6 — `post.json`
 
