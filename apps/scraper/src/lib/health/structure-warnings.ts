@@ -95,12 +95,16 @@ export interface StructureWarning {
    * #872). One warning for each show, with its name and its place as the `sample`; the digest puts
    * those of a source on one line under "No action needed". Never escalates.
    *
+   * "line-up": the days of a weekly show that the line-up on its page leaves out, so the site has no
+   * show on them (sistic, #899). One warning for each event, with its title and the days as the
+   * `sample`, and the same one line for a source. Never escalates.
+   *
    * "listing-404": a page of the listing itself answered 404, so nothing was
    * parsed and nothing after it was read. As a fetch failure it would read as a
    * withdrawn event that needs no action (#447). It escalates. Record it with
    * `recordListingFailure` (#504).
    */
-  kind?: "database" | "unwritten" | "overseas" | "listing-404";
+  kind?: "database" | "unwritten" | "overseas" | "line-up" | "listing-404";
 }
 
 /**

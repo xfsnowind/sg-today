@@ -29,7 +29,11 @@ import {
 } from "../lib/handlers/sistic-listing.js";
 import { keepStopsInSingapore, placeOf } from "../lib/handlers/sistic-place.js";
 import { spellSchedule } from "../lib/handlers/sistic-spelling.js";
-import { isFreeByPage, sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
+import {
+  ceilingBeside,
+  isFreeByPage,
+  sisticDetailPriceFloor,
+} from "../lib/handlers/sistic-price.js";
 import {
   fetchJsonRecorded,
   fetchRecorded,
@@ -1016,8 +1020,9 @@ async function collectSistic(
     const floor = sisticDetailPriceFloor(event, detail);
     if (floor != null) {
       event.price_min = floor;
-      // It is above the highest price of a listing that leaves the charges out.
-      if (event.price_max) event.price_max = Math.max(event.price_max, floor);
+      if (event.price_max) {
+        event.price_max = ceilingBeside(floor, detail?.ticket_pricing, event.price_max);
+      }
     }
     if (isFreeByPage(event, detail)) event.is_free = true;
   }

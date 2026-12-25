@@ -18,6 +18,7 @@
  */
 import type { ScraperEvent } from "@sg-today/types";
 import { sgtDate } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 import { FREE_ADMISSION_RE } from "./_price-base.js";
 import type { SisticDetailResponse } from "./sistic-detail.js";
 import { parseSisticRunEnd } from "./sistic.js";
@@ -240,8 +241,9 @@ export function regularFloorOverDealTier(
 // A fourth ADDED pass (#892), over the figure that the three above end with.
 
 /**
- * Who can buy a ticket. `unsure`: its name has a word for a few buyers beside words that can be for
- * all, "Kids Trial Class" or "Standard: S$30 / Students: S$20".
+ * Who can buy a ticket. An `unsure` one is no reason to leave its price, and none to go up to it: its
+ * name has a word for a few buyers beside words that can be for all, "Kids Trial Class" or "Standard:
+ * S$30 / Students: S$20", or it is a charge or a course by its words.
  */
 type Buyer = "anyone" | "others" | "unsure";
 
@@ -250,19 +252,28 @@ const NOT_FOR_ONE_RE = new RegExp(
   [
     String.raw`\badd[\s-]?ons?\b|\bbundles?\b|\bpackage\s+of\s+\d|\b(?:[2-9]|\d{2,})\s+adults?\b`,
     String.raw`\bconcessions?\b|\bmembers?\b|\bnsfs?\b|\bpwds?\b|\bwheelchairs?\b`,
-    String.raw`\b(?:fees?|vouchers?|deposits?)\b`,
   ].join("|"),
   "i",
 );
+/** "Booking fee: S$4" is no ticket, and "Registration fee: S$25" is one. */
+const CHARGE_RE = /\b(?:fees?|vouchers?|deposits?)\b/i;
+/** What a price includes, "(incl. booking fee)", says nothing of who can buy the ticket. */
+const CHARGE_NOTE_RE = new RegExp(
+  String.raw`\((?=[^()]*\b(?:in|ex)cl)[^()$]*${CHARGE_RE.source}[^()$]*\)`,
+  "gi",
+);
+/** One person comes to all of them, and a single one can cost less. */
+const COURSE_RE = /\b(?:package|bundle)s?\s+of\s+\d+\s+(?:sessions?|class(?:es)?|lessons?)\b/gi;
 const setOf = (words: string) => new Set(words.split(" "));
 /** These are in the names of shows too: they count when the name has nothing else but `PLAIN_WORDS`. */
 const FEW_BUYERS = setOf(
-  "child children kid kids youth youths student students senior seniors snr elderly dog dogs group under",
+  "child children kid kids toddler toddlers infant infants junior juniors teen teens teenager " +
+    "teenagers youth youths student students senior seniors snr elderly dog dogs group under",
 );
 const ADULTS = setOf("adult adults");
 const PLAIN_WORDS = setOf(
   "a an the of for with to per only s ticket tickets pass price entry admission citizen citizens " +
-    "parent parents age aged ages old year years yr yrs above abv below over more small big from " +
+    "age aged ages old year years yr yrs above abv below over more small big from " +
     "pax weekday weekdays weekend weekends holiday holidays peak ph",
 );
 const wordsOf = (text: string) => text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
@@ -300,22 +311,28 @@ function namesOn(line: string): string[] {
 }
 
 /** Who can buy what a line has prices of. It is for others only when every name on it is. */
-function buyerOf(line: string): { buyer: Buyer; isForAdults: boolean } {
-  const text = line
+function buyerOf(line: string): Omit<Price, "amount"> {
+  const written = line
     .replace(/&\w+;/g, " ")
+    .replace(CHARGE_NOTE_RE, " ")
     .replace(/\bpublic\s+holidays?\b/gi, "holiday")
-    .replace(/\bnon[\s-]*members?\b/gi, "public");
+    .replace(/\bnon[\s-]*members?\b/gi, "public")
+    .replace(/\bgroup\s+[a-z\d]\b/gi, "seats");
+  const text = written.replace(COURSE_RE, " ");
   const names = namesOn(text);
   const parts = names
     .flatMap((name) => name.split(/[/,&]|\b(?:and|or)\b/i))
     .flatMap((part) => readBuyer(part) ?? []);
-  // "Adult & Child Bundle" is for both together.
-  const isTogether = /\b(?:bundle|package)/i.test(text);
+  // "Adult & Child Bundle" is for both together, and "Adult & Child" can be.
+  const isTogether =
+    /\b(?:bundle|package)|\badults?\s*(?:[&+]|and\b)|(?:[&+]|\band)\s*adults?\b/i.test(text);
   const isForAdults = names.length === 1 && parts.includes("adult") && !isTogether;
   const isForOthers = parts.length > 0 && parts.every((its) => its === "others");
   const hasFewBuyers = wordsOf(names.join(" ")).some((word) => FEW_BUYERS.has(word));
-  const isForAll = isForAdults || !(hasFewBuyers || NOT_FOR_ONE_RE.test(text));
-  return { buyer: isForOthers ? "others" : isForAll ? "anyone" : "unsure", isForAdults };
+  const isCharge = CHARGE_RE.test(text);
+  const isUnsure = hasFewBuyers || NOT_FOR_ONE_RE.test(text) || isCharge || text !== written;
+  const buyer = isForOthers ? "others" : isForAdults || !isUnsure ? "anyone" : "unsure";
+  return { buyer, isForAdults, isCharge };
 }
 
 /** "20 Dec 2026", "30th Nov 2026". */
@@ -334,7 +351,11 @@ interface Price {
   amount: number;
   buyer: Buyer;
   isForAdults: boolean;
+  isCharge: boolean;
 }
+
+/** After it the tickets are on sale to all, and can cost the same. */
+const PRESALE_RE = /\bpre[\s-]?sales?\b/i;
 
 /**
  * The prices of the page and who can pay each today. Every line with a price counts, in whatever form:
@@ -345,11 +366,15 @@ function pricesOf(html: string, today: string): Price[] {
   const prices: Price[] = [];
   let isOver = false;
   let isAbovePrices = true;
+  let above = "";
   for (const line of htmlLines(html, { decodeAmp: true })) {
     const amounts = amountsIn(line);
     if (amounts.length === 0) {
       // An empty line can stand between the days and their prices.
-      if (line.trim() !== "" || !isAbovePrices) isOver = endsBefore(today, line);
+      if (line.trim() !== "" || !isAbovePrices) {
+        isOver = endsBefore(today, line) && !PRESALE_RE.test(`${above} ${line}`);
+        above = line;
+      }
       isAbovePrices = true;
       continue;
     }
@@ -378,27 +403,49 @@ const isWithCharges = (price: number, before: number) =>
  * - it is an adult's by its name when it costs more than double: beside a child's S$12 a family room
  *   for S$45 is no ticket for one.
  *
- * So a page whose tickets are all for two (cnyws0127a) or for members keeps the figure. A seat with a
+ * With the first of these and another ticket, but not the rest, it is "unclear" what one adult pays.
+ * A page whose tickets are all for two (cnyws0127a) or for members keeps the figure. A seat with a
  * restricted view is an ordinary ticket here (D35 in #69).
  */
 export function ordinaryFloor(
   ticketPricingHtml: string | null | undefined,
   floor: number | null,
   apiMax: number | null,
-): number | null {
+): number | "unclear" | null {
   if (!ticketPricingHtml || floor == null || floor <= 0) return null;
   const prices = pricesOf(ticketPricingHtml, sgtDate(new Date().toISOString()));
   const isAnothers = prices.some(
     ({ buyer, amount }) => buyer === "others" && isNear(amount, floor),
   );
   if (!isAnothers && isWritten(floor, ticketPricingHtml)) return null;
-  const ordinary = prices.filter(({ buyer }) => buyer !== "others");
+  // The listing has the lowest of all tickets, so a charge below that is no ticket.
+  const ordinary = prices.filter(
+    ({ buyer, isCharge, amount }) => buyer !== "others" && !(isCharge && amount < floor),
+  );
   const lowest = Math.min(...ordinary.map(({ amount }) => amount));
-  if (ordinary.length === 0 || lowest < floor || isNear(lowest, floor)) return null;
+  if (ordinary.length === 0 || isNear(lowest, floor)) return null;
   const tickets = ordinary.filter(({ amount }) => amount === lowest);
-  if (tickets.every(({ buyer }) => buyer === "unsure")) return null;
-  if (lowest > floor * 2 && !tickets.some(({ isForAdults }) => isForAdults)) return null;
-  return apiMax != null && lowest > apiMax && !isWithCharges(lowest, apiMax) ? null : lowest;
+  const isSure =
+    lowest > floor &&
+    tickets.some(({ buyer }) => buyer === "anyone") &&
+    (lowest <= floor * 2 || tickets.some(({ isForAdults }) => isForAdults)) &&
+    (apiMax == null || lowest <= apiMax || isWithCharges(lowest, apiMax));
+  return isSure ? lowest : "unclear";
+}
+
+/**
+ * The highest price beside a new `floor`. The page's own has the charges when the listing leaves them
+ * out, so the two are of the same kind: 80 to 100 is S$95.92 to S$119.90.
+ */
+export function ceilingBeside(
+  floor: number,
+  ticketPricingHtml: string | null | undefined,
+  apiMax: number,
+): number {
+  const pricing = ticketPricingHtml ?? "";
+  const withCharges = amountsIn(plainText(pricing)).find((price) => isWithCharges(price, apiMax));
+  const highest = isWritten(apiMax, pricing) ? apiMax : (withCharges ?? apiMax);
+  return Math.max(highest, floor);
 }
 
 /**
@@ -417,10 +464,11 @@ export function isFreeByPage(
 /**
  * The price floor that the detail page gives an event, or null to keep the figure of
  * the listing. The passes above, in the order they were added: each of the first three is asked
- * only when the ones before it kept that figure, and the fourth looks at what they end with.
+ * only when the ones before it kept that figure, and the fourth looks at what they end with. The
+ * digest names an event whose figure stays because the fourth does not understand its page.
  */
 export function sisticDetailPriceFloor(
-  event: Pick<ScraperEvent, "price_min" | "price_max" | "is_free">,
+  event: Pick<ScraperEvent, "source_id" | "source_url" | "price_min" | "price_max" | "is_free">,
   detail: SisticDetailResponse | undefined,
 ): number | null {
   const pricing = detail?.ticket_pricing;
@@ -435,5 +483,18 @@ export function sisticDetailPriceFloor(
       : (publicPriceFloor(pricing, min, max) ??
         regularFloorOverPromotion(pricing, detail?.promotions?.length ?? 0, min, max) ??
         regularFloorOverDealTier(pricing, min, max));
-  return ordinaryFloor(pricing, floor ?? min, max) ?? floor;
+  const lowest = floor ?? min;
+  const ordinary = ordinaryFloor(pricing, lowest, max);
+  if (ordinary !== "unclear") return ordinary ?? floor;
+  recordStructureWarning({
+    source: "sistic",
+    selector: "lowest price for one adult",
+    detail:
+      `${event.source_id}: one adult cannot buy a ticket for its lowest price, S$${lowest}, and it is ` +
+      "not clear from the page what one costs, so the site keeps that price",
+    subject: event.source_id,
+    url: event.source_url ?? undefined,
+    kind: "unwritten",
+  });
+  return floor;
 }

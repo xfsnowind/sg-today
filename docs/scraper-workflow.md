@@ -2376,11 +2376,17 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     | is open on more than three weekdays | an exhibition with "30 December – Artist Talk" |
     | has no month with two dated lines | "14 Feb – Valentine's Special" |
     | has a single one of the shows of a month, so that month stays | "31 Dec – Countdown" above the line-up of January |
-    | has at most half of the shows | "9 Jan – Album Launch", "16 Jan – Special Guest" |
+    | has for a weekday less than three dates, or at most half of its shows from the first date to the last | "9 Jan – Album Launch", "16 Jan – Special Guest" |
+    | has such dates for at most half of its weekdays | four Saturdays with a guest, and "Every Friday: resident trio" |
     | has a dated line that is not read, or a day of a missing show in another line | "15 & 16 Jan (TBC)", "James Flynn – 15 & 16 Jan" |
 
-  - The digest has a line under Watch for each of these: the shows that are left out, the line that
-    keeps a line-up from being used, and a date of the line-up without a weekly show, which gives none.
+  - A weekday that the line-up does not have keeps its shows: "Every Sunday – Open Jam". "2 Jan – Sold
+    out" says that there is a show, and does not count as a date of the line-up.
+  - All of this is read from the whole run, not from what is left of it today. Else 15 January was on
+    the site until the 8th and gone from the 9th on.
+  - The digest names the shows that are left out on one line under No action needed. It has a line under
+    Watch for the line that keeps a line-up from being used, and for a date of the line-up without a
+    weekly show, which gives none.
   - The booking calendar has the dates too, but it is behind a queue page, so no run reads it.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
@@ -2435,13 +2441,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     "S$9 - Child / Student". A note behind the price does not, "Cat 2: S$28
     (children below 2 need no ticket)".
   - It stands when the cheapest other ticket may be for a few too (#903):
-    "Standard: S$30 / Students: S$20" on one line, or "Kids Trial Class".
+    "Standard: S$30 / Students: S$20" on one line, "Kids Trial Class", or
+    "Adult & Child", which can be for both together. The digest names such an
+    event under Watch.
+  - A fee, a voucher or a deposit in a name says what the price includes, and
+    not who can buy it: "General Admission (incl. booking fee): S$25" stays.
+    A course is for one person, "Package of 4 sessions". A price does not end
+    with its presale.
   - A ticket for more than double has to be an adult's by its name. Beside
     "Child: S$12", "Family Room: S$45" is no ticket for one.
   - `nyecruise1226` is listed at S$295 to S$315, without the service charge
     of 10% and the GST of 9%, and its page has S$353.71 for a child and
     S$377.69 for an adult. When the cheapest ticket is the highest price of
     the listing with these two, to the cent, it is the price of the event.
+    The highest price then has them too: 80 to 100 is S$95.92 to S$119.90.
   - A seat with a restricted view counts as an ordinary ticket. Whether it
     should is the owner's question (D35 in #69).
   - **Known limit:** an event has one price range, so the S$48 of two
