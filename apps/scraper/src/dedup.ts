@@ -7,9 +7,10 @@ import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { DESCRIBED } from "./lib/dedup/one-event.js";
 import {
   type DedupRow,
+  meetupsToRead,
   planDedup,
+  pricesToRead,
   type SourceRun,
-  ticketsOfConferences,
 } from "./lib/dedup/plan.js";
 import { supabase } from "./lib/store/supabase.js";
 
@@ -26,9 +27,9 @@ export async function dedup(): Promise<void> {
   }
   console.log(`[dedup] Fetched ${rows.length} active and duplicate events`);
 
-  const descriptions = await readDescriptions();
+  const descriptions = await readDescriptions(meetupsToRead(rows).map(({ id }) => id));
   for (const row of rows) row.description = descriptions.get(row.id);
-  const prices = await readPrices(ticketsOfConferences(rows).map(({ id }) => id));
+  const prices = await readPrices(pricesToRead(rows).map(({ id }) => id));
   for (const row of rows) row.lowest = prices.get(row.id);
 
   const { decisions, duplicates, toHide, toShow } = planDedup(rows, await readRuns());
@@ -110,11 +111,11 @@ async function readRows(): Promise<DedupRow[]> {
 }
 
 /**
- * The descriptions that the plan reads, by the id of their event. A read of their
- * own, because no rule needs those of the other sources, and each run would transfer
- * them (#742).
+ * The descriptions that the plan reads, by the id of their event: those of the sources in
+ * `DESCRIBED`, and of the rows with these ids. A read of their own, because no rule needs
+ * the others, and each run would transfer them (#742).
  */
-async function readDescriptions(): Promise<Map<string, string | null>> {
+async function readDescriptions(ids: string[]): Promise<Map<string, string | null>> {
   const { rows } = await fetchAllPages(
     async (offset, pageSize) => {
       const { data, error, count } = await supabase
@@ -130,12 +131,17 @@ async function readDescriptions(): Promise<Map<string, string | null>> {
     undefined,
     Infinity,
   );
-  return new Map(rows.map(({ id, description }) => [id, description]));
+  const more = await inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error } = await supabase.from("events").select("id, description").in("id", chunk);
+    if (error) throw new Error(`[dedup] Failed to fetch the descriptions: ${error.message}`);
+    return data ?? [];
+  });
+  return new Map([...rows, ...more.flat()].map(({ id, description }) => [id, description]));
 }
 
 /**
  * What the cheapest ticket of each event costs, without those whose price is not known. The
- * plan needs a dozen prices (#866), and a column more in `readRows` would transfer 27,000.
+ * plan needs a dozen prices (#866, #896), and a column more in `readRows` would transfer 27,000.
  */
 async function readPrices(ids: string[]): Promise<Map<string, DedupRow["lowest"]>> {
   const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {

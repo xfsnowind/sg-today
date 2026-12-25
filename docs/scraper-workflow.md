@@ -1751,6 +1751,8 @@ wrong answer hides an event and nobody is told.
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(`. The cheapest stays |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other. For a later day of a run (#876), see below |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
+| One evening that two sell | sistic | The same start, end, hall and lowest price. Both titles name the hall, and they say the same without the hall and words such as "live", "night" and "social" (#896) |
+| A meetup that Eventbrite sells too | meetup with eventbrite | The same start and end. The Eventbrite title has the name of the Meetup group, and its text is the text of the meetup in short (#896) |
 
 - A onePA description ends with the community that runs the event. In ONE
   community, another start is another session.
@@ -1776,8 +1778,17 @@ wrong answer hides an event and nobody is told.
   `\|`, or SISTIC's title begins with "Esplanade Presents" and has no "with", "by" or
   "featuring" in front of the name. "Jazz Insights with Gabrielle Cavassa" is a talk, and not
   her concert.
-- One walk with a page on Meetup and one on Eventbrite has two texts, so no
-  rule can tell it from two walks. It shows twice.
+- The hotel and the organiser of one jazz evening each have a page at SISTIC, "The Lobby
+  Lounge: Live Jazz Night" and "The Jazz Social at The Lobby Lounge" (#896). A studio has
+  several workshops at one time and one price ("Mini Tingkat Painting Workshop", "Batik
+  Painting Workshop"), so nothing less than one name is enough. Nor is a price that is not known.
+- The name of a Meetup group is in the address of its events: `meetup.com/loungeasia/…`
+  is "Lounge Asia" in the title at Eventbrite (#896). Three in five words of the shorter
+  text must be in the other one, ten at least, and no number or place in the titles may
+  differ. The prices are not compared: Meetup has no field for what a host asks for in
+  the text. The page at Eventbrite stays.
+- One walk with a page on Meetup and one on Eventbrite that does not name the group has
+  two texts, so no rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
   (`oneEventOfSource`), on one SGT day. It takes the rows in the order of
   preference: what a reader can go to, listed last, shown now, first. So a
@@ -1791,13 +1802,14 @@ wrong answer hides an event and nobody is told.
   price for a solution provider, and a visitor pays 2,595. A free ticket costs
   0. A ticket that is sold out or that the source dropped still comes last. When
   a price is not known, or the two are in different currencies, the order above
-  stays. Only the prices of these rows are read, by id: 14 of 27,206 on
-  2026-12-25, 0.4 KB. A price column for every row would transfer 45 KB more
-  each run.
+  stays. Only the prices of these rows are read, by id, and those of the pages that can
+  be for one evening: 16 of 27,206 on 2026-12-25, 0.4 KB. A price column for every row
+  would transfer 45 KB more each run.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
-- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
-  only. The other sources have 2 MB of text that no rule needs.
+- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite, sistic)
+  only. The other sources have 2 MB of text that no rule needs. A meetup whose time and
+  group are those of a page at Eventbrite is read by its id (one on 2026-12-25).
 
 ### 2.10 Run Report — email digest
 

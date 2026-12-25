@@ -1521,6 +1521,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 | 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同。保留最便宜的那张 |
 | 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词。连演几天的后几场（#876）见下文 |
 | 博物馆的售票页 | sistic、visitsg | 这张票看的是 ArtScience Museum 的展览，而且每个展览都有自己的卡片：VisitSG 的那张；一张票看几个展览时，也可以是它们各自的售票页 |
+| 两家都在卖的同一晚 | sistic | 开始时间、结束时间、场地和最低票价都相同。两个标题都写着场地，去掉场地和 "live"、"night"、"social" 这类词之后相同（#896） |
+| Eventbrite 上也在卖的聚会 | meetup 和 eventbrite | 开始时间和结束时间相同。Eventbrite 的标题里有 Meetup 小组的名字，它的描述是聚会描述的缩写（#896） |
 
 - onePA 的描述以主办社区结尾。在同一个社区里，开始时间不同就是另一场。
 - 两个标题的编号不同就是两场（"Z1 National Day Decoration" 和 "Z4 …"），日子不同也
@@ -1540,8 +1542,15 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
   它：在 SISTIC 的标题里，它在 `:` 或 `\|` 之间单独成一段；或者 SISTIC 的标题以
   "Esplanade Presents" 开头，并且名字前面没有 "with"、"by"、"featuring"。"Jazz Insights
   with Gabrielle Cavassa" 是讲座，不是她的演唱会。
-- 同一次徒步在 Meetup 和 Eventbrite 上各有一页时，两边的描述不同，没有规则能把它
-  和两次不同的徒步分开。它会显示两次。
+- 同一场爵士夜，酒店和主办方在 SISTIC 上各有一页："The Lobby Lounge: Live Jazz Night" 和
+  "The Jazz Social at The Lobby Lounge"（#896）。一间画室会在同一时间、以同一价格开几个工作坊
+  （"Mini Tingkat Painting Workshop"、"Batik Painting Workshop"），所以名称必须相同。
+  价格未知时也不算同一场。
+- Meetup 小组的名字在活动网址里：`meetup.com/loungeasia/…` 就是 Eventbrite 标题里的
+  "Lounge Asia"（#896）。较短的描述至少要有五分之三的词、且不少于十个，出现在另一边；标题里的
+  编号和地点不能不同。不比较价格：主办人写在正文里的收费，Meetup 没有字段。保留 Eventbrite 的那一页。
+- 同一次徒步在 Meetup 和 Eventbrite 上各有一页、而 Eventbrite 的标题没写小组名字时，两边的描述
+  不同，没有规则能把它和两次不同的徒步分开。它会显示两次。
 - 同一个源的两行由单独的一轮（`oneEventOfSource`）比较，范围是同一个 SGT 日。
   它按优先顺序处理各行：读者能去的在前，然后是最后被列出的，再是现在显示的，
   最后是排在前面的。所以一行只会藏在一张显示着的卡片后面，再跑一次也不会有变化。
@@ -1551,11 +1560,12 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 - 同一个会议的几种票里，显示最便宜的那张（#866）：参会者的票比供应商的便宜。
   Clinical Trials Festival 以前显示 4,895，那是供应商的价格，参会者付 2,595。免费票按
   0 算。售罄或源站已经撤下的票仍然排在最后。价格未知或两张票币种不同时，保持上面的
-  顺序。只按 id 读这几行的价格：2026-12-25 是 27,206 行里的 14 行，0.4 KB。给每一行
-  都加一个价格列，每次运行要多传 45 KB。
+  顺序。只按 id 读这几行、以及可能是同一晚的那几页的价格：2026-12-25 是 27,206 行里的
+  16 行，0.4 KB。给每一行都加一个价格列，每次运行要多传 45 KB。
 - 两个源之间的比较和标题比较一起进行，`whyApart` 仍然可以让两行都保留。
-- 描述是另外读取的，只读 `DESCRIBED`（onepa、nlb、eventbrite）。其他源的描述共 2 MB，
-  没有规则用得到。
+- 描述是另外读取的，只读 `DESCRIBED`（onepa、nlb、eventbrite、sistic）。其他源的描述共
+  2 MB，没有规则用得到。时间和小组都与 Eventbrite 某一页相同的聚会，按 id 单独读
+  （2026-12-25 有一行）。
 
 ### 2.10 运行报告 —— 邮件摘要
 
