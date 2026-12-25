@@ -675,6 +675,23 @@ describe("what two places hold is two events (#852)", () => {
     );
     expect(titles).toHaveLength(1);
   });
+
+  // A room is no address: two pages can write the same one as a level and as a unit.
+  it.each([
+    ["Toa Payoh Central CC, Level 4", "Toa Payoh Central CC, #04-01", 1],
+    ["Toa Payoh Central CC, Room 7", "Toa Payoh Central CC, 2nd Floor", 1],
+    ["Blk 75 Bedok North Road, #01-12", "Blk 76 Bedok North Road, #01-12", 2],
+  ])("and '%s' beside '%s' gives %d (made up)", async (one, other, cards) => {
+    const class_ = {
+      ...at("2027-01-09 10:00", "2027-01-09 12:00"),
+      title: "Watercolour for Beginners",
+    };
+    const titles = await shown(
+      { ...class_, description: `📍 ${one} (Toa Payoh Central CC)` },
+      { ...class_, description: `📍 ${other} (Toa Payoh Central CC)` },
+    );
+    expect(titles).toHaveLength(cards);
+  });
 });
 
 describe("the card that stays is the event, not a sign-up beside it", () => {

@@ -108,7 +108,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 188 |
 | `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `pricesToRead`, `meetupsToRead`, `DedupRow`, `SourceRun` | 554 |
-| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isRestOfRun`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `conferenceOf`, `isTicketOfConference`, `eveningOf`, `isOnEventbrite`, `isItsPage`, `holdsOneKind`, `groupOf`, `DESCRIBED` | 578 |
+| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isRestOfRun`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `conferenceOf`, `isTicketOfConference`, `eveningOf`, `isOnEventbrite`, `isItsPage`, `holdsOneKind`, `groupOf`, `DESCRIBED` | 585 |
 | `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 233 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix` | 346 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |

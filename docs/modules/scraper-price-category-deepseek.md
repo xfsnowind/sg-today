@@ -136,7 +136,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
 | `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, what one group of visitors pays, free words | `extractMeetupPriceFromText`, `extractLabelledPrice` (also luma) | 241 |
 | `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 118 |
-| `handlers/sistic-price.ts` | Five passes that raise the SISTIC listing floor, and their order; whether the page calls the event free | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`, `ordinaryFloor`, `isFreeByPage` | 499 |
+| `handlers/sistic-price.ts` | Five passes that raise the SISTIC listing floor, and their order; whether the page calls the event free | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier`, `ordinaryFloor`, `isFreeByPage` | 512 |
 | `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice`, `extractKallangLowestPrice` | 170 |
 | `handlers/sportshub-price-table.ts` | thekallang category price table | `extractKallangPriceTable`, `namesTicketPrices` | 91 |
 
