@@ -215,6 +215,10 @@ describe("SISTIC: a weekly show whose line-up has a line that is not read (#899,
     "On all other weekends, our resident trio takes the stage.",
     "The House Band plays every Friday & Saturday.",
     "Our resident trio is back in the new year!",
+    "Our resident jazz trio is back in the new year!",
+    "Other nights: The Trio",
+    "All other Fridays & Saturdays: The Trio",
+    "The House Band plays every Wednesday and on 15 & 16 January",
   ])("is on every week beside '%s', and the digest has the line", async (line) => {
     expect((await comingShows(withLineUp(...around(line)))).dates).toEqual(EVERY_WEEK);
     expect(watched()).toEqual([
