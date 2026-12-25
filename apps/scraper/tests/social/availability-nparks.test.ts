@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readAvailability, dropUnavailable } from "../../src/social/availability.js";
+import { sgtMidnightMs } from "../../src/lib/dates/sgt-time.js";
 import { fixture, page } from "./_availability-page.js";
 
 const NPARKS = "https://www.nparks.gov.sg/visit/events/event-detail/";
@@ -94,21 +95,21 @@ describe("NParks — registration that closes N days before the event", () => {
     };
     const probe = async () => ({ state: "open" as const, reason: "", closesDaysBefore: 3 });
     for (const publishDate of ["2026-11-20", "2026-11-21"]) {
-      const v = await dropUnavailable([walk], probe, { publishDate });
+      const v = await dropUnavailable([walk], probe, { postAt: sgtMidnightMs(publishDate) });
       expect(v.kept, publishDate).toHaveLength(0);
       expect(v.dropped[0]?.state).toBe("full");
       expect(v.dropped[0]?.reason).toMatch(/registration closes 3 days before the event/);
     }
     // Published on the 17th, the walk is still open to sign-ups.
-    expect((await dropUnavailable([walk], probe, { publishDate: "2026-11-17" })).kept).toHaveLength(
-      1,
-    );
+    expect(
+      (await dropUnavailable([walk], probe, { postAt: sgtMidnightMs("2026-11-17") })).kept,
+    ).toHaveLength(1);
   });
 
   it("an event with no start time keeps the relative deadline unread", async () => {
     const probe = async () => ({ state: "open" as const, reason: "", closesDaysBefore: 3 });
     const v = await dropUnavailable([{ title: "x", source: "nparks", source_url: RAIL }], probe, {
-      publishDate: "2026-11-21",
+      postAt: sgtMidnightMs("2026-11-21"),
     });
     expect(v.kept).toHaveLength(1);
   });

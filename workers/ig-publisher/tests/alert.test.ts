@@ -40,10 +40,14 @@ describe("renderFailureAlert", () => {
     expect(renderFailureAlert(post(), SLOT).body).toMatch(/will NOT go out/);
   });
 
-  it("warns about the deploy footgun that silently disables publishing", () => {
-    // `wrangler deploy` resets PUBLISH_ENABLED to the wrangler.toml default,
-    // so this is a real way to end up in dry-run without noticing.
-    expect(renderFailureAlert(post(), SLOT).body).toContain("--var PUBLISH_ENABLED:1");
+  // `wrangler deploy` takes PUBLISH_ENABLED from wrangler.toml, so a deploy can
+  // end a dry run or start one unnoticed. The email once gave the value it finds
+  // there, and said "0" for the four months in which it was "1" (#885).
+  it("names wrangler.toml as the place of the switch, and does not say what it is set to", () => {
+    const body = renderFailureAlert(post(), SLOT).body.replace(/\s+/g, " ");
+    expect(body).toMatch(/wrangler deploy.{1,20}wrangler\.toml/);
+    expect(body).toContain('set it to "1" there and redeploy');
+    expect(body).not.toContain('"0"');
   });
 
   it("does not break when no error was recorded", () => {

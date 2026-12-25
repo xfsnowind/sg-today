@@ -340,5 +340,34 @@ describe("localizeVenueZh", () => {
     expect(localizeVenueZh("Singapore Chinese Cultural Centre Auditorium")).toBe(
       "新加坡华族文化中心 Auditorium",
     );
+    expect(localizeVenueZh("Esplanade Recital Studio")).toBe("滨海艺术中心 Recital Studio");
+    expect(localizeVenueZh("Marina Bay Sands, Expo & Convention, Level 5, Sands Ballroom")).toBe(
+      "滨海湾金沙, Expo & Convention, Level 5, Sands Ballroom",
+    );
+  });
+
+  // #897, 2026-12-27..2027-01-02 batch: these came out as "体育场 Roar",
+  // "The 加冷 Beach Volleyball Court" and "Star 剧院". A town or a type word is
+  // translated only as part of a name that is translated to its end.
+  it("keeps a name in English when only a town or a type word in it is known", () => {
+    for (const name of [
+      "Stadium Roar",
+      "The Kallang Beach Volleyball Court",
+      "Star Theatre",
+      "Kreta Ayer People's Theatre",
+      "Drama Centre Theatre, National Library 100 Victoria St, #03-01, Singapore 188064",
+      "SOTA Concert Hall",
+      "National Museum of Singapore",
+      "Singtel Waterfront Theatre at Esplanade",
+    ]) {
+      expect(localizeVenueZh(name)).toBe(name);
+    }
+  });
+
+  it("does not translate a type word in the room after a whole name", () => {
+    expect(localizeVenueZh("Esplanade Theatre Studio (Level 4)")).toBe(
+      "滨海艺术中心 Theatre Studio (Level 4)",
+    );
+    expect(localizeVenueZh("Esplanade Theatre")).toBe("滨海艺术中心剧院");
   });
 });

@@ -230,6 +230,18 @@ describe("pricesFrom", () => {
       priceMax: 20,
     });
   });
+
+  // #883: the row is stored with that amount (#511).
+  it("takes the amount that a free page asks as a donation", () => {
+    const bodyText = "Free admission. Suggested donation of $10.";
+    const asked = { priceMin: 10, priceMax: 10 };
+    expect(pricesFrom(page({ freeAdmissionMarker: true, bodyText }))).toEqual(asked);
+    expect(pricesFrom(page({ jsonldOffers: [{ price: 0 }], bodyText }))).toEqual(asked);
+    expect(pricesFrom(page({ jsonldOffers: [{ price: 20 }], bodyText }))).toEqual({
+      priceMin: 20,
+      priceMax: 20,
+    });
+  });
 });
 
 describe("classifyRetry", () => {

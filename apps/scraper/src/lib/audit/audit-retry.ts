@@ -7,6 +7,7 @@
  */
 import { MONTH_MAP, ymdIfReal } from "../dates/date-utils.js";
 import { dayDiff, fromDate } from "../dates/sgt-time.js";
+import { readDonation } from "../handlers/_price-base.js";
 
 // ---------------------------------------------------------------------------
 // Data shapes
@@ -296,10 +297,19 @@ export function dateEvidence(page: PageSignals, day: string | null, today: strin
   return null;
 }
 
-/** The page's price: its JSON-LD offers, else a free-admission phrase, else the amounts in the text. */
-export function pricesFrom(
-  page: PageSignals,
-): Pick<SourceProbeResult, "priceMin" | "priceMax" | "freeSignal"> {
+type SeenPrice = Pick<SourceProbeResult, "priceMin" | "priceMax" | "freeSignal">;
+
+/**
+ * The page's price: its JSON-LD offers, else a free-admission phrase, else the amounts in
+ * the text. A free event that asks an amount as a donation has that price (#511).
+ */
+export function pricesFrom(page: PageSignals): SeenPrice {
+  const seen = tagPrice(page);
+  const donation = seen.freeSignal ? readDonation(page.bodyText) : null;
+  return donation === null ? seen : { priceMin: donation, priceMax: donation };
+}
+
+function tagPrice(page: PageSignals): SeenPrice {
   const offers = numericPrices(page.jsonldOffers.map((o) => o.price));
   if (offers.length > 0) return priceRange(offers);
   if (page.freeAdmissionMarker) return { freeSignal: true };
@@ -310,16 +320,14 @@ export function pricesFrom(
 }
 
 /** The prices that are numbers, or text that starts with one. */
-export function numericPrices(prices: Array<number | string | null | undefined>): number[] {
+function numericPrices(prices: Array<number | string | null | undefined>): number[] {
   return prices
     .map((p) => (typeof p === "string" ? parseFloat(p) : p))
     .filter((p): p is number => typeof p === "number" && !isNaN(p));
 }
 
 /** Lowest and highest of the tiers. All at 0 is a free event. */
-export function priceRange(
-  tiers: number[],
-): Pick<SourceProbeResult, "priceMin" | "priceMax" | "freeSignal"> {
+function priceRange(tiers: number[]): SeenPrice {
   const priceMin = Math.min(...tiers);
   const priceMax = Math.max(...tiers);
   return { priceMin, priceMax, ...(priceMin === 0 && priceMax === 0 && { freeSignal: true }) };
@@ -375,7 +383,9 @@ function priceOutcome(
   if (probe.priceMin !== undefined && probe.priceMax !== undefined) {
     const near = (stored: number | null, seen: number) =>
       stored !== null && Math.abs(seen - stored) <= PRICE_TOLERANCE_SGD;
-    return near(db.stored_price_min, probe.priceMin) && near(db.stored_price_max, probe.priceMax)
+    // One stored price stands for both ends, as in `classifyPrice`.
+    return near(db.stored_price_min ?? db.stored_price_max, probe.priceMin) &&
+      near(db.stored_price_max ?? db.stored_price_min, probe.priceMax)
       ? "price_correct"
       : "permanently_unverifiable";
   }

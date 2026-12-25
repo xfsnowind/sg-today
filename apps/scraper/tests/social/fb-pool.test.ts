@@ -170,6 +170,27 @@ describe("poolLine", () => {
     );
   });
 
+  // A listing with no time of day is stored at SGT midnight. "Thu 31 00:00–00:00"
+  // stood for a beach party in the pool of 2026-12-28.
+  it.each([
+    ["2026-10-30T16:00:00Z", "2026-10-30T16:00:00Z", "Sat 31"],
+    ["2026-10-30T16:00:00Z", null, "Sat 31"],
+    ["2026-10-30T16:00:00Z", "2026-11-09T16:00:00Z", "Sat 31–Tue 10"],
+  ])("prints only the day of a listing without a time: %s to %s", (start_time, end_time, when) => {
+    const r = toPoolRow(ev({ start_time, end_time }), weekendWindow("2026-10-30"));
+    expect(poolLine(r, 3)).toBe(
+      `#3 ${when} [nlb · family,free] Storytime @ Punggol Library {NE} | free`,
+    );
+  });
+
+  it("keeps the midnight at which a timed event ends", () => {
+    const r = toPoolRow(
+      ev({ start_time: "2026-10-31T12:00:00Z", end_time: "2026-10-31T16:00:00Z" }),
+      weekendWindow("2026-10-30"),
+    );
+    expect(poolLine(r, 4)).toMatch(/^#4 Sat 31 20:00–Sun 1 00:00 \[/);
+  });
+
   it("marks east venues {E}", () => {
     const r = toPoolRow(
       ev({ description: "📍 Tampines Regional Library — About" }),

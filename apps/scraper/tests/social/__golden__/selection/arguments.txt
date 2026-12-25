@@ -8,7 +8,6 @@ Phase A — batch 2026-03-01 (Sun) → 2026-03-06 (Fri; RedNote weekend-essentia
   rednote   live-music          pub 2026-03-05  target 17  floor 12
   rednote   friday-night        pub 2026-03-06  target 12  floor 8
   rednote   weekend-essentials  pub 2026-03-07  target 17  floor 12
-  repost    weekend-essentials  pub 2026-03-07 09:00  (instagram; social:repost after Phase D, no selection)
 
 --dry-run: no queries, nothing written.
 

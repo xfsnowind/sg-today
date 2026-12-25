@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readAvailability, dropUnavailable } from "../../src/social/availability.js";
+import { sgtMidnightMs } from "../../src/lib/dates/sgt-time.js";
 import { fixture, page } from "./_availability-page.js";
 
 describe("readAvailability — Luma", () => {
@@ -81,7 +82,7 @@ describe("Luma — 'Sign-up deadline: <Month> <day>' in the copy", () => {
     const { kept, dropped } = await dropUnavailable(
       [{ source: "luma", source_url: url, start_time: "2026-12-20T01:00:00+00:00", title: "x" }],
       async () => readAvailability("luma", page(url, html)),
-      { publishDate: "2026-12-15" },
+      { postAt: sgtMidnightMs("2026-12-15") },
     );
     expect(kept).toHaveLength(0);
     expect(dropped[0]?.reason).toMatch(/before the post/);

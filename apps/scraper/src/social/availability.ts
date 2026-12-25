@@ -1,4 +1,3 @@
-import { sgtMidnightMs } from "../lib/dates/sgt-time.js";
 import { isNonSingapore } from "./event-facts.js";
 import { sisticAlias } from "./live-music.js";
 
@@ -502,18 +501,17 @@ const daysBeforeStart = (days: number, startTime: string | null | undefined) =>
   startTime ? Date.parse(startTime) - days * 86_400_000 : NaN;
 
 /**
- * Why registration is already closed when a post goes up on `publishDate`
- * (from 00:00 SGT), or null — "Men Don't Get It!", 2026-11-06 batch.
+ * Why registration is already closed at `postAt` (epoch ms), or null — "Men
+ * Don't Get It!", 2026-11-06 batch.
  */
 export function closedBeforePost(
   v: Pick<PageReading, "closesAt" | "closesDaysBefore">,
   startTime: string | null | undefined,
-  publishDate: string,
+  postAt: number,
 ): string | null {
-  const postDay = sgtMidnightMs(publishDate);
-  if (v.closesAt && Date.parse(v.closesAt) < postDay)
+  if (v.closesAt && Date.parse(v.closesAt) < postAt)
     return `registration closes ${v.closesAt}, before the post`;
-  if (v.closesDaysBefore !== undefined && daysBeforeStart(v.closesDaysBefore, startTime) < postDay)
+  if (v.closesDaysBefore !== undefined && daysBeforeStart(v.closesDaysBefore, startTime) < postAt)
     return `registration closes ${v.closesDaysBefore} days before the event, before the post`;
   return null;
 }
@@ -545,8 +543,8 @@ export interface AvailabilityVerdict<E> {
 export interface AvailabilityOpts {
   /** Whom the post is for, when the theme is not for everyone. */
   readers?: "families" | "adults";
-  /** The day the post goes out: a registration that closes before it is closed. */
-  publishDate?: string;
+  /** Epoch ms from which a reader can act on the post: a registration that closes before it is closed. */
+  postAt?: number;
 }
 
 /** Why a page that says "open" still keeps the event out of this post. The first match wins. */
@@ -574,8 +572,8 @@ const DROPS_AN_OPEN_EVENT: ReadonlyArray<
     audiences.every((a) => CHILDREN_SESSION_AUDIENCE.test(a))
       ? { state: "children", reason: audiences.join(", ") }
       : null,
-  (page, startTime, { publishDate }) => {
-    const closed = publishDate ? closedBeforePost(page, startTime, publishDate) : null;
+  (page, startTime, { postAt }) => {
+    const closed = postAt !== undefined ? closedBeforePost(page, startTime, postAt) : null;
     return closed ? { state: "full", reason: closed } : null;
   },
 ];

@@ -262,9 +262,11 @@ publish blank.
   REST API (whose DO surface is two GETs returning a `hasStoredData` boolean).
   In-code `ctx.storage.getAlarm()` is the only read.
 
-Note that `/status`'s `nextAlarmAt` is *computed* from the queue, not read from
-storage — so it shows a plausible time even if the stored alarm were actually
-missing. That was the blind spot behind the 2026-08-31 miss.
+`/status`'s `nextAlarmAt` is that read, so `null` beside pending posts means the
+alarm is lost and `pnpm ig:queue` says NO ALARM. **This needs a worker deployed
+with #885.** An older one computes the time from the queue and shows a plausible
+one even when the stored alarm is missing, which was the blind spot behind the
+2026-08-31 miss.
 
 ## When something fails
 

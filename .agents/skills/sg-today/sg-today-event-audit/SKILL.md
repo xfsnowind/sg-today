@@ -637,8 +637,9 @@ offers parser. The shared module lives at
 - `readDonation(text)` — the amount a text asks as a donation, or null. An
   event with one is not free, also beside the words "free admission" (#511).
   The scraper stores the amount as the price of a row that would otherwise be free
-  and has no other fee. Call it yourself: the `observe*` helpers and the Phase-4
-  retry do not (#883), so they can report a false `is_free_mismatch` here.
+  and has no other fee. `classifyPrice()` does the same with the row's `title` and
+  `description`, so pass it the whole row, and the Phase-4 retry with the page's text.
+  The `observe*` helpers do not: call it yourself when you compare without `classifyPrice()`.
 
 **Mandate:** verifier price/free helpers MUST import from
 `apps/scraper/src/lib/handlers/_price-base.ts` — never re-implement
@@ -982,19 +983,18 @@ Pipeline inside the script:
    - all others → CDP probe via `http://localhost:3456` proxy (5s + 4×2s
      hydration) → JSON-LD scan + body-text festival range scanner +
      daily/ongoing marker + tier-anchored body $X price extraction.
-     Until #883 item 8 is fixed the script opens tabs with GET `/new`, which the proxy
-     refuses, so every page fails: change that one call in `cdpProbe` to POST with the
-     URL in the body first, or use Phase 4b.
 3. **Universal classifier ladder** (apply in order, first match wins; the
    checks are in `apps/scraper/src/lib/audit/audit-retry.ts`):
    - dt: JSON-LD startDate match → range covers DB+today → subEvent[] match
      → festival range scan → daily/ongoing+within-90d → the DB day written in
      the body text → otherwise `permanently_unverifiable`. `sistic` and
-     `eventbrite` match the date of their API instead.
+     `eventbrite` match the date of their API instead; `sistic` reads its date and its
+     price with the functions of the scraper.
    - px: JSON-LD offers match (all 0 ⇒ free signal) → "Free admission" phrase
      ⇒ free signal → body $X anchored match → DB free=true + no signals
      (Meetup convention) → otherwise `permanently_unverifiable`. A free signal
-     on an event the DB calls paid gives `is_free_mismatch`.
+     on an event the DB calls paid gives `is_free_mismatch`, unless the page asks an
+     amount as a donation: then that amount is its price.
    - occurrence: keep `occurrence_empty` for recurring (critical, never
      upgrade) → otherwise `permanently_unverifiable`. The script reads the
      `occ:` retry reasons that `list-retry-candidates.ts` writes.
@@ -1358,8 +1358,8 @@ again on a non-social URL.
 Generate the unified report via the committed script. It reads
 `tmp/audit-merged.json`, groups by source, computes per-source accuracy for all
 four verdicts (excluding unverifiable rows from each denominator), and writes to
-`docs/audits/event/YYYY-MM-DD.md` (today's UTC date, so yesterday's before 08:00
-SGT; a second run on the same date overwrites the file):
+`docs/audits/event/YYYY-MM-DD.md` (today's SGT date; a second run on the same date
+overwrites the file):
 
 ```bash
 cd apps/scraper && pnpm tsx scripts/generate-audit-report.ts
@@ -1372,22 +1372,22 @@ The resulting report **MUST match the format of the canonical baseline at
 mirrors that baseline column-for-column (the occurrence table has one column
 more, `Permanently Unverifiable`). If the baseline ever changes its
 structure, update this template AND `scripts/generate-audit-report.ts` together.
-The script does not write the `Suggested …` sections: add them by hand. It always
-writes "5 parallel subagents" and "100% coverage": correct the number, and get
-`Unchecked` to 0 in Phase 3 first. It ends the report with a `## DeepSeek Calls` section.
+The script does not write the `Suggested …` sections: add them by hand. Its coverage
+counts the `unchecked` events of `tmp/audit-merged.json`: get them to 0 in Phase 3 first.
+It ends the report with a `## DeepSeek Calls` section.
 
 ```markdown
 # SG Today Event Audit Report — DD Mon YYYY
 
 **Method:** `/sg-today-event-audit` skill — single-pass verification of date/time +
-occurrences (for recurring events) + category + price across N parallel subagents
+occurrences (for recurring events) + category + price across parallel subagents
 (Phase 2) followed by a single retry agent for unverifiable rows (Phase 4). Date/time,
 occurrence, and price unverifiable events were retried with alternative methods;
 category verdicts are first-pass only. Price tolerance: ±1 SGD. Occurrence time
 tolerance: ±30 min. Date tolerance: 1 day for recurring events, exact otherwise.
 
-**Total DB events:** N active (R recurring, N-R non-recurring)
-**Events verified:** N/N — 100% coverage
+**Total DB events:** N active (verified: R recurring, V-R non-recurring)
+**Events verified:** V/N — P% coverage
 
 ---
 
@@ -1568,7 +1568,7 @@ Common patterns from prior audits:
 
 ## Summary
 
-- Total events: N (R recurring)
+- Total events: N (verified: R recurring, V-R non-recurring)
 - Date/time correct: N (X%) | wrong_date: N | wrong_time: N | confirmed unverifiable: N
 - Occurrences (eligible: E) correct: N (X%) | missing: N | extra: N | wrong_time: N | empty: N | unverifiable: N | permanently unverifiable: N | skipped (datetime wrong): N
 - Category correct: N (X%) | wrong: N | missing: N | wrong_free: N

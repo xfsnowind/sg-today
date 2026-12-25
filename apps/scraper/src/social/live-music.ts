@@ -93,6 +93,18 @@ const SOCIAL_EVENT_TITLE =
   /\bsocial (?:event|night|mixer|gathering)s?\b|\bspeed[- ]dating\b|\bnetworking (?:night|event|session)s?\b/i;
 
 /**
+ * A genre-less course, training or conference, what SISTIC files under "Course,
+ * Training or Workshop" and "Seminar/Workshop" (Eventbrite's "6th GPF Executive
+ * Prog on Global Ports Mgt", 2026-12-27 batch, #897). A "Piano Masterclass in
+ * Concert" is a performance, and so is a jazz night with a "5-Course Dinner".
+ * "Meeting" and "meetup" are not here: a fan meeting is a show, and Meetup calls
+ * its jam nights that.
+ */
+const COURSE_TITLE =
+  /(?<!\bof |\d-)\bcourses?\b(?! (?:dinner|lunch|brunch|meal|menu|tasting)\b)|\btrainings?\b|\bworkshops?\b|\bmasterclass(?:es)?\b(?! in concert)|\b(?:dance|music|singing|vocal|piano|guitar|trial) class(?:es)?\b|\bexecutive prog(?:ram(?:me)?s?)?\b|\b(?:conference|summit|symposium)s?\b/i;
+const COURSE = "course or conference (title)";
+
+/**
  * A random play dance (Sentosa's "K-POP Random Play Dance" at Glow Garden,
  * 2026-12-06 batch): a dance game to recorded tracks, not a gig.
  */
@@ -150,6 +162,7 @@ export async function dropNonMusicShows<
         out.dropped.push({ title: e.title, genre: "storytelling (title)" });
       else if (NOT_PERFORMANCE_TITLE.test(e.title) || SOCIAL_EVENT_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (title)" });
+      else if (COURSE_TITLE.test(e.title)) out.dropped.push({ title: e.title, genre: COURSE });
       else if (RANDOM_DANCE_TITLE.test(e.title))
         out.dropped.push({ title: e.title, genre: "not a performance (random dance)" });
       else out.kept.push(e);
@@ -173,6 +186,7 @@ export async function dropNonMusicShows<
   // (Esplanade's "Morgan Jay: Goofy Guy Tour", 2026-11-05 batch).
   const droppedActs = new Map<string, string>();
   for (const d of out.dropped) {
+    if (d.genre === COURSE) continue; // a festival's workshop says nothing about its concerts
     const key = actKey(d.title);
     if (key && !droppedActs.has(key)) droppedActs.set(key, d.genre);
   }

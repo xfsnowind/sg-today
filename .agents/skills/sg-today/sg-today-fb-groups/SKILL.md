@@ -74,7 +74,8 @@ cd apps/scraper && pnpm social:fb-pool -- --weekend {FRIDAY}
 It writes `_pool.json` + `_pool.txt` for the weekend (Fri–Sun) and
 `_pool-week.json` + `_pool-week.txt` for the week lists (Mon–Sun) — one line per
 event, `{NE}` marks
-Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok), `<…>` NLB audience tiers, `RUNNING` = started before the
+Northeast venues and `{E}` east ones (Tampines, Pasir Ris, Simei, Bedok) — read from where the event is held; the onePA organiser in
+brackets counts only when the place is a bare room, court or block, or carries the organiser's name — `<…>` NLB audience tiers, `RUNNING` = started before the
 window (`RUNNING all week` in the week pool) — after dropping what the source page shows as full / gone / online, and
 prints each group's **list (`[week list]` / `[weekend list]`), post date and time** — the slot weekday, pushed later by the repost
 gap, or `SKIP this week` (repost gap). The gap counts from when the group's last post went up, as `--arm` does (`lastPostedDate`: every earlier week's
@@ -85,8 +86,9 @@ The time is the group's slot moved into the Mac's hours, **10am–6pm SGT**
 10am posts at 10am, one after 5pm at 5pm, on the same day, and the pool prints
 e.g. `5pm (group's best: 8–9pm)`.
 
-The pool is a pointer, not facts. Stored times are often run bounds (SISTIC),
-00:00 placeholders (Sentosa) or stale; prices are often missing.
+The pool is a pointer, not facts. Stored times are often run bounds (SISTIC) or
+stale, and a row with a day but no clock time has none stored (Sentosa); prices
+are often missing.
 
 ## Step 2 — Pick per group
 
@@ -154,7 +156,7 @@ UTM`) and brief:
 ```
 Fact-check Singapore events for Facebook group posts covering {FROM} – {TO}
 (SGT; Mon–Sun for the week lists, Fri–Sun for the rest). Read-only. List: {file}. DB values are often wrong (SISTIC start
-= run bound; Sentosa 00:00 placeholders; missing prices).
+= run bound; a day without a time = none stored, find it; missing prices).
 For EACH event open the organiser page (WebFetch, or curl with the SG Today user
 agent of `apps/scraper/src/lib/fetch/fetch.ts`, never a browser's;
 SISTIC: its event-detail data; Sentosa: the page's Sitecore JSON; RWS for HHN-type
