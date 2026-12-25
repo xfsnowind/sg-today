@@ -233,6 +233,9 @@ const isAdmission = (ticket: TicketClass): boolean =>
 const FOR_A_FEW =
   /\b(?:interest|waitlist|company sponsored|training grant|subsidy|volunteer|member|student|kids)/i;
 
+/** A ticket for people who want to come: what it will cost is said later (#895). */
+const REGISTERS_INTEREST = /\b(?:interest only|(?:register|registration of) (?:your )?interest)\b/i;
+
 /**
  * The ticket says that it costs nothing, and anybody can take it. One that only lacks a cost
  * says nothing.
@@ -270,6 +273,9 @@ export function soldOutFromTicketClasses(data: TicketClassesAnswer): boolean | n
  * The range from the cheapest to the dearest of `pricedTickets`. It starts at 0
  * when any visitor can still choose between a free ticket and a paid one: the site
  * then says "Free – S$19" (#869, the owner's decision). Such an event is not free.
+ *
+ * Null when no ticket has a price, unless the API calls the event free. It does so too when every
+ * ticket only registers an interest, and then the price is not known.
  */
 export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree | null {
   const apiIsFree = data.is_free === true;
@@ -277,7 +283,10 @@ export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree |
   const paid = pricedTickets(classes);
 
   if (paid.length === 0) {
-    return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
+    const admission = classes.filter(isAdmission);
+    const onlyInterest =
+      admission.length > 0 && admission.every((tc) => REGISTERS_INTEREST.test(tc.name ?? ""));
+    return apiIsFree && !onlyInterest ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
   }
 
   const hasFreeEntry =

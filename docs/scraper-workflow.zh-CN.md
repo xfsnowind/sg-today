@@ -685,7 +685,9 @@ buffer。所有 source 跑完之后，`flushAll()` 把它排到
    `isUsableCategoryKeyword()`
    在写入端把关:没有分类信号的 anchor 直接不写(对
    `events.category` 的修正照旧生效)。拒绝纯数字串(`"2026"`、
-   `"20260606"`)、可带年份的裸月份/星期词、以及纯 ASCII 且字母数字
+   `"20260606"`)、可带年份的裸月份/星期词、只说明有人主办的词
+   (`"presents"`:从一场夜店活动学来,把港口管理课判成了 `music`,#895)、
+   以及纯 ASCII 且字母数字
    少于 4 个的 anchor(`"wec"`、`"m3"`、`"co"`)。生产 2026-08-10 有
    14 条这类行,造成 3,783 个 (规则, 事件) 错标 —— 仅 `"2026" → sports`
    一条就按标题命中 3,247 个事件。词边界救不了它(`"2026"` **本身**
@@ -1824,7 +1826,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   "Company Sponsored / Apply for training grant"、"H&W Subsidy (Age 60+)"、"Volunteers"、
   "LES Singapore Member"、"TVC Individual Students"、"Kids (4+)"。2026-12-25 有免费票在售的
   25 个活动里，11 个只有这种票。每个词都来自其中一张票，所以别的说法仍会通过：
-  "Wealth Manager Attendee" 算免费票。只剩免费票时，价格仍是付费票的。所有显示价格的地方都问
+  "Wealth Manager Attendee" 算免费票。全部的票都只是登记意向（"Interest Only"）时，API
+  仍说活动免费，但存成没有价格（#895）：票价以后才公布。只剩免费票时，价格仍是付费票的。所有显示价格的地方都问
   `paidBesideFree`（`packages/types/src/price.ts`），它只对 Eventbrite 说"是"：别的来源的
   0 可能是幼儿或居民的价。
 - **售罄也从票种读（#865）。** 2026-12-25 的 419 个搜索结果都没有
@@ -2229,6 +2232,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   然后单 detail 页过 `lib/jsonld/jsonld-extractor.ts` 取 Event JSON-LD。
   艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
   Night 2027 的主页没有 Event JSON-LD，子活动页才有。
+- **只收新加坡的活动（#895）。** 美术馆也会列出在国外办的展览。这种页面的
+  `location.name` 写着场馆（"Shanghai Art Museum, …, Shanghai, P. R. China"），
+  下面的地址却是美术馆自己的，所以 `placeAbroad` 看名字，城市名单用
+  `lib/handlers/foreign-places.ts`。这种活动放进 `leftOut`，digest 会列出它。
 - **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
   相同；自己的页面已结束被跳过时，看 slug 是否相同。艺术节页写出的场次会
   交给自己的页面那一行（#864）。以前按子活动存下的
@@ -2533,6 +2540,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   列出。页面读不到或没写国家时，活动保留，digest 报告这个页面。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计
   把这些标 `permanently_unverifiable`。
+- **仅限成人（#895）。** 完整的描述写明所有参加者必须年满 18 岁时，活动带上标签
+  "Adults only"，由 `categorizeEvent` 读取：不会判成 `family`，哪怕正文提到
+  "your friends and family"。存进库的描述只有前 500 个字符，常常还没写到年龄。
 - **per-event 描述价格抽取。** 先看 `feeSettings`，没有时读描述
   （`lib/handlers/meetup-price.ts`）：带标签的金额；没有就取不是奖品或代金券的
   `$` 金额；再没有就看某一类人付多少，因为女士免费不等于免费（“Gents — SGD 20”，

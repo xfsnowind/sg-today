@@ -132,14 +132,14 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, pages that only collect names, the fee on an event page | 590 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 278 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 649 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 685 |
 | `sources/sentosa.ts` | sentosa | sitemap, `__JSS_STATE__` per event page; APIM POST per month, then the events page, when no event page gives an event | records, APIM `success: false` included; throws when the stored rows cannot be read | Finds each page's stored row by address, or by title and start day when the page moved, and compares the pages with the number the events page lists. Stale-row sweep after an APIM scrape (a failed UPDATE is a database structure warning). An event page becomes a row in `lib/handlers/sentosa-page.ts`, the listings in `lib/handlers/sentosa-listing.ts` | 748 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 308 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | on-sale extraction; the pages are read in `lib/handlers/sportshub-*.ts`. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 384 |
 | `sources/esplanade.ts` | esplanade | sitemap, `__NEXT_DATA__` or JSON-LD per page | records | fetch-budget URL selection, price and free merge | 367 |
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
-| `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, the clock and the country of a group abroad | 426 |
+| `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback, the clock and the country of a group abroad | 433 |
 
 ### Scripts
 

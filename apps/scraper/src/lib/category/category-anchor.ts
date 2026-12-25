@@ -42,6 +42,9 @@ interface BuiltKeywordRule extends CategoryKeywordRule {
 const MONTH_OR_DAY =
   /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december|mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun|monday|tuesday|wednesday|thursday|friday|saturday|sunday)$/;
 
+/** Says that somebody holds the event and not what it is: "Global Ports Forum presents a course". */
+const PRESENTS = /^(?:proudly )?(?:presents?|presented by)$/;
+
 /**
  * Admission guard for a learned anchor. An anchor derived from a noise-only
  * title carries no category signal, and because a Step 0 hit skips the hardcoded
@@ -72,6 +75,9 @@ export function isUsableCategoryKeyword(keyword: string): boolean {
     .replace(/\s+/g, " ")
     .trim();
   if (MONTH_OR_DAY.test(noYear)) return false;
+
+  // Learned from one club night, "presents" made port management courses `music` (#895).
+  if (PRESENTS.test(kw.replace(/[^\p{L} ]/gu, "").trim())) return false;
 
   // A 2-3 character Chinese anchor is a real word, unlike a 2-3 letter ASCII
   // acronym ("co", "m3", "wec", ... all seen in production).

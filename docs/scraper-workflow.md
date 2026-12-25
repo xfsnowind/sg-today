@@ -802,7 +802,9 @@ per-process buffer during `upsertEvents`. When every source has finished,
    `isUsableCategoryKeyword()` gates the write: an anchor with
    no category signal is withheld (the correction to `events.category`
    still stands). Rejected are pure digit runs (`"2026"`, `"20260606"`),
-   bare month/weekday tokens with an optional year, and ASCII-only
+   bare month/weekday tokens with an optional year, a word that says only
+   that somebody holds the event (`"presents"`: learned from one club
+   night, it made port management courses `music`, #895), and ASCII-only
    anchors under 4 alphanumerics (`"wec"`, `"m3"`, `"co"`). Production on
    2026-08-10 held 14 such rows mislabelling 3,783 (rule, event) pairs —
    `"2026" → sports` alone matched 3,247 events by title. Word-boundary
@@ -2126,7 +2128,10 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (Age 60+)", "Volunteers", "LES Singapore Member", "TVC Individual
   Students", "Kids (4+)". Of the 25 events with a free ticket on sale on
   2026-12-25, 11 had only such ones. Each word is from one of them, so other
-  words still pass: "Wealth Manager Attendee" counts as free. When only
+  words still pass: "Wealth Manager Attendee" counts as free. When every
+  ticket of an event only registers an interest ("Interest Only"), the API
+  calls the event free, and it is stored without a price instead (#895):
+  what it costs is said later. When only
   the free ticket is left, the price stays that of the paid ones. Every
   printer of a price asks `paidBesideFree` (`packages/types/src/price.ts`),
   which says yes for Eventbrite alone. The 0 of another source can be the
@@ -2649,6 +2654,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   then per-detail-page Event JSON-LD via `lib/jsonld/jsonld-extractor.ts`.
   A festival's `/festivals/[slug]/programmes/*.html` pages are read too:
   Light to Night 2027's own page has no Event JSON-LD, its programmes do.
+- **Only Singapore (#895).** The gallery also lists its exhibitions
+  abroad. Such a page has the hall in `location.name` ("Shanghai Art
+  Museum, …, Shanghai, P. R. China") and the gallery's own address below
+  it, so `placeAbroad` reads the name, with the cities of
+  `lib/handlers/foreign-places.ts`. The event is left out (`leftOut`) and
+  the digest names it.
 - **A programme with a page of its own is written once**, from that page:
   same title and start day, or the same slug once that page is skipped as
   ended. The page of its own takes over the sessions that the festival page
@@ -3043,6 +3054,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   or names no country, the meetup stays, and the digest reports the page.
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
+- **Adults only (#895).** When the full text says that all participants
+  must be 18 or older, the event gets the label "Adults only", which
+  `categorizeEvent` reads: it is never `family`, whatever the text says of
+  "your friends and family". The text that is stored ends after 500
+  characters, often before the age.
 - **Per-event description price extraction.**
   `feeSettings`, and without it the description
   (`lib/handlers/meetup-price.ts`): a labelled amount, else any `$` amount
