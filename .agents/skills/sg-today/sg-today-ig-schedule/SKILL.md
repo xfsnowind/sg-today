@@ -12,7 +12,10 @@ scheduled. If asked to schedule, queue or re-time a reel, **decline** and say
 Instagram is paused — do not call `/schedule` or push to the worker. Allowed
 while paused: `pnpm ig:queue` (read-only) and `/cancel` of anything still
 queued. At the pause the worker held 47 posts, all published, no alarm armed.
-To resume: the owner says so → delete this section (and the matching notes in
+To resume: the owner says so → set `PUBLISH_ENABLED` to `"1"` in
+`workers/ig-publisher/wrangler.toml`, run
+`pnpm --filter @sg-today/ig-publisher deploy:cf`, check `publishEnabled: true` in
+`/status`, then delete this section (and the matching notes in
 `/sg-today-weekly-batch` and `/sg-today-instagram`).
 
 Hands a reviewed week of reels to the `sgtoday-ig-publisher` Cloudflare Worker,
@@ -109,8 +112,8 @@ from its own folder, so its queue id is `{saturday}/weekend-essentials` and it n
 replaces Friday's `{friday}/weekend-essentials`. `publishAtFor("weekend-essentials",
 saturday)` returns the 09:00 slot (`REPEAT_SLOTS` in `slots.ts`). **The deployed worker
 must include `REPEAT_SLOTS`**, or `/schedule` rejects the Saturday post with "publishAt
-does not match the weekend-essentials slot" — redeploy with `--var PUBLISH_ENABLED:1`
-(see below) and confirm `publishEnabled: true`.
+does not match the weekend-essentials slot". Once the owner has resumed Instagram, set
+`PUBLISH_ENABLED` to `"1"` in `wrangler.toml`, redeploy and confirm `publishEnabled: true`.
 
 **Do not hand-convert these to epoch milliseconds.** Use
 `publishAtFor(theme, "YYYY-MM-DD")` from
