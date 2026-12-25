@@ -2007,11 +2007,12 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   (#420, open), and so does a list under a heading.
 - **A day without the description keeps the times (#827).** The request can
   fail, be refused, or be over the cap. The event then has only the times of
-  the listing, and `_descriptionUnread` says so. While the stored
-  `raw_date_text` begins with today's one and " | desc: ", the listing has not
-  changed, and `planUpsert` keeps the stored start, end and sessions. Once
-  they are over the row takes the listing's: the purge would delete it while
-  the event is still listed.
+  the listing, and `_descriptionUnread` has them as text. The stored
+  `raw_date_text` begins with the listed start and end of the day it was read
+  ("2026-08-01 08:00 | to 2026-08-15 12:00 | desc: …"). While both are the same
+  today, `planUpsert` keeps the stored start, end and sessions. Once they are
+  over the row takes the listing's: the purge would delete it while the event
+  is still listed.
 - **A row does not end before its last session (#612).** The weekly reading ends
   the row with the next session, and the daily purge deletes a row by its end.
   "Every Saturday (5 Dec, 12 Dec, 19 Dec)" has all of its sessions, so the row

@@ -412,13 +412,23 @@ export function endWithLastSession(event: ScraperEvent, listed: ListedRun): void
 
 const EXCERPT = " | desc: ";
 
-/** Append description excerpt to raw_date_text for audit trail */
-export function appendDescriptionExcerpt(event: ScraperEvent, description: string): void {
+/** What the listing says of the times of `eb`: "2026-08-01 08:00 | to 2026-08-15 12:00". */
+export function listedTimes(eb: EventbriteResult): string {
+  const { start_date = "", start_time = "", end_date = "", end_time = "" } = eb;
+  return `${start_date} ${start_time} | to ${end_date} ${end_time}`;
+}
+
+/** Give `event` the text to store with times from its description, which `isDescribed` reads. */
+export function appendDescriptionExcerpt(
+  event: ScraperEvent,
+  eb: EventbriteResult,
+  description: string,
+): void {
   const excerpt = description.slice(0, 120).replace(/\s+/g, " ");
-  event.raw_date_text = `${event.raw_date_text ?? ""}${EXCERPT}${excerpt}`.trim();
+  event.raw_date_text = `${listedTimes(eb)}${EXCERPT}${excerpt}`.trim();
 }
 
 /** Whether the times stored with `text` are from the description of an event listed as `listed`. */
-export function isDescribed(text: string | null, listed: string | null | undefined): boolean {
-  return Boolean(listed && text?.startsWith(listed + EXCERPT));
+export function isDescribed(text: string | null, listed: string): boolean {
+  return text?.startsWith(listed + EXCERPT) ?? false;
 }

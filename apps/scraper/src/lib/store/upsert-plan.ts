@@ -366,7 +366,7 @@ function describedSchedule(
   { _descriptionUnread, source }: ScraperEvent,
   nowMs: number,
 ): Partial<EventInsert> | null {
-  if (!_descriptionUnread || !isDescribed(stored.raw_date_text, row.raw_date_text)) return null;
+  if (!_descriptionUnread || !isDescribed(stored.raw_date_text, _descriptionUnread)) return null;
   const { start_time, end_time, raw_date_text, is_recurring, recurrence_pattern } = stored;
   if (isEventOver({ start_time, end_time, source }, nowMs)) return null;
   return {
