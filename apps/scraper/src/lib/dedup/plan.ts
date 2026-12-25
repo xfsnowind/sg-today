@@ -7,6 +7,7 @@ import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
 import {
   exhibitionsOf,
+  isElsewhere,
   isForSome,
   isOtherLanguage,
   isSignUpFor,
@@ -197,12 +198,13 @@ function samePage(rows: DedupRow[]): Decision[] {
 }
 
 /**
- * Pass 2. Two rows of one source are one event when only the venue at the end of
- * their titles differs ("Workshop @ Tampines", "Workshop @ Novena"), or when an
+ * Pass 2. Two rows of one source are one event when their titles differ only behind
+ * "@" or "at" ("Workshop @ Novena", "Workshop @ Novena Square"), or when an
  * organiser published it twice: the same start and nearly the same title
  * ("Painting with Watercolour", "Painting w. Watercolour"), in no other language
  * (#837). Another start makes the latter two sessions of a series. So it does two
- * rows with one full title, when the source lists both (#789).
+ * rows with one full title, when the source lists both (#789). What two places or two
+ * communities hold is never one event here (#852): "Workshop @ Tampines" shows too.
  *
  * The UTC day is the one these rows were always grouped by. The SGT day would
  * hide some that show today: a 5am and a 9am screening are two matches (#183).
@@ -223,7 +225,7 @@ function sameSource(rows: DedupRow[], runs: SourceRun[]): Decision[] {
       a.start_time === b.start_time &&
       areDuplicates(a.title, b.title) &&
       !isOtherLanguage(a.title, b.title);
-    if (!venueVariant && !republished) continue;
+    if ((!venueVariant && !republished) || isElsewhere(a, b)) continue;
     const own = runsOf.get(a.source) ?? [];
     if (a.title === b.title && a.start_time !== b.start_time && areBothListed(a, b, own)) {
       decisions.push({

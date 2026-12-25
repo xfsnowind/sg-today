@@ -1696,24 +1696,37 @@ names none of them, because it is sent before dedup runs.
 
 Two rows of ONE source are a different question, answered by a pass
 of its own (`sameSource`), which runs between the shared URLs and the
-titles: "Workshop @ Tampines" and "Workshop @ Novena"
-are one series there, and one of them is hidden. They are compared
+titles. It hides one of two rows when their titles differ only in how
+they name one place ("Workshop @ Novena Square" and "Workshop @ Velocity
+Novena Square"), or when an organiser published an event twice. They are compared
 within a UTC date, which runs from 08:00 to 08:00 SGT. An SGT day would
 hide more separate sessions, such as a 9am screening behind a 5am one.
 A row that this pass has hidden is not compared again, so it hides no
 other of its source (#768): "Mid-Autumn Festival" in Sembawang Park is
 like the party of every neighbourhood, but these are not like each other.
-The same rule hides onePA events of different community centres that start
-at the same minute under similar titles. That is intended (see below).
+
+**What two places hold is two events, and the site shows both** (#852). The
+owner decided on 2026-12-25 that a storytime in five libraries is five cards. In
+one source, two rows stay apart, whatever their titles share, when:
+
+- their titles name two places, behind "@" or "at": "Workshop @ Tampines" and
+  "Workshop @ Novena". The place ends at a bracket, a bar or a dash, and dates are
+  no part of it. For NLB it is the library, which can also stand behind a bar. A
+  club's own name counts too: "PAssion Wave @ Sembawang".
+- or two communities run them (onepa). Those are one event only when both pages
+  have one text: at least 30 words in common, 80% of all, and no difference that
+  names either community. Eleven pages of the Family Sports & Health Fiesta are one
+  card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
+  have no text, are two.
+
+When in doubt, both show: a card too many can be seen, a hidden event cannot.
 
 Similar titles that name different languages are two events, also at one
 start (#837): the National Orchid Garden has a `Tour` and a `Japanese Tour`
 at 09:00, each with its own page. A title that names no language differs
 from one that does. Between two sources the word does not count: the
 library's `PlayNow Tabletop Games Club 桌游活动 | Read Chinese` is on Meetup
-without the last part. Nor does it in the place at the end of a title whose
-name has 15 characters or more, so "@ Chinese Garden" and "@ Pasir Panjang
-Park" are still one series, nor in "Chinese New Year".
+without the last part. Nor does it in "Chinese New Year".
 
 Two rows with one full title and two starts are two sessions, and both stay
 (#789): the National Library has `原来我也很厉害！` at 12:00 and at 15:00 of
@@ -1725,30 +1738,24 @@ last listed. For a hidden row, `updated_at` is the time of its last listing
 only if that lies within a run of the source, because the write that hides
 a row moves it too. So dedup reads the last 100 runs of `scraper_runs`.
 
-**One card for one event under different titles** (#742). An activity that
-several communities hold at the same time gets one card: the owner decided
-that on 2026-12-24. The rules in `lib/dedup/one-event.ts` find what
-`areDuplicates` misses. Each names the sources it was checked on, because a
+**One card for one event under different titles** (#742). The rules in
+`lib/dedup/one-event.ts` find what `areDuplicates` misses. Each names the sources it was checked on, because a
 wrong answer hides an event and nobody is told.
 
 | Rule | Sources | Two rows are one event when |
 | --- | --- | --- |
-| One activity | onepa, nlb | The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
+| Several sign-up pages | onepa | One community, or several with one text (see above). The titles say the same without the community, the date and words such as "celebration". The two overlap, the starts are at most an hour apart, the ends at most two days |
 | Sign-up beside an event | onepa | One community, one start, and one title only adds "Photobooth", "Flea Market", "For Vendors Only" and the like. The event stays, unless its page is cancelled, sold out or gone while the sign-up is open |
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(` |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
-- A onePA description ends with the community that runs the event, and an
-  NLB title names the library. In ONE community, another start is another
-  session, and so is another date or number in the title. Two communities
-  must overlap: who misses the storytime of 14:00 to 14:30 can still go to
-  the one of 15:00. Two titles that each name one day, and not the same one,
-  stay two; a title without a day has the day it starts on.
+- A onePA description ends with the community that runs the event. In ONE
+  community, another start is another session. Another date or number in the
+  title is always another event ("Z1 National Day Decoration" and "Z4 …").
 - Some differences keep two rows apart, however long the titles are: a word
-  for whom the event is ("Seniors", "Beginner", "Mandarin"), a number that is
-  no date, two age ranges, a Chinese name in one title only. A page that
-  lets a room or a stall folds with no event, only with another such page.
+  for whom the event is ("Seniors", "Beginner", "Mandarin"), and a number that
+  is no date.
 - SISTIC writes the museum in front of an exhibition: "ArtScience Museum at Marina Bay Sands ® -
   Es Devlin: A Memory Palace" (#849). It is taken off before two titles are compared, because it
   read as the place that ends a title, and all exhibitions that start on one day were one event.
