@@ -2010,6 +2010,50 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这算是回答，库里那一行就结束（#127）。演期有好几天的活动，同一次抓取里会再请求一次详情页。
 - **演期从下一场开始（#849）。** 以前取的是下一个有演出的星期几的时间，于是星期四晚上 8 点首演的
   音乐剧，在星期六那次抓取里变成下午 2 点开始。
+  - `intan2026` 的 listing 从开售那天算起，比演出早一个月。页面的日期写的就是场次时（“Mon, 28 Dec
+    2026, 9am to 11am & 3pm to 5pm”），从其中的下一场开始（#868，`isDatedByShows`）。
+  - `lite_batiktotebag03` 的演期从星期四算起，而它是 “Every Friday 8PM - 9.30PM”。开始时间已经过去、
+    带着钟点、那天却没有场次时，改成下一场（#903）。
+- **一行到最后一场结束（#868，`endByShows`）。** 以前结束时间用的是下一场的钟点：“11AM - 12.30PM,
+  2PM - 3.30PM & 5PM - 6.30PM”，最后一天到 12.30pm 就算结束了。
+  - 最后一场没写结束时间时，只存日期。
+  - 最后一场早于 listing 的最后一天时，仍用 listing 的日期。页面的日期写的就是场次时，到最后一场
+    为止：`marklee0127` 演 1 月 8 日和 9 日，listing 列到 10 日。
+- **只有个别页面用的写法，先改写再读（#868）。** `spellSchedule`
+  （`src/lib/handlers/sistic-spelling.ts`）只管 SISTIC，公用的解析器不动。没有这些写法的页面，
+  一个字也不改：
+
+  | 页面上写的 | 读成 | 出现在 |
+  | --- | --- | --- |
+  | “10.am - 2pm” | 10am - 2pm | `letsgoeast`、`letsgosentosa`、`letsgowest` |
+  | “1PM - 3PM & 4PM & 6PM” | 4PM - 6PM，条件是页面在 6pm 下架（`publish_end_date_time`） | `lite_potterypainting1` |
+  | “Sun, 28 Jan”，那天是周四，演期到 Sun, 28 Feb 为止 | 演期的最后一天；摘要邮件在 Watch 里写出它 | `ans0227`、`sa0227`、`sd0227` |
+  | 每个日期正上方有一行标题，没有别的行（例如 “Postponed”） | 只读日期行 | `1724160` |
+  | “Door opens 1 hour before show start” | 去掉 | `piece0127` |
+  | 星期几和时间写在 `event_date`，没有说明文字 | 当成说明文字 | `nila0327` |
+  | `event_date` 写 “Every Sat & Sun”、“From Oct - Dec 2026: 2pm”，日期在说明文字里 | 每行日期加上年份和 2pm | `cruise0227` |
+  | `event_date` 写 “Every Wed & Thu, from Jan - Jun 2027”，说明文字写时间和 “Blocked out dates” | 这些星期，去掉停演的日子 | `chinatown2027` |
+- **每周的演出，有名单时按名单的日期（#899）。** 爵士现场的介绍里会有名单：
+  “8 & 9 Jan – Nesia Ardi”、“• 05 December - Nesia”。只看 “Every Friday & Saturday”，四个
+  活动在 2027 年 1 月 1 日都上了网站，而那天一场也没有。从今天到名单的最后一个日期，
+  只留名单里的日期（`src/lib/handlers/sistic-line-up.ts` 的 `byLineUp`）。
+  - 确定名单就是全部演出时，才去掉名单外的场次（#903）。否则照说明文字，每周都留着：
+
+    | 页面 | 例子 |
+    | --- | --- |
+    | 每周开放超过三天 | 展览，介绍里有 “30 December – Artist Talk” |
+    | 没有哪个月有两行日期 | “14 Feb – Valentine's Special” |
+    | 某个月的场次里只写到一场，这个月就不动 | 一月的名单上面有一行 “31 Dec – Countdown” |
+    | 某个星期几写了不到三个日期，或者不超过名单首尾日期之间场次的一半 | “9 Jan – Album Launch”、“16 Jan – Special Guest” |
+    | 这样写到的星期几不超过一半 | 四个周六有嘉宾，另有一行 “Every Friday: resident trio” |
+    | 有一行日期读不懂，或者别的行里提到要去掉的那天 | “15 & 16 Jan (TBC)”、“James Flynn – 15 & 16 Jan” |
+
+  - 名单没写到的星期几，场次照旧保留：“Every Sunday – Open Jam”。“2 Jan – Sold out” 说明那天有
+    演出，但不算名单里的日期。
+  - 这些都按整段演期来看，不看今天还剩几场。否则 1 月 15 日那场到 8 日为止还在网站上，从 9 日起就没了。
+  - 摘要邮件在 No action needed 里用一行写出去掉了哪些场次；在 Watch 里写出哪一行让名单没有用上，
+    以及名单里哪个日期没有每周的演出（这天不加场次）。
+  - 订票日历里也有日期，但它在排队页后面，抓取时读不到。
 - **年份写错的场次不要（#834）。** `lite_believermusicguitarcajon0605feb2026` 演到
   2027-03-31，页面却有一场写成 "Wed, 09 Dec 2029"，于是网站会一直列到那一天。比演期晚半年
   （183 天）以上的场次不存，也不用来定结束时间。没有别的场次时，活动就没有场次，按整段演期列出。
@@ -2041,6 +2085,32 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   受限票档的价格时才替换 `price_min`，绝不调低、绝不超过
   `price_max`；其他情况（或本轮没有拿到 detail 的事件）保留 listing
   的数值。
+- **最低价是一个成人今天能单独买到的票（#892）。** `ordinaryFloor` 检查
+  前面几步得出的数。如果它是儿童、学生、长者、会员、套票或狗的价格，是
+  已经结束的优惠（“Valid until 20 Dec 2026”，或者日期写在价格上面一行），
+  或者页面上根本没有这个数，最低价就改成页面上其余票里最便宜的一种。
+  只抬高，绝不超过 `price_max`。
+  - 页面没有别的票时不变：两张一套（`cnyws0127a`）、只有会员价
+    （`lite_travelsketchingworkshop01`）。
+  - 只看票名来判断谁能买：“Child (Weekday)”、“S$9 - Child / Student”。价格后面的
+    说明不算，例如 “Cat 2: S$28 (children below 2 need no ticket)”。
+  - 其余票里最便宜的那种也可能只卖给一部分人时，不变（#903）：一行里写了
+    “Standard: S$30 / Students: S$20”、“Kids Trial Class”，或者可能是两个人一起的
+    “Adult & Child”。摘要邮件在 Watch 里写出这样的活动。
+  - 票名里的 fee、voucher、deposit 说的是票价含什么，不是谁能买：“General Admission
+    (incl. booking fee): S$25” 不变。课程套票是一个人买的：“Package of 4 sessions”。
+    预售结束不等于这个价格结束。
+  - 贵一倍以上的票，票名要写明是成人票。和 “Child: S$12” 并列的 “Family Room:
+    S$45” 不是一个人的票。
+  - `nyecruise1226` 在 listing 里是 S$295 到 S$315，没算 10% 服务费和 9% 消费税；页面上
+    儿童票 S$353.71，成人票 S$377.69。最便宜的票正好等于 listing 最高价加上这两项
+    （精确到分）时，就用这个价格，最高价也跟着算上：80 到 100 就是 S$95.92 到 S$119.90。
+  - 视线受阻的座位算普通票。该不该算，由仓库所有者决定（#69 的 D35）。
+  - **已知限制：** 一个活动只有一个价格范围，所以 `lite_coolcats12` 只有
+    两晚卖的 S$48 会出现在每一晚上。
+- **页面写 “Free Entry” 的活动算免费（#892）**，前提是 listing 没有价格：
+  `lite_chinesechoralfestival9` 的最高价是 0，最低价没有写。票价那一栏不能再写别的：
+  有 “Free entry for children” 或 “a complimentary drink” 时不算免费。
 - **上限：** `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`、batch=5
   并发 detail 抓取。`PAGE_SIZE=30` 是 API 自身上限 ——
   `limit=50` 与 `limit=100` 都返回空 body。**两个上限都会自我

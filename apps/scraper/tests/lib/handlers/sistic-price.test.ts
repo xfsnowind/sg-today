@@ -243,6 +243,7 @@ describe("regularFloorOverDealTier", () => {
 describe("sisticDetailPriceFloor", () => {
   const PROMOTION = [{ title: "Duo bundle" }];
   const listing = (price_min: number | null, price_max: number | null, is_free = false) => ({
+    source_id: "show1027",
     price_min,
     price_max,
     is_free,
