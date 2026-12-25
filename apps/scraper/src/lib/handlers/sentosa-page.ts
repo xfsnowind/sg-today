@@ -75,8 +75,12 @@ export const pageEnd = (page: SentosaPage) => stringOf(page.endDate?.value);
  */
 const FREE_ENTRY_RE = /\bfree\s+(?:admission|entry)\b|\bno\s+tickets?\s+required\b/i;
 
-/** A paragraph or a list item, which counts as free admission when "Free" is all it says. */
+/**
+ * A paragraph or a list item, which counts as free admission when "Free" is all it says and
+ * the page names no price: in a list of prices it is the one of "Child below 3".
+ */
 const BLOCK_RE = /<(p|li)\b[^>]*>([\s\S]*?)<\/\1>/gi;
+const PRICE_RE = /(?:\$|\bSGD)\s*\d/i;
 
 function isFreeEntry(page: SentosaPage, description: string): boolean {
   const sellsTickets = (page.ticketOptions ?? []).some(
@@ -84,10 +88,9 @@ function isFreeEntry(page: SentosaPage, description: string): boolean {
   );
   if (sellsTickets) return false;
   const details = shownHtml(page.hoursDetails?.value);
-  return (
-    FREE_ENTRY_RE.test(`${htmlToText(details)} ${description}`) ||
-    [...details.matchAll(BLOCK_RE)].some((block) => /^free$/i.test(htmlToText(block[2])))
-  );
+  if (FREE_ENTRY_RE.test(`${htmlToText(details)} ${description}`)) return true;
+  if (PRICE_RE.test(`${htmlToText(details)} ${textOf(page.description?.value)}`)) return false;
+  return [...details.matchAll(BLOCK_RE)].some((block) => /^free$/i.test(htmlToText(block[2])));
 }
 
 /**
