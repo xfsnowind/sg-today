@@ -30,7 +30,7 @@ import type { EventInsert, OccurrenceInsert, ScraperEvent } from "@sg-today/type
  * follow-up writes (`persistPendingOccurrences`) also run for the groups that
  * committed before a later group failed. An event dropped for a repeated
  * `source_id` is not among them: its sessions would replace the kept event's.
- * Nor is a confirmed event whose stored sessions stay (#401).
+ * Nor is one whose stored sessions stay: confirmed (#401), or its description not read (#827).
  */
 export async function upsertEvents(
   events: ScraperEvent[],

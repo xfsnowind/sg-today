@@ -410,8 +410,15 @@ export function endWithLastSession(event: ScraperEvent, listed: ListedRun): void
       : null;
 }
 
+const EXCERPT = " | desc: ";
+
 /** Append description excerpt to raw_date_text for audit trail */
 export function appendDescriptionExcerpt(event: ScraperEvent, description: string): void {
   const excerpt = description.slice(0, 120).replace(/\s+/g, " ");
-  event.raw_date_text = `${event.raw_date_text ?? ""} | desc: ${excerpt}`.trim();
+  event.raw_date_text = `${event.raw_date_text ?? ""}${EXCERPT}${excerpt}`.trim();
+}
+
+/** Whether the times stored with `text` are from the description of an event listed as `listed`. */
+export function isDescribed(text: string | null, listed: string | null | undefined): boolean {
+  return Boolean(listed && text?.startsWith(listed + EXCERPT));
 }
