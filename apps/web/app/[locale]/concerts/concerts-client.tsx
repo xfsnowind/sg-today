@@ -264,7 +264,7 @@ export function ConcertsClient({
               disablePast
               maxAheadDays={MAX_AHEAD_DAYS}
               showPresets={false}
-              count={counts[chosen]}
+              count={waiting ? undefined : counts[chosen]}
             />
           </div>
         </div>
@@ -280,7 +280,7 @@ export function ConcertsClient({
         {/* Layer 2 — filtered down to nothing. The filter bar STAYS, because
             the user needs the control that got them here to get back out. */}
         {filtered.length === 0 ? (
-          <p className="text-base text-[var(--color-text-muted)] py-8">
+          <p role="status" className="text-base text-[var(--color-text-muted)] py-8">
             {waiting ? tCommon("loading") : t("noResults")}
           </p>
         ) : (
