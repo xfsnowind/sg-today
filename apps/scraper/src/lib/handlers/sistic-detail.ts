@@ -37,6 +37,7 @@ import {
   OPEN_RUN_DAYS,
   runEndDay,
   scheduleDays,
+  sessionEndDay,
 } from "../occurrences/occurrence-generator.js";
 import {
   dailyHours,
@@ -671,6 +672,42 @@ export function parseDetailTimeOnly(detail: SisticDetailResponse): ScheduleResul
 function lastListedDay(startIso: string, endIso: string): string {
   const dateOnly = sgtInstant(endIso).toFormat("HH:mm") === "00:00";
   return dateOnly ? sgtDate(endIso) : lastSessionDate(startIso, endIso);
+}
+
+/** Whether the page has its shows as its date, and no run: "Fri, 8 Jan - Sat 9 Jan 2027, 8pm" (#868). */
+export function isDatedByShows(detail: SisticDetailResponse | null | undefined): boolean {
+  return parseDatedSchedule(detail?.event_date ?? "", "") !== null;
+}
+
+/**
+ * The end of a row by its shows, earliest first (#868): that of the last one, when it is on the last
+ * day of the row. The hours of a run are those of its next show, which can be another weekday's or the
+ * first of the day: a workshop until 6.30pm was over at 12.30pm. A row whose page has its shows as its
+ * date ends with them, also when the listing goes on: marklee0127 is on on the 8th and the 9th, and
+ * listed until the 10th.
+ */
+export function endByShows(
+  event: ScraperEvent,
+  shows: readonly OccurrenceInsert[],
+  detail: SisticDetailResponse | null | undefined,
+): string | null {
+  const end = event.end_time ?? null;
+  const last = shows.at(-1);
+  if (!end || !last) return end;
+  const { date } = last;
+  const lastDay = lastListedDay(event.start_time, end);
+  const isBefore = date < lastDay && isDatedByShows(detail);
+  if (date !== lastDay && !isBefore) return end;
+  if (!last.start_time || !last.end_time) {
+    // The hour of an earlier show would end the day before this one.
+    return isBefore || clockTime(end) ? formatSgtIso(date, null) : end;
+  }
+  const ends = shows.flatMap(({ date: day, start_time, end_time }) =>
+    day === date && start_time && end_time
+      ? formatSgtIso(sessionEndDay(day, start_time, end_time), end_time)
+      : [],
+  );
+  return ends.sort().at(-1)!;
 }
 
 /** Put what the detail page says of the times on the row that the listing made. */

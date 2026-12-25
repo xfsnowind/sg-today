@@ -2338,6 +2338,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   second time in the same scrape.
 - **A run starts with its next show (#849).** The time was that of the next weekday with a show, so
   a musical that opens on a Thursday at 8pm started at 2pm in the run of a Saturday.
+  - The listing of `intan2026` begins on the day of its sale, a month before the show. A page that has
+    its shows as its date ("Mon, 28 Dec 2026, 9am to 11am & 3pm to 5pm") starts with the next of them
+    (#868, `isDatedByShows`).
+- **A row ends with its last show (#868, `endByShows`).** The end had the hours of the next show:
+  "11AM - 12.30PM, 2PM - 3.30PM & 5PM - 6.30PM" was over at 12.30pm on its last day.
+  - When the last show has no end, the row has the day only.
+  - A run whose last show is before the last day of the listing keeps the listing's day. A page that has
+    its shows as its date ends with them: `marklee0127` is on on 8 and 9 January, and listed until
+    the 10th.
+- **A schedule in a form that one page has is rewritten before it is read (#868).** `spellSchedule`
+  (`src/lib/handlers/sistic-spelling.ts`) does it for SISTIC alone, so the shared parsers stay as they
+  are. A page that has none of these forms is not changed:
+
+  | On the page | Read as | Seen on |
+  | --- | --- | --- |
+  | "10.am - 2pm" | 10am - 2pm | `letsgoeast`, `letsgosentosa`, `letsgowest` |
+  | "1PM - 3PM & 4PM & 6PM" | 4PM - 6PM, when the page is taken down at 6pm (`publish_end_date_time`) | `lite_potterypainting1` |
+  | "Sun, 28 Jan", a Thursday, in a run until Sun, 28 Feb | the last day of the run; the digest names it under Watch | `ans0227`, `sa0227`, `sd0227` |
+  | A title above each dated line | the dated lines | `1724160` |
+  | "Door opens 1 hour before show start" | left out | `piece0127` |
+  | The weekdays and their times in `event_date`, no notes | the notes | `nila0327` |
+  | "Every Sat & Sun", "From Oct - Dec 2026: 2pm" in `event_date`, the days in the notes | each line of days with its year and 2pm | `cruise0227` |
+  | "Every Wed & Thu, from Jan - Jun 2027" in `event_date`, the times and "Blocked out dates" in the notes | those weeks without the blocked days | `chinatown2027` |
 - **A weekly show is on on the dates of its line-up (#899).** The description of a jazz night
   can have one: "8 & 9 Jan – Nesia Ardi", "• 05 December - Nesia". "Every Friday & Saturday" put
   four of them on the site for 1 January 2027, when none was on. In a month that the line-up has,

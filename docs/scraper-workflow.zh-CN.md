@@ -1985,6 +1985,27 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   这算是回答，库里那一行就结束（#127）。演期有好几天的活动，同一次抓取里会再请求一次详情页。
 - **演期从下一场开始（#849）。** 以前取的是下一个有演出的星期几的时间，于是星期四晚上 8 点首演的
   音乐剧，在星期六那次抓取里变成下午 2 点开始。
+  - `intan2026` 的 listing 从开售那天算起，比演出早一个月。页面的日期写的就是场次时（“Mon, 28 Dec
+    2026, 9am to 11am & 3pm to 5pm”），从其中的下一场开始（#868，`isDatedByShows`）。
+- **一行到最后一场结束（#868，`endByShows`）。** 以前结束时间用的是下一场的钟点：“11AM - 12.30PM,
+  2PM - 3.30PM & 5PM - 6.30PM”，最后一天到 12.30pm 就算结束了。
+  - 最后一场没写结束时间时，只存日期。
+  - 最后一场早于 listing 的最后一天时，仍用 listing 的日期。页面的日期写的就是场次时，到最后一场
+    为止：`marklee0127` 演 1 月 8 日和 9 日，listing 列到 10 日。
+- **只有个别页面用的写法，先改写再读（#868）。** `spellSchedule`
+  （`src/lib/handlers/sistic-spelling.ts`）只管 SISTIC，公用的解析器不动。没有这些写法的页面，
+  一个字也不改：
+
+  | 页面上写的 | 读成 | 出现在 |
+  | --- | --- | --- |
+  | “10.am - 2pm” | 10am - 2pm | `letsgoeast`、`letsgosentosa`、`letsgowest` |
+  | “1PM - 3PM & 4PM & 6PM” | 4PM - 6PM，条件是页面在 6pm 下架（`publish_end_date_time`） | `lite_potterypainting1` |
+  | “Sun, 28 Jan”，那天是周四，演期到 Sun, 28 Feb 为止 | 演期的最后一天；摘要邮件在 Watch 里写出它 | `ans0227`、`sa0227`、`sd0227` |
+  | 每个日期行上面有一行标题 | 只读日期行 | `1724160` |
+  | “Door opens 1 hour before show start” | 去掉 | `piece0127` |
+  | 星期几和时间写在 `event_date`，没有说明文字 | 当成说明文字 | `nila0327` |
+  | `event_date` 写 “Every Sat & Sun”、“From Oct - Dec 2026: 2pm”，日期在说明文字里 | 每行日期加上年份和 2pm | `cruise0227` |
+  | `event_date` 写 “Every Wed & Thu, from Jan - Jun 2027”，说明文字写时间和 “Blocked out dates” | 这些星期，去掉停演的日子 | `chinatown2027` |
 - **每周的演出，有名单时按名单的日期（#899）。** 爵士现场的介绍里会有名单：
   “8 & 9 Jan – Nesia Ardi”、“• 05 December - Nesia”。只看 “Every Friday & Saturday”，四个
   活动在 2027 年 1 月 1 日都上了网站，而那天一场也没有。名单写到的月份，从今天起只留名单里
