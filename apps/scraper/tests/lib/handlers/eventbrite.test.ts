@@ -226,6 +226,35 @@ describe("priceFromTicketClasses", () => {
     ])("does not count a free ticket that %s", (_what, other) => {
       expect(read([other, paid(1000), paid(1900)])).toMatchObject({ min: 10, max: 19 });
     });
+
+    // Names of free tickets on sale on 2026-12-25. Whoever is none of these people pays.
+    it.each([
+      ["2005498445838", "Female (register your interest)"],
+      ["2006651950000", "Male (waitlist)"],
+      ["2004478809077", "CFAC(CPR + AED)(Company Sponsored)"],
+      ["2004211851600", "IIMP(Apply for training grant"],
+      ["2005463071031", "H&W Subsidy (Age 60+)"],
+      ["2005497421775", "Volunteers"],
+      ["2006904243617", "LES Singapore Member"],
+      ["2007697258546", "TVC Individual Students"],
+      ["2005339207552", "Kids (4+) free entry - a la carte kids menu"],
+    ])("does not count the free ticket of %s, %s", (_id, name) => {
+      expect(read([freeTicket("AVAILABLE", { name }), paid(1000)])).toMatchObject({ min: 10 });
+    });
+
+    it.each([
+      ["2005438037154", "Free Ticket - no drink (Ladies)"],
+      ["2007705877325", "Visitor Pass"],
+      ["2005339207552", "After Party: 3pm-7pm Entry Only"],
+      ["2006915456154", "General Admission"],
+    ])("counts the free ticket of %s, %s", (_id, name) => {
+      expect(read([freeTicket("AVAILABLE", { name }), paid(1000)])).toMatchObject({ min: 0 });
+    });
+
+    it("counts the one anybody can take, beside one for a few", () => {
+      const forKids = freeTicket("AVAILABLE", { name: "Kids (4+) free entry" });
+      expect(read([forKids, freeTicket(), paid(15000)])).toMatchObject({ min: 0, max: 150 });
+    });
   });
 });
 

@@ -23,7 +23,7 @@ import { buildEventSchema } from "@/lib/seo/event-schema";
 import { makeEvent } from "./helpers/event";
 
 /** Eventbrite 2006239306773 on 2026-12-25: "Free entry", or a drink and a booster pack for 10 to 19. */
-const FREE_OR_PAID = { is_free: false, price_min: 0, price_max: 19 };
+const FREE_OR_PAID = { source: "eventbrite", is_free: false, price_min: 0, price_max: 19 };
 const event = makeEvent(FREE_OR_PAID);
 
 describe("the event card", () => {
@@ -86,6 +86,34 @@ describe("what crawlers read", () => {
     });
     expect(schema).not.toHaveProperty("isAccessibleForFree");
   });
+});
+
+// onepa sends a lowest price of 0 for a toddler, a resident, or for no reason it gives: a pedal
+// boat for hire was 0 to 12. Its scraper stores that 0 as unknown, and rows of before keep the 0.
+describe.each([
+  ["stored before", 0],
+  ["stored since", null],
+])("a price of onepa from 0, %s", (_when, price_min) => {
+  const boat = makeEvent({ source: "onepa", is_free: false, price_min, price_max: 12 });
+
+  it("is no price on the card, as it always was", () => {
+    page.locale = "en";
+    render(<EventCard event={boat} />);
+    expect(screen.queryByText(/Free|\$/)).toBeNull();
+  });
+
+  it("is called free nowhere a crawler reads", () => {
+    const { container } = render(<StaticEventsForCrawlers events={[boat]} />);
+    expect(container.querySelector("dl")).not.toHaveTextContent(/free/i);
+    expect(formatPriceLine(boat)).not.toMatch(/free/i);
+    expect(buildEventSchema(boat).offers).toMatchObject({ "@type": "Offer" });
+  });
+});
+
+it("crawlers read the highest price of onepa when the lowest is unknown, and no price of 0", () => {
+  const boat = makeEvent({ source: "onepa", price_min: null, price_max: 12 });
+  expect(formatPriceLine(boat)).toBe("Up to S$12");
+  expect(buildEventSchema(boat).offers).not.toHaveProperty("price");
 });
 
 describe("the free filter", () => {

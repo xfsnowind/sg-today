@@ -126,13 +126,22 @@ describe("toPoolRow", () => {
     expect(ex.running).toBe(true);
   });
 
-  it("prints the price as free, a range, a range from free, or unknown", () => {
-    expect(toPoolRow(ev({}), W).price).toBe("free");
-    expect(toPoolRow(ev({ is_free: false, price_min: 20, price_max: 30 }), W).price).toBe("$20–30");
-    expect(toPoolRow(ev({ is_free: false, price_min: 0, price_max: 19 }), W).price).toBe(
+  it.each<[string, string, Partial<Event>]>([
+    ["free", "free", {}],
+    ["a range", "$20–30", { is_free: false, price_min: 20, price_max: 30 }],
+    [
+      "a range from free",
       "free – $19",
-    );
-    expect(toPoolRow(ev({ is_free: false }), W).price).toBe("?");
+      { is_free: false, price_min: 0, price_max: 19, source: "eventbrite" },
+    ],
+    [
+      "at most the highest price",
+      "up to $12",
+      { is_free: false, price_min: null, price_max: 12, source: "onepa" },
+    ],
+    ["unknown", "?", { is_free: false }],
+  ])("prints the price as %s: %s", (_what, price, over) => {
+    expect(toPoolRow(ev(over), W).price).toBe(price);
   });
 
   it("names a non-SGD currency, since a bare $ reads as SGD", () => {
