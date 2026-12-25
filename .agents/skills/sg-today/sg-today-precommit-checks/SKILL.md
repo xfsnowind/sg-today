@@ -12,7 +12,7 @@ The project's standing rule is: before every commit, run **tsc + lint + unit tes
 | Step | Command | Why |
 |---|---|---|
 | 1 | `pnpm typecheck` (root) | TypeScript correctness for every package (apps, packages, workers), `apps/scraper/scripts/` and `apps/scraper/tests/` — the command `ci.yml`'s Type check step runs. |
-| 2 | `pnpm lint` (root) | oxlint in web, scraper and the workers `ig-publisher` and `scraper-trigger`, plus web's `scripts/check-link-imports.sh` (no `next/link` outside admin). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
+| 2 | `pnpm lint` (root) | oxlint in web, scraper and the workers `ig-publisher` and `scraper-trigger`, plus web's `scripts/check-link-imports.sh` (outside admin: no `next/link`, and no plain `<a>` for an internal link). Note: web's lint script needs `--ignore-path .oxlintignore` to skip Next.js's auto-generated `next-env.d.ts` — already wired in `apps/web/package.json`. |
 | 3 | `pnpm test` (root) | vitest across web, scraper, `packages/supabase-client` and the three workers. |
 | 4 | `pnpm test:e2e` (root alias) | Playwright, auto-starts a Turbopack dev server on `:3000`. The root `test:e2e` script forwards to `--filter @sg-today/web test:e2e`. It refuses to start when the env points at production Supabase, unless `E2E_ALLOW_PROD_SUPABASE=1` is set (`apps/web/lib/production-guard.ts`; ask the user before setting it). |
 

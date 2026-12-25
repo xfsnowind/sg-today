@@ -198,7 +198,7 @@ When the user later asks to **implement specific roadmap items**, this skill's r
 - `✅ Done — <commit-ish summary>` — shipped
 - `⏸ Deferred — <reason>` — explicitly skipped (e.g. platform incompatibility)
 
-Re-running the skill should preserve "Done" / "Deferred" markers when the underlying problem still exists in the code. Re-check each previously-Done item against the prior report (whichever timestamped report is most recent, or the legacy untimestamped one): if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
+Re-running the skill should preserve "Deferred" markers while the underlying problem still exists in the code. Re-check each previously-Done item against the prior report (whichever timestamped report is most recent, or the legacy untimestamped one): if the fix is still in place, keep the marker; if the fix regressed, downgrade to "Pending".
 
 Each new run writes to a fresh `<STAMP>` filename, so prior reports are preserved as-is — no overwrite. Use `ls docs/audits/marketing/` sorted by name to see the full audit history.
 
