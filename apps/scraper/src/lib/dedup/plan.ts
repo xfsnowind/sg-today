@@ -7,9 +7,11 @@ import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
 import {
   conferenceOf,
+  eveningOf,
   exhibitionsOf,
   isElsewhere,
   isForSome,
+  isOnEventbrite,
   isRestOfRun,
   isOtherLanguage,
   isSignUpFor,
@@ -35,11 +37,6 @@ export interface DedupRow extends Showing {
   updated_at: string | null;
   /** When the source first listed the row. */
   created_at: string | null;
-  /**
-   * What its cheapest ticket costs. Only for the rows of `ticketsOfConferences`, and only when
-   * the source gave a price.
-   */
-  lowest?: { price: number; currency: string | null };
 }
 
 /** One run of one source, from `scraper_runs`. */
@@ -109,11 +106,23 @@ export function planDedup(stored: DedupRow[], runs: SourceRun[]): DedupPlan {
 }
 
 /**
- * The rows whose price decides which one shows: the tickets of a conference that has several
- * (#866). The caller reads the prices of these only, a dozen rows of 27,000.
+ * The rows whose price decides: the tickets of a conference that has several (#866), and the
+ * pages of SISTIC that can be for one evening (#896). The caller reads the prices of these
+ * only, a dozen rows of 27,000.
  */
-export function ticketsOfConferences(rows: DedupRow[]): DedupRow[] {
-  return [...groupBy(rows, conferenceOf).values()].filter((tickets) => tickets.length > 1).flat();
+export function pricesToRead(rows: DedupRow[]): DedupRow[] {
+  return [conferenceOf, eveningOf]
+    .flatMap((keyOf) => [...groupBy(rows, keyOf).values()])
+    .filter((several) => several.length > 1)
+    .flat();
+}
+
+/** The meetups whose text decides whether Eventbrite sells them too (#896), a row or two of 3,600. */
+export function meetupsToRead(rows: DedupRow[]): DedupRow[] {
+  const pagesAt = groupBy(rows, (row) => (row.source === "eventbrite" ? row.start_time : null));
+  return rows.filter((row) =>
+    pagesAt.get(row.start_time)?.some((page) => isOnEventbrite(row, page)),
+  );
 }
 
 function hiddenBy(decisions: Decision[]): Set<string> {
@@ -342,9 +351,10 @@ function preferredFirst(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
  */
 function cheapestTicketFirst(ranked: Ranked[]): Ranked[] {
   const order = [...ranked];
-  const conferences = groupBy(ranked, ({ row }) =>
-    row.lowest ? `${conferenceOf(row)}\n${row.lowest.currency}` : null,
-  );
+  const conferences = groupBy(ranked, ({ row }) => {
+    const conference = row.lowest ? conferenceOf(row) : null;
+    return conference && `${conference}\n${row.lowest!.currency}`;
+  });
   for (const tickets of conferences.values()) {
     const places = tickets.map((ticket) => ranked.indexOf(ticket));
     const sorted = [...tickets].sort(

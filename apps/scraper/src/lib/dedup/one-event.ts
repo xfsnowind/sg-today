@@ -26,16 +26,22 @@ export interface Showing {
   source: string;
   start_time: string;
   end_time?: string | null;
-  /** Known for the sources in `DESCRIBED` only. */
+  /** Known for the sources in `DESCRIBED`, and for a meetup that `isOnEventbrite` finds. */
   description?: string | null;
+  source_url?: string | null;
+  /**
+   * What its cheapest ticket costs. Only for the rows of `pricesToRead`, and only when the source
+   * gave a price.
+   */
+  lowest?: { price: number; currency: string | null };
 }
 
 /**
  * The sources whose descriptions the rules below read: onePA's name the community
- * that runs an event, NLB's the library, and Eventbrite's are one text under several
- * names. The others have 2 MB of text that no rule needs.
+ * that runs an event, NLB's the library, SISTIC's are the hall, and Eventbrite's are one
+ * text under several names. The others have 2 MB of text that no rule needs.
  */
-export const DESCRIBED = ["onepa", "nlb", "eventbrite"];
+export const DESCRIBED = ["onepa", "nlb", "eventbrite", "sistic"];
 
 const FOR_SOME = [
   String.raw`\b(?:residents?|members?)\b(?!\s+(?:can|may|are|will)\b)[^.\n]{0,80}\bonly\b`,
@@ -73,6 +79,8 @@ export function whyOneEvent(a: Showing, b: Showing): string | null {
   }
   if (isTicketOfConference(a, b)) return "two tickets with one text";
   if (isTicketOfShow(a, b)) return "a ticket for a show of the Esplanade";
+  if (isOneEvening(a, b)) return "one evening that two sell";
+  if (isOnEventbrite(a, b) && hasItsText(a, b)) return "a meetup that Eventbrite sells too";
   return null;
 }
 
@@ -402,6 +410,75 @@ export function isTicketOfConference(a: Showing, b: Showing): boolean {
   if (!conference || conference !== conferenceOf(b)) return false;
   const [allOfA, allOfB] = [a, b].map(({ title }) => wordSet(normalise(withoutDates(title))));
   return !isForOthers(allOfA, allOfB);
+}
+
+/** The words of a title that any evening out can have. */
+const ANY_EVENING = new Set([
+  ...NO_ACTIVITY,
+  ..."live music night nights evening evenings social socials show shows concert concerts".split(
+    " ",
+  ),
+]);
+
+/**
+ * What a hall has on in one run of evenings: its start, its last end, the hall and the words of the
+ * title besides those of the hall and of any evening. Null for a title that does not name the hall,
+ * and for one that says no more.
+ */
+export function eveningOf(page: Showing): string | null {
+  const { source, title, start_time, end_time, description } = page;
+  const hall = normalise(description ?? "");
+  if (source !== "sistic" || !end_time || !hall) return null;
+  const itsWords = new Set(hall.split(" "));
+  const words = normalise(title)
+    .split(" ")
+    .filter((word) => !ANY_EVENING.has(word));
+  const what = words.filter((word) => !itsWords.has(word));
+  if (what.length === 0 || what.length === words.length) return null;
+  const all = new Set([...what, ...wordsNotInLatin(title)]);
+  return [start_time, end_time, hall, ...[...all].sort()].join("\n");
+}
+
+/**
+ * Two pages of SISTIC for one evening, one from the hotel and one from the organiser: "The Lobby
+ * Lounge: Live Jazz Night" and "The Jazz Social at The Lobby Lounge" (#896). A studio has several
+ * workshops at one time and at one price, so the titles must say the same too.
+ */
+function isOneEvening(a: Showing, b: Showing): boolean {
+  if (!a.lowest || !b.lowest || a.lowest.currency !== b.lowest.currency) return false;
+  if (a.lowest.price !== b.lowest.price) return false;
+  const evening = eveningOf(a);
+  return evening !== null && evening === eveningOf(b);
+}
+
+/** "loungeasia", from the address of a meetup. */
+const groupOf = ({ source_url }: Showing) =>
+  /\bmeetup\.com\/([\w-]+)\/events\//i.exec(source_url ?? "")?.[1].replace(/[^a-z0-9]/gi, "") ?? "";
+
+/**
+ * Whether the one can be the page where the group of the other sells its meetup: one start, one end,
+ * and the page has the name of the group in its title (#896). Whether it is, its text tells.
+ */
+export function isOnEventbrite(a: Showing, b: Showing): boolean {
+  const meetup = [a, b].find(({ source }) => source === "meetup");
+  const page = [a, b].find(({ source }) => source === "eventbrite");
+  if (!meetup || !page || !a.end_time) return false;
+  if (a.start_time !== b.start_time || a.end_time !== b.end_time) return false;
+  const group = [...groupOf(meetup).toLowerCase()].join(" ?");
+  return group !== "" && new RegExp(`\\b${group}\\b`).test(normalise(page.title));
+}
+
+/**
+ * Whether the page has the text of the meetup, in short: three in five of its words, and ten at
+ * least. In the catalogue of 2026-12-25 one pair has three in four, and no other pair of the two
+ * sources with one start and one end has more than one in three. A group can have two meetups at
+ * one time, so no number and no place may tell them apart.
+ */
+function hasItsText(a: Showing, b: Showing): boolean {
+  const [x, y] = [activityOf(a), activityOf(b)];
+  const shared = [...x.text].filter((word) => y.text.has(word)).length;
+  if (shared < 10 || shared < 0.6 * Math.min(x.text.size, y.text.size)) return false;
+  return oneHasAll(x.numbers, y.numbers) && !isElsewhere(a, b);
 }
 
 /**
