@@ -347,8 +347,9 @@ export function formatEventPrice(
 // Rules (all conservative — return null on doubt, falls back to "Singapore"):
 //   - sistic: description is a short address-like line (≤ 100 chars), used as-is
 //   - sportshub: description ends with " (Venue Name)" — capture the parens
-//   - onepa: description ends with " (Venue CC)" — same shape as sportshub —
-//     or is only "📍 Room (Venue CC)" when the event has no summary
+//   - onepa: description starts with "📍 Place (Venue CC)", and " — " before the
+//     summary if there is one. A row stored before #853 ends with " (Venue CC)",
+//     the shape of sportshub
 //   - nlb: description starts with "📍 Venue Name —"
 //   - eventbrite / esplanade / natgallery / gbtb: description is prose; skip
 export function extractVenueFromDescription(
@@ -369,7 +370,7 @@ export function extractVenueFromDescription(
   }
 
   if (source === "onepa") {
-    const m = desc.match(/^📍\s*(\S.*)$/u);
+    const m = desc.match(/^📍\s*(\S[^—]*?)\s*(?:—|$)/u);
     if (m) return m[1]!;
   }
 
