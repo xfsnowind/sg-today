@@ -59,7 +59,7 @@ describe("parseSentosaDate", () => {
     ["2027-13-01T00:00:00"],
   ])("gives no date for '%s'", (raw) => {
     expect(parseSentosaDate(raw)).toBeNull();
-    expect(parseSentosaEnd(raw, "Beach Festival")).toBeNull();
+    expect(parseSentosaEnd(raw, "Beach Festival", "2026-03-31T16:00:00.000Z")).toBeNull();
   });
 
   it("floors 16:00 UTC to the SGT day that starts there", () => {
@@ -86,6 +86,29 @@ describe("parseSentosaDate", () => {
     } finally {
       globalThis.Date = OrigDate;
     }
+  });
+});
+
+describe("parseSentosaEnd, for an end before 6 am (#858)", () => {
+  const dec31 = "2026-12-30T16:00:00.000Z";
+  const jan1 = "2026-12-31T16:00:00.000Z";
+
+  it.each([
+    ["midnight", "2026-12-31T16:00:00Z", dec31],
+    ["2 am", "2026-12-31T18:00:00Z", dec31],
+    ["2 am, in Singapore time", "2027-01-01T02:00:00+08:00", dec31],
+    ["6 am", "2026-12-31T22:00:00Z", jan1],
+  ])("ends the night of 31 Dec that lasts until %s on its day", (_, raw, day) => {
+    expect(parseSentosaEnd(raw, "Party", dec31)).toBe(day);
+  });
+
+  it("does not end an event of one early morning before it starts", () => {
+    // 1 Jan, 1 am to 5 am in Singapore.
+    expect(parseSentosaEnd("2026-12-31T21:00:00Z", "Dawn Walk", jan1)).toBe(jan1);
+  });
+
+  it("leaves the day of a text without a zone: its midnight is a placeholder", () => {
+    expect(parseSentosaEnd("2027-01-01T00:00:00", "Fair", dec31)).toBe(jan1);
   });
 });
 
@@ -120,15 +143,15 @@ describe("sentosa: a day that is not on the calendar", () => {
     ["2027-04-31T00:00:00", "2027-04-29T16:00:00.000Z"],
     ["2027-02-30T10:00:00Z", "2027-02-27T16:00:00.000Z"],
   ])("ends '%s' on the last day of that month", (raw, end) => {
-    expect(parseSentosaEnd(raw, "Beach Festival")).toBe(end);
+    expect(parseSentosaEnd(raw, "Beach Festival", "2027-01-31T16:00:00.000Z")).toBe(end);
     expect(named()).toEqual([expect.stringMatching(/, so the event ends on 2027-0(4-30|2-28)$/)]);
   });
 
   it("reads real days as before", () => {
     expect(parseSentosaDate("2028-02-29T00:00:00")).toBe("2028-02-28T16:00:00.000Z");
-    expect(parseSentosaEnd("2028-02-29T00:00:00", "Beach Festival")).toBe(
-      "2028-02-28T16:00:00.000Z",
-    );
+    expect(
+      parseSentosaEnd("2028-02-29T00:00:00", "Beach Festival", "2028-02-28T16:00:00.000Z"),
+    ).toBe("2028-02-28T16:00:00.000Z");
     expect(named()).toEqual([]);
   });
 });
