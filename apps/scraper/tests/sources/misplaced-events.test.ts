@@ -76,6 +76,19 @@ describe("the National Gallery's exhibition in Shanghai", () => {
     expect(text).not.toContain("Watch");
     expect(subject).not.toContain("ACTION REQUIRED");
   });
+
+  it("is not on the site either when a hall abroad has the name of a wing (made up)", async () => {
+    const run = await visit(
+      () => scrapeNatGallery({ sleep: async () => {} }),
+      siteWith({
+        [NATGALLERY]: sitemap([1, 2].map(natgalleryUrl)),
+        [natgalleryUrl(1)]: page("Ink abroad", "Hong Kong City Hall, Low Block"),
+        [natgalleryUrl(2)]: page("Ink", "City Hall Wing, Level 4, Wu Guanzhong Gallery"),
+      }),
+    );
+
+    expect(run.rows.map(({ title }) => title)).toEqual(["Ink"]);
+  });
 });
 
 describe("a support group for adults, in a bar", () => {

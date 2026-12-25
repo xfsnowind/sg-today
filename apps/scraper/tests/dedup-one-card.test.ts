@@ -809,13 +809,15 @@ describe("a meetup whose group sells it at Eventbrite too (#896)", () => {
     ["is for beginners", { title: "Asian Background Social: Lounge Asia, Beginners" }],
     ["is in another language", { title: "Asian Background Social: Lounge Asia in Mandarin" }],
     ["is for something else", { title: "Lounge Asia Singapore: Karaoke Night" }],
+    ["is for something else that is Asian", { title: "Lounge Asia: Asian Karaoke Night" }],
+    ["is a dinner", { title: "Lounge Asia: English Dinner" }],
     [
       "has a text of its own",
       { description: "Sing the hits of the 90s with us in a private room. Two drinks included." },
     ],
     ["has no text", { description: "" }],
   ])("but a page that %s has a card of its own (made up)", async (_what, other) => {
-    const all = `Table 2 at Boat Quay, Tampines. Seniors, beginners. Mandarin, karaoke. ${meetup.description}`;
+    const all = `Table 2 at Boat Quay, Tampines. Seniors, beginners. Mandarin, karaoke, dinner. ${meetup.description}`;
     const second = { ...page, ...other };
     for (const description of [meetup.description, all]) {
       const [now, next] = [meetup, later].map((row) => ({ ...row, description }));

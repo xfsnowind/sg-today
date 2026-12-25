@@ -442,6 +442,7 @@ describe("areaOf", () => {
 
   it("knows the initials of an organiser as its own ground", () => {
     expect(areaOf("152C BSHRN (Bedok South Horizon RN)")).toBe("east");
+    expect(areaOf("BSH RN Centre (Bedok South Horizon RN)")).toBe("east");
   });
 
   it("does not take the area of the organiser for a place elsewhere", () => {
