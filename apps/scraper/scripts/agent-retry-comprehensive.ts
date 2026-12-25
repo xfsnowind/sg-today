@@ -294,6 +294,9 @@ async function runEval(targetId: string): Promise<ProbeResult> {
 // Per-source dispatchers
 // ---------------------------------------------------------------------------
 
+/** The dates and prices of the listing, and the fields only the detail API has. */
+type SisticAnswer = Omit<SisticEvent, "venue_name" | "thumb_image"> & SisticDetailResponse;
+
 /**
  * SISTIC: hit cms.sistic.com.sg detail-API (no CDP needed). The day and the price come
  * from it the way the scraper takes them.
@@ -307,8 +310,7 @@ async function probeSistic(candidate: RetryCandidate): Promise<SourceProbeResult
     const url = `https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code=${encodeURIComponent(alias)}`;
     const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return { reason: `sistic API HTTP ${res.status}` };
-    // The dates and prices of the listing, and the fields only this API has.
-    const data = (await res.json()) as Omit<SisticEvent, "venue_name"> & SisticDetailResponse;
+    const data = (await res.json()) as SisticAnswer;
     const daily = /daily|ongoing/i.test(`${data.event_date} ${data.event_date_notes}`);
     const [start] = parseDateField(data.event_date, data.start_date, data.end_date);
     return {
@@ -322,10 +324,11 @@ async function probeSistic(candidate: RetryCandidate): Promise<SourceProbeResult
 }
 
 function sisticPrice(
-  data: Omit<SisticEvent, "venue_name"> & SisticDetailResponse,
+  data: SisticAnswer,
 ): Pick<SourceProbeResult, "priceMin" | "priceMax" | "freeSignal"> {
   const times = { start: "", end: null, missed: false };
-  const listed = sisticListingToEvent({ ...data, venue_name: null }, data.id, "", times);
+  const row = { ...data, venue_name: null, thumb_image: null };
+  const listed = sisticListingToEvent(row, data.id, "", times);
   const priceMin = sisticDetailPriceFloor(listed, data) ?? listed.price_min;
   const priceMax = listed.price_max ?? priceMin;
   if (priceMin != null && priceMax != null) return { priceMin, priceMax };

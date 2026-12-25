@@ -77,6 +77,8 @@ export interface SisticDetailResponse extends TicketButtons {
     /** SISTIC's own id for the country. Empty for an event without a venue. */
     country?: string | null;
   } | null;
+  /** A list here, one string in the listing. */
+  thumb_image?: string[] | null;
   /** SISTIC's own genre ("Concert", "Family Entertainment"); read by social/live-music. */
   primary_genre?: string | null;
   /** 1 = sold out. A real field, unlike our own hardcoded `is_sold_out`. */

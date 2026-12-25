@@ -203,12 +203,16 @@ async function proxy(path: string, body?: string): Promise<any> {
 }
 const ev = async (t: string, js: string) => (await proxy(`/eval?target=${t}`, js))?.value;
 
-/** The script that starts the proxy, of the newest web-access that has it. */
+/**
+ * The script that starts the proxy, of the newest web-access that has it: a
+ * release first, then any other folder (a pre-release, a commit).
+ */
 function checkDeps(): string {
   if (process.env.WEB_ACCESS_CHECK_DEPS) return process.env.WEB_ACCESS_CHECK_DEPS;
+  const isRelease = (version: string) => Number(/^\d+\.\d+\.\d+$/.test(version));
   const versions = existsSync(WEB_ACCESS) ? readdirSync(WEB_ACCESS) : [];
   const script = versions
-    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+    .sort((a, b) => isRelease(b) - isRelease(a) || b.localeCompare(a, "en", { numeric: true }))
     .map((version) => join(WEB_ACCESS, version, "scripts/check-deps.mjs"))
     .find((path) => existsSync(path));
   if (!script) throw new Error(`web-access is not installed in ${WEB_ACCESS}`);
