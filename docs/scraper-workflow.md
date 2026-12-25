@@ -2341,6 +2341,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   - The listing of `intan2026` begins on the day of its sale, a month before the show. A page that has
     its shows as its date ("Mon, 28 Dec 2026, 9am to 11am & 3pm to 5pm") starts with the next of them
     (#868, `isDatedByShows`).
+  - The run of `lite_batiktotebag03` began on a Thursday, and it is on "Every Friday 8PM - 9.30PM". A
+    start that is over and has an hour, but no show on that day, moves to the next show (#903).
 - **A row ends with its last show (#868, `endByShows`).** The end had the hours of the next show:
   "11AM - 12.30PM, 2PM - 3.30PM & 5PM - 6.30PM" was over at 12.30pm on its last day.
   - When the last show has no end, the row has the day only.
@@ -2356,19 +2358,29 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   | "10.am - 2pm" | 10am - 2pm | `letsgoeast`, `letsgosentosa`, `letsgowest` |
   | "1PM - 3PM & 4PM & 6PM" | 4PM - 6PM, when the page is taken down at 6pm (`publish_end_date_time`) | `lite_potterypainting1` |
   | "Sun, 28 Jan", a Thursday, in a run until Sun, 28 Feb | the last day of the run; the digest names it under Watch | `ans0227`, `sa0227`, `sd0227` |
-  | A title above each dated line | the dated lines | `1724160` |
+  | A title right above each date, and no other line, such as "Postponed" | the dated lines | `1724160` |
   | "Door opens 1 hour before show start" | left out | `piece0127` |
   | The weekdays and their times in `event_date`, no notes | the notes | `nila0327` |
   | "Every Sat & Sun", "From Oct - Dec 2026: 2pm" in `event_date`, the days in the notes | each line of days with its year and 2pm | `cruise0227` |
   | "Every Wed & Thu, from Jan - Jun 2027" in `event_date`, the times and "Blocked out dates" in the notes | those weeks without the blocked days | `chinatown2027` |
 - **A weekly show is on on the dates of its line-up (#899).** The description of a jazz night
   can have one: "8 & 9 Jan – Nesia Ardi", "• 05 December - Nesia". "Every Friday & Saturday" put
-  four of them on the site for 1 January 2027, when none was on. In a month that the line-up has,
-  the shows on other dates are left out, from today on. Any other month keeps every week
-  (`byLineUp`).
-  - A line-up has at least two dated lines in one month. One line, "14 Feb – Valentine's Special",
-    is a special night of a show that goes on.
-  - A date without a weekly show gives none, and the digest names it.
+  four of them on the site for 1 January 2027, when none was on. The shows
+  on other dates are left out, from today to the last date of the line-up (`byLineUp` in
+  `src/lib/handlers/sistic-line-up.ts`).
+  - A show is left out only when the line-up is sure to be the whole programme (#903). Else every week
+    stays, as the notes say:
+
+    | The page | Example |
+    | --- | --- |
+    | is open on more than three weekdays | an exhibition with "30 December – Artist Talk" |
+    | has no month with two dated lines | "14 Feb – Valentine's Special" |
+    | has a single one of the shows of a month, so that month stays | "31 Dec – Countdown" above the line-up of January |
+    | has at most half of the shows | "9 Jan – Album Launch", "16 Jan – Special Guest" |
+    | has a dated line that is not read, or a day of a missing show in another line | "15 & 16 Jan (TBC)", "James Flynn – 15 & 16 Jan" |
+
+  - The digest has a line under Watch for each of these: the shows that are left out, the line that
+    keeps a line-up from being used, and a date of the line-up without a weekly show, which gives none.
   - The booking calendar has the dates too, but it is behind a queue page, so no run reads it.
 - **A show in a mistyped year is left out (#834).** `lite_believermusicguitarcajon0605feb2026`
   ran until 31 Mar 2027 and had a show on "Wed, 09 Dec 2029", so the site kept it until then.
@@ -2419,15 +2431,25 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   cheapest other ticket of the page. Raise-only, never above `price_max`.
   - It stands when the page has no other ticket: a bundle of two
     (`cnyws0127a`), a member's price alone (`lite_travelsketchingworkshop01`).
-  - It stands when a line cannot be told apart: "Standard: S$30 /
-    Students: S$20" is one line with both.
+  - Only the name of a ticket says who can buy it: "Child (Weekday)",
+    "S$9 - Child / Student". A note behind the price does not, "Cat 2: S$28
+    (children below 2 need no ticket)".
+  - It stands when the cheapest other ticket may be for a few too (#903):
+    "Standard: S$30 / Students: S$20" on one line, or "Kids Trial Class".
+  - A ticket for more than double has to be an adult's by its name. Beside
+    "Child: S$12", "Family Room: S$45" is no ticket for one.
+  - `nyecruise1226` is listed at S$295 to S$315, without the service charge
+    of 10% and the GST of 9%, and its page has S$353.71 for a child and
+    S$377.69 for an adult. When the cheapest ticket is the highest price of
+    the listing with these two, to the cent, it is the price of the event.
   - A seat with a restricted view counts as an ordinary ticket. Whether it
     should is the owner's question (D35 in #69).
   - **Known limit:** an event has one price range, so the S$48 of two
     nights of `lite_coolcats12` is on all of its nights.
 - **"Free Entry" on the page makes an event free (#892)** when the listing
   has no price: `lite_chinesechoralfestival9` had 0 as its highest price
-  and none as its lowest.
+  and none as its lowest. The page has to say nothing else about prices: with
+  "Free entry for children" or "a complimentary drink" it is not free.
 - **Caps:** `MAX_DETAIL_FETCHES=1250`, `MAX_PAGES=40`, batch=5
   parallel detail fetches. `PAGE_SIZE=30` is the API's own ceiling —
   `limit=50` and `limit=100` return an empty body. **Both caps

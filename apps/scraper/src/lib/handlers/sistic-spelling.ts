@@ -92,17 +92,22 @@ const DOORS = /^\s*doors?\s+(?:will\s+)?opens?\s.*\bbefore\b[^\d]*$/i;
 /** A line that can be more than the title of a show: a day, a time, a price, or where to go. */
 const IS_NO_TITLE = new RegExp(
   String.raw`\d|\b(?:${WEEKDAY}|${MONTH})\b` +
-    String.raw`|\b(?:box\s+office|tickets?|sales?|doors?|regist\w+|check|clos\w+|cancel\w+|no|not)\b`,
+    String.raw`|\b(?:box\s+office|tickets?|sales?|doors?|regist\w+|check|clos\w+|cancel\w+|postpon\w+|no|not)\b`,
   "i",
 );
 const isDated = (line: string) => readPureLines(line, DATED, DATED_REMARK).whole;
 const isWeekly = (line: string) => readPureLines(line, WEEKLY, WEEKLY_REMARK).whole;
 
-/** The dated lines of a schedule in which each has the title of its show above it (1724160). */
+/**
+ * The dated lines of a schedule in which each has the title of its show above it (1724160). A line
+ * that has no date right below it is no title, whatever it says: "Called off".
+ */
 function withoutTitles(lines: string[]): string[] {
   const dated = lines.filter(isDated);
+  const isTitle = (line: string, i: number) =>
+    !IS_NO_TITLE.test(line) && i + 1 < lines.length && isDated(lines[i + 1]);
   const isOfTitles =
-    dated.length > 1 && lines.every((line) => isDated(line) || !IS_NO_TITLE.test(line));
+    dated.length > 1 && lines.every((line, i) => isDated(line) || isTitle(line, i));
   return isOfTitles ? dated : lines;
 }
 
