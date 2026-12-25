@@ -431,6 +431,41 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toBe(description);
   });
 
+  // #853: the bowling of The Frontier CC is in Bukit Batok, and its card named no place at all.
+  it.each([
+    [
+      "Westwood Bowl, Civil Service Club Bukit Batok Clubhouse",
+      "📍 Westwood Bowl, Civil Service Club Bukit Batok Clubhouse (Tampines CC) — " +
+        "Join us for a relaxing yoga session. (Tampines CC)",
+    ],
+    [
+      "Tampines CC, Level 2",
+      "📍 Tampines CC, Level 2 — Join us for a relaxing yoga session. (Tampines CC)",
+    ],
+    [undefined, "📍 Tampines CC — Join us for a relaxing yoga session. (Tampines CC)"],
+  ])("writes the place in front of a summary: venue %s", async (Venue, description) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ Venue })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe(description);
+  });
+
+  it("cuts a long summary, never the place or the club", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox: "x".repeat(600) })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toMatch(/^📍 Studio A \(Tampines CC\) — x+ \(Tampines CC\)$/u);
+    expect(ev.description).toHaveLength(500);
+  });
+
   it("keeps the 📍 marker for a venue: a summary that starts with one loses it", async () => {
     mockFetch
       .mockResolvedValueOnce(mockToken())
@@ -441,7 +476,9 @@ describe("scrapeOnePA", () => {
 
     await scrapeOnePA();
     const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
-    expect(ev.description).toBe("Meet at the lobby. Lunch included. (Tampines CC)");
+    expect(ev.description).toBe(
+      "📍 Studio A (Tampines CC) — Meet at the lobby. Lunch included. (Tampines CC)",
+    );
   });
 
   it("has no description when there is neither a summary nor a venue", async () => {
