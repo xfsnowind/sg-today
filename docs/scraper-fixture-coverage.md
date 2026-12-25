@@ -73,7 +73,8 @@ occurrence code runs; only the database (the in-memory fake) and the write
 | `nparks` | `nparks-recorded.test.ts` | 2026-12-22: EventList pages 1-5, 2 cards each, and their 9 detail pages |
 | `visitsg` | `visitsg-recorded.test.ts` | 2026-12-22: the all-happenings page cut to 10 of 43 cards, and the 5 venue pages they link to |
 | `onepa` | `onepa-recorded.test.ts` | 2026-12-22: the anonymous token (value replaced) and listing pages 1-6, 2 items each |
-| `sentosa` | `sentosa-recorded.test.ts` | 2026-12-22: both API month requests refused (success:false), and the events page the run falls back to (9 events) |
+| `sentosa` | `sentosa-recorded.test.ts` | 2026-12-25: the sitemap cut to 9 entries (7 event pages, one of an event of 2025, the events page, an attraction), the 7 event pages, and the events page for its count |
+| `sentosa-fallback` | `sentosa-recorded.test.ts` | 2026-12-22: both API month requests refused (success:false), and the events page the run falls back to (9 events). The recorder makes no such run while the sitemap answers, so this one stays as it is |
 | `luma` | `luma-recorded.test.ts` | 2026-12-22: luma.com/singapore and the 12 category pages cut to 16 events, and their 16 detail pages (JSON-LD only) |
 | `sistic` | `sistic-recorded.test.ts` | 2026-12-22: the events API's first page cut to 8 entries (total_records set to 8), and their 8 event details |
 | `eventbrite` | `eventbrite-recorded.test.ts` | 2026-12-22: both searches' first page cut to 10 results, and their media and ticket-class responses (key stripped from every URL) |

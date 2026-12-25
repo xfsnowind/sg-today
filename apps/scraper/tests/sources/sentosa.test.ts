@@ -1,3 +1,8 @@
+/**
+ * The fallback: the eventlisting API, then the events page behind it. A run takes it
+ * when the sitemap gives no event page, so the sitemap answers 502 in this whole file.
+ * The usual path is in `sentosa-event-pages.test.ts`.
+ */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 // The real parseSentosaDate, HTML stripping and categorisation run. The
@@ -12,8 +17,11 @@ vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
 }));
 
+const SITEMAP_URL = "https://www.sentosa.com.sg/sitemap.xml";
 const mockFetch = vi.fn();
-vi.stubGlobal("fetch", mockFetch);
+vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+  url === SITEMAP_URL ? Promise.resolve({ ok: false, status: 502 }) : mockFetch(url, init),
+);
 
 import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
@@ -31,6 +39,16 @@ import {
   type JssComponent,
 } from "../../src/lib/handlers/sentosa-listing.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
+
+/** What the fallback's own requests recorded: every run here also has the sitemap's 502. */
+function fallbackFailures() {
+  const all = drainFetchFailures();
+  expect(all.filter((f) => f.url === SITEMAP_URL)).toHaveLength(1);
+  return all.filter((f) => f.url !== SITEMAP_URL);
+}
+
+/** The same without the line that a fallback run cannot tell which rows are abandoned. */
+const fallbackWarnings = () => drainStructureWarnings().filter((w) => !w.skippedCheck);
 
 function makeSentosaEvent(overrides: Record<string, unknown> = {}) {
   return {
@@ -599,7 +617,7 @@ describe("scrapeSentosa", () => {
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
     expect(upsertEvents).not.toHaveBeenCalled();
     // The rejected fallback page reaches the digest.
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toEqual([]);
     expect(f).toMatchObject({
       source: "sentosa",
@@ -930,7 +948,7 @@ describe("scrapeSentosa, an event on a day that is not on the calendar", () => {
   };
   const outcome = () => {
     const [rows] = vi.mocked(upsertEvents).mock.calls[0];
-    const named = drainStructureWarnings().filter((w) => w.selector === "a day on the calendar");
+    const named = fallbackWarnings().filter((w) => w.selector === "a day on the calendar");
     expect(named.every((w) => w.source === "sentosa" && w.kind === "unwritten")).toBe(true);
     return {
       rows: rows.map((r) => [r.title, r.start_time, r.end_time]),
@@ -1125,7 +1143,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     const result = await scrapeSentosa();
     expect(result.found).toBe(0);
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({ source: "sentosa", status: 500, count: 3 });
     expect(f.urls).toEqual([
@@ -1141,7 +1159,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
     expect(upsertEvents).not.toHaveBeenCalled();
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({
       source: "sentosa",
@@ -1163,7 +1181,7 @@ describe("scrapeSentosa — listing fetch failures must reach the digest", () =>
     const result = await scrapeSentosa();
     expect(result.found).toBe(1);
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toHaveLength(0);
     expect(f).toMatchObject({ source: "sentosa", status: 503, count: 1 });
   });
@@ -1195,8 +1213,8 @@ describe("scrapeSentosa — a 200 with a non-JSON body is a structure break, not
     const result = await scrapeSentosa();
     expect(result.found).toBe(0);
 
-    expect(drainFetchFailures()).toEqual([]);
-    const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
+    expect(fallbackFailures()).toEqual([]);
+    const warnings = fallbackWarnings().filter((w) => w.source === "sentosa");
     expect(warnings.map((w) => w.detail)).toEqual([
       "month API answered 200 with a body that is not JSON",
       "the fallback page answered 200 without its __JSS_STATE__ script",
@@ -1294,7 +1312,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     expect(result.found).toBe(14);
     const december = listingBodies().filter((b) => b.month === 12);
     expect(december.map((b) => b.pageNumber)).toEqual([1, 2]);
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(fallbackWarnings()).toEqual([]);
   });
 
   it("asks once per month when the first page holds the whole month", async () => {
@@ -1308,7 +1326,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     expect(result.found).toBe(12);
     const asked = listingBodies().map((b) => `${b.month}:${b.pageNumber}:${b.pageSize}`);
     expect(asked.sort()).toEqual(["12:1:9", "1:1:9"]);
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(fallbackWarnings()).toEqual([]);
   });
 
   it("reports a budget truncation when a month holds more pages than the run reads", async () => {
@@ -1320,7 +1338,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     const read = listingBodies().filter((b) => b.month === 12).length;
     expect(read).toBeLessThan(200);
     expect(result.found).toBe(read * 9);
-    const [warning, ...rest] = drainStructureWarnings();
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", truncation: "budget", url: API_URL });
     expect(warning.detail).toContain("1800");
@@ -1332,7 +1350,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(9);
-    const [warning, ...rest] = drainStructureWarnings();
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", truncation: "budget", url: EVENTS_PAGE });
     expect(warning.detail).toContain("9 of 53");
@@ -1344,7 +1362,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(2);
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(fallbackWarnings()).toEqual([]);
   });
 
   it("names the API refusal, not a fetch cap, as the fallback gap's cause", async () => {
@@ -1352,7 +1370,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
 
     await scrapeSentosa();
 
-    const [warning] = drainStructureWarnings();
+    const [warning] = fallbackWarnings();
     expect(warning.detail).toMatch(/not a fetch cap/);
     expect(warning.detail).toMatch(/refuses requests without the site's request signature/);
   });
@@ -1362,7 +1380,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
 
     await scrapeSentosa();
 
-    const [warning, ...rest] = drainStructureWarnings();
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ truncation: "budget" });
     expect(warning.detail).toContain("9 of 53");
@@ -1374,7 +1392,7 @@ describe("scrapeSentosa — a listing longer than its first page (#97)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(9);
-    const [warning, ...rest] = drainStructureWarnings();
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", url: EVENTS_PAGE });
     expect(warning.truncation).toBeUndefined();
@@ -1435,7 +1453,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     await scrapeSentosa();
 
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toEqual([]);
     expect(f).toMatchObject({ source: "sentosa", url: API_URL, count: 2 });
     expect(f.status).toBeUndefined();
@@ -1453,10 +1471,10 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     expect(result.found).toBe(9);
     expect(listingPages(12)).toEqual([1, 2]);
-    const [f, ...rest] = drainFetchFailures();
+    const [f, ...rest] = fallbackFailures();
     expect(rest).toEqual([]);
     expect(f.error).toMatch(/success:false/);
-    const [warning, ...more] = drainStructureWarnings();
+    const [warning, ...more] = fallbackWarnings();
     expect(more).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", url: API_URL });
     expect(warning.truncation).toBeUndefined();
@@ -1473,8 +1491,8 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(9);
-    expect(drainFetchFailures()).toEqual([]);
-    const details = drainStructureWarnings().map((w) => w.detail);
+    expect(fallbackFailures()).toEqual([]);
+    const details = fallbackWarnings().map((w) => w.detail);
     expect(details).toHaveLength(2);
     expect(details.some((d) => /no events list/.test(d))).toBe(true);
     expect(details.some((d) => d.includes("5 not read"))).toBe(true);
@@ -1489,8 +1507,8 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(12);
-    expect(drainFetchFailures()).toEqual([]);
-    const [warning, ...rest] = drainStructureWarnings();
+    expect(fallbackFailures()).toEqual([]);
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning.truncation).toBeUndefined();
     expect(warning.detail).toContain("14");
@@ -1507,7 +1525,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     expect(result.found).toBe(14);
     expect(listingPages(12)).toEqual([1, 2]);
-    expect(drainStructureWarnings()).toEqual([]);
+    expect(fallbackWarnings()).toEqual([]);
   });
 
   it("reports a missing resultCount instead of treating page 1 as the whole month", async () => {
@@ -1517,7 +1535,7 @@ describe("scrapeSentosa — a month the API stops short (#188 review)", () => {
 
     expect(result.found).toBe(9);
     expect(listingPages(12)).toEqual([1]);
-    const [warning, ...rest] = drainStructureWarnings();
+    const [warning, ...rest] = fallbackWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", url: API_URL });
     expect(warning.truncation).toBeUndefined();
@@ -1589,8 +1607,8 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     // The events were written before the sweep: the run still succeeds.
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
     expect(db.rows("events").map((r) => r.status)).toEqual(["active"]);
-    expect(drainFetchFailures()).toEqual([]);
-    const warnings = drainStructureWarnings().filter((w) => w.source === "sentosa");
+    expect(fallbackFailures()).toEqual([]);
+    const warnings = fallbackWarnings().filter((w) => w.source === "sentosa");
     expect(warnings).toHaveLength(1);
     expect(warnings[0]).toMatchObject({ source: "sentosa", selector: "stale-row sweep" });
     expect(warnings[0].detail).toMatch(/sweep/);
@@ -1608,7 +1626,7 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     await scrapeSentosa();
 
     const { text } = await renderHealthDigest({
-      structureWarnings: drainStructureWarnings(),
+      structureWarnings: fallbackWarnings(),
     });
 
     expect(text).toContain("Health:   ⛔ database step failed: sentosa");
@@ -1631,7 +1649,7 @@ describe("scrapeSentosa — a failed stale-row sweep reaches the digest (#237)",
     expect(result).toEqual({ found: 3, created: 1, updated: 2 });
     // The sweep ran: the ended row the listing no longer names is retired.
     expect(db.rows("events").map((r) => r.status)).toEqual(["inactive"]);
-    expect(drainStructureWarnings()).toEqual([]);
-    expect(drainFetchFailures()).toEqual([]);
+    expect(fallbackWarnings()).toEqual([]);
+    expect(fallbackFailures()).toEqual([]);
   });
 });
