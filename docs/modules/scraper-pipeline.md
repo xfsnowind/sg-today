@@ -108,7 +108,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | --- | --- | --- | --- |
 | `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 152 |
 | `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `DedupRow`, `SourceRun` | 467 |
-| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `DESCRIBED` | 364 |
+| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `DESCRIBED` | 408 |
 | `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 233 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix` | 346 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |

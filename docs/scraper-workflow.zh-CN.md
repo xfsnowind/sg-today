@@ -1485,12 +1485,15 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 情况都让两行分开：
 
 - 标题写着两个地点，在 "@" 或 "at" 后面："Workshop @ Tampines" 和 "Workshop @
-  Novena"。地点到括号、竖线或破折号为止，日期不算。NLB 看的是图书馆名，它也
-  可以写在竖线后面。主办方名字里的地点也算："PAssion Wave @ Sembawang"。
+  Novena"。地点到括号、竖线或破折号为止，日期不算。主办方名字里的地点也算：
+  "PAssion Wave @ Sembawang"。
+- 或者由两家图书馆主办（nlb）。大多数标题不写图书馆，所以从介绍的开头读：
+  "📍 Yishun Library — …"。那里写着 "Others" 或 "N/A" 时才看标题，竖线后面的也算。
+  馆名必须完全相同：Jurong 和 Jurong West 是两家图书馆。
 - 或者由两个社区主办（onepa）。只有两页的介绍也一样时才算同一场：至少有 30 个
-  词相同，占全部的八成，而且不同的词里没有任何一方社区的名字。Family Sports &
-  Health Fiesta 的 11 个报名页就这样合成一张卡片。两个社区各自的中秋晚会，或者
-  两个没写介绍的环球影城出游，是两场。
+  词相同，占全部的八成，而且不同的词里没有任何一方社区的名字。2026 年 10 月的
+  Family Sports & Health Fiesta 有 14 个报名页，其中 13 个就这样合成一张卡片。两个
+  社区各自的中秋晚会，或者两个没写介绍的环球影城出游，是两场。
 
 拿不准时两行都显示：多一张卡片看得见，藏掉的活动没有人知道。
 
@@ -1520,8 +1523,11 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 | 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词 |
 | 博物馆的售票页 | sistic、visitsg | 这张票看的是 ArtScience Museum 的展览，而且每个展览都有自己的卡片：VisitSG 的那张；一张票看几个展览时，也可以是它们各自的售票页 |
 
-- onePA 的描述以主办社区结尾。在同一个社区里，开始时间不同就是另一场。标题里的
-  日期或编号不同，一律是另一场（"Z1 National Day Decoration" 和 "Z4 …"）。
+- onePA 的描述以主办社区结尾。在同一个社区里，开始时间不同就是另一场。
+- 两个标题的编号不同就是两场（"Z1 National Day Decoration" 和 "Z4 …"），日子不同也
+  一样。同一天可以有几种写法（"20270116"、"16 January 2027"、"16 Jan 27"）。没写日子的
+  标题按开始那天算：18 日开始的 "Christmas Party" 不是 "Christmas Party (19 Dec)"。
+- 两个标题里的中文词不同就是两场。
 - 有些差别不管标题多长都让两行分开：写明给谁参加的词（"Seniors"、"Beginner"、
   "Mandarin"），以及不是日期的数字。
 - SISTIC 把博物馆写在展览名称前面："ArtScience Museum at Marina Bay Sands ® - Es Devlin: A Memory
@@ -1537,8 +1543,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
   （`unfitness`）。
   源站同时列出两行时，`sameSource` 也用这个顺序。
 - 两个源之间的比较和标题比较一起进行，`whyApart` 仍然可以让两行都保留。
-- 描述是另外读取的，只读 `DESCRIBED`（onepa、eventbrite）。如果所有源都读，
-  每次运行要多传 9 MB。
+- 描述是另外读取的，只读 `DESCRIBED`（onepa、nlb、eventbrite）。其他源的描述共 2 MB，
+  没有规则用得到。
 
 ### 2.10 运行报告 —— 邮件摘要
 

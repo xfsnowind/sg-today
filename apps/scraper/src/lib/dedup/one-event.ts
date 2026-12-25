@@ -8,7 +8,9 @@
  * sources it was checked on, and a pair that no rule knows shows twice.
  */
 import { spells } from "../category/category-anchor.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
+import { sgtDate } from "../dates/sgt-time.js";
 import {
   alikeInOtherLetters,
   jaccard,
@@ -16,6 +18,7 @@ import {
   oneHasAll,
   stripVenueSuffix,
   wordSet,
+  wordsNotInLatin,
 } from "./dedup-utils.js";
 
 export interface Showing {
@@ -29,10 +32,10 @@ export interface Showing {
 
 /**
  * The sources whose descriptions the rules below read: onePA's name the community
- * that runs an event, and Eventbrite's are one text under several names. The others
- * have 4 MB of text that no rule needs.
+ * that runs an event, NLB's the library, and Eventbrite's are one text under several
+ * names. The others have 2 MB of text that no rule needs.
  */
-export const DESCRIBED = ["onepa", "eventbrite"];
+export const DESCRIBED = ["onepa", "nlb", "eventbrite"];
 
 const FOR_SOME = [
   String.raw`\b(?:residents?|members?)\b(?!\s+(?:can|may|are|will)\b)[^.\n]{0,80}\bonly\b`,
@@ -81,8 +84,10 @@ interface Activity {
   host: string;
   /** The words of its text, without that community at the end. */
   text: Set<string>;
-  /** The numbers and months in the title: "Session 2", "11 September". */
+  /** The numbers and dates in the title: "Session 2" is "2", "11 September" is "09-11". */
   numbers: Set<string>;
+  /** The days that the title names, or the day it starts. */
+  days: string[];
 }
 
 const LAST_BRACKETS = /\(([^()]*)\)\s*$/;
@@ -131,8 +136,30 @@ const WHEN = [
   String.raw`\b\d{1,2}(?:[.:]\d\d)?\s*[ap]m\b`,
 ].map((pattern) => new RegExp(pattern, "gi"));
 
+/**
+ * The dates that a title names, however it writes them: a day as "12-19", and a month
+ * without a day as "12". In `year`, "26" for 2026, "(May 26)" is a month.
+ */
+function datesIn(title: string, year: string): string[] {
+  const two = (n: string | number) => String(n).padStart(2, "0");
+  const inDigits = [...title.matchAll(WHEN[0])].map(([date]) => {
+    const [, month, day] =
+      /^20\d\d(\d\d)(\d\d)$/.exec(date) ?? /^20\d\d\D(\d+)\D(\d+)$/.exec(date) ?? [];
+    const [d, m] = day ? [day, month] : date.split(/\D/);
+    return `${two(m)}-${two(d)}`;
+  });
+  const inWords = [...title.matchAll(WHEN[1])].flatMap(([date]) => {
+    const name = new RegExp(MONTH, "i").exec(date)![0].slice(0, 3).toLowerCase();
+    const month = two(MONTH_MAP[name] + 1);
+    const days = date
+      .replace(new RegExp(String.raw`(?<=\D)${year}$`), "")
+      .match(/(?<!\d)\d{1,2}(?!\d)/g);
+    return days?.map((day) => `${month}-${two(day)}`) ?? [month];
+  });
+  return [...new Set([...inDigits, ...inWords])];
+}
+
 const withoutDates = (title: string) => WHEN.reduce((text, out) => text.replace(out, " "), title);
-const NUMBER = new RegExp(String.raw`\d+|(?<![a-z])${MONTH}(?![a-z])`, "gi");
 
 /**
  * Words that do not tell one activity from another: "Mid-Autumn Celebration" is the
@@ -156,15 +183,18 @@ function activityOf(row: Showing): Activity {
     const name = host.split(" ");
     const namesHost = (word: string) => name.some((_, i) => spells(word, name.slice(i)));
     const words = normalise(withoutDates(title.replace(COMMUNITY, " "))).split(" ");
+    const start = sgtDate(row.start_time);
+    const dates = datesIn(title, start.slice(2, 4));
+    const days = dates.filter((date) => date.includes("-"));
     activity = {
       words: new Set(words.filter((word) => !NO_ACTIVITY.has(word) && !namesHost(word))),
       host,
       text: wordSet(normalise(description.replace(LAST_BRACKETS, ""))),
-      numbers: new Set(
-        [...title.matchAll(NUMBER)].map(([n]) =>
-          /\d/.test(n) ? String(Number(n)) : n.slice(0, 3).toLowerCase(),
-        ),
-      ),
+      numbers: new Set([
+        ...(withoutDates(title).match(/\d+/g) ?? []).map((n) => `${Number(n)}`),
+        ...dates,
+      ]),
+      days: days.length > 0 ? days : [start.slice(5)],
     };
     activities.set(row, activity);
   }
@@ -188,22 +218,24 @@ function overlap(a: Showing, b: Showing): boolean {
   return gap < msBetween(first.start_time, endOf(first)) % (24 * HOUR_MS);
 }
 
-/** The library of an NLB title, which can stand behind a bar: "Fantastical Tales | Bishan Library". */
-const LIBRARY = /(?:@|\bat\b|\|)\s*([^@|]*? Library)\b/i;
+/** NLB writes the library in front of its text, and "Others" or "N/A" for any other place (`nlb.ts`). */
+const LIBRARY_OF_TEXT = /^📍 (?!(?:Others|N\/A)(?: —|$))(.+?)(?: —|$)/;
+/** In a title it can stand behind a bar: "Fantastical Tales | Bishan Library". */
+const LIBRARY_OF_TITLE = /(?:@|\bat\b|\|)\s*([^@|]*? Library)\b/i;
 
-/** The words behind "@" or "at", up to a bracket, a bar or a dash. */
+function libraryOf({ title, source, description }: Showing): string {
+  if (source !== "nlb") return "";
+  const name = LIBRARY_OF_TEXT.exec(description ?? "") ?? LIBRARY_OF_TITLE.exec(title);
+  return normalise(name?.[1] ?? "");
+}
+
+/** The words of the place behind "@" or "at", up to a bracket, a bar or a dash. */
 function placeBehind(name: string): Set<string> {
   const [suffix] = name
     .trim()
     .slice(stripVenueSuffix(name).length)
     .split(/[([|]|\s[-–—]\s/);
   return wordSet(normalise(withoutDates(suffix)));
-}
-
-/** The words of the place that a title names, and none when it names no place. */
-function placeIn({ title, source }: Showing): Set<string> {
-  const library = source === "nlb" ? LIBRARY.exec(title)?.[1] : undefined;
-  return library ? wordSet(normalise(library)) : placeBehind(title);
 }
 
 /** A club can be called after its place: "PAssion Wave @ Sembawang". A long title is cut before it. */
@@ -232,11 +264,13 @@ const areTwoHosts = (a: Activity, b: Activity) =>
 
 /**
  * Whether two rows of ONE source are at two places, so that each has a card (#852): their
- * titles name two, or two communities hold them. "Novena Square" and "Velocity Novena
- * Square" are one place.
+ * titles name two, or two libraries or communities hold them. "Novena Square" and
+ * "Velocity Novena Square" are one place, but Jurong and Jurong West are two libraries.
  */
 export function isElsewhere(a: Showing, b: Showing): boolean {
-  if (!oneHasAll(placeIn(a), placeIn(b))) return true;
+  const [library, other] = [libraryOf(a), libraryOf(b)];
+  if (library && other) return library !== other;
+  if (!oneHasAll(placeBehind(a.title), placeBehind(b.title))) return true;
   if (a.source !== "onepa") return false;
   if (!oneHasAll(placeOfClub(a), placeOfClub(b))) return true;
   const [x, y] = [activityOf(a), activityOf(b)];
@@ -250,9 +284,11 @@ export function isElsewhere(a: Showing, b: Showing): boolean {
  *   one 15 minutes after the other. In one community another start is another session.
  * - The runs end within two days of each other. Else the flea market of one day
  *   would hide the one that is open for the rest of the month.
- * - The numbers in the titles agree: one community can store two sessions with one start
- *   while their titles name two days ("11 September", "19 August"), and two zones that
- *   have one text each decorate their own blocks ("Z1", "Z4").
+ * - The numbers and dates in the titles agree: one community can store two sessions with
+ *   one start while their titles name two days ("11 September", "19 August"), and two zones
+ *   that have one text each decorate their own blocks ("Z1", "Z4").
+ * - A title can name another day than the one the source starts it on: "19 Dec" for a run
+ *   from the 18th. A reader who wants the 18th would see only that card.
  */
 function isOneActivity(a: Showing, b: Showing): boolean {
   const gap = msBetween(a.start_time, b.start_time);
@@ -261,7 +297,15 @@ function isOneActivity(a: Showing, b: Showing): boolean {
 
   const [x, y] = [activityOf(a), activityOf(b)];
   if (gap > 0 && !areTwoHosts(x, y)) return false;
-  return oneHasAll(x.numbers, y.numbers) && isOneName(x.words, y.words);
+  if (x.days.length === 1 && y.days.length === 1 && x.days[0] !== y.days[0]) return false;
+  if (!oneHasAll(x.numbers, y.numbers)) return false;
+  return isOneName(x.words, y.words) && isOneLanguage(a.title, b.title);
+}
+
+/** One talk in English and one with a Chinese name can be in two languages. */
+function isOneLanguage(a: string, b: string): boolean {
+  const [x, y] = [wordsNotInLatin(a), wordsNotInLatin(b)];
+  return (x.size === 0) === (y.size === 0) && oneHasAll(x, y);
 }
 
 /** A word that numbers a thing: "3d", "u12", "2", "Group B", "Two-for-One". */

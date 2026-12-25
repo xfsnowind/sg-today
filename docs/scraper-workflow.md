@@ -1711,12 +1711,15 @@ one source, two rows stay apart, whatever their titles share, when:
 
 - their titles name two places, behind "@" or "at": "Workshop @ Tampines" and
   "Workshop @ Novena". The place ends at a bracket, a bar or a dash, and dates are
-  no part of it. For NLB it is the library, which can also stand behind a bar. A
-  club's own name counts too: "PAssion Wave @ Sembawang".
+  no part of it. A club's own name counts too: "PAssion Wave @ Sembawang".
+- or two libraries hold them (nlb). Most titles do not name the library, so it is read
+  from the front of the text: "📍 Yishun Library — …". When that says "Others" or
+  "N/A", the title counts, also behind a bar. The names must be the same: Jurong and
+  Jurong West are two libraries.
 - or two communities run them (onepa). Those are one event only when both pages
   have one text: at least 30 words in common, 80% of all, and no difference that
-  names either community. Eleven pages of the Family Sports & Health Fiesta are one
-  card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
+  names either community. Of the 14 pages of the Family Sports & Health Fiesta of
+  October 2026, 13 are one card so. Two mid-autumn parties, or two outings to Universal Studios whose pages
   have no text, are two.
 
 When in doubt, both show: a card too many can be seen, a hidden event cannot.
@@ -1751,8 +1754,12 @@ wrong answer hides an event and nobody is told.
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
 
 - A onePA description ends with the community that runs the event. In ONE
-  community, another start is another session. Another date or number in the
-  title is always another event ("Z1 National Day Decoration" and "Z4 …").
+  community, another start is another session.
+- Two titles with different numbers are two events ("Z1 National Day Decoration" and
+  "Z4 …"), and so are two with different days. One day can be written in several ways
+  ("20270116", "16 January 2027", "16 Jan 27"). A title without a day stands for the
+  day it starts: "Christmas Party" from the 18th is not "Christmas Party (19 Dec)".
+- Two titles whose Chinese words differ are two events.
 - Some differences keep two rows apart, however long the titles are: a word
   for whom the event is ("Seniors", "Beginner", "Mandarin"), and a number that
   is no date.
@@ -1773,8 +1780,8 @@ wrong answer hides an event and nobody is told.
   `sameSource` has the same order while the source lists both rows.
 - Two sources are compared together with the titles, and `whyApart` can
   still keep both.
-- The descriptions are a second read, for `DESCRIBED` (onepa, eventbrite)
-  only. With all sources, each run would transfer 9 MB more.
+- The descriptions are a second read, for `DESCRIBED` (onepa, nlb, eventbrite)
+  only. The other sources have 2 MB of text that no rule needs.
 
 ### 2.10 Run Report — email digest
 
