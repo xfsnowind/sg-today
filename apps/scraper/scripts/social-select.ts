@@ -8,10 +8,9 @@
 // date and theme the weekly cadence does not cover (weekend-guide, an ad-hoc
 // re-run). Writes the same /tmp/{platform}-{theme}.json, plus a placeholder
 // post.json so a later post's cross-post dedup sees these picks.
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { clusterOf, jobFor } from "../src/social/phase-a.js";
-import { selectPost, writePhaseAList } from "../src/social/phase-a-io.js";
+import { selectPost, writePhaseAList, writePlaceholder } from "../src/social/phase-a-io.js";
 import { THEMES, eventFloor, type ThemeKey } from "../src/social/types.js";
 
 function arg(name: string): string | undefined {
@@ -45,7 +44,7 @@ const job = { ...target, max: Number(maxArg ?? target.max) };
 const { max } = job;
 
 const post = await selectPost(job, date);
-const { candidates, picked, dateRange, events, variety } = post;
+const { candidates, picked, dateRange, variety } = post;
 console.log(
   `${platform}/${theme} pub ${date}: ${picked.length}/${max} from ${candidates} candidates, ${dateRange}`,
 );
@@ -68,26 +67,7 @@ console.log(
 );
 
 const outDir = join("output", "social", date, platform, theme);
-mkdirSync(outDir, { recursive: true });
 const postPath = join(outDir, "post.json");
-if (!existsSync(postPath)) {
-  writeFileSync(
-    postPath,
-    JSON.stringify(
-      {
-        platform,
-        theme,
-        generated_at: new Date().toISOString(),
-        date_range: dateRange,
-        cover_template: coverTemplate,
-        variety,
-        _placeholder: true,
-        events: events.map((e) => ({ source_url: e.source_url, title: e.title })),
-      },
-      null,
-      2,
-    ),
-  );
-  console.log(`✓ ${postPath} (placeholder)`);
-}
+if (writePlaceholder(outDir, job, post)) console.log(`✓ ${postPath} (placeholder)`);
+else console.log(`↷ kept finalised ${postPath} (not overwriting with a placeholder)`);
 if (picked.length < floor) process.exit(1);
