@@ -772,32 +772,114 @@ describe("a meetup whose group sells it at Eventbrite too (#896)", () => {
     price: 7,
     ...evening("2027-01-02", "eventbrite"),
   };
-  /** Made up: its title has a number and a place, which a page can contradict. */
-  const numbered = {
-    ...meetup,
-    title: "Asian Background Social: Lounge Asia Singapore 1 @ Mogambo",
-  };
+  /** The group's other Saturday. All 26 of its meetups have this one title. */
+  const later = { ...meetup, ...evening("2027-01-09", "meetup") };
 
   it("has one card, and the group's other Saturdays keep theirs", async () => {
-    const later = { ...meetup, ...evening("2027-01-09", "meetup") };
     expect(await shown(meetup, page, later)).toEqual([page.title, meetup.title]);
-    expect(await shown(numbered, page)).toEqual([page.title]);
   });
 
   it.each<[string, Partial<Listing>]>([
     ["starts at another hour", { from: "2027-01-02 17:00" }],
     ["ends at another hour", { to: "2027-01-02 21:59" }],
     ["does not name the group", { title: "Asian-Friendly International Social Meetup" }],
-    ["has another number", { title: "Lounge Asia Singapore: Social Meetup, Table 2" }],
-    ["is at another place", { title: "Asian Background Social: Lounge Asia @ Boat Quay" }],
+    ["has a number", { title: "Lounge Asia Singapore: Asian Social Meetup, Table 2" }],
+    ["is at a place", { title: "Asian Background Social: Lounge Asia @ Boat Quay" }],
+    ["is in a town", { title: "Asian Background Social: Lounge Asia in Tampines" }],
+    ["is for some", { title: "Asian Background Social: Lounge Asia for Seniors" }],
+    ["is for beginners", { title: "Asian Background Social: Lounge Asia, Beginners" }],
+    ["is in another language", { title: "Asian Background Social: Lounge Asia in Mandarin" }],
+    ["is for something else", { title: "Lounge Asia Singapore: Karaoke Night" }],
     [
       "has a text of its own",
       { description: "Sing the hits of the 90s with us in a private room. Two drinks included." },
     ],
     ["has no text", { description: "" }],
   ])("but a page that %s has a card of its own (made up)", async (_what, other) => {
+    const all = `Table 2 at Boat Quay, Tampines. Seniors, beginners. Mandarin, karaoke. ${meetup.description}`;
     const second = { ...page, ...other };
-    expect((await shown(numbered, second)).sort()).toEqual([numbered.title, second.title].sort());
+    for (const description of [meetup.description, all]) {
+      const [now, next] = [meetup, later].map((row) => ({ ...row, description }));
+      expect((await shown(now, next, second)).sort()).toEqual(
+        [meetup.title, meetup.title, second.title].sort(),
+      );
+    }
+  });
+
+  it("but not when only one meetup of the group is known: what else it holds is not", async () => {
+    expect(await shown(meetup, page)).toEqual([meetup.title, page.title]);
+  });
+
+  describe("a group with several kinds of meetups, all with one text (made up)", () => {
+    const text =
+      "Join Salsa Social for an evening with our teachers: salsa for adults and kids, beginner and " +
+      "intermediate classes with spins and turns, in Bugis, Orchard and Tampines, in English and " +
+      "Mandarin, and a chess or karaoke night. No partner needed, bring comfortable shoes and water.";
+    const url = "https://www.meetup.com/salsasocial/events/1/";
+    const on = (day: string, title: string) => ({
+      title,
+      description: text,
+      url,
+      ...evening(day, "meetup"),
+    });
+    const sold = (title: string) => ({
+      title: `Salsa Social: ${title}`,
+      description: text,
+      ...evening("2027-01-02", "eventbrite"),
+    });
+
+    it.each([
+      ["Intermediate class: spins and turns", "Beginner class"],
+      ["Salsa for adults", "Salsa for kids"],
+      ["Class in Bugis", "Class in Tampines"],
+      ["Class in Bugis", "Class in Orchard"],
+      ["Class in English", "Class in Mandarin"],
+      ["Chess night", "Karaoke night"],
+    ])("%j does not hide behind the page of %j", async (title, other) => {
+      // Known alone, known on two Saturdays, and beside the other one at the same time.
+      const [first, second] = [on("2027-01-02", title), on("2027-01-09", title)];
+      const page = sold(other);
+      expect(await shown(first, page)).toEqual([title, page.title]);
+      expect(await shown(first, second, page)).toEqual([title, title, page.title]);
+      // The other one can hide behind its page: one title, one start.
+      const all = await shown(first, second, on("2027-01-02", other), page);
+      expect(all.filter((shows) => shows === title)).toHaveLength(2);
+    });
+  });
+
+  it("but two walks of one group from one MRT station at one time have a card each", async () => {
+    const at8 = (source: string) => at("2026-10-17 08:00", "2026-10-17 11:00", source);
+    const url = "https://www.meetup.com/adventures-unlimited-singapore/events/316943910/";
+    const steps = {
+      title: "Load Up! Level Up! Steps Training with Gary!",
+      description:
+        "🥾 **Backpack Endurance Hike – Consistency Steps Training!!!**\n\nRoute:\nHillview MRT EXIT A " +
+        "➝ Dairy Farm Nature Park ➝ Bukit Timah Summit ➝ 2-3 Staircase Loops ➝ Beauty World Shopping " +
+        "Centre for lunch.\n\n**Date: 17th Oct 2026 (Sun)**\n**Meeting Time: 8 am**\n**Meeting point: " +
+        "Hillview MRT Exit A**",
+      url,
+      ...at8("meetup"),
+    };
+    const workout = {
+      title: "Conditioning Workout @ Bukit Timah Hill",
+      description:
+        "**Date:** 17 Oct 2026 (Sat)\n**Meeting Time:** 8am\n**Meeting point:** Hillview MRT Exit A\n\n" +
+        "**Route:**\nHillview MRT Exit A ➝ Dairy Farm Nature Park ➝ Bukit Timah Summit ➝ 2-3 Staircase " +
+        "Loops ➝ Bukit Timah Nature Reserve Visitor Centre",
+      url: url.replace("316943910", "316870599"),
+      ...at8("meetup"),
+    };
+    /** Made up: the page that the group could have for it. */
+    const page = {
+      ...workout,
+      title: `Adventures Unlimited Singapore: ${workout.title}`,
+      url: undefined,
+      ...at8("eventbrite"),
+    };
+    const nextWeek = { ...steps, ...at("2026-10-24 08:00", "2026-10-24 11:00", "meetup") };
+    expect(await shown(steps, page)).toEqual([steps.title, page.title]);
+    expect(await shown(steps, nextWeek, page)).toHaveLength(3);
+    expect(await shown(steps, workout, page)).toEqual([steps.title, page.title]);
   });
 });
 
