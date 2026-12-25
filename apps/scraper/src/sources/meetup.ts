@@ -2,7 +2,7 @@ import { politeFetch } from "../lib/fetch/fetch.js";
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
-import { TOWNS } from "../lib/handlers/singapore-towns.js";
+import { PLACES } from "../lib/handlers/singapore-towns.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
 import { fromISO, SGT, toUtcIso } from "../lib/dates/sgt-time.js";
@@ -186,8 +186,10 @@ const MEET = [
   String.raw`(?:meet|gather|assemble|pick[- ]?up)\b${WORDS}(?:\b(?:at|in|outside|near)\b|[@:：])`,
   String.raw`(?:depart(?:s|ing|ure)?|leav(?:e|es|ing)|set(?:ting)? off)\b${WORDS}\bfrom\b`,
 ].join("|");
-const PLACES = `MRT|LRT|Singapore|Kranji|Tuas|HarbourFront|Tanah Merah|Bugis|City Hall|Newton|Orchard|Golden Mile|Queen Street|${TOWNS}`;
-const MEETS_HERE = new RegExp(String.raw`\b(?:${MEET})${WORDS}\b(?:${PLACES})\b`, "i");
+const MEETS_HERE = new RegExp(
+  String.raw`\b(?:${MEET})${WORDS}\b(?:MRT|LRT|Singapore|${PLACES})\b`,
+  "i",
+);
 
 const ADULTS_ONLY = /\badults? only\b|\bstrictly (?:18|21)\b/i;
 /**

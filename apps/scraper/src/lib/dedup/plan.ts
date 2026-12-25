@@ -9,8 +9,11 @@ import {
   conferenceOf,
   eveningOf,
   exhibitionsOf,
+  groupOf,
+  holdsOneKind,
   isElsewhere,
   isForSome,
+  isItsPage,
   isOnEventbrite,
   isRestOfRun,
   isOtherLanguage,
@@ -117,11 +120,18 @@ export function pricesToRead(rows: DedupRow[]): DedupRow[] {
     .flat();
 }
 
-/** The meetups whose text decides whether Eventbrite sells them too (#896), a row or two of 3,600. */
+/**
+ * The meetups that Eventbrite can sell too (#896), a row of 3,600 on 2026-12-25. Their text decides,
+ * and the caller reads it. Only of a group that holds one kind of meetup: nothing tells which of two
+ * a page is for.
+ */
 export function meetupsToRead(rows: DedupRow[]): DedupRow[] {
   const pagesAt = groupBy(rows, (row) => (row.source === "eventbrite" ? row.start_time : null));
-  return rows.filter((row) =>
-    pagesAt.get(row.start_time)?.some((page) => isOnEventbrite(row, page)),
+  const meetupsOf = groupBy(rows, (row) => (row.source === "meetup" ? groupOf(row) : null));
+  return rows.filter(
+    (row) =>
+      pagesAt.get(row.start_time)?.some((page) => isOnEventbrite(row, page)) &&
+      holdsOneKind(meetupsOf.get(groupOf(row) ?? "") ?? []),
   );
 }
 
@@ -475,9 +485,14 @@ function loserOfOneSource(
 function sameTitle(rows: DedupRow[], hiddenBefore: ReadonlySet<string>): Decision[] {
   const hidden = new Set(hiddenBefore);
   const decisions: Decision[] = [];
+  const sellable = new Set(meetupsToRead(rows).map(({ id }) => id));
+  const isSoldToo = (a: DedupRow, b: DedupRow) =>
+    (sellable.has(a.id) || sellable.has(b.id)) && isOnEventbrite(a, b) && isItsPage(a, b);
   for (const [date, a, b] of pairsToCompare(rows)) {
     if (a.source === b.source || hidden.has(a.id) || hidden.has(b.id)) continue;
-    const why = areDuplicates(a.title, b.title) ? "title match" : whyOneEvent(a, b);
+    const why = areDuplicates(a.title, b.title)
+      ? "title match"
+      : (whyOneEvent(a, b) ?? (isSoldToo(a, b) && "a meetup that Eventbrite sells too"));
     if (!why) continue;
 
     const apart = whyApart(a, b);

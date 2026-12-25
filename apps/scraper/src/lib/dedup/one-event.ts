@@ -11,7 +11,7 @@ import { spells } from "../category/category-anchor.js";
 import { MONTH_MAP } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
 import { sgtDate } from "../dates/sgt-time.js";
-import { TOWNS } from "../handlers/singapore-towns.js";
+import { PLACES, TOWNS } from "../handlers/singapore-towns.js";
 import {
   alikeInOtherLetters,
   jaccard,
@@ -81,7 +81,6 @@ export function whyOneEvent(a: Showing, b: Showing): string | null {
   if (isTicketOfConference(a, b)) return "two tickets with one text";
   if (isTicketOfShow(a, b)) return "a ticket for a show of the Esplanade";
   if (isOneEvening(a, b)) return "one evening that two sell";
-  if (isOnEventbrite(a, b) && hasItsText(a, b)) return "a meetup that Eventbrite sells too";
   return null;
 }
 
@@ -309,9 +308,13 @@ function isOneLanguage(a: string, b: string): boolean {
 /** A word that numbers a thing: "3d", "u12", "2", "Group B", "Two-for-One". */
 const COUNT = /^(?:.*\d.*|[a-z]|one|two|three|first|second|third)$/;
 /** The words that say for whom an activity is, and at which level. */
-const FOR_WHOM = `senior seniors elderly adult adults family families parent parents kid kids child
+const FOR_WHOM = new Set(
+  `senior seniors elderly adult adults family families parent parents kid kids child
   children youth youths teen teens toddler toddlers baby babies women ladies men couple couples
-  single singles member members beginner beginners basic basics intermediate advanced novice`;
+  single singles member members beginner beginners basic basics intermediate advanced novice`.split(
+    /\s+/,
+  ),
+);
 const LANGUAGES =
   "english mandarin chinese malay tamil hindi japanese korean cantonese hokkien teochew".split(" ");
 /** Where it is no language, and a title of the same event often leaves it out. */
@@ -323,7 +326,14 @@ const SIDE_WORDS = new Set(
   volunteers hbb sign up signup registration`.split(/\s+/),
 );
 /** One of these in one title only makes two events, however long the titles are. */
-const APART = new Set([...FOR_WHOM.split(/\s+/), ...LANGUAGES, ...SIDE_WORDS]);
+const APART = new Set([...FOR_WHOM, ...LANGUAGES, ...SIDE_WORDS]);
+
+/** The languages that a title names, each mention. */
+const languagesIn = (title: string) =>
+  normalise(title)
+    .replace(CHINESE_OF_NEW_YEAR, "")
+    .split(" ")
+    .filter((word) => LANGUAGES.includes(word));
 
 /**
  * Whether two titles of ONE source name different languages: "National Orchid Garden Tour"
@@ -334,14 +344,7 @@ const APART = new Set([...FOR_WHOM.split(/\s+/), ...LANGUAGES, ...SIDE_WORDS]);
  * to the games afternoon that Meetup lists without it.
  */
 export function isOtherLanguage(a: string, b: string): boolean {
-  const [x, y] = [a, b].map((title) =>
-    normalise(title)
-      .replace(CHINESE_OF_NEW_YEAR, "")
-      .split(" ")
-      .filter((word) => LANGUAGES.includes(word))
-      .sort()
-      .join(" "),
-  );
+  const [x, y] = [a, b].map((title) => languagesIn(title).sort().join(" "));
   return x !== y;
 }
 
@@ -441,8 +444,11 @@ function isOneEvening(a: Showing, b: Showing): boolean {
 }
 
 /** "loungeasia", from the address of a meetup. */
-const groupOf = ({ source_url }: Showing) =>
-  /\bmeetup\.com\/([\w-]+)\/events\//i.exec(source_url ?? "")?.[1].replace(/[^a-z0-9]/gi, "") ?? "";
+export const groupOf = ({ source_url }: Showing): string | null =>
+  /\bmeetup\.com\/([\w-]+)\/events\//i
+    .exec(source_url ?? "")?.[1]
+    .replace(/[^a-z0-9]/gi, "")
+    .toLowerCase() || null;
 
 /**
  * Whether the one can be the page where the group of the other sells its meetup: one start, one end,
@@ -453,21 +459,62 @@ export function isOnEventbrite(a: Showing, b: Showing): boolean {
   const page = [a, b].find(({ source }) => source === "eventbrite");
   if (!meetup || !page || !a.end_time) return false;
   if (a.start_time !== b.start_time || a.end_time !== b.end_time) return false;
-  const group = [...groupOf(meetup).toLowerCase()].join(" ?");
+  const group = [...(groupOf(meetup) ?? "")].join(" ?");
   return group !== "" && new RegExp(`\\b${group}\\b`).test(normalise(page.title));
 }
 
 /**
- * Whether the page has the text of the meetup, in short: three in five of its words, and ten at
- * least. In the catalogue of 2026-12-25 one pair has three in four, and no other pair of the two
- * sources with one start and one end has more than one in three. A group can have two meetups at
- * one time, so no number and no place may tell them apart.
+ * Whether these meetups of one group are one kind: all have one title, on two days at least. The 26 of
+ * Lounge Asia do. One that is known alone does not tell what else its group holds.
  */
-function hasItsText(a: Showing, b: Showing): boolean {
-  const [x, y] = [activityOf(a), activityOf(b)];
+export function holdsOneKind(meetups: Showing[]): boolean {
+  const titles = new Set(meetups.map(({ title }) => normalise(withoutDates(title))));
+  return titles.size === 1 && new Set(meetups.map(({ start_time }) => start_time)).size > 1;
+}
+
+const PLACE = new RegExp(String.raw`\b(?:${PLACES})\b`, "gi");
+
+/** The words of a title that tell for whom an event is, at which level and where. */
+function whoAndWhere(title: string): Set<string> {
+  const words = normalise(title).split(" ");
+  return new Set([
+    ...words.filter((word) => FOR_WHOM.has(word)),
+    ...(title.match(PLACE) ?? []).map(normalise),
+    ...placeBehind(title),
+  ]);
+}
+
+const isSame = (a: Set<string>, b: Set<string>) =>
+  a.size === b.size && [...a].every((word) => b.has(word));
+
+/**
+ * Whether the page is for this meetup, of two for which `isOnEventbrite` holds:
+ *
+ * - It has the text of the meetup, in short: three in five of its words, and ten at least. In the
+ *   catalogue of 2026-12-25 one pair has three in four, and no other pair of the two sources with one
+ *   start and one end has more than one in three.
+ * - A group can have one text for all that it holds. So the title of the page says nothing that the
+ *   meetup does not, both titles name what it is, and they agree on its number, for whom it is and where.
+ */
+export function isItsPage(a: Showing, b: Showing): boolean {
+  const [meetup, page] = a.source === "meetup" ? [a, b] : [b, a];
+  const [x, y] = [activityOf(meetup), activityOf(page)];
   const shared = [...x.text].filter((word) => y.text.has(word)).length;
   if (shared < 10 || shared < 0.6 * Math.min(x.text.size, y.text.size)) return false;
-  return oneHasAll(x.numbers, y.numbers) && !isElsewhere(a, b);
+
+  const group = groupOf(meetup) ?? "";
+  const [its, said] = [meetup, page].map(({ title }) => wordSet(normalise(withoutDates(title))));
+  const isSaid = [...said].every((word) => its.has(word) || x.text.has(word));
+  const isNamed = [...said].some(
+    (word) => its.has(word) && !ANY_EVENING.has(word) && !group.includes(word),
+  );
+  return (
+    isSaid &&
+    isNamed &&
+    isSame(x.numbers, y.numbers) &&
+    oneHasAll(new Set(languagesIn(meetup.title)), new Set(languagesIn(page.title))) &&
+    isSame(whoAndWhere(meetup.title), whoAndWhere(page.title))
+  );
 }
 
 /**
