@@ -81,8 +81,8 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   if (!status.publishEnabled) {
     warnings.push(
       "⚠  DRY RUN — PUBLISH_ENABLED is not 1, so nothing will actually post.",
-      "   `wrangler deploy` resets it to the wrangler.toml default; redeploy with",
-      "   `--var PUBLISH_ENABLED:1`.",
+      '   `wrangler deploy` takes it from wrangler.toml: to publish, set it to "1" there',
+      "   and redeploy.",
     );
   }
   if (overdue.length > 0) {
@@ -103,7 +103,9 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
       `⚠  Unknown post state(s): ${unknown.join(", ")} — this view does not know what they mean.`,
     );
   }
-  if (pending.length > 0 && status.nextAlarmAt === null) {
+  // While an alarm runs there is none armed; alarm() arms the next one at its end.
+  const inFlight = posts.some((p) => p.state === "publishing" && !publishingTooLong(p, now));
+  if (pending.length > 0 && status.nextAlarmAt === null && !inFlight) {
     warnings.push(
       `⚠  ${pending.length} pending post(s) but NO ALARM armed — none of them will fire.`,
     );

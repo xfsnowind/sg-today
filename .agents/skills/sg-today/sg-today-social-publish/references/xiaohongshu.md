@@ -782,6 +782,11 @@ proof that the form is in scheduling mode. Read it before you aim at the bar.
 
 ## Tick 原创声明 — LAST
 
+**Look for the card right after the upload, before you fill anything.** On
+2026-12-25 the 原创声明 card never loaded in one composer tab, although
+everything else did; a fresh tab had it. When the card is absent for 15
+seconds, close the tab and start again instead of filling the form.
+
 The four switches on the form are `.custom-switch-card` elements — **exactly
 four, one each**: 原创声明 (内容设置 block), then 允许合拍, 允许正文复制, 定时发布
 (更多设置 block). 允许合拍 and 允许正文复制 default to **on**; leave them. Never

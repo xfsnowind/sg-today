@@ -44,12 +44,13 @@ dropped:
   gone: event not found: meetup-deleted@06 luma-deleted@06 nlb-deleted@06
   full: no seats available: nlb-full@06
   full: salesStatus sold_out: eb-sold-out@06
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@06
   full: registration closes 3 days before the event, before the post: nparks-days-before@06
   gone: overseas venue: Makati Hub (ph): meetup-overseas@06
   full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@06
   full: registration closes 2026-03-03T23:59:00+08:00, before the post: sistic-sales-end@06
   availability unreadable, kept, no salesStatus on page: eb-unread@06
-  without a word: x-cancelled-text@06 x-online-text@06 x-learn-language@06 cjk@06 x-networking@06 x-sales-pitch@06 nlb-open-adults@06 nparks-form-date@06 luma-open@06 music-routine@06 x-online-title@06 cluster-c@06 eb-sales-ended@06 ng-families@06 sistic-concert@06 cjk@07 x-sales-pitch@07 cjk@08 sistic-age-12@06
+  without a word: x-cancelled-text@06 x-online-text@06 x-learn-language@06 cjk@06 x-networking@06 x-sales-pitch@06 nlb-open-adults@06 nparks-form-date@06 luma-open@06 music-routine@06 x-online-title@06 cluster-c@06 ng-families@06 sistic-concert@06 cjk@07 x-sales-pitch@07 cjk@08 sistic-age-12@06
 picked: free-landmark@06 paid-95-landmark@06 x-family-adult@06 genre-coding-jam@06 genre-baby@06 cluster-a@06 cluster-b@06 eb-age-18@06 ng-adults@06 nparks-open@06 price-unknown@06 night-out@06 paid-35@06 night-out@07 eb-unread@06 meetup-open@06 free-plain@06
 
 ## rednote, published Thu 2026-03-05: 17 of 17, exit 0

@@ -392,7 +392,7 @@ describe("loadRecentSelectedUrls", () => {
   }
 
   it("returns empty set when no prior posts exist", () => {
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(0);
   });
 
@@ -402,7 +402,7 @@ describe("loadRecentSelectedUrls", () => {
       { source_url: "https://example.com/b" },
     ]);
     writePost("2026-06-02", "rednote", "weekend-guide", [{ source_url: "https://example.com/c" }]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(3);
     expect(urls.has("https://example.com/a")).toBe(true);
     expect(urls.has("https://example.com/c")).toBe(true);
@@ -412,7 +412,7 @@ describe("loadRecentSelectedUrls", () => {
     writePost("2026-06-01", "instagram", "week-preview", [
       { source_url: "https://example.com/ig-only" },
     ]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(0);
   });
 
@@ -420,7 +420,7 @@ describe("loadRecentSelectedUrls", () => {
     writePost("2026-05-25", "rednote", "week-preview", [
       { source_url: "https://example.com/too-old" },
     ]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(0);
   });
 
@@ -431,16 +431,28 @@ describe("loadRecentSelectedUrls", () => {
     writePost("2026-06-03", "rednote", "week-preview", [
       { source_url: "https://example.com/today" },
     ]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(1);
     expect(urls.has("https://example.com/today")).toBe(true);
+  });
+
+  // A rerun read the placeholder of the run before it as another post, took 5
+  // points from its own picks and chose others.
+  it("leaves out the post that is being selected, and no other", () => {
+    writePost("2026-06-03", "rednote", "tech", [{ source_url: "https://example.com/own" }]);
+    writePost("2026-06-03", "rednote", "family", [{ source_url: "https://example.com/other" }]);
+    writePost("2026-06-02", "rednote", "tech", [{ source_url: "https://example.com/earlier" }]);
+    expect([...loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot)].sort()).toEqual([
+      "https://example.com/earlier",
+      "https://example.com/other",
+    ]);
   });
 
   it("same-day cross-platform isolation: rednote same-day post does not bleed into instagram", () => {
     writePost("2026-06-03", "rednote", "week-preview", [
       { source_url: "https://example.com/rn-pick" },
     ]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "instagram", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "instagram", "tech", tmpRoot);
     expect(urls.size).toBe(0);
   });
 
@@ -448,7 +460,7 @@ describe("loadRecentSelectedUrls", () => {
     writePost("2026-06-01", "rednote", "week-preview", [{ source_url: "https://example.com/d1" }]);
     writePost("2026-06-03", "rednote", "weekend-guide", [{ source_url: "https://example.com/d3" }]);
     writePost("2026-06-03", "rednote", "family", [{ source_url: "https://example.com/d3b" }]);
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(3);
     expect(urls.has("https://example.com/d1")).toBe(true);
     expect(urls.has("https://example.com/d3")).toBe(true);
@@ -459,14 +471,14 @@ describe("loadRecentSelectedUrls", () => {
     const dir = join(tmpRoot, "2026-06-01", "rednote", "week-preview");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "post.json"), "{ not valid json");
-    expect(() => loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot)).not.toThrow();
+    expect(() => loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot)).not.toThrow();
   });
 
   it("survives missing events array", () => {
     const dir = join(tmpRoot, "2026-06-01", "rednote", "week-preview");
     mkdirSync(dir, { recursive: true });
     writeFileSync(join(dir, "post.json"), JSON.stringify({ platform: "rednote" }));
-    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", tmpRoot);
+    const urls = loadRecentSelectedUrls("2026-06-03", "rednote", "tech", tmpRoot);
     expect(urls.size).toBe(0);
   });
 });

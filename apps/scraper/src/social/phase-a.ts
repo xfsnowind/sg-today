@@ -145,11 +145,33 @@ export function computePublishDates(
  * The availability options a theme selects with — Phase A and social:select
  * both call this, so a backfill drops what Phase A drops. Family reads the
  * child tiers and age limits; friday-night drops children's sessions; every
- * theme drops a registration that closes before its publish day
- * (2026-12-13..19 batch: the select script passed the family rule only).
+ * theme drops a registration that closes less than SLOT_LEAD_MS after its post
+ * goes out (2026-12-13..19 batch: the select script passed the family rule only).
  */
 export function availabilityOpts(theme: ThemeKey, publishDate: string): AvailabilityOpts {
-  return { readers: policyOf(theme).readers, publishDate };
+  return {
+    readers: policyOf(theme).readers,
+    postAt: slotInstant(theme, publishDate) + SLOT_LEAD_MS,
+  };
+}
+
+/** SGT clock of the themes that do not go out at 08:00. */
+const EVENING_SLOT: Partial<Record<ThemeKey, string>> = {
+  "weekend-essentials": "17:30",
+  "next-week": "17:30",
+};
+
+/**
+ * When a theme's post goes out on `publishDate`, epoch ms. weekend-essentials
+ * has two slots, told apart by the day: RedNote's Saturday and Instagram's
+ * Friday. The IG worker's THEME_SLOTS must agree; repost-slots.test.ts pins it.
+ */
+export function slotInstant(theme: ThemeKey, publishDate: string): number {
+  const clock =
+    theme === "weekend-essentials" && weekdayOf(publishDate) === 6
+      ? "09:00"
+      : (EVENING_SLOT[theme] ?? "08:00");
+  return fromSGTWallClock(`${publishDate}T${clock}`).toMillis();
 }
 
 /**
@@ -165,7 +187,7 @@ export function slotCutoff(
 ): number | null {
   if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
     return null;
-  return fromSGTWallClock(`${releaseDate}T09:00`).toMillis();
+  return slotInstant(theme, releaseDate);
 }
 
 /**

@@ -133,6 +133,25 @@ describe("renderQueue", () => {
     expect(out).toMatch(/⚠|WARNING/);
   });
 
+  // An alarm that runs is no longer armed, and alarm() arms the next one when it
+  // is done: for that minute the rest of the queue has none, and is healthy.
+  it("stays quiet about the alarm while a post is being published", () => {
+    const during = (publishingSince: number) =>
+      renderQueue(
+        payload({
+          nextAlarmAt: null,
+          posts: [
+            { ...payload().posts[0], id: "a", state: "publishing", publishingSince },
+            { ...payload().posts[0], id: "b", state: "pending", publishAt: SLOT + 24 * HOUR },
+          ],
+        }),
+        SLOT + HOUR,
+      );
+    expect(during(SLOT + HOUR - 60_000)).not.toContain("NO ALARM");
+    // That run died: nothing will arm the next one.
+    expect(during(SLOT)).toContain("NO ALARM");
+  });
+
   it("stays quiet about the alarm when nothing is pending", () => {
     // Every post published and no alarm is the correct resting state, not a fault.
     const out = renderQueue(

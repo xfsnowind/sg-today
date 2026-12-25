@@ -5,7 +5,7 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
-import { currencyPrefix, paidBesideFree, type Event } from "@sg-today/types";
+import { currencyPrefix, isSGTMidnight, paidBesideFree, type Event } from "@sg-today/types";
 import { FOREIGN_VENUE_TOKENS, namesForeignPlace } from "../lib/handlers/foreign-places.js";
 import type { SelectedEvent } from "./types.js";
 
@@ -146,14 +146,16 @@ export function isNonSingapore(e: {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Singapore place names and venue-type words in Chinese.
+ * Towns and venue-type words in Chinese. One of them is only PART of a venue's
+ * name, so it is translated only when the rest of the name is too: "体育场 Roar",
+ * "The 加冷 Beach Volleyball Court" and "Star 剧院" reached the slides (#897).
  *
  * A lookup rather than free-hand translation because free-hand got it wrong
  * three times in one run, and one of the "corrections" was itself wrong. ADD
  * entries freely; do not rewrite an existing one without checking the official
  * Chinese name (LTA / NLB / the venue's own site).
  */
-export const VENUE_ZH: Record<string, string> = {
+const VENUE_PARTS_ZH: Record<string, string> = {
   // Towns and planning areas. Longest match wins, so "Geylang East" must be
   // present alongside "Geylang".
   "Geylang East": "芽笼东",
@@ -197,10 +199,30 @@ export const VENUE_ZH: Record<string, string> = {
   Kovan: "高文",
   Tanjong: "丹戎",
   Harbourfront: "港湾",
-  // Whole venue names. A venue-type token alone half-translates a proper name
-  // ("Singapore 室内体育馆", "National 图书馆 Building" shipped 2026-10-02), so a
-  // name whose Chinese form is established goes in whole — being longer than
-  // any token inside it, it wins the scan.
+  // Venue-type words.
+  "Regional Library": "区域图书馆",
+  "Public Library": "公共图书馆",
+  "Indoor Stadium": "室内体育馆",
+  "Community Club": "民众俱乐部",
+  "Community Centre": "社区中心",
+  "Concert Hall": "音乐厅",
+  "National Gallery": "国家美术馆",
+  "National Museum": "国家博物馆",
+  "Botanic Gardens": "植物园",
+  "Science Centre": "科学馆",
+  "Art Museum": "美术馆",
+  Library: "图书馆",
+  Stadium: "体育场",
+  Theatre: "剧院",
+  Museum: "博物馆",
+};
+
+/**
+ * Whole venue names whose Chinese form is established. One of them stands on its
+ * own, so it may lead a longer line whose room stays in English
+ * ("滨海艺术中心 Recital Studio"). ADD entries by the same rule as above.
+ */
+const VENUE_NAMES_ZH: Record<string, string> = {
   "Singapore Indoor Stadium": "新加坡室内体育馆",
   "National Library Building": "国家图书馆大厦",
   "Victoria Theatre": "维多利亚剧院",
@@ -231,43 +253,21 @@ export const VENUE_ZH: Record<string, string> = {
   "Resorts World Convention Centre": "名胜世界会议中心",
   "Palawan Beach": "巴拉湾海滩",
   "Nanyang Neighbourhood Police Centre": "南洋邻里警署",
-  // No audited Chinese name: kept whole so the "Library" token below cannot
-  // half-translate it ("Central Arts 图书馆", 2026-12-13..19 batch).
-  "Central Arts Library": "Central Arts Library",
-  // Venue-type words. Longer phrases first for the same reason.
-  "Regional Library": "区域图书馆",
-  "Public Library": "公共图书馆",
-  "Indoor Stadium": "室内体育馆",
-  "Community Club": "民众俱乐部",
-  "Community Centre": "社区中心",
-  "Concert Hall": "音乐厅",
-  "National Gallery": "国家美术馆",
-  "National Museum": "国家博物馆",
-  "Botanic Gardens": "植物园",
   "Gardens by the Bay": "滨海湾花园",
-  "Science Centre": "科学馆",
-  "Art Museum": "美术馆",
   Esplanade: "滨海艺术中心",
-  Library: "图书馆",
-  Stadium: "体育场",
-  Theatre: "剧院",
-  Museum: "博物馆",
 };
+
+export const VENUE_ZH: Record<string, string> = { ...VENUE_PARTS_ZH, ...VENUE_NAMES_ZH };
 
 // Longest key first so "Geylang East" wins over "Geylang" and "Regional
 // Library" over "Library". Computed once, not per call.
-const VENUE_ZH_KEYS = Object.keys(VENUE_ZH).sort((a, b) => b.length - a.length);
+const longestFirst = (table: Record<string, string>) =>
+  Object.keys(table).sort((a, b) => b.length - a.length);
+const VENUE_ZH_KEYS = longestFirst(VENUE_ZH);
+const VENUE_NAME_KEYS = longestFirst(VENUE_NAMES_ZH);
 
-/**
- * Replace every known English place / venue-type token with its Chinese name,
- * leaving anything unknown exactly as it was.
- *
- * Leaving a name in English is the correct outcome for an unlisted venue — an
- * invented translation reads as authoritative and is how 加冷东 shipped for
- * Geylang East.
- */
-export function localizeVenueZh(venue: string): string {
-  if (!venue) return venue;
+/** `venue` with every known name, town and type word in Chinese, the rest as it was. */
+function translateTokens(venue: string): string {
   let out = "";
   let i = 0;
   outer: while (i < venue.length) {
@@ -286,13 +286,33 @@ export function localizeVenueZh(venue: string): string {
   return out.replace(/(?<=[一-鿿])\s+(?=[一-鿿])/g, "");
 }
 
+/**
+ * The venue in Chinese: when every word of it is known, or else the known whole
+ * name it begins with, followed by the rest as the listing wrote it. Any other
+ * venue stays in English, whole.
+ *
+ * Leaving a name in English is the correct outcome for an unlisted venue — an
+ * invented translation reads as authoritative and is how 加冷东 shipped for
+ * Geylang East.
+ */
+export function localizeVenueZh(venue: string): string {
+  const translated = translateTokens(venue);
+  if (!/[A-Za-z]/.test(translated)) return translated;
+  const name = VENUE_NAME_KEYS.find((k) => venue.startsWith(k));
+  return name ? VENUE_NAMES_ZH[name] + venue.slice(name.length) : venue;
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // The strings a slide prints for a stored event
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function formatEventTime(isoTime: string): string {
+const TIME_UNKNOWN = { en: "see official page for time", zh: "时间见官网" };
+
+/** "Sat, 7:30 pm". A listing with no time of day is stored at SGT midnight, and "12:00 am" is no fact (#897). */
+export function formatEventTime(isoTime: string, language: "en" | "zh" = "en"): string {
   const d = new Date(isoTime);
   const day = d.toLocaleDateString("en-SG", { weekday: "short", timeZone: "Asia/Singapore" });
+  if (isSGTMidnight(isoTime)) return `${day}, ${TIME_UNKNOWN[language]}`;
   const time = d.toLocaleTimeString("en-SG", {
     hour: "numeric",
     minute: "2-digit",
@@ -392,7 +412,8 @@ function cleanVenue(v: string | null | undefined): string {
   return trimmed;
 }
 
-export function toSelectedEvent(event: Event): SelectedEvent {
+/** The strings are in the language of the post, as in `priceFact`. */
+export function toSelectedEvent(event: Event, language: "en" | "zh" = "en"): SelectedEvent {
   const venueFromTable = event.venue?.name ?? null;
   const venueFromDescription = venueFromTable
     ? null
@@ -405,7 +426,7 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     // that already had Singapore everywhere on the slide. Layouts skip
     // the venue render when this is empty.
     venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
-    time: formatEventTime(event.start_time),
+    time: formatEventTime(event.start_time, language),
     start_time: event.start_time,
     price: formatEventPrice(
       event.is_free,

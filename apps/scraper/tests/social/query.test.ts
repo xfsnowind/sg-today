@@ -221,6 +221,14 @@ describe("formatEventTime", () => {
     expect(result).toContain("Sat");
     expect(result).toContain("7:30");
   });
+
+  // #897: "ONE Countdown 2027" and two Sentosa parties are stored at SGT
+  // midnight because their hour is unknown, and the slides read "12:00 am".
+  it("prints no clock time for a listing that has none", () => {
+    expect(formatEventTime("2026-12-31T00:00:00+08:00", "zh")).toBe("Thu, 时间见官网");
+    expect(formatEventTime("2026-12-31T00:00:00+08:00")).toBe("Thu, see official page for time");
+    expect(formatEventTime("2026-12-31T00:30:00+08:00", "zh")).toBe("Thu, 12:30 am");
+  });
 });
 
 // `time` is weekday + clock only ("Sat, 7:00 pm") — enough for a week-scoped

@@ -8,8 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
 /**
- * Build a dedup set of `source_url`s from posts already shipped in the same
- * release window (release date itself and the 6 calendar days before it).
+ * Build a dedup set of `source_url`s from the other posts of the same release
+ * window (release date itself and the 6 calendar days before it).
  *
  * Why: the marketing cadence publishes 5 themes across Mon/Wed/Fri/Sat/Sun.
  * Without memory, week-preview (Mon) and family (Wed) and weekend-guide (Fri)
@@ -26,6 +26,10 @@ const __dirname = dirname(__filename);
  * e.g. a hotfix that re-renders one theme alongside an existing same-day
  * post — the same-day scan catches it. Cost: one extra readdir per call,
  * usually finding zero files.
+ *
+ * The post being selected is not another post: what an earlier run of the same
+ * `theme` left in its folder does not count, or each rerun would take 5 points
+ * from its own picks and choose others.
  *
  * Reads `apps/scraper/output/social/{YYYY-MM-DD}/{platform}/*\/post.json` for
  * every date in the window, harvesting events[].source_url. The function is
@@ -44,6 +48,7 @@ const __dirname = dirname(__filename);
 export function loadRecentSelectedUrls(
   releaseDate: string,
   platform: Platform,
+  theme: string,
   outputBase?: string,
 ): Set<string> {
   const urls = new Set<string>();
@@ -55,14 +60,15 @@ export function loadRecentSelectedUrls(
     const platformDir = join(base, dateDir, platform);
     if (!existsSync(platformDir)) continue;
 
-    let themes: string[];
+    let folders: string[];
     try {
-      themes = readdirSync(platformDir);
+      folders = readdirSync(platformDir);
     } catch {
       continue;
     }
-    for (const theme of themes) {
-      const postPath = join(platformDir, theme, "post.json");
+    for (const folder of folders) {
+      if (offset === 0 && folder === theme) continue;
+      const postPath = join(platformDir, folder, "post.json");
       if (!existsSync(postPath)) continue;
       try {
         const raw = readFileSync(postPath, "utf8");

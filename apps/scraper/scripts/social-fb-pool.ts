@@ -16,6 +16,7 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import type { Event } from "@sg-today/types";
+import { sgtMidnightMs } from "../src/lib/dates/sgt-time.js";
 import { supabase } from "../src/lib/store/supabase.js";
 import { closedBeforePost, PROBED_SOURCES, signupClosesAt } from "../src/social/availability.js";
 import { probeAvailability } from "../src/social/availability-io.js";
@@ -123,7 +124,7 @@ function poolFor(name: string, win: Window, publishDate: string): PoolRow[] {
     // A running row's start is its first session, already past: "N days
     // before the event" names no date for the sessions still to come.
     const deadline = v?.state === "open" ? (r.running ? { closesAt: v.closesAt } : v) : undefined;
-    const closed = deadline && closedBeforePost(deadline, e.start_time, publishDate);
+    const closed = deadline && closedBeforePost(deadline, e.start_time, sgtMidnightMs(publishDate));
     if (closed) {
       dropped.push(`closed (${name}): ${r.title} (${closed})`);
       continue;

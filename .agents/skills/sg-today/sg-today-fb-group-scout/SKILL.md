@@ -108,10 +108,9 @@ or same audience). Ask which to join. Stop here until they answer.
 python3 $S/fb_join.py $W/tab.txt <id> <id> ...
 ```
 
-`JOINED`, `DIALOG` (questions or rules) or `NOT JOINED`. Read the printed
-`btn` too: until #883 item 7 is fixed a request that waits for approval also prints
-`JOINED`. Only a group whose `btn` says `Joined` is registered; every other one goes
-to `DROPPED_FB_GROUPS` (`fb-groups.ts`) with the reason. The run stops at the first `DIALOG`: run it again for the ids after it.
+`JOINED`, `PENDING` (the request waits for the admins), `DIALOG` (questions or rules)
+or `NOT JOINED`. Only a `JOINED` group is registered; every other one goes to
+`DROPPED_FB_GROUPS` (`fb-groups.ts`) with the reason. The run stops at the first `DIALOG`: run it again for the ids after it.
 `SKIP` means the page has no Join button (already joined or requested): read the
 printed state. Then `/close` the tab.
 

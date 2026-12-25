@@ -87,9 +87,9 @@ next theme's `queryEvents` — that is what makes the −5 cross-post dedup pena
 17 RN / 14 IG (tech 6, friday-night 12 / 10); floors 12 / 9 (tech 6, friday-night
 8 / 6). friday-night's window is the Friday's 17:00 to midnight (`tonight` in
 `computeDateWindow`) — one evening, hence the lower numbers. live-music first drops SISTIC events
-whose `primary_genre` is not music, and stand-up (`live-music.ts`) — surface every `⚠ genre
+whose `primary_genre` is not music, and stand-up, courses and conferences by title (`live-music.ts`) — surface every `⚠ genre
 unreadable, kept`. Every theme then drops full / sold-out / taken-down / cancelled / online events from
-the source page (`availability.ts`; family also drops NLB programmes whose audience has no child tier) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
+the source page, and events whose sales or sign-up end less than an hour after the post goes out (`availability.ts`; family also drops NLB programmes whose audience has no child tier) — surface every `⚠ availability unreadable, kept`. Each post's `dateRange` is computed from its picks (`dateRangeOf`).
 Surface every `⚠ UNDER FLOOR`; never pad. Read the `cover:` lines — if a proxy is
 plainly wrong, edit `cover_template` (and `variety.cover_template`) in that `/tmp` file
 to another cover the adjacent days and the theme's last edition do not have, and say why.
@@ -161,7 +161,8 @@ Contract: .agents/skills/sg-today/_shared/direct-design.md (read it first).
    target, not a short one | otherwise: the platform persona}.
 5. post.json — overwrite the placeholder (/sg-today-rednote Step 6 /
    /sg-today-instagram Step 7); images[] chronological; source_url on every event,
-   `template` per event; hook_style{rednote: , title_style, body_style} as written.
+   `template` per event; `hook_style` as the caption used it: one string, a key of the
+   plan{rednote: , and `title_style` and `body_style` beside it, a string each}.
 Return ≤ 250 words: per slide template + one line, _facts.json rows, caption title +
 tags, anything unresolved.
 ```

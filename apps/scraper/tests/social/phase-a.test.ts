@@ -14,6 +14,8 @@ import {
   dropStartedBeforeSlot,
   SLOT_LEAD_MS,
 } from "../../src/social/phase-a.js";
+import { dropUnavailable } from "../../src/social/availability.js";
+import type { ThemeKey } from "../../src/social/types.js";
 
 function makeEvent(overrides: Partial<Event> = {}): Event {
   return {
@@ -883,15 +885,37 @@ describe("activityKey", () => {
 // children's Storytime came back as friday-night / weekend-essentials
 // candidates that Phase A itself had dropped. Both scripts now share this.
 describe("availabilityOpts — the same availability options in Phase A and social:select", () => {
-  it("family reads child tiers, friday-night drops children's sessions, every theme dates its deadlines", () => {
-    expect(availabilityOpts("family", "2026-12-16")).toEqual({
-      readers: "families",
-      publishDate: "2026-12-16",
-    });
-    expect(availabilityOpts("friday-night", "2026-12-18")).toEqual({
-      readers: "adults",
-      publishDate: "2026-12-18",
-    });
-    expect(availabilityOpts("weekend-essentials", "2026-12-19").publishDate).toBe("2026-12-19");
+  it("family reads child tiers, friday-night drops children's sessions", () => {
+    expect(availabilityOpts("family", "2026-12-16").readers).toBe("families");
+    expect(availabilityOpts("friday-night", "2026-12-18").readers).toBe("adults");
+    expect(availabilityOpts("weekend-essentials", "2026-12-19").readers).toBeUndefined();
+  });
+
+  // #897: a Botanic Gardens yoga class stopped selling at 07:45 on Mon 28 Dec,
+  // and the post went out at 08:00. Only 00:00 of that day was checked. A reader
+  // also needs time to act, the same hour as before an event that starts.
+  it("drops a registration that closes before a reader of the post can act, per theme", async () => {
+    const kept = async (theme: ThemeKey, date: string, closesAt: string) => {
+      const v = await dropUnavailable(
+        [{ title: "Yoga", source: "eventbrite", source_url: "https://x/1" }],
+        async () => ({ state: "open" as const, reason: "", closesAt }),
+        availabilityOpts(theme, date),
+      );
+      return v.kept.length === 1;
+    };
+    const cases: Array<[ThemeKey, string, string]> = [
+      ["week-preview", "2026-12-28", "08:00"],
+      ["friday-night", "2027-01-01", "08:00"],
+      ["weekend-essentials", "2027-01-02", "09:00"], // RedNote, Saturday
+      ["weekend-essentials", "2027-01-01", "17:30"], // Instagram, Friday
+      ["next-week", "2026-12-27", "17:30"],
+    ];
+    for (const [theme, date, slot] of cases) {
+      const at = Date.parse(`${date}T${slot}:00+08:00`);
+      const closes = (minutes: number) => new Date(at + minutes * 60_000).toISOString();
+      expect(await kept(theme, date, closes(-15)), `${theme} ${date}`).toBe(false);
+      expect(await kept(theme, date, closes(59)), `${theme} ${date}`).toBe(false);
+      expect(await kept(theme, date, closes(61)), `${theme} ${date}`).toBe(true);
+    }
   });
 });

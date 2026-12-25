@@ -443,17 +443,73 @@ export function postByError(g: FbGroup, day: string, fri: string): string | null
 
 // Serangoon is NE only for the estate (library, North, Central, Gardens, NEX),
 // not for Serangoon Road in Little India.
+// Marina Country Club is on Punggol Seventeenth Ave. "BRP" is onePA's short
+// form of Bedok Reservoir-Punggol; see BRP_IN_BEDOK.
 const NORTHEAST =
-  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
+  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale|edgedale|edgefield|northshore|waterway|brp|marina\s+country\s+club)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
 
-// The estates Our Tampines Hub's members live in. Not Changi Airport or East
-// Coast Park: those are island-wide outings, not near home.
-const EAST = /\b(?:tampines|pasir\s+ris|simei|bedok|loyang)\b/i;
+// The estates Our Tampines Hub's ("OTH") members live in. Not Changi Airport or
+// East Coast Park: those are island-wide outings, not near home. Downtown East
+// and Time Park are in Pasir Ris, and Siglap CC is on Bedok South Road.
+const EAST =
+  /\b(?:tampines|pasir\s+ris|simei|bedok|loyang|oth|downtown\s+east|time\s+park|siglap\s+cc)\b/i;
 
+/** onePA names a place as "<where> (<the club or network that runs it>)" (`placeOf`, sources/onepa.ts). */
+const ORGANISER = /\([^()]*\b(?:CC|CCC|CSN|RN|RC|NC)\)/g;
+
+/** The networks of the Bedok Reservoir-Punggol division that are in Bedok. The others are in Hougang. */
+const BRP_IN_BEDOK = /\b(?:bedok\s+reservoir\s*-\s*punggol|brp)\s+(?:garden|rise|baywater)\b/gi;
+
+/** Words of a onePA venue that say what the spot is, not where: a court, a room, a block. */
+const UNNAMED_SPOT = new Set(
+  (
+    "blk block level lvl floor hard court courts hardcourt basketball badminton futsal arena " +
+    "pavilion pavillion void deck mph multi purpose hall communal auditorium link linkhouse house " +
+    "building residents network committee zone rn rc cc community club centre center karaoke activity " +
+    "culinary room studio classroom bbq pit playground garden marquee open field space area courtyard " +
+    "location next to beside in infront front of opp opposite behind between near at and the singapore na"
+  ).split(" "),
+);
+
+/** Words of an organiser's name that places elsewhere carry too: a compass point, a landmark, another town. */
+const SHARED_NAME = new Set(
+  (
+    "north south east west central town village park gardens green grove heights crescent crest rise " +
+    "vale ville spring river bay coast waterfront point view vista grand one orchid tree jewel marina " +
+    "pinnacle lavender ang mo kio paya lebar chai chee kampong changi serangoon"
+  ).split(" "),
+);
+
+/** The words of a onePA venue that name a place: no spot, no number, no "S512245". */
+function placeWords(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  return words.filter((w) => !UNNAMED_SPOT.has(w) && !/^(?:s?\d+\p{L}?|\p{L})$/u.test(w));
+}
+
+/** "Greenverge Residents Network Centre" is the ground of the Tampines Greenverge RN; the F1 pit is not. */
+function isElsewhere(where: string, organiser: string): boolean {
+  const named = placeWords(where);
+  const own = new Set(placeWords(organiser).filter((w) => !SHARED_NAME.has(w)));
+  return named.length > 0 && !named.some((w) => own.has(w));
+}
+
+function areaNamed(text: string): FbArea | null {
+  if (NORTHEAST.test(text)) return "northeast";
+  return EAST.test(text) ? "east" : null;
+}
+
+/**
+ * The area an event is held in. The organiser's area counts only when the place
+ * is the organiser's own ground: it has no name of its own ("BBQ Pit A (Fernvale
+ * Zone H RN)") or shares the organiser's. A Punggol network also runs events at
+ * the F1 pit and in Bedok (#900).
+ */
 export function areaOf(venue: string | null | undefined): FbArea | null {
   if (!venue) return null;
-  if (NORTHEAST.test(venue)) return "northeast";
-  return EAST.test(venue) ? "east" : null;
+  const text = venue.replace(BRP_IN_BEDOK, "Bedok");
+  const where = text.replace(ORGANISER, " ");
+  const organiser = (text.match(ORGANISER) ?? []).join(" ");
+  return areaNamed(where) ?? (isElsewhere(where, organiser) ? null : areaNamed(organiser));
 }
 
 const normUrl = (u: string) => u.trim().replace(/\/+$/, "");

@@ -7,7 +7,7 @@
 //   other URL is refused.
 // - child_process records the osascript notifications and refuses any other
 //   command. In the "no-browser" scenario the proxy is down, and the check-deps
-//   script that would start it is recorded and fails without running.
+//   script that would start it is recorded, with its path, and fails without running.
 // - every file write outside `root` throws, and so does one at or below
 //   `readOnly`, as it would for a user without the right to write there.
 // - `during` writes a file at the first request to a proxy route, or just before
@@ -105,7 +105,7 @@ for (const name of ["execFileSync", "execSync", "spawnSync", "execFile", "exec",
       return Buffer.from("");
     }
     if (cfg.scenario === "no-browser" && name === "execFileSync" && isCheckDeps(file, args)) {
-      record({ kind: "check-deps" });
+      record({ kind: "check-deps", script: String(args[0]).slice(ROOT.length + 1) });
       throw new Error("Command failed: check-deps.mjs");
     }
     record({ kind: "refused-command", name, file: String(file) });

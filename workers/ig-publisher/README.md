@@ -103,7 +103,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 | --- | --- | --- |
 | `/health` | GET | Liveness, unauthenticated |
 | `/schedule` | POST | `{posts:[{id, publishAt, videoUrl, caption, theme}]}`. Validates all posts and rejects the batch on any error. Re-sending an `id` replaces it |
-| `/status` | GET | `publishEnabled`, `nextAlarmAt`, and every post's state |
+| `/status` | GET | `publishEnabled`, `nextAlarmAt` (the alarm that is armed, or null), and every post's state |
 | `/cancel` | POST | `{id}` — remove a queued post |
 | `/refresh-token` | POST | Force a token refresh; the weekly cron calls this |
 

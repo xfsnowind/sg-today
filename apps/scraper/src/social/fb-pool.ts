@@ -10,7 +10,7 @@
  * on the 2026-10-26 week, 7 of the picks had a stored time or price that the
  * organiser page contradicted.
  */
-import { currencyPrefix, eventLastDay, paidBesideFree, type Event } from "@sg-today/types";
+import { currencyPrefix, eventLastDay, isSGTMidnight, paidBesideFree, type Event } from "@sg-today/types";
 import { fromISO, fromSGTWallClock, SGT, sgtDate } from "../lib/dates/sgt-time.js";
 import { extractVenueFromDescription } from "./event-facts.js";
 import { areaOf, type FbArea } from "./fb-groups.js";
@@ -106,16 +106,26 @@ export function toPoolRow(e: Event, w: Window): PoolRow {
 
 const AREA_TAG: Record<FbArea, string> = { northeast: "NE", east: "E" };
 
-export function poolLine(r: PoolRow, n: number): string {
+/** "Sat 31 11:00–12:00". A listing with no time of day is stored at SGT midnight, and gets its days only. */
+function whenOf(r: PoolRow): string {
   const s = fromISO(r.start_time).setZone(SGT);
   const e = r.end_time ? fromISO(r.end_time).setZone(SGT) : null;
-  const when = r.running
-    ? `RUNNING ${r.days.length === 7 ? "all week" : r.days.join("/")} (until ${e?.toFormat("d LLL") ?? "?"})`
-    : `${s.toFormat("ccc d HH:mm")}${e ? `–${e.toFormat(e.hasSame(s, "day") ? "HH:mm" : "ccc d HH:mm")}` : ""}`;
+  if (r.running) {
+    const days = r.days.length === 7 ? "all week" : r.days.join("/");
+    return `RUNNING ${days} (until ${e?.toFormat("d LLL") ?? "?"})`;
+  }
+  const clock = isSGTMidnight(r.start_time) ? "" : " HH:mm";
+  const start = s.toFormat(`ccc d${clock}`);
+  if (!e) return start;
+  if (!e.hasSame(s, "day")) return `${start}–${e.toFormat(`ccc d${clock}`)}`;
+  return clock ? `${start}–${e.toFormat("HH:mm")}` : start;
+}
+
+export function poolLine(r: PoolRow, n: number): string {
   const area = r.area ? ` {${AREA_TAG[r.area]}}` : "";
   const aud = r.audiences?.length ? ` <${r.audiences.join("; ")}>` : "";
   const closes = r.closes_at
     ? ` (sign-up closes ${fromISO(r.closes_at).setZone(SGT).toFormat("ccc d LLL HH:mm")})`
     : "";
-  return `#${n} ${when} [${r.source} · ${r.category.join(",")}] ${r.title} @ ${r.venue || "?"}${area}${aud}${closes} | ${r.price}`;
+  return `#${n} ${whenOf(r)} [${r.source} · ${r.category.join(",")}] ${r.title} @ ${r.venue || "?"}${area}${aud}${closes} | ${r.price}`;
 }
