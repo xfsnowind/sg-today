@@ -228,6 +228,7 @@ describe("the HTML counts the concerts it does not hold (#881)", () => {
     const { container } = render(page);
     expect(shownIn(container)).toMatchObject({ chips, choices: chips, matching: undefined });
     expect(container.querySelector("main")!.textContent).toBe("Loading…");
+    expect(container.querySelector("main [role=status]")!.textContent).toBe("Loading…");
 
     await browserRead();
     expect(shownIn(container)).toMatchObject({
@@ -235,6 +236,20 @@ describe("the HTML counts the concerts it does not hold (#881)", () => {
       choices: ["All · 1", "Tickets available · 1"],
     });
     expect(container.textContent).not.toContain("Loading…");
+  });
+
+  it("puts no number on the dates before it knows how many match", async () => {
+    window.history.replaceState(null, "", "/concerts?from=2027-03-01&to=2027-03-02");
+    const page = await build();
+    db.sent = [];
+    const { container } = render(page);
+    const dates = () =>
+      Array.from(container.querySelectorAll("button"), (b) => b.textContent ?? "").find((text) =>
+        text.includes("→"),
+      );
+    expect(dates()).toBe("📅1 Mar → 2 Mar▾");
+    await browserRead();
+    expect(dates()).toBe("📅1 Mar → 2 Mar · 30▾");
   });
 
   it("says that nothing matches once it has read them all, or could not", async () => {
