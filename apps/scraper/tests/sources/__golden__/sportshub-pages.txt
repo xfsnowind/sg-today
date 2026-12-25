@@ -351,7 +351,7 @@ log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or 
 log: [sportshub] Fetching detail pages for 1 events...
 row:
   _categoryHint: "Entertainment"
-  _pendingOccurrences: [{"date":"2026-12-14","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-15","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-16","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-17","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-18","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-19","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-20","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-21","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-22","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-23","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-24","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-25","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-26","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-27","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-28","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-29","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-30","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-31","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-01","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-02","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-03","end_time":"21:00","start_time":"11:00"}]
+  _pendingOccurrences: [{"date":"2026-12-14","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-15","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-16","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-17","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-18","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-19","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-20","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-21","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-22","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-23","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-24","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-25","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-26","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-27","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-28","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-29","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-30","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-31","end_time":"00:00","start_time":"11:00"},{"date":"2027-01-01","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-02","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-03","end_time":"21:00","start_time":"11:00"}]
   category: ["music"]
   currency: "SGD"
   description: "Live in concert (National Stadium)"
@@ -684,17 +684,17 @@ returns: {"created":1,"found":1,"updated":0}
 log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
 log: [sportshub] Fetching detail pages for 1 events...
 log: [sportshub] Date corrected for "The Show" → 2027-03-13T00:00:00+08:00
-warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
 row:
   _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-03-13","start_time":"10:30"},{"date":"2027-03-13","start_time":"14:30"},{"date":"2027-03-13","start_time":"18:30"},{"date":"2027-03-14","start_time":"10:30"},{"date":"2027-03-14","start_time":"14:30"},{"date":"2027-03-14","start_time":"18:30"},{"date":"2027-03-18","start_time":"10:30"},{"date":"2027-03-18","start_time":"14:30"},{"date":"2027-03-19","start_time":"10:30"},{"date":"2027-03-19","start_time":"14:30"},{"date":"2027-03-20","start_time":"10:30"},{"date":"2027-03-20","start_time":"14:30"},{"date":"2027-03-20","start_time":"18:30"},{"date":"2027-03-21","start_time":"10:30"},{"date":"2027-03-21","start_time":"14:30"}]
   _pendingOnSaleText: "Start: 4 November 2026, 10AM | End: 24 November 2026, 11:59PM General Sale | Start: 25 November 2026, 10AM onwards via online and hotline Book your tickets HERE !"
   category: ["music"]
   currency: "SGD"
   description: "Live in concert (National Stadium)"
-  end_time: "2027-03-21T00:00:00+08:00"
+  end_time: null
   image_url: null
   is_free: false
-  is_recurring: false
+  is_recurring: true
   is_sold_out: false
   on_sale_at: "2026-11-04T02:00:00.000Z"
   on_sale_tiers: [{"endsAt":"2026-11-24T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-11-04T02:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-11-25T02:00:00.000Z"}]
@@ -704,7 +704,7 @@ row:
   source: "sportshub"
   source_id: "the-show"
   source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
-  start_time: "2027-03-13T00:00:00+08:00"
+  start_time: "2027-03-13T10:30:00+08:00"
   ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
   title: "The Show"
 returns: {"created":1,"found":1,"updated":0}

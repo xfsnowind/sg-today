@@ -22,6 +22,7 @@ import { extractKallangJsonLdInstant, extractKallangTextCardTime } from "./sport
 
 /** A run of days whose Dates panel gives no hour. */
 export interface ClocklessRun {
+  /** Without the ones on which there is no show, when a card says so (`kallangShowsByDay`). */
   days: string[];
   /** The clocks of each night on the Event Time card (`kallangRunClocks`). */
   clocks: Map<string, string[]> | null;

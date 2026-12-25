@@ -11,6 +11,7 @@ import { DateTime } from "luxon";
 import type { ScraperEvent } from "@sg-today/types";
 import { fromISO, SGT, sgtDate } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
+import { sessionEndIso } from "../occurrences/occurrence-generator.js";
 import {
   assertSignatureConsistent,
   detailToText,
@@ -20,7 +21,11 @@ import {
   type OwnPart,
 } from "./kallang-detail.js";
 import { extractKallangDatesPanel, type KallangDatesPanel } from "./sportshub-dates-panel.js";
-import { kallangRunClocks, splitKallangSeries } from "./sportshub-match-split.js";
+import {
+  kallangRunClocks,
+  kallangShowsByDay,
+  splitKallangSeries,
+} from "./sportshub-match-split.js";
 import { extractKallangPriceTable, namesTicketPrices } from "./sportshub-price-table.js";
 import { extractKallangLowestPrice, extractKallangPrice } from "./sportshub-price.js";
 import { applyKallangTime, type ClocklessRun } from "./sportshub-time.js";
@@ -148,9 +153,12 @@ function applyDatesPanel(
   html: string,
   panel: KallangDatesPanel,
 ): ClocklessRun | null {
-  const { dates, startTime, endTime } = panel;
+  const { dates, startTime, endTime, laterEnds } = panel;
+  const lastDay = dates[dates.length - 1];
+  const laterEnd = laterEnds?.get(lastDay);
   event.start_time = `${dates[0]}T${startTime ?? "00:00"}:00+08:00`;
-  event.end_time = endTime ? `${dates[dates.length - 1]}T${endTime}:00+08:00` : null;
+  event.end_time = endTime ? `${lastDay}T${endTime}:00+08:00` : null;
+  if (startTime && laterEnd) event.end_time = sessionEndIso(lastDay, startTime, laterEnd);
   if (dates.length === 1) return null;
 
   // Days in a row without an hour are one long event (a fair, a race, the 23-day National
@@ -158,7 +166,9 @@ function applyDatesPanel(
   if (panel.contiguous && startTime === null) {
     event.is_recurring = false;
     delete event._pendingOccurrences;
-    return { days: dates, clocks: kallangRunClocks(html, dates) };
+    const clocks = kallangRunClocks(html, dates);
+    const shows = clocks?.size === 0 ? kallangShowsByDay(html, dates) : null;
+    return shows ? { days: [...shows.keys()], clocks: shows } : { days: dates, clocks };
   }
 
   // Days with an hour are separate shows ("Sat & Sun, 6 & 7 Mar" at 6PM is two), and so are
@@ -168,7 +178,7 @@ function applyDatesPanel(
   event._pendingOccurrences = dates.map((date) => ({
     date,
     ...(startTime ? { start_time: startTime } : {}),
-    ...(endTime ? { end_time: endTime } : {}),
+    ...(endTime ? { end_time: laterEnds?.get(date) ?? endTime } : {}),
   }));
   return null;
 }

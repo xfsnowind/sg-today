@@ -62,6 +62,8 @@ export interface KallangDatesPanel {
   /** Shared start time `HH:MM` (24h) when the panel states one, else null. */
   startTime: string | null;
   endTime: string | null;
+  /** The end of each day that closes later than `endTime`, when the clock row names some. */
+  laterEnds?: Map<string, string>;
   /** True when `dates` is an unbroken run — a span rather than a series. */
   contiguous: boolean;
 }
@@ -209,6 +211,32 @@ export function parseDateLine(line: string): {
 }
 
 /**
+ * Every day a label names ("17, 19 & 20 Dec"), or null when a part of it is not read or a day
+ * is not one of the event's. A label without a year gets the one that puts all its days there.
+ */
+export function daysNamed(label: string, eventDays: readonly string[]): string[] | null {
+  // `parseDateLine` drops a name before a colon, and "Doors: 14 Nov" is not a show.
+  if (label.includes(":")) return null;
+  const line = label
+    .replace(/&[nm]dash;/gi, "-")
+    .replace(/\band\b/gi, "&")
+    .replace(/(\d)(?:st|nd|rd|th)\b/gi, "$1");
+  const years = /\b\d{4}\b/.test(line) ? [""] : eventDays.map((day) => ` ${day.slice(0, 4)}`);
+  for (const year of years) {
+    const { dates } = parseDateLine(line + year);
+    // It also drops a number it cannot use: "12 13 & 14 Nov" gives 14 Nov alone.
+    const read = new Set(dates.flatMap((date) => [+date.slice(0, 4), +date.slice(8)]));
+    const numbers = (line + year).match(/\d+\w*/g) ?? [];
+    if (
+      numbers.every((n) => read.has(Number(n))) &&
+      dates.every((date) => eventDays.includes(date))
+    )
+      return dates;
+  }
+  return null;
+}
+
+/**
  * `Fireworks Viewing Deck: Now till 15 Dec 2026` → `2026-12-15`; null for any
  * other shape.
  *
@@ -224,6 +252,28 @@ function parseOpenWindowEnd(line: string): string | null {
   );
   if (!m) return null;
   return iso(parseInt(m[3], 10), MONTH_MAP[m[2].slice(0, 3).toLowerCase()] + 1, parseInt(m[1], 10));
+}
+
+/** "Extended to 12AM on 17, 19, 20, 22, 31 Dec" */
+const LATER_ENDS =
+  /\bextended\s+(?:to|till|until)\s+(\d{1,2}(?::\d{2})?\s*[ap]\.?m\.?)\s+on\s+(.+?)[\s.)]*$/i;
+
+/** The days that close later, from what the clock row says after its hours (#868). */
+function readLaterEnds(clockRow: string, dates: string[]): Map<string, string> | undefined {
+  if (!/\bextended\b/i.test(clockRow)) return undefined;
+  const [, clock = "", label = ""] = LATER_ENDS.exec(clockRow) ?? [];
+  const end = parseClock(clock);
+  const days = daysNamed(label, dates);
+  if (end && days) return new Map(days.map((day) => [day, end]));
+  recordStructureWarning({
+    source: SOURCE,
+    selector: "clock row: days that close later",
+    detail:
+      "the days or the hour do not read, so on these days too the event ends as on the others",
+    sample: clockRow,
+    kind: "unwritten",
+  });
+  return undefined;
 }
 
 /**
@@ -371,6 +421,9 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
     });
   }
 
+  const sorted = [...dates].sort();
+  let laterEnds: Map<string, string> | undefined;
+
   // Clock row: <li> with icon-clock, e.g. "10AM - 8PM" or "11AM till 9PM" (Cheers to 2027,
   // 2026-12-25). Only consulted when the date lines carried no inline time.
   if (startTime === null) {
@@ -383,16 +436,16 @@ export function extractKallangDatesPanel(html: string): KallangDatesPanel | null
       if (m) {
         startTime = parseClock(m[1]);
         endTime = parseClock(m[2]);
+        laterEnds = readLaterEnds(text, sorted);
       }
     }
   }
 
-  const sorted = [...dates].sort();
   const contiguous = sorted.every((d, i) => {
     if (i === 0) return true;
     const prev = DateTime.fromISO(sorted[i - 1], { zone: SGT }).plus({ days: 1 });
     return prev.toFormat("yyyy-MM-dd") === d;
   });
 
-  return { dates: sorted, startTime, endTime, contiguous };
+  return { dates: sorted, startTime, endTime, ...(laterEnds && { laterEnds }), contiguous };
 }
