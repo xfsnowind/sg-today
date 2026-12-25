@@ -1,16 +1,20 @@
 import type { Event } from "@sg-today/types";
 import { getEvents } from "@sg-today/supabase-client";
-import { fetchFirstEvents, firstEventsFirst } from "@/lib/fetch-first-events";
+import { cardSections, orderCards } from "@/lib/events/sections";
+import { rankExhibitions } from "@/lib/exhibition-rail-rank";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
-import { MAX_LISTED_EVENTS, type CategoryParam, type DateParam } from "@/lib/ssg-constants";
+import type { CategoryParam, DateParam } from "@/lib/ssg-constants";
 
-/** The first list of a page that renders `<HomeClient>`, under the names of its props. */
+/** What a page that renders `<HomeClient>` reads. The `initial…` ones are props of it. */
 export interface HomePrefetch {
   initialEvents: Event[];
   initialCount: number;
   initialConcerts: Event[];
   initialConcertCount: number;
   initialHasMore: boolean;
+  /** The whole view in the order of its markdown page. Not a prop: the HTML would hold all of it. */
+  forCrawlers: Event[];
 }
 
 /**
@@ -23,7 +27,43 @@ export const EMPTY_PREFETCH: HomePrefetch = {
   initialConcerts: [],
   initialConcertCount: 0,
   initialHasMore: false,
+  forCrawlers: [],
 };
+
+/** One-off events in the first list. The HTML of the page holds all of them. */
+const MAX_ONE_OFFS = 200;
+
+/**
+ * The first list of a view: its sessions, and the 200 one-off events that stand nearest
+ * the top of their section, the exhibition rail included. So the first cards of every
+ * section stay where they are when the browser has read the view itself. When the events
+ * that start first got the places, a Saturday had none left for its afternoon (#855).
+ *
+ * It reads the whole view, because a card with a picture stands in front of one without,
+ * and the database cannot sort by that.
+ */
+async function readFirstList(
+  supabase: Parameters<typeof getEvents>[0],
+  view: { date: DateParam; category?: CategoryParam },
+) {
+  const { data, dbMatchCount } = await getEvents(supabase, { ...view, fetchAll: true });
+  const now = new Date();
+  const sections = [
+    ...cardSections(orderCards(data, view.date, { now }), view.date, { now }).map((s) => s.events),
+    rankExhibitions(data, now),
+  ];
+  const oneOffs = sections
+    .flatMap((events) => events.map((event, place) => ({ event, place })))
+    .filter(({ event }) => !event._occurrence_date)
+    .sort((a, b) => a.place - b.place);
+  const listed = new Set(oneOffs.slice(0, MAX_ONE_OFFS).map(({ event }) => event.id));
+  return {
+    events: data.filter((e) => e._occurrence_date || listed.has(e.id)),
+    count: dbMatchCount,
+    hasMore: oneOffs.length > MAX_ONE_OFFS,
+    whole: firstEventsFirst(data, view.date, { now }),
+  };
+}
 
 /**
  * The list and the concert rail of a home page view, read together. The rail
@@ -36,30 +76,15 @@ export async function prefetchHome(
   view: { date: DateParam; category?: CategoryParam },
 ): Promise<HomePrefetch> {
   const [list, rail] = await Promise.all([
-    getEvents(supabase, { ...view, limit: 200 }),
+    readFirstList(supabase, view),
     fetchHomeConcerts(supabase, { category: view.category }),
   ]);
   return {
-    initialEvents: list.data,
-    initialCount: list.dbMatchCount,
+    initialEvents: list.events,
+    initialCount: list.count,
     initialConcerts: rail.concerts,
     initialConcertCount: rail.dbMatchCount,
     initialHasMore: list.hasMore,
+    forCrawlers: list.whole,
   };
-}
-
-/**
- * The events of that view as the JSON-LD and the hidden list name them, in the order
- * of `fetchFirstEvents`. A `list` that is cut has the 200 events that started first,
- * and the ones that run for months can take all of its places. What starts in the
- * view is then read again, without the sessions, which `list` has.
- */
-export async function eventsForCrawlers(
-  supabase: Parameters<typeof getEvents>[0],
-  view: { date: DateParam; category?: CategoryParam },
-  list: Pick<HomePrefetch, "initialEvents" | "initialHasMore">,
-): Promise<Event[]> {
-  if (!list.initialHasMore) return firstEventsFirst(list.initialEvents, view.date);
-  const sessions = list.initialEvents.filter((e) => e._occurrence_date);
-  return (await fetchFirstEvents(supabase, view, MAX_LISTED_EVENTS, sessions)).events;
 }

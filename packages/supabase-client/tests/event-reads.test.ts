@@ -326,20 +326,6 @@ describe("getEvents, a view read in parts (#753)", () => {
     ]);
   });
 
-  it("what starts can be read without the sessions, for a caller that has them", async () => {
-    at(CLOCKS[0]);
-    const view = { date: "week", part: "starting", limit: 200 } as const;
-    const { data: whole } = await getEvents(db.client, view);
-    db.sent = [];
-    const { data } = await getEvents(db.client, { ...view, withSessions: false });
-
-    expect(whole.some((e) => e._occurrence_date)).toBe(true);
-    expect(data.map((e) => e.id)).toEqual(
-      whole.filter((e) => !e._occurrence_date).map((e) => e.id),
-    );
-    expect(db.sent.map((r) => r.table)).toEqual(["events"]);
-  });
-
   it("rows that are over take no place among those that start", async () => {
     at("2026-06-07T10:00:00");
     const { data } = await getEvents(db.client, { date: "week", part: "starting", limit: 3 });

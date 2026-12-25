@@ -1,6 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import type { Event } from "@sg-today/types";
-import { EMPTY_PREFETCH, eventsForCrawlers, prefetchHome } from "@/lib/prefetch-home";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import HomeClient from "@/app/[locale]/home-client";
 import { EventListJsonLd, BreadcrumbListJsonLd } from "@/components/json-ld";
@@ -51,15 +50,14 @@ export default async function DatePage({
   if (!isDateParam(date)) notFound();
 
   let prefetched = EMPTY_PREFETCH;
-  let forCrawlers: Event[] = [];
   try {
     const supabase = getServerSupabase();
     prefetched = await prefetchHome(supabase, { date });
-    forCrawlers = await eventsForCrawlers(supabase, { date }, prefetched);
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
+  const { forCrawlers, ...firstList } = prefetched;
 
   const t = await getTranslations({ locale: locale as Locale, namespace: "seo" });
   const dateLabel = t(`dates.${DATE_MESSAGE_KEYS[date]}`);
@@ -77,7 +75,7 @@ export default async function DatePage({
         events={forCrawlers}
         heading={`Singapore Events ${DATE_LABELS[date]}`}
       />
-      <HomeClient {...prefetched} initialDate={date} heroVariant="date" heroDateLabel={dateLabel} />
+      <HomeClient {...firstList} initialDate={date} heroVariant="date" heroDateLabel={dateLabel} />
       <RelatedLinks date={date} locale={locale as Locale} />
       <BrowseAllNav locale={locale as Locale} />
     </>

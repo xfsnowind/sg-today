@@ -2,15 +2,13 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { DateView, Event } from "@sg-today/types";
-import { isEventOver, isSGTMidnight, sgtDayOf, sgtParts, TIME_SECTIONS } from "@sg-today/types";
+import { TIME_SECTIONS, type DateView, type Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
-import { compareForDisplay } from "@/lib/events/display";
-import { getSingaporeHour, isAllDayEvent } from "@/lib/events/classify";
+import { cardSections, dayAfter, hasDaySections, orderCards } from "@/lib/events/sections";
 import { localeToBCP47 } from "@/lib/format-date";
-import { useNow } from "@/lib/render-clock";
+import { useRenderClock } from "@/lib/render-clock";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -40,17 +38,7 @@ function CollapsibleSection({
   // marked ended: `isPast` already dims it to 60% and badges the heading, and a
   // second grey layer per card compounds to ~0.42 opacity.
   const dimEnded = markEnded && !isPast;
-  // Imaged cards first, sold out last, ended (when marked) last of all; stable
-  // so each tier stays chronological. The order and each card's Ended badge
-  // read the same render clock (lib/render-clock.tsx), so a prerendered page
-  // sorts at hydration exactly as its HTML did, and both move together on the
-  // clock's 10-minute tick.
-  const now = useNow();
-  const sorted = useMemo(
-    () => [...events].sort((a, b) => compareForDisplay(a, b, dimEnded ? now.getTime() : undefined)),
-    [events, dimEnded, now],
-  );
-  const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
+  const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
   const hasMore = events.length > DEFAULT_VISIBLE;
   const hiddenCount = events.length - DEFAULT_VISIBLE;
 
@@ -154,18 +142,6 @@ function CollapsibleSection({
   );
 }
 
-/** Whether a section should show "Ended" badge — only for today's events */
-export function isSectionEnded(
-  dateFilter: DateView,
-  sectionEndHour: number,
-  currentHour: number,
-): boolean {
-  return dateFilter === "today" && sectionEndHour <= currentHour;
-}
-
-/** The SGT day `n` days on, in steps of 24 h: Singapore has no summer time, the visitor's own zone may (#542). */
-const dayAfter = (now: Date, n: number) => sgtDayOf(new Date(now.getTime() + n * 86_400_000));
-
 function formatDateLabel(
   dateKey: string,
   todayLabel: string,
@@ -204,21 +180,6 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
   return DAY_ICONS[weekday] ?? "📅";
 }
 
-/**
- * For multi-day filters, return the SGT date string (YYYY-MM-DD) that marks
- * the start of the visible range. Events whose start_time falls before this
- * boundary should be bucketed under this date, not their actual start date.
- * Returns null when no clamp applies (e.g., today, tomorrow, past).
- */
-export function getRangeStartDateKey(dateFilter: DateView, now: Date): string | null {
-  const { weekday } = sgtParts(now.getTime());
-  if (dateFilter === "weekend") return dayAfter(now, weekday === 0 ? 0 : 6 - weekday); // Sunday: today
-  // Not this week's Monday: the days before today are over and get no section.
-  if (dateFilter === "week") return dayAfter(now, 0);
-  if (dateFilter === "next-week") return dayAfter(now, weekday === 0 ? 1 : 8 - weekday);
-  return null;
-}
-
 export function TimeSections({
   events,
   dateFilter = "today",
@@ -246,121 +207,41 @@ export function TimeSections({
   const locale = useLocale() as Locale;
   const todayLabel = t("today");
   const tomorrowLabel = t("tomorrow");
-  // Every "now" below — the current-hour section cut, Today/Tomorrow labels,
-  // the weekend/week clamp — reads the render clock: a prerendered page must
+  // Every "now" here reads the render clock: a prerendered page must sort and
   // bucket identically at hydration and in its HTML (lib/render-clock.tsx).
-  const now = useNow();
-  const currentHour = getSingaporeHour(now.toISOString());
-  const isMultiDay =
-    dateFilter === "weekend" ||
-    dateFilter === "week" ||
-    dateFilter === "next-week" ||
-    dateFilter === "past" ||
-    dateFilter === "range";
+  const { now, live } = useRenderClock();
 
-  const timeSections = useMemo(() => {
-    if (isMultiDay) return [];
+  // Sorted here and not where the events are read: the HTML's list and the one the browser
+  // reads hours later get one order at one clock, so no card moves when the second arrives.
+  // `now` is left out of the dependencies on purpose. Sorted again on each tick of the
+  // clock, a card whose event had just ended left its place while someone read it (#855).
+  const cards = useMemo(
+    () => orderCards(events, dateFilter, { now, from: rangeStartKey, endedLast: markEnded }),
+    [events, dateFilter, rangeStartKey, markEnded, live],
+  );
+  const sections = useMemo(
+    () => cardSections(cards, dateFilter, { now, from: rangeStartKey }),
+    [cards, dateFilter, now, rangeStartKey],
+  );
+  if (sections.length === 0) return null;
 
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
-
-    const showEnded = dateFilter === "today";
-    // An event without a clock is on all day (#182), so today it stands in the part
-    // of the day that is now. In "Early Birds" it was called ended from noon on.
-    const hourOf = (e: Event) =>
-      showEnded && isSGTMidnight(e.start_time) && !isEventOver(e, now.getTime())
-        ? currentHour
-        : getSingaporeHour(e.start_time);
-    const labelByTimeSection = {
-      morning: t("morning"),
-      afternoon: t("afternoon"),
-      evening: t("evening"),
-    } as const;
-    const result = TIME_SECTIONS.map((section) => {
-      const sectionEvents = timedEvents.filter((e) => {
-        const hour = hourOf(e);
-        return hour >= section.startHour && hour < section.endHour;
-      });
-      return { ...section, label: labelByTimeSection[section.id], events: sectionEvents };
-    }).filter((s) => s.events.length > 0);
-
-    if (showEnded) {
-      result.sort((a, b) => {
-        const aIsPast = a.endHour <= currentHour;
-        const bIsPast = b.endHour <= currentHour;
-        if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
-        return a.startHour - b.startHour;
-      });
+  const headingOf = (id: string) => {
+    if (hasDaySections(dateFilter)) {
+      const label = formatDateLabel(id, todayLabel, tomorrowLabel, locale, now);
+      return { label, icon: getDayIcon(id, label === todayLabel, label === tomorrowLabel) };
     }
-
-    return result;
-  }, [events, now, currentHour, dateFilter, isMultiDay, t]);
-
-  const dateSections = useMemo(() => {
-    if (!isMultiDay) return [];
-
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
-    // Events whose start_time falls before the range start should be shown
-    // under the first day of the range (e.g., a multi-week festival starting
-    // last Friday should appear under Saturday when on the "weekend" filter).
-    // Custom ranges pass their own boundary via the rangeStartKey prop.
-    const rangeStart = rangeStartKey ?? getRangeStartDateKey(dateFilter, now);
-
-    const grouped = new Map<string, Event[]>();
-    for (const e of timedEvents) {
-      const eventKey = sgtDayOf(new Date(e.start_time));
-      const key = rangeStart && eventKey < rangeStart ? rangeStart : eventKey;
-      const list = grouped.get(key);
-      if (list) list.push(e);
-      else grouped.set(key, [e]);
-    }
-
-    const ascending = dateFilter !== "past";
-    return [...grouped.entries()]
-      .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
-      .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, now);
-        const isToday = label === todayLabel;
-        const isTomorrow = label === tomorrowLabel;
-        return {
-          id: dateKey,
-          label,
-          icon: getDayIcon(dateKey, isToday, isTomorrow),
-          events: dateEvents,
-        };
-      });
-  }, [events, isMultiDay, dateFilter, now, rangeStartKey, todayLabel, tomorrowLabel, locale]);
-
-  if (isMultiDay) {
-    if (dateSections.length === 0) return null;
-    return (
-      <div className="flex flex-col gap-14">
-        {dateSections.map((section, idx) => (
-          <CollapsibleSection
-            key={section.id}
-            icon={section.icon}
-            label={section.label}
-            events={section.events}
-            isPast={false}
-            dateFilter={dateFilter}
-            priorityCount={idx === 0 ? 2 : 0}
-            markEnded={markEnded}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  if (timeSections.length === 0) return null;
+    const part = TIME_SECTIONS.find((section) => section.id === id)!;
+    return { label: t(part.id), icon: part.icon };
+  };
 
   return (
     <div className="flex flex-col gap-14">
-      {timeSections.map((section, idx) => (
+      {sections.map((section, idx) => (
         <CollapsibleSection
           key={section.id}
-          icon={section.icon}
-          label={section.label}
+          {...headingOf(section.id)}
           events={section.events}
-          isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
+          isPast={section.isPast}
           dateFilter={dateFilter}
           priorityCount={idx === 0 ? 2 : 0}
           markEnded={markEnded}

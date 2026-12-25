@@ -6,7 +6,7 @@ import type { Event } from "@sg-today/types";
 import { formatWhenLine } from "@/lib/markdown/format";
 
 // Server-rendered static text of the first 20 `events`, in the order they come:
-// date pages use `eventsForCrawlers` (#772, #810), /exhibitions `firstEventsFirst`
+// that of `firstEventsFirst` on the date pages (#772, #810) and on /exhibitions
 // (#783). Visually hidden via `sr-only` (still in DOM and accessibility tree, but
 // off-screen), so GPTBot, ClaudeBot, PerplexityBot etc. can cite event titles +
 // venues without depending on client hydration. Mounted on `/`, every
