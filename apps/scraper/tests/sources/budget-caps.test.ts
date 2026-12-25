@@ -41,6 +41,7 @@ import {
   NPARKS,
   ONEPA,
   SENTOSA_API,
+  SENTOSA_SITEMAP,
   SISTIC,
   VISITSG,
   day,
@@ -68,7 +69,7 @@ import {
   visitsgCard,
   type Body,
 } from "../helpers/source-pages.js";
-import { page, visit, type Answer } from "../helpers/stub-site.js";
+import { BAD_ANSWERS, page, visit, type Answer } from "../helpers/stub-site.js";
 
 afterAll(() => vi.unstubAllEnvs());
 beforeEach(() => clearRuleCache());
@@ -87,6 +88,11 @@ interface Cap {
   details: string[];
   /** A limit we chose, reached every day: reported, and no error. */
   chosen?: true;
+  /**
+   * The start of an error that every such run logs, for a listing that is only read when
+   * another one failed. The run then also skips the abandoned-row check.
+   */
+  after?: string;
 }
 
 const MEETUP_PAGE = "https://www.meetup.com/sg/events/";
@@ -215,11 +221,13 @@ const CAPS: Cap[] = [
     ],
   },
   {
-    // Two months, each of at most 10 pages of 9.
+    // Two months, each of at most 10 pages of 9, on a day when the sitemap fails.
     name: "sentosa",
+    after: "error: [sentosa] sitemap: HTTP 500",
     run: scrapeSentosa,
     most: 90,
     site: (listed) => ({
+      [SENTOSA_SITEMAP]: BAD_ANSWERS["HTTP 500"],
       [SENTOSA_API]: {
         success: true,
         data: {
@@ -228,7 +236,7 @@ const CAPS: Cap[] = [
         },
       },
     }),
-    read: (asked) => (asked.length / 2) * 9,
+    read: (asked) => (asked.filter((a) => a.includes(SENTOSA_API)).length / 2) * 9,
     selector: "eventlisting API pages (MAX_PAGES_PER_MONTH)",
     url: SENTOSA_API,
     details: [12, 1].map(
@@ -281,7 +289,7 @@ const CAPS: Cap[] = [
     details: [
       "read 5 of about 29 listing pages, by choice: two in three events on the rest are in " +
         "Singapore (counted on 2026-12-24), but more of meetup would change what the home page " +
-        "shows first, which the owner decides",
+        "shows first, and the owner decided against that",
     ],
   },
   {
@@ -459,7 +467,8 @@ const CAPS: Cap[] = [
 ];
 
 describe.each(CAPS)("$name: a cap on its $selector", (cap) => {
-  const errors = (log: string[]) => log.filter((line) => line.startsWith("error:"));
+  const errors = (log: string[]) =>
+    log.filter((line) => line.startsWith("error:") && line !== cap.after);
 
   it("reads no more than the cap, and says what it left unread", async () => {
     const { asked, warnings, log } = await visit(cap.run, siteWith(cap.site(cap.most + 2)));
@@ -483,7 +492,7 @@ describe.each(CAPS)("$name: a cap on its $selector", (cap) => {
   it("says nothing when the cap is just enough", async () => {
     const { asked, warnings, log } = await visit(cap.run, siteWith(cap.site(cap.most)));
     expect(cap.read(asked)).toBe(cap.most);
-    expect(warnings).toEqual([]);
+    expect(warnings.filter((w) => !(cap.after && w.skippedCheck))).toEqual([]);
     expect(errors(log)).toEqual([]);
   });
 });
