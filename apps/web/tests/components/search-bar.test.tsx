@@ -1,5 +1,7 @@
 import type React from "react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { hydrateRoot } from "react-dom/client";
+import { renderToString } from "react-dom/server";
 import { render, screen, fireEvent, act } from "@testing-library/react";
 
 const replace = vi.fn();
@@ -326,5 +328,84 @@ describe("<SearchBar> on a page with its own nav, when the search leaves it", ()
     arriveHome(rerender, "jazz"); // e.g. the locale was switched afterwards
     expect(document.body).toHaveFocus();
     expect(box()[0]).toHaveValue("jazz");
+  });
+});
+
+// The box is in the prerendered HTML, so it takes letters before React runs (#880).
+describe("<SearchBar> with letters typed before the page is live", () => {
+  const box = () => screen.getByRole<HTMLInputElement>("searchbox", { name: /search events/i });
+  const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(350)));
+  let leave = () => {};
+
+  /** Opens `address` as the build rendered it, types into that HTML, then lets React take over. */
+  async function open(address: string, typed: string) {
+    const url = new URL(address, "http://localhost");
+    mockPathname = url.pathname;
+    const root = document.body.appendChild(document.createElement("div"));
+    root.innerHTML = renderToString(<SearchBar />);
+    window.history.replaceState(null, "", address);
+    url.searchParams.forEach((value, key) => mockSearchParams.set(key, value));
+    box().value = typed;
+
+    const onRecoverableError = vi.fn();
+    const react = await act(async () => hydrateRoot(root, <SearchBar />, { onRecoverableError }));
+    leave = () => {
+      act(() => react.unmount());
+      root.remove();
+    };
+    expect(onRecoverableError).not.toHaveBeenCalled();
+  }
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    replace.mockClear();
+    vi.mocked(trackEvent).mockClear();
+    for (const key of Array.from(mockSearchParams.keys())) mockSearchParams.delete(key);
+  });
+  afterEach(() => {
+    leave();
+    vi.useRealTimers();
+  });
+
+  it("keeps them and searches for them", async () => {
+    await open("/?category=tech", "jazz");
+    expect(box()).toHaveValue("jazz");
+    await settle();
+    expect(window.location.search).toBe("?category=tech&search=jazz");
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([["search", { search_term: "jazz" }]]);
+  });
+
+  it("opens the results from a page that has none", async () => {
+    await open("/zh/about", "jazz");
+    await settle();
+    expect(replace.mock.calls).toEqual([["/zh?search=jazz", { scroll: false }]]);
+  });
+
+  it("puts them before the search in the address, which the HTML did not show", async () => {
+    await open("/?search=rock", "jazz");
+    expect(box()).toHaveValue("jazz");
+    await settle();
+    expect(window.location.search).toBe("?search=jazz");
+    expect(box()).toHaveValue("jazz");
+  });
+
+  it("goes on with what is typed after that, as one search", async () => {
+    await open("/", "ja");
+    fireEvent.change(box(), { target: { value: `${box().value}zz` } });
+    await settle();
+    expect(window.location.search).toBe("?search=jazz");
+    expect(vi.mocked(trackEvent).mock.calls).toEqual([["search", { search_term: "jazz" }]]);
+  });
+
+  // A browser puts the text back into the box when the visitor reloads the page.
+  it.each([
+    ["nothing", ""],
+    ["the search of the address", "rock"],
+  ])("shows the search of the address and starts none when the box has %s", async (_, text) => {
+    await open("/?search=rock", text);
+    await settle();
+    expect(box()).toHaveValue("rock");
+    expect(window.location.search).toBe("?search=rock");
+    expect(trackEvent).not.toHaveBeenCalled();
   });
 });
