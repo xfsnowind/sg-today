@@ -486,17 +486,21 @@ function placeWords(text: string): string[] {
   return words.filter((w) => !UNNAMED_SPOT.has(w) && !/^(?:s?\d+\p{L}?|\p{L})$/u.test(w));
 }
 
-/** "BSHRN" for "(Bedok South Horizon RN)". */
-function initialsOf(organiser: string): string {
+/** "BSHRN" and "BSH" for "(Bedok South Horizon RN)". */
+function initialsOf(organiser: string): string[] {
   const words = organiser.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
-  return words.map((w) => (/^(?:cc|ccc|csn|rn|rc|nc)$/.test(w) ? w : w[0])).join("");
+  const kind = /^(?:cc|ccc|csn|rn|rc|nc)$/;
+  const initials = words.filter((w) => !kind.test(w)).map((w) => w[0]);
+  return [initials.join(""), [...initials, ...words.filter((w) => kind.test(w))].join("")];
 }
 
 /** "Greenverge Residents Network Centre" is the ground of the Tampines Greenverge RN; the F1 pit is not. */
 function isElsewhere(where: string, organiser: string): boolean {
   const named = placeWords(where);
-  const own = new Set(placeWords(organiser).filter((w) => !SHARED_NAME.has(w)));
-  own.add(initialsOf(organiser));
+  const own = new Set([
+    ...placeWords(organiser).filter((w) => !SHARED_NAME.has(w)),
+    ...initialsOf(organiser),
+  ]);
   return named.length > 0 && !named.some((w) => own.has(w));
 }
 

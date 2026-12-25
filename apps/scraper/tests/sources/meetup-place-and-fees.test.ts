@@ -119,6 +119,20 @@ describe("meetup: the currency of a group in another country (#893)", () => {
       { ...GAME, venue: null, description: PAY_NOW },
       "SGD",
     ],
+    ...["No cash - PayNow only.", "PayNow (cash not accepted)", "Don't forget to PayNow $5.20"].map(
+      (text): [string, object, string] => [
+        `is it too, for ${JSON.stringify(text)}`,
+        { ...GAME, description: text },
+        "SGD",
+      ],
+    ),
+    ...["We do not accept PayNow.", "PayNow is unavailable today.", "Cash only, can't take PayNow."].map(
+      (text): [string, object, string] => [
+        `stays, for ${JSON.stringify(text)}`,
+        { ...GAME, description: text },
+        "AUD",
+      ],
+    ),
     ["stays, without a word on how to pay", GAME, "AUD"],
     [
       "stays, when the host takes no PayNow",
@@ -304,6 +318,18 @@ describe("meetup: a meetup in another country (#893)", () => {
           "probably changed how it writes the country — all are written, also those abroad",
       );
       expect(text).toContain(`Saw "countries: ${country.toLowerCase()}"`);
+    });
+
+    it("but trips that start in Singapore say nothing of that", async () => {
+      const run = await scrape([
+        ...here("sg", 2),
+        ...[1, 2, 3, 4, 5, 6].map(() => meetup({ description: DAY_TRIP, venue: JOHOR })),
+        meetup({ title: "Agents", venue: { name: "A hall", city: "Manila", country: "ph" } }),
+      ]);
+
+      expect(run.rows).toHaveLength(8);
+      expect(run.rows.map(({ title }) => title)).not.toContain("Agents");
+      expect((await digestOf(run)).subject).not.toContain("ACTION REQUIRED");
     });
 
     it("but five of them are only abroad", async () => {

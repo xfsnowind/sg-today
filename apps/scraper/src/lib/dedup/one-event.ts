@@ -476,6 +476,8 @@ export function holdsOneKind(meetups: Showing[]): boolean {
 }
 
 const PLACE = new RegExp(String.raw`\b(?:${PLACES})\b`, "gi");
+/** What the page of a group can add to the name of its meetup: these words say nothing of what it is. */
+const ANY_MEETUP = new Set([...ANY_EVENING, "friendly", "international", "meetup"]);
 
 /** The words of a title that tell for whom an event is, at which level and where. */
 function whoAndWhere(title: string): Set<string> {
@@ -497,7 +499,7 @@ const isSame = (a: Set<string>, b: Set<string>) =>
  *   catalogue of 2026-12-25 one pair has three in four, and no other pair of the two sources with one
  *   start and one end has more than one in three.
  * - A group can have one text for all that it holds. So the title of the page says nothing that the
- *   meetup does not, both titles name what it is, and they agree on its number, for whom it is and where.
+ *   title of the meetup does not, both name what it is, and they agree on its number, for whom it is and where.
  */
 export function isItsPage(a: Showing, b: Showing): boolean {
   const [meetup, page] = a.source === "meetup" ? [a, b] : [b, a];
@@ -507,7 +509,7 @@ export function isItsPage(a: Showing, b: Showing): boolean {
 
   const group = groupOf(meetup) ?? "";
   const [its, said] = [meetup, page].map(({ title }) => wordSet(normalise(withoutDates(title))));
-  const isSaid = [...said].every((word) => its.has(word) || x.text.has(word));
+  const isSaid = [...said].every((word) => its.has(word) || ANY_MEETUP.has(word));
   const isNamed = [...said].some(
     (word) => its.has(word) && !ANY_EVENING.has(word) && !group.includes(word),
   );

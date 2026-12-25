@@ -274,7 +274,8 @@ function extractEvents(pages: Page[]): {
  * 205 Shangnan Road, Pudong New District, Shanghai, P. R. China" too (#895). A room of the gallery
  * can be called after a city, and half of its places have the wing and not the gallery.
  */
-const AT_HOME = /\b(?:singapore|national gallery|city hall|supreme court|padang)\b/i;
+const AT_HOME =
+  /\b(?:singapore|national gallery|(?:city hall|supreme court) wing|city hall courtyard|padang (?:atrium|corridor))\b/i;
 
 function placeAbroad(ld: JsonLdEvent | null): string | null {
   const name = [ld?.location ?? []].flat()[0]?.name?.trim() ?? "";

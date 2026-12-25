@@ -200,8 +200,9 @@ const ALL_ARE_ADULTS =
   /\b(?:(?:all|every) (?:participants?|attendees?|guests?|members?)|everyone|participants|attendees) must be (?:at least |over |above )?(?:18|19|20|21)\b(?![^\n.]{0,25}\bto (?:drink|buy|purchase|order|consume)\b)/i;
 
 const PAY_NOW = /\bPayNow\b/i;
+/** Not "No cash - PayNow only" or "Don't forget to PayNow". */
 const NO_PAY_NOW =
-  /\b(?:no|not|without|cannot|can't|don't)\b[^.,;\n]{0,30}\bPayNow\b|\bPayNow\b[^.,;\n]{0,15}\b(?:not|isn't|unavailable)\b/i;
+  /\b(?:no|without|(?:not|cannot|can't|don't) (?:accept|take|use)(?:ing)?) PayNow\b|\bPayNow (?:(?:is|was) )?(?:not|unavailable)\b|\bPayNow isn't\b/i;
 
 /**
  * Whether a fee is paid by PayNow, which transfers Singapore dollars only. Meetup takes the currency
@@ -320,7 +321,8 @@ function whyHere({ _meetupPlace: place, _meetsHere }: MeetupEvent): string | nul
  */
 function dropAbroad(events: MeetupEvent[]): MeetupEvent[] {
   const abroad = new Set(events.filter(({ _meetupPlace: p }) => p && p.country !== HERE));
-  if (abroad.size > MOST_ABROAD) {
+  // A trip that starts here is abroad by its country too, and says nothing of how Meetup writes it.
+  if ([...abroad].filter(({ _meetsHere }) => !_meetsHere).length > MOST_ABROAD) {
     const detail =
       `${abroad.size} of ${events.length} meetups are not in Singapore by their country, more than ` +
       `${MOST_ABROAD}, so Meetup has probably changed how it writes the country — all are written, ` +
