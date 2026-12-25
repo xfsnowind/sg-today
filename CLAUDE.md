@@ -62,7 +62,7 @@ cd apps/scraper && pnpm tsx src/sources/eventbrite.ts  # Run single scraper
 - `apps/web` — Next.js 15 App Router frontend, Tailwind v4, client-side Supabase
 - `apps/web/app/admin/` — Admin panel (Supabase Auth): review flagged events, manage rules
 - `apps/scraper` — TypeScript scrapers (tsx), one file per source in `src/sources/`
-- `apps/scraper/src/lib/` — Shared code, one directory per duty: `run`, `store`, `dedup`, `health`, `digest`, `fetch`, `jsonld`, `dates`, `occurrences`, `rules`, `autofix`, `deepseek`, `category`, `price`, `onsale`, `audit`. A new file goes into one of them; the three at the top level are frozen dead code
+- `apps/scraper/src/lib/` — Shared code, one directory per duty: `run`, `store`, `dedup`, `health`, `digest`, `fetch`, `jsonld`, `dates`, `occurrences`, `rules`, `autofix`, `deepseek`, `category`, `price`, `onsale`, `audit`. A new file goes into one of them; nothing sits at the top level
 - `apps/scraper/src/lib/handlers/` — Source-specific edge case handlers
 - `apps/scraper/src/social/` — Social post generator (direct design: model-written HTML rendered by `social:render-html`; P×S SVG library in `src/social/legacy/`)
 - `apps/web/e2e/` — Playwright E2E specs
@@ -109,7 +109,7 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit do
 3. **A warning needs a duration.** Day 1 and day 60 rendered the same line, so it read as background noise. `lib/health/zero-streaks.ts` counts consecutive dry SGT days from `scraper_runs`; past `ZERO_STREAK_ALERT_DAYS` the subject line escalates. Fetch failures and structure warnings get theirs from `lib/health/health-history.ts` (`scrape_health_snapshots`): each line says NEW or N days running, and what changed since the last run.
 4. **A row can go stale while the source looks healthy.** The three rules above all detect "the source stopped working". They cannot see a source that works fine while SPECIFIC rows quietly stop tracking reality: `UNIQUE(source, source_id)` treats an upstream slug as a permanent identity, so when a CMS changes how it generates slugs the upsert creates NEW rows and never touches the old ones — which keep `status: "active"` and a future `start_time`, so they stay on the site, unmaintained. thekallang did this on 2026-08-24 and 9 rows were live 71 days later with no alert (BTS among them, start date a day off the live listing). `lib/store/abandoned-rows.ts` reports them (`reportAbandonedRows`, run after the upsert for the 8 of 15 sources that declare `listing: "complete"`, and skipped, with a digest line, when the run read only part of the listing; which and why in `docs/data-pipeline.md` §5) and `scripts/retire-abandoned-rows.ts` repairs them (sportshub only so far).
 
-`KNOWN_EMPTY_SOURCES` narrows the alert **without hiding anything** (activesg is a deliberate stub, reported under "Expected empty"). Do NOT add a source there to quiet a real outage — a guard test pins the genuinely-broken ones out of the set. The same goes for `truncation: "upstream"` on a structure warning: a listing ceiling we chose not to pass (luma's ToS), reported every run under "Listing truncated" but kept out of the subject line. A guard test pins luma as its only caller; our own fetch caps are `"budget"` and still escalate. Full history and per-source diagnoses: `docs/data-pipeline.md` and `docs/scraper-workflow.md`.
+`KNOWN_EMPTY_SOURCES` narrows the alert **without hiding anything** (activesg is a deliberate stub, reported under "Expected empty"). Do NOT add a source there to quiet a real outage — a guard test pins the genuinely-broken ones out of the set. The same goes for `truncation: "upstream"` on a structure warning: a listing ceiling we chose not to pass (luma's ToS), reported every run under "Listing truncated" but kept out of the subject line. A guard test pins luma as its only caller; our own fetch caps are `"budget"` and still escalate, except the ones the owner chose (`"chosen"`, listed in `CHOSEN_LIMITS`): those are reported every run and never escalate. Full history and per-source diagnoses: `docs/data-pipeline.md` and `docs/scraper-workflow.md`.
 
 ## Architecture in one page
 
@@ -133,7 +133,7 @@ The bar is: ADD without ceremony; MODIFY/REMOVE only with the four-step audit do
 - **`ADMIN_EMAILS`** (comma-separated) — mandatory for admin access; `requireAdmin` is **fail-closed**, so an unset list rejects every `/admin/api/*` request. Distinct from `ADMIN_EMAIL` (singular), which is only the Resend recipient.
 - Optional: `EVENTBRITE_API_KEY`, `NEXT_PUBLIC_GA4_MEASUREMENT_ID`, `DEEPSEEK_API_KEY`, `RESEND_API_KEY`, `ADMIN_EMAIL`, `RESEND_FROM`
 
-Full list incl. DeepSeek tuning and migration escape hatches: `docs/data-pipeline.md` §4.
+Full list incl. DeepSeek tuning: `docs/data-pipeline.md` §4.
 
 ## Test coverage
 
