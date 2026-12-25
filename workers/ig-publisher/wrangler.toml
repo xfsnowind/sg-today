@@ -34,7 +34,8 @@ enabled = true
 # Kill switch. "1" publishes for real; anything else is a dry run that records
 # what WOULD have gone out. Ships OFF on purpose — this worker posts publicly
 # with no human confirmation, so enabling it must be an explicit act.
-PUBLISH_ENABLED = "1"
+# Off since 2026-12-25: Instagram is paused (owner). Set it to "1" and redeploy to resume.
+PUBLISH_ENABLED = "0"
 # The Graph RESOURCE id for sgtodaysg. NOT the id `/me` returns
 # (28287291274216517 — an app-scoped identity). Verified 2026-08-26:
 # `/17841438439411131/media` returns the account's posts, and Meta's own
