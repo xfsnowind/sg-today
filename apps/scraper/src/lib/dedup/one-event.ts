@@ -11,6 +11,7 @@ import { spells } from "../category/category-anchor.js";
 import { MONTH_MAP } from "../dates/date-utils.js";
 import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
 import { sgtDate } from "../dates/sgt-time.js";
+import { TOWNS } from "../handlers/singapore-towns.js";
 import {
   alikeInOtherLetters,
   jaccard,
@@ -116,22 +117,10 @@ function communityOf(description: string): string {
  * event: "[MYT GRC - WOODGROVE]" is an outing of the Woodgrove division. A name
  * that is missing here shows a pair twice; it never hides an event.
  */
-const TOWNS = `Admiralty|Aljunied|AMK|Anchorvale|Ang Mo Kio|Ayer Rajah|Bedok|Bendemeer|Bidadari
-  |Bishan|Boon Lay|Braddell Heights|Brickland|Buangkok|Bukit Batok|Bukit Gombak|Bukit Panjang
-  |Bukit Timah|Buona Vista|Cairnhill|Canberra|Cashew|CCK|Changi|Changkat|Cheng San|Choa Chu Kang
-  |Chong Pang|Chua Chu Kang|Ci Yuan|Clementi|Compassvale|Eunos|Fengshan|Fernvale|Fuchun|Gek Poh
-  |Geylang Serai|Geylang|Harbourfront|Henderson|Hillview|Hong Kah|Hougang|Hwi Yoh|Jalan Besar
-  |Jalan Kayu|Joo Chiat|Jurong Spring|Jurong|Kaki Bukit|Kallang|Kampong Chai Chee|Kampong Glam
-  |Kampong Ubi|Katong|Keat Hong|Kebun Baru|Kembangan|Kim Seng|Kolam Ayer|Kovan|Kreta Ayer|Leng Kee
-  |Limbang|MacPherson|Marine Parade|Marsiling|Marymount|Mountbatten|Nanyang|Naval Base|Nee Soon
-  |Novena|Pasir Ris|Paya Lebar|Pek Kio|Pioneer|Potong Pasir|Punggol|Queenstown|Radin Mas|Rivervale
-  |Sembawang|Seletar|Sengkang|Senja|Serangoon|Siglap|Simei|Taman Jurong|Tampines Boulevard|Tampines
-  |Tanglin|Tanjong Pagar|Teck Ghee|Telok Blangah|Tengah|Thomson|Tiong Bahru|Toa Payoh|Ulu Pandan
-  |West Coast|Whampoa|Woodgrove|Woodlands|YCK|Yew Tee|Yio Chu Kang|Yishun|Yuhua|Zhenghua`;
 const BODIES =
   "RN|RCs?|NC|CCs?|CSN|CCC|CCMC|CACC|MAEC|IAECs?|SCEC|AAC|WEC|YN|C2E|GRC|SMC|Community (?:Club|Centre)|" +
   "Residents.{0,3} Network|residents?|constituency|division|zones?|north|south|east|west|central";
-const COMMUNITY = new RegExp(String.raw`\b(?:${TOWNS.replace(/\s*\n\s*/g, "")}|${BODIES})\b`, "gi");
+const COMMUNITY = new RegExp(String.raw`\b(?:${TOWNS}|${BODIES})\b`, "gi");
 
 const DAY = String.raw`\d{1,2}(?:st|nd|rd|th)?`;
 /** "11 September 2026", "5 - 26 Dec", "9Sept2026", "July 2026", "20261224", "27/12/2026", "Sat", "9am". */

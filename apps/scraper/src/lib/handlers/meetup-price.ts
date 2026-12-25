@@ -34,7 +34,9 @@ const LABEL_RE = new RegExp(
 );
 
 // Who pays, where the text says that the others do not: "Ladies — FREE ENTRY", "Gents — SGD 20".
-const WHO_PAYS_RE = /\b(?:Ladies|Women|Gents?|Gentlemen|Men|Guys)\b\s*[:：]?\s*/gi;
+// The words are common, so the amount must follow at once, and be no money that they raised.
+const WHO_PAYS_RE =
+  /\b(?:Ladies|Women|Gents?|Gentlemen|Men|Guys)\b[\s*]*[:：–—-][\s*]*(?=(?:S?\$|SGD)\s*\d[\d,.]*(?![\d,.]| (?:(?:was|were) )?raised\b))/gi;
 
 // Explicit currency markers that anchor a number we should accept.
 //   $12  S$12  SGD 12  SGD12   (decimals, optional spaces)
