@@ -120,7 +120,7 @@ Budgets are hard (`../_shared/caption-limits.md`, `social:caption-lint` backstop
   #SGWeekendPlans #SingaporeLocal`. The hook names the theme in its
   `instagramTitleHint` (`THEMES`) plus count / date — never a frame drawn from the
   picks (`direct-design.md` §3).
-- **No Facebook caption.** Facebook is per-group posts for the weekend, written by
+- **No Facebook caption.** Facebook is per-group posts for the week or weekend, written by
   `/sg-today-fb-groups`; the old `facebook/{theme}/caption.md` (Page + Group post
   reusing this reel) is no longer written.
 

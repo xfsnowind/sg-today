@@ -29,8 +29,8 @@ measure against it).
 | `friday night` / `tonight` / `周五晚` | `friday-night` | tonight — the publish day 17:00 to midnight | all | balanced (+2 night-out title lift, `nightOutBonus`) |
 | `next week` | `next-week` | next-week | all | balanced |
 
-Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is a soft +1,
-never a filter or a quota — ship whatever the ranking produces, and never headline
+Source of truth: `THEMES` in `apps/scraper/src/social/types.ts`. Free is at most a
+soft +1 (0 where the bias is value), never a filter or a quota — ship whatever the ranking produces, and never headline
 a price claim (免费 / 0元) the carousel does not deliver.
 
 **weekend-essentials publishes on Saturday 09:00 on RedNote, once** (owner's call,
@@ -147,7 +147,7 @@ one fixed set. Write each caption from the plan in `_persist.json` `variety`:
   bilingual title duplication. Plain text only (no markdown).
 - **Hook — `hook_style`** (`HOOK_STYLES`: scene / data / suspense / exclamation /
   question), then a personal tip only this week's events could give.
-- **Burned phrases fail the lint:** `排好` in any form (按时间排好 / 帮你排好 / 一周排好),
+- **Burned phrases fail the lint:** `排好` (按时间排好 / 帮你排好 / 一周排好; only `安排好` passes),
   `收藏起来照着走`, `先别刷手机`, `挑一个就出门`. The opening clause and the closing
   line must not repeat any RN post within 7 days — reword the 收藏 CTA every time.
 - **No URL anywhere** — no `sgtoday.sg`, no `www.`, no `https://`, no bare
