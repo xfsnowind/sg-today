@@ -51,6 +51,7 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import { FEE_CONTEXT_RE, FREE_ADMISSION_RE } from "../lib/handlers/_price-base.js";
 import { extractLabelledPrice } from "../lib/handlers/meetup-price.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
 import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
@@ -351,32 +352,65 @@ export function filterSeriesParents(entries: LumaEventEntry[]): LumaEventEntry[]
   return entries.filter((e) => (e.event.event_type ?? "") !== "series");
 }
 
-/**
- * A page that collects names for something later: "Waitlist: <a workshop>", "<a meetup> - Call For
- * Interest". Luma wants a date on every page, so the host wrote one on which nothing happens (#891).
- */
-const COLLECTS_NAMES =
-  /\bwait[- ]?list\b(?!\s+(?:only|open)\b)|\b(?:call for|expressions? of|register (?:your )?) ?interest\b|\binterest check\b/i;
-const IN_BRACKETS = /\([^()]*\)|\[[^[\]]*\]/g;
+/** What a run has to know of an event besides its row. */
+type LumaRow = ScraperEvent & {
+  /**
+   * Whether its page only collects names for something later: null as long as the page does not
+   * tell. Only for a title that can be of such a page.
+   */
+  _onlyNames?: boolean | null;
+};
 
 /**
- * Drop the pages that are no event, and name them in the digest. Only the title counts: a text says
- * that a full event has a waitlist, and "[Waitlist]" behind the name of an event says so too.
+ * "Waitlist: <a workshop>", "<a meetup> - Call For Interest". Luma wants a date on every page, so the
+ * host wrote one on which nothing happens (#891). But "Building a Waitlist That Converts" is a talk
+ * and "Founders Dinner - Waitlist" is a full dinner, so a title only says which pages to look at.
  */
-function dropPagesForNames(entries: LumaEventEntry[]): LumaEventEntry[] {
-  return entries.filter(({ api_id, event }) => {
-    const name = event.name ?? "";
-    if (!COLLECTS_NAMES.test(name.replace(IN_BRACKETS, " "))) return true;
+const MAY_COLLECT_NAMES =
+  /\bwait[- ]?list\b|\b(?:call for|expressions? of|register (?:your )?) ?interest\b|\binterest check\b/i;
+
+/** What such a page opens with: "this is an interest check", "Register here to hear when new dates are announced". */
+const ASKS_FOR_A_NAME =
+  /\bthis is (?:just |only )?an? (?:interest check|call for interest|wait[- ]?list)\b|\b(?:hear|know|notified|informed|told) when (?:the )?(?:new|next) (?:dates?|sessions?|workshops?|events?)\b|\bleave your (?:details|name|e-?mail|contacts?)\b/i;
+const OPENING = 200;
+
+/**
+ * Whether the page is no event: anybody can still register, and its first lines say that this only
+ * leaves a name. One that is full is an event, whatever its waitlist is called. Null when the page
+ * does not tell.
+ */
+function onlyCollectsNames(ld: JsonLdEvent | null): boolean | null {
+  const offers = [ld?.offers ?? []].flat() as Array<{ availability?: string }>;
+  if (offers.some(({ availability }) => availability?.endsWith("/SoldOut"))) return false;
+  const isOpen =
+    offers.length > 0 && offers.every(({ availability }) => availability?.endsWith("/InStock"));
+  return (isOpen && ASKS_FOR_A_NAME.test((ld?.description ?? "").slice(0, OPENING))) || null;
+}
+
+/** Drop the pages that are no event. The digest names them, and those that may be none. */
+function dropPagesForNames(events: LumaRow[]): LumaRow[] {
+  return events.filter(({ _onlyNames: onlyNames, source_id, source_url, title }) => {
+    if (onlyNames === undefined || onlyNames === false) return true;
     recordStructureWarning({
       source: "luma",
-      selector: "pages that only collect names",
-      detail: `${event.api_id ?? api_id} only collects names, so it is not on the site`,
-      subject: event.api_id ?? api_id,
-      url: `${DETAIL_BASE}/${event.url}`,
-      sample: name,
-      kind: "no-event",
+      subject: source_id,
+      url: source_url ?? undefined,
+      sample: title,
+      ...(onlyNames
+        ? {
+            selector: "pages that only collect names",
+            detail: `${source_id} only collects names, so it is not on the site`,
+            kind: "no-event",
+          }
+        : {
+            selector: "pages that may only collect names",
+            detail:
+              `${source_id} may only collect names for a later event, but its page did not say so, ` +
+              "so it is on the site",
+            kind: "unwritten",
+          }),
     });
-    return false;
+    return !onlyNames;
   });
 }
 
@@ -460,14 +494,23 @@ function feeOfTickets(types: LumaTicketType[]): Fee | null {
 }
 
 /**
- * The fee in the text of an event. Only a labelled one ("Class Fee: $45"): of the other amounts in
- * the texts of 2026-12-25 one was for a gift to bring and one for a robbery in a play.
+ * A line that only says what the event costs: "Class Fee: $45 per class", or the amount on the next
+ * line. Of the other amounts in the texts of 2026-12-25 one was for a gift to bring and one for a
+ * robbery in a play. A fee for not showing up, a drink and another event have a label of their own.
  */
-function feeInText(text: string): Fee | null {
-  const fee = extractLabelledPrice(text);
-  return fee && !fee.isFree
-    ? { price_min: fee.min, price_max: fee.max, currency: fee.currency }
-    : null;
+const FEE_LINE =
+  /^[^\p{L}\p{N}\n]*(?:(?:class|course|workshop|session|lesson|event|entry|entrance|admission|ticket|participation|registration|programme?) )?(?:fees?|price|cost|charges?|tickets?|entry|admission)[ *]*[:：][\s*]*(?:S?\$|SGD)\s*\d.*/gimu;
+
+/**
+ * The fee in the text of an event, null without one. "unclear" when the text also says that the event
+ * is free, or that the money comes back: luma says free too, so neither is written.
+ */
+function feeInText(text: string): Fee | null | "unclear" {
+  const lines = text.match(FEE_LINE)?.join("\n");
+  if (!lines) return null;
+  const fee = extractLabelledPrice(lines);
+  if (!fee || FEE_CONTEXT_RE.test(lines) || FREE_ADMISSION_RE.test(text)) return "unclear";
+  return fee.isFree ? null : { price_min: fee.min, price_max: fee.max, currency: fee.currency };
 }
 
 /**
@@ -482,6 +525,7 @@ function takeFee(event: ScraperEvent, ld: JsonLdEvent | null, tickets: unknown):
   const fee =
     (isListedFree ? null : feeOfTickets(tickets as LumaTicketType[])) ??
     feeInText(ld.description ?? "");
+  if (fee === "unclear") return;
   Object.assign(event, fee, { is_free: fee === null });
   delete event._feeUnread;
 }
@@ -501,12 +545,14 @@ function pageData(html: string): Record<string, unknown> {
  * feature-window trap), and its fee where the listing gives none.
  */
 export async function enrichFromDetailJsonLd(
-  events: ScraperEvent[],
+  events: LumaRow[],
   fetchFn?: typeof fetch,
 ): Promise<number> {
   const unpriced: Array<{ event: ScraperEvent; data: Record<string, unknown> }> = [];
-  // What a run leaves out starts last, so it has its turn on a later day.
-  const startOf = (ev: ScraperEvent) => Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
+  // What a run leaves out starts last, so it has its turn on a later day. A page that says whether
+  // there is an event at all comes first.
+  const startOf = (ev: LumaRow) =>
+    ev._onlyNames === null ? 0 : Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
   const soonestFirst = [...events].sort((a, b) => startOf(a) - startOf(b));
   const { corrected } = await overrideFromDetailJsonLd(
     soonestFirst,
@@ -528,7 +574,8 @@ export async function enrichFromDetailJsonLd(
           `read ${read} event pages before ${why}, so the start times and the fees of the rest are ` +
           "not checked this run",
       }),
-      onPage: (event, ld, html) => {
+      onPage: (event: LumaRow, ld, html) => {
+        if (event._onlyNames === null) event._onlyNames = onlyCollectsNames(ld);
         if (!event._feeUnread) return;
         const data = pageData(html);
         unpriced.push({ event, data });
@@ -564,7 +611,7 @@ async function collectLuma(): Promise<PartlyCollected | null> {
         "(category feeds are radius-based)",
     );
   }
-  const entries = dropPagesForNames(filterSeriesParents(local));
+  const entries = filterSeriesParents(local);
   console.log(
     `[luma] Found ${entries.length} events from luma.com/singapore + ` +
       `${CATEGORY_SLUGS.length} category pages`,
@@ -572,13 +619,19 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   if (entries.length === 0) return null;
 
-  const allEvents: ScraperEvent[] = entries.map((entry) => {
+  const listed: LumaRow[] = entries.map((entry) => {
     const event = normalizeEvent(entry);
     if (event.price_min != null) return event;
-    return { ...event, is_free: entry.ticket_info?.is_free === true, _feeUnread: true };
+    return {
+      ...event,
+      is_free: entry.ticket_info?.is_free === true,
+      _feeUnread: true,
+      ...(MAY_COLLECT_NAMES.test(event.title) && { _onlyNames: null }),
+    };
   });
 
-  if (!refused) await enrichFromDetailJsonLd(allEvents);
+  if (!refused) await enrichFromDetailJsonLd(listed);
+  const allEvents = dropPagesForNames(listed);
   // The listing calls a class free whose fee goes to the host, so its word is not enough.
   for (const event of allEvents) if (event._feeUnread) event.is_free = false;
 
