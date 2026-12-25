@@ -56,8 +56,6 @@ export interface EventFilters {
    * `dbMatchCount` has the sessions on the first page only.
    */
   part?: ViewPart;
-  /** False with `part: "starting"` leaves its sessions out, for a caller that has read them. */
-  withSessions?: boolean;
   /**
    * Restrict to these scraper sources. /exhibitions reads only the sources
    * that can list an exhibition (#79).
@@ -109,7 +107,6 @@ export function planEventRead(filters: EventFilters, now: Date): ReadPlan {
     limit = 30,
     fetchAll = false,
     part = null,
-    withSessions = true,
     source = null,
   } = filters;
   const common = {
@@ -148,7 +145,7 @@ export function planEventRead(filters: EventFilters, now: Date): ReadPlan {
   // so a later page would list them again. It asks for their number instead, to
   // keep `dbMatchCount` the same, except for a part, whose number nobody reads.
   const firstPage = offset === 0;
-  const readsSessions = part === null || (part === "starting" && firstPage && withSessions);
+  const readsSessions = part === null || (part === "starting" && firstPage);
 
   return {
     ...common,
