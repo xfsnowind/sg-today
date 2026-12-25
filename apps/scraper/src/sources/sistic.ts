@@ -25,6 +25,7 @@ import {
   type RunBounds,
   type SisticEvent,
 } from "../lib/handlers/sistic-listing.js";
+import { keepStopsInSingapore, placeOf } from "../lib/handlers/sistic-place.js";
 import { sisticDetailPriceFloor } from "../lib/handlers/sistic-price.js";
 import {
   fetchJsonRecorded,
@@ -121,8 +122,12 @@ function usableTotal(raw: unknown, rowsOnPage: number): number | null {
 /** One event of the listing, and what this run has read of it so far. */
 export interface SisticRow {
   event: ScraperEvent;
-  /** The run by the listing. */
+  /** The run by the listing, or for a tour that of its stops in Singapore. */
   bounds: RunBounds;
+  /** The tag of the listing: "Japan". */
+  tag?: string | null;
+  /** Why it is not for the site (#872): it is abroad, or on a day in Singapore that cannot be read. */
+  leftOut?: "abroad" | "day unread";
   /** The run by its page, when that is another one. */
   run?: PageRun | null;
   /**
@@ -217,10 +222,13 @@ export async function fetchDetailTime(
 ): Promise<ScheduleResult | null> {
   try {
     const alias = row.event.source_id;
-    const detail = await getDetail(alias);
-    row.unread = !detail;
-    if (!detail) return null;
-    row.detail = detail;
+    const page = await getDetail(alias);
+    row.unread = !page;
+    if (!page) return null;
+    row.detail = page;
+    keepSingapore(row);
+    if (row.leftOut) return null;
+    const { detail } = row;
     row.run = pageRun(row.event, detail, row.bounds);
     if (row.run) applyPageRun(row.event, row.run);
     const bounds = row.run?.bounds ?? row.bounds;
@@ -235,6 +243,46 @@ export async function fetchDetailTime(
     // swallow errors for individual detail fetches
   }
   return null;
+}
+
+/** Mark a row that is not in Singapore, and keep of a tour its stops in Singapore (#872). */
+function keepSingapore(row: SisticRow): void {
+  const { event, tag, detail } = row;
+  const place = placeOf(event.source_id, tag, detail?.venue_name);
+  if (place.is === "abroad") row.leftOut = "abroad";
+  if (place.is !== "both") return;
+  const part = detail && keepStopsInSingapore(event, detail, place.stops);
+  if (part) Object.assign(row, part, { needsAutoFix: false });
+  else row.leftOut = "day unread";
+}
+
+/** Name in the digest the rows that are not for the site, and return the others. */
+function withoutLeftOut(rows: readonly SisticRow[]): SisticRow[] {
+  for (const { event, tag, detail, leftOut } of rows) {
+    if (!leftOut) continue;
+    const { source_id: subject, title, description, source_url } = event;
+    const about = { source: "sistic", subject, url: source_url ?? undefined };
+    if (leftOut === "abroad") {
+      recordStructureWarning({
+        ...about,
+        selector: "shows outside Singapore",
+        detail: `${subject} is outside Singapore, so it is not on the site`,
+        sample: `${title} (${[description, tag].filter(Boolean).join(", ")})`,
+        kind: "overseas",
+      });
+    } else {
+      recordStructureWarning({
+        ...about,
+        selector: "shows in Singapore of a tour",
+        detail:
+          `${subject} is in Singapore and abroad, but no day in Singapore could be read, ` +
+          "so it is not on the site",
+        sample: textLines(detail?.venue_name?.description ?? "").join("; "),
+        kind: "unwritten",
+      });
+    }
+  }
+  return rows.filter((row) => !row.leftOut);
 }
 
 /**
@@ -823,6 +871,7 @@ async function listSistic(): Promise<{
       rows.push({
         event: sisticListingToEvent(ev, sourceId, title, times),
         bounds: { startDate: ev.start_date, endDate: ev.end_date },
+        tag: ev.tag_name,
         needsAutoFix: times.missed,
       });
     }
@@ -873,8 +922,8 @@ async function collectSistic(
   getDetail: GetDetail,
   gone: ReadonlySet<string>,
 ): Promise<Collected | null> {
-  const { rows, listedIds, coverage } = await listSistic();
-  if (rows.length === 0) {
+  const { rows: listed, listedIds, coverage } = await listSistic();
+  if (listed.length === 0) {
     return null;
   }
 
@@ -892,7 +941,10 @@ async function collectSistic(
     `[sistic] ${knownOnSaleIds.size} events already have a release time — skipping their detail fetch`,
   );
 
-  await enrichWithDetailTimes(rows, knownOnSaleIds, getDetail);
+  await enrichWithDetailTimes(listed, knownOnSaleIds, getDetail);
+  // Without its page, the id and the tag of a row still say that it is abroad.
+  for (const row of listed) if (!row.detail) keepSingapore(row);
+  const rows = withoutLeftOut(listed);
 
   // After enrichment: detail payloads now exist. Assign rather than spread at
   // construction time — the insert objects were built before any detail was
@@ -1045,6 +1097,7 @@ async function collectSistic(
     events: writable,
     // Not the ids of `live`: an event dropped as expired is still listed.
     listedIds,
+    leftOut: new Set(listed.filter((row) => row.leftOut).map((row) => row.event.source_id)),
     coverage,
     // Their sessions are in the database, and none is on the event: persisting them
     // would clear `is_recurring`.
