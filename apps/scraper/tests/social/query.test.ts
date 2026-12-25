@@ -254,7 +254,8 @@ describe("formatEventPrice", () => {
   it("names a non-SGD currency", () => {
     expect(formatEventPrice(false, 9, 53, "USD")).toBe("US$9–US$53");
     expect(formatEventPrice(false, 7, 7, "AUD")).toBe("A$7");
-    expect(formatEventPrice(false, 10, 20, "EUR")).toBe("EUR 10–EUR 20");
+    expect(formatEventPrice(false, 10, 20, "EUR")).toBe("€10–€20");
+    expect(formatEventPrice(false, 300, 300, "THB")).toBe("THB 300");
   });
 
   // 2026-10-07 family posts printed "$29–$52.2".
