@@ -16,6 +16,7 @@ import {
   removeRuns,
   runWeeks,
   sha,
+  WEB_ACCESS,
   type Run,
   type RunOptions,
   type Scenario,
@@ -73,13 +74,27 @@ type Published = Record<string, { status: string; at: string; error?: string }>;
  * Arm `posts` (each `[group, slot]`, in schedule order) in one week and run
  * `--due` once. `edited` posts change after arming.
  */
-function runDue(posts: Array<[N, string]>, scenario: Scenario, edited: N[] = []): Run {
+function runDue(
+  posts: Array<[N, string]>,
+  scenario: Scenario,
+  edited: N[] = [],
+  webAccess?: RunOptions["webAccess"],
+): Run {
   const files: WeekFiles = {
     "_schedule.json": posts.map(([n, at]) => ({ file: fileOf(n), at, sha: sha(md(n)) })),
   };
   for (const [n] of posts)
     files[fileOf(n)] = edited.includes(n) ? md(n).replace("Jazz", "Blues") : md(n);
-  return runWeeks("social-fb-publish.ts", ["--due"], { [WEEK]: files }, { now: NOW, scenario });
+  return runWeeks(
+    "social-fb-publish.ts",
+    ["--due"],
+    { [WEEK]: files },
+    {
+      now: NOW,
+      scenario,
+      webAccess,
+    },
+  );
 }
 const published = (r: Run, week = WEEK) => r.json<Published>(week, "_published.json");
 
@@ -180,6 +195,28 @@ describe("social:fb-publish --due", () => {
     expect(notices(r)).toEqual([
       expect.stringMatching(/browser not reachable .*with title "FB post held"/),
     ]);
+  });
+
+  it("starts the proxy with the newest installed web-access", () => {
+    const versions = { "2.5.4": true, "2.6.0": true, "2.10.0": true, "2.11.0": false };
+    const r = runDue([[1, DUE]], "no-browser", [], versions);
+
+    expectContained(r);
+    expect(of(r, "check-deps")).toEqual([
+      expect.objectContaining({ script: `${WEB_ACCESS}/2.10.0/scripts/check-deps.mjs` }),
+    ]);
+  });
+
+  it("holds the post and names the plugin when web-access is not installed", () => {
+    const r = runDue([[1, DUE]], "no-browser", [], {});
+
+    expect(r.status).toBe(0);
+    expectContained(r);
+    expect(of(r, "check-deps")).toEqual([]);
+    expect(published(r)).toBeNull();
+    expect(r.lines[0]).toMatch(
+      /hold 1-group-1\.md: browser not reachable \(web-access is not installed in /,
+    );
   });
 });
 

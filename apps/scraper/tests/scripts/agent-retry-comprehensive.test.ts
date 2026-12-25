@@ -25,6 +25,8 @@ interface Case {
   page?: Page;
   /** The page's text, read by the script that runs in the page. */
   text?: string;
+  /** What SISTIC's event-detail API says of it. */
+  sistic?: Record<string, string | null>;
   reasons?: string[];
   row?: Record<string, unknown>;
   outcome: Record<string, string>;
@@ -173,9 +175,69 @@ const CASES: Case[] = [
   {
     id: "sistic-api",
     source: "sistic",
+    sistic: {
+      event_date: "Sun, 30 May 2027",
+      start_date: "Sun, 30 May 2027",
+      end_date: "Sun, 30 May 2027",
+      min_price: "38",
+      max_price: "88",
+    },
     reasons: [...DATE, ...PRICE],
     row: { stored_price_min: 38, stored_price_max: 88 },
     outcome: { datetime_issue: "correct", price_issue: "price_correct" },
+    notes: "sistic API probed",
+  },
+  {
+    id: "sistic-daily",
+    source: "sistic",
+    sistic: {
+      event_date: "Daily",
+      start_date: "Sun, 30 May 2027",
+      end_date: "Wed, 30 Jun 2027",
+    },
+    outcome: confirmed,
+    notes: "sistic event_date='Daily/Ongoing'",
+  },
+  {
+    id: "sistic-run",
+    source: "sistic",
+    sistic: {
+      event_date: "Sun, 30 May - Sat, 05 Jun 2027",
+      start_date: "Sun, 30 May 2027",
+      end_date: "Sat, 05 Jun 2027",
+    },
+    outcome: confirmed,
+    notes: "sistic API probed",
+  },
+  {
+    id: "sistic-wheelchair-tier",
+    source: "sistic",
+    sistic: {
+      min_price: "38",
+      max_price: "88",
+      ticket_pricing: "<p>Standard: S$88, S$52<br />Wheelchair : S$38</p>",
+    },
+    reasons: PRICE,
+    row: { stored_price_min: 52, stored_price_max: 88 },
+    outcome: { price_issue: "price_correct" },
+    notes: "sistic API probed",
+  },
+  {
+    id: "sistic-lowest-price-only",
+    source: "sistic",
+    sistic: { min_price: "30", max_price: null },
+    reasons: PRICE,
+    row: { stored_price_min: 30, stored_price_max: null },
+    outcome: { price_issue: "price_correct" },
+    notes: "sistic API probed",
+  },
+  {
+    id: "sistic-free",
+    source: "sistic",
+    sistic: { min_price: "0", max_price: "0" },
+    reasons: PRICE,
+    row: { stored_price_min: 20, stored_price_max: 20 },
+    outcome: { price_issue: "is_free_mismatch" },
     notes: "sistic API probed",
   },
   {
@@ -250,8 +312,11 @@ async function answer(input: string, init?: RequestInit): Promise<Response> {
   if (url.host === "localhost:3456") {
     const target = url.searchParams.get("target")!;
     if (url.pathname === "/new") {
-      opened.push(url.searchParams.get("url")!);
-      return Response.json({ targetId: url.searchParams.get("url") });
+      // Since web-access 2.5.3: POST, with the address as the body.
+      if (init?.method !== "POST")
+        return Response.json({ error: "POST the URL in the body" }, { status: 400 });
+      opened.push(String(init.body));
+      return Response.json({ targetId: String(init.body) });
     }
     if (url.pathname === "/close") {
       closed.push(target);
@@ -262,7 +327,7 @@ async function answer(input: string, init?: RequestInit): Promise<Response> {
     return Response.json({ value: JSON.stringify({ ...EMPTY_PAGE, ...page }) });
   }
   if (url.host === "cms.sistic.com.sg")
-    return Response.json({ event_date: "30 May 2027", tickets: [{ price: "38" }, { price: 88 }] });
+    return Response.json(CASES.find((c) => c.id === url.searchParams.get("code"))!.sistic);
   if (url.host === "www.eventbriteapi.com")
     return Response.json({
       start: { utc: "2027-05-30T11:00:00Z" },
@@ -330,13 +395,13 @@ describe("agent-retry-comprehensive", () => {
   });
 
   it("counts what it tried and what came of it", () => {
-    expect(output.total_attempted).toBe(25);
-    expect(output.counts).toEqual({ skipped: 1, sistic: 1, eventbrite: 1, meetup: 1, cdp: 20 });
+    expect(output.total_attempted).toBe(30);
+    expect(output.counts).toEqual({ skipped: 1, sistic: 6, eventbrite: 1, meetup: 1, cdp: 20 });
     expect(output.verdict_counts).toEqual({
-      dt_correct: 12,
+      dt_correct: 14,
       dt_perm: 10,
-      px_correct: 4,
-      px_is_free_mismatch: 1,
+      px_correct: 6,
+      px_is_free_mismatch: 2,
       px_perm: 2,
       occ_empty: 0,
       occ_perm: 0,

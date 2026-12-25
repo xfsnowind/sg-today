@@ -76,7 +76,11 @@ export interface RunOptions {
   readOnly?: { week: string; file?: string };
   /** Go on in this earlier run's folder. A lock it left is as old as that run. */
   after?: Run;
+  /** The web-access versions in the plugin cache. One that is `false` lacks the check-deps script. */
+  webAccess?: Record<string, boolean>;
 }
+/** Under the home folder, one folder per version. */
+export const WEB_ACCESS = ".claude/plugins/cache/web-access/web-access";
 
 /**
  * Write `weeks` (folder name → files) into a fresh temp copy, or into the
@@ -88,7 +92,7 @@ export function runWeeks(
   script: "social-fb-publish.ts" | "social-fb-lint.ts",
   args: string[],
   weeks: Record<string, WeekFiles>,
-  { now, scenario = "post", during, readOnly, after }: RunOptions,
+  { now, scenario = "post", during, readOnly, after, webAccess = { "2.6.0": true } }: RunOptions,
 ): Run {
   const root = after?.root ?? realpathSync(mkdtempSync(join(tmpdir(), "fb-publish-")));
   const groups = join(root, "output", "social", "fb-groups");
@@ -109,6 +113,11 @@ export function runWeeks(
     writeFileSync(join(root, "package.json"), '{ "type": "module" }\n');
     mkdirSync(join(root, "tmp"));
     mkdirSync(groups, { recursive: true });
+    for (const [version, complete] of Object.entries(webAccess)) {
+      const scripts = join(root, WEB_ACCESS, version, "scripts");
+      mkdirSync(scripts, { recursive: true });
+      if (complete) writeFileSync(join(scripts, "check-deps.mjs"), "");
+    }
   }
   for (const [week, files] of Object.entries(weeks)) {
     mkdirSync(path(week), { recursive: true });
