@@ -363,7 +363,7 @@ export type AbandonedPair = AbandonedRow & {
 };
 
 /** Entities first (stored titles carry `&#039;`, `&lt;`), then accents and punctuation. */
-function normaliseTitle(t: string): string {
+export function normaliseTitle(t: string): string {
   return t
     .replace(/&#0?39;|&apos;/g, "'")
     .replace(/&lt;/g, "<")

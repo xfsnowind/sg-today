@@ -185,7 +185,7 @@ export function jssItemToEvent(item: JssEventItem): ScraperEvent | null {
   const endRaw = jssEnd(item);
   const startTime = parseSentosaDate(startRaw, title);
   if (startTime === null) return null; // The digest names it.
-  const endTime = endRaw ? parseSentosaEnd(endRaw, title) : null;
+  const endTime = endRaw ? parseSentosaEnd(endRaw, title, startTime) : null;
 
   const rawImage = firstString(f.image?.src ?? f.imageUrl?.value ?? item.imageUrl);
   const imageUrl = rawImage
@@ -254,7 +254,7 @@ export function apiEventToEvent(ev: SentosaEvent): ScraperEvent | null {
     title: ev.eventName,
     description: rawDescription,
     start_time: startTime,
-    end_time: ev.endDate ? parseSentosaEnd(ev.endDate, ev.eventName) : null,
+    end_time: ev.endDate ? parseSentosaEnd(ev.endDate, ev.eventName, startTime) : null,
     _categoryHint: [venueHint, categoryHint].filter(Boolean).join(" "),
     is_free: isFree,
     is_sold_out: false,

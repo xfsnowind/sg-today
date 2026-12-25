@@ -5,6 +5,8 @@ import { type FetchFailure, recordSweepFailures } from "../lib/health/fetch-fail
 import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { sgtDate } from "../lib/dates/sgt-time.js";
+import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { parseSitemapXml } from "../lib/fetch/sitemap-parser.js";
 import { isSentosaDay } from "../lib/handlers/sentosa.js";
 import {
@@ -29,6 +31,7 @@ import {
   sentosaEventSlug,
   type SentosaPage,
 } from "../lib/handlers/sentosa-page.js";
+import { normaliseTitle } from "../lib/store/abandoned-rows.js";
 import { supabase } from "../lib/store/supabase.js";
 import { fetchAllPages } from "@sg-today/supabase-client";
 import { startOfSgtDay, type ScraperEvent } from "@sg-today/types";
@@ -384,6 +387,8 @@ async function scrapeViaJss(): Promise<ScraperEvent[]> {
 
 const SITEMAP_URL = "https://www.sentosa.com.sg/sitemap.xml";
 const PAGE_CONCURRENCY = 3;
+/** At most one request a second, as `docs/legal-compliance-audit.md` sets for sentosa. */
+const BATCH_PAUSE_MS = PAGE_CONCURRENCY * 1000;
 const DAY_MS = 86_400_000;
 
 /** The sitemap's event pages. Empty when it gave none, which is recorded. */
@@ -411,6 +416,9 @@ async function fetchEventPageUrls(): Promise<string[]> {
   return urls;
 }
 
+/** The event pages by the address the sitemap has for them, which can redirect to `url`. */
+type SitemapPages = Map<string, SentosaPage>;
+
 /** A page that answers 404 is gone, not unread. */
 const isGone = (failure: { status?: number }) => failure.status === 404 || failure.status === 410;
 
@@ -421,21 +429,25 @@ const isGone = (failure: { status?: number }) => failure.status === 404 || failu
  */
 async function readEventPages(
   urls: string[],
-): Promise<{ pages: SentosaPage[]; gone: number; unread: number }> {
-  const pages: SentosaPage[] = [];
+): Promise<{ pages: SitemapPages; gone: number; unread: string[] }> {
+  const pages: SitemapPages = new Map();
   const failed: Array<Omit<FetchFailure, "count">> = [];
   let refused = false;
   for (let i = 0; i < urls.length && !refused; i += PAGE_CONCURRENCY) {
+    if (i > 0) await pauseBetweenPages(BATCH_PAUSE_MS);
     const failedBefore = failed.length;
-    const batch = urls.slice(i, i + PAGE_CONCURRENCY).map((url) =>
-      fetchTextRecorded("sentosa", url, {
-        headers: BROWSER_HEADERS,
-        record: (failure) => failed.push(failure),
-      }),
+    const batch = urls.slice(i, i + PAGE_CONCURRENCY);
+    const answers = await Promise.all(
+      batch.map((url) =>
+        fetchTextRecorded("sentosa", url, {
+          headers: BROWSER_HEADERS,
+          record: (failure) => failed.push(failure),
+        }),
+      ),
     );
-    for (const page of await Promise.all(batch)) {
+    for (const [n, page] of answers.entries()) {
       // After a redirect the page belongs to the address it came from.
-      if (page.ok) pages.push(readSentosaPage(page.finalUrl, page.body));
+      if (page.ok) pages.set(batch[n], readSentosaPage(page.finalUrl, page.body));
     }
     const lost = failed.slice(failedBefore).filter((f) => !isGone(f));
     refused =
@@ -448,18 +460,25 @@ async function readEventPages(
     }
   }
   const gone = failed.filter(isGone).length;
+  const unread = failed.filter((f) => !isGone(f)).map((f) => f.url ?? "");
   recordSweepFailures(failed, urls.length, {
     fewEscalate: refused,
-    answered: pages.length + gone,
+    answered: pages.size + gone,
   });
-  return { pages, gone, unread: failed.length - gone };
+  return { pages, gone, unread };
 }
 
 interface StoredRow {
   source_id: string;
   source_url: string | null;
+  title: string;
+  status: string;
+  start_time: string;
   end_time: string | null;
 }
+
+const isOver = (row: StoredRow) =>
+  !!row.end_time && Date.parse(row.end_time) < startOfSgtDay(new Date()).getTime();
 
 /**
  * The stored rows by their page's slug. An event page does not carry the GUID that the
@@ -473,7 +492,7 @@ async function loadStoredRows(): Promise<Map<string, StoredRow>> {
   const { rows } = await fetchAllPages<StoredRow>(async (offset, pageSize) => {
     const { data, count, error } = await supabase
       .from("events")
-      .select("source_id, source_url, end_time", { count: "exact" })
+      .select("source_id, source_url, title, status, start_time, end_time", { count: "exact" })
       .eq("source", "sentosa")
       .order("id")
       .range(offset, offset + pageSize - 1);
@@ -486,6 +505,46 @@ async function loadStoredRows(): Promise<Map<string, StoredRow>> {
     if (slug && !bySlug.has(slug)) bySlug.set(slug, row);
   }
   return bySlug;
+}
+
+/**
+ * Finds the stored row of an event whose page moved, and files it in `stored` under the
+ * new address as well (#858). Only a row that the site shows counts: on a cancelled one
+ * the event would stay hidden.
+ *
+ * First by redirect: the sitemap still has the row's address, which leads to the page.
+ * Then by title and start day, when exactly one page without a row and one row without a
+ * page have them: a wrong row joins two events, a second row is reported as abandoned.
+ */
+function followMovedPages(
+  stored: Map<string, StoredRow>,
+  pages: SitemapPages,
+  unread: string[],
+  events: ScraperEvent[],
+): void {
+  const shown = new Map([...stored].filter(([, row]) => row.status === "active" && !isOver(row)));
+  // The addresses whose event is still there, or may be.
+  const claimed = new Set(unread.map(sentosaEventSlug));
+  for (const [sitemapUrl, { url }] of pages) {
+    const slug = sentosaEventSlug(url);
+    const oldSlug = sentosaEventSlug(sitemapUrl);
+    if (!slug || !oldSlug) continue; // The address no longer leads to an event.
+    claimed.add(slug).add(oldSlug);
+    const row = shown.get(oldSlug);
+    if (row && !stored.has(slug)) stored.set(slug, row);
+  }
+
+  const nameAndDay = (e: { title: string; start_time: string }) =>
+    `${normaliseTitle(e.title)} ${sgtDate(e.start_time)}`;
+  const left = [...shown].filter(([slug]) => !claimed.has(slug)).map(([, row]) => row);
+  const rowless = events.filter((event) => !stored.has(event.source_id));
+  for (const event of rowless) {
+    const isSame = (e: StoredRow | ScraperEvent) => nameAndDay(e) === nameAndDay(event);
+    const rows = left.filter(isSame);
+    if (rows.length === 1 && rowless.filter(isSame).length === 1) {
+      stored.set(event.source_id, rows[0]);
+    }
+  }
 }
 
 /** Each event under the id its page's row is stored with, if it has one. */
@@ -501,28 +560,30 @@ function withStoredIds(events: ScraperEvent[], stored: Map<string, StoredRow>): 
 /**
  * Compare the pages with the count the site's own listing gives, so a sitemap that stops
  * naming new events does not read as a quiet month. `held` counts the pages not known to
- * be over.
+ * be over. Returns the listing's count, or null when it gives none.
  */
-async function checkAgainstListing(held: number): Promise<void> {
+async function checkAgainstListing(held: number): Promise<number | null> {
   const html = await fetchJssPage();
-  if (html === null) return;
+  if (html === null) return null;
   const placeholders = readJssState<JssState>(html)?.sitecore?.route?.placeholders ?? {};
   const listing = findEventListingComponent(Object.values(placeholders).flat());
   const listed = parseResultCount(listing?.fields?.eventsResults?.resultCount);
-  if (listed !== null && listed <= held) return;
+  if (listed !== null && listed <= held) return listed;
   reportWrongPage(
     "sitemap event pages against EventListing resultCount",
     listed === null
       ? "the events page gives no usable resultCount, so the run cannot tell whether the sitemap names every event"
       : `the events page lists ${listed} events and the sitemap's pages hold ${held}, so the sitemap misses some`,
   );
+  return listed;
 }
 
 /** The events of the sitemap's pages, or null when no page gave one. */
 async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collected | null> {
   const urls = await fetchEventPageUrls();
   if (urls.length === 0) return null;
-  const { pages, gone, unread } = await readEventPages(urls);
+  const { pages: byAddress, gone, unread } = await readEventPages(urls);
+  const pages = [...byAddress.values()];
   reportMissingFields({
     source: "sentosa",
     list: "event page __JSS_STATE__ context.pageData.dataSourceFields",
@@ -530,30 +591,44 @@ async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collec
     events: pages,
     fields: {
       "eventName.value": pageTitle,
-      "startDate.value": pageStart,
-      "endDate.value": pageEnd,
+      "startDate.value": (page) => isSentosaDay(pageStart(page)),
     },
+    optional: { "endDate.value": (page) => isSentosaDay(pageEnd(page)) },
     nameOf: (page) => sentosaEventSlug(page.url) ?? page.url,
   });
 
   const today = startOfSgtDay(new Date()).getTime();
+  const read = pages.map((page) => ({
+    slug: sentosaEventSlug(page.url),
+    event: pageToEvent(page),
+  }));
+  followMovedPages(
+    stored,
+    byAddress,
+    unread,
+    read.flatMap(({ event }) => event ?? []),
+  );
   const events: ScraperEvent[] = [];
   const unwritten = new Set<string>();
   let over = 0;
-  for (const page of pages) {
-    const slug = sentosaEventSlug(page.url);
+  for (const { slug, event } of read) {
     const row = stored.get(slug ?? "");
-    const event = pageToEvent(page);
-    if (!event?.end_time) {
+    if (!event) {
       if (slug) unwritten.add(row?.source_id ?? slug);
       continue;
     }
-    const lastDay = Date.parse(event.end_time);
+    const shown = row && !isOver(row);
+    const storedEnd = shown ? row.end_time : null;
+    // An event that has begun and has no end is off the site. So the stored end stays when
+    // the page gives none, unless the event now starts after it.
+    if (!event.end_time && storedEnd && Date.parse(storedEnd) >= Date.parse(event.start_time)) {
+      event.end_time = storedEnd;
+    }
+    const lastDay = event.end_time ? Date.parse(event.end_time) : Infinity;
     // The listing can still count an event that ended last night.
     if (lastDay < today - DAY_MS) over++;
     // The sitemap keeps past events. One that is over is written only to end a stored
     // row the site still shows (a run cut short).
-    const shown = row && (!row.end_time || Date.parse(row.end_time) >= today);
     if (lastDay >= today || shown) events.push(event);
   }
   console.log(
@@ -561,11 +636,15 @@ async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collec
   );
   if (events.length === 0) return null;
 
-  await checkAgainstListing(urls.length - gone - over);
+  const held = urls.length - gone - over;
+  const listed = await checkAgainstListing(held);
   return {
     events: withStoredIds(events, stored),
     unwritten,
-    coverage: { read: urls.length - unread, total: urls.length, unit: "event pages" },
+    coverage:
+      listed !== null && listed > held
+        ? { read: held, total: listed, unit: "listed events" }
+        : { read: urls.length - unread.length, total: urls.length, unit: "event pages" },
   };
 }
 

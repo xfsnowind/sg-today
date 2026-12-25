@@ -668,19 +668,22 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
   it("waits three seconds between two batches of three pages", async () => {
     vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", undefined);
     onTestFinished(() => void vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "0"));
-    vi.useFakeTimers({ now: Date.now() });
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z") });
     serve(many(7), { listed: 7 });
-    const asked = () => requested().filter((u) => u.includes("/event-")).length;
+    const answer = mockFetch.getMockImplementation()!;
+    const askedAt: number[] = [];
+    mockFetch.mockImplementation((url) => {
+      if (String(url).includes("/event-")) askedAt.push(Date.now());
+      return answer(url);
+    });
 
-    const run = scrapeSentosa();
+    let found: number | undefined;
+    void scrapeSentosa().then((result) => (found = result.found));
+    while (found === undefined) await vi.advanceTimersByTimeAsync(10);
 
-    await vi.advanceTimersByTimeAsync(2_999);
-    expect(asked()).toBe(3);
-    await vi.advanceTimersByTimeAsync(1);
-    expect(asked()).toBe(6);
-    await vi.advanceTimersByTimeAsync(3_000);
-    // No wait after the last batch.
-    expect((await run).found).toBe(7);
+    const seconds = askedAt.map((at) => Math.round((at - askedAt[0]) / 1000));
+    expect(seconds).toEqual([0, 0, 0, 3, 3, 3, 6]);
   });
 
   it("stops asking once the site refuses, and records the pages it left unread", async () => {
