@@ -34,7 +34,15 @@
 //
 // The browser flow only ever opens its own tab and closes it afterwards.
 import { execFileSync } from "node:child_process";
-import { existsSync, globSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  globSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
 import {
   checkWeek,
@@ -78,12 +86,8 @@ import {
 } from "../src/social/fb-page-state.js";
 
 const PROXY = "http://localhost:3456";
-const CHECK_DEPS =
-  process.env.WEB_ACCESS_CHECK_DEPS ??
-  join(
-    process.env.HOME ?? "",
-    ".claude/plugins/cache/web-access/web-access/2.5.4/scripts/check-deps.mjs",
-  );
+/** One folder per installed version. */
+const WEB_ACCESS = join(process.env.HOME ?? "", ".claude/plugins/cache/web-access/web-access");
 const ROOT = resolve(import.meta.dirname, "..", "output/social/fb-groups");
 const LOCK = join(ROOT, ".fb-publish.lock");
 /** When each held post (and a crashed run) last notified: see holdAlertDue. */
@@ -199,12 +203,24 @@ async function proxy(path: string, body?: string): Promise<any> {
 }
 const ev = async (t: string, js: string) => (await proxy(`/eval?target=${t}`, js))?.value;
 
+/** The script that starts the proxy, of the newest web-access that has it. */
+function checkDeps(): string {
+  if (process.env.WEB_ACCESS_CHECK_DEPS) return process.env.WEB_ACCESS_CHECK_DEPS;
+  const versions = existsSync(WEB_ACCESS) ? readdirSync(WEB_ACCESS) : [];
+  const script = versions
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }))
+    .map((version) => join(WEB_ACCESS, version, "scripts/check-deps.mjs"))
+    .find((path) => existsSync(path));
+  if (!script) throw new Error(`web-access is not installed in ${WEB_ACCESS}`);
+  return script;
+}
+
 async function ensureProxy() {
   try {
     await proxy("/health");
     return;
   } catch {
-    execFileSync(process.execPath, [CHECK_DEPS, "--browser", "chrome"], {
+    execFileSync(process.execPath, [checkDeps(), "--browser", "chrome"], {
       stdio: "inherit",
       timeout: 60_000,
     });
