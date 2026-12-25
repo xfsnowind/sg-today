@@ -35,9 +35,9 @@ Two consequences worth internalising:
 - **Never schedule a reel you have not actually watched.** Reading a caption is
   not watching a reel. Open the mp4.
 - **`PUBLISH_ENABLED` decides whether anything is posted.** Unless it is `"1"`,
-  the worker records what it *would* have posted and stops. `wrangler.toml` has
-  carried `"1"` since 2026-08-31, so a plain deploy posts for real; deploy with
-  `--var PUBLISH_ENABLED:0` for a dry run. Tell the user plainly which mode they
+  the worker records what it *would* have posted and stops. `wrangler.toml` and
+  the live worker have carried `"0"` since 2026-12-25 (Instagram is paused); when
+  the owner resumes, set it to `"1"` and redeploy. Tell the user plainly which mode they
   are in — someone who thinks they scheduled a real post and got a dry run will
   find out days later.
 
@@ -312,7 +312,7 @@ curl -sS -X POST "$WORKER_URL/run-due" -H "Authorization: Bearer $SCHEDULE_TOKEN
 ```
 
 **`wrangler deploy` resets the vars to the `wrangler.toml` values**, and
-`PUBLISH_ENABLED` is `"1"` there, although the comment above it says it ships off.
+`PUBLISH_ENABLED` is `"0"` there while Instagram is paused.
 Deploy with the mode you want, `--var PUBLISH_ENABLED:1` or `:0`, then check
 `publishEnabled` in `/status`.
 
