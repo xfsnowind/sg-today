@@ -6246,7 +6246,7 @@
   "structureWarnings": [
     {
       "count": 1,
-      "detail": "asmimmnox2026: the page says \"Daily\", and the listing 2025-12-28. The listing stands, because that is 359 days ago",
+      "detail": "asmimmnox2026: the page says \"Daily\", and the listing 2025-12-28. The listing stands, because its tickets were for the months until 2026-04-30",
       "kind": "unwritten",
       "selector": "run of the page",
       "source": "sistic",

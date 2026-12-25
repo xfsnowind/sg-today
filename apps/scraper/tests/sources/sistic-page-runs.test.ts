@@ -4,6 +4,7 @@
  *
  * The listings and the pages are those of 2026-12-25, cut to the fields that date an event.
  */
+import type { ScraperEvent } from "@sg-today/types";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const db = await vi.hoisted(async () => {
@@ -20,6 +21,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { pageRun } from "../../src/lib/handlers/sistic-detail.js";
 import { parseOccurrenceText } from "../../src/lib/occurrences/occurrence-text-parser.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 
@@ -33,6 +35,8 @@ interface Page {
   publish_end_date_time?: string;
   on_sale_date?: string;
   images?: { full_image: string }[];
+  /** The ticket buttons. The museum has them under a heading for each month. */
+  button_groups?: { title: string; buttons?: { text: string }[] }[];
   /** What the site answers when it is asked for the page. */
   answer?: () => Response;
 }
@@ -373,6 +377,9 @@ describe("SISTIC: a festival beside its shows (#849)", () => {
   });
 });
 
+/** The buttons of a page that sells tickets for these months. */
+const tickets = (...months: string[]) => ({ button_groups: months.map((title) => ({ title })) });
+
 /** `count` days from `first` on. */
 const daysFrom = (first: string, count: number) =>
   Array.from({ length: count }, (_, i) => addDays(first, i));
@@ -386,8 +393,8 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     publish_end_date_time: "2027-12-31T23:59:00",
     on_sale_date: "2026-10-28T10:00:00",
     images: [{ full_image: "/sites/default/files/2026-10/ASM_MTH_1194x556.jpg" }],
+    ...tickets("Dec 2026", "Jan 2027", "Feb 2027"),
   };
-  // Its tickets were on sale two months before.
   const ES_DEVLIN: Page = {
     ...MORE_THAN_HUMAN,
     alias: "asmed2027",
@@ -395,6 +402,7 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     publish_end_date_time: "2027-07-31T23:59:00",
     on_sale_date: "2026-12-23T10:00:00",
     images: [{ full_image: "/sites/default/files/2026-12/ASM_EsDevlin_1194x556.jpg" }],
+    ...tickets("Jan 2027", "Feb 2027"),
   };
   // It left the listing under its own name in July.
   const INSECTS: Page = {
@@ -407,6 +415,7 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     publish_end_date_time: "2027-04-19T23:59:00",
     on_sale_date: "2026-03-04T10:00:00",
     images: [{ full_image: "/sites/default/files/2026-03/ASM_FWIMMFB.jpg" }],
+    ...tickets("Apr 2026", "May 2026"),
   };
   // Open since years, and its picture is of November 2024.
   const LIGHT_CANVAS: Page = {
@@ -417,10 +426,16 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     publish_end_date_time: "2040-01-01T00:00:00",
     on_sale_date: "2026-04-01T10:00:00",
     images: [{ full_image: "/sites/default/files/2024-11/DLC Image (1194 x 556).jpg" }],
+    button_groups: [
+      {
+        title: "Digital Light Canvas",
+        buttons: [{ text: "December 2026" }, { text: "January 2027" }],
+      },
+    ],
   };
   const daysOf = (row?: { shows: string[] }) => row?.shows.map((show) => show.slice(0, 10));
 
-  it.each(["2026-11-01", "2026-12-25", "2027-03-01"])(
+  it.each(["2026-12-01", "2026-12-25", "2027-01-28"])(
     "is on every day from today on, when its day in the listing is past: %s",
     async (today) => {
       expect(await rowAt(`${today}T03:00`, MORE_THAN_HUMAN)).toEqual({
@@ -433,19 +448,92 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
     },
   );
 
+  // It was on from its day in the listing, its last one with a ticket, until 31 March (#863).
   it.each([
-    ["2026-12-25", "2027-02-28"],
-    ["2027-02-27", "2027-02-28"],
-    ["2027-02-28", "2027-02-28"],
-    ["2027-03-10", "2027-03-10"],
-  ])("is not on before that day: on %s the first day is %s", async (today, first) => {
-    const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
-    expect(row!.start).toBe(`${first}T09:00:00+08:00`);
-    expect(daysOf(row)).toEqual(daysFrom(first, 32));
+    ["2027-02-01", 28],
+    ["2027-02-10", 19],
+    ["2027-02-28", 1],
+  ])(
+    "is on until the end of the last month of its tickets: on %s, for %i days",
+    async (today, days) => {
+      const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
+      expect(row).toMatchObject({
+        start: `${today}T09:00:00+08:00`,
+        end: null,
+        is_recurring: true,
+      });
+      expect(daysOf(row)).toEqual(daysFrom(today, days));
+      expect(digest()).toEqual([]);
+    },
+  );
+
+  // Its tickets went on sale on 23 December, with buttons for January. It opens on 23 January.
+  it.each(["2026-12-25", "2027-01-10", "2027-01-31"])(
+    "is not on in the month in which it can open on any day, and the digest says so: on %s",
+    async (today) => {
+      const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
+      expect(row).toMatchObject({ start: "2027-02-01T09:00:00+08:00", is_recurring: true });
+      expect(daysOf(row)).toEqual(daysFrom("2027-02-01", 28));
+      expect(digest()).toEqual([
+        expect.stringMatching(/^asmed2027: .*on which day it opens.* from 2027-02-01$/),
+      ]);
+    },
+  );
+
+  it("is on its day in the listing alone while its only month is the one it opens in", async () => {
+    const page = {
+      ...ES_DEVLIN,
+      alias: "asmfwmthed2027",
+      listed: "Fri, 26 Feb 2027",
+      ...tickets("Jan 2027"),
+    };
+    expect(await rowAt("2026-12-25T03:00", page)).toMatchObject({
+      start: "2027-02-26T09:00:00+08:00",
+      is_recurring: false,
+      shows: [],
+    });
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmfwmthed2027: .*The listing stands.*on which day it opens/),
+    ]);
+  });
+
+  it("is not on its day in the listing when no ticket is for that month, and the digest names it", async () => {
+    const page = { ...MORE_THAN_HUMAN, listed: "Mon, 1 Mar 2027" };
+    expect(daysOf(await rowAt("2027-02-10T03:00", page))).toEqual(daysFrom("2027-02-10", 19));
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmmth2026: .*2027-03-01.*not on the day of the listing/),
+    ]);
+  });
+
+  it("the digest names a ticket button whose month is not read", async () => {
+    const page = { ...MORE_THAN_HUMAN, ...tickets("Dec 2026", "January 2027 - Special Shows") };
+    expect(daysOf(await rowAt("2026-12-25T03:00", page))).toEqual(daysFrom("2026-12-25", 7));
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmmth2026: .*"January 2027 - Special Shows".*is not read/),
+    ]);
+  });
+
+  // No other field says on which days it is open.
+  it.each([
+    ["no buttons", { button_groups: [] }],
+    [
+      "buttons without a month",
+      tickets("Es Devlin: A Memory Palace", "Available from 25 Jan 2027"),
+    ],
+  ])("is on its day in the listing alone with %s, and the digest names it", async (_, change) => {
+    const page = { ...ES_DEVLIN, ...change };
+    expect(await rowAt("2026-12-25T03:00", page)).toEqual({
+      start: "2027-02-28T09:00:00+08:00",
+      end: "2027-02-28T18:00:00+08:00",
+      is_recurring: false,
+      shows: [],
+    });
+    expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*no ticket button has a month/)]);
+    expect(await rowAt("2027-03-01T03:00", page)).toBeUndefined();
   });
 
   it("has the hours of each weekday", async () => {
-    const row = await rowAt("2026-06-01T03:00", INSECTS);
+    const row = await rowAt("2026-06-01T03:00", { ...INSECTS, ...tickets("Jun 2026", "Jul 2026") });
     expect(row!.shows.slice(0, 7)).toEqual([
       "2026-06-01 10:00 19:00",
       "2026-06-02 10:00 19:00",
@@ -471,44 +559,37 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
 
   // Es Devlin's page is up until 31 July. No ticket is sold after that day.
   it("is not on after the last day of its page, also when that is still answered", async () => {
-    expect(daysOf(await rowAt("2027-07-31T03:00", ES_DEVLIN))).toEqual(["2027-07-31"]);
-    expect(await rowAt("2027-08-01T03:00", ES_DEVLIN)).toBeUndefined();
+    const page = { ...ES_DEVLIN, ...tickets("Jul 2027", "Aug 2027") };
+    expect(daysOf(await rowAt("2027-07-31T03:00", page))).toEqual(["2027-07-31"]);
+    expect(await rowAt("2027-08-01T03:00", page)).toBeUndefined();
     expect(digest()).toEqual([
       expect.stringMatching(/^asmed2027: .*its page was up until 2027-07-31/),
     ]);
   });
 
-  // Nobody changes the page of a ticket when its exhibition closes.
-  describe("half a year after that day", () => {
-    it("is on until then", async () => {
-      expect(daysOf(await rowAt("2027-05-01T03:00", MORE_THAN_HUMAN))).toEqual(
-        daysFrom("2027-05-01", 3),
-      );
-    });
-
-    const UP_FOR_YEARS = { ...MORE_THAN_HUMAN, publish_end_date_time: "2029-12-31T23:59:00" };
-    it.each([
-      [MORE_THAN_HUMAN, "2027-05-04", 184],
-      [INSECTS, "2026-12-25", 254],
-      [UP_FOR_YEARS, "2027-05-04", 184],
-      [UP_FOR_YEARS, "2029-10-01", 1065],
-    ])("$alias is not on any more on %s, and the digest names it", async (page, today, days) => {
-      expect(await rowAt(`${today}T03:00`, page)).toBeUndefined();
-      expect(drainStructureWarnings()).toEqual([
-        expect.objectContaining({
-          subject: page.alias,
-          detail: expect.stringMatching(`^${page.alias}: the page says "Daily".* ${days} days ago`),
-          kind: "unwritten",
-        }),
-      ]);
-    });
+  // Nobody changes the page of a ticket when its exhibition closes. It keeps its last months.
+  it.each([
+    ["2027-03-01", "2027-02-28", MORE_THAN_HUMAN],
+    ["2027-03-01", "2027-02-28", ES_DEVLIN],
+    ["2026-06-01", "2026-05-31", INSECTS],
+    ["2026-12-25", "2026-05-31", INSECTS],
+  ])("is not on after its last month: on %s, until %s", async (today, last, page) => {
+    expect(await rowAt(`${today}T03:00`, page)).toBeUndefined();
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        subject: page.alias,
+        detail: expect.stringMatching(`^${page.alias}: the page says "Daily".* until ${last}$`),
+        kind: "unwritten",
+      }),
+    ]);
   });
 
   it.each(["10am - 7pm<br>Closed on Tuesdays", "Opens 15 Mar 2027<br>Daily: 9am-6pm"])(
     "the digest names a page that says Daily, and in its notes: %s",
     async (event_date_notes) => {
-      expect(await rowAt("2026-12-25T03:00", { ...ES_DEVLIN, event_date_notes })).toBeDefined();
-      expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*"closed" or "opens"/)]);
+      const page = { ...MORE_THAN_HUMAN, event_date_notes };
+      expect(await rowAt("2026-12-25T03:00", page)).toBeDefined();
+      expect(digest()).toEqual([expect.stringMatching(/^asmmth2026: .*"closed" or "opens"/)]);
     },
   );
 
@@ -527,9 +608,9 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
       ["its picture is new", { images: MORE_THAN_HUMAN.images }],
       ["it has no picture", { images: [] }],
       ["its page is up for months", { publish_end_date_time: "2027-12-31T23:59:00" }],
-    ])("is on from its day in the listing when %s", async (_, change) => {
-      const row = await rowAt("2026-12-25T03:00", { ...LIGHT_CANVAS, ...change });
-      expect(daysOf(row)).toEqual(daysFrom("2027-02-25", 32));
+    ])("is on in the months of its tickets alone when %s", async (_, change) => {
+      const row = await rowAt("2027-01-10T03:00", { ...LIGHT_CANVAS, ...change });
+      expect(daysOf(row)).toEqual(daysFrom("2027-01-10", 22));
     });
   });
 
@@ -547,6 +628,62 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
       ]);
     },
   );
+});
+
+// The first days that a reader saw were 28 and 29 December 2026, and the last Tuesday was missing.
+describe("SISTIC: a page that has the months of its run (#863)", () => {
+  const TOUR: Page = {
+    alias: "cespw1116",
+    listed: ["Mon, 02 Nov 2026", "Tue, 28 Dec 2027"],
+    event_date: "Jan -  Dec 2027",
+    event_date_notes: "<p>Mon &amp; Tue: 1pm</p>",
+    publish_end_date_time: "2027-12-31T23:59:00",
+  };
+
+  it.each([
+    ["2026-12-26", "2027-01-04"],
+    ["2027-03-03", "2027-03-08"],
+    ["2027-12-28", "2027-12-28"],
+  ])("has the shows of these months, on %s", async (today, next) => {
+    const row = await rowAt(`${today}T03:00`, TOUR);
+    expect(row).toMatchObject({ start: `${next}T13:00:00+08:00`, is_recurring: true });
+    expect(row!.shows).toHaveLength(2 * 52);
+    expect(row!.shows[0]).toBe("2027-01-04 13:00");
+    expect(row!.shows.at(-1)).toBe("2027-12-28 13:00");
+    expect(digest()).toEqual([]);
+  });
+
+  it.each([
+    ["January to March 2027", "2027-01-04", "2027-03-30", "2027-03-31"],
+    ["Jan 2027 - Mar 2027", "2027-01-04", "2027-03-30", "2027-03-31"],
+    ["Nov 2026 - Jan 2027", "2026-11-02", "2027-01-26", "2027-01-31"],
+    ["December &amp; January 2027", "2026-12-01", "2027-01-26", "2027-01-31"],
+    ["February 2027", "2027-02-01", "2027-02-23", "2027-02-28"],
+  ])("reads '%s'", async (event_date, first, last, end) => {
+    const row = (await rowAt("2026-12-26T03:00", { ...TOUR, event_date }))!;
+    expect([row.shows[0], row.shows.at(-1)]).toEqual([`${first} 13:00`, `${last} 13:00`]);
+    expect(row.end).toContain(end);
+  });
+
+  it("has no show outside the run of the listing", async () => {
+    const listed: Page["listed"] = ["Mon, 01 Mar 2027", "Fri, 30 Apr 2027"];
+    const { shows } = (await rowAt("2026-12-26T03:00", { ...TOUR, listed }))!;
+    expect([shows[0], shows.at(-1)]).toEqual(["2027-03-01 13:00", "2027-04-27 13:00"]);
+  });
+
+  it("has no run of its own when the listing has the same months", () => {
+    const event = { source_id: "axs-naruto-2027" } as ScraperEvent;
+    const bounds = { startDate: "Mon, 01 Feb 2027", endDate: "Wed, 30 Jun 2027" };
+    expect(pageRun(event, { event_date: "February 2027 - June 2027" }, bounds)).toBeNull();
+  });
+
+  it("has the run of the listing when that is in none of the months, and the digest names it", async () => {
+    const row = await rowAt("2026-12-26T03:00", { ...TOUR, event_date: "Jan - Oct 2026" });
+    expect(row!.shows.at(-1)).toContain("2027-12-2");
+    expect(digest()).toEqual([
+      expect.stringMatching(/^cespw1116: .*"Jan - Oct 2026".*no day in common/),
+    ]);
+  });
 });
 
 // The page of the second show said that the event had begun hours before.
