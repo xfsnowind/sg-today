@@ -329,6 +329,7 @@ describe("scattered fetch-failure callers", () => {
       "sources/meetup.ts",
       "sources/national-gallery.ts",
       "sources/nparks.ts",
+      "sources/sentosa.ts",
       "sources/sistic.ts",
       "sources/stb.ts",
     ]);

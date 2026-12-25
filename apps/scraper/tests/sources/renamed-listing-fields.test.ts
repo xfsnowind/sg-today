@@ -4,7 +4,8 @@
  * or written as starting at the moment of the run.
  *
  * The listings are the recorded ones with one key renamed. gbtb and the sentosa API have
- * no recorded answer, so theirs are the small ones of `source-pages.ts`.
+ * no recorded answer, so theirs are the small ones of `source-pages.ts`. The event pages
+ * of sentosa, read before its listings, are in `sentosa-event-pages.test.ts`.
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -29,27 +30,43 @@ import {
   numbers,
   SENTOSA_API,
   SENTOSA_PAGE,
+  SENTOSA_SITEMAP,
   sentosaEvent,
   sentosaRefuses,
   siteWith,
 } from "../helpers/source-pages.js";
-import { visit } from "../helpers/stub-site.js";
+import { BAD_ANSWERS, visit as visitSite } from "../helpers/stub-site.js";
 import { renderHealthDigest } from "../lib/render-digest.js";
 
 type Edit = (body: string) => string;
 
-const RECORDED = { nlb: scrapeNLB, onepa: scrapeOnePA, sentosa: scrapeSentosa };
+/** The two sentosa listings are read when the sitemap gives no event page. */
+const RECORDED = {
+  nlb: { recording: "nlb", scrape: scrapeNLB },
+  onepa: { recording: "onepa", scrape: scrapeOnePA },
+  sentosa: { recording: "sentosa-fallback", scrape: scrapeSentosa },
+};
 type Recorded = keyof typeof RECORDED;
+
+/** Without what every run on sentosa's fallback says: no sitemap, no abandoned-row check. */
+const ofListing = (warnings: StructureWarning[]) =>
+  warnings.filter((w) => w.url !== SENTOSA_SITEMAP && !w.skippedCheck);
 
 /** What the digest gets, less the shortfall that every sentosa run reports (#97). */
 const replay = async (source: Recorded, edit?: Edit) => {
-  const run = await replayRecording(source, RECORDED[source], edit);
-  const warnings = run.structureWarnings as StructureWarning[];
+  const { recording, scrape } = RECORDED[source];
+  const run = await replayRecording(recording, scrape, edit);
+  const warnings = ofListing(run.structureWarnings as StructureWarning[]);
   return {
     ...run,
     warnings: warnings.filter((w) => !w.truncation),
     truncations: warnings.filter((w) => w.truncation),
   };
+};
+
+const visit = async (...args: Parameters<typeof visitSite>) => {
+  const run = await visitSite(...args);
+  return { ...run, warnings: ofListing(run.warnings) };
 };
 
 const everywhere =
@@ -308,7 +325,11 @@ describe("a date of the sentosa fallback page that cannot be read (#736)", () =>
     }));
     const run = await visit(
       scrapeSentosa,
-      siteWith({ [SENTOSA_API]: sentosaRefuses, [SENTOSA_PAGE]: sentosaPage(events) }),
+      siteWith({
+        [SENTOSA_SITEMAP]: BAD_ANSWERS["HTTP 500"],
+        [SENTOSA_API]: sentosaRefuses,
+        [SENTOSA_PAGE]: sentosaPage(events),
+      }),
     );
 
     expect(run.rows).toEqual([]);
@@ -337,6 +358,7 @@ describe("the sentosa API", () => {
     return visit(
       scrapeSentosa,
       siteWith({
+        [SENTOSA_SITEMAP]: BAD_ANSWERS["HTTP 500"],
         [SENTOSA_API]: JSON.parse(
           edit(JSON.stringify({ success: true, data: { resultCount: events.length, events } })),
         ),
