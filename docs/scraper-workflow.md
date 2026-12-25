@@ -1917,7 +1917,7 @@ The 15 sources fall into 4 ergonomic groups:
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter` (POST). An answer without a `Results` list is a structure warning, unless its `Total` is 0; so is an answer without events whose `Message` is not `API call success` (#575), and a page without `hasNextPage` while `Total` counts more (#710). At most `MAX_PAGES` = 40 pages of 20 a month; more = **budget** truncation (#262). After a 403 or 429 the next month is not asked for | None — API gives canonical fields | API `eventDate.startDateTime` | `eventCharges` numeric | none |
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | The page of an online event for its timezone, and of an event without a venue for its country (#893) | API `dateTime` (gql-ext carries the offset of the group; gql2 stamped `+08:00`): the instant for an online event, which its page's JSON-LD overrides when they differ by 30 min or more, and the clock on the wall for one in Singapore (#893) | `feeSettings`, else the description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents`. Without one, the event's own page (`takeFee`, #891): a labelled amount in its text ("Class Fee: $45"), because a ticket is "free" when the fee goes to the host, or the `ticket_types` of a sold-out event, which the listing gives no price. An event whose page was not read is never written as free: it keeps the fee we stored, or has none (`_feeUnread`) | Series parents (`event_type==="series"`) dropped, children kept. A page whose title says that it only collects names ("Waitlist: …", "… - Call For Interest") is no event: `dropPagesForNames` leaves it out and the digest names it (`kind: "no-event"`). A waitlist in the text, or "[Waitlist]" behind the name of a full event, changes nothing. Dedup priority `luma > eventbrite > meetup`. |
 
 **A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
@@ -3012,7 +3012,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   says how far the run read, every day, and does not escalate the
   subject. A page that fails after the first one ends the walk and
   escalates, and what was read is written; a 403 or 429 there also skips
-  the online event pages. A page that leads nowhere although the listing
+  the event pages. A page that leads nowhere although the listing
   goes on (empty, only events seen before, no cursor) ends the walk and
   escalates too (`cursorCheck`). Half a second between two pages.
 - **Online-event timezone detection.** gql2 stamped `+08:00`
@@ -3023,18 +3023,33 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   VIRTUAL}`, parses schema.org Event JSON-LD, and overrides
   `start_time` / `end_time` when JSON-LD differs by > 30 min
   (DST-tolerant). Reads at most 50 detail pages per run
-  (`ONLINE_TZ_FETCH_LIMIT`), failed pages included, 10s timeout; online
-  events past the cap reach the digest as a `budget` truncation (#236).
+  (`DETAIL_FETCH_LIMIT`), failed pages included, 10s timeout; events
+  past the cap reach the digest as a `budget` truncation (#236).
   A page that fails to load
   (non-2xx, network error, body timeout) is skipped and recorded as a
   `meetup` fetch failure via `recordSweepFailures`: `scattered` unless
   it is a block (any 403, or more than 10% of the pages) (#126). A 403
   or 429 ends the reading, and the digest says how far it got (#807).
+- **Another timezone is not another country (#893).** A host in Singapore
+  whose group was set up in Brisbane types 7 PM, and the API says
+  `19:00+10:00`. So for a meetup that is not online and is in Singapore,
+  `keepWallClock` reads the clock and drops the offset. An online event
+  from Vietnam keeps its instant.
+- **Only Singapore (#893).** The country comes from `venue.country`. A
+  listed event at a place without a venue (10 of 88 on 2026-12-25) has its
+  own page read for it, in the same sweep and after the online ones. A
+  meetup in another country is left out by `dropAbroad`, and the digest
+  names it on the line of the shows outside Singapore. When the page fails
+  or names no country, the meetup stays, and the digest reports the page.
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
 - **Per-event description price extraction.**
-  `lib/handlers/meetup-price.ts` reads `feeSettings` + JSON-LD
-  offers + description text.
+  `feeSettings`, and without it the description
+  (`lib/handlers/meetup-price.ts`): a labelled amount, else any `$` amount
+  that is no prize or voucher, else what one group of visitors pays, as a
+  party that is free for the ladies is not free ("Gents — SGD 20", #893),
+  else the words for free. The currency is the group's, except for a fee
+  by PayNow in Singapore, which is in Singapore dollars (#893).
 - **ToS §5.4 caveat.** Meetup forbids commercial scraping;
   once-daily cadence to reduce volume.
 

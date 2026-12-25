@@ -115,7 +115,7 @@ A loaded detail page that yields no event is no longer dropped without a word: `
 | all, about 29 | 386 | 177 |
 
 - **What it leaves out:** about 300 events in Singapore, and 160 online ones, nearly all of them held abroad.
-- **Why not more:** cards with an image come first on the home page, and most meetup events have one. With 15 pages meetup has 45 of the 90 cards shown first over three days, instead of 21 (#812 review). It is one constant, `MAX_PAGES`, and the loop is ready for it. From about 20 pages on, the online events go over `ONLINE_TZ_FETCH_LIMIT` (50) every day.
+- **Why not more:** cards with an image come first on the home page, and most meetup events have one. With 15 pages meetup has 45 of the 90 cards shown first over three days, instead of 21 (#812 review). It is one constant, `MAX_PAGES`, and the loop is ready for it. The first 5 pages already have 26 event pages to read (16 of online events, 10 of events without a venue, 2026-12-25), so from about 10 pages on they would go over `DETAIL_FETCH_LIMIT` (50) every day.
 - **Still an alarm:** a page that fails. What was read before it is written; when the first page fails, the run fails.
 
 **eventbrite stops at 5 pages a search by choice (#807).** The digest has a line for each search: `read 5 of 35 listing pages of the place search, by choice: …`.
