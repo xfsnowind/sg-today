@@ -1,5 +1,6 @@
 import type { Event, Venue } from "@sg-today/types";
 import {
+  currencyPrefix,
   eventLastDay,
   isDateOnlyEnd,
   isSGTMidnight,
@@ -93,16 +94,17 @@ function trimDescription(text: string): string {
 export function formatPriceLine(event: Event): string {
   if (event.is_free) return "Free";
   const paidPrice = paidBesideFree(event);
-  if (paidPrice !== null) return `Free – S$${paidPrice}`;
+  const $ = currencyPrefix(event.currency, "S$");
+  if (paidPrice !== null) return `Free – ${$}${paidPrice}`;
   const { price_min: lo, price_max: hi } = event;
   if (lo == null && hi == null) return "";
   if (lo != null && hi != null) {
-    if (lo === hi) return `S$${lo}`;
-    return `S$${lo}–S$${hi}`;
+    if (lo === hi) return `${$}${lo}`;
+    return `${$}${lo}–${$}${hi}`;
   }
-  if (lo != null) return `From S$${lo}`;
+  if (lo != null) return `From ${$}${lo}`;
   // Only price_max present → describe as upper bound
-  return `Up to S$${hi}`;
+  return `Up to ${$}${hi}`;
 }
 
 export function formatVenueLine(venue: Venue | null | undefined): string {

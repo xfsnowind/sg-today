@@ -76,7 +76,7 @@ Lines are `wc -l` at `a912c4d5`.
 | `live-music-io.ts` | SISTIC genre fetch for `live-music.ts` | `liveMusicPool` | 30 |
 | `availability.ts` | "Can a reader get in": a table of page rules by source, what a post drops, registration deadlines | `readAvailability`, `dropUnavailable`, `closedBeforePost`, `signupClosesAt`, `probeUrl`, `PROBED_SOURCES`, `PageReading` | 630 |
 | `availability-io.ts` | Cached page fetch for `availability.ts` | `probeAvailability`, `availablePool` | 64 |
-| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop (cities from `lib/handlers/foreign-places.ts`) and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `currencyPrefix`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 434 |
+| `event-facts.ts` | What a slide prints for an event: price, venue, time. Also the non-Singapore venue drop (cities from `lib/handlers/foreign-places.ts`) and Chinese venue names | `toSelectedEvent`, `priceFact`, `formatEventPrice`, `extractVenueFromDescription`, `isNonSingapore`, `localizeVenueZh`, `VENUE_ZH` | 422 |
 | `cover-signals.ts` | Cover selector: its inputs from Phase A picks, and the ranking they allow | `coverSignalsFor`, `rankCoverTemplates`, `POSTER_SOURCES` | 133 |
 | `variety.ts` | Cross-post rotation plan and its gate | `planVariety`, `checkVariety`, `TITLE_STYLES`, `BODY_STYLES`, `HOOK_STYLES`, `BURNED_PHRASES`, `COVER_TEMPLATES` | 428 |
 | `variety-io.ts` | Reads post folders into `PostRecord` | `readPostRecord`, `loadPostRecords`, `readPlan` | 127 |

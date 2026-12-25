@@ -4,7 +4,13 @@ import { memo } from "react";
 import type { ImageLoader } from "next/image";
 import { useLocale, useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
-import { isSGTMidnight, paidBesideFree, type DateView, type Event } from "@sg-today/types";
+import {
+  currencyPrefix,
+  isSGTMidnight,
+  paidBesideFree,
+  type DateView,
+  type Event,
+} from "@sg-today/types";
 import type { Locale } from "@/i18n/routing";
 import { httpUrlOrNull } from "@/lib/escape-html";
 import { cardBadge, categoryChips, venueLine } from "@/lib/event-card-view";
@@ -109,14 +115,15 @@ export const EventCard = memo(function EventCard({
       : formatTime(event, { dateFilter, locale, now }));
 
   const paidPrice = paidBesideFree(event);
+  const $ = currencyPrefix(event.currency);
   let priceText = "";
   if (sold) priceText = t("soldOut");
-  else if (paidPrice !== null) priceText = t("freeToPaid", { price: `$${paidPrice}` });
+  else if (paidPrice !== null) priceText = t("freeToPaid", { price: `${$}${paidPrice}` });
   else if (event.price_min != null && event.price_min > 0) {
     priceText =
       event.price_max && event.price_max !== event.price_min
-        ? `$${event.price_min}–$${event.price_max}`
-        : `$${event.price_min}`;
+        ? `${$}${event.price_min}–${$}${event.price_max}`
+        : `${$}${event.price_min}`;
   }
 
   const className = `group flex gap-3 sm:gap-5 p-3 sm:p-4 rounded-xl transition-colors duration-200 ${

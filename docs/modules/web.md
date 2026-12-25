@@ -159,7 +159,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `date-range-picker/picker-footer.tsx` | Clear, Cancel, Apply | `PickerFooter` | 54 |
 | `time-section.tsx` | Morning/afternoon/evening or per-day sections | `TimeSections` | 257 |
 | `event-grid.tsx` | Grid of `EventCard` | `EventGrid` | 30 |
-| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 214 |
+| `event-card/index.tsx` | Event row: one link with the time, price, title, venue and categories; the click event | `EventCard` | 221 |
 | `event-card/event-card-image.tsx` | Its picture or category icon, and the badge on it | `EventCardImage` | 80 |
 | `event-card/event-card-actions.tsx` | Its save, report, calendar and share buttons, and which panel is open | `EventCardActions` | 246 |
 | `event-card/overflow-sheet.tsx` | The phone's sheet with share, calendar and report | `OverflowSheet` | 101 |
@@ -196,7 +196,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `events/classify.ts` | Which rows run all day, how many cards a list makes, one row per exhibition | `isAllDayEvent`, `ALL_DAY_SOURCES`, `NO_TIME_SOURCES`, `getSingaporeHour`, `countRenderedEvents`, `dedupExhibitionEvents` | 225 |
 | `events/display.ts` | Order within a section, the time line and the "New" badge of a card | `compareForDisplay`, `hasUsableImage`, `formatTime`, `formatDay`, `isNew` | 157 |
 | `events/sections.ts` | The cards of a date view in order, and the sections they stand in, for `TimeSections` and for the pick of `prefetchHome`; the type of what the HTML leaves out | `orderCards`, `cardSections`, `hasDaySections`, `isSectionEnded`, `getRangeStartDateKey`, `dayAfter`, `LeftOut`, `NOTHING_LEFT_OUT` | 131 |
-| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 284 |
+| `seo/event-schema.ts` | Event and breadcrumb JSON-LD | `buildEventSchema`, `buildBreadcrumbSchema`, `escapeJsonLd` | 289 |
 | `event-card-view.ts` | What an event card shows: its badge, venue line and categories | `cardBadge`, `venueLine`, `categoryChips` | 58 |
 | `format-date.ts` | Locale-aware `Intl` wrappers | `formatMonthDay`, `formatDateRange`, `localeToBCP47` | 51 |
 | `date-range.ts` | The from/to range of a page and its URL params | `DateRange`, `parseRangeParams`, `isRangeActive` | 17 |
@@ -268,7 +268,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `escape-html.ts` | Email HTML escaping | `escapeHtml`, `httpUrlOrNull` | 72 |
 | `email-validation.ts` | Email shape check | `isValidEmail` | 11 |
 | `markdown/paths.ts` | The one table of paths with a markdown twin, for the middleware, `/api/md` and its 404, and the rewrite target | `parseMarkdownRoute`, `MarkdownRoute`, `MARKDOWN_PAGES`, `isMarkdownSupportedPath`, `markdownRewriteTarget` | 56 |
-| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 214 |
+| `markdown/format.ts` | Event card, price, venue, when lines (a run of 18 hours or more, or with a last day and no end time, is printed as its span, and any run with the `allDay` option) | `formatEventCard`, `formatPriceLine` | 216 |
 | `markdown/events.ts` | Home and `/events/*` markdown, with an "Ongoing" section after the days | `renderEventsMarkdown` | 117 |
 | `markdown/concerts.ts` | `/concerts` markdown by month | `renderConcertsMarkdown` | 96 |
 | `markdown/exhibitions.ts` | `/exhibitions` markdown by type | `renderExhibitionsMarkdown` | 47 |
