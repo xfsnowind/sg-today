@@ -454,7 +454,7 @@ const NORTHEAST =
 const EAST =
   /\b(?:tampines|pasir\s+ris|simei|bedok|loyang|oth|downtown\s+east|time\s+park|siglap\s+cc)\b/i;
 
-/** onePA names a place as "<where> (<the club or network that runs it>)" (`placeOf`, sources/onepa.ts). */
+/** onePA names a place as "<where> (<the club or network that runs it>)" (`onepa-description.ts`). */
 const ORGANISER = /\([^()]*\b(?:CC|CCC|CSN|RN|RC|NC)\)/g;
 
 /** The networks of the Bedok Reservoir-Punggol division that are in Bedok. The others are in Hougang. */
@@ -486,10 +486,17 @@ function placeWords(text: string): string[] {
   return words.filter((w) => !UNNAMED_SPOT.has(w) && !/^(?:s?\d+\p{L}?|\p{L})$/u.test(w));
 }
 
+/** "BSHRN" for "(Bedok South Horizon RN)". */
+function initialsOf(organiser: string): string {
+  const words = organiser.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  return words.map((w) => (/^(?:cc|ccc|csn|rn|rc|nc)$/.test(w) ? w : w[0])).join("");
+}
+
 /** "Greenverge Residents Network Centre" is the ground of the Tampines Greenverge RN; the F1 pit is not. */
 function isElsewhere(where: string, organiser: string): boolean {
   const named = placeWords(where);
   const own = new Set(placeWords(organiser).filter((w) => !SHARED_NAME.has(w)));
+  own.add(initialsOf(organiser));
   return named.length > 0 && !named.some((w) => own.has(w));
 }
 

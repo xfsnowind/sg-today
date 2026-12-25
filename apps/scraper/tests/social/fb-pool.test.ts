@@ -102,6 +102,19 @@ describe("toPoolRow", () => {
     expect(r.source_url).toBe("https://nlb.libcal.com/event/1");
   });
 
+  it("places a onePA event with a text where it is held, not where its club is", () => {
+    const r = toPoolRow(
+      ev({
+        source: "onepa",
+        description:
+          "📍 BBQ Pit at Blk 75 Bedok North Road (Fengshan Mulberry RN) — Come and join us. (Fengshan Mulberry RN)",
+      }),
+      W,
+    );
+    expect(r.venue).toBe("BBQ Pit at Blk 75 Bedok North Road (Fengshan Mulberry RN)");
+    expect(r.area).toBe("east");
+  });
+
   // Exhibitions and SISTIC run bounds start weeks before the weekend; they
   // are kept but marked, since their stored start is not a session time.
   it("marks a listing that started before the weekend as running, on every day it covers", () => {

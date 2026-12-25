@@ -440,6 +440,10 @@ describe("areaOf", () => {
     );
   });
 
+  it("knows the initials of an organiser as its own ground", () => {
+    expect(areaOf("152C BSHRN (Bedok South Horizon RN)")).toBe("east");
+  });
+
   it("does not take the area of the organiser for a place elsewhere", () => {
     expect(areaOf("F1 pit (Bedok Reservoir-Punggol Vale RN)")).toBeNull();
     expect(areaOf("20 Ghim Moh Road Market & Food Centre (Punggol Seaview RN)")).toBeNull();
