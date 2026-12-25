@@ -12,6 +12,8 @@
  * | has for a weekday less than three dates, or at most half of its shows from the first to the last | these are special nights too |
  * | has such dates for at most half of its weekdays | "Every Friday: resident trio" is not in the dates of the Saturdays |
  * | has a dated line that is not read, or a day of a missing show in another line | that show can be on |
+ * | has a date that does not exist or is on another weekday | it can be the day of that show |
+ * | names all other nights, or a house band for these weekdays | these nights are on without a guest |
  *
  * A weekday without such dates keeps its shows. So do the weeks after the last date of a line-up,
  * which can be not announced yet. All of this is read from the page, and not from what is left of it
@@ -19,12 +21,13 @@
  */
 import type { OccurrenceInsert, ScraperEvent } from "@sg-today/types";
 import { MONTH_MAP, ymd } from "../dates/date-utils.js";
-import { MONTH, WEEKDAY } from "../dates/schedule-parser.js";
+import { MONTH, WEEKDAY, weekdaysFit } from "../dates/schedule-parser.js";
 import { addDays, dayDiff, sgtDate, weekdayOf } from "../dates/sgt-time.js";
 import { recordStructureWarning } from "../health/structure-warnings.js";
 import {
   DATED,
   DATED_REMARK,
+  extractWeekdaysFromDaysPart,
   readPureDates,
   readPureLines,
   shortMonths,
@@ -42,12 +45,18 @@ const LINE = new RegExp(
     String.raw`(?!\s*\d{1,2}(?:[.:]\d|\s*[ap]m\b)|\s*${DAYS}\s+${MONTH}\b)(.*\p{L}.*)$`,
   "iu",
 );
-/** Any line that begins with a day: "15 & 16 Jan (TBC)", "Fri, 15 Jan onwards", "Jan 15 – Flynn". */
+/** "15 & 16 Jan", "15&16Jan", "15th & 16th of January". */
+const DAYS_AND_MONTH = String.raw`(${DAYS})\s*(?:of\s+)?(${MONTH})\b`;
+/**
+ * Any line that begins with a day: "15 & 16 Jan (TBC)", "Fri, 15 Jan onwards", "Jan 15 – Flynn",
+ * "15/1 – Flynn", "1月15日 – Flynn".
+ */
 const BEGINS_WITH_DAY = new RegExp(
-  String.raw`^[^\p{L}\d]*(?:${WEEKDAY}\b[^\p{L}\d]*)*(?:${DAYS}\s+${MONTH}\b|${MONTH}\s+${DAY}(?!\d))`,
+  String.raw`^[^\p{L}\d]*(?:${WEEKDAY}\b[^\p{L}\d]*)*` +
+    String.raw`(?:${DAYS_AND_MONTH}|${MONTH}\s+${DAY}(?!\d)|\d{1,2}/\d{1,2}(?!\d)|\d{1,2}月\d)`,
   "iu",
 );
-const DAYS_OF_MONTH = new RegExp(String.raw`(?<!\d)(${DAYS})\s+(${MONTH})\b`, "gi");
+const DAYS_OF_MONTH = new RegExp(String.raw`(?<!\d)${DAYS_AND_MONTH}`, "gi");
 
 const NO_SHOW = String.raw`\b(?:closed|cancell?ed|postpon\w+|no\s+(?:shows?|performances?))\b`;
 const HAS_NO_SHOW = new RegExp(NO_SHOW, "i");
@@ -57,16 +66,35 @@ const IS_NO_SHOW = new RegExp(String.raw`^\W*${NO_SHOW}|${NO_SHOW}\W*$`, "i");
 /** "2 Jan – Sold out" says that there is a show, and not who plays. */
 const IS_SOLD_OUT = /^\W*(?:sold[\s-]?out|fully[\s-]?booked)\W*$/i;
 
+/** "All other nights: The House Band", "on every other weekend". */
+const OTHER_NIGHTS =
+  /\b(?:all|any|every)\s+(?:the\s+)?other\s+(?:nights?|evenings?|days?|dates?|weekends?|weeks?)\b/i;
+/** Who plays when there is no guest. */
+const HOUSE_BAND =
+  /\bhouse\s+band\b|\bresident\s+(?:artists?|band|dj|duo|group|musicians?|pianist|quartet|quintet|singer|trio)\b/i;
+
 interface Night {
-  /** The dates as `DATED` has them, with an hour: "18 & 19 Dec: 12am". */
-  dated: string;
+  dates: string[];
   month: string;
   isOff: boolean;
   isSoldOut: boolean;
 }
 
+/** The dates of "18 & 19 Dec". Without a year it is that of these weeks: a run can have it twice. */
+function datesOf(list: string, today: string): string[] {
+  const yearNear = (month: number, day: number) => {
+    const away = (year: number) => Math.abs(dayDiff(ymd(year, month, day), today));
+    const year = Number(today.slice(0, 4));
+    return [year, year - 1, year + 1].reduce((best, its) => (away(its) < away(best) ? its : best));
+  };
+  // The grammar of a dated line has an hour.
+  const dated = `${list}: 12am`;
+  if (!readPureLines(dated, DATED, DATED_REMARK).whole) return [];
+  return readPureDates(dated, yearNear).sessions.map(({ date }) => date);
+}
+
 /** The night of a line, or null when the line is no part of a line-up or is not read. */
-function readNight(line: string): Night | null {
+function readNight(line: string, today: string): Night | null {
   const [, days, month, who] = LINE.exec(line) ?? [];
   if (!days) return null;
   const list = shortMonths(days)
@@ -74,23 +102,12 @@ function readNight(line: string): Night | null {
     .replace(/\b(\d{1,2})\s*[-–—]\s*(\d{1,2})(?=\s)/g, (range, first, last) =>
       Number(last) === Number(first) + 1 ? `${first} & ${last}` : range,
     );
-  const dated = `${list}: 12am`;
+  const dates = datesOf(list, today);
+  // "15 & 32 Jan" and "Fri, 16 Jan" of a Saturday are mistyped, and which day is meant is not known.
+  const isReal = dates.length === list.match(/\b\d{1,2}\b/g)?.length && weekdaysFit(list, dates);
   const isOff = IS_NO_SHOW.test(who);
-  const isRead =
-    readPureLines(dated, DATED, DATED_REMARK).whole && (isOff || !HAS_NO_SHOW.test(who));
-  if (!isRead) return null;
-  return { dated, month: month.slice(0, 3).toLowerCase(), isOff, isSoldOut: IS_SOLD_OUT.test(who) };
-}
-
-/** The dates of these nights. One without a year is that of these weeks: a run can have it twice. */
-function datesOf(nights: Night[], today: string): Set<string> {
-  const yearNear = (month: number, day: number) => {
-    const away = (year: number) => Math.abs(dayDiff(ymd(year, month, day), today));
-    const year = Number(today.slice(0, 4));
-    return [year, year - 1, year + 1].reduce((best, its) => (away(its) < away(best) ? its : best));
-  };
-  const { sessions } = readPureDates(nights.map(({ dated }) => dated).join("\n"), yearNear);
-  return new Set(sessions.map(({ date }) => date));
+  if (!isReal || (!isOff && HAS_NO_SHOW.test(who))) return null;
+  return { dates, month: month.slice(0, 3).toLowerCase(), isOff, isSoldOut: IS_SOLD_OUT.test(who) };
 }
 
 const monthOf = (day: string) => day.slice(0, 7);
@@ -157,6 +174,16 @@ function namesOneOf(days: string[], line: string): boolean {
   return days.some((day) => named.includes(day.slice(5)));
 }
 
+/** Whether a line that is no night of the line-up can say that one of the `missing` shows is on. */
+function canHaveOneOf(missing: string[], line: string): boolean {
+  if (OTHER_NIGHTS.test(line) || BEGINS_WITH_DAY.test(line)) return true;
+  if (HOUSE_BAND.test(line)) {
+    const its = extractWeekdaysFromDaysPart(line);
+    return its.length === 0 || missing.some((day) => its.includes(weekdayOf(day)));
+  }
+  return !HAS_NO_SHOW.test(line) && namesOneOf(missing, line);
+}
+
 /**
  * The weekly shows without those that the line-up leaves out. The digest names these, and the line
  * that keeps a line-up from being used.
@@ -173,7 +200,8 @@ export function byLineUp(
     lines: readonly string[];
   },
 ): OccurrenceInsert[] {
-  const read = page.lines.map(readNight);
+  const today = sgtDate(new Date().toISOString());
+  const read = page.lines.map((line) => readNight(line, today));
   const nights = read.flatMap((night) => (night && !night.isOff ? [night] : []));
   const named = nights.filter(({ isSoldOut }) => !isSoldOut);
   const isLineUp = new Set(named.map(({ month }) => month)).size < named.length;
@@ -192,8 +220,8 @@ export function byLineUp(
       sample: days?.join(", "),
       kind: "unwritten",
     });
-  const today = sgtDate(new Date().toISOString());
-  const lineUp = datesOf(nights, today);
+  const allDatesOf = (its: Night[]) => new Set(its.flatMap(({ dates }) => dates));
+  const lineUp = allDatesOf(nights);
   const days = [...new Set(weekly.map(({ date }) => date))].sort();
   const unknown = [...lineUp].filter((day) => day >= today && !days.includes(day));
   if (unknown.length > 0) {
@@ -206,7 +234,7 @@ export function byLineUp(
 
   const missing = missingShows(
     showsSince([...lineUp].sort()[0], days, page),
-    { played: datesOf(named, today), on: lineUp },
+    { played: allDatesOf(named), on: lineUp },
     page.weekdays,
   );
   const coming = missing.filter((day) => day >= today);
@@ -214,7 +242,7 @@ export function byLineUp(
   const unread = page.lines.find((line, i) =>
     read[i]
       ? !read[i].isOff && namesOneOf(missing, line) // in another year
-      : BEGINS_WITH_DAY.test(line) || (!HAS_NO_SHOW.test(line) && namesOneOf(missing, line)),
+      : canHaveOneOf(missing, line),
   );
   if (unread) {
     report(
