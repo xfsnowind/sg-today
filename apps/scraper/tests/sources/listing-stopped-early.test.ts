@@ -433,7 +433,9 @@ describe("a listing read by cursor that leads nowhere, although it says that it 
           data: {
             recommendedEvents: {
               pageInfo: { hasNextPage: true, endCursor: cursor },
-              edges: ids.map((id) => ({ node: { ...node, id: `${id}`, eventType: "PHYSICAL" } })),
+              edges: ids.map((id) => ({
+                node: { ...node, id: `${id}`, eventType: "PHYSICAL", venue: { country: "sg" } },
+              })),
             },
           },
         })),
@@ -609,8 +611,8 @@ describe.each(["HTTP 429", "HTTP 403"])(
       const { subject, text } = await digestOf(run);
       expect(subject).toContain("ACTION REQUIRED");
       expect(text).toContain(
-        "meetup: the site refused a listing page, so none of the 2 online event pages was asked " +
-          "for and their timezones are not checked this run.",
+        "meetup: the site refused a listing page, so none of the 2 event pages was asked for and " +
+          "their timezones and countries are not checked this run.",
       );
     });
 
@@ -699,8 +701,8 @@ describe("a refused event page ends the reading of event pages", () => {
     const { subject, text } = await digestOf(run);
     expect(subject).toContain("ACTION REQUIRED");
     expect(text).toContain(
-      "meetup: read 18 of 20 online event pages before the site refused one, so the timezones of " +
-        "the rest are not checked this run.",
+      "meetup: read 18 of 20 event pages before the site refused one, so the timezones and the " +
+        "countries of the rest are not checked this run.",
     );
   });
 

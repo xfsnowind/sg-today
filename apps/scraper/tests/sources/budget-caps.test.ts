@@ -156,11 +156,11 @@ const CAPS: Cap[] = [
       };
     },
     read: (asked) => asked.filter((a) => a.includes(MEETUP_PAGE)).length,
-    selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+    selector: "event pages (DETAIL_FETCH_LIMIT)",
     url: MEETUP_API,
     details: [
-      "52 online event pages to read but the fetch budget is 50 — 2 not read this run, " +
-        "so their timezones are not checked",
+      "52 event pages to read but the fetch budget is 50 — 2 not read this run, " +
+        "so their timezones and countries are not checked",
     ],
   },
   {
@@ -279,7 +279,8 @@ const CAPS: Cap[] = [
         [MEETUP_API]: (url, _limit, sent) => {
           const n = Number(JSON.parse(sent ?? "").variables.after ?? 0) + 1;
           const pageInfo = { hasNextPage: n < listed, endCursor: `${n}` };
-          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL" } }];
+          const venue = { name: "A hall", country: "sg" };
+          const edges = [{ node: { ...node, id: `${n}`, eventType: "PHYSICAL", venue } }];
           return page({ data: { recommendedEvents: { pageInfo, edges } } }, url);
         },
       };
