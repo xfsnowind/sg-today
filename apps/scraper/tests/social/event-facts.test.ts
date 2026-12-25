@@ -68,6 +68,13 @@ describe("isNonSingapore", () => {
     expect(isNonSingapore({ venue: "Kuala Lumpur Convention Centre", title: "Expo" })).toBe(true);
   });
 
+  // PR #889 review: "paris" is in "Parish", and Singapore has a Penang Road.
+  it("keeps a hall in Singapore whose name only holds that of a city abroad", () => {
+    for (const venue of ["Parish Hall, Church of the Holy Family", "111 Penang Road, #02-01"]) {
+      expect(isNonSingapore({ venue }), venue).toBe(false);
+    }
+  });
+
   it("keeps a Singapore show by a foreign act — the title is NOT a signal", () => {
     expect(isNonSingapore({ venue: "Singapore Indoor Stadium", title: "YOASOBI Asia Tour" })).toBe(
       false,
