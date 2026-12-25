@@ -548,13 +548,35 @@ function followMovedPages(
   }
 }
 
-/** Each event under the id its page's row is stored with, if it has one. */
-function withStoredIds(events: ScraperEvent[], stored: Map<string, StoredRow>): ScraperEvent[] {
-  const ids = new Set([...stored.values()].map((row) => row.source_id));
+/**
+ * Each event on its stored row, if it has one: under the row's id, and with the row's end
+ * when it gives none itself. An event that has begun and has no end is off the site. An end
+ * before the event's start is that of an earlier edition.
+ *
+ * A page's own id is its slug, so a row with that id whose page moved belongs to another
+ * event. Two events under one id are written as one: the event without a row gets a free id.
+ */
+function onStoredRows(events: ScraperEvent[], stored: Map<string, StoredRow>): ScraperEvent[] {
+  const rows = new Map([...stored.values()].map((row) => [row.source_id, row]));
+  const ids = new Set(events.map((event) => event.source_id));
   return events.map((event) => {
-    if (ids.has(event.source_id)) return event;
-    const row = stored.get(sentosaEventSlug(event.source_url) ?? "");
-    return row ? { ...event, source_id: row.source_id } : event;
+    const slug = sentosaEventSlug(event.source_url) ?? "";
+    let row = stored.get(slug);
+    if (event.source_id !== slug) {
+      // An event of a listing has a GUID, which says more than the address: the row there
+      // can be that of another event of this run.
+      if (row && ids.has(row.source_id)) row = undefined;
+      row = rows.get(event.source_id) ?? row;
+    }
+    if (row) {
+      const keepsEnd = row.end_time && Date.parse(row.end_time) >= Date.parse(event.start_time);
+      const end_time = event.end_time ?? (keepsEnd ? row.end_time : null);
+      return { ...event, source_id: row.source_id, end_time };
+    }
+    if (!rows.has(event.source_id)) return event;
+    let n = 2;
+    while (rows.has(`${slug}-${n}`) || ids.has(`${slug}-${n}`)) n++;
+    return { ...event, source_id: `${slug}-${n}` };
   });
 }
 
@@ -603,28 +625,18 @@ async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collec
     slug: sentosaEventSlug(page.url),
     event: pageToEvent(page),
   }));
-  followMovedPages(
-    stored,
-    byAddress,
-    unread,
-    read.flatMap(({ event }) => event ?? []),
-  );
-  const events: ScraperEvent[] = [];
+  const found = read.flatMap(({ event }) => event ?? []);
+  followMovedPages(stored, byAddress, unread, found);
   const unwritten = new Set<string>();
-  let over = 0;
   for (const { slug, event } of read) {
     const row = stored.get(slug ?? "");
-    if (!event) {
-      if (slug) unwritten.add(row?.source_id ?? slug);
-      continue;
-    }
+    if (!event && row) unwritten.add(row.source_id);
+  }
+  const events: ScraperEvent[] = [];
+  let over = 0;
+  for (const event of onStoredRows(found, stored)) {
+    const row = stored.get(sentosaEventSlug(event.source_url) ?? "");
     const shown = row && !isOver(row);
-    const storedEnd = shown ? row.end_time : null;
-    // An event that has begun and has no end is off the site. So the stored end stays when
-    // the page gives none, unless the event now starts after it.
-    if (!event.end_time && storedEnd && Date.parse(storedEnd) >= Date.parse(event.start_time)) {
-      event.end_time = storedEnd;
-    }
     const lastDay = event.end_time ? Date.parse(event.end_time) : Infinity;
     // The listing can still count an event that ended last night.
     if (lastDay < today - DAY_MS) over++;
@@ -640,7 +652,7 @@ async function collectEventPages(stored: Map<string, StoredRow>): Promise<Collec
   const held = urls.length - gone - over;
   const listed = await checkAgainstListing(held);
   return {
-    events: withStoredIds(events, stored),
+    events,
     unwritten,
     coverage:
       listed !== null && listed > held
@@ -704,7 +716,7 @@ async function collectSentosa(): Promise<Collected | null> {
 
   // If API returned events, use them
   if (allEvents.length > 0) {
-    const inserts = withStoredIds(
+    const inserts = onStoredRows(
       allEvents.flatMap((ev) => apiEventToEvent(ev) ?? []),
       stored,
     );
@@ -732,5 +744,5 @@ async function collectSentosa(): Promise<Collected | null> {
   }
 
   console.log(`[sentosa] Total events collected (JSS fallback): ${jssInserts.length}`);
-  return { events: withStoredIds(jssInserts, stored), coverage: FALLBACK_COVERAGE };
+  return { events: onStoredRows(jssInserts, stored), coverage: FALLBACK_COVERAGE };
 }
