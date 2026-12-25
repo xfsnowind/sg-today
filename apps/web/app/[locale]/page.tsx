@@ -1,6 +1,6 @@
 import { getServerSupabase } from "@/lib/supabase-server";
-import type { Event } from "@sg-today/types";
-import { EMPTY_PREFETCH, eventsForCrawlers, prefetchHome } from "@/lib/prefetch-home";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import HomeClient from "./home-client";
@@ -43,16 +43,15 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   const tSeo = await getTranslations({ locale, namespace: "seo" });
 
   let prefetched = EMPTY_PREFETCH;
-  let forCrawlers: Event[] = [];
 
   try {
     const supabase = getServerSupabase();
     prefetched = await prefetchHome(supabase, { date: "today" });
-    forCrawlers = await eventsForCrawlers(supabase, { date: "today" }, prefetched);
   } catch (error) {
     stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
+  const forCrawlers = firstEventsFirst(prefetched.initialEvents, "today");
 
   return (
     <>

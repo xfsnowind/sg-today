@@ -9,6 +9,7 @@ import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
 import { compareForDisplay } from "@/lib/events/display";
 import { getSingaporeHour, isAllDayEvent } from "@/lib/events/classify";
+import { firstEventsFirst } from "@/lib/fetch-first-events";
 import { localeToBCP47 } from "@/lib/format-date";
 import { useNow } from "@/lib/render-clock";
 
@@ -41,9 +42,9 @@ function CollapsibleSection({
   // second grey layer per card compounds to ~0.42 opacity.
   const dimEnded = markEnded && !isPast;
   // Imaged cards first, sold out last, ended (when marked) last of all; stable
-  // so each tier stays chronological. The order and each card's Ended badge
-  // read the same render clock (lib/render-clock.tsx), so a prerendered page
-  // sorts at hydration exactly as its HTML did, and both move together on the
+  // so each tier keeps the order the events come in. The order and each card's
+  // Ended badge read the same render clock (lib/render-clock.tsx), so a prerendered
+  // page sorts at hydration exactly as its HTML did, and both move together on the
   // clock's 10-minute tick.
   const now = useNow();
   const sorted = useMemo(
@@ -258,10 +259,19 @@ export function TimeSections({
     dateFilter === "past" ||
     dateFilter === "range";
 
+  // What starts in the view comes before what has run for months (#810). Sorted here,
+  // not where the events are read: the HTML's list and the one the browser reads hours
+  // later get one order at one clock, so the cards do not move when the second arrives.
+  // The archive keeps its own order, the latest first.
+  const timedEvents = useMemo(() => {
+    const timed = events.filter((e) => !isAllDayEvent(e));
+    return dateFilter === "past"
+      ? timed
+      : firstEventsFirst(timed, dateFilter, { now, from: rangeStartKey });
+  }, [events, dateFilter, now, rangeStartKey]);
+
   const timeSections = useMemo(() => {
     if (isMultiDay) return [];
-
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
 
     const showEnded = dateFilter === "today";
     // An event without a clock is on all day (#182), so today it stands in the part
@@ -293,12 +303,11 @@ export function TimeSections({
     }
 
     return result;
-  }, [events, now, currentHour, dateFilter, isMultiDay, t]);
+  }, [timedEvents, now, currentHour, dateFilter, isMultiDay, t]);
 
   const dateSections = useMemo(() => {
     if (!isMultiDay) return [];
 
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
     // Events whose start_time falls before the range start should be shown
     // under the first day of the range (e.g., a multi-week festival starting
     // last Friday should appear under Saturday when on the "weekend" filter).
@@ -328,7 +337,7 @@ export function TimeSections({
           events: dateEvents,
         };
       });
-  }, [events, isMultiDay, dateFilter, now, rangeStartKey, todayLabel, tomorrowLabel, locale]);
+  }, [timedEvents, isMultiDay, dateFilter, now, rangeStartKey, todayLabel, tomorrowLabel, locale]);
 
   if (isMultiDay) {
     if (dateSections.length === 0) return null;

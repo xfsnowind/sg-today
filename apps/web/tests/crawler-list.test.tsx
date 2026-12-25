@@ -8,7 +8,8 @@ import { makeEvent } from "./helpers/event";
  * Which events a date page names to crawlers when it has more than fit: 20 in
  * the hidden list (#772), 50 in the JSON-LD (#783). Both when the visitor's list
  * of 200 has them all and when it is cut. The pages run with the real `getEvents`
- * over an in-memory database, without their client part.
+ * over an in-memory database, without their client part. What a visitor sees is in
+ * todays-events-first.test.tsx.
  */
 
 const db = await vi.hoisted(async () => {
@@ -20,14 +21,9 @@ vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => db.client }))
 vi.mock("next-intl/server", () => import("./helpers/intl").then((m) => m.nextIntlServer()));
 vi.mock("next/navigation", () => import("./helpers/next-navigation"));
 vi.mock("@/i18n/navigation", () => ({ Link: "a" }));
-/** What the visible part of a page gets. */
-const visible = vi.hoisted(() => ({ events: [] as unknown[], props: {} as object }));
-vi.mock("@/app/[locale]/home-client", () => ({
-  default: (props: object) => {
-    visible.props = props;
-    return null;
-  },
-}));
+vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
+/** What the visible part of /exhibitions gets. */
+const visible = vi.hoisted(() => ({ events: [] as unknown[] }));
 vi.mock("@/app/[locale]/exhibitions/exhibitions-client", () => ({
   ExhibitionsClient: ({ events }: { events: unknown[] }) => {
     visible.events = events;
@@ -183,7 +179,7 @@ describe("the event list in the JSON-LD (#783)", () => {
 });
 
 // #810. On 2026-12-24 all five date pages had a list that is cut, and no category page.
-describe("a view with more events than the 200 that started first", () => {
+describe("a view with more one-off events than the 200 a page takes", () => {
   const PAGES: [string, Parameters<typeof prefetchHome>[1], () => Promise<React.ReactElement>][] = [
     ...TODAY_PAGES.map(([path, category, open]): (typeof PAGES)[number] => [
       path,
@@ -220,35 +216,26 @@ describe("a view with more events than the 200 that started first", () => {
     expect(list.numberOfItems).toBe(50);
   });
 
-  it.each(PAGES)("%s gives the visitor the list it had", async (_, view, page) => {
-    putBusyDay();
-    renderToStaticMarkup(await page());
-    expect(visible.props).toMatchObject(await prefetchHome(db.client, view));
-    expect(visible.props).not.toHaveProperty("forCrawlers");
-  });
-
-  it.each(PAGES)("%s reads the sessions of the window once", async (_, view, page) => {
+  it.each(PAGES)("%s names them from the list of the visitor", async (_, view, page) => {
     putBusyDay();
     await prefetchHome(db.client, view);
-    const before = db.sent.length;
+    const reads = transcript(db.sent);
     db.sent = [];
 
     await page();
-    const reads = db.sent.filter((r) => r.table !== "scraper_runs");
-    expect(reads.filter((r) => r.table === "event_occurrences")).toHaveLength(1);
-    // The one-off events that start in the view, then the running ones for the rest of the 50.
-    expect(reads).toHaveLength(before + 2);
+    expect(transcript(db.sent)).toBe(reads);
   });
 
-  it("one more read is enough when 50 of them start in it", async () => {
+  it("the 50 have no gap when more than 200 of them start in it", async () => {
     putBusyDay();
-    const day = putSixty("starts", "2026-06-03", "2026-06-03");
-    await prefetchHome(db.client, { date: "today" });
-    const before = db.sent.length;
-    db.sent = [];
+    const day = ["a", "b", "c", "d"].flatMap((name) => putSixty(name, "2026-06-03", "2026-06-03"));
+    const first = day
+      .map((title) => db.events.find((e) => e.title === title)!)
+      .sort((a, b) => String(a.start_time).localeCompare(String(b.start_time)))
+      .slice(0, 50);
 
-    expect(await listed(datePage("today"))).toEqual(day.slice(0, 20));
-    expect(db.sent).toHaveLength(before + 1);
+    const { mainEntity: list } = await structured(datePage("today"));
+    expect(list.itemListElement.map((e) => e.item.name)).toEqual(first.map((e) => e.title));
   });
 });
 
