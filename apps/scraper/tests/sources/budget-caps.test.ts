@@ -289,7 +289,7 @@ const CAPS: Cap[] = [
     details: [
       "read 5 of about 29 listing pages, by choice: two in three events on the rest are in " +
         "Singapore (counted on 2026-12-24), but more of meetup would change what the home page " +
-        "shows first, which the owner decides",
+        "shows first, and the owner decided against that",
     ],
   },
   {

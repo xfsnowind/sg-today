@@ -308,17 +308,17 @@ describe("dedup", () => {
     ).toEqual({ b1: "active", b2: "duplicate" });
   });
 
-  it("marks same-source venue-suffix variants as duplicates", async () => {
+  it("marks one source's rows as duplicates when only the name of the place differs", async () => {
     expect(
       await statusesAfterDedup(
         makeEvent({
           id: "c1",
-          title: "This Is Home - Voice & Keyboard @ Tampines",
+          title: "This Is Home - Voice & Keyboard @ Novena Square",
           source: "onepa",
         }),
         makeEvent({
           id: "c2",
-          title: "This Is Home - Voice & Keyboard @ Novena",
+          title: "This Is Home - Voice & Keyboard @ Velocity Novena Square",
           source: "onepa",
           start_time: "2026-04-20T11:00:00.000Z",
         }),
@@ -460,9 +460,9 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
       start_time: "2026-04-20T10:00:00.000Z",
       ...overrides,
     });
-  const novena = (overrides: Partial<EventRow>) =>
+  const plaza = (overrides: Partial<EventRow>) =>
     makeEvent({
-      title: "This Is Home - Voice & Keyboard @ Novena",
+      title: "This Is Home - Voice & Keyboard @ Tampines Plaza",
       source: "onepa",
       start_time: "2026-04-20T11:00:00.000Z",
       ...overrides,
@@ -473,7 +473,7 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
     expect(
       await statusesAfterDedup(
         tampines({ id: "dead", updated_at: STALE }),
-        novena({ id: "live", updated_at: FRESH }),
+        plaza({ id: "live", updated_at: FRESH }),
       ),
     ).toEqual({ dead: "duplicate", live: "active" });
   });
@@ -482,7 +482,7 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
     expect(
       await statusesAfterDedup(
         tampines({ id: "live", updated_at: FRESH }),
-        novena({ id: "dead", updated_at: STALE }),
+        plaza({ id: "dead", updated_at: STALE }),
       ),
     ).toEqual({ live: "active", dead: "duplicate" });
   });
@@ -522,7 +522,7 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
     expect(
       await statusesAfterDedup(
         tampines({ id: "first", updated_at: a }),
-        novena({ id: "second", updated_at: b }),
+        plaza({ id: "second", updated_at: b }),
       ),
     ).toEqual({ first: "active", second: "duplicate" });
   });
@@ -533,7 +533,7 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
     // looks fresh only because hiding it fired `events_updated_at`.
     const rows = [
       tampines({ id: "first", status: "duplicate", updated_at: "2026-09-04T19:10:00.000Z" }),
-      novena({ id: "second", updated_at: "2026-09-05T19:00:00.000Z" }),
+      plaza({ id: "second", updated_at: "2026-09-05T19:00:00.000Z" }),
     ];
     db.reset({ events: rows });
 
@@ -547,7 +547,7 @@ describe("same-source keeper: the row the source still lists (#60 audit)", () =>
     // just hid looks re-listed for the next day. Nine days of the daily
     // job: the scrape re-lists only the live slug at 03:00 SGT, dedup runs
     // ten minutes later.
-    db.reset({ events: [tampines({ id: "dead", updated_at: STALE }), novena({ id: "live" })] });
+    db.reset({ events: [tampines({ id: "dead", updated_at: STALE }), plaza({ id: "live" })] });
 
     const deadShown: number[] = [];
     for (let day = 5; day <= 13; day++) {
@@ -571,8 +571,8 @@ describe("a row of one source that is hidden hides no other (#768)", () => {
     expect(
       await statusesAfterDedup(
         session("a", "Tampines", "2026-09-03T20:00:00.000Z"),
-        session("b", "Novena", "2026-09-04T19:55:00.000Z"),
-        session("c", "Bedok", "2026-09-05T19:50:00.000Z"),
+        session("b", "Tampines Plaza", "2026-09-04T19:55:00.000Z"),
+        session("c", "Tampines Plaza 2", "2026-09-05T19:50:00.000Z"),
       ),
     ).toEqual({ a: "duplicate", b: "duplicate", c: "active" });
   });
@@ -727,9 +727,9 @@ describe("two sessions of one source with one title on one UTC day (#789)", () =
   it.each([
     ["with one start", three.title, three.title, three.start_time],
     [
-      "whose titles name two places",
+      "whose titles have two names of one place",
       "Pottery Workshop @ Bedok",
-      "Pottery Workshop @ Novena",
+      "Pottery Workshop @ Bedok Reservoir",
       noon.start_time,
     ],
   ])("still shows one of two %s", async (_, title, otherTitle, start_time) => {
@@ -1024,11 +1024,11 @@ describe("dedup compares two sources' rows by SGT day, one source's by UTC day (
       makeEvent({ id, source, title: `Weekend Pottery Workshop @ ${place}`, start_time });
     expect(
       await statusesAfterDedup(
-        workshop("tampines", "eventbrite", "Tampines", "2026-08-20T02:00:00+00:00"),
-        workshop("novena", "eventbrite", "Novena", "2026-08-20T06:00:00+00:00"),
-        workshop("meetup", "meetup", "Novena", "2026-08-20T06:00:00+00:00"),
+        workshop("tampines", "eventbrite", "Tampines Plaza", "2026-08-20T02:00:00+00:00"),
+        workshop("plaza", "eventbrite", "Plaza", "2026-08-20T06:00:00+00:00"),
+        workshop("meetup", "meetup", "Plaza Singapura", "2026-08-20T06:00:00+00:00"),
       ),
-    ).toEqual({ tampines: "active", novena: "duplicate", meetup: "active" });
+    ).toEqual({ tampines: "active", plaza: "duplicate", meetup: "active" });
   });
 });
 
@@ -1042,9 +1042,9 @@ describe("the log", () => {
       { id: "b1", source: "mandai", title: "BTS THE CITY ARIRANG at the Mandai Reserve" },
       { id: "b2", source: "sentosa", title: "BTS THE CITY ARIRANG @ AltitudeX" },
       { id: "c1", title: "Pottery Workshop @ Bedok", updated_at: "2026-06-15T00:00:00.000Z" },
-      { id: "c2", title: "Pottery Workshop @ Yishun" },
+      { id: "c2", title: "Pottery Workshop @ Bedok Reservoir" },
       { id: "d1", title: "Voice and Keyboard @ Tampines", status: "duplicate" },
-      { id: "d2", title: "Voice and Keyboard @ Novena" },
+      { id: "d2", title: "Voice and Keyboard @ Tampines Plaza" },
       { id: "e1", title: "Botanical Postcard Painting with Watercolour" },
       { id: "e2", title: "Botanical Postcard Painting w. Watercolour" },
       { id: "f1", source: "gbtb", title: "Tulipmania 2026", source_url: `https://www.${gbtb}` },
@@ -1063,8 +1063,8 @@ describe("the log", () => {
       "[dedup] Starting cross-source deduplication...",
       "[dedup] Fetched 12 active and duplicate events",
       `[dedup] Duplicate (same canonical url https://${gbtb}): "Tulipmania 2026" (gbtb) ≈ "Tulips" (visitsg) — marking visitsg/f2`,
-      '[dedup] Same-source series on 2026-04-19: "Pottery Workshop @ Bedok" ≈ "Pottery Workshop @ Yishun" — keeping freshest (onepa/c2)',
-      '[dedup] Same-source series on 2026-04-19: "Voice and Keyboard @ Tampines" ≈ "Voice and Keyboard @ Novena" — keeping current (onepa/d2)',
+      '[dedup] Same-source series on 2026-04-19: "Pottery Workshop @ Bedok" ≈ "Pottery Workshop @ Bedok Reservoir" — keeping freshest (onepa/c2)',
+      '[dedup] Same-source series on 2026-04-19: "Voice and Keyboard @ Tampines" ≈ "Voice and Keyboard @ Tampines Plaza" — keeping current (onepa/d2)',
       '[dedup] Same-source republish on 2026-04-19: "Botanical Postcard Painting with Watercolour" ≈ "Botanical Postcard Painting w. Watercolour" — keeping first (onepa/e1)',
       '[dedup] Duplicate on 2026-04-20 (title match): "Jazz Night in Town" (eventbrite) ≈ "Jazz Night in Town" (sistic) — marking eventbrite/a1',
       '[dedup] Kept both on 2026-04-20 (different places): "BTS THE CITY ARIRANG at the Mandai Reserve" (mandai) and "BTS THE CITY ARIRANG @ AltitudeX" (sentosa)',
