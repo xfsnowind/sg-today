@@ -2203,7 +2203,7 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   | --- | --- | --- | --- |
   | one day | `Daily`, and its sale began more than two years before that day (`asmfw2021`, listed on 31 Dec 2030) | since the sale began | |
   | one day | `Daily`, up for more than two years after that day, and its newest picture is more than two years older (`digitallightc`) | from today on | named while the notes say "closed" or "opens" |
-  | one day | any other `Daily` whose ticket buttons have months, "Jan 2027" and "Feb 2027" (`asmmth2026`, `asmed2027`) | from the first to the last of these months, while the page is up | named after that, when the listed day is after them, and while the notes say "closed" or "opens" |
+  | one day | any other `Daily` whose ticket buttons have months, "Jan 2027" and "Feb 2027" (`asmmth2026`, `asmed2027`) | from the first to the last of these months, while the page is up, but not in the month after the sale began | named after that, while its opening day is not known, when the listed day is after them, and while the notes say "closed" or "opens" |
   | one day | any other `Daily` without a month | the listing's: that day alone | named |
   | one day | one run with that day in it, or at most 7 days from it (`moulin0427`, `kidsfest0227`) | that of the page | named when the day is outside |
   | several days | one run that has a day of it and ends later (`khufu2027`) | until the end of the page | |
@@ -2218,8 +2218,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
     (`publish_end_date_time`), which is a year late for `wizard1226` and so proves nothing alone.
   - No field says when an exhibition opens or closes. The listed day can be weeks before the
     opening (`asmmth2026`) or the last one with a ticket (`asmed2027`, listed on 28 Feb 2027). So
-    the months of its ticket buttons are its run (#863). **Known limit:** it can open in the middle
-    of the first month, and the site has it from the 1st.
+    the months of its ticket buttons are its run (#863). It can open in the middle of the first one:
+    `asmed2027` went on sale on 23 Dec with buttons for January, and opens on 23 Jan. So the site
+    has it from the second month after the sale began (`on_sale_date`), here 1 Feb, and the digest
+    says so. With no such month on a button, the listed day stands. **Known limits:** the first days
+    of an exhibition are missing, and one whose sale begins months ahead is on from the 1st of its
+    first month.
+  - A button that begins with a month and has more text, "January 2027 - Special Shows", is not read.
+    The digest names it.
   - It is on until the end of the last month, and goes on when SISTIC adds the next one. The pages
     of three that are very likely over still said `Daily` on 25 Dec 2026, with April and May 2026 as
     their last months.
