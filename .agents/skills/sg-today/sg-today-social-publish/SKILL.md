@@ -57,13 +57,12 @@ Do NOT trigger on phrases like "generate the social images" / "write the rednote
 /sg-today-social-publish [DATE] [THEME]
 ```
 
-- `DATE` — `YYYY-MM-DD`. Defaults to today's date in SGT.
+- `DATE` — `YYYY-MM-DD`, the post's publish date (its folder name). No default.
 - `THEME` — one of the seven weekly-cadence themes `week-preview` | `tech` |
   `family` | `live-music` | `friday-night` | `weekend-essentials` | `next-week`, or
-  `weekend-guide` (ad-hoc only — not in the weekly cadence). Default:
-  `weekend-essentials`.
+  `weekend-guide` (ad-hoc only — not in the weekly cadence). No default.
 
-If invoked without args: list available `{date}/rednote/{theme}/` folders under `apps/scraper/output/social/` (most-recent date first) and ask the user which to publish. Never proceed without explicit date + theme — picking the wrong one would arm a timer on last week's events and it would ship unattended.
+If either is missing: list available `{date}/rednote/{theme}/` folders under `apps/scraper/output/social/` (most-recent date first) and ask the user which to publish. Never proceed without explicit date + theme — picking the wrong one would arm a timer on last week's events and it would ship unattended.
 
 ## Inputs
 
@@ -112,7 +111,7 @@ exactly on it (`cover.jpg` + `event-1..17.jpg`). Two consequences:
 - **Upload in `post.json` order, never by file number.** Direct-design posts
   (`/sg-today-rednote`) name files `event-{n}.jpg` by `_persist.json` number but
   order the carousel chronologically — the `NN / TOTAL` on each slide and the
-  caption's numbered list follow `post.json.images`. Uploading `event-1..N` in
+  caption's list follow `post.json.images`. Uploading `event-1..N` in
   numeric order ships a carousel whose page numbers and caption disagree with
   its slides (it would have on 2026-10-01). Build the file list as
   `[post.cover, ...post.images]`.
@@ -286,7 +285,7 @@ curl -s -X POST --data-raw 'https://creator.xiaohongshu.com/new/note-manager' \
 
 For one invocation:
 
-1. **Resolve args** — DATE + THEME (defaults applied).
+1. **Resolve args** — DATE + THEME (ask when one is missing, see Invocation).
 
 2. **Verify inputs** — print an `[ok]` / `[missing]` table for `caption.md`,
    `post.json` and every file in `[post.cover, ...post.images]`, in that order.

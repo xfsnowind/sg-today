@@ -45,9 +45,9 @@ date (`resolveBatchAnchor` / `computePublishDates` in `src/social/phase-a.ts`).
 
 | Run on (SGT) | Covers |
 |---|---|
-| Friday / Saturday | the coming Sun → the Fri after |
-| Sunday up to 14:30 | today → Fri (today's `next-week` still makes 17:30) |
-| Sunday after 14:30 | Mon → Fri — `next-week` is skipped; say so |
+| Friday / Saturday | the coming Sun → the Fri after (RedNote: the Sat) |
+| Sunday up to 14:30 | today → Fri / Sat (today's `next-week` still makes 17:30) |
+| Sunday after 14:30 | Mon → Fri / Sat — `next-week` is skipped; say so |
 | Monday–Thursday | **refused** — relay the warning and stop; `--date <a Sunday>` only if the user asks |
 
 Each theme writes to ITS OWN publish date:
@@ -65,7 +65,7 @@ and backfills. The dry run prints the Instagram repeat as a `repost` line.
 
 ## Step 0 — Plan
 
-1. `pnpm social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
+1. `cd apps/scraper && pnpm social:phase-a -- --dry-run --platform rednote` → anchor + dates (+ any skip / refusal). (Drop `--platform` only when Instagram is back.)
 2. `--themes a,b` if the user named a subset (cadence order is kept; `weekend-guide`
    is not a batch theme — point to the single-theme skills).
 3. If any target `caption.md` exists, list them and ask: skip existing / overwrite /
@@ -244,9 +244,8 @@ image (owner, 2026-10-03): it copies only `_persist.json` / `_facts.json` /
 `_repost_pending: true`, title / text / tags cleared) whose `images` **reference the
 Friday post's event images** (`../../../{friday}/{platform}/weekend-essentials/…`).
 `social:reel` and `social:image-lint` follow those references (`repostFrames` in
-`src/social/repost.ts`), and the RedNote publish skill uploads `[post.cover,
-...post.images]`, which resolves into the Friday folder — so the Friday folder must
-stay on disk until the repeat has published. It never copies the cover, the caption,
+`src/social/repost.ts`), so the Friday folder must stay on disk until the repeat's
+reel is made and has passed the lints (Meta then fetches only the mp4). It never copies the cover, the caption,
 `_render.json` or the reel, and refuses to overwrite a folder that already has a new
 cover slide or caption (`--force`).
 

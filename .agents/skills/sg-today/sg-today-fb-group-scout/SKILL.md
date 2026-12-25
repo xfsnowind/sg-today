@@ -30,8 +30,8 @@ first so you don't re-search the same dead ends.
 - **Tabs:** only tabs this skill opened via the proxy (`/new`); record the
   owner's `/targets` first and never touch them; `/close` yours at the end.
 - **Never post, comment, react or message.** Never log in.
-- A Join click that does not register after the script's three rounds is left
-  alone; tell the owner to click it. Hammering looks like a bot.
+- A Join click that does not register after the script's three rounds is not
+  tried again: hammering looks like a bot. The group is dropped (above).
 
 ## Step 0 — Browser
 
@@ -109,8 +109,10 @@ python3 $S/fb_join.py $W/tab.txt <id> <id> ...
 ```
 
 `JOINED`, `DIALOG` (questions or rules) or `NOT JOINED`. Only `JOINED` groups
-are registered; the others go to `DROPPED_FB_GROUPS` (`fb-groups.ts`) with the
-reason. Then `/close` the tab.
+are registered; the other two go to `DROPPED_FB_GROUPS` (`fb-groups.ts`) with the
+reason. The run stops at the first `DIALOG`: run it again for the ids after it.
+`SKIP` means the page has no Join button (already joined or requested): read the
+printed state. Then `/close` the tab.
 
 ## Step 5 — Register in `FB_GROUPS` (TDD)
 
@@ -120,7 +122,8 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
 - `n` = the next number; `slug` short and unique; `url` exactly as the group's
   page (`https://www.facebook.com/groups/{id or vanity}/`).
 - Rules → flags (a group that bans links is not registered — see Step 2):
-  no hashtags; English only; CAPS audience line; price required; repost gap.
+  no hashtags; English only; CAPS audience line; price required; repost gap
+  (`repostGapDays`, always with `postBy: "thu"`; a test pairs them).
   Quote the rule in a comment above the flag, and put the date the rules were
   read in the comment above the group (`// … rules read 2026-MM-DD`).
 - `audience`: `events` / `kids` / `neighbourhood`, or a theme — `nightlife` /

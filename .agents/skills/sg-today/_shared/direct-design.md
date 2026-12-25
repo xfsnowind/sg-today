@@ -35,8 +35,8 @@ Choose by looking at the event photo (`raw/event-N.jpg`, pixel size in
 2. **Is it sharp enough for the slot?** The upscale must stay ≤ 2 (the render gate
    fails past 2, advises past 1.4). The gate measures it per `object-fit`
    (`imageScale` in `html-gates.ts`): `cover` → the LARGER of shown÷source width and
-   height, `contain` → the smaller. A 800px photo cannot go full bleed on a
-   1080×1440 canvas; give it a window.
+   height, `contain` → the smaller. An 800×450 photo cannot go full bleed on a
+   1080×1440 canvas (1440÷450 = 3.2); give it a window.
 
 Then variety, which is now a gate (`social:variety-lint`), not a preference:
 
@@ -61,7 +61,7 @@ in carousel order. The auditor reads your reasons.
 
 ## 2. Carousel order
 
-Chronological (day, then start time), matching the caption's numbered list and the
+Chronological (day, then start time), matching the caption's list and the
 cover's listing. The `NN / TOTAL` index on each slide is its carousel position, not
 its `_persist.json` number. File names stay `event-{n}.html` by `_persist.json`
 number (rednote) — `post.json.images` records the order.
@@ -211,8 +211,8 @@ with a test (`VENUE_ZH` in `event-facts.ts`, `image-enricher.ts`) and re-runs th
 affected step. A wrong price is fixed in the SOURCE price handler
 (`src/lib/handlers/sistic-price.ts` …) with a test; it lands on the next scrape, then
 re-run selection / prep — never hand-edit `price_fact`. An event whose page shows
-registration closed or sold out → the main thread drops it (if the post stays ≥ the
-floor) or reselects.
+registration closed or sold out → the main thread drops it and backfills the slot up to
+the target (`/sg-today-weekly-batch` Phase D), even when the floor is still met.
 
 **Content that does not fit the theme is a selection defect, not a title
 defect.** If the auditor finds the title and the picks disagree (a racing talk and

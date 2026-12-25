@@ -116,9 +116,9 @@ mirroring local path. Creates parent directories as needed.
 | `--platform`, `--theme` | Same scoping semantics as push, including `--platform fb-groups` → `r2://<bucket>/fb-groups/<monday>/`.                                                                                     |
 | `--force`               | **Without it**, files that already exist locally are SKIPPED (preserves any local edits). **With it**, R2 overwrites local. Default to no-force unless the user explicitly asks to overwrite. |
 
-The reason for the safe-by-default skip: a common flow is "pull last week to
-review on the new laptop, then tweak captions locally". If the user re-runs
-`pull` later they shouldn't lose the tweaks. Use `--force` only when the
+The reason for the safe-by-default skip: a common flow is "pull last week on the
+new laptop, then re-render a slide or edit `post.json` locally". If the user re-runs
+`pull` later they shouldn't lose that work (captions are never at risk: R2 has none). Use `--force` only when the
 intent is "discard local changes, give me the R2 version" — usually after
 asking the user to confirm.
 
@@ -127,7 +127,7 @@ asking the user to confirm.
 ### Flow 1 — End-of-generation push (most common)
 
 After `/sg-today-rednote` or `/sg-today-instagram` finishes producing assets,
-push to R2 so they survive a `git clean` and are reachable from other
+push to R2 so they survive a `git clean -x` and are reachable from other
 machines:
 
 ```bash
@@ -156,8 +156,9 @@ images must be on disk first:
 pnpm --filter @sg-today/scraper social:r2-pull -- --date 2026-05-22
 ```
 
-After this, the local directory matches R2 and `/sg-today-social-publish`
-can proceed.
+After this, the local directory has everything R2 holds. `caption.md` is not on R2:
+get it from git (`git pull`, or `git restore` after a wipe), then
+`/sg-today-social-publish` can proceed.
 
 ### Flow 4 — Dry-run before committing to R2
 
@@ -214,7 +215,8 @@ Tokens to mint them.
 
 The Saturday repeat of weekend-essentials (`{saturday}/instagram/weekend-essentials/` —
 Instagram only since 2026-10-18; older weeks also have a `rednote/` one,
-`post.json` carries `repost_of`) does NOT hold its event images: its `post.json`
+`post.json` carries `repost_of`) does NOT hold its event images (unless
+an event had already started, when `social:repost` copies them): its `post.json`
 `images` point into the Friday post's folder (`../../../{friday}/…`). So:
 
 - **Push** of the Saturday date uploads only its own files — cover, caption-adjacent
@@ -248,7 +250,7 @@ After a run, report a single-line summary plus relevant detail:
 
 | Operation      | Format                                                                          |
 | -------------- | ------------------------------------------------------------------------------- |
-| Push (success) | `Pushed N files, X MB → r2://<bucket>/<date>/. R2 storage now ~Y%.`             |
+| Push (success) | `Pushed N files, X MB → r2://<bucket>/<date>/.`                                 |
 | Push (partial) | `Pushed N/M files, X MB. M-N failed:` then list `<key>: <error>` per failure.   |
 | Pull (success) | `Pulled N files, X MB. K skipped (already local; use --force to overwrite).`    |
 | Dry-run        | `Would push N files, X MB.` followed by the file list as printed by the script. |

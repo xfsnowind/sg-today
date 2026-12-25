@@ -17,9 +17,9 @@ schedule (owner, 2026-11-03): `social:fb-publish` posts through the owner's
 logged-in Chrome via the web-access CDP proxy, at each group's slot.
 
 Each joined group has an entry in **`apps/scraper/src/social/fb-groups.ts`
-(`FB_GROUPS`)**: URL, audience, area, language, which rules apply (links,
-hashtags, English only, CAPS audience line, price on every item, repost gap),
-slot, UTM campaign, landing page, and which groups share members. That file is
+(`FB_GROUPS`)**: URL, audience, area, which rules apply (links,
+hashtags, English only, CAPS audience line, price on every item, repost gap,
+last post day), slot, UTM campaign, landing page, and which groups share members. That file is
 the authority — read it first; never restate a rule from memory.
 
 The reference weeks are `apps/scraper/output/social/fb-groups/2026-10-19/` and
@@ -81,8 +81,8 @@ gap, or `SKIP this week` (repost gap). The gap counts from when the group's last
 `_published.json`, else its `_schedule.json`, else a hand-posted week's `- Post on:`). A missed post never went up and does not count: until
 2026-12-15 the pool read last week's `- Post on:` lines, and on the week of 14 Dec it skipped #14 for a 12 Dec post that was missed. Use those dates and times; a skipped group gets no post this week.
 The time is the group's slot moved into the Mac's hours, **10am–6pm SGT**
-(owner, 2026-11-28; `postTime` in `src/social/fb-schedule.ts`): a morning slot
-posts at 10am, an evening one at 5pm, on the same day, and the pool prints
+(owner, 2026-11-28; `postTime` in `src/social/fb-schedule.ts`): a slot before
+10am posts at 10am, one after 5pm at 5pm, on the same day, and the pool prints
 e.g. `5pm (group's best: 8–9pm)`.
 
 The pool is a pointer, not facts. Stored times are often run bounds (SISTIC),
@@ -135,8 +135,9 @@ Rules of thumb that came from the reference weeks:
   primary-school 7–12), and no two of them share a lead item or more than half
   their items.
 - **Not last week's list.** A group's post must read as new against its last
-  post (`repost-not-rewritten` fails > 0.6 similarity); recurring programmes
-  can return, but not as the lead.
+  post; recurring programmes can return, but not as the lead.
+  `repost-not-rewritten` fails > 0.6 similarity with the week before only. With a
+  10-day gap the All About network's last post is older, so compare those yourself.
 - Use a seasonal hook when there is one (Halloween, Deepavali, school
   holidays), from the events themselves.
 
@@ -229,7 +230,7 @@ Fix every `✗` (a `when` wider than its column, a page taller than 1350px), the
 Owner, 2026-11-03: a post reads better with real photos of its top picks than
 with the card alone. Write `fb-groups/{monday}/photos.json` — `FbPhoto[]`
 (`src/social/fb-photos.ts`): `file` = `photo-{n}-{k}.jpg`, `event` = the
-`events.id` from `_pool.json`, `what`, and optionally `url` for a better image
+`id` from `_pool.json` (week lists: `_pool-week.json`), `what`, and optionally `url` for a better image
 — **at most 3 per post**, then add the post's `- Photos:` line under `- Image:`.
 
 ```bash
