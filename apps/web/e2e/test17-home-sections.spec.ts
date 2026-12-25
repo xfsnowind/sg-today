@@ -63,6 +63,8 @@ test.describe("E2E-08 time sections and cards", () => {
       const free = page.getByRole("link", { name: new RegExp(`E2E yoga ${DAY}`) });
       await expect(free).toContainText("9:00 am – 10:00 am");
       await expect(free).not.toContainText("$");
+      const both = page.getByRole("link", { name: new RegExp(`E2E night ${DAY} 0`) });
+      await expect(both).toContainText("Free – $19");
     });
 
     await test.step("the sold-out card is last in its section", async () => {

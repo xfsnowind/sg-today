@@ -197,10 +197,13 @@ export function eventbriteToEvent(eb: EventbriteResult): ScraperEvent {
 const SALE_STATUSES = ["AVAILABLE", "SOLD_OUT", "NOT_YET_ON_SALE", "UNAVAILABLE"];
 
 export interface TicketClass {
+  name?: string;
   /** "admission", "add_on" or "donation". */
   category?: string;
   donation?: boolean;
   hidden?: boolean;
+  /** True for a ticket that costs nothing, which then has no `cost`. */
+  free?: boolean;
   cost?: { value?: number; currency?: string };
   /** One of `SALE_STATUSES`. */
   on_sale_status?: string;
@@ -221,12 +224,27 @@ const isAdmission = (ticket: TicketClass): boolean =>
   isOffered(ticket) && ticket.category !== "add_on";
 
 /**
- * The tickets that make the price: the paid ones on sale now, because nobody
+ * The names of tickets that cost nothing and are not for everybody (#869). Each word is from a
+ * ticket on sale on 2026-12-25: "register your interest" and "waitlist" (a request for payment
+ * follows), "Company Sponsored", "Apply for training grant", "H&W Subsidy (Age 60+)",
+ * "Volunteers", "LES Singapore Member", "TVC Individual Students", "Kids (4+) free entry".
+ * Other words for a few people still pass, such as "Wealth Manager Attendee".
+ */
+const FOR_A_FEW =
+  /\b(?:interest|waitlist|company sponsored|training grant|subsidy|volunteer|member|student|kids)/i;
+
+/**
+ * The ticket says that it costs nothing, and anybody can take it. One that only lacks a cost
+ * says nothing.
+ */
+const isFreeTicket = (ticket: TicketClass): boolean =>
+  (ticket.free === true || ticket.cost?.value === 0) && !FOR_A_FEW.test(ticket.name ?? "");
+
+/**
+ * The paid tickets that make the price: the ones on sale now, because nobody
  * can pay the price of an early bird that is gone (#865), and every paid one
- * when none is on sale. Zero-cost tickets are typically the RSVP rows of an
- * event with one paid and one free option. A genuinely free event has only
- * donation and zero-cost tickets, so this is empty. Add-ons count only where
- * entry has no price: whether such an event is free is #869.
+ * when none is on sale. A free event has only donation and zero-cost tickets,
+ * so this is empty. Add-ons count only where entry has no price.
  */
 export function pricedTickets(classes: TicketClass[]): TicketClass[] {
   const paid = classes.filter((tc) => isOffered(tc) && (tc.cost?.value ?? 0) > 0);
@@ -248,16 +266,25 @@ export function soldOutFromTicketClasses(data: TicketClassesAnswer): boolean | n
   return admission.length > 0 && allGone ? true : null;
 }
 
+/**
+ * The range from the cheapest to the dearest of `pricedTickets`. It starts at 0
+ * when any visitor can still choose between a free ticket and a paid one: the site
+ * then says "Free – S$19" (#869, the owner's decision). Such an event is not free.
+ */
 export function priceFromTicketClasses(data: TicketClassesAnswer): PriceOrFree | null {
   const apiIsFree = data.is_free === true;
-  const paid = pricedTickets(data.ticket_classes ?? []);
+  const classes = data.ticket_classes ?? [];
+  const paid = pricedTickets(classes);
 
   if (paid.length === 0) {
     return apiIsFree ? { min: 0, max: 0, currency: "SGD", isFree: true } : null;
   }
 
+  const hasFreeEntry =
+    paid.some(isOnSale) &&
+    classes.some((tc) => isAdmission(tc) && isFreeTicket(tc) && isOnSale(tc));
   const cents = paid.map((tc) => tc.cost!.value as number);
-  const min = Math.min(...cents) / 100;
+  const min = hasFreeEntry ? 0 : Math.min(...cents) / 100;
   const max = Math.max(...cents) / 100;
   const currency = paid[0].cost?.currency ?? "SGD";
 

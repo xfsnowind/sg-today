@@ -2,7 +2,7 @@
 // content. Even on /zh/* pages this block is rendered in English so the
 // indexed structured data stays consistent across locales. Decision 7.4 in
 // the i18n design spec.
-import type { Event } from "@sg-today/types";
+import { paidBesideFree, type Event } from "@sg-today/types";
 import { formatWhenLine } from "@/lib/markdown/format";
 import { SOURCE_COUNT } from "@/lib/source-utils";
 
@@ -36,6 +36,7 @@ export function StaticEventsForCrawlers({
         {top.map((e) => {
           const venue = e.venue?.name ?? "Singapore";
           const when = formatWhenLine(e, { allDay });
+          const paidPrice = paidBesideFree(e);
           // Cost cell: prefer an explicit "Free" / "Sold out" tag, otherwise
           // surface a numeric SGD price when the scraper captured one. LLMs
           // index `<dl>` term/value pairs much more reliably than inline
@@ -48,6 +49,7 @@ export function StaticEventsForCrawlers({
           // and LLMs — so it must not tell them a show is gone on the strength
           // of a value nobody set.
           else if (e.is_sold_out_known && e.is_sold_out) cost = "Sold out";
+          else if (paidPrice !== null) cost = `Free – ${e.currency ?? "SGD"} ${paidPrice}`;
           else if (e.price_min != null && e.price_max != null && e.price_max > e.price_min) {
             cost = `${e.currency ?? "SGD"} ${e.price_min}-${e.price_max}`;
           } else if (e.price_min != null) {

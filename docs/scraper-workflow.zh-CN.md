@@ -1651,7 +1651,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 |----|------|----------|-------------------|--------------|----------|--------------|
 | **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 读每个付费活动的价格和售罄状态（#865）；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | 在售票种的 `ticket_classes[].cost.value` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
-| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
+| **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice`，两个都是 0 才是免费。`MinPrice` 是 0 而 `MaxPrice` 更高时，最低价按未知存（`price_min: null`）：这个 0 是幼儿、长者或居民的价，或者根本没有理由，列表不说是哪一种（#869） | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
 | **gbtb** | API-first 确定性 | `gardensbythebay.com.sg/.../row_listing_multi.model.tag.../page.p{N}.json`。某页既没有 `items` 列表也没有 `searchResults` 列表时记结构警告并停止翻页；第 1 页写明总数是 0 时除外（#575）。只有 `searchResults` 时改读它，并说明（#710）。超过 `MAX_PAGES` = 5 页 = **budget** 截断（#262） | Detail 页拿 "Admission From $X" / "Activity Fee $X" 散文；加载失败 → `recordSweepFailures`，这一行保留库里的票价（#574） | `info` HTML span（日期范围）→ `parseDateRangeDetailed` | Detail 页散文 | extractDateTime 返回 null 时内联跑 `applyDateAutoFix` |
 | **natgallery** | Sitemap + JSON-LD | `nationalgallery.sg/sitemap.xml`，过滤到 event/exhibition 路径 | 单 detail 页 Event JSON-LD 解析 + ticket-information 块取价格 | JSON-LD `Event.startDate`（已是 SGT） | `lib/handlers/natgallery-ticket.ts` 从 "Ticket Information:" 块抽数字价格 | 长跑占位范围（`endDate − startDate ≥ 365d`）按 `unverifiable` 处理 |
@@ -1811,10 +1811,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **显示的价格是现在还能买到的（#865）。** `ticket_classes` 列出活动有过的每一种票。
   价格范围只看 `on_sale_status: "AVAILABLE"` 的付费票；一种都没有时（还没开售、
   已截止、全部售罄）才看所有付费票。`2004018833277` 以前显示 "From $390"，那是已经
-  停售的一小时辅导，活动本身要 1,580。捐款、隐藏和 0 元的票从不计入。加购项
+  停售的一小时辅导，活动本身要 1,580。捐款和隐藏的票从不计入。加购项
   （`category: "add_on"`：停车、餐食、"Meet and Greet"）只在入场票都没有价格时才
-  计入；这种活动算不算免费见 #869。校验器（`lib/audit/price-verify.ts`）读的是
-  同一批票。
+  计入。校验器（`lib/audit/price-verify.ts`）调用同一个函数。
+- **免费票和付费票同时在售时，范围从 0 开始（#869，所有者 2026-12-25 决定）。**
+  有一种不要钱的入场票（`free: true`）在售，上面那个范围里的付费票（包括加购项）也
+  在售时，这一行写 `price_min: 0`、`price_max` 为最高价、`is_free: false`。
+  `2006239306773` 的页面写着 "Free entry"，以前却显示 $10 到 19。网站显示
+  "Free – $19"（中文页 "免费 – $19"），免费筛选不包含它。免费票已售罄或不在售时不算，
+  免费的加购项也不算。只给少数人的免费票也不算，按票名判断（`handlers/eventbrite.ts` 的
+  `FOR_A_FEW`）："register your interest" 和 "waitlist"（之后会收到付款请求）、
+  "Company Sponsored / Apply for training grant"、"H&W Subsidy (Age 60+)"、"Volunteers"、
+  "LES Singapore Member"、"TVC Individual Students"、"Kids (4+)"。2026-12-25 有免费票在售的
+  25 个活动里，11 个只有这种票。每个词都来自其中一张票，所以别的说法仍会通过：
+  "Wealth Manager Attendee" 算免费票。只剩免费票时，价格仍是付费票的。所有显示价格的地方都问
+  `paidBesideFree`（`packages/types/src/price.ts`），它只对 Eventbrite 说"是"：别的来源的
+  0 可能是幼儿或居民的价。
 - **售罄也从票种读（#865）。** 2026-12-25 的 419 个搜索结果都没有
   `ticket_availability`。有一种票是 `AVAILABLE` 就写"在售"，所以票放回来时已存的
   "售罄"会结束；全部是 `SOLD_OUT` 就写"售罄"，价格保留。捐款（"Buy me coffee!"）

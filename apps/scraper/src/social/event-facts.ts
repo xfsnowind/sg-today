@@ -5,7 +5,7 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
-import type { Event } from "@sg-today/types";
+import { paidBesideFree, type Event } from "@sg-today/types";
 import { FOREIGN_VENUE_TOKENS, namesForeignPlace } from "../lib/handlers/foreign-places.js";
 import type { SelectedEvent } from "./types.js";
 
@@ -27,15 +27,23 @@ const HAS_AMOUNT = /\d/;
  * and `is_free: false` and a slide printed 免费 on a paid stadium tour. So
  * disagreement — in either direction — degrades to "unknown", and the caller
  * prints 详情见官网 / "See Official Page" rather than a number or a claim.
+ *
+ * "Free – $19" is no free claim but a paid price: the event has both tickets (#869). The text is
+ * in the language of the post, so that no slide has to translate it.
  */
-export function priceFact(e: { price?: string | null; is_free?: boolean }): PriceFact {
+export function priceFact(
+  e: { price?: string | null; is_free?: boolean },
+  language: "en" | "zh" = "en",
+): PriceFact {
   const raw = (e.price ?? "").trim();
   const isFree = e.is_free === true;
   const looksFree = raw !== "" && FREE_TEXT.test(raw);
+  const text =
+    language === "zh" ? raw.replace(/^free\b/i, "免费").replace(/^up to\b/i, "不超过") : raw;
 
-  if (isFree && looksFree) return { kind: "free", text: raw };
+  if (isFree && looksFree) return { kind: "free", text };
   if (isFree || looksFree) return { kind: "unknown", text: "" }; // the fields disagree
-  if (raw !== "" && HAS_AMOUNT.test(raw)) return { kind: "paid", text: raw };
+  if (raw !== "" && HAS_AMOUNT.test(raw)) return { kind: "paid", text };
   return { kind: "unknown", text: "" };
 }
 
@@ -311,16 +319,24 @@ export function formatEventPrice(
   priceMin: number | null,
   priceMax: number | null,
   currency?: string | null,
+  source = "",
 ): string {
   const $ = currencyPrefix(currency);
   // "$52.2" read as a typo on the 2026-10-07 family posts; cents get two digits.
   const amt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
-  if (isFree || (priceMin == null && priceMax == null)) return "Free";
-  if (priceMin != null && priceMax != null && priceMin !== priceMax) {
+  if (isFree) return "Free";
+  if (priceMin == null) return priceMax == null ? "Free" : `Up to ${$}${amt(priceMax)}`;
+  const paidPrice = paidBesideFree({
+    source,
+    is_free: isFree,
+    price_min: priceMin,
+    price_max: priceMax,
+  });
+  if (paidPrice !== null) return `Free – ${$}${amt(paidPrice)}`;
+  if (priceMax != null && priceMin !== priceMax) {
     return `${$}${amt(priceMin)}–${$}${amt(priceMax)}`;
   }
-  if (priceMin != null) return `${$}${amt(priceMin)}`;
-  return "Free";
+  return `${$}${amt(priceMin)}`;
 }
 
 // Source-aware venue extraction from event.description.
@@ -403,7 +419,13 @@ export function toSelectedEvent(event: Event): SelectedEvent {
     venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
     time: formatEventTime(event.start_time),
     start_time: event.start_time,
-    price: formatEventPrice(event.is_free, event.price_min, event.price_max, event.currency),
+    price: formatEventPrice(
+      event.is_free,
+      event.price_min,
+      event.price_max,
+      event.currency,
+      event.source,
+    ),
     category: event.category,
     source_url: event.source_url ?? "",
     image_url: event.image_url,
