@@ -2117,11 +2117,22 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   tickets with `on_sale_status: "AVAILABLE"`, and from every paid ticket
   when none has it: the sale has not begun, is over, or all are gone.
   `2004018833277` read "From $390", an hour of coaching no longer sold;
-  the event costs 1,580. Donations, hidden and zero-cost tickets never
-  count. An add-on (`category: "add_on"`: parking, a meal, "Meet and
-  Greet") counts only where no admission ticket has a price; whether such
-  an event is free is #869. The verifier (`lib/audit/price-verify.ts`)
-  reads the same tickets.
+  the event costs 1,580. Donations and hidden tickets never count. An
+  add-on (`category: "add_on"`: parking, a meal, "Meet and Greet") counts
+  only where no admission ticket has a price. The verifier
+  (`lib/audit/price-verify.ts`) calls the same function.
+- **A free ticket beside a paid one makes a range from 0 (#869, owner
+  2026-12-25).** When an admission ticket that costs nothing
+  (`free: true`) is on sale and so is a paid ticket of the range above, an
+  add-on included, the row gets `price_min: 0`, the dearest price as
+  `price_max` and `is_free: false`. `2006239306773` read "$10 to 19"
+  though its page says "Free entry". The site prints "Free – $19", and
+  the free filters leave the event out. A free ticket that is sold out or
+  not on sale does not count, nor does a free add-on. When only the free
+  ticket is left, the price stays that of the paid ones. Every printer of
+  a price asks `paidBesideFree` (`packages/types/src/price.ts`), so a row
+  of another source with this shape reads the same: onepa sends
+  `MinPrice: 0` with a higher `MaxPrice` when, say, small children go free.
 - **Sold out comes from the tickets too (#865).** The search left out
   `ticket_availability` in all 419 results of 2026-12-25. One ticket
   `AVAILABLE` writes "on sale", so tickets that come back end a stored
