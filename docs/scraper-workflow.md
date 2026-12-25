@@ -2544,7 +2544,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   Light to Night 2027's own page has no Event JSON-LD, its programmes do.
 - **A programme with a page of its own is written once**, from that page:
   same title and start day, or the same slug once that page is skipped as
-  ended. A row stored for the programme before is no longer updated, so
+  ended. The page of its own takes over the sessions that the festival page
+  names (#864). A row stored for the programme before is no longer updated, so
   the digest watches it ("repeat an event that this run wrote under
   another id") until it is over or hidden.
 - **Ended events are not re-read.** The sitemap keeps every past event
@@ -2586,6 +2587,16 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   hours, and stays one row. A 23:59 run that stays one row is stored from
   midnight of its first day, which means that no hour is known, and
   keeps its end, except a year ≥ 2099, which is cleared as above (#774).
+- **Hours under a label of their own (#864).** The festival pages have
+  "When:" ("16, 23, 30 Jan 2027") and "Time:" ("8–9pm") in two blocks, and
+  their JSON-LD has only the first and the last day. `readProgrammeSessions`
+  makes one session for each day and hour, opening hours too ("Mon–Thu, 10am –
+  7pm | Fri–Sun, 10am – 11pm"), and the row goes from the first session to the
+  end of the last one. An installation with opening hours is then listed on
+  each day with its hours, and no longer under Exhibitions & Attractions.
+  Both texts must read to the end and agree. If they do not, the row stays a
+  run of days without an hour, and the digest names it under Watch. "All day"
+  is no hour, and is not named.
 
 #### sentosa / esplanade / nlb / activesg
 
