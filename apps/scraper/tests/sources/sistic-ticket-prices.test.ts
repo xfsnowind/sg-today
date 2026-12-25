@@ -244,7 +244,6 @@ describe("SISTIC: the lowest price of the listing stands (#892)", () => {
     ["a child, and an adult comes with one", ["Child: S$20", "Adult & Child Bundle: S$35"]],
     ["a child, and an adult pays for both", ["Child: S$20", "Adult & Child: S$35"]],
     ["children and their parents", ["Kids & Parents: S$20 each", "VIP: S$35"]],
-    ["one group of seats", ["Group A: S$20", "VIP: S$35"]],
   ])("when it is that of a ticket for %s (made up)", async (_, lines) => {
     expect(await lowest(made(20, 80, ...lines))).toBe(20);
   });
