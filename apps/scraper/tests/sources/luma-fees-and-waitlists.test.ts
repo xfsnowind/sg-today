@@ -78,8 +78,10 @@ const feeOf = ({ is_free, price_min, price_max, currency, _feeUnread }: ScraperE
   is_free,
   price: [price_min, price_max],
   currency,
-  ...(_feeUnread && { unread: true }),
+  ...(_feeUnread && { unread: _feeUnread }),
 });
+/** Of an event whose page was read and does not tell. */
+const NOT_CLEAR = { is_free: false, price: [null, null], currency: "SGD", unread: "unclear" };
 const NOTHING_KNOWN = { is_free: false, price: [null, null], currency: "SGD", unread: true };
 const IS_FREE = { is_free: true, price: [null, null], currency: "SGD" };
 const costs = (from: number, to = from) => ({ is_free: false, price: [from, to], currency: "SGD" });
@@ -223,6 +225,11 @@ describe("luma: what an event costs that the listing does not price (#891)", () 
       { tickets: SOLD_OUT, page: eventPage("A lecture.", [FREE_TICKET, ticket(3500)]) },
       IS_FREE,
     ],
+    [
+      "a sold-out event whose text has the fee and whose tickets have none",
+      { tickets: SOLD_OUT, page: eventPage("Class fee: $45", []) },
+      costs(45),
+    ],
     ["a free event", { page: eventPage("Meet people. Free entry.") }, IS_FREE],
     ["a meetup whose host approves each guest", { tickets: APPROVED }, IS_FREE],
     [
@@ -260,6 +267,13 @@ describe("luma: what an event costs that the listing does not price (#891)", () 
     ["**Course fee:** SGD 120 - SGD 150", costs(120, 150)],
     ["Entry fee: $10\nDrinks: $12", costs(10)],
     ["Tickets: $26 at the door", costs(26)],
+    ["Class Fee: SGD $45 per class", costs(45)],
+    ["Class Fee: SGD$45", costs(45)],
+    ["Class Fee: 45 SGD", costs(45)],
+    ["Class Fee - $45", costs(45)],
+    ["Class Fee $45", costs(45)],
+    ["Fees (per pax): $45", costs(45)],
+    ["Price per class: $45", costs(45)],
   ])("%j is one, though the ticket of luma is free", async (text, fee) => {
     const run = await scrape([{ page: eventPage(`Come and dance.\n${text}`) }]);
 
@@ -269,10 +283,25 @@ describe("luma: what an event costs that the listing does not price (#891)", () 
   it.each([
     "Free event for members of the club.\nTickets: $499 for the conference on the next day",
     "Fee: $10 deposit, returned at the door",
+    "Drop-in fee: $25",
+    "Entrance fee is S$20, pay at the door.",
   ])("%j is unclear, so nothing is written and the digest says so", async (text) => {
     const run = await scrape([{ page: eventPage(text) }, {}, {}]);
 
-    expect(run.rows.map(feeOf)).toEqual([NOTHING_KNOWN, IS_FREE, IS_FREE]);
+    expect(run.rows.map(feeOf)).toEqual([NOT_CLEAR, IS_FREE, IS_FREE]);
+    expect(run.warnings).toEqual([
+      expect.objectContaining({ selector: "event pages fee", kind: "unwritten" }),
+    ]);
+  });
+
+  it.each<[string, object[]]>([
+    ["no ticket", []],
+    ["only a ticket that the page hides", [ticket(3500, { is_hidden: true })]],
+    ["a ticket for money without an amount", [ticket(0, { cents: null })]],
+  ])("an event that is not free by the listing, with %s, is not called free", async (_what, types) => {
+    const run = await scrape([{ tickets: SOLD_OUT, page: eventPage("A lecture.", types) }, {}, {}]);
+
+    expect(run.rows.map(feeOf)).toEqual([NOT_CLEAR, IS_FREE, IS_FREE]);
     expect(run.warnings).toEqual([
       expect.objectContaining({ selector: "event pages fee", kind: "unwritten" }),
     ]);

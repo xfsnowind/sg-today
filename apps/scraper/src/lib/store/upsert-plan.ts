@@ -158,7 +158,7 @@ function planRow(
   const stored = context.stored.get(ev.source_id);
   const scraped = toEventInsert(ev);
   const insert = withDonation(
-    ev._feeUnread && stored ? { ...scraped, ...storedFee(scraped, stored) } : scraped,
+    ev._feeUnread && stored ? { ...scraped, ...storedFee(ev, scraped, stored) } : scraped,
   );
   // Correct is_free: if event has prices > 0, it's not free
   const isFree = hasFee(insert) ? false : insert.is_free;
@@ -266,10 +266,17 @@ function withDonation(insert: UncategorizedInsert): UncategorizedInsert {
  * fee, so it does not clear one an earlier run read: the same no-clobber shape
  * as `keepStored`, but applied before the row is judged, because the stored fee
  * then sets is_free and the category like a fee read this run. A stored "free"
- * holds too, for a card that says nothing about the price (#441).
+ * holds too, for a card that says nothing about the price (#441), but not against a
+ * page that names a fee nobody can read (#891).
  */
-function storedFee(insert: UncategorizedInsert, stored: StoredRow): Partial<EventInsert> {
-  if (!hasFee(stored)) return { is_free: insert.is_free || stored.is_free };
+function storedFee(
+  { _feeUnread }: ScraperEvent,
+  insert: UncategorizedInsert,
+  stored: StoredRow,
+): Partial<EventInsert> {
+  if (!hasFee(stored)) {
+    return { is_free: insert.is_free || (_feeUnread !== "unclear" && stored.is_free) };
+  }
   return {
     price_min: stored.price_min,
     price_max: stored.price_max,
