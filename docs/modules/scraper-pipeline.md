@@ -49,11 +49,11 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/index.ts` | CLI entry, `--mode`, `--source`, `--cron` branches | none (top-level script) | 153 |
 | `src/runner.ts` | One source run with its `scraper_runs` row | `runScraper`, `ScraperFn`, `ScraperRunSummary` | 104 |
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
-| `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 309 |
+| `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 301 |
 | `src/lib/run/run-sources.ts` | A run from start to end, and when each store that it writes to is emptied | `runSources`, `RunSignals`, `RunOptions` | 113 |
 | `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 116 |
 | `src/lib/run/post-scrape.ts` | Eventbrite purge and 404 sweep after every source, as one result for the digest | `runPostScrape` | 26 |
-| `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
+| `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 114 |
 | `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
 | `src/lib/fetch/map-with-concurrency.ts` | Bounded-parallel map that returns errors: detail pages, the 404 sweep, inline DeepSeek | `mapWithConcurrency`, `DEEPSEEK_CONCURRENCY` | 68 |
 
@@ -95,7 +95,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only heritage, luma's listing and visitsg's venue pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
+| `src/lib/fetch/fetch.ts` | `fetch` with User-Agent, Accept presets, timeout. Only luma's listing and visitsg's venue pages send their own User-Agent: they use the injected `fetch` | `politeFetch`, `SGTODAY_UA` | 68 |
 | `src/lib/fetch/fetch-recorded.ts` | Ask for a page and record its failure, unless its url holds a secret | `fetchTextRecorded`, `fetchJsonRecorded`, `fetchRecorded` | 107 |
 | `src/lib/fetch/page-pause.ts` | The pause between two pages of a long walk: half a second, or what the source asks for | `pauseBetweenPages` | 11 |
 | `src/lib/fetch/cursor-check.ts` | Why a page of a listing read by cursor leads nowhere although the listing goes on (meetup, eventbrite) | `cursorCheck` | 29 |
@@ -121,7 +121,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 ### Sources
 
-Each file exports `scrape<Name>`, made by `defineSource` from the source's key, its `listing` and its `collect` function. "Listing failure" says what happens when the listing fetch is refused. "Records" means `recordFetchFailure`, "throws" means `runScraper` marks the run failed, "swallows" means a console line and a zero. "Parsing in file" is logic that `CLAUDE.md` places in `lib/`.
+Each file exports `scrape<Name>`, made by `defineSource` from the source's key, its `listing` and its `collect` function. "Listing failure" says what happens when the listing fetch is refused. "Records" means `recordFetchFailure`, "throws" means `runScraper` marks the run failed. "Parsing in file" is logic that `CLAUDE.md` places in `lib/`.
 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
@@ -140,8 +140,6 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/nlb.ts` | nlb | POST REST, this month and next | records | none | 281 |
 | `sources/mandai.ts` | mandai | one HTML page | throws, 403 and 429 recorded with a zero | `data-props` decoder, HTML card parser | 392 |
 | `sources/meetup.ts` | meetup | GraphQL cursor, at most 5 pages | throws on the first page, keeps what was read on a later one | price-prose fallback | 339 |
-| `sources/heritage.ts` | heritage-museum, heritage-fest | HTML pages (disabled, 403 from CI) | records | two card parsers | 323 |
-| `sources/reddit.ts` | reddit | JSON search (disabled) | swallows | none | 43 |
 
 ### Scripts
 
@@ -163,8 +161,8 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 
 ## Invariants and traps
 
-- A zero from a real page body is a defect, a fetch failure must be recorded, a warning carries its duration, and a row can go stale while the source looks healthy. The four rules and their history are in `CLAUDE.md` ("Scraper failures must never be silent") and `docs/data-pipeline.md` §5. Every enabled source records or throws on a refused listing fetch. Only the disabled reddit stub swallows one.
-- `KNOWN_EMPTY_SOURCES` holds `activesg` only, and a guard test keeps broken sources out. A source that cannot be fetched at all leaves `ALL_SOURCES` and gets `group: "disabled"` in `SCHEDULES`. See `lib/run/scraper-schedule.ts:110-123`.
+- A zero from a real page body is a defect, a fetch failure must be recorded, a warning carries its duration, and a row can go stale while the source looks healthy. The four rules and their history are in `CLAUDE.md` ("Scraper failures must never be silent") and `docs/data-pipeline.md` §5. Every source records or throws on a refused listing fetch.
+- `KNOWN_EMPTY_SOURCES` holds `activesg` only, and a guard test keeps broken sources out. A source that cannot be fetched at all leaves `ALL_SOURCES` and gets `group: "disabled"` in `SCHEDULES`. See `docs/scraper-workflow.md` §1.3.
 - `ALL_SOURCES` and `SCHEDULES` must name the same enabled sources, and `SCHEDULE_GROUPS` must match the worker's `wrangler.toml` and `scraper.yml`. `apps/scraper/tests/scraper-schedule.test.ts` and `apps/scraper/tests/scraper-trigger/config-parity.test.ts` pin both.
 - `upsertEvents` must strip by `_` prefix, not by name. An unknown column fails the whole batch. A request writes the union of its rows' keys and NULL where a row lacks one, so rows go out one request per key set. See the comments on `toEventInsert` and `groupByColumns` in `lib/store/upsert-plan.ts`.
 - `source_id` is a permanent identity. Changing how a source derives it (any `slugFromUrl`, `toSourceId`, `slugify`) creates new rows and orphans the old ones. See `docs/data-pipeline.md` §5.

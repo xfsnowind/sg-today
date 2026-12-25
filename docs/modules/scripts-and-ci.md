@@ -131,7 +131,7 @@ Status meanings: **live** means a named runner exists. **on demand** means only 
 | `scripts/e2e-skip-report.mjs` | E2E skip count, list and reasons into the job summary. Fails only on a missing report | `summarizeSkips` | 90 |
 | `.github/workflows/ci.yml` | Audit gate, `pnpm typecheck`, lint, unit, `next build`, E2E, E2E skip count | `paths-ignore: apps/scraper/output/social/**`, `PROD_DATA` | 148 |
 | `.github/workflows/deploy.yml` | Scope check, `build:cf`, `wrangler pages deploy`, a mail when one of them fails | five steps gated on `steps.scope.outputs.deploy` | 141 |
-| `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 147 |
+| `.github/workflows/scraper.yml` | Guard job, scrape job, deploy dispatch | `step` input `all`, `scrape`, `dedup` | 145 |
 | `.husky/pre-commit` | `pnpm exec lint-staged` | n/a | 1 |
 | `.husky/pre-push` | Audit gate tests and audit gate | n/a | 14 |
 | `turbo.json` | `build`, `dev`, `lint`, `typecheck`, `test` tasks | n/a | 19 |

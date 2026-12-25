@@ -70,7 +70,7 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 
 | 维度 | 取值 |
 |------|------|
-| 活跃源数 | 15（heritage-museum / heritage-fest 已禁用 —— 见下）|
+| 活跃源数 | 15 |
 | 任意时刻活跃事件 | ~1,200 条，分布在 8 个分类 |
 | 运行环境 | `.github/workflows/scraper.yml`，每天由 Cloudflare worker `workers/scraper-trigger` dispatch 触发（workflow 自己的 cron 只是带守卫的后备） |
 | 本地一次性运行 | `pnpm --filter @sg-today/scraper start:local`（即 `--mode` 不传 → scrape → dedup） |
@@ -80,15 +80,12 @@ upsert 到 Supabase，发运行报告，触发 Pages 重部署。
 | LLM 答案缓存 | `deepseek_date_cache`, `deepseek_category_cache` |
 | 配置 | `.env`（生产）, `.env.audit`（本地审计） |
 
-> **heritage-museum / heritage-fest 自 2026-08-26 起已禁用。** heritage.sg 的
-> CloudFront 对数据中心 ASN 返回 HTTP 403 —— 已从 Azure `eastus` GitHub runner 和
-> 一个无关的云代理两处验证；同一套 parser 从新加坡 IP 能取到 13 和 127 个事件，且
-> robots.txt 允许全部抓取。这是基于 IP 的封锁，既不是 parser 损坏也不是 ToS 拒绝，
-> 本仓库无法修复；它已连续 43 天空转并每天占据 digest 的 ACTION REQUIRED 行。两行
-> 已从 `ALL_SOURCES` 移除，并在 `SCHEDULES` 中标记 `group: "disabled"`。它们被**刻意
-> 排除在 `KNOWN_EMPTY_SOURCES` 之外** —— 那个集合是给我们仍在请求的源用的，把一个
-> 活跃的 403 放进去正是它的守卫测试所禁止的。`sources/heritage.ts` 及其测试完整保留；
-> 待有新加坡出口路径（住宅代理 / 自建 SG runner）后再重新启用这两行。
+> **停用一个源。** 完全抓不到的源要从 `ALL_SOURCES` 移除，并在 `SCHEDULES` 中标记
+> `group: "disabled"`，写明原因，供 /admin/scrapers 显示。它**不能**放进
+> `KNOWN_EMPTY_SOURCES`：那个集合是给我们仍在请求的源用的，它的守卫测试会把活跃的
+> 403 挡在外面。heritage.sg 的两个源自 2026-08-26 起就是这样停用的，因为该网站对数据
+> 中心 IP 返回 HTTP 403。它们已于 2026-12-25 删除，同时删除的还有因内容质量而停用的
+> reddit。它们已入库的活动会留在网站上，直到活动结束。
 
 
 ### 1.4 Cron 调度
@@ -342,7 +339,6 @@ gbtb、nparks、sistic、esplanade、sentosa 和 sportshub 卡片的日期解析
 也读不出。范围的**第一天**不存在时，整个范围都不读：它的最后一天不是开始日。gbtb 和
 nparks 的 handler 用 `NO_DATE`（一个什么都没有的结果）表达这一点。返回 `null` 的话，
 Layer 3.5 会把 "Wed, 31 Feb 2027 09:00AM" 读成每周三，把这种范围的最后一天读成开始日。
-heritage-fest 的 handler（来源已停用）仍用 `Date.UTC` 构造日期，仍会顺延。
 
 **范围只写一次年份（#599）。** `schedule-parser.ts` 的 `readRange` 读 gbtb 和 mandai 的
 "28 Dec - 3 Jan 2027"：第一天取最后一天的年份，如果因此排到最后一天之后，就取前一年
@@ -1667,8 +1663,6 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），先读最近开始的活动，每次 run 最多 `DETAIL_FETCH_LIMIT` = 80 页，每页隔 1.5 秒（**chosen** 截断，每次 run 都报，#835：读到第 98 页时网站回了 429）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`（多数付费事件需审批 → null，留给 backstop） | series 父容器（`event_type==="series"`）丢弃，只留子事件。去重优先级 `luma > eventbrite > meetup`。 |
-| **heritage-museum** *(disabled)* | HTML 卡片抓取 | `heritage.sg/{museum}/whats-on/exhibitions`（changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis） | 无 —— 列表卡片含标题/图片/描述 | 无（常年展览 —— all-day，SGT 午夜占位；在 `NO_TIME_SOURCES`） | free（NHB 博物馆免费入场） | 按场馆 `source_id`（`{venue}::{slug}`）。 |
-| **heritage-fest** *(disabled)* | HTML + 分页 | `heritage.sg/sgheritagefest/programmes?page=N`（`MAX_FEST_PAGES=20`） | 无 —— 列表卡片携带文本 | 可见文本经 `lib/handlers/heritage-fest-date.ts`（`parseHeritageFestDate`）：年份推断 + 逗号列表 occurrences + 1 年上限 + **区间放弃**。JSON-LD `startDate` 是 `0001-01-01` 占位 —— 忽略。 | `is_free=false` 默认；DeepSeek/价格文本 backstop | 区间/不可解析文本走 `applyDateAutoFix` inline（保留 raw_date_text）。 |
 
 **源站把字段改名（#710）。** nlb、onepa、gbtb 和 sentosa 把整份列表交给
 `reportMissingFields`（`lib/health/missing-fields.ts`），由它数出多少个活动没有
@@ -1680,10 +1674,6 @@ eventDate.startDateTime`。超过一半说明字段改名了：标题升级，�
 `endDate` 用不了时照样入库，只是没有结束时间，这一行会这样写；它的活动页也这样数。
 visitsg（#264）和 mandai（#594）用同一条线。库里的数据离它很远：nlb 3,739 行里没有一行缺日期，gbtb 116 行里有
 2 行（2026-12-23）。
-
-> **Reddit（已禁用）。** `apps/scraper/src/sources/reddit.ts` 文件
-> 还在，但在 `lib/run/orchestrator.ts:182` 被注释掉。ToS 上下文见
-> `docs/legal-compliance-audit.md`。
 
 ### 单源文件地图
 
@@ -2625,7 +2615,6 @@ cd apps/scraper && pnpm run audit:diff 2026-05-01.md 2026-05-02.md
 - `docs/deployment-and-ops.md` §2 —— 本地审计（shadow Supabase）
 - `docs/data-quality-rules.md` —— 判定定义
 - `docs/legal-compliance-audit.md` —— 单源 ToS / robots.txt 状态
-  （Reddit 当前按本审计禁用）
 - `docs/audits/event/YYYY-MM-DD.md` —— 历史审计报告
 - `.agents/skills/sg-today/sg-today-event-audit/SKILL.md` —— audit
   skill 调用契约

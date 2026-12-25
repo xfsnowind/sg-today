@@ -73,7 +73,7 @@ redeploy.
 
 | Aspect | Value |
 |--------|-------|
-| Active sources | 15 (heritage-museum / heritage-fest disabled — see below) |
+| Active sources | 15 |
 | Active events at any time | ~1,200 across 8 categories |
 | Where it runs | `.github/workflows/scraper.yml`, dispatched daily by the Cloudflare worker `workers/scraper-trigger` (the workflow's own cron is a guarded backup) |
 | Local one-shot | `pnpm --filter @sg-today/scraper start:local` (= `--mode` unset → scrape → dedup) |
@@ -83,17 +83,14 @@ redeploy.
 | LLM answer caches | `deepseek_date_cache`, `deepseek_category_cache` |
 | Config | `.env` (prod), `.env.audit` (local audit) |
 
-> **heritage-museum / heritage-fest are DISABLED since 2026-08-26.** heritage.sg's
-> CloudFront returns HTTP 403 to datacenter ASNs — verified from the Azure `eastus`
-> GitHub runner and an unrelated cloud proxy, while the same parsers return 13 and
-> 127 events from a Singapore IP, and robots.txt allows all. It is an IP block, not
-> a parser break and not a ToS refusal, so nothing in this repo can fix it; it sat
-> dry for 43 days holding the digest's ACTION REQUIRED line. Both rows are removed
-> from `ALL_SOURCES` and marked `group: "disabled"` in `SCHEDULES`. They are
-> deliberately NOT in `KNOWN_EMPTY_SOURCES` — that set is for sources we still
-> request, and putting a live 403 there is exactly what its guard test forbids.
-> `sources/heritage.ts` + tests are kept intact; re-enable both rows the day an SG
-> egress path (residential proxy / self-hosted SG runner) exists.
+> **Switching a source off.** A source that cannot be fetched at all leaves
+> `ALL_SOURCES` and is marked `group: "disabled"` in `SCHEDULES`, with the reason
+> for /admin/scrapers. It does NOT go into `KNOWN_EMPTY_SOURCES`: that set is for
+> sources we still request, and its guard test keeps a live 403 out. The two
+> heritage.sg sources were off this way from 2026-08-26, because the site answers
+> datacenter IPs with HTTP 403. They were deleted on 2026-12-25 together with
+> reddit, which was off for its content. Their stored events stay on the site
+> until they end.
 
 
 ### 1.4 Cron schedule
@@ -387,8 +384,7 @@ range with it. A range whose FIRST day does not exist is not read at all:
 its last day is no start. The gbtb and nparks handlers say so with
 `NO_DATE`, a result that holds nothing. After a `null`, Layer 3.5 took
 "Wed, 31 Feb 2027 09:00AM" for every Wednesday, and the last day of such a
-range for its start. The heritage-fest handler, whose source is switched
-off, still builds the day with `Date.UTC` and rolls over.
+range for its start.
 
 **A range writes its year once (#599).** `readRange` in
 `schedule-parser.ts` reads the "28 Dec - 3 Jan 2027" of gbtb and mandai: the
@@ -1922,8 +1918,6 @@ The 14 active sources fall into 4 ergonomic groups:
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | Per-event description fetch for online events to detect non-SGT timezone | API `dateTime` (gql-ext carries the host's offset; gql2 stamped `+08:00`) — re-fetched JSON-LD overrides for online events when timezone differs > 30 min | `feeSettings` + JSON-LD offers + description text | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents` (most paid events approval-gated → null, left for backstop) | Series parents (`event_type==="series"`) dropped, children kept. Dedup priority `luma > eventbrite > meetup`. |
-| **heritage-museum** *(disabled)* | HTML card scrape | `heritage.sg/{museum}/whats-on/exhibitions` (changichapelmuseum / reflectionsatbukitchandu / brasbasahbugis) | None — listing card has title/image/desc | none (ongoing exhibitions — all-day, SGT-midnight placeholder; in `NO_TIME_SOURCES`) | free (NHB museum admission) | Per-venue `source_id` (`{venue}::{slug}`). |
-| **heritage-fest** *(disabled)* | HTML + pagination | `heritage.sg/sgheritagefest/programmes?page=N` (`MAX_FEST_PAGES=20`) | None — listing card carries prose | Visible prose via `lib/handlers/heritage-fest-date.ts` (`parseHeritageFestDate`): year inference + comma-list occurrences + 1yr cap + **range bail**. JSON-LD `startDate` is a `0001-01-01` placeholder — ignored. | `is_free=false` default; DeepSeek/price-prose backstop | `applyDateAutoFix` inline for ranges/unparseable prose (raw_date_text retained). |
 
 **A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
 their whole listing to `reportMissingFields` (`lib/health/missing-fields.ts`),
@@ -1939,10 +1933,6 @@ event without a usable `endDate` is written without an end, and the line says
 that. Its event pages are counted in the same way. visitsg (#264) and mandai
 (#594) draw the line at the same place. The stored data is far from it: 0 of 3,739 nlb rows and 2 of 116 gbtb rows came
 without a date (2026-12-23).
-
-> **Reddit (disabled).** `apps/scraper/src/sources/reddit.ts` exists
-> but is commented out in `lib/run/orchestrator.ts:182`. See
-> `docs/legal-compliance-audit.md` for the ToS context.
 
 ### File map per source
 
@@ -3131,7 +3121,7 @@ cd apps/scraper && pnpm run audit:diff 2026-05-01.md 2026-05-02.md
 - `docs/deployment-and-ops.md` §2 — local audit (shadow Supabase)
 - `docs/data-quality-rules.md` — verdict definitions
 - `docs/legal-compliance-audit.md` — per-source ToS / robots.txt
-  status (Reddit currently disabled per this audit)
+  status
 - `docs/audits/event/YYYY-MM-DD.md` — historical audit reports
 - `.agents/skills/sg-today/sg-today-event-audit/SKILL.md` — audit
   skill invocation contract

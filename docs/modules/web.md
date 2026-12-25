@@ -95,7 +95,7 @@ Line counts are `wc -l` at commit `d5e0f666`.
 | `robots.txt/route.ts` | robots.txt with Content Signals per bot | `GET` | 67 |
 | `llms.txt/route.ts` | LLM index (English) | `GET` | 72 |
 | `feed.xml/route.ts` | RSS of today's events | `GET` | 55 |
-| `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 83 |
+| `data-sources.txt/route.ts` | Plain-text source manifest | `GET` | 72 |
 
 ### API routes (`app/api/`)
 
