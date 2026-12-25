@@ -1751,8 +1751,8 @@ wrong answer hides an event and nobody is told.
 | Tickets of a conference | eventbrite | The same start, end and text, and the same name in front of `\|` or `(`. The cheapest stays |
 | Ticket of a show | esplanade with sistic | The same start, and one title has every word of the other. For a later day of a run (#876), see below |
 | Ticket of a museum | sistic, visitsg | The ticket is for exhibitions of ArtScience Museum that all have a card: the one of VisitSG, or for a ticket for several their own ticket pages |
-| One evening that two sell | sistic | The same start, end, hall and lowest price. Both titles name the hall, and they say the same without the hall and words such as "live", "night" and "social" (#896) |
-| A meetup that Eventbrite sells too | meetup with eventbrite | The same start and end. The Eventbrite title has the name of the Meetup group, and its text is the text of the meetup in short (#896) |
+| One evening that two sell | sistic | The same start, end, hall and lowest price. Both titles name the hall, and they say the same without words such as "live", "night" and "social" (#896) |
+| A meetup that Eventbrite sells too | meetup with eventbrite | The same start and end. All meetups that we know of the group have one title, on two days at least. The Eventbrite title has the name of the group and says nothing that the meetup does not, and its text is the text of the meetup in short (#896) |
 
 - A onePA description ends with the community that runs the event. In ONE
   community, another start is another session.
@@ -1782,11 +1782,17 @@ wrong answer hides an event and nobody is told.
   Lounge: Live Jazz Night" and "The Jazz Social at The Lobby Lounge" (#896). A studio has
   several workshops at one time and one price ("Mini Tingkat Painting Workshop", "Batik
   Painting Workshop"), so nothing less than one name is enough. Nor is a price that is not known.
+  The words of the hall count too: "Studio 1: Jazz Night" is not "Studio 2: Live Jazz".
 - The name of a Meetup group is in the address of its events: `meetup.com/loungeasia/…`
   is "Lounge Asia" in the title at Eventbrite (#896). Three in five words of the shorter
-  text must be in the other one, ten at least, and no number or place in the titles may
-  differ. The prices are not compared: Meetup has no field for what a host asks for in
-  the text. The page at Eventbrite stays.
+  text must be in the other one, ten at least. The prices are not compared: Meetup has no
+  field for what a host asks for in the text. The page at Eventbrite stays.
+- A group can have one text for all that it holds, and the title of the group in every one
+  of its pages. "Beginner Badminton @ Bedok" and "Intermediate Badminton @ Bedok" at one
+  time are two events, and nothing tells which of the two a page is for. So the rule takes
+  a group whose known meetups are all of one kind only (`holdsOneKind`), as the 26 of Lounge
+  Asia are. The two titles must also agree on the number, the level, for whom it is and the
+  place (`isItsPage`). When one of these is missing, the event shows twice.
 - One walk with a page on Meetup and one on Eventbrite that does not name the group has
   two texts, so no rule can tell it from two walks. It shows twice.
 - Two rows of one source are compared by a pass of its own
@@ -1932,7 +1938,7 @@ The 15 sources fall into 4 ergonomic groups:
 | **mandai** | HTML + structured | `mandai.com/en/discover-mandai/events.html` | Per-detail-page enrichment for prices via `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels` (single date / range / discrete `&` / Daily); stores `raw_date_text` | Detail-page $ amounts (skipping fee-context phrases) | `applyPriceAutoFix` inline when hardcoded extractor + tryPricePatterns both miss. Suspicious categories memoized to `deepseek_category_cache`. |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | Per-page | Per-page | Per-page | none |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext` (POST) — `recommendedEvents`, 20 a page, at most `MAX_PAGES` = 5: a **chosen** truncation, reported every run, #807 (was `www.meetup.com/gql2` until it began 403ing on 2026-11-28) | The page of an online event for its timezone, and of an event without a venue for its country (#893) | API `dateTime` (gql-ext carries the offset of the group; gql2 stamped `+08:00`): the instant for an online event, which its page's JSON-LD overrides when they differ by 30 min or more, and the clock on the wall for one in Singapore (#893) | `feeSettings`, else the description text | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents`. Without one, the event's own page (`takeFee`, #891): a labelled amount in its text ("Class Fee: $45"), because a ticket is "free" when the fee goes to the host, or the `ticket_types` of a sold-out event, which the listing gives no price. An event whose page was not read is never written as free: it keeps the fee we stored, or has none (`_feeUnread`) | Series parents (`event_type==="series"`) dropped, children kept. A page whose title says that it only collects names ("Waitlist: …", "… - Call For Interest") is no event: `dropPagesForNames` leaves it out and the digest names it (`kind: "no-event"`). A waitlist in the text, or "[Waitlist]" behind the name of a full event, changes nothing. Dedup priority `luma > eventbrite > meetup`. |
+| **luma** | Hydration JSON, HTML only | `luma.com/singapore` → `__NEXT_DATA__` `props.pageProps.initialData.data.events` (curated popular events, first 20 only) + the 12 `CATEGORY_SLUGS` pages `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents` (first 25 each; place fixed by the URL, IP-independent), unioned by `api_id`. **No discover API:** the `api.lu.ma/discover/get-paginated-events` walk (2026-10-20) was removed 2026-12-05, because Luma's ToS allows only "publicly supported interfaces" and the endpoint is undocumented (`legal-compliance-audit.md` §8a). Any page at its page size is an **upstream** truncation every run (2026-12-05: popular, ai, tech, arts) — its own digest section, no subject escalation. Category page non-OK/network → `recordFetchFailure`, missing `initialEvents` → structure warning; the popular page still throws. Category feeds are radius-based → `filterOutsideSingapore` drops non-SG `country_code` (Johor Bahru / Batam seen). On 2026-12-05 luma.com/ai listed 75 SG events and 63 were not in the DB; the change lifted luma from 33 to 111 events/run | `enrichFromDetailJsonLd` best-effort override (display-window guard), soonest event first, at most `DETAIL_FETCH_LIMIT` = 80 a run and 1.5 s apart (a **chosen** truncation, reported every run, #835: at 98 pages the site answered 429); a 403 or 429, there or on a category page, or five pages in a row without an answer end the sweep; a page that fails to load → `recordSweepFailures` (`scattered` unless a block, #126) | `event.start_at` (absolute UTC instant — used verbatim, no tz reconstruction) | `ticket_info.price.cents`. Without one, the event's own page (`takeFee`, #891): a line of its text that only says the fee ("Class Fee: $45"), because a ticket is "free" when the fee goes to the host, or the `ticket_types` of a sold-out event, which the listing gives no price. A no-show fee, a deposit or the price of a drink is no such line. When the text also says that the event is free, or that the money comes back, neither is written, and the digest says so. An event whose page was not read is never written as free: it keeps the fee we stored, or has none (`_feeUnread`) | Series parents (`event_type==="series"`) dropped, children kept. A page that only collects names for something later is no event: `dropPagesForNames` leaves it out and the digest names it (`kind: "no-event"`). A free one with "waitlist" or "interest" in its title is only a candidate, and its page is read first. It is left out when anybody can still register there and the first 200 characters say what for ("this is an interest check", "hear when new dates are announced"). A full event with a waitlist stays, and so does "Building a Waitlist That Converts". When the page does not say, the event stays with a line under Watch. Dedup priority `luma > eventbrite > meetup`. |
 
 **A field that the site renames (#710).** nlb, onepa, gbtb and sentosa give
 their whole listing to `reportMissingFields` (`lib/health/missing-fields.ts`),
@@ -2670,7 +2676,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   abroad. Such a page has the hall in `location.name` ("Shanghai Art
   Museum, …, Shanghai, P. R. China") and the gallery's own address below
   it, so `placeAbroad` reads the name, with the cities of
-  `lib/handlers/foreign-places.ts`. The event is left out (`leftOut`) and
+  `lib/handlers/foreign-places.ts`. A name with the gallery, one of its
+  two wings (City Hall, Supreme Court) or the Padang is at home, also when
+  the room is called after a city. The event is left out (`leftOut`) and
   the digest names it.
 - **A programme with a page of its own is written once**, from that page:
   same title and start day, or the same slug once that page is skipped as
@@ -3064,20 +3072,33 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   meetup in another country is left out by `dropAbroad`, and the digest
   names it on the line of the shows outside Singapore. When the page fails
   or names no country, the meetup stays, and the digest reports the page.
+- **In doubt it stays (#893).** A trip to Johor that starts at Woodlands
+  MRT is an event in Singapore, so a text that gives a place to meet here
+  keeps the meetup (`MEETS_HERE`, with the names of
+  `lib/handlers/singapore-towns.ts`). So does a country that is not two
+  letters, and a place that names Singapore. Each has a line under Watch.
+  With more than `MOST_ABROAD` (5) meetups abroad in one run, Meetup has
+  probably changed how it writes the country: all stay, and the digest
+  escalates. The listing had none with a venue abroad on 2026-12-25.
 - **Cloudflare 403/503 is permanent.** Same machine retrying always
   fails. Audit marks these `permanently_unverifiable`.
-- **Adults only (#895).** When the full text says that all participants
-  must be 18 or older, the event gets the label "Adults only", which
-  `categorizeEvent` reads: it is never `family`, whatever the text says of
-  "your friends and family". The text that is stored ends after 500
-  characters, often before the age.
+- **Adults only (#895).** When the title says "adults only", or the full
+  text says that all participants must be 18 or older, the event gets the
+  label "Adults only", which `categorizeEvent` reads: it is never
+  `family`, whatever the text says of "your friends and family". A bar
+  that is for adults only, or an age for buying a drink, says nothing of
+  the event. The text that is stored ends after 500 characters, often
+  before the age.
 - **Per-event description price extraction.**
   `feeSettings`, and without it the description
   (`lib/handlers/meetup-price.ts`): a labelled amount, else any `$` amount
   that is no prize or voucher, else what one group of visitors pays, as a
-  party that is free for the ladies is not free ("Gents — SGD 20", #893),
-  else the words for free. The currency is the group's, except for a fee
-  by PayNow in Singapore, which is in Singapore dollars (#893).
+  party that is free for the ladies is not free ("Gents — SGD 20", #893;
+  the amount must follow the colon or the dash, and be no money that they
+  raised), else the words for free. The currency is the group's, except
+  for a fee by PayNow, which is in Singapore dollars (#893). "No PayNow"
+  and a text that names the group's own currency ("AUD 20 on Meetup, or
+  PayNow S$18") leave it as it is.
 - **ToS §5.4 caveat.** Meetup forbids commercial scraping;
   once-daily cadence to reduce volume.
 

@@ -1521,8 +1521,8 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 | 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同。保留最便宜的那张 |
 | 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词。连演几天的后几场（#876）见下文 |
 | 博物馆的售票页 | sistic、visitsg | 这张票看的是 ArtScience Museum 的展览，而且每个展览都有自己的卡片：VisitSG 的那张；一张票看几个展览时，也可以是它们各自的售票页 |
-| 两家都在卖的同一晚 | sistic | 开始时间、结束时间、场地和最低票价都相同。两个标题都写着场地，去掉场地和 "live"、"night"、"social" 这类词之后相同（#896） |
-| Eventbrite 上也在卖的聚会 | meetup 和 eventbrite | 开始时间和结束时间相同。Eventbrite 的标题里有 Meetup 小组的名字，它的描述是聚会描述的缩写（#896） |
+| 两家都在卖的同一晚 | sistic | 开始时间、结束时间、场地和最低票价都相同。两个标题都写着场地，去掉 "live"、"night"、"social" 这类词之后相同（#896） |
+| Eventbrite 上也在卖的聚会 | meetup 和 eventbrite | 开始时间和结束时间相同。这个小组我们知道的聚会全是同一个标题，并且至少有两天。Eventbrite 的标题里有小组的名字，也没有聚会里没提到的内容，它的描述是聚会描述的缩写（#896） |
 
 - onePA 的描述以主办社区结尾。在同一个社区里，开始时间不同就是另一场。
 - 两个标题的编号不同就是两场（"Z1 National Day Decoration" 和 "Z4 …"），日子不同也
@@ -1545,10 +1545,14 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 - 同一场爵士夜，酒店和主办方在 SISTIC 上各有一页："The Lobby Lounge: Live Jazz Night" 和
   "The Jazz Social at The Lobby Lounge"（#896）。一间画室会在同一时间、以同一价格开几个工作坊
   （"Mini Tingkat Painting Workshop"、"Batik Painting Workshop"），所以名称必须相同。
-  价格未知时也不算同一场。
+  价格未知时也不算同一场。场地的词也要相同："Studio 1: Jazz Night" 不是 "Studio 2: Live Jazz"。
 - Meetup 小组的名字在活动网址里：`meetup.com/loungeasia/…` 就是 Eventbrite 标题里的
-  "Lounge Asia"（#896）。较短的描述至少要有五分之三的词、且不少于十个，出现在另一边；标题里的
-  编号和地点不能不同。不比较价格：主办人写在正文里的收费，Meetup 没有字段。保留 Eventbrite 的那一页。
+  "Lounge Asia"（#896）。较短的描述至少要有五分之三的词、且不少于十个，出现在另一边。不比较价格：
+  主办人写在正文里的收费，Meetup 没有字段。保留 Eventbrite 的那一页。
+- 一个小组可以给所有活动用同一段描述，每一页的标题里也都有小组名。同一时间的 "Beginner Badminton @
+  Bedok" 和 "Intermediate Badminton @ Bedok" 是两场，看不出 Eventbrite 的那一页是哪一场。所以只有
+  小组里已知的聚会全是同一种时才用这条规则（`holdsOneKind`），例如 Lounge Asia 的 26 场。两个标题的
+  编号、级别、给谁参加和地点也要相同（`isItsPage`）。缺了任何一条，这场活动就显示两次。
 - 同一次徒步在 Meetup 和 Eventbrite 上各有一页、而 Eventbrite 的标题没写小组名字时，两边的描述
   不同，没有规则能把它和两次不同的徒步分开。它会显示两次。
 - 同一个源的两行由单独的一轮（`oneEventOfSource`）比较，范围是同一个 SGT 日。
@@ -1675,7 +1679,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
 | **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线活动读自己的页面取时区，没有场地的活动读页面取国家（#893） | API `dateTime`（gql-ext 带群组的时区；gql2 盖 `+08:00`）：在线活动按时刻换算，页面 JSON-LD 相差 30 min 及以上时以页面为准；在新加坡举办的直接取钟点（#893） | `feeSettings`，没有时看描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
-| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），先读最近开始的活动，每次 run 最多 `DETAIL_FETCH_LIMIT` = 80 页，每页隔 1.5 秒（**chosen** 截断，每次 run 都报，#835：读到第 98 页时网站回了 429）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`。没有价格时看活动自己的页面（`takeFee`，#891）：正文里带标签的金额（“Class Fee: $45”），因为钱直接付给主办方时票写的是免费；售罄的活动列表不给价格，就读页面的 `ticket_types`。页面没读到的活动不写成免费：保留库里已有的费用，没有就留空（`_feeUnread`） | series 父容器（`event_type==="series"`）丢弃，只留子事件。标题说明只是登记名字的页面（“Waitlist: …”、“… - Call For Interest”）不是活动：`dropPagesForNames` 不写入，digest 逐个列出（`kind: "no-event"`）。正文里的 waitlist，或满员活动名字后面的 “[Waitlist]”，不影响。去重优先级 `luma > eventbrite > meetup`。 |
+| **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），先读最近开始的活动，每次 run 最多 `DETAIL_FETCH_LIMIT` = 80 页，每页隔 1.5 秒（**chosen** 截断，每次 run 都报，#835：读到第 98 页时网站回了 429）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`。没有价格时看活动自己的页面（`takeFee`，#891）：正文里只写费用的那一行（“Class Fee: $45”），因为钱直接付给主办方时票写的是免费；售罄的活动列表不给价格，就读页面的 `ticket_types`。爽约费、押金、酒水的价格不算这种行。正文同时说活动免费、或者钱会退还时，两样都不写，digest 会说明。页面没读到的活动不写成免费：保留库里已有的费用，没有就留空（`_feeUnread`） | series 父容器（`event_type==="series"`）丢弃，只留子事件。只为以后的活动登记名字的页面不是活动：`dropPagesForNames` 不写入，digest 逐个列出（`kind: "no-event"`）。标题里有 waitlist 或 interest 的免费活动只是候选，先读它的页面。谁都还能登记、并且正文前 200 个字符说明了登记做什么（“this is an interest check”、“hear when new dates are announced”），才不写入。满员后开候补名单的活动保留，“Building a Waitlist That Converts” 也保留。页面没说明时，活动保留，在 Watch 里有一行。去重优先级 `luma > eventbrite > meetup`。 |
 
 **源站把字段改名（#710）。** nlb、onepa、gbtb 和 sentosa 把整份列表交给
 `reportMissingFields`（`lib/health/missing-fields.ts`），由它数出多少个活动没有
@@ -2245,7 +2249,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **只收新加坡的活动（#895）。** 美术馆也会列出在国外办的展览。这种页面的
   `location.name` 写着场馆（"Shanghai Art Museum, …, Shanghai, P. R. China"），
   下面的地址却是美术馆自己的，所以 `placeAbroad` 看名字，城市名单用
-  `lib/handlers/foreign-places.ts`。这种活动放进 `leftOut`，digest 会列出它。
+  `lib/handlers/foreign-places.ts`。名字里有美术馆、它的两座楼（City Hall、
+  Supreme Court）或 Padang 时，就是在馆内，哪怕展厅以某个城市命名。
+  这种在国外的活动放进 `leftOut`，digest 会列出它。
 - **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
   相同；自己的页面已结束被跳过时，看 slug 是否相同。艺术节页写出的场次会
   交给自己的页面那一行（#864）。以前按子活动存下的
@@ -2548,16 +2554,23 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   （2026-12-25 的 88 个里有 10 个），读它自己的页面取国家，和线上活动同一轮、排在
   它们后面。在别的国家举办的由 `dropAbroad` 排除，digest 在“不在新加坡的演出”那一行
   列出。页面读不到或没写国家时，活动保留，digest 报告这个页面。
+- **拿不准就保留（#893）。** 在兀兰地铁站集合去新山的行程，是在新加坡的活动，所以正文写明
+  在本地集合的聚会要保留（`MEETS_HERE`，地名用 `lib/handlers/singapore-towns.ts`）。国家
+  不是两个字母、或者地点里写着 Singapore 的也保留。每一场在 Watch 里各有一行。一次运行里
+  在国外的聚会超过 `MOST_ABROAD`（5）场时，多半是 Meetup 改了国家的写法：全部保留，digest
+  升级标题。2026-12-25 的列表里没有一场的场地在国外。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计
   把这些标 `permanently_unverifiable`。
-- **仅限成人（#895）。** 完整的描述写明所有参加者必须年满 18 岁时，活动带上标签
-  "Adults only"，由 `categorizeEvent` 读取：不会判成 `family`，哪怕正文提到
-  "your friends and family"。存进库的描述只有前 500 个字符，常常还没写到年龄。
+- **仅限成人（#895）。** 标题写着 "adults only"，或者完整的描述写明所有参加者必须年满
+  18 岁时，活动带上标签 "Adults only"，由 `categorizeEvent` 读取：不会判成 `family`，
+  哪怕正文提到 "your friends and family"。只有酒吧限成人、或者只写了买酒的年龄，不说明
+  活动本身。存进库的描述只有前 500 个字符，常常还没写到年龄。
 - **per-event 描述价格抽取。** 先看 `feeSettings`，没有时读描述
   （`lib/handlers/meetup-price.ts`）：带标签的金额；没有就取不是奖品或代金券的
   `$` 金额；再没有就看某一类人付多少，因为女士免费不等于免费（“Gents — SGD 20”，
-  #893）；最后才看表示免费的词。币种是群组的，但在新加坡用 PayNow 付的一律是新元
-  （#893）。
+  #893；金额要紧跟在冒号或破折号后面，也不能是他们筹到的钱）；最后才看表示免费的词。
+  币种是群组的，但用 PayNow 付的是新元（#893）。写着“不收 PayNow”，或者正文写出群组
+  自己的币种（“AUD 20 on Meetup, or PayNow S$18”）时，币种不变。
 - **ToS §5.4 注意。** Meetup 禁止商业抓取；每天一次降低体量。
 
 ---
