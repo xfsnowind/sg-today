@@ -1,8 +1,8 @@
 /**
- * One card for an event that is listed several times under titles that differ (#742).
- * The owner decided it on 2026-12-24: an activity that several communities hold at the
- * same time gets one card. The rows are from the catalogue of 2026-12-23, except where
- * a test says that they are made up. Each test asserts the titles the site still shows.
+ * One card for an event that is listed several times under titles that differ (#742), and
+ * a card each for what two places hold, whatever the titles share: the owner decided that
+ * on 2026-12-25 (#852). The rows are from the catalogue of 2026-12-23, except where a test
+ * says that they are made up. Each test asserts the titles the site still shows.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -23,6 +23,8 @@ interface Listing {
   source?: string;
   /** The community that runs a onePA event: its description ends with the name. */
   by?: string;
+  /** What a onePA page says in front of that name. */
+  text?: string;
   description?: string;
   /** Also how onepa.ts stores an event that was cancelled. */
   soldOut?: boolean;
@@ -42,11 +44,11 @@ const visible = () =>
 async function shown(...listings: Listing[]) {
   db.reset({
     events: listings.map(
-      ({ title, from, to, source = "onepa", by, description, soldOut, listed }, i) => ({
+      ({ title, from, to, source = "onepa", by, text, description, soldOut, listed }, i) => ({
         id: `id-${i}`,
         title,
         source,
-        description: description ?? (by ? `Come and join us! (${by})` : null),
+        description: description ?? (by ? `${text ?? "Come and join us!"} (${by})` : null),
         start_time: utc(from),
         end_time: to && utc(to),
         status: "active",
@@ -71,16 +73,35 @@ afterEach(() => vi.restoreAllMocks());
 
 const at = (from: string, to: string, source?: string) => ({ from, to, source });
 
-describe("one activity that several communities hold at the same time", () => {
-  const kksb = at("2026-10-11 08:00", "2026-10-11 10:30");
+/** The text of the Family Sports & Health Fiesta, which each community's page has. */
+const FIESTA =
+  "Get ready for an action-packed morning at the Family Sports & Health Fiesta! 🎉 Gather your " +
+  "family and join us for a fun-filled day of fitness, games and community bonding! Whether you're " +
+  "looking to break a sweat, try something new, or simply spend quality time together, there's " +
+  "something for everyone.🔥 Challenge yourselves with FaM³Rox – our";
+
+describe("one event with a sign-up page in several communities", () => {
+  const kksb = {
+    ...at("2026-10-11 08:00", "2026-10-11 10:30"),
+    text:
+      "Kasih Keluarga, Sihat Bersama (KKSB) @ Marsiling-Yew Tee is a family and community health " +
+      "event that brings families and seniors together to stay active, learn about healthy living " +
+      "and strengthen family bonds.The event will feature health and wellness resources related to " +
+      "Chronic Kidney Disease (CKD) Awareness, and other",
+  };
   const fiesta = at("2026-10-11 08:00", "2026-10-11 12:30");
-  const outing = at("2027-01-09 07:30", "2027-01-09 20:00");
-  const tour = at("2026-12-26 19:30", "2026-12-26 21:00");
-  const storytime = at("2027-01-16 11:30", "2027-01-16 12:00", "nlb");
+  const cycle =
+    "As part of Joo Chiat Car-Free Day, join us for a leisurely walk or cycle around the " +
+    "neighbourhood! 🚲Take a break from the usual hustle and bustle, explore Joo Chiat at a slower " +
+    "pace, and enjoy the sights and sounds of our vibrant neighbourhood together with family";
+  const briskwalk = {
+    ...at("2026-08-09 08:00", "2026-08-09 09:30"),
+    text: FIESTA.replaceAll("Fiesta", "Briskwalk"),
+  };
 
   it.each<[string, Listing[]]>([
     [
-      "one outing with a sign-up page in each community",
+      "the community behind, in front, and in the text too",
       [
         {
           title: "Kasih Keluarga, Sihat Bersama (KKSB) @ Marsiling-Yew Tee (Woodgrove)",
@@ -88,8 +109,8 @@ describe("one activity that several communities hold at the same time", () => {
           ...kksb,
         },
         {
-          title: "[Limbang CC MAEC] Kasih Keluarga, Sihat Bersama (KKSB) @ Marsiling-Yew Tee",
-          by: "Limbang CC",
+          title: "Marsiling MAEC - Kasih Keluarga, Sihat Bersama (KKSB) @ Marsiling-Yew Tee",
+          by: "Marsiling CC",
           ...kksb,
         },
         {
@@ -97,24 +118,31 @@ describe("one activity that several communities hold at the same time", () => {
             "[Yew Tee CC MAEC] Kasih Keluarga, Sihat Bersama (KKSB) @ Marsiling-Yew Tee (11 October 2026)",
           by: "Yew Tee CC",
           ...kksb,
+          text: `[Yew Tee CC MAEC] ${kksb.text.slice(0, -26)}`,
         },
       ],
     ],
     [
-      "the community in brackets, or in front",
+      "texts that are cut at another word",
       [
-        { title: "Family Sports & Health Fiesta (Yuhua)", by: "Yuhua CC", ...fiesta },
         {
-          title: "Family Sports & Health Fiesta (Jurong Central)",
-          by: "Jurong Green CC",
+          title: "Family Sports & Health Fiesta (Yuhua)",
+          by: "Yuhua CC",
+          text: `${FIESTA} very own family-friendly challenging fitness acti...`,
           ...fiesta,
         },
         {
           title: "Family Sports and Health Fiesta (Taman Jurong)",
           by: "Taman Jurong CC",
+          text: `${FIESTA} family-friendly challenge designed for all ages.💃...`,
           ...fiesta,
         },
-        { title: "Nanyang MAEC Family Sports & Health Fiesta 2026", by: "Nanyang CC", ...fiesta },
+        {
+          title: "Nanyang MAEC Family Sports & Health Fiesta 2026",
+          by: "Nanyang CC",
+          text: `${FIESTA} family-friendly challenge designed for all ages.💃...`,
+          ...fiesta,
+        },
       ],
     ],
     [
@@ -123,16 +151,13 @@ describe("one activity that several communities hold at the same time", () => {
         {
           title: "Walk/Cycle In Conjunction with Joo Chiat Car-Free Day",
           by: "Marine Parade CC",
+          text: cycle,
           ...at("2026-10-03 15:00", "2026-10-03 18:00"),
         },
         {
-          title: "Walk/Cycle In Conjunction with Joo Chiat Car-Free Day",
-          by: "MacPherson CC",
-          ...at("2026-10-03 16:00", "2026-10-03 18:00"),
-        },
-        {
           title: "Walk / Cycle In Conjunction with Joo Chiat Car-Free Day",
-          by: "Kampong Ubi CC",
+          by: "MacPherson CC",
+          text: `${cycle} and friends! Participants will assemble at 3.30pm`,
           ...at("2026-10-03 16:00", "2026-10-03 18:00"),
         },
       ],
@@ -141,60 +166,199 @@ describe("one activity that several communities hold at the same time", () => {
       "a date in front, behind, and not at all",
       [
         {
-          title: "(Tampines West) Tampines GRC & Changkat SMC Briskwalk in Punggol",
-          by: "Tampines West CC",
-          ...at("2027-01-09 07:00", "2027-01-09 10:30"),
+          title: "SG61 Tampines GRC Briskwalk (Tampines Boulevard)",
+          by: "Block 936 Tampines Edge Park",
+          ...briskwalk,
         },
         {
-          title:
-            "(Tampines Changkat) Tampines GRC & Changkat SMC Briskwalk in Punggol (9 January 2027)",
-          by: "Tampines Changkat CC",
-          ...at("2027-01-09 07:15", "2027-01-09 10:30"),
+          title: "SG61 Tampines GRC Briskwalk (Tampines East) (9 August 2026)",
+          by: "Tampines East CC",
+          ...briskwalk,
         },
         {
-          title:
-            "20270109 (Tampines North) Tampines GRC & Tampines Changkat SMC Briskwalk - Punggol.",
+          title: "20260809 SG61 Tampines GRC Briskwalk (Tampines North)",
           by: "Tampines North CC",
-          ...at("2027-01-09 07:15", "2027-01-09 10:30"),
+          ...briskwalk,
+        },
+      ],
+    ],
+  ])("%s", async (_, listings) => {
+    expect(await shown(...listings)).toHaveLength(1);
+  });
+});
+
+describe("what two places hold is two events (#852)", () => {
+  const storytime = at("2027-01-16 11:30", "2027-01-16 12:00", "nlb");
+  const telling = at("2026-07-18 11:30", "2026-07-18 12:15", "nlb");
+  const kayak = {
+    ...at("2026-07-01 09:00", "2026-07-31 17:00"),
+    text: FIESTA.replaceAll("Family Sports & Health Fiesta", "PA Family Playground 2026"),
+  };
+  const halloween = at("2026-10-31 17:30", "2026-10-31 21:00");
+  const outing = at("2027-01-09 07:30", "2027-01-09 20:00");
+  const guitar = "This Is Home - Guitar & Cajon Playing For Beginners";
+
+  it.each<[string, Listing[]]>([
+    [
+      "a storytime in several libraries",
+      [
+        { title: "Storytime at Bukit Batok Library", ...storytime },
+        { title: "Storytime at Tampines Library", ...storytime },
+        { title: "Storytime at Central Library", ...storytime },
+      ],
+    ],
+    [
+      "libraries behind a bar, in a long title",
+      [
+        {
+          title: "[Reading Comes Alive!] National Day Storytelling | Sembawang Library",
+          ...telling,
+        },
+        {
+          title: "[Reading Comes Alive!] National Day Storytelling | Harbourfront Library",
+          ...telling,
         },
       ],
     ],
     [
-      "titles with one word more or less",
+      "libraries behind a bar, which are two words of many (made up pair)",
+      [
+        {
+          title: "Learn Digital Smartphone Photography Basics With Friends | Bedok Library",
+          ...telling,
+        },
+        {
+          title: "Learn Digital Smartphone Photography Basics With Friends | Bishan Library",
+          ...telling,
+        },
+      ],
+    ],
+    [
+      "libraries in front of a bar",
+      [
+        {
+          title: "Make Inclusive Tech Sunday @ Woodlands Library | MakeIT",
+          ...at("2027-01-10 12:00", "2027-01-10 17:00", "nlb"),
+        },
+        {
+          title: "Make Inclusive Tech Sunday @ Punggol Library | MakeIT",
+          ...at("2027-01-10 12:00", "2027-01-10 17:00", "nlb"),
+        },
+      ],
+    ],
+    [
+      "the library bus, which is no library",
+      [
+        {
+          title: "MOLLY Weekend Outreach @ Marine Drive View",
+          ...at("2026-12-27 09:00", "2026-12-27 12:00", "nlb"),
+        },
+        {
+          title: "MOLLY Weekend Outreach @ Whampoa CC",
+          ...at("2026-12-27 13:30", "2026-12-27 16:00", "nlb"),
+        },
+      ],
+    ],
+    [
+      "one course at three places",
+      [
+        {
+          title: `${guitar} @ Novena Square`,
+          ...at("2026-12-23 10:00", "2026-12-23 11:00", "sistic"),
+        },
+        {
+          title: `${guitar} @ Tampines Plaza 2`,
+          ...at("2026-12-23 11:00", "2026-12-23 12:00", "sistic"),
+        },
+        {
+          title: `${guitar} @ One Commonwealth`,
+          ...at("2026-12-23 15:00", "2026-12-23 16:00", "sistic"),
+        },
+      ],
+    ],
+    [
+      "one tour in two gardens (made up pair)",
+      [
+        {
+          title: "Edible Garden Tour @ Chinese Garden",
+          ...at("2026-11-21 09:00", "2026-11-21 10:00", "nparks"),
+        },
+        {
+          title: "Edible Garden Tour @ Pasir Panjang Park",
+          ...at("2026-11-21 09:00", "2026-11-21 10:00", "nparks"),
+        },
+      ],
+    ],
+    [
+      "kayaks of one campaign with one text, at two waters",
       [
         {
           title:
-            "OCF 2027: Family Outing to Universal Studios Singapore (Bukit Batok East residents)",
-          by: "Bukit Batok East CC",
-          ...outing,
+            "PA Family Playground 2026: TWO-FOR-ONE FAMILY KAYAK RENTAL PACKAGE AT PASSION WAVE @ SEMBAWANG",
+          by: "PAssion Wave @ Sembawang",
+          ...kayak,
         },
         {
           title:
-            "OCF 2027: Family Outing at Universal Studios Singapore (USS) (Hong Kah North Residents)",
-          by: "Hong Kah North CC",
-          ...outing,
+            "PA Family Playground 2026: TWO-FOR-ONE FAMILY KAYAK RENTAL PACKAGE AT PASSION WAVE @ PASIR RIS",
+          by: "PAssion Wave @ Pasir Ris",
+          ...kayak,
         },
       ],
     ],
     [
-      "a tour for the residents of two estates",
+      "the same when the titles are cut in front of the place, but the clubs are called after it",
       [
         {
           title:
-            "Arc At Tampines Big Bus Singapore Christmas Light-Up Tour - 26 Dec 2026 (Strictly for residents of Arc At Tampines)",
-          by: "Arc@Tampines RN",
-          ...tour,
+            "PA-NTUC-SAFRA campaign: 1-FOR-1 KAYAK RENTAL FOR PASSION, NTUC & SAFRA CARD MEMBERS AND NSMEN AT PAS",
+          by: "PAssion Wave @ Sembawang",
+          ...kayak,
         },
         {
           title:
-            "Parc Central Big Bus Singapore Christmas Light-Up Tour - 26 Dec 2026 (Strictly for residents of Parc Central)",
-          by: "Tampines West CC",
-          ...tour,
+            "PA-NTUC-SAFRA campaign: 1-FOR-1 KAYAK RENTAL FOR PASSION, NTUC & SAFRA CARD MEMBERS AND NSMEN AT PAS",
+          by: "PAssion Wave @ Pasir Ris",
+          ...kayak,
         },
       ],
     ],
     [
-      "a festival that each neighbourhood holds, with the community as initials or as a zone",
+      "a party of two estates, whose text names the estate",
+      [
+        {
+          title: "Vista Oasis @ Bidadari RN - Halloween Mystery 2026: Chapter 2",
+          by: "Vista Oasis @ Bidadari RN",
+          text: `${FIESTA} Vista Oasis @ Bidadari RN`,
+          ...halloween,
+        },
+        {
+          title: "Woodleigh Hillside @ Bidadari RN - Halloween Mystery 2026: Chapter 2",
+          by: "Woodleigh Hillside @ Bidadari RN",
+          text: `${FIESTA} Woodleigh Hillside @ Bidadari RN`,
+          ...halloween,
+        },
+      ],
+    ],
+    [
+      "an outing with one name, whose texts begin alike and go on differently (made up)",
+      [
+        {
+          title: "Family Night Out (Punggol West)",
+          by: "Punggol West CC",
+          text: `${FIESTA} two-way transport, the bus leaves from level two near main entrance at 5.15pm`,
+          ...halloween,
+        },
+        {
+          title: "Family Night Out (Sengkang East)",
+          by: "Rivervale CC",
+          text: `${FIESTA} tickets cost $12, children below three years enter free, bring your own food`,
+          ...halloween,
+        },
+      ],
+    ],
+    [
+      "a festival that each neighbourhood holds",
       [
         {
           title: "BEZ5 Mid-Autumn Festival 2026",
@@ -214,6 +378,21 @@ describe("one activity that several communities hold at the same time", () => {
       ],
     ],
     [
+      "a festival under one full title",
+      [
+        {
+          title: "Christmas Carnival 2026",
+          by: "Woodlands Zone 7 RN",
+          ...at("2026-12-12 17:00", "2026-12-12 20:00"),
+        },
+        {
+          title: "(TKGRN) Christmas Carnival 2026",
+          by: "Tai Keng Gardens RN",
+          ...at("2026-12-12 17:00", "2026-12-12 20:00"),
+        },
+      ],
+    ],
+    [
       "a class of the health board, 45 minutes later in the next estate",
       [
         {
@@ -229,78 +408,49 @@ describe("one activity that several communities hold at the same time", () => {
       ],
     ],
     [
-      "a karaoke session that each club calls by another name",
+      "an outing for the residents of two divisions, whose pages have no text",
       [
         {
-          title: "Toa Payoh View RN Karaoke IG (November 2026)",
-          by: "Toa Payoh View RN",
-          ...at("2026-11-01 13:00", "2026-11-30 22:00"),
+          title: "OCF 2027: Family Outing at Universal Studios Singapore (USS) (Yuhua Residents)",
+          description: "(Yuhua CC)",
+          ...outing,
         },
         {
-          title: "Nee Soon South Zone C RN Karaoke Session November 2026",
-          by: "Nee Soon South Zone C RN",
-          ...at("2026-11-01 13:00", "2026-11-30 22:00"),
+          title:
+            "OCF 2027: Family Outing at Universal Studios Singapore (USS) (Bukit Batok Residents)",
+          description: "(Bukit Batok CC)",
+          ...outing,
         },
       ],
     ],
     [
-      "a karaoke room for hire in two clubs, one of which says it in the text only",
+      "karaoke of two clubs whose pages have a place and no text",
       [
-        {
-          title: "Nee Soon Central Zone 2 RN Karaoke Booking October 2026",
-          description:
-            "***PLEASE CALL TO CHECK ON THE AVAILABILITY BEFORE BOOKING.. (Nee Soon Central Zone 2 RN)",
-          ...at("2026-10-01 09:00", "2026-10-31 22:00"),
-        },
-        {
-          title: "Nee Soon South Zone F Karaoke October 2026",
-          description: "For booking of karaoke only (Nee Soon South Zone F RN)",
-          ...at("2026-10-01 09:00", "2026-10-31 22:00"),
-        },
-      ],
-    ],
-    [
-      "a storytime in several libraries",
-      [
-        { title: "Storytime at Bukit Batok Library", ...storytime },
-        { title: "Storytime at Tampines Library", ...storytime },
-        { title: "Storytime at Central Library", ...storytime },
-      ],
-    ],
-    [
-      "a visit of two groups, where one title has the month and the year",
-      [
-        {
-          title: "Ang Mo Kio-Hougang Acacia RN - Singapore Food Expo (May 26)",
-          by: "Ang Mo Kio-Hougang Acacia RN",
-          ...at("2026-05-29 09:00", "2026-05-29 13:00"),
-        },
-        {
-          title: "[SS.Z1] Singapore Food Expo 2026",
-          by: "Sembawang Springs Zone 1 RN",
-          ...at("2026-05-29 10:00", "2026-05-29 14:00"),
-        },
-      ],
-    ],
-  ])("%s", async (_, listings) => {
-    expect(await shown(...listings)).toHaveLength(1);
-  });
-
-  it("reads the community of an event without a text, which names a room too", async () => {
-    // What onepa.ts writes since #405; the titles are those of 2026-12-27.
-    const karaoke = at("2026-12-27 13:00", "2026-12-27 17:00");
-    expect(
-      await shown(
         {
           title: "LLRN Karaoke (27 Dec 2026)",
           description: "📍 RN Centre (Whampoa Lorong Limau RN)",
-          ...karaoke,
+          ...at("2026-12-27 13:00", "2026-12-27 17:00"),
         },
         {
           title: "[Limbang - MAEC] Karaoke - 27 Dec 2026",
           description: "📍 Limbang CC MPH (Level 2)",
           ...at("2026-12-27 14:00", "2026-12-27 19:00"),
         },
+      ],
+    ],
+  ])("%s", async (_, listings) => {
+    const titles = listings.map(({ title }) => title);
+    expect(await shown(...listings)).toEqual(titles);
+    expect(await shown(...[...listings].reverse())).toEqual([...titles].reverse());
+  });
+
+  it("but one name of a place in the other is one place", async () => {
+    const course = "This Is Home - Voice & Keyboard Playing For Beginners";
+    const novena = at("2026-12-23 10:00", "2026-12-23 11:00", "sistic");
+    expect(
+      await shown(
+        { title: `${course} @ Novena Square`, ...novena },
+        { title: `${course} @ Velocity Novena Square (Level 2)`, ...novena },
       ),
     ).toHaveLength(1);
   });
@@ -421,73 +571,56 @@ describe("one event with several pages", () => {
 });
 
 describe("the card that stays is one that the reader can go to", () => {
-  const carnival = at("2026-12-26 09:00", "2026-12-26 13:00");
-  const criterion = {
-    title: "Water Carnival @ The Criterion [26 December 2026, Sat] - The Criterion Residents Only",
-    by: "Criterion-Signature RN",
-    ...carnival,
+  const morning = at("2026-10-11 08:00", "2026-10-11 12:30");
+  const open: Listing = {
+    title: "Family Sports & Health Fiesta (Yuhua)",
+    by: "Yuhua CC",
+    text: FIESTA,
+    ...morning,
   };
-  const piermont = {
-    title: "Water Carnival at Piermont Grand - 26 December 2026",
-    by: "Piermont Grand RN",
-    ...at("2026-12-26 10:00", "2026-12-26 12:30"),
+  const other: Listing = {
+    ...open,
+    title: "Family Sports & Health Fiesta (Pioneer)",
+    by: "Frontier CC",
+  };
+  const forResidents: Listing = {
+    ...other,
+    title: "Family Sports & Health Fiesta - Pioneer Residents Only",
   };
 
   it.each<[string, Listing, Listing]>([
-    ["not the one for the residents of an estate, by its title", criterion, piermont],
+    ["not the one for the residents of an estate, by its title", forResidents, open],
     [
       "not the one for the residents of an estate, by its text",
-      {
-        title: "Durian Party 2026",
-        description: "This event is exclusively for residents of Esparina only. (Esparina RN)",
-        ...carnival,
-      },
-      { title: "Punggol Sunrise Durian Party", by: "Punggol Sunrise RN", ...carnival },
+      { ...other, text: `${FIESTA} This event is exclusively for residents of Pioneer only.` },
+      open,
     ],
     [
-      "not the one for some blocks of an estate",
-      {
-        title: "28.11.2026 - Tengah @ One: Growing Together, Thriving Together",
-        description:
-          "For Parc Residents of Brickland-Tengah Division residing from Blk 300A to Blk 325B only. (Brickland CC)",
-        ...carnival,
-      },
-      {
-        title: "Tengah @ One: Growing Together, Thriving Together",
-        by: "Tengah CC",
-        ...carnival,
-      },
+      "not the one for members",
+      { ...other, title: "Family Sports & Health Fiesta (Members Only)" },
+      { ...open, title: "Family Sports & Health Fiesta" },
     ],
-    [
-      "not the one for members (made up)",
-      { title: "Line Dance Jam (Members Only)", by: "Tanglin CC", ...carnival },
-      { title: "Line Dance Jam", by: "Siglap CC", ...carnival },
-    ],
-    [
-      "not the one that was cancelled",
-      { ...piermont, title: "Water Carnival at Riversails", by: "Riversails RN", soldOut: true },
-      piermont,
-    ],
+    ["not the one that was cancelled", { ...other, soldOut: true }, open],
     [
       "not the one that the source took off its site",
-      { ...piermont, listed: "2026-12-20" },
-      criterion,
+      { ...open, listed: "2026-12-20" },
+      forResidents,
     ],
     [
       "before a cancelled one for all, the one for the residents of an estate",
-      { ...piermont, soldOut: true },
-      criterion,
+      { ...open, soldOut: true },
+      forResidents,
     ],
-  ])("%s", async (_, unfit, fit) => {
+  ])("%s (made up)", async (_, unfit, fit) => {
     expect(await shown(unfit, fit)).toEqual([fit.title]);
     expect(await shown(fit, unfit)).toEqual([fit.title]);
   });
 
-  it("also of two venues of one series, which the older pass folds", async () => {
+  it("also of one series under two names of its place, which the older pass folds", async () => {
     const series = "Introduction to Urban Farming";
     const listings: Listing[] = [
-      { title: `${series} @ Tampines`, by: "Tampines West CC", ...carnival, soldOut: true },
-      { title: `${series} @ Novena`, by: "Novena CC", ...carnival },
+      { title: `${series} @ Tampines`, by: "Tampines West CC", ...morning, soldOut: true },
+      { title: `${series} @ Tampines Plaza`, by: "Tampines West CC", ...morning },
     ];
     expect(await shown(...listings)).toEqual([listings[1].title]);
   });
@@ -495,8 +628,8 @@ describe("the card that stays is one that the reader can go to", () => {
   it("but an old page of one event does not win because it knew of no limit yet", async () => {
     const title = "*2026 Elias Green Balloon Sculpting Workshop";
     await shown(
-      { title, by: "Elias Green RN", ...carnival, listed: "2026-12-22" },
-      { title, description: "For Elias Green residents only. (Elias Green RN)", ...carnival },
+      { title, by: "Elias Green RN", ...morning, listed: "2026-12-22" },
+      { title, description: "For Elias Green residents only. (Elias Green RN)", ...morning },
     );
     expect(db.rows("events").map(({ id, status }) => [id, status])).toEqual([
       ["id-0", "duplicate"],
@@ -538,200 +671,119 @@ describe("two events that stay two", () => {
       ],
     ],
     [
-      "one activity in the morning here and in the afternoon there",
-      [
-        {
-          title: "Storytime at Toa Payoh Library",
-          ...at("2027-01-02 11:00", "2027-01-02 11:30", "nlb"),
-        },
-        {
-          title: "Storytime at Bedok Library",
-          ...at("2027-01-02 15:00", "2027-01-02 15:30", "nlb"),
-        },
-      ],
-    ],
-    [
-      "one activity here, and an hour later there, when it is over here",
-      [
-        {
-          title: "Storytime at Geylang East Library",
-          ...at("2027-01-23 14:00", "2027-01-23 14:30", "nlb"),
-        },
-        {
-          title: "Storytime at Ang Mo Kio Library",
-          ...at("2027-01-23 15:00", "2027-01-23 15:30", "nlb"),
-        },
-      ],
-    ],
-    [
-      "two parties that start on one day in the source, and one title names the next day",
-      [
-        {
-          title: "Marymount Christmas Party 2026",
-          by: "Marymount CC",
-          ...at("2026-12-18 18:00", "2026-12-18 21:30"),
-        },
-        {
-          title: "Nee Soon East - Christmas Celebration 19 Dec 2026",
-          by: "Nee Soon East CC",
-          ...at("2026-12-18 18:00", "2026-12-19 21:00"),
-        },
-      ],
-    ],
-    [
-      "two parties whose titles name two days (made up)",
+      "two parties with one text, whose titles name two days (made up)",
       [
         {
           title: "Marymount Christmas Party (18.12.26)",
           by: "Marymount CC",
+          text: FIESTA,
           ...at("2026-12-18 18:00", "2026-12-18 21:30"),
         },
         {
           title: "20261219 Nee Soon East Christmas Party",
           by: "Nee Soon East CC",
+          text: FIESTA,
           ...at("2026-12-18 18:00", "2026-12-19 21:00"),
         },
       ],
     ],
     [
-      "two weekly classes, one after the other on every Monday (made up)",
+      "two weekly classes with one text, one after the other on every Monday (made up)",
       [
         {
           title: "Bedok Zone 1 RN Zumba 2026",
           by: "Bedok Zone 1 RN",
+          text: FIESTA,
           ...at("2026-01-05 19:00", "2026-12-28 20:00"),
         },
         {
           title: "Siglap CC Zumba 2026",
           by: "Siglap CC",
+          text: FIESTA,
           ...at("2026-01-05 20:00", "2026-12-28 21:00"),
         },
       ],
     ],
     [
-      "one activity here, and there from the minute it is over here",
-      [
-        {
-          title: "Storytime at Woodlands Library",
-          ...at("2027-01-02 15:00", "2027-01-02 15:30", "nlb"),
-        },
-        {
-          title: "Storytime at Jurong West Library",
-          ...at("2027-01-02 15:30", "2027-01-02 16:00", "nlb"),
-        },
-      ],
-    ],
-    [
-      "a workshop for seniors and one for all",
+      "a workshop for seniors and one for all, if they had one text",
       [
         {
           title: "Gen-AI workshop for Seniors - A collaboration with SDO on 30 November 2026",
           by: "Nanyang CC",
+          text: FIESTA,
           ...at("2026-11-30 13:00", "2026-11-30 18:00"),
         },
         {
           title: "Gen-AI workshop - A collaboration with SDO on 30 November 2026",
           by: "Taman Jurong CC",
+          text: FIESTA,
           ...at("2026-11-30 14:00", "2026-11-30 17:00"),
         },
       ],
     ],
     [
-      "one talk in English and one in Mandarin (made up)",
+      "one talk in English and one in Mandarin, with one text (made up)",
       [
         {
-          title: "Learn Digital Smartphone Photography Basics | Bedok Library",
-          ...at("2027-01-16 14:00", "2027-01-16 15:00", "nlb"),
+          title: "Learn Digital Smartphone Photography Basics",
+          by: "Bedok CC",
+          text: FIESTA,
+          ...at("2027-01-16 14:00", "2027-01-16 15:00"),
         },
         {
-          title: "Learn Digital Smartphone Photography Basics (Mandarin) | Bishan Library",
-          ...at("2027-01-16 14:00", "2027-01-16 15:00", "nlb"),
+          title: "Learn Digital Smartphone Photography Basics (Mandarin)",
+          by: "Bishan CC",
+          text: FIESTA,
+          ...at("2027-01-16 14:15", "2027-01-16 15:15"),
         },
       ],
     ],
     [
-      "one talk whose title names it in Chinese too, and one without (made up)",
+      "the second and the third part of a long course, with one text (made up)",
       [
         {
-          title: "Palliative Care 101 | Bedok Library",
-          ...at("2027-01-16 14:00", "2027-01-16 15:00", "nlb"),
+          title: "Learn Digital Smartphone Photography Basics With Friends Part 2",
+          by: "Bedok CC",
+          text: FIESTA,
+          ...at("2027-01-16 14:00", "2027-01-16 15:00"),
         },
         {
-          title: "Palliative Care 101 (慈怀疗护须知101) | Bishan Library",
-          ...at("2027-01-16 14:00", "2027-01-16 15:00", "nlb"),
+          title: "Learn Digital Smartphone Photography Basics With Friends Part 3",
+          by: "Bishan CC",
+          text: FIESTA,
+          ...at("2027-01-16 14:15", "2027-01-16 15:15"),
         },
       ],
     ],
     [
-      "the second and the third part of a long course (made up)",
+      "the decorations of two zones with one text",
       [
         {
-          title: "Learn Digital Smartphone Photography Basics With Friends Part 2 | Bedok Library",
-          ...at("2027-01-16 14:00", "2027-01-16 15:00", "nlb"),
+          title: "Z1 National Day Decoration 2026",
+          by: "Hong Kah North Zone 1 RN",
+          text: FIESTA,
+          ...at("2026-07-11 09:00", "2026-07-11 12:00"),
         },
         {
-          title: "Learn Digital Smartphone Photography Basics With Friends Part 3 | Bishan Library",
-          ...at("2027-01-16 14:15", "2027-01-16 15:15", "nlb"),
+          title: "Z4 National Day Decoration 2026",
+          by: "Hong Kah North Zone 4 RN",
+          text: FIESTA,
+          ...at("2026-07-11 09:00", "2026-07-11 12:00"),
         },
       ],
     ],
     [
-      "football for two age groups, by the texts",
+      "a karaoke room for hire and a karaoke session of one club",
       [
         {
-          title: "Woodlands PAssion Community Football Programme 2026",
-          description: "Open to Age group 5 - 12 years (Woodlands CC)",
-          ...at("2026-04-05 09:00", "2027-03-28 10:30"),
-        },
-        {
-          title: "[Yew Tee CSN] PAssion Community Football Programme 2026",
-          description: "For children aged 7 to 13 years old only (Yew Tee CC)",
-          ...at("2026-04-05 09:00", "2027-03-28 11:00"),
-        },
-      ],
-    ],
-    [
-      "a karaoke room for hire, by its title, and a karaoke session",
-      [
-        {
-          title: "Nee Soon Central Zone 4 RN Karaoke Booking (November 2026)",
-          by: "Nee Soon Central Zone 4 RN",
-          ...at("2026-11-01 13:30", "2026-11-30 22:00"),
+          title: "Toa Payoh View RN Karaoke Booking (November 2026)",
+          by: "Toa Payoh View RN",
+          ...at("2026-11-01 13:00", "2026-11-30 22:00"),
         },
         {
           title: "Toa Payoh View RN Karaoke IG (November 2026)",
           by: "Toa Payoh View RN",
           ...at("2026-11-01 13:00", "2026-11-30 22:00"),
-        },
-      ],
-    ],
-    [
-      "a karaoke room for hire, by its text, and a karaoke session",
-      [
-        {
-          title: "Nee Soon South Zone F Karaoke October 2026",
-          description: "For booking of karaoke only (Nee Soon South Zone F RN)",
-          ...at("2026-10-01 09:00", "2026-10-31 22:00"),
-        },
-        {
-          title: "Teck Ghee CC IAEC - Karaoke Session (October 2026)",
-          by: "Teck Ghee CC",
-          ...at("2026-10-01 09:00", "2026-10-31 18:00"),
-        },
-      ],
-    ],
-    [
-      "a stall for hire at one flea market, and the visit to another",
-      [
-        {
-          title: "Flea Market (14/6/2026) Marsiling Zone 4 RN",
-          description: "Only residents may rent. Rental: $5.00 per Stall (Marsiling Zone 4 RN)",
-          ...at("2026-06-14 08:00", "2026-06-14 16:00"),
-        },
-        {
-          title: "Jurong Spring Zone E RN Flea Market",
-          description: "Come and find a bargain! (Jurong Spring Zone E RN)",
-          ...at("2026-06-14 09:00", "2026-06-14 13:00"),
         },
       ],
     ],
@@ -751,16 +803,33 @@ describe("two events that stay two", () => {
       ],
     ],
     [
-      "one day of an activity that goes on for a month elsewhere",
+      "two classes of one club, the second before the first is over (made up)",
       [
         {
-          title: "Marsiling Zone 4 RN - Flea Market (5/12/2026)",
-          by: "Marsiling Zone 4 RN",
-          ...at("2026-12-05 08:00", "2026-12-05 16:00"),
+          title: "Parent-Child Swim (30 August 2026)",
+          by: "Tampines Vista RN",
+          ...at("2026-08-30 09:30", "2026-08-30 10:30"),
         },
         {
-          title: "Woodgrove Zone 10 RN - December 2026 Flea Market",
-          by: "Woodgrove Zone 10 RN",
+          title: "Parent-Child Swim [30 Aug 2026]",
+          by: "Tampines Vista RN",
+          ...at("2026-08-30 10:00", "2026-08-30 11:00"),
+        },
+      ],
+    ],
+    [
+      "one day of a market that is open for a month elsewhere, with one text (made up)",
+      [
+        {
+          title: "Marsiling Flea Market",
+          by: "Marsiling CC",
+          text: FIESTA,
+          ...at("2026-12-05 09:00", "2026-12-05 16:00"),
+        },
+        {
+          title: "Woodgrove Flea Market",
+          by: "Woodgrove CC",
+          text: FIESTA,
           ...at("2026-12-05 09:00", "2026-12-27 17:00"),
         },
       ],
@@ -781,31 +850,35 @@ describe("two events that stay two", () => {
       ],
     ],
     [
-      "two parties in two communities that share a word",
+      "two parties in two communities that share a word, if they had one text",
       [
         {
           title: "Bukit Gombak Deepavali Light Up 2026",
           by: "Bukit Gombak CC",
+          text: FIESTA,
           ...at("2026-10-10 18:00", "2026-10-10 21:00"),
         },
         {
           title: "TEZ4- Tampines East Dandiya Night 2026 (10 October 2026)",
           by: "Tampines East Zone 4 RN",
+          text: FIESTA,
           ...at("2026-10-10 18:00", "2026-10-10 21:30"),
         },
       ],
     ],
     [
-      "a stall sign-up of one community and the party of another",
+      "a stall sign-up of one community and the party of another, if they had one text",
       [
         {
           title: "(WSRN) Children's Day Flea Market",
           by: "Woodlands Spring RN",
+          text: FIESTA,
           ...at("2026-10-10 16:00", "2026-10-10 19:00"),
         },
         {
           title: "Tapestry Children's Day - 10 Oct 26",
           by: "Tapestry RN",
+          text: FIESTA,
           ...at("2026-10-10 16:00", "2026-10-10 20:30"),
         },
       ],
@@ -965,11 +1038,6 @@ describe("a tour in another language is another event (#837)", () => {
       { title: `${name} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
       { title: `${name.replace("Chinese ", "")} Bazaar at Bukit Panjang Plaza 2027`, ...orchids },
     ]),
-    [
-      "one series at two gardens, one of them the Chinese Garden (made up pair)",
-      { title: "Edible Garden Tour @ Chinese Garden", ...orchids },
-      { title: "Edible Garden Tour @ Pasir Panjang Park", ...orchids },
-    ],
   ])("but one card is enough when %s", async (_, first, second) => {
     expect(await shown(first, second)).toHaveLength(1);
     expect(await shown(second, first)).toHaveLength(1);
@@ -979,14 +1047,16 @@ describe("a tour in another language is another event (#837)", () => {
 it("says in the log why one card is enough", async () => {
   await shown(
     {
-      title: "Trip to Bird Paradise (Cascadia RN)",
-      by: "Punggol Cascadia RN",
-      ...at("2026-06-28 08:00", "2026-06-28 15:00"),
+      title: "Merku Udayam (Gek Poh)",
+      by: "Jurong Spring CC",
+      text: FIESTA,
+      ...at("2026-10-03 14:00", "2026-10-03 18:00"),
     },
     {
-      title: "Trip to Bird Paradise 2026 (Punggol Jewel RN)",
-      by: "Punggol Jewel RN",
-      ...at("2026-06-28 08:00", "2026-06-28 15:00"),
+      title: "Merku Udayam (The Frontier CC)",
+      by: "The Frontier CC",
+      text: FIESTA,
+      ...at("2026-10-03 14:00", "2026-10-03 18:00"),
     },
     { title: "SOLO", ...at("2027-02-19 20:00", "2027-02-20 22:20", "esplanade") },
     {
@@ -996,7 +1066,7 @@ it("says in the log why one card is enough", async () => {
   );
   const lines = vi.mocked(console.log).mock.calls.map(([line]) => String(line));
   expect(lines).toContainEqual(
-    expect.stringMatching(/several communities.*Cascadia RN.*≈.*Jewel RN.*keeping onepa/),
+    expect.stringMatching(/several sign-up pages.*Gek Poh.*≈.*Frontier.*keeping onepa/),
   );
   expect(lines).toContainEqual(
     expect.stringMatching(/ticket for a show.*SOLO.*≈.*SOLO.*marking esplanade/),
