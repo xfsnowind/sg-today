@@ -411,6 +411,41 @@ describe("areaOf", () => {
     expect(areaOf("Jewel Changi Airport")).toBeNull();
     expect(areaOf("East Coast Park")).toBeNull();
   });
+
+  // onePA names a place as "<where> (<the club or network that runs it>)", and
+  // "Bedok Reservoir-Punggol" is a division: its blocks stand in Bedok (#900).
+  it("reads where the event is, not who runs it", () => {
+    expect(
+      areaOf(
+        "Open space infront of blk 742/744 Bedok reservoir road (Bedok Reservoir-Punggol Rise RN)",
+      ),
+    ).toBe("east");
+    expect(areaOf("Open Field next to Blk 716 Bedok Reservoir Road (Punggol CC)")).toBe("east");
+    expect(areaOf("PAssionWave Bedok Reservoir (Punggol CC)")).toBe("east");
+    expect(areaOf("Bedok Reservoir-Punggol Garden RN")).toBe("east");
+    expect(areaOf("Blk 537 Hougang St 52 N5 Marquee (Ang Mo Kio-Hougang Angsana RN)")).toBe(
+      "northeast",
+    );
+  });
+
+  it("does not take the area of the organiser for a place elsewhere", () => {
+    expect(areaOf("F1 pit (Bedok Reservoir-Punggol Vale RN)")).toBeNull();
+    expect(areaOf("20 Ghim Moh Road Market & Food Centre (Punggol Seaview RN)")).toBeNull();
+    expect(areaOf("51 Jalan Lekar Singapore 698946 (Bedok CC)")).toBeNull();
+  });
+
+  // A court or a room with no name is on the organiser's own ground.
+  it("takes the area of the organiser when the place is only a room, a court or a block", () => {
+    expect(areaOf("BBQ Pit A and B (Location) (Fernvale Zone H RN)")).toBe("northeast");
+    expect(areaOf("Studio A (Tampines West CC)")).toBe("east");
+    expect(areaOf("Blk 757 RN Centre Karaoke Room (Pasir Ris Zone 2 RN)")).toBe("east");
+    expect(areaOf("Hardcourt in front of Blk 268B (Bedok Reservoir-Punggol Rise RN)")).toBe("east");
+  });
+
+  it("reads a bracket that names no organiser as part of the place", () => {
+    expect(areaOf("SAFRA Clubhouse (Punggol)")).toBe("northeast");
+    expect(areaOf("Marina Country Club (Punggol Waterfront RN)")).toBe("northeast");
+  });
 });
 
 describe("groupByUrl", () => {
