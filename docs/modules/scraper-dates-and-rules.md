@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 57 files and 13,563 lines.
+The slice has 57 files and 13,603 lines.
 
 ### Chain and shared parsers
 
@@ -98,9 +98,9 @@ The slice has 57 files and 13,563 lines.
 | `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 390 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
 | `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 161 |
-| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 843 |
-| `handlers/sistic-place.ts` | Where a SISTIC event takes place, and of a tour the part in Singapore (#872) | `placeOf`, `keepStopsInSingapore` | 139 |
-| `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC scraper and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace` | 74 |
+| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 845 |
+| `handlers/sistic-place.ts` | Where a SISTIC event takes place, and of a tour the part in Singapore (#872) | `placeOf`, `keepStopsInSingapore` | 171 |
+| `handlers/foreign-places.ts` | Cities and halls abroad, for the SISTIC scraper and the social posts | `FOREIGN_VENUE_TOKENS`, `namesForeignPlace`, `isForeignCity` | 80 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
 | `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 225 |
