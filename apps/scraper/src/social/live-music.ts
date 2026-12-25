@@ -96,11 +96,12 @@ const SOCIAL_EVENT_TITLE =
  * A genre-less course, training or conference, what SISTIC files under "Course,
  * Training or Workshop" and "Seminar/Workshop" (Eventbrite's "6th GPF Executive
  * Prog on Global Ports Mgt", 2026-12-27 batch, #897). A "Piano Masterclass in
- * Concert" is a performance. "Meeting" and "meetup" are not here: a fan meeting
- * is a show, and Meetup calls its jam nights that.
+ * Concert" is a performance, and so is a jazz night with a "5-Course Dinner".
+ * "Meeting" and "meetup" are not here: a fan meeting is a show, and Meetup calls
+ * its jam nights that.
  */
 const COURSE_TITLE =
-  /(?<!\bof )\bcourses?\b|\btrainings?\b|\bworkshops?\b|\bmasterclass(?:es)?\b(?! in concert)|\b(?:dance|music|singing|vocal|piano|guitar|trial) class(?:es)?\b|\bexecutive prog(?:ram(?:me)?s?)?\b|\b(?:conference|summit|symposium)s?\b/i;
+  /(?<!\bof |\d-)\bcourses?\b(?! (?:dinner|lunch|brunch|meal|menu|tasting)\b)|\btrainings?\b|\bworkshops?\b|\bmasterclass(?:es)?\b(?! in concert)|\b(?:dance|music|singing|vocal|piano|guitar|trial) class(?:es)?\b|\bexecutive prog(?:ram(?:me)?s?)?\b|\b(?:conference|summit|symposium)s?\b/i;
 const COURSE = "course or conference (title)";
 
 /**
