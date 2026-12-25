@@ -414,20 +414,20 @@ const ANY_EVENING = new Set([
 
 /**
  * What a hall has on in one run of evenings: its start, its last end, the hall and the words of the
- * title besides those of the hall and of any evening. Null for a title that does not name the hall,
- * and for one that says no more.
+ * title besides those of any evening. Null for a title that does not name the hall, and for one that
+ * says no more.
  */
 export function eveningOf(page: Showing): string | null {
   const { source, title, start_time, end_time, description } = page;
   const hall = normalise(description ?? "");
   if (source !== "sistic" || !end_time || !hall) return null;
-  const itsWords = new Set(hall.split(" "));
+  const ofHall = new Set(hall.split(" "));
   const words = normalise(title)
     .split(" ")
     .filter((word) => !ANY_EVENING.has(word));
-  const what = words.filter((word) => !itsWords.has(word));
-  if (what.length === 0 || what.length === words.length) return null;
-  const all = new Set([...what, ...wordsNotInLatin(title)]);
+  if (!words.some((word) => ofHall.has(word)) || words.every((word) => ofHall.has(word)))
+    return null;
+  const all = new Set([...words, ...wordsNotInLatin(title)]);
   return [start_time, end_time, hall, ...[...all].sort()].join("\n");
 }
 
