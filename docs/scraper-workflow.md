@@ -2190,6 +2190,9 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   notes name no day, and together with the notes: "Sat, 23 Jan 2027" and "3pm & 8pm" are two shows
   (#849). It reads only dated shows and nothing else. The field also holds runs ("Wed, 8 Apr 2026,
   7.30pm - Tue, 28 Apr 2026, 7.30pm"), which `parseOccurrenceText` takes for two shows.
+  A concert on two nights has them on two lines of the page, and `event_date` loses the break:
+  "Fri, 8 January 2027, 7.30pmSat, 9 January 2027, 7.30pm" is a show on each (#862). Only a date
+  right behind a clock is taken for a new line.
 - **Two shows on one day are two sessions (#849).** SISTIC lists such an event on one day, and the
   row was that of the first show, so the page said at noon that the evening show had begun.
 - **Which run an event has, from its listing and its page (#826, #844, #849).** The listing writes
