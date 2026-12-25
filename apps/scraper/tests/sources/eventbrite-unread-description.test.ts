@@ -109,7 +109,9 @@ const READ = {
   start: "2026-08-01T09:30",
   end: "2026-08-15T12:00",
   recurring: true,
-  text: expect.stringContaining("2026-08-01 08:00 | desc: Sat, 01 Aug 2026: 9.30AM"),
+  text: expect.stringContaining(
+    "2026-08-01 08:00 | to 2026-08-15 12:00 | desc: Sat, 01 Aug 2026: 9.30AM",
+  ),
   sessions: ["2026-08-01 09:30", "2026-08-15 09:30"],
 };
 
@@ -163,17 +165,22 @@ describe("eventbrite: a day without the description (#827)", () => {
     expect(stored()).toEqual(READ);
   });
 
-  it("takes the times of the listing when they are new", async () => {
+  it.each([
+    ["the run is moved", { start_date: "2026-08-08", end_date: "2026-08-22" }],
+    ["the run is longer", { end_date: "2026-08-22" }],
+    ["the run is shorter, and a session is gone", { end_date: "2026-08-08" }],
+    ["its last day ends later", { end_time: "13:00" }],
+  ])("takes the times of the listing when %s", async (_what, change) => {
     await run("2026-07-20", [listed()], () => described(TEXT));
 
-    const moved = listed({ start_date: "2026-08-08", end_date: "2026-08-22" });
-    await run("2026-07-21", [moved], () => async () => ({ ok: false, status: 500 }));
+    const now = listed(change);
+    await run("2026-07-21", [now], () => async () => ({ ok: false, status: 500 }));
 
     expect(stored()).toMatchObject({
-      start: "2026-08-08T08:00",
-      end: "2026-08-22T12:00",
+      start: `${now.start_date}T08:00`,
+      end: `${now.end_date}T${now.end_time}`,
       recurring: false,
-      text: "2026-08-08 08:00",
+      text: `${now.start_date} 08:00`,
     });
   });
 

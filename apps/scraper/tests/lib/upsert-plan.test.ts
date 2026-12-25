@@ -191,11 +191,12 @@ describe("planUpsert: an event whose description was not read", () => {
   const DESCRIBED = {
     start_time: "2026-04-13T11:00:00+00:00",
     end_time: "2026-04-13T13:00:00+00:00",
-    raw_date_text: "2026-04-20 08:00 | desc: Doors open on 13 April at 7pm",
+    raw_date_text: "2026-04-20 08:00 | to 2026-04-20 12:00 | desc: Doors open on 13 April at 7pm",
     review_status: "auto_resolved",
   };
   const unread = (over: Partial<ScraperEvent>, before: Partial<StoredRow>) => {
-    const ev = event({ ...LISTED, _descriptionUnread: true, ...over });
+    const listedAs = "2026-04-20 08:00 | to 2026-04-20 12:00";
+    const ev = event({ ...LISTED, _descriptionUnread: listedAs, ...over });
     const { requests, drifts, keepSessionsOf } = plan([ev], { a: stored(before) });
     return { row: requests[0][0], drifts, keepsSessions: keepSessionsOf.has("a") };
   };
@@ -218,9 +219,14 @@ describe("planUpsert: an event whose description was not read", () => {
   it.each<[string, Partial<ScraperEvent>, Partial<StoredRow>]>([
     ["the description was read", { _descriptionUnread: undefined }, DESCRIBED],
     [
-      "the listing has another time now",
-      {},
-      { ...DESCRIBED, raw_date_text: "2026-04-19 08:00 | desc: Doors open on 13 April at 7pm" },
+      "the listing has another start now",
+      { _descriptionUnread: "2026-04-19 08:00 | to 2026-04-20 12:00" },
+      DESCRIBED,
+    ],
+    [
+      "the listing has another end now",
+      { _descriptionUnread: "2026-04-20 08:00 | to 2026-04-20 13:00" },
+      DESCRIBED,
     ],
     [
       "the stored time is that of the listing",
