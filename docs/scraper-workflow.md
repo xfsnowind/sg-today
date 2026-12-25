@@ -89,8 +89,9 @@ redeploy.
 > sources we still request, and its guard test keeps a live 403 out. The two
 > heritage.sg sources were off this way from 2026-08-26, because the site answers
 > datacenter IPs with HTTP 403. They were deleted on 2026-12-25 together with
-> reddit, which was off for its content. Their stored events stay on the site
-> until they end.
+> reddit, which was off for its content. Their stored events stay in the
+> database. The only two that were still to come had the wrong year, and
+> `supabase/maintenance/20261225-heritage-fest-wrong-year.sql` takes them off.
 
 
 ### 1.4 Cron schedule
@@ -1319,7 +1320,7 @@ and all four read the value stored in `raw_date_text`:
 
 `processAutoFix` always trains on `event.raw_date_text`, so routing
 learning through `applyDateAutoFix` makes reachability structural instead
-of something each call site must independently get right. The remaining 16
+of something each call site must independently get right. The other
 sources execute no rules, so they must learn none.
 
 sistic and eventbrite also call DeepSeek directly, and those calls learn
@@ -1887,7 +1888,7 @@ audit skill (`/sg-today-event-audit`).
 
 ## 3. Notes & quirks (per source)
 
-The 14 active sources fall into 4 ergonomic groups:
+The 15 sources fall into 4 ergonomic groups:
 
 1. **API-first, deterministic** — sources with structured JSON APIs
    that give canonical `start_date` + `start_time` + `timezone`.
