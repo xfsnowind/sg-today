@@ -56,6 +56,13 @@ const withLineUp = (...lines: string[]): Recorded => {
   return { listed, page: { ...page, description: `<p>${lines.join("<br>")}</p>` } };
 };
 
+/** The lines of the digest, which has them under Watch. */
+const watched = () =>
+  drainStructureWarnings().map(({ detail, sample, kind }) => {
+    expect(kind).toBe("unwritten");
+    return sample ? `${detail}: ${sample}` : detail;
+  });
+
 const january = (...days: number[]) => days.map((day) => `2027-01-${String(day).padStart(2, "0")}`);
 const EVERY_WEEK = ["2026-12-25", "2026-12-26"].concat(january(1, 2, 8, 9, 15, 16, 22, 23, 29, 30));
 
@@ -102,34 +109,137 @@ describe("SISTIC: a weekly show whose page has a line-up (#899)", () => {
     const event = withLineUp(
       "25 - 26 December: The Trio",
       "Fri, 8 January 2027 | The Quartet",
-      "• 30 Jan – The Quintet",
+      "• 29–30 Jan – 80s Soul Night",
       "Sat, 16 Jan and Fri, 22 Jan - The Sextet",
+      "9th January – 2 Tone Collective",
     );
     expect((await comingShows(event)).dates).toEqual([
       "2026-12-25",
       "2026-12-26",
-      ...january(8, 16, 22, 30),
+      ...january(8, 9, 16, 22, 29, 30),
+    ]);
+  });
+
+  it("names in the digest each show that a line-up leaves out", async () => {
+    await comingShows(recorded("lite_thejazzsocial11"));
+    expect(watched()).toEqual([
+      "lite_thejazzsocial11: its line-up has no show on some days of its weeks, so the site has none " +
+        "either: 2026-12-25, 2026-12-26, 2027-01-01, 2027-01-02",
     ]);
   });
 
   it("names a date of the line-up on which the show is not (made up)", async () => {
-    const event = withLineUp("8 & 9 Jan – The Trio", "16 & 17 Jan – The Quartet");
+    const event = withLineUp("8 & 9 Jan – The Trio", "15 & 16 Jan – The Quartet", "17 Jan – Late");
+    expect((await comingShows(event)).dates).toContain("2027-01-16");
+    expect(watched()).toContain(
+      'lite_thejazzsocial11: its line-up has 2027-01-17, and "Every Friday & Saturday : 8PM - 10.30PM" ' +
+        "has no show on that day, so the site has none either",
+    );
+  });
+
+  // The guests of the weeks after them are not known yet.
+  it("is on every week after the last date of its line-up (made up)", async () => {
+    const event = withLineUp(
+      "8 & 9 Jan – Nesia Ardi",
+      "15 & 16 Jan – James Flynn",
+      "More artists to be announced",
+    );
     expect((await comingShows(event)).dates).toEqual([
       "2026-12-25",
       "2026-12-26",
-      ...january(8, 9, 16),
+      ...january(8, 9, 15, 16, 22, 23, 29, 30),
     ]);
-    expect(drainStructureWarnings().map(({ detail }) => detail)).toEqual([
-      'lite_thejazzsocial11: its line-up has 2027-01-17, and "Every Friday & Saturday : 8PM - 10.30PM" ' +
-        "has no show on that day, so the site has none either",
+  });
+
+  it.each([
+    "31 Dec – New Year's Eve Countdown",
+    "5 December – Album launch",
+    "26 Dec – Boxing Day",
+  ])("is on every week of a month that has '%s' alone (made up)", async (special) => {
+    const event = withLineUp(special, "8 & 9 Jan – Nesia Ardi", "15 & 16 Jan – James Flynn");
+    const { start, dates } = await comingShows(event);
+    expect(start).toBe("2026-12-25T20:00:00+08:00");
+    expect(dates).toEqual(["2026-12-25", "2026-12-26", ...january(8, 9, 15, 16, 22, 23, 29, 30)]);
+  });
+
+  it.each([
+    "CANCELLED",
+    "James Flynn (CANCELLED)",
+    "James Flynn (postponed)",
+    "Closed for a party",
+  ])("is not on on a day of its line-up with '%s' (made up)", async (who) => {
+    const { dates } = await comingShows(withLineUp(...around(`15 & 16 Jan – ${who}`)));
+    expect(dates).toEqual(["2026-12-25", "2026-12-26", ...january(8, 9, 22, 23, 29, 30)]);
+  });
+});
+
+/** A line-up of January with `line` in the place of its second weekend. */
+const around = (line: string) => [
+  "8 & 9 Jan – Nesia Ardi",
+  line,
+  "22 & 23 Jan – Jacintha",
+  "29 & 30 Jan – Rob Collins",
+];
+
+// A line-up that is not read in full says nothing of the days that it seems to leave out (#903).
+describe("SISTIC: a weekly show whose line-up has a line that is not read (#899, made up)", () => {
+  it.each([
+    "15 & 16 Jan (TBC)",
+    "15 & 16 Jan TBC",
+    "15 & 16 Jan, 8pm – James Flynn",
+    "15 to 17 Jan – James Flynn",
+    "15/16 January – James Flynn",
+    "Jan 15 & 16 – James Flynn",
+    "14 Jan onwards – guests to be announced",
+    "James Flynn – 15 & 16 Jan",
+    "James Flynn is back from 14 to 17 January!",
+    "15 & 16 January 2026 – James Flynn", // a mistyped year
+    "15 & 16 Jan – James Flynn (the bar is closed at 1am)",
+  ])("is on every week beside '%s', and the digest has the line", async (line) => {
+    expect((await comingShows(withLineUp(...around(line)))).dates).toEqual(EVERY_WEEK);
+    expect(watched()).toEqual([
+      expect.stringContaining(`its line-up is not used, because "${line}" is not read`),
+    ]);
+  });
+
+  it.each([
+    "Tickets for January are on sale from 1 December",
+    "The lounge is closed on 1 & 2 January",
+  ])("follows its line-up beside '%s'", async (line) => {
+    const lines = around("15 & 16 Jan – James Flynn");
+    expect((await comingShows(withLineUp(line, ...lines))).dates).toEqual([
+      "2026-12-25",
+      "2026-12-26",
+      ...january(8, 9, 15, 16, 22, 23, 29, 30),
     ]);
   });
 });
 
 describe("SISTIC: a weekly show whose page has dates that are no line-up (#899, made up)", () => {
+  const datesWith = async (notes: string, ...lines: string[]) => {
+    const { listed, page } = withLineUp(...lines);
+    const event = { listed, page: { ...page, event_date_notes: `<p>${notes}</p>` } };
+    return (await comingShows(event)).dates;
+  };
+
+  // Talks and specials: the doors are open on the other days too.
+  it.each([
+    ["Monday - Sunday : 10AM - 7PM", ["27 December – Curator's Tour", "30 December – Artist Talk"]],
+    ["Monday - Sunday : 10AM - 7PM", ["29 Jan – Artist Talk", "30 Jan – Closing Party"]],
+    ["Monday - Saturday : 2PM - 4PM", ["16 January – New Year Special", "23 January – Again"]],
+  ])("is on every day of '%s' beside %s", async (notes, lines) => {
+    const dates = await datesWith(notes);
+    expect(dates.length).toBeGreaterThan(30);
+    expect(await datesWith(notes, ...lines)).toEqual(dates);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
   it.each([
     ["one special night", ["2 Jan – New Year's Special"]],
     ["one special night a month", ["26 Dec – Boxing Day Special", "2 Jan – New Year's Special"]],
+    ["one special weekend", ["1 & 2 Jan – New Year's Special"]],
+    ["two special nights in a month", ["9 Jan – Album Launch", "16 Jan – Special Guest"]],
+    ["notes of the house", ["24 December – kitchen closes at 9pm", "31 December – champagne"]],
     ["the days of a sale", ["Tickets are on sale from 8 & 9 Jan – hurry", "9 Jan – last call"]],
     ["hours", ["8 & 9 Jan: 8pm", "15 & 16 Jan: 8pm"]],
     ["days without a show", ["1 & 2 Jan – No show", "8 & 9 Jan – Closed"]],
