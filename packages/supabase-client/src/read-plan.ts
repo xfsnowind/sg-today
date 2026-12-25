@@ -47,8 +47,8 @@ export interface EventFilters {
    * Read the WHOLE window instead of one page of `limit` rows, whatever
    * PostgREST clamps a response at. A page has what began first in front, so
    * the events that run for months left no room for this afternoon. Ignored
-   * for `date: "past"`. A server surface (SSR/SSG/feed/markdown) should NOT set
-   * this: the rows are embedded in its output.
+   * for `date: "past"`. A server surface (SSR/SSG/feed/markdown) that sets this
+   * must pick from the rows: what it hands on is embedded in its output.
    */
   fetchAll?: boolean;
   /**

@@ -45,7 +45,7 @@ function displayRank(e: RankableEvent, nowMs?: number): number {
  * the catalogue (measured + accepted 2026-08-15).
  *
  * Returns 0 for equal ranks by design: Array.sort is stable, so each tier keeps
- * the order `TimeSections` gives it, what starts in the view before what has run
+ * the order `orderCards` gives it, what starts in the view before what has run
  * for months (`firstEventsFirst`, #810). A tiebreak here would undo that.
  *
  * Not ranked on `category` — it is multi-valued, and ranking genres is an

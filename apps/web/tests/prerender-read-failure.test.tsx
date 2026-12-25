@@ -82,8 +82,6 @@ describe.each(PAGES)("$route", ({ open }) => {
       await expect(open(), `read ${i + 1} of ${all.length}, ${table}`).rejects.toThrow(
         "57014 canceling statement due to statement timeout",
       );
-      // The page has stopped, its other reads may not have. They would count in the next round.
-      await new Promise((resolve) => setTimeout(resolve));
     }
   });
 
