@@ -1662,7 +1662,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 | **nlb** | API + JSON-LD | `nlb.gov.sg/main/api/Event/EventFilter`（POST）。回答里没有 `Results` 列表时记结构警告，`Total` 是 0 时除外；没有活动而 `Message` 不是 `API call success` 时也记（#575），某页没有 `hasNextPage` 而 `Total` 说还有更多时也记（#710）。每个月最多 `MAX_PAGES` = 40 页、每页 20 条；更多 = **budget** 截断（#262）。遇到 403 或 429 后不再请求下个月 | 无 —— API 给出权威字段 | API `eventDate.startDateTime` | `eventCharges` 数字 | 无 |
 | **mandai** | HTML + 结构化 | `mandai.com/en/discover-mandai/events.html` | 单 detail 页 enrichment 取价格，通过 `lib/handlers/mandai-price.ts` | `parseMandaiDateLabels`（单日期 / 范围 / 离散 `&` / Daily）；存 `raw_date_text` | Detail 页 $ 金额（跳过 fee-context 短语） | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 memoize 到 `deepseek_category_cache`。 |
 | **activesg** | HTML | activesg.gov.sg sitemap-style | 单页 | 单页 | 单页 | 无 |
-| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线事件按 detail 页描述抓取检测非 SGT 时区 | API `dateTime`（gql-ext 带主办方真实时区；gql2 盖 `+08:00`）—— 在线事件 JSON-LD 与 API 时区差 > 30 min 时再抓覆盖 | `feeSettings` + JSON-LD offers + 描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
+| **meetup** | GraphQL | `api.meetup.com/gql-ext`（POST）—— `recommendedEvents`，每页 20 条，最多 `MAX_PAGES` = 5 页：**chosen** 截断，每次 run 都报，#807（原 `www.meetup.com/gql2`，2026-11-28 起 403） | 在线活动读自己的页面取时区，没有场地的活动读页面取国家（#893） | API `dateTime`（gql-ext 带群组的时区；gql2 盖 `+08:00`）：在线活动按时刻换算，页面 JSON-LD 相差 30 min 及以上时以页面为准；在新加坡举办的直接取钟点（#893） | `feeSettings`，没有时看描述文本 | Cloudflare 403/503 → `permanently_unverifiable` |
 | **luma** | hydration JSON，只读 HTML | `luma.com/singapore` → `__NEXT_DATA__` 的 `props.pageProps.initialData.data.events`（精选热门活动，只有前 20 条）+ `CATEGORY_SLUGS` 的 12 个分类页 `luma.com/discover/singapore/<category>` → `props.pageProps.initialEvents`（每页前 25 条；地点由 URL 固定，与 IP 无关），按 `api_id` 合并。**不调 discover API：** 2026-10-20 加入的 `api.lu.ma/discover/get-paginated-events` 翻页已于 2026-12-05 删除，原因是 Luma 服务条款只允许“公开支持的接口”，而该接口不在官方文档中（`legal-compliance-audit.md` §8a）。任何页面条数达到页面上限，每次 run 都记一条 **upstream** 截断（2026-12-05：热门页、ai、tech、arts）——digest 里单独成节，不升级标题。分类页非 OK / 网络错误 → `recordFetchFailure`，缺 `initialEvents` → structure warning；热门页失败仍然 throw。分类列表按坐标 + 半径筛选 → `filterOutsideSingapore` 排除 `country_code` 不是 SG 的活动（实际出现过新山、巴淡岛）。2026-12-05 luma.com/ai 上有 75 个新加坡活动，其中 63 个不在库里；改动后 luma 每次 run 从 33 个增加到 111 个 | `enrichFromDetailJsonLd` best-effort 覆盖（展示窗口防护），先读最近开始的活动，每次 run 最多 `DETAIL_FETCH_LIMIT` = 80 页，每页隔 1.5 秒（**chosen** 截断，每次 run 都报，#835：读到第 98 页时网站回了 429）；这里或分类页遇到 403 或 429，或连续五页没有回应，就停止；页面加载失败 → `recordSweepFailures`（除非被封，否则记 `scattered`，#126） | `event.start_at`（绝对 UTC 瞬间 —— 直接用，不做时区重建） | `ticket_info.price.cents`。没有价格时看活动自己的页面（`takeFee`，#891）：正文里带标签的金额（“Class Fee: $45”），因为钱直接付给主办方时票写的是免费；售罄的活动列表不给价格，就读页面的 `ticket_types`。页面没读到的活动不写成免费：保留库里已有的费用，没有就留空（`_feeUnread`） | series 父容器（`event_type==="series"`）丢弃，只留子事件。标题说明只是登记名字的页面（“Waitlist: …”、“… - Call For Interest”）不是活动：`dropPagesForNames` 不写入，digest 逐个列出（`kind: "no-event"`）。正文里的 waitlist，或满员活动名字后面的 “[Waitlist]”，不影响。去重优先级 `luma > eventbrite > meetup`。 |
 
 **源站把字段改名（#710）。** nlb、onepa、gbtb 和 sentosa 把整份列表交给
@@ -2511,23 +2511,33 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   几乎都在国外举办。多读会改变首页最先显示的活动（`docs/data-pipeline.md` §2），
   仓库所有者 2026-12-25 决定不加。digest 每天写明读到哪里，不升级标题。第一页之后有一页
   失败时，翻页停下并升级标题，已读到的照常写入；如果是 403 或 429，也不再去读
-  线上活动的 detail 页。列表还没完，某一页却走不下去时（空页、全是已见过的活动、
+  活动的 detail 页。列表还没完，某一页却走不下去时（空页、全是已见过的活动、
   没有游标），翻页也停下并升级标题（`cursorCheck`）。两页之间隔半秒。
 - **在线事件时区检测。** gql2 不管真实主办方时区都盖 `+08:00`；
   gql-ext 实测带主办方真实时区（2026-11-30：97 条里 9 条非 `+08:00`），
   所以重抓现在是兜底。`enrichOnlineEventTimezones` 对 `eventType ∈ {ONLINE, VIRTUAL}`
   的事件重抓 detail 页，解 schema.org Event JSON-LD，当 JSON-LD
   与之差超过 30 min 时覆盖 `start_time` / `end_time`（DST 容忍）。
-  每次运行最多读 50 个 detail 页（`ONLINE_TZ_FETCH_LIMIT`，失败的也算），10s 超时；
-  超出上限的在线事件以 `budget` truncation 进 digest（#236）。
+  每次运行最多读 50 个 detail 页（`DETAIL_FETCH_LIMIT`，失败的也算），10s 超时；
+  超出上限的事件以 `budget` truncation 进 digest（#236）。
   页面加载失败（非 2xx、网络错误、读 body 超时）时跳过，
   并经 `recordSweepFailures` 记为 `meetup` 的 fetch failure：除非是被封
   （有 403，或失败超过页面的 10%），否则记为 `scattered`（#126）。遇到 403 或
   429 就不再读下去，digest 写明读到哪里（#807）。
+- **时区在国外，不等于活动在国外（#893）。** 群组设在布里斯班、人在新加坡的主办方
+  填的是晚上 7 点，API 写成 `19:00+10:00`。所以在新加坡举办的线下活动由
+  `keepWallClock` 直接取钟点，丢掉时区。从越南办的线上活动，时间不变。
+- **只收新加坡的活动（#893）。** 国家看 `venue.country`。线下活动在列表里没有场地时
+  （2026-12-25 的 88 个里有 10 个），读它自己的页面取国家，和线上活动同一轮、排在
+  它们后面。在别的国家举办的由 `dropAbroad` 排除，digest 在“不在新加坡的演出”那一行
+  列出。页面读不到或没写国家时，活动保留，digest 报告这个页面。
 - **Cloudflare 403/503 是永久的。** 同台机器重试永远失败。审计
   把这些标 `permanently_unverifiable`。
-- **per-event 描述价格抽取。** `lib/handlers/meetup-price.ts` 读
-  `feeSettings` + JSON-LD offers + 描述文本。
+- **per-event 描述价格抽取。** 先看 `feeSettings`，没有时读描述
+  （`lib/handlers/meetup-price.ts`）：带标签的金额；没有就取不是奖品或代金券的
+  `$` 金额；再没有就看某一类人付多少，因为女士免费不等于免费（“Gents — SGD 20”，
+  #893）；最后才看表示免费的词。币种是群组的，但在新加坡用 PayNow 付的一律是新元
+  （#893）。
 - **ToS §5.4 注意。** Meetup 禁止商业抓取；每天一次降低体量。
 
 ---

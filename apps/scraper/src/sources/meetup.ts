@@ -3,6 +3,8 @@ import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
 import { extractMeetupPriceFromText } from "../lib/handlers/meetup-price.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
+import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
+import { fromISO, SGT, toUtcIso } from "../lib/dates/sgt-time.js";
 import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import {
   reportChosenLimit,
@@ -12,6 +14,8 @@ import {
   withinBudget,
 } from "../lib/health/budget-cap.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { cursorCheck } from "../lib/fetch/cursor-check.js";
 import { pauseBetweenPages } from "../lib/fetch/page-pause.js";
 import { truncateWellFormed } from "../lib/store/well-formed-text.js";
@@ -36,10 +40,10 @@ const MAX_PAGES = 5;
 const PAGES_COUNTED = "about 29";
 const PAGE_SIZE = 20;
 
-// JSON-LD enrichment cap for online events (timezone correction): detail
-// pages read per run, failed ones included. Meetup detail pages rate-limit
-// aggressively; 50 fetches keeps us well below.
-const ONLINE_TZ_FETCH_LIMIT = 50;
+// Event pages read per run, failed ones included: of the online events (timezone correction)
+// and of those without a venue in the listing (which country). On 2026-12-25 these were 16
+// and 10. Meetup's pages rate-limit aggressively; 50 fetches keeps us well below.
+const DETAIL_FETCH_LIMIT = 50;
 
 const RECOMMENDED_EVENTS_QUERY = `
   query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {
@@ -146,7 +150,28 @@ export function buildImageUrl(node: MeetupEventNode): string | null {
   return `${photo.baseUrl.replace(/\/$/, "")}/${photo.id}/676x380.webp`;
 }
 
-export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
+/** Where a meetup is held: "A hall, Manila" and "ph". */
+interface Place {
+  name: string;
+  country: string;
+}
+
+/** What a run has to know of a meetup besides its row. */
+type MeetupEvent = ScraperEvent & {
+  _meetupOnline?: boolean;
+  /** Null for a meetup that is not online and whose place is not known. */
+  _meetupPlace?: Place | null;
+};
+
+function placeOf(country: unknown, ...names: unknown[]): Place | null {
+  if (typeof country !== "string" || !country.trim()) return null;
+  const known = names.filter((name) => typeof name === "string" && name.trim());
+  return { name: known.join(", "), country: country.trim().toLowerCase() };
+}
+
+const PAY_NOW = /\bpay\s?now\b/i;
+
+export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
   const feeAmount = node.feeSettings?.amount ?? null;
   const feeCurrency = node.feeSettings?.currency ?? null;
   const rawDescription = node.description ? String(node.description) : null;
@@ -174,7 +199,15 @@ export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
     }
   }
 
-  const insert: ScraperEvent = {
+  // Undefined for an online event, null when the listing gives no venue.
+  const { name, city, country } = node.venue ?? {};
+  const place = isOnlineEvent(node) ? undefined : placeOf(country, name, city);
+  // Meetup takes the currency from the group, and one that was set up in Australia asks
+  // "A$5.20" for a game in Punggol. PayNow transfers Singapore dollars only (#893).
+  const isHere = place === null || place?.country === "sg";
+  if (isHere && PAY_NOW.test(rawDescription ?? "")) currency = "SGD";
+
+  const insert: MeetupEvent = {
     title: node.title ?? "Untitled",
     description,
     start_time: node.dateTime ?? new Date().toISOString(),
@@ -194,9 +227,8 @@ export function normalizeEvent(node: MeetupEventNode): ScraperEvent {
 
   // Tag online events so enrichOnlineEventTimezones can find them later.
   // Like every `_` field, the marker is not written to the database.
-  if (isOnlineEvent(node)) {
-    (insert as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline = true;
-  }
+  if (place === undefined) insert._meetupOnline = true;
+  else insert._meetupPlace = place;
 
   return insert;
 }
@@ -207,9 +239,50 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
   return t === "ONLINE" || t === "VIRTUAL";
 }
 
+/** The place that an event page names, the one in Singapore first. */
+function placeOnPage(ld: JsonLdEvent | null): Place | null {
+  const places = [ld?.location ?? []].flat().flatMap(({ "@type": type, name, address }) => {
+    const { addressLocality: town, addressCountry: country } = address ?? {};
+    return (type === "Place" && placeOf(country, name, town)) || [];
+  });
+  return places.find(({ country }) => country === "sg") ?? places[0] ?? null;
+}
+
+/** Leaves out the meetups that are held in another country, and names them in the digest (#893). */
+function dropAbroad(events: MeetupEvent[]): MeetupEvent[] {
+  return events.filter(({ _meetupPlace: place, source_id, source_url, title }) => {
+    if (!place || place.country === "sg") return true;
+    recordStructureWarning({
+      source: "meetup",
+      selector: "meetups outside Singapore",
+      detail: `${source_id} is outside Singapore, so it is not on the site`,
+      subject: source_id,
+      url: source_url ?? undefined,
+      sample: `${title} (${[place.name, place.country].filter(Boolean).join(", ")})`,
+      kind: "overseas",
+    });
+    return false;
+  });
+}
+
+/**
+ * Reads the times of a meetup in Singapore as the clock on the wall. Meetup writes them in the
+ * timezone of the group, and the host of one that was set up in Brisbane types "7 PM" for 7 PM in
+ * Singapore: "2027-01-02T19:00+10:00" (#893). An online event has a host in that timezone.
+ */
+function keepWallClock(event: MeetupEvent): void {
+  if (event._meetupPlace?.country !== "sg" || event.start_time !== event.raw_date_text) return;
+  const start = fromISO(event.start_time);
+  if (!start.isValid || start.offset === start.setZone(SGT).offset) return;
+  const inSingapore = (iso: string) => toUtcIso(fromISO(iso).setZone(SGT, { keepLocalTime: true }));
+  event.start_time = inSingapore(event.start_time);
+  if (event.end_time) event.end_time = inSingapore(event.end_time);
+}
+
 /**
  * Take the times of an online event's own page, whose JSON-LD has the host's
- * true offset, where they differ from the GraphQL value.
+ * true offset, where they differ from the GraphQL value. And the place of a
+ * meetup for which the listing has no venue: one in Manila was on the site (#893).
  *
  * The old gql2 `recommendedEvents` feed always stamped `dateTime` with +08:00
  * (the caller's filter timezone) wherever the host was, so an event in Bangkok
@@ -218,44 +291,56 @@ function isOnlineEvent(node: MeetupEventNode): boolean {
  * +05:30 / +10:00 on 9 of 97 events), so this is now a backstop.
  */
 export async function enrichOnlineEventTimezones(
-  events: ScraperEvent[],
+  events: MeetupEvent[],
   fetchFn?: typeof fetch,
 ): Promise<number> {
   // _meetupOnline is a transient marker set during normalizeEvent. We can't
   // re-derive eventType from the ScraperEvent shape, so the scrapeMeetup
   // pipeline tags online events on the way in.
-  const online = events.filter(
-    (ev) => (ev as ScraperEvent & { _meetupOnline?: boolean })._meetupOnline,
-  );
+  const online = events.filter((ev) => ev._meetupOnline);
+  const unplaced = events.filter((ev) => ev._meetupPlace === null);
+  const placePages: Array<JsonLdEvent & { event: MeetupEvent }> = [];
   const { asked, failed, corrected } = await overrideFromDetailJsonLd(
-    online,
+    [...online, ...unplaced],
     {
       source: "meetup",
       url: GQL_ENDPOINT,
       within: (listed) =>
-        withinBudget(listed, ONLINE_TZ_FETCH_LIMIT, (count) => ({
+        withinBudget(listed, DETAIL_FETCH_LIMIT, (count) => ({
           source: "meetup",
-          selector: "online event detail pages (ONLINE_TZ_FETCH_LIMIT)",
+          selector: "event pages (DETAIL_FETCH_LIMIT)",
           detail:
-            `${count} online event pages to read but the fetch budget is ` +
-            `${ONLINE_TZ_FETCH_LIMIT} — ${count - ONLINE_TZ_FETCH_LIMIT} not read this run, ` +
-            "so their timezones are not checked",
+            `${count} event pages to read but the fetch budget is ` +
+            `${DETAIL_FETCH_LIMIT} — ${count - DETAIL_FETCH_LIMIT} not read this run, ` +
+            "so their timezones and countries are not checked",
           url: GQL_ENDPOINT,
         })),
       cutShort: (read, why) => ({
-        selector: "online event detail pages",
+        selector: "event pages",
         detail:
-          `read ${read} online event pages before ${why}, so the timezones of the rest are not ` +
-          "checked this run",
+          `read ${read} event pages before ${why}, so the timezones and the countries of the rest ` +
+          "are not checked this run",
       }),
+      onPage: (event: MeetupEvent, ld) => {
+        if (event._meetupPlace !== null) return;
+        event._meetupPlace = placeOnPage(ld);
+        placePages.push({ "@type": [], ...ld, event });
+      },
     },
     fetchFn,
   );
+  reportMissingFields({
+    source: "meetup",
+    list: "event pages",
+    url: GQL_ENDPOINT,
+    events: placePages,
+    fields: {},
+    optional: { country: ({ event }) => event._meetupPlace },
+    nameOf: ({ event }) => event.title,
+  });
   if (asked > 0) {
     const unread = failed > 0 ? ` (${failed} failed to load)` : "";
-    console.log(
-      `[meetup] Re-fetched ${asked} online events${unread}; corrected ${corrected} timezones`,
-    );
+    console.log(`[meetup] Read ${asked} event pages${unread}; corrected ${corrected} timezones`);
   }
   return corrected;
 }
@@ -315,22 +400,24 @@ async function collectMeetup(): Promise<PartlyCollected> {
   const { nodes: rawNodes, refused } = await fetchAllEvents();
   console.log(`[meetup] Found ${rawNodes.length} events from gql-ext API`);
 
-  const allEvents: ScraperEvent[] = rawNodes.map(normalizeEvent);
+  const listed = rawNodes.map(normalizeEvent);
 
   // A backstop for online events with a host outside Singapore: the feed has
   // carried the host's own offset since 2026-11-30, and stamped +08:00 before.
-  const online = rawNodes.filter(isOnlineEvent).length;
-  if (!refused) await enrichOnlineEventTimezones(allEvents);
-  else if (online > 0) {
+  const toRead = listed.filter((ev) => ev._meetupOnline || ev._meetupPlace === null).length;
+  if (!refused) await enrichOnlineEventTimezones(listed);
+  else if (toRead > 0) {
     reportCutShort({
       source: "meetup",
-      selector: "online event detail pages",
+      selector: "event pages",
       detail:
-        `the site refused a listing page, so none of the ${online} online event pages was asked ` +
-        "for and their timezones are not checked this run",
+        `the site refused a listing page, so none of the ${toRead} event pages was asked for and ` +
+        "their timezones and countries are not checked this run",
       url: GQL_ENDPOINT,
     });
   }
+  const allEvents = dropAbroad(listed);
+  allEvents.forEach(keepWallClock);
 
   // Generate occurrences for recurring events
   for (const event of allEvents) attachPendingOccurrences(event);

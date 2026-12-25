@@ -134,7 +134,7 @@ Paths are relative to `apps/scraper/src/lib/`. Line counts from `wc -l`.
 | `handlers/esplanade-price.ts` | JSON-LD, price table, "Tickets from", free prose | `extractEsplanadePrice` | 177 |
 | `handlers/gbtb-price.ts` | Labelled fee windows | `extractGbtbPrice` | 56 |
 | `handlers/mandai-price.ts` | Labelled price, tier rows, range, "from", bare amount | `extractMandaiPrice` | 173 |
-| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, free words | `extractMeetupPriceFromText`, `extractLabelledPrice` (also luma) | 230 |
+| `handlers/meetup-price.ts` | Labelled cost prose, bare amounts with exclusions, what one group of visitors pays, free words | `extractMeetupPriceFromText`, `extractLabelledPrice` (also luma) | 239 |
 | `handlers/nparks-price.ts` | Card cost pill and detail ticket panel | `extractNparksCostPrice`, `extractNparksDetailPrice` | 118 |
 | `handlers/sistic-price.ts` | Four passes that raise the SISTIC listing floor, and their order | `sisticDetailPriceFloor`, `publicPriceFloor`, `regularFloorOverPromotion`, `floorWhenListingOmitsMin`, `regularFloorOverDealTier` | 252 |
 | `handlers/sportshub-price.ts` | thekallang labelled price prose with fee filter | `extractKallangPrice`, `extractKallangLowestPrice` | 170 |
