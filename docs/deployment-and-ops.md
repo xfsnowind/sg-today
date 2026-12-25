@@ -45,6 +45,7 @@ schedule, the local shadow-Supabase audit, and the social-post generator.
 - **Local scraper**: `pnpm --filter @sg-today/scraper start:local` (loads `.env`)
 - **Local web**: `pnpm --filter @sg-today/web dev` (Turbopack)
 - **Consent Mode v2**: `apps/web/middleware.ts` reads Cloudflare's `cf-ipcountry` header on every page request and writes a `sg-consent-default` cookie (`denied` for EU/UK/EEA, `granted` for SG/RoW). An inline script in `app/layout.tsx`'s `<head>` reads that cookie + `sg-today-cookie-notice` localStorage at parse time and sets `gtag('consent', 'default', …)` before GA4 loads. `cookie-notice.tsx dismiss()` calls `gtag('consent', 'update', { analytics_storage: 'granted' })` so EU/UK visitors who acknowledge the notice get full GA tracking. SG/RoW visitors are granted by default and the cookie notice still tracks the dismiss for symmetry.
+- **Page views**: gtag sends the one of the load, and `AnalyticsInit` the one of every client-side navigation. "Page changes based on browser history events" in the GA4 admin (Data streams → Enhanced measurement → Page views → Show advanced settings) must stay **off**, as it is since 2026-12-25. With it on, each navigation counts twice and each filter counts as a page view (#398). After a change in the GA4 admin run `node scripts/check-ga4-page-views.mjs <measurement id>` in `apps/web`: it runs the live container in an offline browser and sends nothing to GA4.
 
 ## 2. Local audit (shadow Supabase)
 
