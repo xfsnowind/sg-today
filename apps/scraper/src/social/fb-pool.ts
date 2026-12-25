@@ -71,6 +71,7 @@ function priceOf(e: Event): string {
   if (paidPrice !== null) return `free – ${$}${paidPrice}`;
   if (lo != null && hi != null && lo !== hi) return `${$}${lo}–${hi}`;
   if (lo != null) return `${$}${lo}`;
+  if (hi != null) return `up to ${$}${hi}`;
   return "?";
 }
 

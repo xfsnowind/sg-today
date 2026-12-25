@@ -375,7 +375,7 @@ Per-source price extraction already lives in `apps/scraper/src/lib/audit/price-v
 
 For SISTIC: prefer the detail API for date/time (`https://cms.sistic.com.sg/sistic/docroot/api/event-detail?client=1&code={alias}` → parse `event_date_notes` for EXPLICIT/RECURRING/GROUPED schedules) AND for price (its `ticket_pricing` names every tier). The scraper's price comes from the listing API's `min_price` / `max_price`, with `price_min` raised to the cheapest regular tier via `ticket_pricing` (`sisticDetailPriceFloor`, `src/lib/handlers/sistic-price.ts`) — so compare against the cheapest tier that any single buyer can have, not the cheapest tier overall (rules in the SISTIC price strategy below). The static HTML reader `observeSisticHtml` will return UNKNOWN for SISTIC — accept that for price unless you wire in headless rendering.
 
-For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the price signal an audit can fetch. The scraper takes the price from its list API (`MinPrice` / `MaxPrice` in `src/sources/onepa.ts`; both 0 = free), which is trustworthy since the move to the new API (the old list returned 0 for everything).
+For OnePA: detail-page inline JSON (`"minPrice":N,"maxPrice":N`) is the price signal an audit can fetch. The scraper takes the price from its list API (`MinPrice` / `MaxPrice` in `src/sources/onepa.ts`; both 0 = free), which is trustworthy since the move to the new API (the old list returned 0 for everything). A lowest price of 0 below a higher one is the rate of a few people, so `price_min` null with the right `price_max` is correct there, not `price_missing` (#869).
 
 #### Implementation hint for each agent
 
@@ -718,8 +718,8 @@ This matches the existing `classifyPrice()` rule in `price-verify.ts`.
 >    - **NEVER** `price_unverifiable` when a Free signal was found.
 >    - Exception: the text also asks an amount as a donation (`readDonation`) → not free;
 >      take that amount as the price and go to 2.
->    - Exception: a free ticket on sale beside a paid one → `is_free=false`, `price_min` 0 and
->      `price_max` the dearest price are right (#869); go to 2.
+>    - Exception: an Eventbrite free ticket that anybody can take, on sale beside a paid one →
+>      `is_free=false`, `price_min` 0 and `price_max` the dearest price are right (#869); go to 2.
 > 2. Did the source page emit a numeric price?
 >    - YES + DB has price → compare ±1 SGD (`price_correct`/`price_wrong`)
 >    - YES + DB price null → `price_missing`
