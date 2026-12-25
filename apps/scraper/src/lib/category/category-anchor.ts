@@ -4,6 +4,7 @@
  * category without a DeepSeek call.
  */
 import type { CategoryId } from "@sg-today/types";
+import { withoutPlace } from "../handlers/onepa-description.js";
 import { anchorText, type CategoryKeywordRule } from "./categorize.js";
 
 /**
@@ -170,7 +171,7 @@ function namesOnlyOrganiser(anchor: string, ev: AnchorEvent): boolean {
   if (ev.source !== "onepa") return false;
   if (/^\[[^\]]*$/.test(anchor)) return true;
 
-  const description = ev.description ?? "";
+  const description = withoutPlace(ev);
   const brackets = /\(([^()]+)\)\s*$/.exec(description)?.[1] ?? "";
   const holdRoom = description.startsWith("📍") && !/\b(?:CC|RN|RC|NC)$/.test(brackets);
   const organiser = wordsOf(holdRoom ? description : brackets);

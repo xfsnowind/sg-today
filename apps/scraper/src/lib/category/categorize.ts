@@ -1,4 +1,5 @@
 import { readDonation } from "../handlers/_price-base.js";
+import { withoutPlace } from "../handlers/onepa-description.js";
 
 const CATEGORY_KEYWORDS: Record<string, string[]> = {
   music: [
@@ -496,7 +497,7 @@ export interface Categorized {
 
 export function categorizeEvent(event: CategorizeInput): Categorized {
   const { title, source, isFree, priceMin, priceMax, learnedRules = [] } = event;
-  const scraped = event.description ?? "";
+  const scraped = withoutPlace(event);
   const description = VENUE_ONLY.test(scraped) ? "" : scraped;
 
   // Step 0 — DB-aware rules (sticky learning). When at least one DB rule fires,

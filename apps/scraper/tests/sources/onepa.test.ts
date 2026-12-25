@@ -420,6 +420,7 @@ describe("scrapeOnePA", () => {
     ["held elsewhere", "Orchard Rd ", "📍 Orchard Rd (Tampines CC)"],
     ["names the club itself", "TAMPINES CC, MPH", "📍 TAMPINES CC, MPH"],
     ["blank", " ", "📍 Tampines CC"],
+    ["only a dash", "-", "📍 Tampines CC"],
   ])("writes where the event is held: venue %s", async (_case, Venue, description) => {
     mockFetch
       .mockResolvedValueOnce(mockToken())
@@ -462,8 +463,10 @@ describe("scrapeOnePA", () => {
 
     await scrapeOnePA();
     const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
-    expect(ev.description).toMatch(/^📍 Studio A \(Tampines CC\) — x+ \(Tampines CC\)$/u);
-    expect(ev.description).toHaveLength(500);
+    const end = " (Tampines CC)";
+    expect(ev.description).toBe(
+      `📍 Studio A (Tampines CC) — ${"x".repeat(500 - end.length)}${end}`,
+    );
   });
 
   it("keeps the 📍 marker for a venue: a summary that starts with one loses it", async () => {

@@ -2093,6 +2093,11 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   列表和 markdown 跟卡片一样显示 "Sold out"。未取消保持未知（不声称
   InStock：列表不说还剩多少名额），但该行带 `_soldOutObserved`，
   所以 `upsertEvents` 会清掉之前存下的取消状态，而不是保留它。
+- **描述以地点开头（#853）**，也就是 `Venue`，以主办社区 `Outlet` 结尾：
+  "📍 Westwood Bowl (The Frontier CC) — … (The Frontier CC)"。社区会在别处
+  办活动，而有正文的活动以前在网站上只写了社区。地点是给读者看的：分类、
+  分类 prompt 和查重都先把它去掉（`handlers/onepa-description.ts` 的
+  `withoutPlace`）。"Function Hall"、"Food Centre" 说明不了活动是什么。
 
 #### visitsg (STB)
 

@@ -2476,6 +2476,13 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← parser tests
   says nothing about places left), but the row carries
   `_soldOutObserved`, so `upsertEvents` clears a stored cancellation
   instead of keeping it.
+- **The description opens with the place (#853)**, `Venue`, and ends with
+  the community that runs the event, `Outlet`: "📍 Westwood Bowl (The
+  Frontier CC) — … (The Frontier CC)". A club holds events elsewhere, and
+  for an event with a text the site named only the club. The place is for
+  the reader: categories, the category prompt and the duplicate check take
+  it off first (`withoutPlace` in `handlers/onepa-description.ts`).
+  "Function Hall" and "Food Centre" say nothing about what an event is.
 
 #### visitsg (STB)
 
