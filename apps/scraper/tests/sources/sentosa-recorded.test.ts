@@ -1,13 +1,16 @@
 import { expect, it, vi } from "vitest";
 
 /**
- * sentosa as it answered on 2026-12-22: the eventlisting API refused both
- * month requests (HTTP 200, success:false), so the run fell back to the events
- * page's `__JSS_STATE__`, which embeds the first 9 of 49 events. The recording
- * keeps both refusals and the page (its state trimmed to the components the
- * source reads; see the manifest's note). The run goes through the real
- * `parseSentosaDate` and HTML stripping. `__golden__/sentosa.json` is the
- * whole output, the two fetch failures and the truncation warning included.
+ * sentosa as it answered on two days, through the real date, text and HTML code. Each
+ * golden is the whole output of a run: rows, requests, fetch failures and warnings.
+ *
+ * `sentosa`, 2026-12-25: the sitemap cut to 7 event pages, those pages, and the events
+ * page, asked for the number it lists. It lists 51 and the cut sitemap has 6 that are not
+ * over, so the golden holds the warning that the sitemap misses some.
+ *
+ * `sentosa-fallback`, 2026-12-22: the eventlisting API refused both month requests (HTTP
+ * 200, success:false), and the events page embeds the first 9 of 49 events. The run did not
+ * ask for the sitemap then. The replay answers 404 for it, and that sends the run this way.
  */
 const db = await vi.hoisted(async () => {
   vi.stubEnv("DEEPSEEK_API_KEY", "");
@@ -20,10 +23,19 @@ vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture
 import { replayRecording, stableJson } from "../helpers/recorded-pages.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
 
-it("turns the recorded API refusals and the fallback page into these rows", async () => {
+it("turns the recorded event pages into these rows", async () => {
   const run = await replayRecording("sentosa", scrapeSentosa);
 
   expect(run.unrecorded).toEqual([]);
-  expect(run.events).toHaveLength(9);
+  // The seventh page is of an event of 2025.
+  expect(run.events).toHaveLength(6);
   await expect(stableJson(run)).toMatchFileSnapshot("./__golden__/sentosa.json");
+});
+
+it("turns the recorded API refusals and the fallback page into these rows", async () => {
+  const run = await replayRecording("sentosa-fallback", scrapeSentosa);
+
+  expect(run.unrecorded).toEqual(["GET https://www.sentosa.com.sg/sitemap.xml"]);
+  expect(run.events).toHaveLength(9);
+  await expect(stableJson(run)).toMatchFileSnapshot("./__golden__/sentosa-fallback.json");
 });
