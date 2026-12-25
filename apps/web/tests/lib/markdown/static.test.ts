@@ -34,6 +34,12 @@ describe("renderAboutMarkdown", () => {
     expect(md).toContain("sgtoday.sg/contact");
   });
 
+  it("names the number of sources and how often they are read", () => {
+    const md = renderAboutMarkdown();
+    expect(md).toContain("15 sources");
+    expect(md).toContain("once a day");
+  });
+
   it("mentions the no-tickets-sold policy", () => {
     const md = renderAboutMarkdown();
     expect(md.toLowerCase()).toContain("don't sell tickets");
