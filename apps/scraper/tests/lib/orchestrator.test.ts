@@ -167,10 +167,6 @@ vi.mock("../../src/sources/nlb.js", () => ({ scrapeNLB: stubScrape }));
 vi.mock("../../src/sources/mandai.js", () => ({ scrapeMandai: stubScrape }));
 vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }));
 vi.mock("../../src/sources/luma.js", () => ({ scrapeLuma: stubScrape }));
-vi.mock("../../src/sources/heritage.js", () => ({
-  scrapeHeritageMuseum: stubScrape,
-  scrapeHeritageFest: stubScrape,
-}));
 
 import { runScrapers, ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
 import { classifyHealth, type ScrapeHealth } from "../../src/lib/digest/health-summary.js";

@@ -34,12 +34,6 @@ export const nextData = (pageProps: object) =>
 export const sitemap = (urls: string[]) =>
   `<urlset>${urls.map((u) => `<url><loc>${u}</loc></url>`).join("")}</urlset>`;
 
-export const HERITAGE = "https://www.heritage.sg";
-export const museumCard = `<a class="title" href="/changichapelmuseum/whats-on/exhibitions/dislocations">Dislocations</a>`;
-export const festCard = (n: number) =>
-  `<div class="card-body"><h4>Trail ${n}</h4><p><strong>${n} May 2027 • 03:30pm</strong></p>` +
-  `<a class="btn" href="/sgheritagefest/programmes/trail-${n}">More</a></div>`;
-
 export const ESPLANADE = "https://www.esplanade.com";
 export const esplanadeUrl = (n: number) => `${ESPLANADE}/whats-on/2027/show-${n}`;
 export const esplanadePage = (n: number) =>
