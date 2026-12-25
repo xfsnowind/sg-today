@@ -106,15 +106,15 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 152 |
-| `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `DedupRow`, `SourceRun` | 467 |
-| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `DESCRIBED` | 409 |
+| `src/dedup.ts` | Read the events and the last runs, print and write what the plan decides, status-guarded | `dedup` | 182 |
+| `src/lib/dedup/plan.ts` | Which rows are duplicates, why, and whose status changes, without I/O | `planDedup`, `ticketsOfConferences`, `DedupRow`, `SourceRun` | 512 |
+| `src/lib/dedup/one-event.ts` | Rules for one event under different titles, each for the sources it was checked on (#742) | `whyOneEvent`, `isElsewhere`, `isSignUpFor`, `isForSome`, `isOtherLanguage`, `exhibitionsOf`, `withoutMuseum`, `conferenceOf`, `isTicketOfConference`, `DESCRIBED` | 418 |
 | `src/lib/dedup/dedup-utils.ts` | Title comparison (Latin letters, then the others), canonical URL, reasons why two sources' rows are two events | `areDuplicates`, `whyApart`, `canonicalUrl`, `stripVenueSuffix` | 233 |
 | `src/audit.ts` | Local shadow audit: scrape, dedup, validate (reads every page before it writes), SQLite export | `runValidationAndAutoFix` | 346 |
 | `src/lib/audit/audit-db.ts` | SQLite schema and access for the audit | `initAuditDb`, `importEvents`, `getAllSources` | 187 |
 | `src/lib/audit/audit-sweeps.ts` | The audit's category and price sweeps over the stored events | `runCategoryFix`, `runPriceFix` | 248 |
 | `src/lib/audit/validator.ts` | Placeholder start (SGT or UTC midnight that `raw_date_text` contradicts), inverted-end and ended-before-stored checks (audit only); an event that ended after it was stored is not an issue (#277) | `validateExtraction`, `namedClockTimes` | 100 |
-| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 535 |
+| `src/lib/audit/price-verify.ts` | What a live page says about the price, per source, and the verdict on a row. The audit agents import it | `observeEventbriteApi`, `observeGenericHtml`, `HTML_OBSERVERS`, `findJsonLdOffers`, `classifyPrice` | 529 |
 | `src/lib/audit/price-verify-io.ts` | Fetches the page or the Eventbrite answer that `price-verify.ts` reads | `observeEvent` | 69 |
 | `src/lib/audit/price-report.ts` | Markdown and terminal report of `scripts/audit-prices.ts` | `buildPriceReport` | 208 |
 | `src/lib/audit/audit-retry.ts` | Phase 4 of the event audit: does a page confirm the stored date, its price, and the verdict, which never turns to `wrong_*` | `dateEvidence`, `pricesFrom`, `classifyRetry`, `skippedResult`, `RetryReason`, `RetryResult` | 430 |
@@ -126,13 +126,13 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | File | Source key | Listing | Listing failure | Parsing in file | Lines |
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
-| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 812 |
+| `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 837 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 1055 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 406 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter | 476 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 278 |
-| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 584 |
+| `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 634 |
 | `sources/sentosa.ts` | sentosa | sitemap, `__JSS_STATE__` per event page; APIM POST per month, then the events page, when no event page gives an event | records, APIM `success: false` included; throws when the stored rows cannot be read | Finds each page's stored row by address, or by title and start day when the page moved, and compares the pages with the number the events page lists. Stale-row sweep after an APIM scrape (a failed UPDATE is a database structure warning). An event page becomes a row in `lib/handlers/sentosa-page.ts`, the listings in `lib/handlers/sentosa-listing.ts` | 748 |
 | `sources/nparks.ts` | nparks | form POST pages, detail pages of cards with no amount | records (listing and detail) | none, see `handlers/nparks-listing.ts` | 308 |
 | `sources/sports-hub.ts` | sportshub | AEM JSON blob, every detail page | records (listing and detail), structure warning on a 200 with nothing parsed or a broken blob | on-sale extraction; the pages are read in `lib/handlers/sportshub-*.ts`. A run without the blob writes nothing: it compares the cards of the page, or of the old listing, with the stored rows and names the shows that have none | 384 |

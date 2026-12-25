@@ -5,8 +5,16 @@
  */
 import { fetchAllPages, inChunks } from "@sg-today/supabase-client";
 import { DESCRIBED } from "./lib/dedup/one-event.js";
-import { type DedupRow, planDedup, type SourceRun } from "./lib/dedup/plan.js";
+import {
+  type DedupRow,
+  planDedup,
+  type SourceRun,
+  ticketsOfConferences,
+} from "./lib/dedup/plan.js";
 import { supabase } from "./lib/store/supabase.js";
+
+/** Keeps the `in` list of a request inside the URL limit. */
+const ID_CHUNK = 100;
 
 export async function dedup(): Promise<void> {
   console.log("[dedup] Starting cross-source deduplication...");
@@ -20,6 +28,8 @@ export async function dedup(): Promise<void> {
 
   const descriptions = await readDescriptions();
   for (const row of rows) row.description = descriptions.get(row.id);
+  const prices = await readPrices(ticketsOfConferences(rows).map(({ id }) => id));
+  for (const row of rows) row.lowest = prices.get(row.id);
 
   const { decisions, duplicates, toHide, toShow } = planDedup(rows, await readRuns());
   for (const { line } of decisions) console.log(`[dedup] ${line}`);
@@ -123,6 +133,27 @@ async function readDescriptions(): Promise<Map<string, string | null>> {
   return new Map(rows.map(({ id, description }) => [id, description]));
 }
 
+/**
+ * What the cheapest ticket of each event costs, without those whose price is not known. The
+ * plan needs a dozen prices (#866), and a column more in `readRows` would transfer 27,000.
+ */
+async function readPrices(ids: string[]): Promise<Map<string, DedupRow["lowest"]>> {
+  const chunks = await inChunks(ids, ID_CHUNK, async (chunk) => {
+    const { data, error } = await supabase
+      .from("events")
+      .select("id, is_free, price_min, currency")
+      .in("id", chunk);
+    if (error) throw new Error(`[dedup] Failed to fetch the prices: ${error.message}`);
+    return data ?? [];
+  });
+  return new Map(
+    chunks.flat().flatMap(({ id, is_free, price_min, currency }) => {
+      const price = is_free ? 0 : price_min;
+      return price === null ? [] : [[id, { price, currency }] as const];
+    }),
+  );
+}
+
 /** The last runs, the newest first: 100 are about six daily runs of every source. */
 async function readRuns(): Promise<SourceRun[]> {
   const { data, error } = await supabase
@@ -139,8 +170,7 @@ async function writeStatus(ids: string[], status: "active" | "duplicate"): Promi
   // Every id was read with the other status. Matching on it skips a row that
   // changed since the read, so a row cancelled meanwhile stays cancelled.
   const was = status === "active" ? "duplicate" : "active";
-  const CHUNK = 100; // keeps the `in` list inside the request URL limit
-  const errors = await inChunks(ids, CHUNK, async (chunk) => {
+  const errors = await inChunks(ids, ID_CHUNK, async (chunk) => {
     const { error } = await supabase
       .from("events")
       .update({ status })
