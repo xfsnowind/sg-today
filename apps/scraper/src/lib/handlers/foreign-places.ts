@@ -1,6 +1,7 @@
 /**
  * Cities and halls abroad, for the sources whose texts name a place and no country: the SISTIC
- * scraper (`sistic-place.ts`) and the social posts (`social/event-facts.ts`).
+ * scraper (`sistic-place.ts`), the National Gallery (`sources/national-gallery.ts`) and the social
+ * posts (`social/event-facts.ts`).
  */
 
 /**

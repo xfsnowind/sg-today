@@ -27,7 +27,7 @@ import {
   filterNatGalleryEventUrls,
   isNatGalleryProgrammeUrl,
 } from "../lib/fetch/sitemap-parser.js";
-import { extractEventJsonLd } from "../lib/jsonld/jsonld-extractor.js";
+import { extractEventJsonLd, type JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
 import { looksLikePlaceholderInstant } from "../lib/jsonld/jsonld-event-safe.js";
 import {
   extractProgrammeTimes,
@@ -36,6 +36,7 @@ import {
   whenLineEndsOn,
 } from "../lib/handlers/natgallery-when.js";
 import { extractTicketBlock, parseTicketPrice } from "../lib/handlers/natgallery-ticket.js";
+import { namesForeignPlace } from "../lib/handlers/foreign-places.js";
 import { parseOccurrenceText } from "../lib/occurrences/occurrence-text-parser.js";
 import { generateOccurrences, sessionEndIso } from "../lib/occurrences/occurrence-generator.js";
 import { DateTime } from "luxon";
@@ -232,17 +233,28 @@ function countFailures(failed: Failure[]): string {
 
 /**
  * `listed` holds the id of every page that loaded, event or not: a page whose
- * event this run dropped is still on the site.
+ * event this run dropped is still on the site. `leftOut` holds those of the
+ * shows abroad.
  */
-function extractEvents(pages: Page[]): { events: ScraperEvent[]; listed: Set<string> } {
+function extractEvents(pages: Page[]): {
+  events: ScraperEvent[];
+  listed: Set<string>;
+  leftOut: Set<string>;
+} {
   const events: ScraperEvent[] = [];
   const listed = new Set<string>();
+  const leftOut = new Set<string>();
   for (const page of pages) {
     const id = slugFromUrl(page.finalUrl);
     if (id) listed.add(id);
     try {
-      const event = extractEvent(page.body, page.finalUrl);
-      if (event) events.push(event);
+      const ld = extractEventJsonLd(page.body);
+      const event = extractEvent(ld, page.body, page.finalUrl);
+      const abroad = event && placeAbroad(ld);
+      if (abroad) {
+        leftOut.add(event.source_id);
+        reportAbroad(event, abroad);
+      } else if (event) events.push(event);
     } catch (err) {
       recordStructureWarning({
         source: "natgallery",
@@ -253,7 +265,30 @@ function extractEvents(pages: Page[]): { events: ScraperEvent[]; listed: Set<str
       });
     }
   }
-  return { events, listed };
+  return { events, listed, leftOut };
+}
+
+/**
+ * The hall of a show that the gallery holds in another country, or null for one at home. The
+ * address of the place is no help: on 2026-12-25 it was the gallery's own for "Shanghai Art Museum,
+ * 205 Shangnan Road, Pudong New District, Shanghai, P. R. China" too (#895). A room of the gallery
+ * can be called after a city.
+ */
+function placeAbroad(ld: JsonLdEvent | null): string | null {
+  const name = [ld?.location ?? []].flat()[0]?.name?.trim() ?? "";
+  return namesForeignPlace(name) && !/\b(?:singapore|national gallery)\b/i.test(name) ? name : null;
+}
+
+function reportAbroad({ source_id, source_url, title }: ScraperEvent, place: string): void {
+  recordStructureWarning({
+    source: "natgallery",
+    selector: "shows outside Singapore",
+    detail: `${source_id} is outside Singapore, so it is not on the site`,
+    subject: source_id,
+    url: source_url ?? undefined,
+    sample: `${title} (${place})`,
+    kind: "overseas",
+  });
 }
 
 /**
@@ -471,8 +506,7 @@ export function looksLikePlaceholderEnd(
 }
 
 /** The event a loaded page holds, or null when it holds none we can use. */
-function extractEvent(html: string, finalUrl: string): ScraperEvent | null {
-  const ev = extractEventJsonLd(html);
+function extractEvent(ev: JsonLdEvent | null, html: string, finalUrl: string): ScraperEvent | null {
   if (!ev || !ev.name || !ev.startDate || !ev.endDate) return null;
 
   // Roadmap I2 — JSON-LD placeholder sanitisation. NatGallery's existing
@@ -610,7 +644,7 @@ async function collectNatGallery({
   const answered = eventUrls.length - unread;
   // `fewEscalate`: each page is an event, so one we could not read is one we lost.
   recordSweepFailures(failed, eventUrls.length, { fewEscalate: true, answered });
-  const { events, listed } = extractEvents(pages);
+  const { events, listed, leftOut } = extractEvents(pages);
   console.log(`[natgallery] Parsed ${events.length} events from ${eventUrls.length} pages`);
 
   // Dedup by source_id (in case sitemap contains redirect duplicates)
@@ -623,7 +657,9 @@ async function collectNatGallery({
   });
   const repeated = new Set([...repeats].map((e) => e.source_id).filter((id) => !seen.has(id)));
   // A page that loaded but yielded no event is watched, not abandoned (#419).
-  const unwritten = new Set([...listed].filter((id) => !seen.has(id) && !repeated.has(id)));
+  const unwritten = new Set(
+    [...listed].filter((id) => !seen.has(id) && !repeated.has(id) && !leftOut.has(id)),
+  );
   const coverage = {
     read: answered,
     // A sitemap with no page to read says nothing about the stored rows.
@@ -645,5 +681,5 @@ async function collectNatGallery({
     throw new Error(`[natgallery] ${what}; ${bytes}-byte sitemap: ${counts}`);
   };
 
-  return { events: unique, unwritten, repeated, coverage, afterwards: failWithoutEvents };
+  return { events: unique, unwritten, repeated, leftOut, coverage, afterwards: failWithoutEvents };
 }

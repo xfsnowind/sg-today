@@ -169,6 +169,10 @@ function placeOf(country: unknown, ...names: unknown[]): Place | null {
   return { name: known.join(", "), country: country.trim().toLowerCase() };
 }
 
+/** Where a text says that everybody there is an adult. "Children under 18 with an adult" does not. */
+const ONLY_ADULTS =
+  /\b(?:participants|attendees|guests|members|everyone) must be (?:at least |over |above )?(?:18|19|20|21)\b|\badults? only\b|\bstrictly (?:18|21)\b/i;
+
 const PAY_NOW = /\bpay\s?now\b/i;
 
 export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
@@ -224,6 +228,9 @@ export function normalizeEvent(node: MeetupEventNode): MeetupEvent {
     source_url: node.eventUrl ?? null,
     raw_date_text: node.dateTime ?? null,
   };
+
+  // The text that is stored can end before it says so (#895).
+  if (ONLY_ADULTS.test(rawDescription ?? "")) insert._categoryHint = "Adults only";
 
   // Tag online events so enrichOnlineEventTimezones can find them later.
   // Like every `_` field, the marker is not written to the database.
