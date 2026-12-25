@@ -42,7 +42,7 @@ Regenerate the line counts with this command from `apps/scraper/src/lib`:
 wc -l dates/*.ts occurrences/*.ts rules/*.ts autofix/*.ts jsonld/*.ts deepseek/date-thinking-policy.ts health/occurrence-fallback-stats.ts run/parse-step-mode.ts $(ls handlers/*.ts | grep -v -e '-price.ts' -e '_price-base.ts')
 ```
 
-The slice has 55 files and 13,060 lines.
+The slice has 55 files and 13,341 lines.
 
 ### Chain and shared parsers
 
@@ -95,10 +95,10 @@ The slice has 55 files and 13,060 lines.
 
 | File | Responsibility | Main exports | Lines |
 | --- | --- | --- | --- |
-| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; ticket-class price; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `priceFromTicketClasses`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 332 |
+| `handlers/eventbrite.ts` | Search result to row: Singapore filter, zone conversion, title date range; price and sold out from the ticket classes; which descriptions to fetch, and what one adds to the times | `isSingaporeEvent`, `eventbriteToEvent`, `toISOTimestamp`, `readTicketClasses`, `pricedTickets`, `selectDescriptionCandidates`, `applyDescribedTimes`, `endWithLastSession` | 390 |
 | `handlers/sistic.ts` | `event_date` ranges with structured-year override | `parseSisticDate`, `parseDateField`, `handle` | 170 |
 | `handlers/sistic-listing.ts` | A row of the SISTIC events API to an event, and the checks against the run that the row states | `sisticListingTimes`, `sisticListingToEvent`, `isWithinStructuredRun`, `contradictsStructuredStartYear`, `structuredRunHasEnded` | 159 |
-| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 812 |
+| `handlers/sistic-detail.ts` | What the SISTIC event-detail API says of the ticket sale, the schedule and the sessions, except for the DeepSeek answer | `mapDetailToTicketFields`, `pageRun` and `applyPageRun` (the run by the listing and the page, one table), `parseDetailScheduleLocal`, `detailDeepSeekText`, `parseDetailTimeOnly`, `applyDetailSchedule`, `keepPageTimes`, `detailOccurrences`, `sisticNeedsDetailTime`, `isScheduleText`, `hasCalendarDate`, `hasShowsOfOneDay` | 836 |
 | `handlers/sportshub.ts` | Card date ranges, detail-page date, time, and midnight checks | `parseDateString`, `extractKallangDate`, `extractKallangTextCardTime`, `extractKallangJsonLdInstant`, `needsTimeEnrichment`, `handle` | 386 |
 | `handlers/sportshub-listing.ts` | A card of the Kallang listing blob to a row, and the shows that a page names in cards | `parseCardListingJson`, `showsOnCards`, `BASE_URL` | 278 |
 | `handlers/sportshub-detail.ts` | What a Kallang event page changes about its row: day, Dates panel, price, release text, a row per match, hour | `applyKallangDetail` | 225 |
@@ -114,7 +114,7 @@ The slice has 55 files and 13,060 lines.
 | `handlers/mandai.ts` | `dateLabels` to start, end, and occurrences | `parseMandaiDateLabels` | 273 |
 | `handlers/mandai-filter.ts`, `handlers/mandai-source-url.ts` | Drop non-event cards, pick a working `source_url` | `isLikelyMandaiEvent`, `resolveMandaiSourceUrl` | 40, 82 |
 | `handlers/esplanade-event.ts` | Sitemap URL filter, `__NEXT_DATA__` reader, US date format | `extractEsplanadeNextData`, `parseEsplanadeDate`, `parseEsplanadeIsoInstant`, `explainEsplanadeMiss`, `filterEsplanadeEventUrls` | 439 |
-| `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractTicketBlock`, `parseTicketPrice` | 56, 144 |
+| `handlers/natgallery-when.ts`, `handlers/natgallery-ticket.ts` | "When:" prose block, days and hours of a festival programme, ticket price block | `extractWhenBlock`, `whenLineEndsOn`, `extractProgrammeTimes`, `readProgrammeSessions`, `extractTicketBlock`, `parseTicketPrice` | 255, 144 |
 | `handlers/heritage-fest-date.ts` | Yearless HeritageFest prose. The source is disabled | `parseHeritageFestDate`, `looksLikeHeritagePlaceholder` | 229 |
 | `handlers/sentosa-listing.ts` | An event of the listing API, or of the listing the events page embeds, to a row: HTML strip, free rule, listing finder | `apiEventToEvent`, `jssItemToEvent`, `findEventListingComponent`, `parseResultCount`, `stripHtml` | 267 |
 | `handlers/sentosa-page.ts` | An event page's embedded state to a row: its own event, never the `associatedEvents`; free rule for a whole page | `readSentosaPage`, `pageToEvent`, `sentosaEventSlug`, `readJssState` | 128 |

@@ -1519,7 +1519,7 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
 | --- | --- | --- |
 | 分开报名的几页 | onepa | 同一个社区，或者介绍相同的几个社区（见上文）；去掉社区名、日期和 "celebration" 这类词之后标题相同；时间有重叠，开始时间最多差一小时，结束时间最多差两天 |
 | 活动旁边的报名页 | onepa | 同一个社区、同一个开始时间，其中一个标题只多出 "Photobooth"、"Flea Market"、"For Vendors Only" 之类的词。保留活动本身，除非活动页已取消、售罄或撤下，而报名页还开放 |
-| 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同 |
+| 同一个会议的几种票 | eventbrite | 开始时间、结束时间和描述都相同，并且 `\|` 或 `(` 之前的名称相同。保留最便宜的那张 |
 | 演出的售票页 | esplanade 和 sistic | 开始时间相同，并且一个标题包含另一个标题的所有词 |
 | 博物馆的售票页 | sistic、visitsg | 这张票看的是 ArtScience Museum 的展览，而且每个展览都有自己的卡片：VisitSG 的那张；一张票看几个展览时，也可以是它们各自的售票页 |
 
@@ -1542,6 +1542,11 @@ Buffer 也会按行捕获 `ruleSaveError`，这样当任何 DB upsert
   已取消、售罄或源站已经撤下的排在最后，只给某个小区居民或会员的排在它前面
   （`unfitness`）。
   源站同时列出两行时，`sameSource` 也用这个顺序。
+- 同一个会议的几种票里，显示最便宜的那张（#866）：参会者的票比供应商的便宜。
+  Clinical Trials Festival 以前显示 4,895，那是供应商的价格，参会者付 2,595。免费票按
+  0 算。售罄或源站已经撤下的票仍然排在最后。价格未知或两张票币种不同时，保持上面的
+  顺序。只按 id 读这几行的价格：2026-12-25 是 27,206 行里的 14 行，0.4 KB。给每一行
+  都加一个价格列，每次运行要多传 45 KB。
 - 两个源之间的比较和标题比较一起进行，`whyApart` 仍然可以让两行都保留。
 - 描述是另外读取的，只读 `DESCRIBED`（onepa、nlb、eventbrite）。其他源的描述共 2 MB，
   没有规则用得到。
@@ -1640,7 +1645,7 @@ date/category/price 修正、DeepSeek 调用拆分、活跃规则基线、
 
 | 源 | 群组 | 列表端点 | Detail enrichment | 主要日期信号 | 价格信号 | 显著 risk-tag |
 |----|------|----------|-------------------|--------------|----------|--------------|
-| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 补缺失价格；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | `ticket_availability.{minimum,maximum}_ticket_price` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
+| **eventbrite** | API-first 多会话 | POST `eventbriteapi.com/v3/destination/search/` 两次 —— 先 `places: ["85632605"]`（新加坡），再 `q: "Singapore"`，各 5 页 × 50（`MAX_PAGES`，**chosen** 截断，每次 run 都报，#807），按 id 合并；请求体 `"expand.destination_event": ["primary_venue"]` —— 随后 `isSingaporeEvent` 丢弃非新加坡的行 | `GET /v3/events/{id}/?expand=ticket_classes` 读每个付费活动的价格和售罄状态（#865）；08:00 开始和多日 recurring 的描述抓取，先读先开始的（`MAX_DESC_FETCHES` = 50/run，更多 = **budget** 截断，#819） | `start.utc` + `start.local` + `timezone` | 在售票种的 `ticket_classes[].cost.value` | 多日 midnight-UTC 行的 per-event 内联 `callDeepSeek`；直接设 `review_status="auto_resolved"`。**不**走 `applyDateAutoFix`。高置信回答 memoize 到 `deepseek_date_cache`，下次相同输入跳过 HTTP 调用。 |
 | **sistic** | API-first 多会话 | `cms.sistic.com.sg/sistic/docroot/api/events` | `cms.sistic.com.sg/.../api/event-detail?code={alias}` 拿 `event_date_notes` 排期 + `ticket_pricing` 票档列表（cap `MAX_DETAIL_FETCHES=1250`、`MAX_PAGES=40`）。详情里 `alias` 和 `event_date` 都没有时记结构警告（#575）；`{"data":[],"header":[]}` 是 SISTIC 对已撤下的活动的回答，和无需处理的 404 算在一起。一轮里超过一半、且至少 5 个详情是这种回答或 404 时，说明接口换了地址，标题升级（#601）；其他失败有一次就升级 | `event_date_notes`（EXPLICIT/RECURRING/GROUPED） → DeepSeek 内联 → `event_date` 时间-only 回退 | listing `min_price` / `max_price`；`price_min` 借 detail `ticket_pricing` 跳过仅限轮椅的票档上调（`src/lib/handlers/sistic-price.ts` 的 `publicPriceFloor`，只升不降，不超过 `price_max`） | 当 extractDateTime AND parseDateField 都漏、详情页也没有同时给出日期和时间时，通过 per-run `needsAutoFix` Set（在 `enrichWithDetailTimes` + 过期过滤之后）调 `applyDateAutoFix`。每源 DeepSeek 答案 memoize 到 `deepseek_date_cache`。 |
 | **onepa** | API-first 多会话 | `onepa.gov.sg/-api/carousels/recommendation-commerce-tile`（匿名 token，每页 48 条，读到 `Meta.TotalPages`，最多 `MAX_PAGES` = 20 页：这是 **chosen** 截断，每次 run 都报，#733）。`TotalPages` 偏小时记结构警告。token 回答里没有 `access_token`，或某页没有 `Items` 列表时记结构警告；超过 `Meta.TotalPages` 的页除外（#575） | 无 | `xp.StartDate` / `xp.EndDate`（SGT 钟点，偏移写成 `+00:00`） | `xp.MinPrice` / `xp.MaxPrice` | 日期没有。没有行会标成 recurring。 |
 | **visitsg** (STB) | HTML + JSON-LD 带 venue 跳转 | `visitsingapore.com/whats-happening/all-happenings/` | `enrichFromVenueJsonLd` allow-list 7 个 venue（Esplanade、GBTB、NatGallery、Sentosa、Kempinski、Mandai、MalayHeritage）；`ENRICH_FETCH_LIMIT=50`；venue 页加载失败 → `recordSweepFailures`，记在 `visitsg` 名下（除非被封，否则记 `scattered`，#126） | STB API `eventStartDate` → venue JSON-LD → 标"Date:"散文（最后兜底） | `cardPillCategory` "Free*" → 关键词 regex → 文案中含 `S$X` 时负向短路 | 当硬编码抽取器 + tryPricePatterns 都漏时，内联跑 `applyPriceAutoFix`。可疑分类 end-of-batch 也 memoize 到 `deepseek_category_cache`。 |
@@ -1805,6 +1810,20 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
 - **每个付费活动都会去问价格。** 2026-12-22 上限是 250 个，310 个里有 60 个
   没有价格。两个搜索合起来最多 500 个活动。遇到 403 或 429 就不再问，digest
   写明问到了多少个，其余活动保留已存的价格。
+- **显示的价格是现在还能买到的（#865）。** `ticket_classes` 列出活动有过的每一种票。
+  价格范围只看 `on_sale_status: "AVAILABLE"` 的付费票；一种都没有时（还没开售、
+  已截止、全部售罄）才看所有付费票。`2004018833277` 以前显示 "From $390"，那是已经
+  停售的一小时辅导，活动本身要 1,580。捐款、隐藏和 0 元的票从不计入。加购项
+  （`category: "add_on"`：停车、餐食、"Meet and Greet"）只在入场票都没有价格时才
+  计入；这种活动算不算免费见 #869。校验器（`lib/audit/price-verify.ts`）读的是
+  同一批票。
+- **售罄也从票种读（#865）。** 2026-12-25 的 419 个搜索结果都没有
+  `ticket_availability`。有一种票是 `AVAILABLE` 就写"在售"，所以票放回来时已存的
+  "售罄"会结束；全部是 `SOLD_OUT` 就写"售罄"，价格保留。捐款（"Buy me coffee!"）
+  和加购项不能入场，所以只剩它们时活动不算在售。其余情况什么都不说，已存的状态不变：还没开售、
+  已截止、请求失败。回答里一种票都没有时，已存的价格也不动。超过一半的回答没有带
+  已知销售状态的票时，structure warning（`ticket_classes on_sale_status`）说明 API 变了。
+  搜索标为免费的活动不去问，状态仍是未知。
 - **详情请求失败会被记录，不再读成"没有"（#289）。** 图片
   （`/v3/media/{id}/`）、票种价格（`/v3/events/{id}/?expand=ticket_classes`）
   和描述（`/v3/events/{id}/`）三个请求，以前遇到非 2xx 或网络错误直接
@@ -1984,8 +2003,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   完了。一行都没有的 0 就是真的 0。
 - **`on_sale_at` / `is_sold_out_known`（#60）。** detail payload
   带 `on_sale_date`（SGT 墙上时间，**无 offset**）与
-  `soldout_status` —— 它是唯一真正上报售罄状态、而非硬编码
-  `false` 的源。`parseOnSaleDate` 先校验**形状**再解析，因为
+  `soldout_status`，是真实的售罄状态，而不是硬编码的
+  `false`。`parseOnSaleDate` 先校验**形状**再解析，因为
   Luxon 的 `{ zone }` 只是**默认值**：带 offset 的字符串仍然
   `isValid`，但会偏 8 小时。无法识别的形状会触发 structure
   warning；字段缺失是非票务活动的正常情况，保持静默。
@@ -2167,7 +2186,8 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   艺术节的 `/festivals/[slug]/programmes/*.html` 子页也读：Light to
   Night 2027 的主页没有 Event JSON-LD，子活动页才有。
 - **子活动另有自己的页面时只写一次**，以自己的页面为准：标题和开始日期
-  相同；自己的页面已结束被跳过时，看 slug 是否相同。以前按子活动存下的
+  相同；自己的页面已结束被跳过时，看 slug 是否相同。艺术节页写出的场次会
+  交给自己的页面那一行（#864）。以前按子活动存下的
   那行不再更新，digest 会把它列在 Watch（"repeat an event that this run
   wrote under another id"），直到活动结束或那行被隐藏。
 - **已结束的活动不再重读。** sitemap 保留所有过去的活动（2026-12-23
@@ -2203,6 +2223,14 @@ apps/scraper/tests/lib/handlers/{source}.test.ts ← 解析器测试
   开始是 08:00 或 23:59 占位、一场又超过 4 小时，那是展览的开放时间，仍
   存成一行。首尾都是 23:59 又仍是一行的，开始存成第一天的零点，表示钟点
   未知；结束不动，只有年份 ≥ 2099 的照上面清空（#774）。
+- **钟点写在单独一栏（#864）。** 艺术节的页面把 "When:"（"16, 23, 30 Jan
+  2027"）和 "Time:"（"8–9pm"）分成两块，JSON-LD 只有第一天和最后一天。
+  `readProgrammeSessions` 给每一天的每个钟点各生成一场；这一行从第一场开始，
+  到最后一场结束为止。每天都开放的装置作品（"Mon–Thu, 10am – 7pm | Fri–Sun,
+  10am – 11pm"）写的是展览的开放时间，和上面一样保持一行；有几天不开的才保留
+  各场。两段文字都要能读到底，而且互相一致；否则这一行仍是一段没有钟点的日期，
+  digest 在 Watch 里写出它。"All day" 不算钟点，也不写进 digest。节目页上找不到
+  这两块时是 structure warning（`programme hours`）：页面标记变了。
 
 #### sentosa / esplanade / nlb / activesg
 

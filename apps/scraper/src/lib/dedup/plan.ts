@@ -6,11 +6,13 @@
 import { sgtDate } from "../dates/sgt-time.js";
 import { areDuplicates, canonicalUrl, stripVenueSuffix, whyApart } from "./dedup-utils.js";
 import {
+  conferenceOf,
   exhibitionsOf,
   isElsewhere,
   isForSome,
   isOtherLanguage,
   isSignUpFor,
+  isTicketOfConference,
   type Showing,
   whyOneEvent,
   withoutMuseum,
@@ -32,6 +34,11 @@ export interface DedupRow extends Showing {
   updated_at: string | null;
   /** When the source first listed the row. */
   created_at: string | null;
+  /**
+   * What its cheapest ticket costs. Only for the rows of `ticketsOfConferences`, and only when
+   * the source gave a price.
+   */
+  lowest?: { price: number; currency: string | null };
 }
 
 /** One run of one source, from `scraper_runs`. */
@@ -98,6 +105,14 @@ export function planDedup(stored: DedupRow[], runs: SourceRun[]): DedupPlan {
     toHide: toHide.map((r) => r.id),
     toShow: toShow.map((r) => r.id),
   };
+}
+
+/**
+ * The rows whose price decides which one shows: the tickets of a conference that has several
+ * (#866). The caller reads the prices of these only, a dozen rows of 27,000.
+ */
+export function ticketsOfConferences(rows: DedupRow[]): DedupRow[] {
+  return [...groupBy(rows, conferenceOf).values()].filter((tickets) => tickets.length > 1).flat();
 }
 
 function hiddenBy(decisions: Decision[]): Set<string> {
@@ -263,7 +278,7 @@ function oneEventOfSource(
   const decisions: Decision[] = [];
   for (const [day, group] of groupBy(rows, (r) => `${sgtDate(r.start_time)} in ${r.source}`)) {
     const shown: DedupRow[] = [];
-    const ranked = preferredFirst(group, runsOf.get(group[0].source) ?? []);
+    const ranked = cheapestTicketFirst(preferredFirst(group, runsOf.get(group[0].source) ?? []));
     for (const { row, unfit } of ranked) {
       if (hiddenBefore.has(row.id)) continue;
       const event = ranked.find(
@@ -317,6 +332,33 @@ function preferredFirst(rows: DedupRow[], runs: SourceRun[]): Ranked[] {
   return rank(rows, runs).sort(
     (a, b) => a.unfit - b.unfit || b.listed - a.listed || isActive(b) - isActive(a),
   );
+}
+
+/**
+ * The same order, with the tickets of each conference from the cheapest to the dearest in the
+ * places they had: the visitor's ticket costs less than the vendor's (#866). One that is unfit
+ * stays last, and one without a price stays where it was.
+ */
+function cheapestTicketFirst(ranked: Ranked[]): Ranked[] {
+  const order = [...ranked];
+  const conferences = groupBy(ranked, ({ row }) =>
+    row.lowest ? `${conferenceOf(row)}\n${row.lowest.currency}` : null,
+  );
+  for (const tickets of conferences.values()) {
+    const places = tickets.map((ticket) => ranked.indexOf(ticket));
+    const sorted = [...tickets].sort(
+      (a, b) => a.unfit - b.unfit || a.row.lowest!.price - b.row.lowest!.price,
+    );
+    places.forEach((place, i) => (order[place] = sorted[i]));
+  }
+  return order;
+}
+
+/** The dearer one of two tickets of one conference, or null when their prices do not tell. */
+function dearerTicket(a: DedupRow, b: DedupRow): DedupRow | null {
+  if (!a.lowest || !b.lowest || a.lowest.currency !== b.lowest.currency) return null;
+  if (a.lowest.price === b.lowest.price || !isTicketOfConference(a, b)) return null;
+  return a.lowest.price > b.lowest.price ? a : b;
 }
 
 /**
@@ -380,7 +422,8 @@ function areBothListed(a: DedupRow, b: DedupRow, runs: SourceRun[]): boolean {
  * Before all that, an event wins over a sign-up beside it (#742): the two are no old
  * and new slug of one page. So does a row that everybody can go to over one that was
  * cancelled or is for the residents of an estate. But two rows with one title are one
- * event, and the old slug knows nothing of its cancellation or of its limits.
+ * event, and the old slug knows nothing of its cancellation or of its limits. Of two
+ * tickets for one conference that are both listed, the cheaper one is the visitor's (#866).
  */
 function loserOfOneSource(
   a: DedupRow,
@@ -393,6 +436,8 @@ function loserOfOneSource(
   if (au !== bu && a.title !== b.title && areBothListed(a, b, runs)) {
     return { loser: au > bu ? a : b, kept: "open" };
   }
+  const dearer = au === bu && dearerTicket(a, b);
+  if (dearer && areBothListed(a, b, runs)) return { loser: dearer, kept: "cheapest" };
   const [at, bt] = [lastListed(a, runs), lastListed(b, runs)];
   const lastRun = Date.parse(runs[0]?.started_at);
   const [aListed, bListed] = [at >= lastRun, bt >= lastRun];

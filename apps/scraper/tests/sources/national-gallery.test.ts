@@ -34,6 +34,7 @@ import {
   drainStructureWarnings,
   resetStructureWarnings,
 } from "../../src/lib/health/structure-warnings.js";
+import { readProgrammeSessions } from "../../src/lib/handlers/natgallery-when.js";
 import {
   scrapeNatGallery,
   slugFromUrl,
@@ -887,6 +888,322 @@ describe("a start and an end on the same 08:00 stamp", () => {
 
     expect(e.is_recurring).toBe(true);
     expect(e.start_time).toBe("2027-01-23T10:00+08:00");
+  });
+});
+
+/**
+ * The page of a festival programme, markup as served on 2026-12-25: a label in one <div>,
+ * its value in the next, and a JSON-LD that has the days alone.
+ */
+function programmeHtml([first, last]: [string, string], when: string, time: string): string {
+  const entry = (label: string, value: string) => `<li>
+    <icon class="icon-ngs icon-clock text-charcoal-grey"></icon>
+    <div class="flex gap-10 w-full">
+      <div><span><b>${label}:</b></span></div>
+      <div class="w-full">
+        ${value}
+      </div>
+    </div>
+  </li>`;
+  const event = {
+    name: "A programme",
+    startDate: `${first}T00:00:00.000+08:00`,
+    endDate: `${last}T23:59:00.000+08:00`,
+  };
+  const where = entry("Where", '<p class="m-b-0">Level B1, Padang Atrium</p>');
+  return detailHtml(event).replace(
+    "<body>",
+    `<body><ul class="page-info-list">${entry("When", when)}${entry("Time", time)}${where}</ul>`,
+  );
+}
+
+describe("a page that gives the days and the hours of a programme apart (#864)", () => {
+  const url =
+    "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes/a.html";
+  interface Row {
+    start_time: string;
+    end_time: string | null;
+    is_recurring?: boolean;
+    recurrence_pattern?: string;
+    _pendingOccurrences?: { date: string; start_time: string; end_time: string | null }[];
+  }
+
+  const scrape = (days: [string, string], when: string, time: string) =>
+    scrapePage(programmeHtml(days, when, time));
+
+  async function scrapePage(html: string): Promise<Row> {
+    mockFetch.mockImplementation(async (u: string) => ({
+      ok: true,
+      status: 200,
+      url: u,
+      text: async () => (u === SITEMAP_URL ? sitemapXml([url]) : html),
+    }));
+    await scrapeNatGallery();
+    return vi.mocked(upsertEvents).mock.calls[0][0][0] as unknown as Row;
+  }
+  const sessionsOf = (row: Row) =>
+    row._pendingOccurrences?.map((s) => `${s.date} ${s.start_time}-${s.end_time ?? ""}`);
+  const instant = (iso: string | null) => iso && new Date(iso).toISOString();
+  // This file's database mock fails the abandoned-row check, which warns too.
+  const unread = () => drainStructureWarnings().filter((w) => w.selector === "programme hours");
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-26T03:00:00+08:00"));
+    resetStructureWarnings();
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Wording as served. The first day in the row is that of the first show, its end that of the last.
+  it.each<[string, [string, string], string, string, string[]]>([
+    [
+      "days of one month",
+      ["2027-01-16", "2027-01-30"],
+      "16, 23, 30 Jan 2027",
+      "8–9pm",
+      ["2027-01-16 20:00-21:00", "2027-01-23 20:00-21:00", "2027-01-30 20:00-21:00"],
+    ],
+    [
+      "days in a row",
+      ["2027-01-30", "2027-01-31"],
+      "30–31 Jan 2027",
+      "8.30–9.30pm",
+      ["2027-01-30 20:30-21:30", "2027-01-31 20:30-21:30"],
+    ],
+    [
+      "two weekends",
+      ["2027-01-15", "2027-01-24"],
+      "15–17 Jan, 22–24 Jan 2027",
+      "6–10pm",
+      [15, 16, 17, 22, 23, 24].map((day) => `2027-01-${day} 18:00-22:00`),
+    ],
+    [
+      "an hour of its own for each day",
+      ["2027-01-15", "2027-01-30"],
+      "15, 30 Jan 2027",
+      "15 Jan, 7.30–8pm | 30 Jan, 5.30–6pm",
+      ["2027-01-15 19:30-20:00", "2027-01-30 17:30-18:00"],
+    ],
+    [
+      "a performer in front of each day",
+      ["2027-01-29", "2027-01-31"],
+      "29–31 Jan 2027",
+      "Patricia Mok: 29 Jan, 8–8.30pm | Dick Lee: 30 Jan, 7–7.30pm | Najip Ali: 30 Jan, 8–8.30pm | Kumar: 31 Jan, 8–8.30pm",
+      [
+        "2027-01-29 20:00-20:30",
+        "2027-01-30 19:00-19:30",
+        "2027-01-30 20:00-20:30",
+        "2027-01-31 20:00-20:30",
+      ],
+    ],
+    [
+      "two sessions on one day",
+      ["2027-01-31", "2027-01-31"],
+      "31 Jan 2027",
+      "10.30am – 12pm | 12.30–2pm",
+      ["2027-01-31 10:30-12:00", "2027-01-31 12:30-14:00"],
+    ],
+    [
+      "days across the new year, and two hours joined by a word",
+      ["2026-12-31", "2027-01-02"],
+      "31 Dec – 2 Jan 2027",
+      "5pm and 11.30–12.30pm",
+      ["2026-12-31", "2027-01-01", "2027-01-02"].flatMap((day) => [
+        `${day} 11:30-12:30`,
+        `${day} 17:00-`,
+      ]),
+    ],
+  ])("has a session for every day and hour: %s", async (_name, days, when, time, sessions) => {
+    const row = await scrape(days, when, time);
+
+    expect(sessionsOf(row)).toEqual(sessions);
+    expect(row.is_recurring).toBe(true);
+    const [day, clock] = sessions[0].split(" ");
+    expect(instant(row.start_time)).toBe(instant(`${day}T${clock.slice(0, 5)}:00+08:00`));
+    expect(unread()).toEqual([]);
+  });
+
+  it("ends with its last session", async () => {
+    const days: [string, string] = ["2027-01-16", "2027-01-30"];
+    const row = await scrape(days, "16, 23, 30 Jan 2027", "8–9pm");
+    expect(instant(row.end_time)).toBe(instant("2027-01-30T21:00:00+08:00"));
+  });
+
+  it("is a plain event with its hours when it has one session", async () => {
+    const row = await scrape(["2027-01-16", "2027-01-16"], "16 Jan 2027", "8–8.30pm");
+
+    expect(row.is_recurring).toBe(false);
+    expect(instant(row.start_time)).toBe(instant("2027-01-16T20:00:00+08:00"));
+    expect(instant(row.end_time)).toBe(instant("2027-01-16T20:30:00+08:00"));
+  });
+
+  // POP! Quiz, on the third day of its run. Its own page writes "15 & 22 Jan 2027, 8.30–10pm".
+  it("gives its sessions to the page of its own that is written in its place", async () => {
+    vi.setSystemTime(new Date("2027-01-17T03:00:00+08:00"));
+    const own = "https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html";
+    const pages: Record<string, string> = {
+      [SITEMAP_URL]: sitemapXml([own, url]),
+      [url]: programmeHtml(["2027-01-15", "2027-01-22"], "15, 22 Jan 2027", "8.30–10pm"),
+      [own]: detailHtml(
+        {
+          name: "A programme",
+          startDate: "2027-01-15T20:30:00.000+08:00",
+          endDate: "2027-01-22T22:00:00.000+08:00",
+        },
+        "15 &amp; 22 Jan 2027, 8.30–10pm",
+      ),
+    };
+    mockFetch.mockImplementation(async (u: string) => ({
+      ok: true,
+      status: 200,
+      url: u,
+      text: async () => pages[u],
+    }));
+    await scrapeNatGallery();
+
+    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as unknown as (Row & {
+      source_id: string;
+    })[];
+    expect(rows.map((row) => row.source_id)).toEqual(["POP-Quiz"]);
+    expect(rows[0].is_recurring).toBe(true);
+    expect(sessionsOf(rows[0])).toEqual(["2027-01-15 20:30-22:00", "2027-01-22 20:30-22:00"]);
+  });
+
+  describe("with opening hours", () => {
+    const [MON_THU, FRI_SUN] = ["10:00-19:00", "10:00-23:00"];
+    const WEEK = "Mon–Thu, 10am – 7pm | Fri–Sun, 10am – 11pm";
+
+    // 15 January 2027 is a Friday, 1 February a Monday.
+    it.each<[string, string, string, number, Record<string, string | undefined>]>([
+      [
+        "two in a week, and only on the days that the page names",
+        "15–31 Jan 2027",
+        WEEK,
+        17,
+        {
+          "2027-01-15": FRI_SUN,
+          "2027-01-18": MON_THU,
+          "2027-01-21": MON_THU,
+          "2027-01-31": FRI_SUN,
+          "2027-02-01": undefined,
+        },
+      ],
+      [
+        "others from a day on",
+        "15 Jan – 4 Apr 2027",
+        "Fri–Sun, 10am – 11pm | Mon–Thu, 10am – 7pm | From 1 Feb: Mon–Sun, 10am – 7pm",
+        80,
+        {
+          "2027-01-15": FRI_SUN,
+          "2027-01-31": FRI_SUN,
+          "2027-02-05": MON_THU,
+          "2027-04-04": MON_THU,
+        },
+      ],
+      [
+        "until midnight, outdoors",
+        "15 Jan – 4 Apr 2027",
+        "Mon–Sun, 10am–midnight (outdoor) | 1 Feb onwards: Mon–Sun, 10am – 7pm",
+        80,
+        { "2027-01-18": "10:00-00:00", "2027-02-01": MON_THU },
+      ],
+      [
+        "at a second place for a part of the run",
+        "15 Jan – 4 Apr 2027; Funan: 15 Jan – 28 Feb 2027",
+        WEEK,
+        80,
+        { "2027-03-05": FRI_SUN, "2027-03-08": MON_THU },
+      ],
+    ])("reads them: %s", (_name, when, time, count, hours) => {
+      const sessions = readProgrammeSessions({ when, time });
+
+      const byDay = new Map(sessions?.map((s) => [s.date, `${s.start_time}-${s.end_time}`]));
+      expect(sessions).toHaveLength(count);
+      expect(Object.fromEntries(Object.keys(hours).map((day) => [day, byDay.get(day)]))).toEqual(
+        hours,
+      );
+    });
+
+    // As for every other exhibition (#435): as a session a day it would be 80 cards.
+    it("is one row, from the first opening to the last closing, when it is open every day", async () => {
+      const row = await scrape(["2027-01-15", "2027-04-04"], "15 Jan – 4 Apr 2027", WEEK);
+
+      expect(sessionsOf(row)).toBeUndefined();
+      expect(row.is_recurring).toBeUndefined();
+      expect(instant(row.start_time)).toBe(instant("2027-01-15T10:00:00+08:00"));
+      expect(instant(row.end_time)).toBe(instant("2027-04-04T23:00:00+08:00"));
+      expect(unread()).toEqual([]);
+    });
+
+    it("closes after midnight of its last day", async () => {
+      const days: [string, string] = ["2027-01-15", "2027-01-31"];
+      const row = await scrape(days, "15–31 Jan 2027", "Mon–Sun, 10am–midnight");
+      expect(instant(row.end_time)).toBe(instant("2027-02-01T00:00:00+08:00"));
+    });
+
+    // As one row it would read as open on the days between, too.
+    it("has a session for each day when it is not open every day", async () => {
+      const days: [string, string] = ["2027-01-15", "2027-01-24"];
+      const row = await scrape(days, "15–24 Jan 2027", "Fri–Sun, 10am – 11pm");
+
+      const open = [15, 16, 17, 22, 23, 24].map((day) => `2027-01-${day} 10:00-23:00`);
+      expect(sessionsOf(row)).toEqual(open);
+      expect(row.is_recurring).toBe(true);
+    });
+  });
+
+  // The site prints a pattern with a time on every card, and a run can have several times.
+  it("states no pattern of its own", async () => {
+    const row = await scrape(["2027-01-15", "2027-01-30"], "15, 30 Jan 2027", "8–9pm");
+    expect(row.recurrence_pattern).toBeUndefined();
+  });
+
+  it.each([
+    ["no hour", "15 Jan – 4 Apr 2027", "Various timings"],
+    ["an hour beside words", "15 Jan – 4 Apr 2027", "8pm till late"],
+    ["a day without an hour", "15, 30 Jan 2027", "15 Jan, 7.30–8pm"],
+    ["a day outside the run", "15, 30 Jan 2027", "15 Jan, 7.30–8pm | 29 Jan, 5.30–6pm"],
+    ["a weekday that the run does not have", "16 Jan 2027", "Sun, 8–9pm"],
+    ["one weekday twice", "15–31 Jan 2027", "Mon–Sun, 10am – 7pm | Fri, 10am – 11pm"],
+    ["days that go backwards", "30, 16 Jan 2027", "8–9pm"],
+    ["a day the calendar does not have", "30–31 Feb 2027", "8–9pm"],
+    ["no year", "15, 30 Jan", "8–9pm"],
+    ["a clock without am or pm", "15, 30 Jan 2027", "8"],
+    ["a second place that is open for longer", "15–31 Jan 2027; Funan: 1–28 Feb 2027", "8–9pm"],
+  ])("stays as it was, and is named under Watch, when it says %s", async (_name, when, time) => {
+    const row = await scrape(["2027-01-15", "2027-04-04"], when, time);
+
+    expect(row.start_time).toBe("2027-01-15T00:00:00.000+08:00");
+    expect(row.end_time).toBe("2027-04-04T23:59:00.000+08:00");
+    expect(row.is_recurring).toBeUndefined();
+    expect(sessionsOf(row)).toBeUndefined();
+    expect(unread()).toMatchObject([
+      { source: "natgallery", kind: "unwritten", url, sample: `${when} | ${time}` },
+    ]);
+  });
+
+  // Without the two texts all programmes read as open day and night, and nothing says so.
+  it.each([
+    ["another tag", (html: string) => html.replaceAll(/<b>(\w+:)<\/b>/g, "<strong>$1</strong>")],
+    ["another label", (html: string) => html.replace("Time:", "Hours:")],
+    ["no such list", (html: string) => html.replace(/<ul class="page-info-list">.*?<\/ul>/s, "")],
+  ])("is named when its page has %s for the hours", async (_name, change) => {
+    const html = change(
+      programmeHtml(["2027-01-16", "2027-01-30"], "16, 23, 30 Jan 2027", "8–9pm"),
+    );
+    const row = await scrapePage(html);
+
+    expect(row.start_time).toBe("2027-01-16T00:00:00.000+08:00");
+    expect(unread()).toMatchObject([{ source: "natgallery", url }]);
+  });
+
+  it("stays as it was, without a word, when it is there all day", async () => {
+    const row = await scrape(["2027-01-15", "2027-04-04"], "15 Jan – 4 Apr 2027", "All day");
+    expect(sessionsOf(row)).toBeUndefined();
+    expect(row.start_time).toBe("2027-01-15T00:00:00.000+08:00");
+    expect(unread()).toEqual([]);
   });
 });
 

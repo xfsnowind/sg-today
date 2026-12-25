@@ -89,6 +89,26 @@ describe("observeEvent, eventbrite — uses ticket_classes (fee-inclusive bug fi
     expect(observed?.isFree).toBe(false);
   });
 
+  // The scraper stores the price that can still be paid (#865). A verifier with
+  // another rule would call every such row wrong.
+  it("reads the range from the tickets on sale, and from all when none is", async () => {
+    const ticket = (value: number, on_sale_status: string) => ({
+      cost: { value, currency: "SGD" },
+      on_sale_status,
+    });
+    const answer = (...ticket_classes: unknown[]) => jsonResp({ is_free: false, ticket_classes });
+    mockFetch
+      .mockResolvedValueOnce(answer(ticket(39000, "UNAVAILABLE"), ticket(158000, "AVAILABLE")))
+      .mockResolvedValueOnce(answer(ticket(89900, "SOLD_OUT"), ticket(119900, "SOLD_OUT")));
+
+    expect(await observeEvent(baseEvent as never)).toMatchObject({
+      priceMin: 1580,
+      priceMax: 1580,
+      notes: expect.stringContaining("1 paid tier"),
+    });
+    expect(await observeEvent(baseEvent as never)).toMatchObject({ priceMin: 899, priceMax: 1199 });
+  });
+
   it("returns isFree=true when API says is_free + only donation/zero-cost classes", async () => {
     mockFetch.mockResolvedValueOnce(
       jsonResp({
