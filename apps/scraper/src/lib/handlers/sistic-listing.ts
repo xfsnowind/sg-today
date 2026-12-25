@@ -17,6 +17,8 @@ export interface SisticEvent {
   end_date?: string | null;
   event_date?: string | null;
   venue_name?: string | null;
+  /** "Japan" or "AUS & NZ" on a show there, and null on nearly every other. */
+  tag_name?: string | null;
   primary_genre?: string | null;
   min_price?: string | null;
   max_price?: string | null;

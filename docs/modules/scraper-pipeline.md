@@ -51,7 +51,7 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/run/run-daily.ts` | Scrape then dedup, dedup survives a scrape failure. Overlap and hang guard for `--cron` | `runScrapeThenDedup`, `startDailyCron` | 115 |
 | `src/lib/run/orchestrator.ts` | Source inventory, digest assembly | `ALL_SOURCES`, `runScrapers` | 309 |
 | `src/lib/run/run-sources.ts` | A run from start to end, and when each store that it writes to is emptied | `runSources`, `RunSignals`, `RunOptions` | 113 |
-| `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 116 |
+| `src/lib/run/source-run.ts` | How the run of every source ends: upsert, sessions, abandoned-row report | `defineSource`, `SourceSpec`, `Collected`, `Source` | 123 |
 | `src/lib/run/post-scrape.ts` | Eventbrite purge and 404 sweep after every source, as one result for the digest | `runPostScrape` | 26 |
 | `src/lib/run/scraper-schedule.ts` | Cron strings and the `/admin/scrapers` inventory | `SCHEDULE_GROUPS`, `getScraperSchedules` | 158 |
 | `src/lib/run/scrape-session-dedup.ts` | Share in-flight DeepSeek promises within one run | `dedupedDeepSeekCall`, `clearScrapeSessionDedup` | 60 |
@@ -80,13 +80,13 @@ Line counts: `git ls-files apps/scraper/src/{index,runner,dedup,audit}.ts apps/s
 | `src/lib/health/listing-failure.ts` | A rejected listing request: its 404 is a missing listing, anything else a fetch failure | `recordListingFailure` | 22 |
 | `src/lib/health/budget-cap.ts` | What a run says when it left something unread, and how far it read: a cap of ours on its requests (`budget` truncation), a limit we chose (`chosen`), a page that failed (Watch), or one that leads nowhere | `withinBudget`, `reportBudgetCap`, `reportPageCap`, `reportChosenLimit`, `withinChosenLimit`, `CHOSEN_LIMITS`, `reportPageFailed`, `reportDeadEnd`, `reportCutShort` | 140 |
 | `src/lib/health/missing-fields.ts` | The events of a listing without an id, a title or a start: one structure warning per field, which escalates past half of them | `reportMissingFields` | 83 |
-| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 151 |
+| `src/lib/health/structure-warnings.ts` | Aggregate markup breaks, truncations, skipped checks and failed database steps per run | `recordStructureWarning`, `drainStructureWarnings`, `EVENTBRITE_SWEEP_BUDGET_SELECTOR` | 155 |
 | `src/lib/health/zero-streaks.ts` | Consecutive dry SGT days from a paged read of `scraper_runs`, or the read's error | `getZeroStreaks`, `computeStreaksFromRows`, `KNOWN_EMPTY_SOURCES` | 139 |
 | `src/lib/health/health-history.ts` | Days running, new and cleared signals, carried signals for skipped checks, `scrape_health_snapshots` | `trackHealthHistory`, `computeSignalHistory`, `ruleFailureSignal`, `ruleReadFailureSignal`, `cleanupFailureSignal`, `carriedSignals` | 542 |
-| `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 437 |
+| `src/lib/store/abandoned-rows.ts` | Active rows, not over yet, that the listing stopped naming, skipped on a partial read | `reportAbandonedRows`, `findAbandonedRows`, `retireAbandonedRows`, `pairAbandonedRows`, `ListingCoverage` | 448 |
 | `src/lib/health/extraction-report.ts` | Per-run midnight (`isSGTMidnight`) and needs-review counts over every row the run wrote, read in pages. Null, and a line in the digest, when a page cannot be read (#699) | `buildExtractionReport` | 92 |
 | `src/lib/digest/report.ts` | What a run hands over (`ScrapeDigest`) and the report the email is rendered from (`DigestReport`), or null with nothing to say. Every sum and sort of its lists is here | `buildDigestReport`, `ScrapeDigest`, `DigestReport`, `unaccountedPaidCalls` | 439 |
-| `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 873 |
+| `src/lib/digest/health-summary.ts` | Health signals, classified once: tier (Needs action, Watch, No action needed) and wording of each line, headline, escalation of the subject | `classifyHealth`, `ScrapeHealth`, `HealthReport`, `hasEscalatedHealth`, `ZERO_STREAK_ALERT_DAYS` | 893 |
 | `src/lib/digest/render-text.ts` | Subject and text part of the email, from the report | `renderSubject`, `renderText` | 744 |
 | `src/lib/digest/render-html.ts` | HTML part, from the report: tiles, tables, and the counters the text part prints | `renderHtml`, `renderDigestTime` | 869 |
 | `src/lib/digest/send.ts` | Read the mail settings from the environment, post to Resend | `sendScrapeDigest` | 77 |
@@ -127,7 +127,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | --- | --- | --- | --- | --- | --- |
 | `sources/activesg.ts` | activesg | none, deliberate stub | n/a | none | 21 |
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 837 |
-| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 1055 |
+| `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 1108 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 406 |
 | `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter | 476 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |

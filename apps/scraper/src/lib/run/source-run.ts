@@ -26,6 +26,7 @@ export interface PartlyCollected {
   /** For the report that a partial listing does not get. */
   unwritten?: never;
   repeated?: never;
+  leftOut?: never;
   listedIds?: never;
   coverage?: never;
 }
@@ -33,7 +34,7 @@ export interface PartlyCollected {
 /** The same of a `complete` source, and what its abandoned-row report needs. */
 export interface Collected extends Omit<
   PartlyCollected,
-  "unwritten" | "repeated" | "listedIds" | "coverage"
+  "unwritten" | "repeated" | "leftOut" | "listedIds" | "coverage"
 > {
   /**
    * Ids that the listing names and this run writes no row for, such as a card whose
@@ -46,8 +47,13 @@ export interface Collected extends Omit<
    */
   repeated?: Set<string>;
   /**
+   * Ids that the listing names for an event that is not for the site: a show in Tokyo. A row
+   * stored under one is still on the site.
+   */
+  leftOut?: Set<string>;
+  /**
    * Every id that the listing names. Needed only when it names more than `events`,
-   * `unwritten` and `repeated` together.
+   * `unwritten`, `repeated` and `leftOut` together.
    */
   listedIds?: Set<string>;
   /** How much of the listing was read. Left out when one page holds all of it. */
@@ -87,6 +93,7 @@ export function defineSource<Args extends unknown[]>(spec: SourceSpec<Args>): So
     if (!collected) return { found: 0, created: 0, updated: 0 };
     const { events, coverage, keepSessionsOf } = collected;
     const { unwritten = new Set<string>(), repeated = new Set<string>() } = collected;
+    const { leftOut = new Set<string>() } = collected;
 
     // `upsertEvents` looks for the stored rows of all events under the first one's source.
     const foreign = events.find((e) => e.source !== source);
@@ -105,8 +112,8 @@ export function defineSource<Args extends unknown[]>(spec: SourceSpec<Args>): So
     if (listing === "complete") {
       const listedIds =
         collected.listedIds ??
-        new Set([...events.map((e) => e.source_id), ...unwritten, ...repeated]);
-      await reportAbandonedRows(source, listedIds, coverage, unwritten, repeated);
+        new Set([...events.map((e) => e.source_id), ...unwritten, ...repeated, ...leftOut]);
+      await reportAbandonedRows(source, listedIds, coverage, unwritten, repeated, leftOut);
     }
     await collected.afterwards?.();
 

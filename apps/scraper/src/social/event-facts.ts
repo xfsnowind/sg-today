@@ -6,6 +6,7 @@
 // pixels and then cost one fix agent per renderer to undo.
 
 import type { Event } from "@sg-today/types";
+import { FOREIGN_VENUE_TOKENS, namesForeignPlace } from "../lib/handlers/foreign-places.js";
 import type { SelectedEvent } from "./types.js";
 
 /** What a slide may print for price, and whether the free claim is licensed. */
@@ -41,68 +42,6 @@ export function priceFact(e: { price?: string | null; is_free?: boolean }): Pric
 // ─────────────────────────────────────────────────────────────────────────────
 // Non-Singapore events
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Foreign place tokens that appear in a VENUE name. Overseas resale listings
- * reach the SISTIC feed (`axs-` ids) carrying their real venue.
- *
- * ADD freely. Do NOT extend this to titles: for the live-music theme, Japanese
- * and Korean acts playing Singapore are the norm, so a title match would drop
- * real events — "YOASOBI Asia Tour" at Singapore Indoor Stadium is exactly the
- * kind of pick the theme exists for.
- */
-const FOREIGN_VENUE_TOKENS = [
-  "yokohama",
-  "tokyo",
-  "osaka",
-  "nagoya",
-  "saitama",
-  "fukuoka",
-  "sapporo",
-  "kyoto",
-  "seoul",
-  "busan",
-  "incheon",
-  "taipei",
-  "kaohsiung",
-  "hong kong",
-  "macau",
-  "shanghai",
-  "beijing",
-  "guangzhou",
-  "shenzhen",
-  "chengdu",
-  "bangkok",
-  "jakarta",
-  "surabaya",
-  "manila",
-  "kuala lumpur",
-  "johor",
-  "penang",
-  "genting",
-  "hanoi",
-  "ho chi minh",
-  "phnom penh",
-  "sydney",
-  "melbourne",
-  "brisbane",
-  "perth",
-  "auckland",
-  "mumbai",
-  "delhi",
-  "bengaluru",
-  "dubai",
-  "london",
-  "paris",
-  "berlin",
-  "new york",
-  "los angeles",
-  "san francisco",
-  "seattle",
-  // Foreign halls whose names carry no city. "Ciputra Artpreneur Theater" is
-  // Jakarta (UNDERTALE Symphony, SISTIC, 2026-09-28 live-music).
-  "ciputra",
-];
 
 /**
  * A title that ENDS in a separator + foreign city — "… I Seattle", "… | Jakarta",
@@ -186,14 +125,12 @@ export function isNonSingapore(e: {
     // foreign city and cost us a local gig.
     (looksLikeVenue(extractVenueFromDescription(e.source, e.description)) ?? "") ||
     "";
-  const v = resolved.toLowerCase();
-  if (v.trim() === "") {
+  if (resolved.trim() === "") {
     // Unknown venue: keep it, do not guess — unless the title itself ends in
     // an explicit foreign-city label (see TRAILING_FOREIGN_LABEL).
     return TRAILING_FOREIGN_LABEL.test((e.title ?? "").trim());
   }
-  if (v.includes("singapore")) return false;
-  return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));
+  return namesForeignPlace(resolved);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
