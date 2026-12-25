@@ -129,7 +129,7 @@ Each file exports `scrape<Name>`, made by `defineSource` from the source's key, 
 | `sources/eventbrite.ts` | eventbrite | REST search, place and keyword, continuation cursor, at most 5 pages each | throws | ~240-line DeepSeek description block, the rest is in `handlers/eventbrite.ts` | 837 |
 | `sources/sistic.ts` | sistic | REST offset pages, detail API | records | DeepSeek detail-time block | 1143 |
 | `sources/onepa.ts` | onepa | token then REST pages | records | small helpers only | 410 |
-| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter | 476 |
+| `sources/luma.ts` | luma | `__NEXT_DATA__` of popular and category pages | throws (popular), records (category) | geo filter, pages that only collect names, the fee on an event page | 590 |
 | `sources/stb.ts` | visitsg | one HTML page with embedded card JSON | records, throws on 0 cards | none, see `handlers/visitsg-cards.ts` and `handlers/visitsg-venue.ts`. It reads the stored ids and the venue pages, and reports unreadable dates | 242 |
 | `sources/gardens-by-the-bay.ts` | gbtb | JSON API pages | records | none, see `handlers/gbtb-listing.ts` and `handlers/gbtb.ts`. It reads the stored starts of the "Until" events in one request, and the event pages for a price | 278 |
 | `sources/national-gallery.ts` | natgallery | sitemap, JSON-LD per page | asks again after a refusal, then records; throws on sitemap and on no event | free detection, placeholder start and end, "When:" prose | 649 |

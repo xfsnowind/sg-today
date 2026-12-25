@@ -7,7 +7,7 @@ import {
   isRefusal,
   recordSweepFailures,
 } from "../health/fetch-failure-stats.js";
-import { extractEventJsonLd } from "./jsonld-extractor.js";
+import { extractEventJsonLd, type JsonLdEvent } from "./jsonld-extractor.js";
 
 const ACCEPT =
   "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8";
@@ -30,6 +30,8 @@ interface EventPages {
   maxUnanswered?: number;
   /** What the digest says when it ended early: `read` is "3 of 19", `why` "the site refused one". */
   cutShort: (read: string, why: string) => Line;
+  /** For what else the source reads on a page that answered. `ld` is null without an Event. */
+  onPage?: (ev: ScraperEvent, ld: JsonLdEvent | null, html: string) => void;
 }
 
 /**
@@ -40,7 +42,7 @@ interface EventPages {
  */
 export async function overrideFromDetailJsonLd(
   events: readonly ScraperEvent[],
-  { source, url, within, pauseMs, maxUnanswered, cutShort }: EventPages,
+  { source, url, within, pauseMs, maxUnanswered, cutShort, onPage }: EventPages,
   fetchFn?: typeof fetch,
 ): Promise<{ asked: number; failed: number; corrected: number }> {
   const listed = events.flatMap((ev) => (ev.source_url ? [{ ev, page: ev.source_url }] : []));
@@ -66,7 +68,9 @@ export async function overrideFromDetailJsonLd(
     if (answer.ok) {
       unanswered = 0;
       try {
-        if (takeTimes(ev, answer.body)) corrected++;
+        const ld = extractEventJsonLd(answer.body);
+        onPage?.(ev, ld, answer.body);
+        if (takeTimes(ev, ld)) corrected++;
       } catch {
         // Best-effort: skip a page whose JSON-LD will not parse.
       }
@@ -86,8 +90,7 @@ export async function overrideFromDetailJsonLd(
 }
 
 /** Whether the page gives `ev` another start, which it then has. */
-function takeTimes(ev: ScraperEvent, html: string): boolean {
-  const ld = extractEventJsonLd(html);
+function takeTimes(ev: ScraperEvent, ld: JsonLdEvent | null): boolean {
   if (!ld?.startDate) return false;
   const start = new Date(String(ld.startDate));
   const minutesOff = Math.abs(start.getTime() - new Date(ev.start_time).getTime()) / 60_000;

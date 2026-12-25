@@ -51,12 +51,15 @@
  */
 import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
 import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import { extractLabelledPrice } from "../lib/handlers/meetup-price.js";
 import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
+import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
 import { SGTODAY_UA } from "../lib/fetch/fetch.js";
 import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
 import { reportCutShort, withinChosenLimit } from "../lib/health/budget-cap.js";
 import { isRefusal } from "../lib/health/fetch-failure-stats.js";
 import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
 import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import type { ScraperEvent } from "@sg-today/types";
 
@@ -163,6 +166,8 @@ interface NextData {
       initialData?: {
         data?: {
           events?: LumaEventEntry[];
+          // luma.com/<event>
+          ticket_types?: unknown;
         };
       };
       // luma.com/discover/singapore/<category>
@@ -219,7 +224,7 @@ export async function fetchListing(
         selector: "category pages",
         detail:
           `the site refused category page ${i + 1} of ${CATEGORY_SLUGS.length}, so that one and the ` +
-          "later ones are not read and no start time is checked this run",
+          "later ones are not read, and no start time and no fee is checked this run",
         url: LISTING_URL,
       });
       break;
@@ -346,6 +351,35 @@ export function filterSeriesParents(entries: LumaEventEntry[]): LumaEventEntry[]
   return entries.filter((e) => (e.event.event_type ?? "") !== "series");
 }
 
+/**
+ * A page that collects names for something later: "Waitlist: <a workshop>", "<a meetup> - Call For
+ * Interest". Luma wants a date on every page, so the host wrote one on which nothing happens (#891).
+ */
+const COLLECTS_NAMES =
+  /\bwait[- ]?list\b(?!\s+(?:only|open)\b)|\b(?:call for|expressions? of|register (?:your )?) ?interest\b|\binterest check\b/i;
+const IN_BRACKETS = /\([^()]*\)|\[[^[\]]*\]/g;
+
+/**
+ * Drop the pages that are no event, and name them in the digest. Only the title counts: a text says
+ * that a full event has a waitlist, and "[Waitlist]" behind the name of an event says so too.
+ */
+function dropPagesForNames(entries: LumaEventEntry[]): LumaEventEntry[] {
+  return entries.filter(({ api_id, event }) => {
+    const name = event.name ?? "";
+    if (!COLLECTS_NAMES.test(name.replace(IN_BRACKETS, " "))) return true;
+    recordStructureWarning({
+      source: "luma",
+      selector: "pages that only collect names",
+      detail: `${event.api_id ?? api_id} only collects names, so it is not on the site`,
+      subject: event.api_id ?? api_id,
+      url: `${DETAIL_BASE}/${event.url}`,
+      sample: name,
+      kind: "no-event",
+    });
+    return false;
+  });
+}
+
 export function buildImageUrl(entry: LumaEventEntry): string | null {
   return entry.event.cover_url ?? null;
 }
@@ -403,15 +437,74 @@ export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
   };
 }
 
+interface LumaTicketType {
+  /** "free" or "fiat-price". */
+  type?: string | null;
+  cents?: number | null;
+  currency?: string | null;
+  is_hidden?: boolean | null;
+}
+
+type Fee = Pick<ScraperEvent, "price_min" | "price_max" | "currency">;
+
+/** What a visitor pays for the tickets of a page, or null when one of them is free or has no price. */
+function feeOfTickets(types: LumaTicketType[]): Fee | null {
+  const shown = types.filter((ticket) => !ticket.is_hidden);
+  const cents = shown.map((ticket) => ticket.cents ?? 0);
+  if (cents.length === 0 || Math.min(...cents) === 0) return null;
+  return {
+    price_min: Math.min(...cents) / 100,
+    price_max: Math.max(...cents) / 100,
+    currency: (shown[0].currency ?? "sgd").toUpperCase(),
+  };
+}
+
+/**
+ * The fee in the text of an event. Only a labelled one ("Class Fee: $45"): of the other amounts in
+ * the texts of 2026-12-25 one was for a gift to bring and one for a robbery in a play.
+ */
+function feeInText(text: string): Fee | null {
+  const fee = extractLabelledPrice(text);
+  return fee && !fee.isFree
+    ? { price_min: fee.min, price_max: fee.max, currency: fee.currency }
+    : null;
+}
+
+/**
+ * Take from an event's own page what it costs, when the listing gives no price (#891). There are two
+ * of those: a "free" ticket for a class whose fee goes to the host, which only the text says, and a
+ * sold-out event, whose price only its tickets say. Without them a page does not tell, and the row
+ * stays `_feeUnread`.
+ */
+function takeFee(event: ScraperEvent, ld: JsonLdEvent | null, tickets: unknown): void {
+  const isListedFree = event.is_free;
+  if (!ld || !(isListedFree || Array.isArray(tickets))) return;
+  const fee =
+    (isListedFree ? null : feeOfTickets(tickets as LumaTicketType[])) ??
+    feeInText(ld.description ?? "");
+  Object.assign(event, fee, { is_free: fee === null });
+  delete event._feeUnread;
+}
+
+/** The event that the page is about, as `__NEXT_DATA__` has it. */
+function pageData(html: string): Record<string, unknown> {
+  try {
+    return parseNextData(html).props?.pageProps?.initialData?.data ?? {};
+  } catch {
+    return {};
+  }
+}
+
 /**
  * Take the times of an event's own page where the listing shows a "display
  * window" instead of the real run (issue #12 §3, same family as STB's
- * feature-window trap).
+ * feature-window trap), and its fee where the listing gives none.
  */
 export async function enrichFromDetailJsonLd(
   events: ScraperEvent[],
   fetchFn?: typeof fetch,
 ): Promise<number> {
+  const unpriced: Array<{ event: ScraperEvent; data: Record<string, unknown> }> = [];
   // What a run leaves out starts last, so it has its turn on a later day.
   const startOf = (ev: ScraperEvent) => Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
   const soonestFirst = [...events].sort((a, b) => startOf(a) - startOf(b));
@@ -432,12 +525,27 @@ export async function enrichFromDetailJsonLd(
       cutShort: (read, why) => ({
         selector: "event pages",
         detail:
-          `read ${read} event pages before ${why}, so the start times of the rest are not ` +
-          "checked this run",
+          `read ${read} event pages before ${why}, so the start times and the fees of the rest are ` +
+          "not checked this run",
       }),
+      onPage: (event, ld, html) => {
+        if (!event._feeUnread) return;
+        const data = pageData(html);
+        unpriced.push({ event, data });
+        takeFee(event, ld, data.ticket_types);
+      },
     },
     fetchFn,
   );
+  reportMissingFields({
+    source: "luma",
+    list: "event pages",
+    url: LISTING_URL,
+    events: unpriced.map(({ event, data }) => ({ ...data, title: event.title, event })),
+    fields: {},
+    optional: { fee: ({ event }) => !event._feeUnread },
+    nameOf: ({ title }) => title,
+  });
   return corrected;
 }
 
@@ -456,7 +564,7 @@ async function collectLuma(): Promise<PartlyCollected | null> {
         "(category feeds are radius-based)",
     );
   }
-  const entries = filterSeriesParents(local);
+  const entries = dropPagesForNames(filterSeriesParents(local));
   console.log(
     `[luma] Found ${entries.length} events from luma.com/singapore + ` +
       `${CATEGORY_SLUGS.length} category pages`,
@@ -464,9 +572,15 @@ async function collectLuma(): Promise<PartlyCollected | null> {
 
   if (entries.length === 0) return null;
 
-  const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
+  const allEvents: ScraperEvent[] = entries.map((entry) => {
+    const event = normalizeEvent(entry);
+    if (event.price_min != null) return event;
+    return { ...event, is_free: entry.ticket_info?.is_free === true, _feeUnread: true };
+  });
 
   if (!refused) await enrichFromDetailJsonLd(allEvents);
+  // The listing calls a class free whose fee goes to the host, so its word is not enough.
+  for (const event of allEvents) if (event._feeUnread) event.is_free = false;
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).

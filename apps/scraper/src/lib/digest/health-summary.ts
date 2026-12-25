@@ -151,6 +151,8 @@ export interface HealthSignals {
   truncations: TrackedStructureWarning[];
   /** A listed show that is not in Singapore, so the site does not have it. */
   overseas: TrackedStructureWarning[];
+  /** A listed page that is no event, so the site does not have it. */
+  noEvents: TrackedStructureWarning[];
   rulesThrew: RulesByKind<Tracked<RuleFailure>>;
   rulesUnread: RulesByKind<Tracked<RuleReadFailure>>;
 }
@@ -415,6 +417,7 @@ function sortSignals(health: ScrapeHealth): HealthSignals {
     missingPages: structureWarnings.filter((w) => w.kind === "listing-404"),
     truncations: structureWarnings.filter((w) => w.truncation),
     overseas: structureWarnings.filter((w) => w.kind === "overseas"),
+    noEvents: structureWarnings.filter((w) => w.kind === "no-event"),
     rulesThrew: rulesByKind(health.ruleFailures ?? []),
     rulesUnread: rulesByKind(health.ruleReadFailures ?? []),
   };
@@ -545,11 +548,11 @@ const scatteredItem = (f: TrackedFetchFailure): HealthItem => ({
  *   cap) is on a line of its own;
  * - a listed row this run did not update: it watches until upstream gives dates;
  * - a ceiling of the source, see `ceilingItems`;
- * - a show outside Singapore, see `overseasItems`;
+ * - a show outside Singapore or a page that is no event, see `leftOutItems`;
  * - a limit we chose (`CHOSEN_LIMITS`), which says how far the run read.
  */
 function structureItems(w: TrackedStructureWarning): HealthItem[] {
-  if (w.truncation === "upstream" || w.kind === "overseas") return [];
+  if (w.truncation === "upstream" || w.kind === "overseas" || w.kind === "no-event") return [];
   const clause = durationClause(w.history);
   const days = streakOf(w.history);
   if (w.truncation === "chosen") {
@@ -669,20 +672,30 @@ function ceilingItems(truncations: TrackedStructureWarning[]): HealthItem[] {
   });
 }
 
-/** One line per source that names every show, because one of them can be left out by mistake (#872). */
-function overseasItems(overseas: TrackedStructureWarning[]): HealthItem[] {
-  return [...groupBySource(overseas)].map(([source, ws]): HealthItem => {
+/**
+ * One line per source that names everything it leaves out by choice, because one of them can be left
+ * out by mistake (#872). `what` says what they are, for so many of them.
+ */
+function leftOutItems(
+  leftOut: TrackedStructureWarning[],
+  what: (n: number) => string,
+): HealthItem[] {
+  return [...groupBySource(leftOut)].map(([source, ws]): HealthItem => {
     const { clause, days } = groupDuration(ws.map((w) => w.history));
     const names = ws.map((w) => w.sample).join("; ");
     return {
       tier: "fine",
       line:
-        `${source}: ${plural(ws.length, "show")} outside Singapore ` +
-        `${ws.length === 1 ? "is" : "are"} not on the site, by choice: ${names}.${clause}`,
+        `${source}: ${what(ws.length)} ${ws.length === 1 ? "is" : "are"} not on the site, by ` +
+        `choice: ${names}.${clause}`,
       days,
     };
   });
 }
+
+const showsAbroad = (n: number) => `${plural(n, "show")} outside Singapore`;
+const pagesForNames = (n: number) =>
+  `${plural(n, "page")} that only ${n === 1 ? "collects" : "collect"} names for a later event`;
 
 function deadLinkItem(f: TrackedFetchFailure): HealthItem {
   const n = f.urlCount ?? f.urls?.length ?? f.count ?? 1;
@@ -853,7 +866,8 @@ export function classifyHealth(health: ScrapeHealth): HealthReport | null {
         ]
       : []),
     ...ceilingItems(signals.truncations),
-    ...overseasItems(signals.overseas),
+    ...leftOutItems(signals.overseas, showsAbroad),
+    ...leftOutItems(signals.noEvents, pagesForNames),
     ...signals.deadLinks.map(deadLinkItem),
     ...cleanupCounts,
     // Reported, never hidden — see the `expectedEmptySources` doc comment.

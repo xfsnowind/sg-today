@@ -95,12 +95,16 @@ export interface StructureWarning {
    * #872). One warning for each show, with its name and its place as the `sample`; the digest puts
    * those of a source on one line under "No action needed". Never escalates.
    *
+   * "no-event": a listed page that is no event, so by choice it has no row: a page of luma that
+   * collects names for a workshop without a date (#891). One warning for each, with its title as
+   * the `sample`, on one line under "No action needed" as those abroad.
+   *
    * "listing-404": a page of the listing itself answered 404, so nothing was
    * parsed and nothing after it was read. As a fetch failure it would read as a
    * withdrawn event that needs no action (#447). It escalates. Record it with
    * `recordListingFailure` (#504).
    */
-  kind?: "database" | "unwritten" | "overseas" | "listing-404";
+  kind?: "database" | "unwritten" | "overseas" | "no-event" | "listing-404";
 }
 
 /**
