@@ -450,34 +450,66 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
 
   // It was on from its day in the listing, its last one with a ticket, until 31 March (#863).
   it.each([
-    ["2026-12-25", "2027-01-01", 32],
-    ["2027-01-10", "2027-01-10", 32],
-    ["2027-02-10", "2027-02-10", 19],
-    ["2027-02-28", "2027-02-28", 1],
+    ["2027-02-01", 28],
+    ["2027-02-10", 19],
+    ["2027-02-28", 1],
   ])(
-    "is on in the months of its tickets: on %s from %s for %i days",
-    async (today, first, days) => {
+    "is on until the end of the last month of its tickets: on %s, for %i days",
+    async (today, days) => {
       const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
       expect(row).toMatchObject({
-        start: `${first}T09:00:00+08:00`,
+        start: `${today}T09:00:00+08:00`,
         end: null,
         is_recurring: true,
       });
-      expect(daysOf(row)).toEqual(daysFrom(first, days));
+      expect(daysOf(row)).toEqual(daysFrom(today, days));
       expect(digest()).toEqual([]);
     },
   );
 
-  it("is not on its day in the listing when no ticket is for that month, and the digest names it", async () => {
+  // Its tickets went on sale on 23 December, with buttons for January. It opens on 23 January.
+  it.each(["2026-12-25", "2027-01-10", "2027-01-31"])(
+    "is not on in the month in which it can open on any day, and the digest says so: on %s",
+    async (today) => {
+      const row = await rowAt(`${today}T03:00`, ES_DEVLIN);
+      expect(row).toMatchObject({ start: "2027-02-01T09:00:00+08:00", is_recurring: true });
+      expect(daysOf(row)).toEqual(daysFrom("2027-02-01", 28));
+      expect(digest()).toEqual([
+        expect.stringMatching(/^asmed2027: .*on which day it opens.* from 2027-02-01$/),
+      ]);
+    },
+  );
+
+  it("is on its day in the listing alone while its only month is the one it opens in", async () => {
     const page = {
       ...ES_DEVLIN,
       alias: "asmfwmthed2027",
       listed: "Fri, 26 Feb 2027",
       ...tickets("Jan 2027"),
     };
-    expect(daysOf(await rowAt("2026-12-25T03:00", page))).toEqual(daysFrom("2027-01-01", 31));
+    expect(await rowAt("2026-12-25T03:00", page)).toMatchObject({
+      start: "2027-02-26T09:00:00+08:00",
+      is_recurring: false,
+      shows: [],
+    });
     expect(digest()).toEqual([
-      expect.stringMatching(/^asmfwmthed2027: .*2027-02-26.*not on the day of the listing/),
+      expect.stringMatching(/^asmfwmthed2027: .*The listing stands.*on which day it opens/),
+    ]);
+  });
+
+  it("is not on its day in the listing when no ticket is for that month, and the digest names it", async () => {
+    const page = { ...MORE_THAN_HUMAN, listed: "Mon, 1 Mar 2027" };
+    expect(daysOf(await rowAt("2027-02-10T03:00", page))).toEqual(daysFrom("2027-02-10", 19));
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmmth2026: .*2027-03-01.*not on the day of the listing/),
+    ]);
+  });
+
+  it("the digest names a ticket button whose month is not read", async () => {
+    const page = { ...MORE_THAN_HUMAN, ...tickets("Dec 2026", "January 2027 - Special Shows") };
+    expect(daysOf(await rowAt("2026-12-25T03:00", page))).toEqual(daysFrom("2026-12-25", 7));
+    expect(digest()).toEqual([
+      expect.stringMatching(/^asmmth2026: .*"January 2027 - Special Shows".*is not read/),
     ]);
   });
 
@@ -555,8 +587,9 @@ describe("SISTIC: one day in the listing, and Daily on the page (#849)", () => {
   it.each(["10am - 7pm<br>Closed on Tuesdays", "Opens 15 Mar 2027<br>Daily: 9am-6pm"])(
     "the digest names a page that says Daily, and in its notes: %s",
     async (event_date_notes) => {
-      expect(await rowAt("2026-12-25T03:00", { ...ES_DEVLIN, event_date_notes })).toBeDefined();
-      expect(digest()).toEqual([expect.stringMatching(/^asmed2027: .*"closed" or "opens"/)]);
+      const page = { ...MORE_THAN_HUMAN, event_date_notes };
+      expect(await rowAt("2026-12-25T03:00", page)).toBeDefined();
+      expect(digest()).toEqual([expect.stringMatching(/^asmmth2026: .*"closed" or "opens"/)]);
     },
   );
 
