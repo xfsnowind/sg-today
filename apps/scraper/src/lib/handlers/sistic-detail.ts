@@ -70,8 +70,10 @@ export interface SisticDetailResponse extends TicketButtons {
   ticket_pricing?: string | null;
   /** The venue, with its country and, for a tour, a line for each stop; read by `placeOf`. */
   venue_name?: {
+    name?: string | null;
     description?: string | null;
     latitude?: string | null;
+    longitude?: string | null;
     /** SISTIC's own id for the country. Empty for an event without a venue. */
     country?: string | null;
   } | null;
