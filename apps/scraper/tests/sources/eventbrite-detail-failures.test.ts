@@ -209,7 +209,12 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
       async () =>
         ++asked > 60
           ? { ok: false, status }
-          : ok({ is_free: false, ticket_classes: [{ cost: { value: 2500, currency: "SGD" } }] }),
+          : ok({
+              is_free: false,
+              ticket_classes: [
+                { cost: { value: 2500, currency: "SGD" }, on_sale_status: "AVAILABLE" },
+              ],
+            }),
     );
 
     await scrapeEventbrite();
@@ -309,8 +314,10 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
   it("leaves the price off a row whose price request failed, so the stored price stays", async () => {
     // upsertEvents writes only the columns a row carries (#186): a row without
     // the price keys keeps the stored price, one with `price_min: null` clears it.
-    serve([searchResult("failed"), searchResult("no-tickets")], async (url) =>
-      url.includes("/events/failed/") ? refused() : ok({ is_free: false, ticket_classes: [] }),
+    serve([searchResult("failed"), searchResult("no-paid")], async (url) =>
+      url.includes("/events/failed/")
+        ? refused()
+        : ok({ is_free: false, ticket_classes: [{ donation: true }] }),
     );
 
     await scrapeEventbrite();
@@ -319,7 +326,48 @@ describe("eventbrite detail requests that fail reach the digest (#289)", () => {
     expect(rows.get("failed")).not.toHaveProperty("price_min");
     expect(rows.get("failed")).not.toHaveProperty("price_max");
     // Eventbrite answered and listed no paid ticket: that is an observation.
-    expect(rows.get("no-tickets")).toMatchObject({ price_min: null, price_max: null });
+    expect(rows.get("no-paid")).toMatchObject({ price_min: null, price_max: null });
+  });
+
+  // Until #865 such an answer cleared the stored price.
+  it.each([
+    ["an empty list of tickets", { is_free: false, ticket_classes: [] }],
+    ["no list of tickets", { is_free: false }],
+  ])("leaves the stored price alone after an answer with %s", async (_what, answer) => {
+    serve([searchResult("ev-1")], async () => ok(answer));
+
+    await scrapeEventbrite();
+
+    const [row] = takeUpserted();
+    expect(row).not.toHaveProperty("price_min");
+    expect(row).not.toHaveProperty("price_max");
+    expect(row).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+  });
+
+  // Without the status nobody can tell which ticket is gone (#865), and the price
+  // would be that of an early bird again.
+  it.each([
+    ["renamed the sale status", { is_free: false, ticket_classes: [{ cost: { value: 2500 } }] }],
+    ["sends no tickets any more", { is_free: false }],
+  ])("reports that the API %s", async (_what, changed) => {
+    const sold = { is_free: false, ticket_classes: [{ on_sale_status: "SOLD_OUT" }] };
+    const warnings = () =>
+      drainStructureWarnings().filter((w) => w.selector === "ticket_classes on_sale_status");
+    const events = [searchResult("ev-1"), searchResult("ev-2"), searchResult("ev-3")];
+
+    // One event without tickets is that event's, not the API's.
+    serve(events, async (url) => ok(url.includes("/ev-1/") ? changed : sold));
+    await scrapeEventbrite();
+    expect(warnings()).toEqual([]);
+
+    serve(events, async (url) => ok(url.includes("/ev-1/") ? sold : changed));
+    await scrapeEventbrite();
+    expect(warnings()).toEqual([
+      expect.objectContaining({
+        source: "eventbrite",
+        detail: expect.stringContaining("2 of 3 events have no ticket that says"),
+      }),
+    ]);
   });
 
   // A 200 we cannot read is a parse break: the request got through, so it is
