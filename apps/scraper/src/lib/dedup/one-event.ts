@@ -242,6 +242,16 @@ function placeBehind(name: string): Set<string> {
 const placeOfClub = ({ description }: Showing) =>
   placeBehind(LAST_BRACKETS.exec(description ?? "")?.[1] ?? "");
 
+/** "BBQ Pit at Blk 75 and Blk 76 (Mulberry RN)" is 75 and 76, and no number in the brackets counts. */
+const numbersOfPlace = ({ description }: Showing): string[] =>
+  /^📍 ([^—(]*)/.exec(description ?? "")?.[1].match(/\d+/g) ?? [];
+
+/** Whether both 📍 lines have numbers, of a block or a bus stop, and share none. */
+function areTwoAddresses(a: Showing, b: Showing): boolean {
+  const [x, y] = [numbersOfPlace(a), numbersOfPlace(b)];
+  return x.length > 0 && y.length > 0 && !x.some((number) => y.includes(number));
+}
+
 /** How many words two texts must share: a short one is a phrase that every community writes. */
 const ONE_TEXT_WORDS = 30;
 
@@ -264,15 +274,16 @@ const areTwoHosts = (a: Activity, b: Activity) =>
 
 /**
  * Whether two rows of ONE source are at two places, so that each has a card (#852): their
- * titles name two, or two libraries or communities hold them. "Novena Square" and
- * "Velocity Novena Square" are one place, but Jurong and Jurong West are two libraries.
+ * titles or their onePA addresses name two, or two libraries or communities hold them.
+ * "Novena Square" and "Velocity Novena Square" are one place, but Jurong and Jurong West
+ * are two libraries.
  */
 export function isElsewhere(a: Showing, b: Showing): boolean {
   const [library, other] = [libraryOf(a), libraryOf(b)];
   if (library && other) return library !== other;
   if (!oneHasAll(placeBehind(a.title), placeBehind(b.title))) return true;
   if (a.source !== "onepa") return false;
-  if (!oneHasAll(placeOfClub(a), placeOfClub(b))) return true;
+  if (!oneHasAll(placeOfClub(a), placeOfClub(b)) || areTwoAddresses(a, b)) return true;
   const [x, y] = [activityOf(a), activityOf(b)];
   return areTwoHosts(x, y) && !isOneText(x, y);
 }
