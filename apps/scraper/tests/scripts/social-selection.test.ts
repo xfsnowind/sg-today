@@ -97,7 +97,8 @@ const IN_WINDOW = [
   event("Night Safari Creatures of the Night Show", "mandai", "2027-01-16T19:30", paid(55)),
   event("Hawker Food Trail in Tiong Bahru", "stb", "2027-01-17T11:00", paid(20)),
   event("Marina Bay Symphony Concert Under the Stars", "esplanade", "2027-01-17T19:30"),
-  event("Kallang Wave Family Carnival", "thekallang", "2027-01-16T11:00"),
+  // Its hour is unknown: stored at SGT midnight.
+  event("Kallang Wave Family Carnival", "thekallang", "2027-01-16T00:00"),
   event("Sports Hub Community Fun Run", "sportshub", "2027-01-17T07:00"),
   event("Fort Canning Outdoor Film Screening", "stb", "2027-01-16T20:00"),
   event("Bird Watching Walk at Sungei Buloh", "stb", "2027-01-17T08:00"),
@@ -125,7 +126,12 @@ async function page(url: unknown) {
 }
 
 type Payload = {
-  events: Array<{ source_url: string; title: string; price_fact: { kind: string; text: string } }>;
+  events: Array<{
+    source_url: string;
+    title: string;
+    time: string;
+    price_fact: { kind: string; text: string };
+  }>;
   dateRange: string;
   releaseDate: string;
   cover_template: string;
@@ -205,6 +211,13 @@ describe("social:phase-a and social:select on one fixture", () => {
     // A RedNote slide prints the text as it is, so it is in Chinese.
     expect(byTitle.get("Esplanade Jazz on the Waterfront")).toEqual({ kind: "free", text: "免费" });
     expect(byTitle.get("Chinatown Heritage Walking Tour")?.kind).toBe("paid");
+  });
+
+  it("tell a RedNote designer in Chinese that a listing has no clock time", () => {
+    const [list] = payloads();
+    const timeOf = (title: string) => list.events.find((e) => e.title === title)?.time;
+    expect(timeOf("Kallang Wave Family Carnival")).toBe("Sat, 时间见官网");
+    expect(timeOf("Esplanade Jazz on the Waterfront")).toBe("Sat, 8:00 pm");
   });
 
   it("each leave a placeholder post.json for the next post's dedup", () => {
