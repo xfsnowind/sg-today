@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import { readAvailability, dropUnavailable } from "../../src/social/availability.js";
+import { sgtMidnightMs } from "../../src/lib/dates/sgt-time.js";
 import { fixture, page } from "./_availability-page.js";
 
 describe("readAvailability — Eventbrite", () => {
@@ -145,9 +146,13 @@ describe("Eventbrite — ticket sales that end before the post", () => {
         start_time: "2026-12-11T11:00:00+00:00",
       },
     ];
-    const after = await dropUnavailable(ev, async () => wine(), { publishDate: "2026-12-11" });
+    const after = await dropUnavailable(ev, async () => wine(), {
+      postAt: sgtMidnightMs("2026-12-11"),
+    });
     expect(after.dropped.map((d) => d.state)).toEqual(["full"]);
-    const before = await dropUnavailable(ev, async () => wine(), { publishDate: "2026-12-08" });
+    const before = await dropUnavailable(ev, async () => wine(), {
+      postAt: sgtMidnightMs("2026-12-08"),
+    });
     expect(before.kept).toHaveLength(1);
   });
 });

@@ -1004,7 +1004,7 @@ Phase A — batch 2026-03-08 (Sun) → 2026-03-13 (Fri; RedNote weekend-essentia
       "source_url": "https://onepa.test/events/cluster-b-03-07?utm_source=sgtoday",
       "title": "cluster-b@07",
       "image_url": "https://img.test/cluster-b-03-07.jpg",
-      "time": "Sat, 12:00 am",
+      "time": "Sat, 时间见官网",
       "venue": "",
       "venue_zh": "",
       "price": "Free",

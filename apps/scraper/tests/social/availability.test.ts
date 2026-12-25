@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { readAvailability, dropUnavailable } from "../../src/social/availability.js";
+import { sgtMidnightMs } from "../../src/lib/dates/sgt-time.js";
 import { fixture, page } from "./_availability-page.js";
 
 // The 2026-10-04..09 batch selected 13 distinct events that were later dropped
@@ -141,7 +142,7 @@ describe("dropUnavailable", () => {
       ev("Closes Friday evening", "meetup", "https://m/2"),
       ev("No close time", "meetup", "https://m/3"),
     ];
-    const v = await dropUnavailable(events, probe, { publishDate: "2026-11-06" });
+    const v = await dropUnavailable(events, probe, { postAt: sgtMidnightMs("2026-11-06") });
     expect(v.kept.map((e) => e.title)).toEqual(["Closes Friday evening", "No close time"]);
     expect(v.dropped).toEqual([
       {
@@ -188,7 +189,7 @@ describe("dropUnavailable — 2026-11-08 batch", () => {
       { title: "Keichan", source: "sistic", source_url: "keichan" },
     ];
     const v = await dropUnavailable(events, async (e) => pages[e.source_url](), {
-      publishDate: "2026-11-13",
+      postAt: sgtMidnightMs("2026-11-13"),
     });
     expect(v.kept.map((e) => e.title)).toEqual(["Keichan"]);
     expect(v.dropped.map((d) => d.title)).toEqual(["Festive Tree", "YoungCaptain"]);

@@ -22,18 +22,19 @@ dropped:
   without a word: x-online-text@06 x-networking@06 x-sales-pitch@06 x-online-title@06 x-sales-pitch@07
 picked: eb-unread@06 meetup-open@06 luma-open@06 eb-sales-ended@06 luma-deadline@06 tech-usd@06
 
-## rednote, published Wed 2026-03-04: 5 of 6, exit 1
+## rednote, published Wed 2026-03-04: 4 of 6, exit 1
 pool: x-online-text@06 eb-online@06 eb-unread@06 meetup-open@06 luma-members@06 x-networking@06 x-sales-pitch@06 meetup-deleted@06 luma-open@06 luma-deleted@06 x-online-title@06 eb-sold-out@06 eb-sales-ended@06 meetup-overseas@06 luma-deadline@06 x-sales-pitch@07 tech-usd@06 meetup-deleted@04
 dropped:
   online: online attendance mode: eb-online@06
   full: closed event (participants only): luma-members@06
   gone: event not found: meetup-deleted@06 luma-deleted@06 meetup-deleted@04
   full: salesStatus sold_out: eb-sold-out@06
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@06
   gone: overseas venue: Makati Hub (ph): meetup-overseas@06
   full: registration closes 2026-03-03T23:59:59+08:00, before the post: luma-deadline@06
   availability unreadable, kept, no salesStatus on page: eb-unread@06
   without a word: x-online-text@06 x-networking@06 x-sales-pitch@06 x-online-title@06 x-sales-pitch@07
-picked: eb-unread@06 meetup-open@06 luma-open@06 eb-sales-ended@06 tech-usd@06
+picked: eb-unread@06 meetup-open@06 luma-open@06 tech-usd@06
 
 ## rednote, published Thu 2026-03-05: 4 of 6, exit 1
 pool: x-online-text@06 eb-online@06 eb-unread@06 meetup-open@06 luma-members@06 x-networking@06 x-sales-pitch@06 meetup-deleted@06 luma-open@06 luma-deleted@06 x-online-title@06 eb-sold-out@06 eb-sales-ended@06 meetup-overseas@06 luma-deadline@06 x-sales-pitch@07 tech-usd@06 meetup-overseas@05
@@ -109,7 +110,7 @@ dropped:
   without a word: x-online-title@03 x-online-text@04 x-online-text@06 x-networking@06 x-sales-pitch@06
 picked: eb-sales-ended@03 meetup-open@03 eb-unread@04 eb-unread@06 meetup-open@06 luma-open@06
 
-## instagram, published Wed 2026-03-04: 5 of 6, exit 1
+## instagram, published Wed 2026-03-04: 4 of 6, exit 1
 pool: meetup-deleted@04 x-online-text@04 eb-unread@04 meetup-overseas@05 x-online-text@06 eb-online@06 eb-unread@06 meetup-open@06 luma-members@06 x-networking@06 x-sales-pitch@06 meetup-deleted@06 luma-open@06 luma-deleted@06 x-online-title@06 eb-sold-out@06 eb-sales-ended@06 meetup-overseas@06
 dropped:
   gone: event not found: meetup-deleted@04 meetup-deleted@06 luma-deleted@06
@@ -117,9 +118,10 @@ dropped:
   online: online attendance mode: eb-online@06
   full: closed event (participants only): luma-members@06
   full: salesStatus sold_out: eb-sold-out@06
+  full: registration closes 2026-03-04T00:00:00+08:00, before the post: eb-sales-ended@06
   availability unreadable, kept, no salesStatus on page: eb-unread@04 eb-unread@06
   without a word: x-online-text@04 x-online-text@06 x-networking@06 x-sales-pitch@06 x-online-title@06
-picked: eb-unread@04 eb-unread@06 meetup-open@06 luma-open@06 eb-sales-ended@06
+picked: eb-unread@04 eb-unread@06 meetup-open@06 luma-open@06
 
 ## instagram, published Thu 2026-03-05: 3 of 6, exit 1
 pool: meetup-overseas@05 x-online-text@06 eb-online@06 eb-unread@06 meetup-open@06 luma-members@06 x-networking@06 x-sales-pitch@06 meetup-deleted@06 luma-open@06 luma-deleted@06 x-online-title@06 eb-sold-out@06 eb-sales-ended@06 meetup-overseas@06 meetup-waitlist@06 luma-deadline@06 x-sales-pitch@07
