@@ -1,0 +1,261 @@
+=== sends
+
+GET https://luma.com/singapore
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/family
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/books
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/games
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/tech
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/food
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/ai
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/running
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/arts
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/climate
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/fitness
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/wellness
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/discover/singapore/crypto
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/meetup-1
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+GET https://luma.com/meetup-2
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+=== 200, the page
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+GET https://luma.com/meetup-2
+log: [luma] Found 2 events from luma.com/singapore + 12 category pages
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+row: {source_id:evt-2,start_time:2027-01-02T11:00:00.000Z,end_time:2027-01-02T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-2}
+returns: {"found":2,"created":2,"updated":0}
+
+=== 200, an empty body
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: no pageProps.initialEvents array
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, structure warning: {"count":1,"detail":"category page has no __NEXT_DATA__ pageProps.initialEvents array","selector":"discover/singapore/family __NEXT_DATA__ pageProps.initialEvents","source":"luma","url":"https://luma.com/discover/singapore/family"}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+error: [luma] category page family: HTTP 403 (https://luma.com/discover/singapore/family)
+error: [luma] the site refused category page 1 of 12, so that one and the later ones are not read, and no start time and no fee is checked this run
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"source":"luma","status":403,"urls":["https://luma.com/discover/singapore/family"]}
+digest, structure warning: {"count":1,"detail":"the site refused category page 1 of 12, so that one and the later ones are not read, and no start time and no fee is checked this run","kind":"unwritten","selector":"category pages","source":"luma","url":"https://luma.com/singapore"}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: HTTP 404 (https://luma.com/discover/singapore/family)
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, structure warning: {"count":1,"detail":"luma.com/discover/singapore/family answered HTTP 404","kind":"listing-404","selector":"listing request","source":"luma","url":"https://luma.com/discover/singapore/family"}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+error: [luma] category page family: HTTP 429 (https://luma.com/discover/singapore/family)
+error: [luma] the site refused category page 1 of 12, so that one and the later ones are not read, and no start time and no fee is checked this run
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"source":"luma","status":429,"urls":["https://luma.com/discover/singapore/family"]}
+digest, structure warning: {"count":1,"detail":"the site refused category page 1 of 12, so that one and the later ones are not read, and no start time and no fee is checked this run","kind":"unwritten","selector":"category pages","source":"luma","url":"https://luma.com/singapore"}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: HTTP 500 (https://luma.com/discover/singapore/family)
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"source":"luma","status":500,"urls":["https://luma.com/discover/singapore/family"]}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: fetch error: fetch failed
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"luma","urls":["https://luma.com/discover/singapore/family"]}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: fetch error: The operation was aborted due to timeout
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"luma","urls":["https://luma.com/discover/singapore/family"]}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+GET https://luma.com/singapore
+GET https://luma.com/discover/singapore/family
+GET https://luma.com/discover/singapore/books
+GET https://luma.com/discover/singapore/games
+GET https://luma.com/discover/singapore/tech
+GET https://luma.com/discover/singapore/food
+GET https://luma.com/discover/singapore/ai
+GET https://luma.com/discover/singapore/running
+GET https://luma.com/discover/singapore/arts
+GET https://luma.com/discover/singapore/climate
+GET https://luma.com/discover/singapore/fitness
+GET https://luma.com/discover/singapore/wellness
+GET https://luma.com/discover/singapore/crypto
+GET https://luma.com/meetup-1
+error: [luma] category page family: fetch error: The operation was aborted due to timeout
+log: [luma] Found 1 events from luma.com/singapore + 12 category pages
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"luma","urls":["https://luma.com/discover/singapore/family"]}
+row: {source_id:evt-1,start_time:2027-01-01T11:00:00.000Z,end_time:2027-01-01T13:00:00.000Z,price_min:null,price_max:null,source_url:https://luma.com/meetup-1}
+returns: {"found":1,"created":1,"updated":0}
+

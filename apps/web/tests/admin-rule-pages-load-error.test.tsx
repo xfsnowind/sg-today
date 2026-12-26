@@ -10,7 +10,7 @@
  * process.
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { ComponentType } from "react";
 import AdminCategoryKeywordsPage from "@/app/admin/category-keywords/page";
 import AdminRulesPage from "@/app/admin/rules/page";
@@ -81,6 +81,9 @@ vi.mock("@/lib/supabase", () => ({
   }),
 }));
 
+let sendChange: () => Promise<Response>;
+vi.mock("@/lib/admin/admin-fetch", () => ({ mutateRule: () => sendChange() }));
+
 const PAGES: Array<{ name: string; Page: ComponentType; emptyText: string }> = [
   {
     name: "/admin/category-keywords",
@@ -136,5 +139,44 @@ describe.each(PAGES)("$name rule read (#256)", ({ Page, emptyText }) => {
     expect(screen.getByRole("alert")).toHaveTextContent("HTTP 503");
     expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/\d+ total/);
+  });
+});
+
+/** #609: without a connection `fetch` throws, and nothing said that the rule was not changed. */
+describe.each(PAGES)("$name without a connection", ({ Page }) => {
+  beforeEach(() => {
+    sendChange = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+  });
+
+  it("says that a rule was not switched off, and leaves it on", async () => {
+    await renderLoaded(Page);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Active" })[0]);
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Failed to update the .*retry/);
+    expect(screen.getAllByRole("button", { name: "Active" })).toHaveLength(TOTAL);
+  });
+
+  it("says that a rule was not deleted, and keeps it in the list", async () => {
+    await renderLoaded(Page);
+
+    fireEvent.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Delete" }));
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(/^Failed to delete the .*retry/);
+    expect(screen.getByText("rule-0")).toBeInTheDocument();
+  });
+});
+
+describe.each(PAGES)("$name with no rule that matches the filters", ({ Page, emptyText }) => {
+  it("does not say that there are no rules (#609)", async () => {
+    await renderLoaded(Page);
+
+    fireEvent.change(screen.getByLabelText("Status filter"), { target: { value: "inactive" } });
+
+    expect(screen.queryByText(emptyText)).not.toBeInTheDocument();
+    expect(screen.getByText(/^No .* match the filters$/)).toBeInTheDocument();
   });
 });

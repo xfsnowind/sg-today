@@ -33,12 +33,13 @@
  * would either drop a panel day from the site or invent one.
  */
 import { DateTime } from "luxon";
-import type { ScraperEvent } from "@sg-today/types";
-import type { KallangDatesPanel } from "./sportshub-dates-panel.js";
-import { recordStructureWarning } from "../structure-warnings.js";
+import { formatSgtIso, type ScraperEvent } from "@sg-today/types";
+import { daysNamed, type KallangDatesPanel } from "./sportshub-dates-panel.js";
+import { MONTH_MAP, MONTH_RE } from "../dates/date-utils.js";
+import { SGT } from "../dates/sgt-time.js";
+import { recordStructureWarning } from "../health/structure-warnings.js";
 
 const SOURCE = "sportshub";
-const SGT = "Asia/Singapore";
 
 /** Same floor as `sportshub-price-table.ts` (the Pickleball S$10 youth ticket is real). */
 const MIN_PLAUSIBLE_PRICE = 5;
@@ -57,23 +58,10 @@ export interface KallangDayTimes {
   times: string[];
 }
 
-const MONTHS: Record<string, number> = {
-  jan: 1,
-  feb: 2,
-  mar: 3,
-  apr: 4,
-  may: 5,
-  jun: 6,
-  jul: 7,
-  aug: 8,
-  sep: 9,
-  oct: 10,
-  nov: 11,
-  dec: 12,
-};
-
-const DATE_RE =
-  /\b(\d{1,2})(?:st|nd|rd|th)?\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?(?:,?\s+(\d{4}))?\b/i;
+const DATE_RE = new RegExp(
+  String.raw`\b(\d{1,2})(?:st|nd|rd|th)?\s+(${MONTH_RE})[a-z]*\.?(?:,?\s+(\d{4}))?\b`,
+  "i",
+);
 /** A line that BEGINS with a date, optionally after a weekday. */
 const LEADING_DATE_RE = new RegExp(
   String.raw`^(?:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*,?\s+)?` + DATE_RE.source.slice(2),
@@ -112,7 +100,7 @@ function toIsoDay(
   year: string | undefined,
   panelDates: readonly string[],
 ): string | null {
-  const m = MONTHS[month.slice(0, 3).toLowerCase()];
+  const m = MONTH_MAP[month.slice(0, 3).toLowerCase()] + 1;
   const d = parseInt(day, 10);
   if (!m || !d) return null;
   const mmdd = `${String(m).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
@@ -123,8 +111,8 @@ function toIsoDay(
   return panelDates.find((p) => p.slice(5) === mmdd) ?? null;
 }
 
-/** "8PM" / "6:15PM" / "7.30pm" / "19:30" → `HH:MM`, else null. */
-function parseClock(value: string): string | null {
+/** "8PM" / "6:15PM" / "7.30pm" / "19:30" → `HH:MM`, else null. A bare "8" is no time to trust. */
+export function parseClock(value: string): string | null {
   const m = value.trim().match(/^(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)?$/i);
   if (!m) return null;
   let hour = parseInt(m[1], 10);
@@ -184,6 +172,14 @@ export function extractKallangPriceColumns(html: string): KallangPriceColumn[] |
   return null;
 }
 
+/** The markup of each "Event Time" or "Show Time" text card. */
+function eventTimeCards(html: string): string[] {
+  const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
+  return [...html.matchAll(panelRe)]
+    .filter((panel) => /^(?:event|show)\s+time$/i.test(cellText(panel[1])))
+    .map((panel) => panel[2]);
+}
+
 /**
  * Per-day kick-off times from the "Event Time" text card.
  *
@@ -194,12 +190,9 @@ export function extractKallangPriceColumns(html: string): KallangPriceColumn[] |
  */
 export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] {
   if (!html) return [];
-  const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
-  for (const panel of html.matchAll(panelRe)) {
-    if (!/^(?:event|show)\s+time$/i.test(cellText(panel[1]))) continue;
-
+  for (const card of eventTimeCards(html)) {
     const days: KallangDayTimes[] = [];
-    const items = panel[2].split(/class="tkg-text-card__item"/).slice(1);
+    const items = card.split(/class="tkg-text-card__item"/).slice(1);
     for (const item of items) {
       const dateText = item.match(/tkg-text-card__item-desc--top[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
       const timeText = item.match(/tkg-text-card__icon-title[^>]*>\s*<p[^>]*>([\s\S]*?)<\/p>/i);
@@ -217,6 +210,85 @@ export function extractKallangEventTimesByDate(html: string): KallangDayTimes[] 
     if (days.length > 0) return days;
   }
   return [];
+}
+
+/**
+ * The clocks of each night of a run that its "Event Time" card names. Null when it names
+ * no night (no card, or one clock and nothing else): every night has the event's own clock.
+ *
+ * A CARD IS READ COMPLETELY OR NOT AT ALL. One text that is not read ("Doors open", a day
+ * outside the run) can change what the clock next to it means. Such a card gives an empty
+ * map: the first night keeps the event's own clock and the other nights are bare dates.
+ */
+export function kallangRunClocks(
+  html: string,
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const cards = eventTimeCards(html);
+  // A day can stand in front of its clock: "9 & 10 Jan 2027 : 7:30PM" (Jay Chou).
+  const texts = cards
+    .flatMap((card) => card.split("</p>").map(cellText).filter(Boolean))
+    .flatMap((text) => text.split(/\s*[:,]\s+(?=(?:[\d.:]+\s*(?:[ap]m)?|tb[ac])$)/i));
+  if (texts.length === 0 || (texts.length === 1 && parseClock(texts[0]))) return null;
+  return (cards.length === 1 && readRunCard(texts, runDays)) || new Map();
+}
+
+/**
+ * The clocks by night of a card's texts, or null when one of them is not read. The clocks
+ * of some nights follow the label that names them, in ascending order, and "TBC" is a
+ * night without a clock yet.
+ */
+function readRunCard(
+  texts: readonly string[],
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const byNight = new Map<string, string[]>();
+  let clocks: string[] | null = null;
+  for (const text of texts) {
+    const clock = /^tb[ac]$/i.test(text) ? "00:00" : parseClock(text);
+    if (clock) {
+      if (!clocks || clocks.some((earlier) => earlier >= clock)) return null;
+      clocks.push(clock);
+      continue;
+    }
+    const nights = daysNamed(text, runDays);
+    if (!nights || nights.some((night) => byNight.has(night))) return null;
+    clocks = [];
+    for (const night of nights) byNight.set(night, clocks);
+  }
+  return [...byNight.values()].every((own) => own.length > 0) ? byNight : null;
+}
+
+/** "Act One: 55 Minutes" */
+const LENGTH = /^[^\d:]+:\s*\d+\s*(?:min(?:ute)?s?|hours?|hrs?)$/i;
+
+/**
+ * The clocks of each day that has a show, from an "Event Time" card with a line for the days
+ * that have the same ones: "13, 14, 20 March 2027: 10:30AM, 2:30PM, 6:30PM" (#868).
+ *
+ * Null unless every line is read and the first and the last day of the run are named. Only then
+ * a day of the run that the card does not name is one without a show.
+ */
+export function kallangShowsByDay(
+  html: string,
+  runDays: readonly string[],
+): Map<string, string[]> | null {
+  const cards = eventTimeCards(html);
+  if (cards.length !== 1) return null;
+  const lines = cards[0].split(/<\/p>|<br\s*\/?>/i).map(cellText);
+  const byDay = new Map<string, string[]>();
+  for (const line of lines) {
+    if (!line || LENGTH.test(line)) continue;
+    const [, label = "", times = ""] = /^([^:]+):(.+)$/.exec(line) ?? [];
+    const days = daysNamed(label, runDays);
+    const clocks = times.split(",").flatMap((time) => parseClock(time) ?? []);
+    const isRead = clocks.length === times.split(",").length;
+    const isInOrder = clocks.every((clock, i) => i === 0 || clocks[i - 1] < clock);
+    if (!days || !isRead || !isInOrder || days.some((day) => byDay.has(day))) return null;
+    for (const day of days) byDay.set(day, clocks);
+  }
+  if (!byDay.has(runDays[0]) || !byDay.has(runDays.at(-1)!)) return null;
+  return new Map([...byDay].sort(([a], [b]) => a.localeCompare(b)));
 }
 
 /** Lower-case words only, padded so containment is whole-word. */
@@ -333,7 +405,6 @@ export function splitKallangSeries(
   return columns.map((col, i) => {
     const date = mapped[i];
     const times = timesByDate.get(date) ?? (panel?.startTime ? [panel.startTime] : []);
-    const time = times[0] ?? "00:00";
     // Two separately-ticketed matches on one day need more than the date.
     const sourceId =
       (dateCount.get(date) ?? 0) > 1
@@ -344,7 +415,7 @@ export function splitKallangSeries(
       ...event,
       title: `${event.title}: ${col.label}`,
       source_id: sourceId,
-      start_time: `${date}T${time}:00+08:00`,
+      start_time: formatSgtIso(date, times[0] ?? null),
       // Never synthesise an end time — the page states kick-offs only.
       end_time: null,
       raw_date_text: DateTime.fromISO(date, { zone: SGT }).toFormat("d LLL yyyy"),

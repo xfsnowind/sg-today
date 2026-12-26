@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { parseSitemapXml, filterNatGalleryEventUrls } from "../../src/lib/sitemap-parser.js";
+import { parseSitemapXml, filterNatGalleryEventUrls } from "../../src/lib/fetch/sitemap-parser.js";
 
 describe("parseSitemapXml", () => {
   it("extracts <loc> URLs from a urlset", () => {
@@ -41,10 +41,7 @@ describe("parseSitemapXml", () => {
       <url><loc>https://example.com/page.html</loc></url>
       <url><image:loc>https://example.com/img.jpg</image:loc></url>
     </urlset>`;
-    // We accept image:loc may be picked up by a naive regex; assert that
-    // at least the page URL is present and non-page URL is filtered downstream
-    const urls = parseSitemapXml(xml);
-    expect(urls).toContain("https://example.com/page.html");
+    expect(parseSitemapXml(xml)).toEqual(["https://example.com/page.html"]);
   });
 });
 

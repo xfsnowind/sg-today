@@ -1,4 +1,5 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 // API_KEY is captured at module load time via `const API_KEY = process.env.EVENTBRITE_API_KEY`.
 // vi.hoisted runs before any vi.mock hoisting + module loading.
@@ -6,78 +7,39 @@ vi.hoisted(() => {
   process.env.EVENTBRITE_API_KEY = "test-api-key";
 });
 
-const { mockGetCachedDate, mockPutCachedDate } = vi.hoisted(() => ({
-  mockGetCachedDate: vi.fn(),
-  mockPutCachedDate: vi.fn(),
-}));
-
-vi.mock("../../src/lib/supabase.js", () => ({
-  supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: () => Promise.resolve({ data: null }),
-          }),
-        }),
-      }),
-    }),
-  },
-}));
-vi.mock("../../src/lib/upsert.js", () => ({
+// Everything the source calls runs for real, over the in-memory database; only
+// the write of the scraped rows is stood in for.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase({
+    schema: { deepseek_date_cache: { unique: [["source", "raw_text_hash"]] } },
+  });
+});
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
-  getCachedDeepSeekDate: mockGetCachedDate,
-  putCachedDeepSeekDate: mockPutCachedDate,
-  hashRawText: (s: string, t: string) => `${s}:${t}`,
-  CACHE_TTL_DAYS: 30,
-}));
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordDateCall: vi.fn(),
-  recordDateCacheHit: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  // Per-event call log + token accounting for the email digest. callDeepSeek
-  // invokes this on every completed request.
-  recordCallDetail: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-  getStats: vi.fn(),
-  resetStats: vi.fn(),
-}));
-
-const mockShouldGenerate = vi.fn().mockReturnValue(false);
-const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
-const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
-
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
-  shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
-}));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
-  parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
-}));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
-  return {
-    ...actual,
-    generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
-  };
-});
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainStructureWarnings } from "../../src/lib/structure-warnings.js";
+import { LLM_API_URL, type ScraperEvent } from "@sg-today/types";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import { planUpsert } from "../../src/lib/store/upsert-plan.js";
+import { drainAutoFix, resetAutoFixBuffer } from "../../src/lib/autofix/autofix-buffer.js";
+import { _resetDeepSeekThrottle } from "../../src/lib/deepseek/deepseek.js";
+import { drainStructureWarnings } from "../../src/lib/health/structure-warnings.js";
 import {
-  scrapeEventbrite,
   toISOTimestamp,
   isMidnightUTC,
-  fetchImageUrl,
-  fetchEventbriteDescription,
   isSingaporeEvent,
   isSingaporeEventDetail,
+} from "../../src/lib/handlers/eventbrite.js";
+import {
+  scrapeEventbrite,
+  fetchImageUrl,
+  fetchEventbriteDescription,
   SINGAPORE_PLACE_ID,
 } from "../../src/sources/eventbrite.js";
 
@@ -132,11 +94,8 @@ const sampleEvents = [
 
 beforeEach(() => {
   vi.clearAllMocks();
-  // clearAllMocks wipes the implementations set at declaration time, so the
-  // cache defaults (miss / write-ok) are restored per test.
-  mockGetCachedDate.mockResolvedValue(null);
-  mockPutCachedDate.mockResolvedValue(undefined);
-  // Clear DEEPSEEK_API_KEY to avoid DeepSeek enrichment path
+  db.reset();
+  // No DeepSeek, except in the cases that stub it.
   delete process.env.DEEPSEEK_API_KEY;
 });
 
@@ -192,7 +151,6 @@ describe("scrapeEventbrite", () => {
     expect(ev1.source_url).toContain("eventbrite.sg/e/123456789");
     expect(ev1.ticket_url).toBe(ev1.source_url);
     expect(ev1.description).toContain("tech networking");
-    expect(Array.isArray(ev1.category)).toBe(true);
 
     // Verify second event — free
     const ev2 = inserted[1];
@@ -229,8 +187,8 @@ describe("scrapeEventbrite", () => {
     expect(result.found).toBe(2);
     // Two POST calls for the place search's pagination, one for the keyword search
     const postBodies = mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)).event_search);
     expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(2);
     expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(1);
   });
@@ -347,7 +305,7 @@ describe("scrapeEventbrite", () => {
         start_time: "08:00",
         end_date: "2026-04-20",
         end_time: "08:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/mid.jpg" },
         ticket_availability: { is_sold_out: false },
       },
@@ -373,12 +331,16 @@ describe("scrapeEventbrite", () => {
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
 
-    // Verify it attempted to fetch the description (GET call to /events/mid123)
-    const getCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
+    // It asked for the description (GET /events/mid123/) ...
+    const getCalls = mockFetch.mock.calls.filter((c) => !c[1]?.method || c[1]?.method === "GET");
+    expect(getCalls.map((c) => c[0])).toContain(
+      "https://www.eventbriteapi.com/v3/events/mid123/?token=test-api-key",
     );
-    const descCall = getCalls.find((c: [string]) => c[0].includes("/events/mid123"));
-    expect(descCall).toBeDefined();
+    // ... and, with no description text, left the row as the API gave it.
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-20T00:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-20T00:00:00.000Z");
+    expect(row.raw_date_text).toBe("2026-04-20 08:00");
   });
 
   it("enriches multi-day recurring events via description fetch", async () => {
@@ -417,13 +379,26 @@ describe("scrapeEventbrite", () => {
       }
       return { ok: false, status: 404 };
     });
+    // The schedule parser dates "the next Tuesday" by the clock.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
 
     const result = await scrapeEventbrite();
+    vi.useRealTimers();
     expect(result.found).toBe(1);
+    // The description's time lands on the series start (the next Tuesday,
+    // 31 Mar, is before it), and the excerpt is kept for the audit trail. The
+    // end is cut to that first session (#266, open).
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-01T01:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-01T02:00:00.000Z");
+    expect(row.raw_date_text).toBe(
+      "2026-04-01 09:00 | to 2026-06-30 10:00 | desc: Every Tuesday, 9am to 10am. Bring your own yoga mat.",
+    );
   });
 
   // PR 6c — review_status no longer flagged on the EB enrichment fallback.
-  // applyOccurrenceAutoFix in lib/upsert.ts handles retry inline.
+  // applyOccurrenceAutoFix in lib/store/upsert.ts handles retry inline.
   it("leaves review_status null when DeepSeek not configured for a multi-day recurring event", async () => {
     delete process.env.DEEPSEEK_API_KEY;
 
@@ -460,64 +435,6 @@ describe("scrapeEventbrite", () => {
     await scrapeEventbrite();
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].review_status ?? null).toBeNull();
-  });
-
-  it("leaves review_status null when DeepSeek returns low confidence for a multi-day event", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const lowConfidence = {
-      extracted: {
-        start_date: "2026-04-01",
-        start_time: "09:00",
-        end_date: null,
-        end_time: null,
-      },
-      is_reusable: false,
-      confidence: 50, // low → skipped, and too shaky to cache
-      rule: null,
-    };
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: vi.fn().mockResolvedValue(lowConfidence),
-      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: lowConfidence }),
-    }));
-
-    const recurringEvent = [
-      {
-        id: "rec790",
-        name: "Friday Yoga (every week)",
-        summary: "Recurring",
-        start_date: "2026-04-01",
-        start_time: "08:00",
-        end_date: "2026-06-30",
-        end_time: "09:00",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/y.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST")
-        return { ok: true, json: async () => makeSearchResponse(recurringEvent, null) };
-      if (typeof url === "string" && url.includes("/events/rec790")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: { text: "Recurring yoga class. Bring a mat. Meet at the park entrance." },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    // Re-import to pick up the doMock
-    vi.resetModules();
-    const { scrapeEventbrite: scrape2 } = await import("../../src/sources/eventbrite.js");
-    await scrape2();
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].review_status ?? null).toBeNull();
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-    vi.resetModules();
   });
 
   it("skips description enrichment when description is too short", async () => {
@@ -600,6 +517,101 @@ describe("scrapeEventbrite", () => {
     expect(inserted[0].is_sold_out_known).toBe(true);
   });
 
+  // #865: the search leaves ticket_availability out, so three events that were
+  // sold out on 2026-12-25 were shown with a price and no "Sold out".
+  describe("sold out by the tickets of the event (#865)", () => {
+    const PAID = { cost: { value: 1800, currency: "SGD" } };
+
+    async function scrapeWithTickets(
+      ticket_classes: unknown[] | "failed request",
+      listed: Record<string, unknown> = {},
+    ) {
+      const event = { ...sampleEvents[0], ticket_availability: undefined, ...listed };
+      mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse([event], null) };
+        }
+        return ticket_classes === "failed request"
+          ? { ok: false, status: 500 }
+          : { ok: true, json: async () => ({ is_free: false, ticket_classes }) };
+      });
+      await scrapeEventbrite();
+      return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0] as ScraperEvent;
+    }
+
+    it("is sold out and keeps its price when no ticket is left", async () => {
+      const row = await scrapeWithTickets([{ ...PAID, on_sale_status: "SOLD_OUT" }]);
+      expect(row).toMatchObject({ is_sold_out: true, is_sold_out_known: true, price_min: 18 });
+    });
+
+    // Written as an observation, so tickets that come back end a stored "sold out".
+    it("is on sale when a ticket is left, whatever the search says", async () => {
+      const row = await scrapeWithTickets([{ ...PAID, on_sale_status: "AVAILABLE" }], {
+        ticket_availability: { is_sold_out: true },
+      });
+      expect(row).toMatchObject({ is_sold_out: false, is_sold_out_known: true });
+    });
+
+    // `is_sold_out_known: false` makes upsertEvents keep the stored state.
+    it.each<[string, unknown[] | "failed request"]>([
+      ["the sale has not begun", [{ ...PAID, on_sale_status: "NOT_YET_ON_SALE" }]],
+      ["there is no ticket", []],
+      ["the request failed", "failed request"],
+    ])("says nothing when %s, so the stored state stays", async (_what, tickets) => {
+      const row = await scrapeWithTickets(tickets);
+      expect(row).toMatchObject({ is_sold_out: false, is_sold_out_known: false });
+    });
+
+    it("keeps the answer of the search when the tickets say nothing", async () => {
+      const row = await scrapeWithTickets([], { ticket_availability: { is_sold_out: true } });
+      expect(row).toMatchObject({ is_sold_out: true, is_sold_out_known: true });
+    });
+  });
+
+  // #869: 2006239306773 on 2026-12-25. The price has to reach the database as it was read: a
+  // later step that takes 0 for "unknown" or for "free" would undo it.
+  it("writes a free ticket beside paid ones as a price from 0, and not as a free event", async () => {
+    const event = {
+      ...sampleEvents[0],
+      name: "Card & Culture",
+      summary: "Free entry, or a drink and a booster pack",
+      ticket_availability: undefined,
+    };
+    const ticket_classes = [
+      { category: "admission", free: true, on_sale_status: "AVAILABLE" },
+      ...[1000, 1900].map((value) => ({
+        category: "admission",
+        cost: { value, currency: "SGD" },
+        on_sale_status: "AVAILABLE",
+      })),
+    ];
+    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => ({
+      ok: true,
+      json: async () =>
+        opts?.method === "POST"
+          ? makeSearchResponse([event], null)
+          : { is_free: false, ticket_classes },
+    }));
+
+    await scrapeEventbrite();
+
+    const rows = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0] as ScraperEvent[];
+    const { requests } = planUpsert(rows, {
+      source: "eventbrite",
+      stored: new Map(),
+      keywords: [],
+      nowMs: Date.now(),
+    });
+    expect(requests).toHaveLength(1);
+    expect(requests[0][0]).toMatchObject({
+      price_min: 0,
+      price_max: 19,
+      currency: "SGD",
+      is_free: false,
+    });
+    expect(requests[0][0].category).not.toContain("free");
+  });
+
   // The search often omits ticket_availability; `?? false` there is a guess,
   // not an observation, and must not be recorded as a checked "available".
   it("marks sold-out state unknown when the search omits ticket_availability", async () => {
@@ -628,421 +640,6 @@ describe("scrapeEventbrite", () => {
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_sold_out).toBe(false);
     expect(inserted[0].is_sold_out_known).toBe(false);
-  });
-
-  // Pre-migration schema: an unknown column fails the whole upsert request.
-  it("does not send is_sold_out_known when ON_SALE_COLUMN is off", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-        if (opts?.method === "POST") {
-          return {
-            ok: true,
-            json: async () =>
-              makeSearchResponse(
-                [
-                  {
-                    id: "444555888",
-                    name: "Flagged Off",
-                    summary: "x",
-                    start_date: "2026-05-15",
-                    start_time: "19:00",
-                    end_date: "2026-05-15",
-                    end_time: "21:00",
-                    is_free: true,
-                    ticket_availability: { is_sold_out: false },
-                  },
-                ],
-                null,
-              ),
-          };
-        }
-        return { ok: false, status: 404 };
-      });
-
-      await scrapeEventbrite();
-      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-      expect(inserted[0]).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
-
-  it("enriches midnight-UTC event via DeepSeek when parser fails", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
-
-    // 08:00 SGT = midnight UTC
-    const midnightEvent = [
-      {
-        id: "ds-enrich-1",
-        name: "Mystery Night Show",
-        summary:
-          "A mysterious show with no clear schedule info that is longer than twenty characters",
-        start_date: "2026-05-10",
-        start_time: "08:00",
-        end_date: "2026-05-10",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/mystery.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    const mockCallDeepSeek = vi.fn().mockResolvedValue({
-      confidence: 95,
-      extracted: {
-        start_date: "2026-05-10",
-        start_time: "19:30",
-        end_date: null,
-        end_time: null,
-      },
-    });
-
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: mockCallDeepSeek,
-      callDeepSeekWithFailure: async (...a: unknown[]) => ({
-        response: await mockCallDeepSeek(...a),
-      }),
-    }));
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      // Description endpoint - return a long enough but unparseable description
-      if (typeof url === "string" && url.includes("/events/ds-enrich-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Join us for an evening of mystery and excitement. The show starts when the sun goes down. Location: Downtown Theatre, Singapore. Doors open early for VIP guests.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    expect(result.found).toBe(1);
-
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(mockCallDeepSeek).toHaveBeenCalledTimes(1);
-    // DeepSeek should have enriched the start_time
-    expect(inserted[0].start_time).toContain("2026-05-10");
-    expect(inserted[0].start_time).toContain("11:30:00.000Z"); // 19:30 SGT = 11:30 UTC
-    expect(inserted[0].review_status).toBe("auto_resolved");
-    expect(inserted[0].deepseek_response).toBeTruthy();
-    expect(inserted[0].raw_date_text).toContain("desc:");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("enriches via DeepSeek with both start and end date/time", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
-
-    const midnightEvent = [
-      {
-        id: "ds-both-1",
-        name: "Weekend Workshop",
-        summary:
-          "A weekend long workshop with specific times that exceed twenty characters in description",
-        start_date: "2026-06-01",
-        start_time: "08:00",
-        end_date: "2026-06-01",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/workshop.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    const mockCallDeepSeek = vi.fn().mockResolvedValue({
-      confidence: 92,
-      extracted: {
-        start_date: "2026-06-01",
-        start_time: "10:00",
-        end_date: "2026-06-02",
-        end_time: "17:00",
-      },
-    });
-
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: mockCallDeepSeek,
-      callDeepSeekWithFailure: async (...a: unknown[]) => ({
-        response: await mockCallDeepSeek(...a),
-      }),
-    }));
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      if (typeof url === "string" && url.includes("/events/ds-both-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Saturday and Sunday workshop. Bring your laptop and lunch. Registration required. Venue details to be confirmed upon registration.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    expect(result.found).toBe(1);
-
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Both start and end should be set by DeepSeek
-    expect(inserted[0].start_time).toContain("2026-06-01");
-    expect(inserted[0].end_time).toContain("2026-06-02");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("DeepSeek enrichment with start_date but no start_time keeps original start_time", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
-
-    const midnightEvent = [
-      {
-        id: "ds-notime-1",
-        name: "Date Only Event",
-        summary:
-          "An event where DeepSeek finds the date but not the time for the enrichment process",
-        start_date: "2026-05-20",
-        start_time: "08:00",
-        end_date: "2026-05-20",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/dateonly.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    const mockCallDeepSeek = vi.fn().mockResolvedValue({
-      confidence: 88,
-      extracted: {
-        start_date: "2026-05-20",
-        start_time: null, // No time extracted
-        end_date: null,
-        end_time: null,
-      },
-    });
-
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: mockCallDeepSeek,
-      callDeepSeekWithFailure: async (...a: unknown[]) => ({
-        response: await mockCallDeepSeek(...a),
-      }),
-    }));
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      if (typeof url === "string" && url.includes("/events/ds-notime-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Come join us for a special day event in May. Details will be announced closer to the date. Location: Singapore Convention Centre.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // start_time should remain midnight UTC (the original) since DeepSeek had no time
-    expect(inserted[0].start_time).toBe("2026-05-20T00:00:00.000Z");
-    expect(inserted[0].review_status).toBe("auto_resolved");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("handles DeepSeek failure gracefully during enrichment", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
-
-    const midnightEvent = [
-      {
-        id: "ds-fail-1",
-        name: "Failing DeepSeek Event",
-        summary: "An event where DeepSeek will throw an error during enrichment process",
-        start_date: "2026-05-20",
-        start_time: "08:00",
-        end_date: "2026-05-20",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/fail.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    const mockCallDeepSeek = vi.fn().mockRejectedValue(new Error("DeepSeek API error"));
-
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: mockCallDeepSeek,
-      callDeepSeekWithFailure: async (...a: unknown[]) => ({
-        response: await mockCallDeepSeek(...a),
-      }),
-    }));
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      if (typeof url === "string" && url.includes("/events/ds-fail-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "This is a long enough description for the event that should trigger DeepSeek enrichment attempt but DeepSeek will fail with an API error.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    // Should succeed despite DeepSeek error
-    expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // PR 6c — DeepSeek threw; the per-cron review_status flag is gone.
-    // applyOccurrenceAutoFix (in upsertEvents) handles retry inline.
-    expect(inserted[0].review_status ?? null).toBeNull();
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("skips DeepSeek enrichment when no API key is set", async () => {
-    delete process.env.DEEPSEEK_API_KEY;
-
-    const midnightEvent = [
-      {
-        id: "no-key-1",
-        name: "No Key Event",
-        summary: "An event that would need DeepSeek but API key is not available for enrichment",
-        start_date: "2026-05-25",
-        start_time: "08:00",
-        end_date: "2026-05-25",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/nokey.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      if (typeof url === "string" && url.includes("/events/no-key-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "This event has a long description but no DeepSeek key. The parser will fail and since there is no API key, DeepSeek enrichment will be skipped entirely.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // PR 6c — needs enrichment but no API key. The cron-driven retry flag
-    // is gone; applyOccurrenceAutoFix in upsertEvents handles the retry.
-    expect(inserted[0].review_status ?? null).toBeNull();
-  });
-
-  it("does not update event when DeepSeek returns low confidence", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-deepseek-key";
-
-    const midnightEvent = [
-      {
-        id: "ds-low-1",
-        name: "Low Confidence Event",
-        summary: "An event where DeepSeek will return low confidence in its date extraction result",
-        start_date: "2026-05-15",
-        start_time: "08:00",
-        end_date: "2026-05-15",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/low.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    const mockCallDeepSeek = vi.fn().mockResolvedValue({
-      confidence: 40,
-      extracted: {
-        start_date: "2026-05-15",
-        start_time: "20:00",
-        end_date: null,
-        end_time: null,
-      },
-    });
-
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: mockCallDeepSeek,
-      callDeepSeekWithFailure: async (...a: unknown[]) => ({
-        response: await mockCallDeepSeek(...a),
-      }),
-    }));
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(midnightEvent, null),
-        };
-      }
-      if (typeof url === "string" && url.includes("/events/ds-low-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Some vague event description that the AI is not confident about parsing, with unclear timing information and ambiguous date references throughout the text.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const result = await scrapeEventbrite();
-    expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // PR 6c — DeepSeek confidence < 80; scraper keeps the midnight
-    // start_time but no longer stamps the cron-driven retry flag.
-    expect(inserted[0].review_status ?? null).toBeNull();
-    // Start time should remain midnight UTC
-    expect(inserted[0].start_time).toBe("2026-05-15T00:00:00.000Z");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
   });
 
   it("handles midnight-UTC event with no end_time (daysDiff ternary else branch)", async () => {
@@ -1196,20 +793,18 @@ describe("scrapeEventbrite", () => {
       return { ok: false, status: 404 };
     });
 
+    // The parser dates "every Tuesday" by the clock: the next one is 21 April,
+    // before the API's series start of 5 May.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-20T04:00:00Z"));
     const result = await scrapeEventbrite();
+    vi.useRealTimers();
     expect(result.found).toBe(1);
 
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // The parser would return the next Tuesday from today (2026-04-21), but
-    // the API says the series starts on 2026-05-05. The clamping should
-    // ensure the start date is not before the API's start_date.
-    const startISO = inserted[0].start_time;
-    // Start date in UTC could be May 4 (since 2026-05-05T04:30:00+08:00 = 2026-05-04T20:30Z)
-    // but the enriched date should NOT be before 2026-05-05 in SGT
-    // 12:30 SGT on 2026-05-05 = 2026-05-05T04:30:00Z
-    expect(new Date(startISO).getTime()).toBeGreaterThanOrEqual(
-      new Date("2026-05-05T04:30:00.000Z").getTime(),
-    );
+    // 12:30 to 13:00 SGT on 5 May.
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-05-05T04:30:00.000Z");
+    expect(row.end_time).toBe("2026-05-05T05:00:00.000Z");
   });
 
   it("identifies multi-day recurring events from description matching RECURRING_PATTERN", async () => {
@@ -1222,7 +817,7 @@ describe("scrapeEventbrite", () => {
         start_time: "10:00",
         end_date: "2026-06-30",
         end_time: "12:00",
-        is_free: false,
+        is_free: true, // a paid one brings its description with the price (#827)
         image: { url: "https://img.evbuc.com/paint.jpg" },
         ticket_availability: { is_sold_out: false },
       },
@@ -1249,15 +844,84 @@ describe("scrapeEventbrite", () => {
       return { ok: false, status: 404 };
     });
 
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
     const result = await scrapeEventbrite();
+    vi.useRealTimers();
     expect(result.found).toBe(1);
 
-    // Verify the description fetch was attempted (the event is multi-day + "every" in summary)
-    const getCalls = mockFetch.mock.calls.filter(
-      (c: [string, RequestInit?]) => !c[1]?.method || c[1]?.method === "GET",
+    // The event is multi-day with "every" in its summary, so its description
+    // was read ...
+    const getUrls = mockFetch.mock.calls
+      .filter((c) => !c[1]?.method || c[1]?.method === "GET")
+      .map((c) => c[0]);
+    expect(getUrls).toContain(
+      "https://www.eventbriteapi.com/v3/events/rec-desc-1/?token=test-api-key",
     );
-    const descCall = getCalls.find((c: [string]) => c[0].includes("/events/rec-desc-1"));
-    expect(descCall).toBeDefined();
+    // ... but "every Saturday from 10am to 12pm" is not a schedule the parsers
+    // read, and with DeepSeek off the row keeps the API's start and end.
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-04-01T02:00:00.000Z");
+    expect(row.end_time).toBe("2026-06-30T04:00:00.000Z");
+    expect(row.raw_date_text).toBe("2026-04-01 10:00");
+  });
+
+  // #344: the ToS purge runs right after the scrape and deletes every row with
+  // `end_time < now`, so an end written on the start day of a "10pm - 2am"
+  // session deleted the row in the 03:00 SGT run of the day it happened.
+  describe("a description session past midnight", () => {
+    // The daily scrape runs at 03:00 SGT. This one is on a Friday.
+    const RUN = new Date("2027-01-08T03:00:00+08:00");
+
+    async function enrichedRow(description: string) {
+      const party = {
+        id: "ovn1",
+        name: "Friday Night Social",
+        summary: "Every Friday night",
+        start_date: "2027-01-01",
+        start_time: "22:00",
+        end_date: "2027-03-27",
+        end_time: "02:00",
+        is_free: true,
+        ticket_availability: { is_sold_out: false },
+      };
+      mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+        if (opts?.method === "POST") {
+          return { ok: true, json: async () => makeSearchResponse([party], null) };
+        }
+        if (typeof url === "string" && url.includes("/events/ovn1/")) {
+          return { ok: true, json: async () => ({ description: { text: description } }) };
+        }
+        return { ok: false, status: 404 };
+      });
+      vi.useFakeTimers({ now: RUN, toFake: ["Date"] });
+      try {
+        await scrapeEventbrite();
+      } finally {
+        vi.useRealTimers();
+      }
+      const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      return row;
+    }
+
+    it("ends a weekly session on the day after it starts", async () => {
+      const row = await enrichedRow(
+        "Every Friday, 10pm - 2am. Free entry before 11pm, DJ all night.",
+      );
+      // Fri 8 Jan 22:00 SGT to Sat 9 Jan 02:00 SGT, after the run that stores it.
+      expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
+      expect(row.end_time).toBe("2027-01-08T18:00:00.000Z");
+      expect(Date.parse(row.end_time)).toBeGreaterThan(RUN.getTime());
+    });
+
+    it("ends the last dated session on the day after that session starts", async () => {
+      const row = await enrichedRow(
+        "Join us on 8 Jan 2027, 10pm - 2am and again on 15 Jan 2027, 10pm - 2am.",
+      );
+      // Fri 8 Jan 22:00 SGT to the last session's end, Sat 16 Jan 02:00 SGT.
+      expect(row.start_time).toBe("2027-01-08T14:00:00.000Z");
+      expect(row.end_time).toBe("2027-01-15T18:00:00.000Z");
+    });
   });
 
   // ----------------------------------------------------------------
@@ -1282,9 +946,7 @@ describe("scrapeEventbrite", () => {
       // The search call must include expand=ticket_availability somewhere —
       // either in the URL query string or in the JSON body — so the response
       // carries minimum_ticket_price / maximum_ticket_price out of the box.
-      const postCall = mockFetch.mock.calls.find(
-        (c: [string, RequestInit?]) => c[1]?.method === "POST",
-      );
+      const postCall = mockFetch.mock.calls.find((c) => c[1]?.method === "POST");
       expect(postCall).toBeDefined();
       const [postUrl, postOpts] = postCall as [string, RequestInit];
       const bodyStr = typeof postOpts.body === "string" ? postOpts.body : "";
@@ -1295,7 +957,7 @@ describe("scrapeEventbrite", () => {
 
     it("extracts cost-only price + currency via per-event ticket_classes endpoint", async () => {
       // Issue: EB's ticket_availability.minimum_ticket_price is fee-inclusive
-      // (see fetchEventbritePrice doc). The user-visible cost lives in
+      // (see fetchEventbriteTickets doc). The user-visible cost lives in
       // ticket_classes[].cost.value (cents). This test pins that contract.
       const ev = [
         {
@@ -1410,9 +1072,7 @@ describe("scrapeEventbrite", () => {
 
       await scrapeEventbrite();
       // No per-event /events/free-1 fetch should fire — free events skip enrichment
-      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
-        c[0].includes("/events/free-1/"),
-      );
+      const enrichCall = mockFetch.mock.calls.find((c) => c[0].includes("/events/free-1/"));
       expect(enrichCall).toBeUndefined();
 
       const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
@@ -1465,7 +1125,7 @@ describe("scrapeEventbrite", () => {
     // After the fee-inclusive bug fix: paid events ALWAYS trigger a
     // per-event ticket_classes fetch, even when search-API exposed a price.
     // Reason: search-API price is fee-inclusive (cost + EB service fee)
-    // and unsafe — see fetchEventbritePrice docstring.
+    // and unsafe — see fetchEventbriteTickets docstring.
     it("ALWAYS re-enriches paid events via per-event fetch (search price is fee-inclusive)", async () => {
       const paidWithSearchPrice = [
         {
@@ -1509,7 +1169,7 @@ describe("scrapeEventbrite", () => {
 
       await scrapeEventbrite();
       // Per-event call MUST have fired
-      const enrichCall = mockFetch.mock.calls.find((c: [string, RequestInit?]) =>
+      const enrichCall = mockFetch.mock.calls.find((c) =>
         c[0].includes("/events/fee-inclusive-1/"),
       );
       expect(enrichCall).toBeDefined();
@@ -1517,6 +1177,29 @@ describe("scrapeEventbrite", () => {
       const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
       expect(inserted[0].price_min).toBe(500);
       expect(inserted[0].price_max).toBe(1200);
+    });
+
+    // 310 events of the run of 2026-12-22 needed it, and the 60 past a cap of 250 were written
+    // with a null, which cleared the price that an earlier run had stored.
+    it("asks for the price of every paid event the two searches can return", async () => {
+      const found = Array.from({ length: 500 }, (_, i) => ({
+        ...sampleEvents[0],
+        id: `paid-${i}`,
+        is_free: false,
+      }));
+      mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => ({
+        ok: true,
+        json: async () =>
+          opts?.method === "POST"
+            ? makeSearchResponse(found, null)
+            : { is_free: false, ticket_classes: [{ cost: { value: 2500, currency: "SGD" } }] },
+      }));
+
+      await scrapeEventbrite();
+      const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+      expect(inserted.filter((ev: { price_min: unknown }) => ev.price_min === 25)).toHaveLength(
+        500,
+      );
     });
 
     it("filters out donation, hidden, and zero-cost ticket_classes", async () => {
@@ -1566,138 +1249,208 @@ describe("scrapeEventbrite", () => {
   });
 });
 
+// The real occurrence path: a multi-day run whose title reads as recurring
+// gets its description fetched (events/{id}/), the schedule in it lands in
+// raw_date_text, and the classifier, text parser and generator take it from
+// there. The search answers `results`; each events/{id}/ GET answers
+// `descriptions[id]`; anything else is a 404.
+function serveWithDescriptions(
+  results: Record<string, unknown>[],
+  descriptions: Record<string, string>,
+) {
+  mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+    if (opts?.method === "POST") {
+      return { ok: true, json: async () => makeSearchResponse(results, null) };
+    }
+    const id = /\/v3\/events\/([^/]+)\/\?/.exec(url)?.[1];
+    if (id && !url.includes("expand=ticket_classes") && descriptions[id] !== undefined) {
+      return { ok: true, json: async () => ({ description: { text: descriptions[id] } }) };
+    }
+    return { ok: false, status: 404 };
+  });
+}
+
+function pendingDates(row: Record<string, unknown>): string[] {
+  return ((row._pendingOccurrences ?? []) as { date: string }[]).map((o) => o.date);
+}
+
 describe("scrapeEventbrite occurrence integration", () => {
-  it("sets is_recurring and _pendingOccurrences for recurring events", async () => {
-    const recurringEvent = [
-      {
-        id: "occ-rec-1",
-        name: "Every Saturday Morning Run",
-        summary: "Weekly running group every Saturday",
-        start_date: "2026-04-01",
-        start_time: "07:00",
-        end_date: "2026-06-30",
-        end_time: "08:30",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/run.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
+  // The schedule parser dates "the next session" by the clock: pin it before
+  // each run.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
 
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(recurringEvent, null),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [6], // Saturday
-      startTime: "07:00",
-      endTime: "08:30",
-      startDate: "2026-04-01",
-      endDate: "2026-06-30",
-    });
-    mockGenerateOccurrences.mockReturnValue([
-      { date: "2026-04-04", start_time: "07:00", end_time: "08:30" },
-      { date: "2026-04-11", start_time: "07:00", end_time: "08:30" },
-    ]);
+  // #266, open: the description pass runs parseRecurringSchedule first, and a
+  // schedule with no dates in it sets end_time to the FIRST session, so the
+  // occurrence window below is one day long. The three runs here pin that.
+  // With the end left at the API's, the old mocked-parser versions of these
+  // tests expected 13 Saturdays, 51 days (9 Jan - 28 Feb) and 6 nights (4-9 Jan);
+  // the two cases after them pin those windows on a schedule with no end.
+  it("marks a weekly run recurring but, its end cut to the first session, gives it no sessions (#266, open)", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-rec-1",
+          name: "Every Saturday Morning Run",
+          summary: "Weekly running group every Saturday",
+          start_date: "2026-04-01",
+          start_time: "07:00",
+          end_date: "2026-06-30",
+          end_time: "08:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/run.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-rec-1": "Every Saturday, 7am to 8.30am. Meet at the park entrance." },
+    );
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
 
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
-    const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(inserted[0].is_recurring).toBe(true);
-    expect(inserted[0].recurrence_pattern).toBeTruthy();
-    const pending = (inserted[0] as Record<string, unknown>)._pendingOccurrences as Array<{
-      date: string;
-      start_time: string | null;
-      end_time: string | null;
-    }>;
-    expect(pending).toBeDefined();
-    expect(pending).toHaveLength(2);
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.is_recurring).toBe(true);
+    expect(row.raw_date_text).toBe(
+      "2026-04-01 07:00 | to 2026-06-30 08:30 | desc: Every Saturday, 7am to 8.30am. Meet at the park entrance.",
+    );
+    expect(row.recurrence_pattern).toBe(row.raw_date_text);
+    // 07:00-08:30 SGT on 1 Apr, the series start; the 30 Jun end is gone.
+    expect(row.start_time).toBe("2026-03-31T23:00:00.000Z");
+    expect(row.end_time).toBe("2026-04-01T00:30:00.000Z");
+    // No Saturday between 1 Apr and 1 Apr.
+    expect(pendingDates(row)).toEqual([]);
   });
 
-  it("bounds a weekday run with no dates in its text by the SGT days of start and end", async () => {
-    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan; 07:30 SGT on 28 Feb is 23:30 UTC on 27 Feb.
-    const dawnRun = [
-      {
-        id: "occ-dawn-1",
-        name: "Daily Dawn Run",
-        summary: "Run at dawn every day",
-        start_date: "2027-01-09",
-        start_time: "07:00",
-        end_date: "2027-02-28",
-        end_time: "07:30",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/dawn.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) =>
-      opts?.method === "POST"
-        ? { ok: true, json: async () => makeSearchResponse(dawnRun, null) }
-        : { ok: false, status: 404 },
+  it("gives a daily run one session, its end cut to the first (#266, open)", async () => {
+    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan. The occurrence window still
+    // takes the SGT day of start and end, which is now 9 Jan for both.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-dawn-1",
+          name: "Daily Dawn Run",
+          summary: "Run at dawn every day",
+          start_date: "2027-01-09",
+          start_time: "07:00",
+          end_date: "2027-02-28",
+          end_time: "07:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/dawn.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-dawn-1": "Every Monday to Sunday, 7am to 7.30am. All levels welcome." },
     );
-    const { generateOccurrences } = await vi.importActual<
-      typeof import("../../src/lib/occurrence-generator.js")
-    >("../../src/lib/occurrence-generator.js");
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      startTime: "07:00",
-      endTime: "07:30",
-    });
-    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
 
     await scrapeEventbrite();
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
+    expect(row.start_time).toBe("2027-01-08T23:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-08T23:30:00.000Z");
+    expect(pendingDates(row)).toEqual(["2027-01-09"]);
+  });
+
+  it("gives a nightly run one night, its end cut to the first (#266, open)", async () => {
+    // Nightly 21:00 to 02:00 SGT, 4-10 Jan. The cut ends it at 02:00 after the
+    // first night. Until #344 that end was 02:00 on the START day, five hours
+    // before the first show, and no night was generated.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-night-1",
+          name: "Nightly Late Show",
+          summary: "A late show every night",
+          start_date: "2027-01-04",
+          start_time: "21:00",
+          end_date: "2027-01-10",
+          end_time: "02:00",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/night.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-night-1": "Every Monday to Sunday, 9pm to 2am." },
+    );
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
+
+    await scrapeEventbrite();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-04T18:00:00.000Z");
+    expect(row.is_recurring).toBe(true);
+    expect(pendingDates(row)).toEqual(["2027-01-04"]);
+  });
+
+  // A schedule with a start and no end leaves end_time as the API gave it, so
+  // the occurrence window runs from the SGT day of the start to the SGT day the
+  // last session starts (`lastSessionDate`).
+  it("bounds a daily run whose schedule gives no end by the SGT days of the API's start and end", async () => {
+    // 07:00 SGT on 9 Jan is 23:00 UTC on 8 Jan; 07:30 SGT on 28 Feb is 23:30
+    // UTC on 27 Feb. Reading either day in UTC loses a session.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-dawn-2",
+          name: "Daily Dawn Run",
+          summary: "Run at dawn every day",
+          start_date: "2027-01-09",
+          start_time: "07:00",
+          end_date: "2027-02-28",
+          end_time: "07:30",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/dawn.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-dawn-2": "Mon - Sun, 7am. All levels welcome, meet at the park entrance." },
+    );
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
+
+    await scrapeEventbrite();
+
+    const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    expect(row.start_time).toBe("2027-01-08T23:00:00.000Z");
+    expect(row.end_time).toBe("2027-02-27T23:30:00.000Z");
+    const dates = pendingDates(row);
     expect(dates[0]).toBe("2027-01-09");
     expect(dates.at(-1)).toBe("2027-02-28");
     expect(dates).toHaveLength(51);
   });
 
-  it("ends a nightly run on the SGT day its last session starts, not the day it ends", async () => {
-    // Nightly 21:00 to 02:00 SGT; the last show starts Sat 9 Jan and ends Sun 10 Jan 02:00.
-    const nightlyRun = [
-      {
-        id: "occ-night-1",
-        name: "Nightly Late Show",
-        summary: "A late show every night",
-        start_date: "2027-01-04",
-        start_time: "21:00",
-        end_date: "2027-01-10",
-        end_time: "02:00",
-        is_free: true,
-        image: { url: "https://img.evbuc.com/night.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-    mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) =>
-      opts?.method === "POST"
-        ? { ok: true, json: async () => makeSearchResponse(nightlyRun, null) }
-        : { ok: false, status: 404 },
+  it("ends a nightly run whose schedule gives no end on the SGT day its last night starts", async () => {
+    // 21:00 SGT nightly, the API's end 02:00 SGT on 10 Jan: the last night
+    // starts on 9 Jan, so 4-9 Jan is 6 nights, not 7.
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-night-2",
+          name: "Nightly Late Show",
+          summary: "A late show every night",
+          start_date: "2027-01-04",
+          start_time: "21:00",
+          end_date: "2027-01-10",
+          end_time: "02:00",
+          is_free: true,
+          image: { url: "https://img.evbuc.com/night.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-night-2": "Every Monday to Sunday, 9pm till late. Doors open at 8.30pm." },
     );
-    const { generateOccurrences } = await vi.importActual<
-      typeof import("../../src/lib/occurrence-generator.js")
-    >("../../src/lib/occurrence-generator.js");
-    mockShouldGenerate.mockReturnValue(true);
-    mockParseOccurrenceText.mockReturnValue({
-      weekdays: [0, 1, 2, 3, 4, 5, 6],
-      startTime: "21:00",
-      endTime: "02:00",
-    });
-    mockGenerateOccurrences.mockImplementationOnce(generateOccurrences);
+    vi.setSystemTime(new Date("2027-01-01T04:00:00Z"));
 
     await scrapeEventbrite();
 
     const [row] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    const dates = (row._pendingOccurrences as { date: string }[]).map((o) => o.date);
-    expect(dates).toEqual([
+    expect(row.start_time).toBe("2027-01-04T13:00:00.000Z");
+    expect(row.end_time).toBe("2027-01-09T18:00:00.000Z");
+    expect(pendingDates(row)).toEqual([
       "2027-01-04",
       "2027-01-05",
       "2027-01-06",
@@ -1707,39 +1460,216 @@ describe("scrapeEventbrite occurrence integration", () => {
     ]);
   });
 
-  it("does not set is_recurring when shouldGenerateOccurrences returns false", async () => {
-    const singleEvent = [
-      {
-        id: "occ-single-1",
-        name: "One-time Gala Dinner",
-        summary: "Annual gala dinner",
-        start_date: "2026-05-20",
-        start_time: "19:00",
-        end_date: "2026-05-20",
-        end_time: "23:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/gala.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
+  it("gives no end to an event the API lists with no clock when its schedule names only the start (#551)", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-clockless-1",
+          name: "Sunday Sundowner",
+          summary: "Drinks by the bay",
+          start_date: "2026-05-10",
+          start_time: "08:00",
+          end_date: "2026-05-10",
+          end_time: "08:00",
+          is_free: true,
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      { "occ-clockless-1": "Every Sunday, 7pm. Meet us at the bar by the bay." },
+    );
+    vi.setSystemTime(new Date("2026-05-08T19:00:00Z"));
 
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return {
-          ok: true,
-          json: async () => makeSearchResponse(singleEvent, null),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
+    await scrapeEventbrite();
 
-    mockShouldGenerate.mockReturnValue(false);
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    expect(row.start_time).toBe("2026-05-10T11:00:00.000Z");
+    expect(row.end_time).toBeNull();
+    expect(row._pendingOccurrences).toEqual([
+      { date: "2026-05-10", start_time: "19:00", end_time: null },
+    ]);
+  });
+
+  it("does not set is_recurring for a single evening", async () => {
+    serveWithDescriptions(
+      [
+        {
+          id: "occ-single-1",
+          name: "One-time Gala Dinner",
+          summary: "Annual gala dinner",
+          start_date: "2026-05-20",
+          start_time: "19:00",
+          end_date: "2026-05-20",
+          end_time: "23:00",
+          is_free: false,
+          image: { url: "https://img.evbuc.com/gala.jpg" },
+          ticket_availability: { is_sold_out: false },
+        },
+      ],
+      {},
+    );
 
     const result = await scrapeEventbrite();
     expect(result.found).toBe(1);
     const inserted = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
     expect(inserted[0].is_recurring).toBeUndefined();
     expect((inserted[0] as Record<string, unknown>)._pendingOccurrences).toBeUndefined();
+  });
+});
+
+/**
+ * #581: a schedule names its next session by the clock, so in the last days of a run
+ * "Every Saturday" was a Saturday after the run, and an event that was over came back as
+ * one still to come. The listing here is a class from Mon 1 Jun to Tue 30 Jun 2026.
+ */
+describe("a described session after the listing's last day", () => {
+  afterEach(() => void vi.useRealTimers());
+
+  const sgt = (iso: string | null | undefined) =>
+    iso && new Date(Date.parse(iso) + 8 * 3_600_000).toISOString().slice(0, 16);
+
+  async function stored(now: string, description: string, listed: Record<string, unknown> = {}) {
+    const painting = {
+      id: "run-1",
+      name: "Weekly Painting Class",
+      summary: "Learn to paint",
+      start_date: "2026-06-01",
+      start_time: "10:00",
+      end_date: "2026-06-30",
+      end_time: "12:00",
+      is_free: true,
+      ticket_availability: { is_sold_out: false },
+      ...listed,
+    };
+    serveWithDescriptions([painting], { "run-1": `${description}. All materials provided.` });
+    vi.useFakeTimers({ now: new Date(`${now}+08:00`), toFake: ["Date"] });
+    await scrapeEventbrite();
+    const [row] = vi.mocked(upsertEvents).mock.calls[0][0];
+    return {
+      start: sgt(row.start_time),
+      end: sgt(row.end_time),
+      sessions: (row._pendingOccurrences ?? []).map((o) => `${o.date} ${o.start_time}`),
+      read: row.raw_date_text?.includes("desc:"),
+    };
+  }
+
+  const NIGHTS = { start_time: "22:00", end_date: "2026-06-27", end_time: "02:00" };
+  const ONE_DAY = { start_date: "2026-05-10", start_time: "08:00", end_date: "2026-05-10" };
+
+  it.each([
+    ["a Saturday", "2026-06-29T03:00", "Every Saturday, 7pm - 9pm", {}],
+    ["a morning that is still the last day in UTC", "2026-06-30T03:00", "Every Wednesday, 7am", {}],
+    [
+      "the day the run ends at 00:00",
+      "2026-06-29T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      { end_time: "00:00" },
+    ],
+    [
+      "the night of the day the last night ends",
+      "2026-06-27T01:00",
+      "Every Saturday, 10pm - 2am",
+      NIGHTS,
+    ],
+    [
+      "the week after an event of one day",
+      "2026-05-10T03:00",
+      "Every Saturday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: "08:00" },
+    ],
+    [
+      "a date it names for a later run",
+      "2026-06-29T03:00",
+      "20 Jun 2026, 7pm and 11 Jul 2026, 7pm",
+      {},
+    ],
+  ])("is not stored: %s", async (_, now, description, listed) => {
+    const api = { start_date: "2026-06-01", start_time: "10:00", end_date: "2026-06-30" };
+    const { start_date, start_time, end_date, end_time } = { ...api, end_time: "12:00", ...listed };
+
+    expect(await stored(now, description, listed)).toEqual({
+      start: `${start_date}T${start_time}`,
+      end: `${end_date}T${end_time}`,
+      sessions: [],
+      read: false,
+    });
+  });
+
+  it.each([
+    [
+      "the last Saturday",
+      "2026-06-26T03:00",
+      "Every Saturday, 7pm - 9pm",
+      {},
+      ["2026-06-27T19:00", "2026-06-27T21:00"],
+    ],
+    [
+      "one on the last day, on that day",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      {},
+      ["2026-06-30T19:00", "2026-06-30T21:00"],
+    ],
+    [
+      "one on the last day that is still the day before in UTC",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7am - 8am",
+      {},
+      ["2026-06-30T07:00", "2026-06-30T08:00"],
+    ],
+    [
+      "the evening before a run ends at 00:00",
+      "2026-06-29T03:00",
+      "Every Monday, 7pm - 9pm",
+      { end_time: "00:00" },
+      ["2026-06-29T19:00", "2026-06-29T21:00"],
+    ],
+    [
+      "the night whose 2am ends the run",
+      "2026-06-26T03:00",
+      "Every Friday, 10pm - 2am",
+      NIGHTS,
+      ["2026-06-26T22:00", "2026-06-27T02:00"],
+    ],
+    [
+      "one on the only day of an event the API gives no closing time",
+      "2026-05-10T03:00",
+      "Every Sunday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: null },
+      ["2026-05-10T19:00", "2026-05-10T21:00"],
+    ],
+    [
+      "one on the last day of a run listed without times",
+      "2026-06-30T03:00",
+      "Every Tuesday, 7pm - 9pm",
+      { start_time: "00:00", end_time: "00:00" },
+      ["2026-06-30T19:00", "2026-06-30T21:00"],
+    ],
+    [
+      "one on the only day",
+      "2026-05-10T03:00",
+      "Every Sunday, 7pm - 9pm",
+      { ...ONE_DAY, end_time: "08:00" },
+      ["2026-05-10T19:00", "2026-05-10T21:00"],
+    ],
+  ])(
+    "is the next one while the run lasts: %s",
+    async (_, now, description, listed, [start, end]) => {
+      expect(await stored(now, description, listed)).toEqual({
+        start,
+        end,
+        sessions: [start.replace("T", " ")],
+        read: true,
+      });
+    },
+  );
+
+  it("is stored when the listing gives no last day", async () => {
+    const row = await stored("2026-06-29T03:00", "Every Saturday, 7pm - 9pm", {
+      start_time: "08:00",
+      end_date: undefined,
+    });
+
+    expect(row).toMatchObject({ start: "2026-07-04T19:00", end: "2026-07-04T21:00" });
   });
 });
 
@@ -1891,18 +1821,30 @@ describe("fetchImageUrl", () => {
     expect(result).toBe("https://img.evbuc.com/small.jpg");
   });
 
-  it("returns null when API returns non-ok", async () => {
+  // #289: a failed request rejects with the failure the run records, named by
+  // its url without the `?token=` that carries the API key.
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 404 });
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        status: 404,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Network error"));
 
-    const result = await fetchImageUrl("99999");
-    expect(result).toBeNull();
+    await expect(fetchImageUrl("99999")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/media/99999/",
+        error: "Network error",
+      },
+    });
   });
 
   it("returns null when response has neither url nor image_sizes", async () => {
@@ -1952,18 +1894,28 @@ describe("fetchEventbriteDescription", () => {
     expect(result).toBeNull();
   });
 
-  it("returns null when API returns non-ok", async () => {
+  it("rejects with the status when API returns non-ok", async () => {
     mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
 
-    const result = await fetchEventbriteDescription("evt-003");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-003")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-003/",
+        status: 500,
+      },
+    });
   });
 
-  it("returns null when fetch throws", async () => {
+  it("rejects with the error when fetch throws", async () => {
     mockFetch.mockRejectedValueOnce(new Error("Timeout"));
 
-    const result = await fetchEventbriteDescription("evt-004");
-    expect(result).toBeNull();
+    await expect(fetchEventbriteDescription("evt-004")).rejects.toMatchObject({
+      failure: {
+        source: "eventbrite",
+        url: "https://www.eventbriteapi.com/v3/events/evt-004/",
+        error: "Timeout",
+      },
+    });
   });
 
   it("calls the correct API URL with token", async () => {
@@ -2022,9 +1974,377 @@ describe("title-based end_date fix", () => {
     const endSGT = endDate.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
     expect(endSGT).toBe("2026-06-25");
   });
+
+  /** The end stored for a training that the API lists on 22 June 2026, 9am to 5pm. */
+  async function endOf(name: string) {
+    const training = {
+      id: "cohort-1",
+      name,
+      summary: "A training day",
+      start_date: "2026-06-22",
+      start_time: "09:00",
+      end_date: "2026-06-22",
+      end_time: "17:00",
+      is_free: true,
+      ticket_availability: { is_sold_out: false },
+    };
+    serveWithDescriptions([training], {});
+    await scrapeEventbrite();
+    return vi.mocked(upsertEvents).mock.calls[0][0][0].end_time;
+  }
+
+  // #582: a reunion of last year's cohort ended a year before it started, so it was
+  // over the moment it was listed.
+  it.each([
+    ["last year's cohort", "Teacher Training Reunion (22-25 June 2025 cohort)"],
+    ["the days before", "Teacher Training Reunion (18-21 June 2026 cohort)"],
+    ["days that end on the listed one", "Teacher Training (20-22 June 2026)"],
+  ])("keeps the API's end when the title names %s", async (_, name) => {
+    expect(await endOf(name)).toBe("2026-06-22T09:00:00.000Z");
+  });
+
+  // #611: the day was put into a date as it stood, which threw and lost every event of the run.
+  it.each(["Training (25-35 June 2026)", "Networking, Ages 30-45 June 2026"])(
+    "keeps the API's end when the title names a day the month does not have: %s",
+    async (name) => {
+      expect(await endOf(name)).toBe("2026-06-22T09:00:00.000Z");
+    },
+  );
+
+  it.each([
+    ["the day after", "Teacher Training (22-23 June 2026)", "2026-06-23T09:00:00.000Z"],
+    ["a range that starts later", "Teacher Training (24-25 June 2026)", "2026-06-25T09:00:00.000Z"],
+    ["a range next year", "Teacher Training (4-8 January 2027)", "2027-01-08T09:00:00.000Z"],
+  ])("ends on the last day that the title names: %s", async (_, name, end) => {
+    expect(await endOf(name)).toBe(end);
+  });
 });
 
-describe("eventbrite DeepSeek answer cache", () => {
+/**
+ * A description the parsers cannot read goes to DeepSeek. The real deepseek,
+ * answer-policy, cache and stats modules run: DeepSeek is stubbed at `fetch`
+ * and `deepseek_date_cache` lives in the PostgREST fake, so a second scrape
+ * finds what the first one stored.
+ */
+describe("a description only DeepSeek can read", () => {
+  // The prompt carries the event's title, the API's times and this text.
+  const DESCRIPTION =
+    "Join us for an evening of mystery and excitement. The show starts when the sun goes down. Location: Downtown Theatre, Singapore. Doors open early for VIP guests.";
+  // 08:00 SGT is midnight UTC, the API's placeholder for "no time".
+  const API_START = "2026-05-10T00:00:00.000Z";
+  const show = {
+    id: "ds-1",
+    name: "Mystery Night Show",
+    summary: "A mysterious show with no clear schedule info that is longer than twenty characters",
+    start_date: "2026-05-10",
+    start_time: "08:00",
+    end_date: "2026-05-10",
+    end_time: "08:00",
+    is_free: false,
+    image: { url: "https://img.evbuc.com/mystery.jpg" },
+    ticket_availability: { is_sold_out: false },
+  };
+
+  function answer(
+    confidence: number,
+    extracted: Partial<Record<"start_date" | "start_time" | "end_date" | "end_time", string>>,
+  ) {
+    return {
+      extracted: {
+        start_date: null,
+        start_time: null,
+        end_date: null,
+        end_time: null,
+        ...extracted,
+      },
+      is_reusable: false,
+      confidence,
+      rule: null,
+    };
+  }
+
+  let asked: number;
+  let deepseek: DeepSeekLedger;
+
+  /** One scrape of a listing that holds `event`; `reply` is DeepSeek's answer, or its HTTP status. */
+  async function scrape(
+    reply: ReturnType<typeof answer> | number,
+    event = show,
+    description = DESCRIPTION,
+  ) {
+    vi.mocked(upsertEvents).mockClear();
+    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
+      if (url === LLM_API_URL) {
+        asked++;
+        if (typeof reply === "number") return new Response("{}", { status: reply });
+        return Response.json({
+          choices: [{ finish_reason: "stop", message: { content: JSON.stringify(reply) } }],
+        });
+      }
+      if (opts?.method === "POST") return Response.json(makeSearchResponse([event], null));
+      if (url.includes(`/events/${event.id}/`)) {
+        return Response.json({ description: { text: description } });
+      }
+      return new Response("", { status: 404 });
+    });
+    expect(await scrapeEventbrite()).toMatchObject({ found: 1 });
+    return vi.mocked(upsertEvents).mock.calls[0][0][0];
+  }
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-25T04:00:00Z"));
+    vi.stubEnv("DEEPSEEK_API_KEY", "test-key");
+    vi.stubEnv("DEEPSEEK_MIN_INTERVAL_MS", "0");
+    vi.stubEnv("DEEPSEEK_RETRY_BASE_MS", "1");
+    vi.stubEnv("SKIP_DEEPSEEK", "");
+    _resetDeepSeekThrottle();
+    deepseek = await deepseekLedger();
+    resetAutoFixBuffer();
+    asked = 0;
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllEnvs();
+  });
+
+  /**
+   * Whatever DeepSeek fixes here has to show up in the digest.
+   *
+   * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
+   * and, further down the same email, two eventbrite date calls marked
+   * `resolved`. Those two events appear in no section of the digest at all,
+   * because `recordDateAutoResolved` had a single caller in `lib/autofix/date-backstop.ts`
+   * and eventbrite reaches DeepSeek by its own path. The live table holds 29
+   * eventbrite rows at `review_status = auto_resolved`, none of which was ever
+   * reported.
+   */
+  it("takes the start it reads, keeps the evidence and reports the fix to the digest", async () => {
+    const reply = answer(95, { start_date: "2026-05-10", start_time: "19:30" });
+
+    const row = await scrape(reply);
+
+    expect(asked).toBe(1);
+    expect(row.start_time).toBe("2026-05-10T11:30:00.000Z");
+    expect(row.review_status).toBe("auto_resolved");
+    expect(row.deepseek_response).toEqual(reply);
+    expect(row.raw_date_text).toBe(
+      `2026-05-10 08:00 | to 2026-05-10 08:00 | desc: ${DESCRIPTION.slice(0, 120)}`.trim(),
+    );
+    expect(drainAutoFix().date.autoResolved).toEqual([
+      {
+        title: "Mystery Night Show",
+        source: "eventbrite",
+        time: "2026-05-10T11:30:00.000Z",
+        ruleSaved: false,
+      },
+    ]);
+  });
+
+  it("takes both the start and the end when it reads both", async () => {
+    const row = await scrape(
+      answer(92, {
+        start_date: "2026-05-10",
+        start_time: "10:00",
+        end_date: "2026-05-11",
+        end_time: "17:00",
+      }),
+    );
+
+    expect(row.start_time).toBe("2026-05-10T02:00:00.000Z");
+    expect(row.end_time).toBe("2026-05-11T09:00:00.000Z");
+  });
+
+  /**
+   * #551: the API gives an event with no clock one instant for both times. A 7pm
+   * start read here left that 08:00 as the end, 11 hours before it, and
+   * `isEventOver` read the event as over from 08:00 of its own day.
+   */
+  it.each([
+    ["drops the 08:00 end before a start of 7pm", { start_time: "19:00" }, {}, null],
+    ["drops the 08:00 end of a start that really is 8am", { start_time: "08:00" }, {}, null],
+    [
+      "keeps the last day of a run",
+      { start_time: "19:00" },
+      { end_date: "2026-05-12" },
+      "2026-05-12T00:00:00.000Z",
+    ],
+    [
+      "keeps an end the API gives a clock",
+      { start_time: "19:00" },
+      { end_time: "22:00" },
+      "2026-05-10T14:00:00.000Z",
+    ],
+    [
+      "leaves an end with a clock alone, even one before the start it reads",
+      { start_time: "19:00" },
+      { end_time: "10:00" },
+      "2026-05-10T02:00:00.000Z",
+    ],
+    [
+      "keeps the API's 2am end of a night that starts at 10pm",
+      { start_time: "22:00" },
+      { end_date: "2026-05-11", end_time: "02:00" },
+      "2026-05-10T18:00:00.000Z",
+    ],
+    [
+      "keeps an 08:00 end that it reads after a 6am start",
+      { start_time: "06:00", end_date: "2026-05-10", end_time: "08:00" },
+      {},
+      API_START,
+    ],
+    [
+      "reads an end of 26:00, which is no time, as no end",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      {},
+      null,
+    ],
+    [
+      "keeps the API's 2am end next to an end of 26:00",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "26:00" },
+      { end_date: "2026-05-11", end_time: "02:00" },
+      "2026-05-10T18:00:00.000Z",
+    ],
+    [
+      "drops the 08:00 end of a run when the start is on its last day",
+      { start_time: "19:00" },
+      { start_date: "2026-05-08" },
+      null,
+    ],
+    [
+      "keeps the last day of a run when the end it reads is the 08:00 of the first",
+      { start_time: "22:00", end_date: "2026-05-10", end_time: "08:00" },
+      { end_date: "2026-05-31" },
+      "2026-05-31T00:00:00.000Z",
+    ],
+  ])("%s, bought or from the cache", async (_, read, listed, end_time) => {
+    const reply = answer(95, { start_date: "2026-05-10", ...read });
+    const expected = { start_time: toISOTimestamp("2026-05-10", read.start_time), end_time };
+
+    expect(await scrape(reply, { ...show, ...listed })).toMatchObject(expected);
+    expect(await scrape(reply, { ...show, ...listed })).toMatchObject(expected);
+    expect(asked).toBe(1);
+  });
+
+  // An end of 26:00 keeps the start (above). A start of 27:00 leaves nothing to take.
+  it("counts an answer with a start of 27:00 as a failed call", async () => {
+    const row = await scrape(answer(95, { start_date: "2026-05-10", start_time: "27:00" }));
+
+    expect(row.start_time).toBe(API_START);
+    expect(deepseek.calls().map((c) => c.outcome)).toEqual(["failed"]);
+  });
+
+  it("drops the 08:00 end that an answer cached before #551 carries", async () => {
+    const reply = answer(95, { start_date: "2026-05-10", start_time: "19:00" });
+    await scrape(reply);
+    db.rows("deepseek_date_cache")[0].end_time = "2026-05-10T00:00:00+00:00";
+
+    const row = await scrape(reply);
+
+    expect(asked).toBe(1);
+    expect(row.start_time).toBe("2026-05-10T11:00:00.000Z");
+    expect(row.end_time).toBeNull();
+  });
+
+  /** #581. The show is on 10 May only, so 11 May is no day of it, however sure the answer is. */
+  it.each([
+    ["the day after", {}, { start_date: "2026-05-11", start_time: "19:00" }],
+    [
+      "the evening of the day the night ends",
+      { end_date: "2026-05-11", end_time: "02:00" },
+      { start_date: "2026-05-11", start_time: "22:00" },
+    ],
+    [
+      "the week after, with an end",
+      { end_time: "22:00" },
+      {
+        start_date: "2026-05-17",
+        start_time: "19:00",
+        end_date: "2026-05-17",
+        end_time: "22:00",
+      },
+    ],
+    [
+      "the day after, with an end of 26:00, which is no time",
+      {},
+      { start_date: "2026-05-11", start_time: "19:00", end_date: "2026-05-11", end_time: "26:00" },
+    ],
+  ])("leaves the row as the API gave it when it reads %s", async (_, listed, read) => {
+    const event = { ...show, ...listed };
+    const asListed = {
+      start_time: API_START,
+      end_time: toISOTimestamp(event.end_date, event.end_time),
+      raw_date_text: "2026-05-10 08:00",
+    };
+
+    const bought = await scrape(answer(95, read), event);
+    expect(bought).toMatchObject(asListed);
+    expect(bought.review_status).toBeUndefined();
+    // The call log calls a 95 "resolved", so the digest says that it was not used.
+    expect(drainAutoFix().date).toMatchObject({
+      autoResolved: [],
+      needsReview: [{ title: show.name, source: "eventbrite", confidence: 95 }],
+    });
+
+    const cached = await scrape(answer(95, read), event);
+    expect(cached).toMatchObject(asListed);
+    expect(cached.review_status).toBeUndefined();
+    expect(drainAutoFix().date).toMatchObject({ autoResolved: [], needsReview: [] });
+    expect(asked).toBe(1);
+    expect(deepseek.stats().date_cache_hits_by_source).toEqual({ eventbrite: 1 });
+  });
+
+  // ActiveSG's Year-End Fiesta was listed on 27 Jan 2027, and its description says 27 Dec.
+  it("still takes a day before the one that the API lists", async () => {
+    const row = await scrape(answer(88, { start_date: "2026-04-10", start_time: "08:00" }));
+
+    expect(row.start_time).toBe("2026-04-10T00:00:00.000Z");
+    expect(row.review_status).toBe("auto_resolved");
+  });
+
+  it("keeps the API's start_time when it reads a date without a time", async () => {
+    const row = await scrape(answer(88, { start_date: "2026-05-10" }));
+
+    expect(row.start_time).toBe(API_START);
+    expect(row.review_status).toBe("auto_resolved");
+  });
+
+  // PR 6c — the row keeps what the API gave it and carries no retry flag:
+  // the occurrence backstop in upsertEvents asks again after the write.
+  it.each([
+    ["is unsure", answer(40, { start_date: "2026-05-10", start_time: "20:00" }), show],
+    [
+      "is unsure of a multi-day run",
+      answer(50, { start_date: "2026-05-10", start_time: "09:00" }),
+      {
+        ...show,
+        name: "Friday Yoga (every week)",
+        start_time: "09:00",
+        end_date: "2026-08-30",
+        end_time: "10:00",
+      },
+    ],
+    ["answers HTTP 500", 500, show],
+  ])("leaves the row as the API gave it when DeepSeek %s", async (_, reply, event) => {
+    const row = await scrape(reply, event);
+
+    expect(asked).toBeGreaterThan(0);
+    expect(row.start_time).toBe(toISOTimestamp(event.start_date, event.start_time));
+    expect(row.end_time).toBe(toISOTimestamp(event.end_date, event.end_time));
+    expect(row.review_status ?? null).toBeNull();
+    expect(drainAutoFix().date.autoResolved).toEqual([]);
+  });
+
+  it("leaves the row as the API gave it when no API key is set", async () => {
+    vi.stubEnv("DEEPSEEK_API_KEY", "");
+
+    const row = await scrape(answer(95, { start_date: "2026-05-10", start_time: "19:30" }));
+
+    expect(asked).toBe(0);
+    expect(row.start_time).toBe(API_START);
+    expect(row.review_status ?? null).toBeNull();
+  });
+
   /**
    * 2026-09-05: two calls for "Professional Business Networking Session with
    * BNI Ambitious Singapore" (992 + 1,267 tokens, both logged `resolved`), and
@@ -2032,324 +2352,98 @@ describe("eventbrite DeepSeek answer cache", () => {
    * the `confidence >= 80 && start_date` branch, so an answer that named no
    * usable time was thrown away and re-bought on the next scrape — and on
    * every scrape after that.
+   *
+   * The 70-79 band is the hole sistic's `fetchDetailTime` had (470d8199), here
+   * too: this path applies at 80, the cache floor was 80, so a 75 was billed,
+   * discarded, left no row, and was bought again on every scrape. The cached
+   * copy is gated exactly like a fresh one, and reaches the digest like one.
    */
-  it("remembers a confident 'no usable time' answer instead of re-buying it", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const noTime = {
-      extracted: { start_date: null, start_time: null, end_date: null, end_time: null },
-      is_reusable: false,
-      confidence: 95,
-      rule: null,
+  it.each<
+    [
+      string,
+      {
+        reply: ReturnType<typeof answer>;
+        event?: typeof show;
+        description?: string;
+      } & Partial<ScraperEvent>,
+    ]
+  >([
+    [
+      "a confident 'no usable time'",
+      {
+        reply: answer(95, {}),
+        event: {
+          ...show,
+          id: "no-time-1",
+          name: "Professional Business Networking Session with BNI Ambitious Singapore",
+          summary: "A networking session whose description never names a clock time at all",
+          start_date: "2026-09-10",
+          end_date: "2026-09-10",
+          image: { url: "https://img.evbuc.com/bni.jpg" },
+        },
+        description:
+          "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
+        start_time: "2026-09-10T00:00:00.000Z",
+        end_time: "2026-09-10T00:00:00.000Z",
+        review_status: null,
+      },
+    ],
+    [
+      "a 75, below the bar and not applied",
+      {
+        reply: answer(75, { start_date: "2026-05-10", start_time: "19:00" }),
+        start_time: API_START,
+        end_time: API_START,
+        review_status: null,
+      },
+    ],
+    [
+      "an 85, applied from the cache as well",
+      {
+        reply: answer(85, { start_date: "2026-05-10", start_time: "19:00" }),
+        start_time: "2026-05-10T11:00:00.000Z",
+        review_status: "auto_resolved",
+      },
+    ],
+    [
+      "an 85 that names the end too",
+      {
+        reply: answer(85, {
+          start_date: "2026-05-10",
+          start_time: "19:00",
+          end_date: "2026-05-10",
+          end_time: "22:00",
+        }),
+        start_time: "2026-05-10T11:00:00.000Z",
+        end_time: "2026-05-10T14:00:00.000Z",
+        review_status: "auto_resolved",
+      },
+    ],
+  ])("pays once for %s, and reads it the same way next time", async (_, c) => {
+    const { reply, event, description, ...expected } = c;
+    const read = async () => {
+      const row = await scrape(reply, event, description);
+      const { start_time, end_time, raw_date_text, review_status = null } = row;
+      return { start_time, end_time, raw_date_text, review_status, digest: drainAutoFix().date };
     };
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: vi.fn().mockResolvedValue(noTime),
-      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: noTime }),
-    }));
 
-    const midnightEvent = [
-      {
-        id: "no-time-1",
-        name: "Professional Business Networking Session with BNI Ambitious Singapore",
-        summary: "A networking session whose description never names a clock time at all",
-        start_date: "2026-09-10",
-        start_time: "08:00",
-        end_date: "2026-09-10",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/bni.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
+    const bought = await read();
+    expect(bought).toMatchObject(expected);
+    expect(asked).toBe(1);
 
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
-      }
-      if (typeof url === "string" && url.includes("/events/no-time-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    await scrapeEventbrite();
-
-    expect(mockPutCachedDate).toHaveBeenCalledWith("eventbrite", expect.any(String), {
-      startTime: null,
-      endTime: null,
-      confidence: 95,
-    });
-
-    vi.doUnmock("../../src/lib/deepseek.js");
+    expect(await read()).toEqual(bought);
+    expect(asked).toBe(1);
+    expect(deepseek.stats().date_cache_hits_by_source).toEqual({ eventbrite: 1 });
   });
 
-  it("spends no call when the cache already holds that no-time answer", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    // ONE spy behind both entry points. Asserting only on
-    // `callDeepSeekWithFailure` would pass vacuously against any code that
-    // still went through `callDeepSeek` — verified: this case passed against
-    // the unfixed source for exactly that reason.
-    const askedDeepSeek = vi.fn().mockResolvedValue({ response: null });
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: askedDeepSeek,
-      callDeepSeekWithFailure: askedDeepSeek,
-    }));
-    mockGetCachedDate.mockResolvedValue({
-      startTime: null,
-      endTime: null,
-      confidence: 95,
-      isRecurring: false,
-      occurrenceDates: null,
-    });
+  // A discarded answer reaches no digest section, so the call log's label is
+  // the only report of it and must use this path's own bar.
+  it("logs a 75 as low-confidence, not as resolved", async () => {
+    await scrape(answer(75, { start_date: "2026-05-10", start_time: "19:00" }));
 
-    const midnightEvent = [
-      {
-        id: "no-time-2",
-        name: "Professional Business Networking Session with BNI Ambitious Singapore",
-        summary: "The same series, one week later, same description, same missing clock time",
-        start_date: "2026-09-17",
-        start_time: "08:00",
-        end_date: "2026-09-17",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/bni.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
-      }
-      if (typeof url === "string" && url.includes("/events/no-time-2")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Join us for a productive networking session with local business owners. Bring plenty of business cards and an appetite for referrals.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    await scrapeEventbrite();
-
-    expect(askedDeepSeek).not.toHaveBeenCalled();
-    // Nothing new to store, either — the row is already there.
-    expect(mockPutCachedDate).not.toHaveBeenCalled();
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-});
-
-/**
- * The 70-79 band — the hole sistic's `fetchDetailTime` had (470d8199), here
- * too: this path applies at 80, the cache floor was 80, so a 75 was billed,
- * discarded, left no row, and was bought again on every scrape. Stored before
- * the gate now, and the cached copy gated exactly like a fresh one.
- */
-describe("eventbrite DeepSeek answer cache — the 70-79 band", () => {
-  const borderline = {
-    extracted: { start_date: "2026-09-10", start_time: "19:00", end_date: null, end_time: null },
-    is_reusable: false,
-    confidence: 75,
-    rule: null,
-  };
-  const midnightEvent = [
-    {
-      id: "borderline-1",
-      name: "Rooftop Sundowner Social",
-      summary: "An evening social whose description hints at a time but never states it plainly",
-      start_date: "2026-09-10",
-      start_time: "08:00",
-      end_date: "2026-09-10",
-      end_time: "08:00",
-      is_free: false,
-      image: { url: "https://img.evbuc.com/sundowner.jpg" },
-      ticket_availability: { is_sold_out: false },
-    },
-  ];
-
-  function serve() {
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
-      }
-      if (typeof url === "string" && url.includes("/events/borderline-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Catch the sunset with us on the rooftop. Drinks flow as the sun goes down over the bay, music until late.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-  }
-
-  async function startOf(): Promise<string> {
-    const { upsertEvents } = await import("../../src/lib/upsert.js");
-    const rows = vi.mocked(upsertEvents).mock.calls[0][0] as Array<Record<string, unknown>>;
-    return rows.find((e) => e.source_id === "borderline-1")!.start_time as string;
-  }
-
-  it("stores a 75 it does not apply, and asks with sistic-style applyFloor", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const asked = vi.fn().mockResolvedValue({ response: borderline });
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: asked,
-      callDeepSeekWithFailure: asked,
-    }));
-    serve();
-
-    await scrapeEventbrite();
-
-    expect(asked).toHaveBeenCalledWith(
-      "eventbrite",
-      expect.any(String),
-      expect.objectContaining({ title: "Rooftop Sundowner Social", applyFloor: 80 }),
-    );
-    expect(mockPutCachedDate).toHaveBeenCalledWith("eventbrite", expect.any(String), {
-      startTime: "2026-09-10T11:00:00.000Z",
-      endTime: null,
-      confidence: 75,
-    });
-    // Not applied: the API's own start stands.
-    expect(await startOf()).toBe("2026-09-10T00:00:00.000Z");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("a cached 75 spends no call and is still not applied", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const asked = vi.fn().mockResolvedValue({ response: borderline });
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: asked,
-      callDeepSeekWithFailure: asked,
-    }));
-    mockGetCachedDate.mockResolvedValue({
-      startTime: "2026-09-10T11:00:00+00:00",
-      endTime: null,
-      confidence: 75,
-      isRecurring: false,
-      occurrenceDates: null,
-    });
-    serve();
-
-    await scrapeEventbrite();
-
-    expect(asked).not.toHaveBeenCalled();
-    expect(mockPutCachedDate).not.toHaveBeenCalled();
-    expect(await startOf()).toBe("2026-09-10T00:00:00.000Z");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-
-  it("a cached 85 is still applied (old behaviour)", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const asked = vi.fn().mockResolvedValue({ response: borderline });
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: asked,
-      callDeepSeekWithFailure: asked,
-    }));
-    mockGetCachedDate.mockResolvedValue({
-      startTime: "2026-09-10T11:00:00+00:00",
-      endTime: null,
-      confidence: 85,
-      isRecurring: false,
-      occurrenceDates: null,
-    });
-    serve();
-
-    await scrapeEventbrite();
-
-    expect(asked).not.toHaveBeenCalled();
-    expect(await startOf()).toBe("2026-09-10T11:00:00.000Z");
-
-    vi.doUnmock("../../src/lib/deepseek.js");
-  });
-});
-
-/**
- * Whatever DeepSeek fixes here has to show up in the digest.
- *
- * 2026-09-05: subject line "6 auto-fixed", table listing six sportshub rows —
- * and, further down the same email, two eventbrite date calls marked
- * `resolved`. Those two events appear in no section of the digest at all,
- * because `recordDateAutoResolved` had a single caller in `lib/inline-autofix.ts`
- * and eventbrite reaches DeepSeek by its own path. The live table holds 29
- * eventbrite rows at `review_status = auto_resolved`, none of which was ever
- * reported.
- */
-describe("eventbrite date fixes reach the digest", () => {
-  it("reports a fresh DeepSeek resolution", async () => {
-    process.env.DEEPSEEK_API_KEY = "test-key";
-    const answer = {
-      confidence: 95,
-      extracted: {
-        start_date: "2026-05-10",
-        start_time: "19:30",
-        end_date: null,
-        end_time: null,
-      },
-    };
-    vi.doMock("../../src/lib/deepseek.js", () => ({
-      callDeepSeek: vi.fn().mockResolvedValue(answer),
-      callDeepSeekWithFailure: vi.fn().mockResolvedValue({ response: answer }),
-    }));
-
-    const midnightEvent = [
-      {
-        id: "report-1",
-        name: "Mystery Night Show",
-        summary: "A mysterious show with no clear schedule info that is longer than twenty chars",
-        start_date: "2026-05-10",
-        start_time: "08:00",
-        end_date: "2026-05-10",
-        end_time: "08:00",
-        is_free: false,
-        image: { url: "https://img.evbuc.com/mystery.jpg" },
-        ticket_availability: { is_sold_out: false },
-      },
-    ];
-
-    mockFetch.mockImplementation(async (url: string, opts?: RequestInit) => {
-      if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse(midnightEvent, null) };
-      }
-      if (typeof url === "string" && url.includes("/events/report-1")) {
-        return {
-          ok: true,
-          json: async () => ({
-            description: {
-              text: "Join us for an evening of mystery and excitement. The show starts when the sun goes down, doors open early for VIP guests.",
-            },
-          }),
-        };
-      }
-      return { ok: false, status: 404 };
-    });
-
-    const { drainAutoFix, resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
-    resetAutoFixBuffer();
-    await scrapeEventbrite();
-    const drained = drainAutoFix();
-
-    expect(drained.date.autoResolved).toEqual([
-      expect.objectContaining({ title: "Mystery Night Show", source: "eventbrite" }),
+    expect(deepseek.calls().map((c) => [c.title, c.outcome])).toEqual([
+      ["Mystery Night Show", "low-confidence"],
     ]);
-
-    vi.doUnmock("../../src/lib/deepseek.js");
   });
 });
 
@@ -2488,7 +2582,7 @@ describe("scrapeEventbrite location filter", () => {
 
     await scrapeEventbrite();
 
-    const post = mockFetch.mock.calls.find((c: [string, RequestInit?]) => c[1]?.method === "POST");
+    const post = mockFetch.mock.calls.find((c) => c[1]?.method === "POST");
     const body = JSON.parse(String(post![1]!.body));
     expect(body["expand.destination_event"]).toContain("primary_venue");
   });
@@ -2539,9 +2633,11 @@ describe("scrapeEventbrite location filter", () => {
     // Deliberate change: every run hit the old 3-page cap at exactly 150
     // results, a third of which were overseas rows this filter now discards.
     // Since 2026-12-01 there are two searches (place + keyword), 5 pages each.
+    let page = 0;
     mockFetch.mockImplementation(async (_url: string, opts?: RequestInit) => {
       if (opts?.method === "POST") {
-        return { ok: true, json: async () => makeSearchResponse([sgEvent], "next") };
+        const event = { ...sgEvent, id: `sg-${++page}` };
+        return { ok: true, json: async () => makeSearchResponse([event], "next") };
       }
       return { ok: false, status: 404 };
     });
@@ -2549,8 +2645,8 @@ describe("scrapeEventbrite location filter", () => {
     await scrapeEventbrite();
 
     const postBodies = mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)).event_search);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)).event_search);
     expect(postBodies.filter((b: { places?: string[] }) => b.places)).toHaveLength(5);
     expect(postBodies.filter((b: { q?: string }) => b.q === "Singapore")).toHaveLength(5);
   });
@@ -2595,8 +2691,8 @@ describe("scrapeEventbrite Singapore place search", () => {
   }
   function postBodies(): SearchBody[] {
     return mockFetch.mock.calls
-      .filter((c: [string, RequestInit?]) => c[1]?.method === "POST")
-      .map((c: [string, RequestInit?]) => JSON.parse(String(c[1]!.body)) as SearchBody);
+      .filter((c) => c[1]?.method === "POST")
+      .map((c) => JSON.parse(String(c[1]!.body)) as SearchBody);
   }
 
   it("runs a search scoped to Singapore's place id, with no keyword", async () => {

@@ -26,6 +26,7 @@
  * caught up (a simulated week put the same 4 on all 7 posts). Recency is what
  * makes consecutive posts differ.
  */
+import { dayDiff } from "../lib/dates/sgt-time.js";
 import { THEMES, type Platform } from "./types.js";
 
 /** Every theme's own words — a title's shape is what is left without them. */
@@ -40,14 +41,15 @@ export const SLIDE_TEMPLATES: readonly string[] = [
 ];
 
 /** Cover templates, keyed as Phase A's `cover_template`. */
-export const COVER_TEMPLATES: readonly string[] = [
+export const COVER_TEMPLATES = [
   "C02-grid-overlay",
   "C03-duotone-type",
   "C04-editorial-masthead",
   "C05-programme-listing",
   "C06-photo-grid-stacked",
   "C07-swiss-color-block",
-];
+] as const;
+export type CoverKey = (typeof COVER_TEMPLATES)[number];
 
 /** Designers write either the key or the thumbnail name into selection.json. */
 const COVER_THUMB: Record<string, string> = {
@@ -176,10 +178,6 @@ export function coverKey(t: string): string | null {
   if (COVER_THUMB[t]) return COVER_THUMB[t];
   const m = /^(C0\d)(?:-|$)/.exec(t);
   return m ? (COVER_TEMPLATES.find((c) => c.startsWith(m[1])) ?? null) : null;
-}
-
-function dayDiff(a: string, b: string): number {
-  return Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000);
 }
 
 const SEPARATORS: Record<string, string> = {
@@ -403,7 +401,7 @@ export function checkVariety(
       if (open.length >= 4 && openingClause(n.body) === open)
         errs.push(`opening line repeats ${at(n)}`);
       if (close.length >= 4 && closingLine(n.body) === close)
-        errs.push(`closing line repeats ${at(n)} — reword the CTA (keep sgtoday.sg)`);
+        errs.push(`closing line repeats ${at(n)} — reword the CTA (no web address)`);
     }
     if (plan) {
       if (!post.bodyStyle) errs.push(`post.json body_style missing (plan: "${plan.body_style}")`);

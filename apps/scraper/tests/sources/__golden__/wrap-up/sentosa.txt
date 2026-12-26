@@ -1,0 +1,27 @@
+=== a good day
+upsertEvents: show-1, show-2
+reportAbandonedRows of sentosa: listed show-1, show-2; read 3 of 3 event pages; not written none
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: show-1
+reportAbandonedRows of sentosa: listed show-1; read 1 of 2 event pages; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the sitemap fails and the API answers
+upsertEvents: sen-1, sen-2, sen-3
+reportAbandonedRows of sentosa: listed sen-1, sen-2, sen-3; read 0 of null event pages; not written none
+database: update events
+returns {"found":3,"created":3,"updated":0}
+
+=== the sitemap fails and the API refuses
+upsertEvents: sen-1
+reportAbandonedRows of sentosa: listed sen-1; read 0 of null event pages; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: show-1, show-2
+throws UpsertEventsError: upsertEvents failed: no

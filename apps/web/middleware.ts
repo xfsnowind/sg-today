@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import createIntlMiddleware from "next-intl/middleware";
 import { routing } from "./i18n/routing";
+import { COOKIE_DEFAULT_KEY } from "@/lib/consent-state";
 import { isMarkdownSupportedPath, markdownRewriteTarget } from "@/lib/markdown/paths";
 
 const STRICT_CONSENT_COUNTRIES = new Set([
@@ -38,7 +39,6 @@ const STRICT_CONSENT_COUNTRIES = new Set([
   "CH",
 ]);
 
-const COOKIE_NAME = "sg-consent-default";
 const ONE_WEEK_SECONDS = 60 * 60 * 24 * 7;
 
 const intlMiddleware = createIntlMiddleware(routing);
@@ -94,7 +94,7 @@ export function middleware(req: NextRequest): NextResponse {
   ).toUpperCase();
   const value = STRICT_CONSENT_COUNTRIES.has(country) ? "denied" : "granted";
   res.cookies.set({
-    name: COOKIE_NAME,
+    name: COOKIE_DEFAULT_KEY,
     value,
     path: "/",
     sameSite: "lax",
@@ -111,8 +111,7 @@ export function middleware(req: NextRequest): NextResponse {
   res.headers.append("Link", '</llms.txt>; rel="describedby"; type="text/markdown"');
 
   // 6) Keep *.pages.dev hosts out of search indexes. That covers PR preview
-  //    deployments (created by the Cloudflare Pages GitHub integration —
-  //    dashboard-side, not a workflow in this repo) AND the bare
+  //    deployments (.github/workflows/preview.yml) AND the bare
   //    sg-today.pages.dev production alias — both serve the same content as
   //    the canonical sgtoday.sg. Cloudflare does NOT stamp X-Robots-Tag on
   //    preview deployments (verified against a live preview 2026-07-06,
@@ -128,6 +127,6 @@ export function middleware(req: NextRequest): NextResponse {
 
 export const config = {
   matcher: [
-    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|feed.xml|data-sources.txt|sg-icon|opengraph-image|twitter-image|apple-icon|icon|manifest).*)",
+    "/((?!api|_next/static|_next/image|admin|favicon|llms.txt|robots.txt|sitemap.xml|feed.xml|data-sources.txt|sg-icon|opengraph-image|apple-icon|icon|manifest).*)",
   ],
 };

@@ -5,7 +5,9 @@
 // Every function here exists because the same defect class reached the rendered
 // pixels and then cost one fix agent per renderer to undo.
 
-import { extractVenueFromDescription } from "./query.js";
+import { currencyPrefix, isSGTMidnight, paidBesideFree, type Event } from "@sg-today/types";
+import { FOREIGN_VENUE_TOKENS, namesForeignPlace } from "../lib/handlers/foreign-places.js";
+import type { SelectedEvent } from "./types.js";
 
 /** What a slide may print for price, and whether the free claim is licensed. */
 export type PriceFact = {
@@ -25,83 +27,29 @@ const HAS_AMOUNT = /\d/;
  * and `is_free: false` and a slide printed 免费 on a paid stadium tour. So
  * disagreement — in either direction — degrades to "unknown", and the caller
  * prints 详情见官网 / "See Official Page" rather than a number or a claim.
+ *
+ * "Free – $19" is no free claim but a paid price: the event has both tickets (#869). The text is
+ * in the language of the post, so that no slide has to translate it.
  */
-export function priceFact(e: { price?: string | null; is_free?: boolean }): PriceFact {
+export function priceFact(
+  e: { price?: string | null; is_free?: boolean },
+  language: "en" | "zh" = "en",
+): PriceFact {
   const raw = (e.price ?? "").trim();
   const isFree = e.is_free === true;
   const looksFree = raw !== "" && FREE_TEXT.test(raw);
+  const text =
+    language === "zh" ? raw.replace(/^free\b/i, "免费").replace(/^up to\b/i, "不超过") : raw;
 
-  if (isFree && looksFree) return { kind: "free", text: raw };
+  if (isFree && looksFree) return { kind: "free", text };
   if (isFree || looksFree) return { kind: "unknown", text: "" }; // the fields disagree
-  if (raw !== "" && HAS_AMOUNT.test(raw)) return { kind: "paid", text: raw };
+  if (raw !== "" && HAS_AMOUNT.test(raw)) return { kind: "paid", text };
   return { kind: "unknown", text: "" };
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Non-Singapore events
 // ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * Foreign place tokens that appear in a VENUE name. Overseas resale listings
- * reach the SISTIC feed (`axs-` ids) carrying their real venue.
- *
- * ADD freely. Do NOT extend this to titles: for the live-music theme, Japanese
- * and Korean acts playing Singapore are the norm, so a title match would drop
- * real events — "YOASOBI Asia Tour" at Singapore Indoor Stadium is exactly the
- * kind of pick the theme exists for.
- */
-const FOREIGN_VENUE_TOKENS = [
-  "yokohama",
-  "tokyo",
-  "osaka",
-  "nagoya",
-  "saitama",
-  "fukuoka",
-  "sapporo",
-  "kyoto",
-  "seoul",
-  "busan",
-  "incheon",
-  "taipei",
-  "kaohsiung",
-  "hong kong",
-  "macau",
-  "shanghai",
-  "beijing",
-  "guangzhou",
-  "shenzhen",
-  "chengdu",
-  "bangkok",
-  "jakarta",
-  "surabaya",
-  "manila",
-  "kuala lumpur",
-  "johor",
-  "penang",
-  "genting",
-  "hanoi",
-  "ho chi minh",
-  "phnom penh",
-  "sydney",
-  "melbourne",
-  "brisbane",
-  "perth",
-  "auckland",
-  "mumbai",
-  "delhi",
-  "bengaluru",
-  "dubai",
-  "london",
-  "paris",
-  "berlin",
-  "new york",
-  "los angeles",
-  "san francisco",
-  "seattle",
-  // Foreign halls whose names carry no city. "Ciputra Artpreneur Theater" is
-  // Jakarta (UNDERTALE Symphony, SISTIC, 2026-09-28 live-music).
-  "ciputra",
-];
 
 /**
  * A title that ENDS in a separator + foreign city — "… I Seattle", "… | Jakarta",
@@ -185,14 +133,12 @@ export function isNonSingapore(e: {
     // foreign city and cost us a local gig.
     (looksLikeVenue(extractVenueFromDescription(e.source, e.description)) ?? "") ||
     "";
-  const v = resolved.toLowerCase();
-  if (v.trim() === "") {
+  if (resolved.trim() === "") {
     // Unknown venue: keep it, do not guess — unless the title itself ends in
     // an explicit foreign-city label (see TRAILING_FOREIGN_LABEL).
     return TRAILING_FOREIGN_LABEL.test((e.title ?? "").trim());
   }
-  if (v.includes("singapore")) return false;
-  return FOREIGN_VENUE_TOKENS.some((t) => v.includes(t));
+  return !/singapore/i.test(resolved) && namesForeignPlace(resolved);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -200,14 +146,16 @@ export function isNonSingapore(e: {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Singapore place names and venue-type words in Chinese.
+ * Towns and venue-type words in Chinese. One of them is only PART of a venue's
+ * name, so it is translated only when the rest of the name is too: "体育场 Roar",
+ * "The 加冷 Beach Volleyball Court" and "Star 剧院" reached the slides (#897).
  *
  * A lookup rather than free-hand translation because free-hand got it wrong
  * three times in one run, and one of the "corrections" was itself wrong. ADD
  * entries freely; do not rewrite an existing one without checking the official
  * Chinese name (LTA / NLB / the venue's own site).
  */
-export const VENUE_ZH: Record<string, string> = {
+const VENUE_PARTS_ZH: Record<string, string> = {
   // Towns and planning areas. Longest match wins, so "Geylang East" must be
   // present alongside "Geylang".
   "Geylang East": "芽笼东",
@@ -251,10 +199,30 @@ export const VENUE_ZH: Record<string, string> = {
   Kovan: "高文",
   Tanjong: "丹戎",
   Harbourfront: "港湾",
-  // Whole venue names. A venue-type token alone half-translates a proper name
-  // ("Singapore 室内体育馆", "National 图书馆 Building" shipped 2026-10-02), so a
-  // name whose Chinese form is established goes in whole — being longer than
-  // any token inside it, it wins the scan.
+  // Venue-type words.
+  "Regional Library": "区域图书馆",
+  "Public Library": "公共图书馆",
+  "Indoor Stadium": "室内体育馆",
+  "Community Club": "民众俱乐部",
+  "Community Centre": "社区中心",
+  "Concert Hall": "音乐厅",
+  "National Gallery": "国家美术馆",
+  "National Museum": "国家博物馆",
+  "Botanic Gardens": "植物园",
+  "Science Centre": "科学馆",
+  "Art Museum": "美术馆",
+  Library: "图书馆",
+  Stadium: "体育场",
+  Theatre: "剧院",
+  Museum: "博物馆",
+};
+
+/**
+ * Whole venue names whose Chinese form is established. One of them stands on its
+ * own, so it may lead a longer line whose room stays in English
+ * ("滨海艺术中心 Recital Studio"). ADD entries by the same rule as above.
+ */
+const VENUE_NAMES_ZH: Record<string, string> = {
   "Singapore Indoor Stadium": "新加坡室内体育馆",
   "National Library Building": "国家图书馆大厦",
   "Victoria Theatre": "维多利亚剧院",
@@ -285,43 +253,21 @@ export const VENUE_ZH: Record<string, string> = {
   "Resorts World Convention Centre": "名胜世界会议中心",
   "Palawan Beach": "巴拉湾海滩",
   "Nanyang Neighbourhood Police Centre": "南洋邻里警署",
-  // No audited Chinese name: kept whole so the "Library" token below cannot
-  // half-translate it ("Central Arts 图书馆", 2026-12-13..19 batch).
-  "Central Arts Library": "Central Arts Library",
-  // Venue-type words. Longer phrases first for the same reason.
-  "Regional Library": "区域图书馆",
-  "Public Library": "公共图书馆",
-  "Indoor Stadium": "室内体育馆",
-  "Community Club": "民众俱乐部",
-  "Community Centre": "社区中心",
-  "Concert Hall": "音乐厅",
-  "National Gallery": "国家美术馆",
-  "National Museum": "国家博物馆",
-  "Botanic Gardens": "植物园",
   "Gardens by the Bay": "滨海湾花园",
-  "Science Centre": "科学馆",
-  "Art Museum": "美术馆",
   Esplanade: "滨海艺术中心",
-  Library: "图书馆",
-  Stadium: "体育场",
-  Theatre: "剧院",
-  Museum: "博物馆",
 };
+
+export const VENUE_ZH: Record<string, string> = { ...VENUE_PARTS_ZH, ...VENUE_NAMES_ZH };
 
 // Longest key first so "Geylang East" wins over "Geylang" and "Regional
 // Library" over "Library". Computed once, not per call.
-const VENUE_ZH_KEYS = Object.keys(VENUE_ZH).sort((a, b) => b.length - a.length);
+const longestFirst = (table: Record<string, string>) =>
+  Object.keys(table).sort((a, b) => b.length - a.length);
+const VENUE_ZH_KEYS = longestFirst(VENUE_ZH);
+const VENUE_NAME_KEYS = longestFirst(VENUE_NAMES_ZH);
 
-/**
- * Replace every known English place / venue-type token with its Chinese name,
- * leaving anything unknown exactly as it was.
- *
- * Leaving a name in English is the correct outcome for an unlisted venue — an
- * invented translation reads as authoritative and is how 加冷东 shipped for
- * Geylang East.
- */
-export function localizeVenueZh(venue: string): string {
-  if (!venue) return venue;
+/** `venue` with every known name, town and type word in Chinese, the rest as it was. */
+function translateTokens(venue: string): string {
   let out = "";
   let i = 0;
   outer: while (i < venue.length) {
@@ -338,4 +284,161 @@ export function localizeVenueZh(venue: string): string {
   // Token substitution leaves the spaces that separated English words; a
   // Chinese string does not want them.
   return out.replace(/(?<=[一-鿿])\s+(?=[一-鿿])/g, "");
+}
+
+/**
+ * The venue in Chinese: when every word of it is known, or else the known whole
+ * name it begins with, followed by the rest as the listing wrote it. Any other
+ * venue stays in English, whole.
+ *
+ * Leaving a name in English is the correct outcome for an unlisted venue — an
+ * invented translation reads as authoritative and is how 加冷东 shipped for
+ * Geylang East.
+ */
+export function localizeVenueZh(venue: string): string {
+  const translated = translateTokens(venue);
+  if (!/[A-Za-z]/.test(translated)) return translated;
+  const name = VENUE_NAME_KEYS.find((k) => venue.startsWith(k));
+  return name ? VENUE_NAMES_ZH[name] + venue.slice(name.length) : venue;
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// The strings a slide prints for a stored event
+// ─────────────────────────────────────────────────────────────────────────────
+
+const TIME_UNKNOWN = { en: "see official page for time", zh: "时间见官网" };
+
+/** "Sat, 7:30 pm". A listing with no time of day is stored at SGT midnight, and "12:00 am" is no fact (#897). */
+export function formatEventTime(isoTime: string, language: "en" | "zh" = "en"): string {
+  const d = new Date(isoTime);
+  const day = d.toLocaleDateString("en-SG", { weekday: "short", timeZone: "Asia/Singapore" });
+  if (isSGTMidnight(isoTime)) return `${day}, ${TIME_UNKNOWN[language]}`;
+  const time = d.toLocaleTimeString("en-SG", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZone: "Asia/Singapore",
+  });
+  return `${day}, ${time}`;
+}
+
+export function formatEventPrice(
+  isFree: boolean,
+  priceMin: number | null,
+  priceMax: number | null,
+  currency?: string | null,
+  source = "",
+): string {
+  const $ = currencyPrefix(currency);
+  // "$52.2" read as a typo on the 2026-10-07 family posts; cents get two digits.
+  const amt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2));
+  if (isFree) return "Free";
+  if (priceMin == null) return priceMax == null ? "Free" : `Up to ${$}${amt(priceMax)}`;
+  const paidPrice = paidBesideFree({
+    source,
+    is_free: isFree,
+    price_min: priceMin,
+    price_max: priceMax,
+  });
+  if (paidPrice !== null) return `Free – ${$}${amt(paidPrice)}`;
+  if (priceMax != null && priceMin !== priceMax) {
+    return `${$}${amt(priceMin)}–${$}${amt(priceMax)}`;
+  }
+  return `${$}${amt(priceMin)}`;
+}
+
+// Source-aware venue extraction from event.description.
+// Many scrapers don't populate venues table (events.venue_id is NULL) but
+// some encode the venue inside `description` in a recognisable shape. This
+// is social-only — we don't propagate back to the DB.
+//
+// Rules (all conservative — return null on doubt, falls back to "Singapore"):
+//   - sistic: description is a short address-like line (≤ 100 chars), used as-is
+//   - sportshub: description ends with " (Venue Name)" — capture the parens
+//   - onepa: description starts with "📍 Place (Venue CC)", and " — " before the
+//     summary if there is one. A row stored before #853 ends with " (Venue CC)",
+//     the shape of sportshub
+//   - nlb: description starts with "📍 Venue Name —"
+//   - eventbrite / esplanade / natgallery / gbtb: description is prose; skip
+export function extractVenueFromDescription(
+  source: string | null | undefined,
+  description: string | null | undefined,
+): string | null {
+  if (!description) return null;
+  const desc = description.trim();
+  if (!desc) return null;
+
+  if (source === "sistic") {
+    // Heuristic: a single short line (no period-ending sentence) → it's a place.
+    const firstLine = desc.split(/\r?\n/)[0]!.trim();
+    if (firstLine.length > 0 && firstLine.length <= 120 && !/[.!?]\s/.test(firstLine)) {
+      return firstLine;
+    }
+    return null;
+  }
+
+  if (source === "onepa") {
+    const m = desc.match(/^📍\s*(\S[^—]*?)\s*(?:—|$)/u);
+    if (m) return m[1]!;
+  }
+
+  if (source === "sportshub" || source === "onepa") {
+    // Last "(...)" near the end of the description.
+    const m = desc.match(/\(([^()]{3,80})\)\s*$/);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  if (source === "nlb") {
+    // "📍 Venue Name — rest of description"
+    const m = desc.match(/^📍\s*([^—\-\n]{3,120})\s*[—\-]/u);
+    if (m) return m[1]!.trim();
+    return null;
+  }
+
+  return null;
+}
+
+// Placeholder strings the scrapers occasionally write into events.venue
+// when the upstream source had no real value. Treat them the same as a
+// missing venue so layouts render the slide cleanly instead of stamping
+// "@ N/A" / "@ TBD" onto the page.
+const VENUE_PLACEHOLDERS = new Set(["n/a", "tbd", "tba", "tbc", "unknown", "none", "-", "—"]);
+
+function cleanVenue(v: string | null | undefined): string {
+  if (!v) return "";
+  const trimmed = v.trim();
+  if (!trimmed) return "";
+  if (VENUE_PLACEHOLDERS.has(trimmed.toLowerCase())) return "";
+  return trimmed;
+}
+
+/** The strings are in the language of the post, as in `priceFact`. */
+export function toSelectedEvent(event: Event, language: "en" | "zh" = "en"): SelectedEvent {
+  const venueFromTable = event.venue?.name ?? null;
+  const venueFromDescription = venueFromTable
+    ? null
+    : extractVenueFromDescription(event.source, event.description);
+  return {
+    title: event.title,
+    // Empty string when no venue can be extracted (or the scraped value is
+    // a placeholder like "N/A" / "TBD"). Was "Singapore", which every
+    // layout rendered as a generic "@ Singapore" stamp underneath events
+    // that already had Singapore everywhere on the slide. Layouts skip
+    // the venue render when this is empty.
+    venue: cleanVenue(venueFromTable) || cleanVenue(venueFromDescription) || "",
+    time: formatEventTime(event.start_time, language),
+    start_time: event.start_time,
+    price: formatEventPrice(
+      event.is_free,
+      event.price_min,
+      event.price_max,
+      event.currency,
+      event.source,
+    ),
+    category: event.category,
+    source_url: event.source_url ?? "",
+    image_url: event.image_url,
+    is_free: event.is_free,
+  };
 }

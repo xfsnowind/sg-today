@@ -1,69 +1,20 @@
-import { categorizeEvent } from "../lib/categorize.js";
-import { politeFetch } from "../lib/fetch.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { reportAbandonedRows } from "../lib/abandoned-rows.js";
-import { recordFetchFailure } from "../lib/fetch-failure-stats.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { type Collected, defineSource } from "../lib/run/source-run.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
 import { parseMandaiDateLabels } from "../lib/handlers/mandai.js";
 import { isLikelyMandaiEvent } from "../lib/handlers/mandai-filter.js";
 import { extractMandaiPrice } from "../lib/handlers/mandai-price.js";
-import { extractPriceProse } from "../lib/price-prose.js";
-import { tryPricePatterns } from "../lib/price-runner.js";
-import { applyPriceAutoFix } from "../lib/inline-autofix.js";
-import { hydratePriceAskState } from "../lib/price-ask-state.js";
-import { mapWithConcurrency, DEEPSEEK_CONCURRENCY } from "../lib/map-with-concurrency.js";
+import { enrichPriceFromProse } from "../lib/price/price-enrichment.js";
 import { resolveMandaiSourceUrl } from "../lib/handlers/mandai-source-url.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
 import type { ScraperEvent } from "@sg-today/types";
 
 const EVENTS_URL = "https://www.mandai.com/en/discover-mandai/events.html";
 const BASE_URL = "https://www.mandai.com";
 
-/**
- * Issue #6 / PR 6a — for events still missing price after the hardcoded
- * `extractMandaiPrice` path, try learned patterns from `price_patterns`,
- * then hand the snippet to `applyPriceAutoFix` (DeepSeek runs during
- * the scrape, subject to throttle + scrape-session dedup) instead of
- * writing `raw_price_text` and waiting for the 5:00 SGT cron.
- *
- * Exported so the focused unit test in
- * `tests/sources/mandai-price-fallback.test.ts` can drive it directly,
- * mirroring `enrichPriceFromPatterns` in `stb.ts`.
- */
-export async function enrichMandaiPriceFromPatterns(inserts: ScraperEvent[]): Promise<void> {
-  // Bounded parallelism: independent per event, and a `for await` here let one
-  // 5-minute DeepSeek timeout stall every remaining priceless card.
-  const priceTargets = inserts.flatMap((ev) => {
-    if (ev.price_min != null || ev.is_free || !ev.description) return [];
-    const prose = extractPriceProse(ev.description);
-    return prose ? [{ ev, prose }] : [];
-  });
-
-  // See the same call in stb.ts: these events were just built from the source
-  // page, so the "already asked" stamp only exists in the DB and has to be
-  // loaded before applyPriceAutoFix can act on it.
-  await hydratePriceAskState(
-    "mandai",
-    priceTargets.map(({ ev }) => ev),
-  );
-
-  await mapWithConcurrency(priceTargets, DEEPSEEK_CONCURRENCY, async ({ ev, prose }) => {
-    const learned = await tryPricePatterns("mandai", prose);
-    if (learned) {
-      ev.price_min = learned.min;
-      ev.price_max = learned.max;
-      ev.currency = learned.currency;
-      if (learned.isFree) ev.is_free = true;
-    } else {
-      await applyPriceAutoFix(ev, "mandai", prose);
-    }
-  });
-}
-
 const BROWSER_HEADERS = {
-  "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
-  "Accept-Language": "en-US,en;q=0.9",
 };
 
 export interface MandaiCard {
@@ -294,42 +245,62 @@ export function parseMandaiCards(html: string): MandaiParseResult {
   return { cards: [], source: "none", parseFailed: true };
 }
 
-/** Sentinel for the 403/429 bot-protection skip — see its throw site. */
-class CloudflareSkip extends Error {}
+/**
+ * Name the cards this run did not write, because their date label cannot be read
+ * (#594). A new card has no stored row that would show it. More than half of the
+ * cards is no typo, so that escalates, by the rule visitsg has.
+ */
+function reportUndatedCards(undated: string[], total: number): void {
+  if (undated.length === 0) return;
+  const formatChanged = undated.length * 2 > total;
+  const detail =
+    `${undated.length} of ${total} cards have no readable date label, ` +
+    (formatChanged
+      ? "more than half, so the date format likely changed and this run did not write them"
+      : "so this run did not write them");
+  const sample = undated.join("; ").slice(0, 300);
+  console.error(`[mandai] ${detail}: ${sample}`);
+  recordStructureWarning({
+    source: "mandai",
+    selector: "date label",
+    detail,
+    url: EVENTS_URL,
+    sample,
+    ...(formatChanged ? {} : { kind: "unwritten" as const }),
+  });
+}
 
-export async function scrapeMandai(): Promise<{ found: number; created: number; updated: number }> {
-  let html: string;
+export const scrapeMandai = defineSource({
+  source: "mandai",
+  listing: "complete",
+  collect: collectMandai,
+});
 
-  try {
-    const res = await politeFetch(EVENTS_URL, { headers: BROWSER_HEADERS });
-
-    if (res.status === 403 || res.status === 429) {
-      // Bot protection: no throw, so the run is not marked failed. But it is
-      // recorded, because a persistent block (heritage's CloudFront 403 to CI,
-      // 41 days) otherwise reads as "0 events". Like every non-404 listing
-      // refusal it escalates the digest subject the day it happens;
-      // health-history marks it NEW or N days running so a one-off can be told
-      // from a block. The sentinel lets it past the surrounding catch, which
-      // rethrows everything else.
-      recordFetchFailure({ source: "mandai", url: EVENTS_URL, status: res.status });
-      throw new CloudflareSkip(`HTTP ${res.status} (likely Cloudflare protected)`);
+async function collectMandai(): Promise<Collected | null> {
+  const page = await fetchTextRecorded("mandai", EVENTS_URL, {
+    headers: BROWSER_HEADERS,
+    // Bot protection: no throw, so the run is not marked failed. But it is
+    // recorded, because a persistent block (heritage's CloudFront 403 to CI,
+    // 41 days) otherwise reads as "0 events". Like every non-404 listing
+    // refusal it escalates the digest subject the day it happens;
+    // health-history marks it NEW or N days running so a one-off can be told
+    // from a block. Every other failure throws below, which fails the run.
+    record: (failure) => {
+      if (isRefusal(failure.status)) recordListingFailure(failure);
+    },
+  });
+  if (!page.ok) {
+    if (isRefusal(page.status)) {
+      console.warn(`[mandai] HTTP ${page.status} (likely Cloudflare protected) — skipping`);
+      return null;
     }
-
-    if (!res.ok) {
-      // A 4xx/5xx that is NOT the 403/429 Cloudflare case above is a real
-      // failure, not a quiet skip — surface it so the digest reports it.
-      throw new Error(`[mandai] HTTP ${res.status} fetching the events listing`);
-    }
-
-    html = await res.text();
-  } catch (err) {
-    if (err instanceof CloudflareSkip) {
-      console.warn(`[mandai] ${err.message} — skipping`);
-      return { found: 0, created: 0, updated: 0 };
-    }
-    // Rethrow: a swallowed network error is indistinguishable from "no events".
-    throw err instanceof Error ? err : new Error(`[mandai] Fetch error: ${err}`);
+    if (page.status) throw new Error(`[mandai] HTTP ${page.status} fetching the events listing`);
+    // A swallowed network error is indistinguishable from "no events".
+    throw page.cause instanceof Error
+      ? page.cause
+      : new Error(`[mandai] Fetch error: ${page.error}`);
   }
+  const html = page.body;
 
   if (!html || html.length < 500) {
     throw new Error(`[mandai] Empty or too-short listing response (${html?.length ?? 0} bytes)`);
@@ -357,6 +328,7 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
   // Every card the listing names, taken before the filters below: a card
   // dropped for an unreadable date label is still listed, not a slug change.
   const listed = new Set<string>();
+  const undated: string[] = [];
 
   for (const card of cards) {
     if (card.title?.trim()) listed.add(slugify(card.title.trim()));
@@ -377,7 +349,10 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     const sourceUrl = resolveMandaiSourceUrl(card);
 
     const dateResult = parseMandaiDateLabels(card.dateLabels, card.timeLabels);
-    if (!dateResult) continue;
+    if (!dateResult) {
+      undated.push(`${title}: ${JSON.stringify([card.dateLabels].flat()[0] ?? "")}`);
+      continue;
+    }
 
     const priceResult = extractMandaiPrice(description);
 
@@ -388,7 +363,6 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
       end_time: dateResult.end_time,
       is_recurring: dateResult.is_recurring,
       raw_date_text: dateResult.raw_date_text,
-      category: categorizeEvent(title, description),
       price_min: priceResult?.price_min ?? null,
       price_max: priceResult?.price_max ?? null,
       currency: "SGD",
@@ -404,22 +378,15 @@ export async function scrapeMandai(): Promise<{ found: number; created: number; 
     } satisfies ScraperEvent);
   }
 
+  reportUndatedCards(undated, undated.length + inserts.length);
   if (inserts.length === 0) {
-    return { found: 0, created: 0, updated: 0 };
+    return null;
   }
 
-  await enrichMandaiPriceFromPatterns(inserts);
+  await enrichPriceFromProse("mandai", inserts);
 
-  // Fault-isolated per-event occurrence persistence (round-4 M3). The prior
-  // bare loop let one upsertOccurrences throw abort every LATER event's
-  // occurrences in the batch — silently dropping recurring rows until the next
-  // slow-group run. The shared helper wraps each event in try/catch.
-  const { created, updated } = await upsertEvents(inserts, {
-    afterWrite: (written) => persistPendingOccurrences("mandai", written),
-  });
-
-  // One page holds the whole listing, so every card was seen.
-  await reportAbandonedRows("mandai", listed);
-
-  return { found: inserts.length, created, updated };
+  // One page holds the whole listing, so every card was seen. A listed card
+  // that yielded no event is watched, not abandoned (#419).
+  const written = new Set(inserts.map((e) => e.source_id));
+  return { events: inserts, unwritten: new Set([...listed].filter((id) => !written.has(id))) };
 }

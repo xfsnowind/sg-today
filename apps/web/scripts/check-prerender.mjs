@@ -2,7 +2,7 @@
 // Cloudflare Pages deploy. Runs at the end of `build:cf`, so it gates the
 // Deploy workflow (production) and the Cloudflare Git builds alike.
 //
-// Three failures it stops, each of which would otherwise deploy silently:
+// The failures it stops, each of which would otherwise deploy silently:
 //
 // 1. A page that should be prerendered fell back to per-request SSR. Every SSR
 //    hit renders inside the Pages Function, and on the Workers Free plan
@@ -16,9 +16,9 @@
 //    production /zh/events/* had English chrome until 2026-12-02. Two markers,
 //    because there are two paths: the nav's label comes from the layout's
 //    client messages, the browse-all hub's from the page's own server call.
-// 3. A data page built while Supabase was unreachable. The pages catch the
-//    error and render an empty list; per-request SSR made that one bad
-//    response, a prerender makes it the page until the next build.
+// 3. A data page with no events, on the pages that always have some. A read
+//    that fails stops `build:cf` before this (lib/prerender-read.ts, #567); this
+//    is for reads that succeed with nothing. A category page may be empty.
 // 4. A page whose SEO head is wrong: a canonical outside <head> (ignored by
 //    Google; /contact's was streamed into <body> until 2026-12-07), or in the
 //    wrong locale: a canonical that is not the page's own URL (every /zh page
@@ -30,11 +30,20 @@
 //    error. Prerendering moved that render from the edge (which had the
 //    Cloudflare Pages secret) into deploy.yml, which did not pass it: from
 //    2026-12-02 to 12-14 GA4 saw ~2 sessions a week, Cloudflare ~1.4k visits.
+// 6. A /zh page that links to an English page. A link a server component
+//    renders gets no locale from a request either: the related and browse-all
+//    <a>s (#352) and the server-rendered next-intl <Link>s on /zh/faq, about,
+//    privacy and contact (#353) all dropped the /zh prefix.
+// 7. A page that is shared without a picture, or on X with another page's
+//    title. Next replaces the layout's openGraph with the page's, picture
+//    included, and keeps the layout's twitter title on a page that sets none:
+//    until #831 every page had both faults. Every built page is read for this,
+//    not only the list below.
 //
 // Usage: node scripts/check-prerender.mjs [staticDir]   (default .vercel/output/static)
 //        node scripts/check-prerender.mjs --list        (print the expected routes)
 
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -92,9 +101,63 @@ function expectedCanonical(locale, p) {
   return `${BASE_URL}${locale === "en" ? "" : `/${locale}`}${p}`;
 }
 
+// Same-site paths with no locale: protocol-relative URLs, Next's assets, the
+// images, and any file with an extension (/feed.xml, /llms.txt). /admin is not
+// here: the site does not link to it from /zh.
+function isLocaleFree(href) {
+  const pathname = href.split(/[?#]/)[0];
+  return (
+    href.startsWith("//") ||
+    /^\/(?:_next|images)\//.test(pathname) ||
+    /\/[^/]*\.[a-z0-9]{2,5}$/i.test(pathname)
+  );
+}
+
+// Internal hrefs of the <a> tags, not of the RSC payload: that carries a client
+// <Link>'s href before the locale is added. Only a real href attribute counts
+// (whitespace before it), not data-href.
+function englishLinks(html) {
+  const hrefs = [...html.matchAll(/<a\s(?:[^>]*?\s)?href="(\/[^"]*)"/g)].map((m) => m[1]);
+  return [
+    ...new Set(hrefs.filter((href) => !/^\/zh(?:[/?#]|$)/.test(href) && !isLocaleFree(href))),
+  ];
+}
+
 function maxItemCount(html) {
   const counts = [...html.matchAll(/"numberOfItems":(\d+)/g)].map((m) => Number(m[1]));
   return counts.length ? Math.max(...counts) : 0;
+}
+
+function shareTagProblems(html, staticDir) {
+  const tag = (name) =>
+    html.match(new RegExp(`<meta (?:property|name)="${name}" content="([^"]*)"`))?.[1] ?? "(none)";
+  const problems = [];
+  for (const name of ["og:image", "twitter:image"]) {
+    // A picture that a function draws on request is not a file either.
+    const address = tag(name);
+    const inBuild =
+      address.startsWith(`${BASE_URL}/`) &&
+      existsSync(path.join(staticDir, new URL(address).pathname));
+    if (!inBuild) problems.push(`${name} is ${address}, not a file of this build at ${BASE_URL}`);
+  }
+  const title = html.match(/<title>([^<]*)<\/title>/)?.[1] ?? "";
+  if (!title.startsWith(tag("og:title"))) {
+    problems.push(`og:title is "${tag("og:title")}", not the page's own "${title}"`);
+  }
+  for (const name of ["title", "description"]) {
+    if (tag(`twitter:${name}`) !== tag(`og:${name}`)) {
+      problems.push(
+        `twitter:${name} is "${tag(`twitter:${name}`)}", og:${name} "${tag(`og:${name}`)}"`,
+      );
+    }
+  }
+  return problems;
+}
+
+function builtPages(staticDir) {
+  return readdirSync(staticDir, { recursive: true }).filter((file) =>
+    /^(?:en|zh)(?:\/.*)?\.html$/.test(file),
+  );
 }
 
 export function checkPrerender(staticDir) {
@@ -146,7 +209,16 @@ export function checkPrerender(staticDir) {
       if (!CJK.test(title)) {
         problems.push(`${route}: <title> is not Chinese — "${title}"`);
       }
+      const english = englishLinks(html);
+      if (english.length > 0) {
+        problems.push(`${route}: links to English pages without /zh: ${english.join(", ")}`);
+      }
     }
+  }
+  for (const file of builtPages(staticDir)) {
+    const html = readFileSync(path.join(staticDir, file), "utf8");
+    const page = file.slice(0, -".html".length);
+    problems.push(...shareTagProblems(html, staticDir).map((problem) => `${page}: ${problem}`));
   }
   return problems;
 }

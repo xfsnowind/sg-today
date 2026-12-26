@@ -33,26 +33,9 @@
  * from whether a rule actually came back rather than from date confidence.
  */
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
-const recordCallDetail = vi.fn();
-const recordDateCall = vi.fn();
-const recordPriceCall = vi.fn();
-
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCallDetail: (...a: unknown[]) => recordCallDetail(...a),
-  recordDateCall: (...a: unknown[]) => recordDateCall(...a),
-  recordPriceCall: (...a: unknown[]) => recordPriceCall(...a),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-}));
-
-// No cache/rule machinery is involved in these assertions; keep the module graph
-// small so a failure here is unambiguously about accounting.
-vi.mock("../../src/lib/deepseek-cache.js", () => ({
-  getCachedDeepSeekDate: vi.fn().mockResolvedValue(null),
-  putCachedDeepSeekDate: vi.fn().mockResolvedValue(undefined),
-}));
-
-/** One DeepSeek HTTP response with a usage block. */
+/** One DeepSeek HTTP response with a usage block: 100 in, 900 out. */
 function reply(body: unknown, usage = { prompt_tokens: 100, completion_tokens: 900 }) {
   return {
     ok: true,
@@ -70,11 +53,29 @@ const EXTRACTED = {
   is_reusable: true,
 };
 
+const RULE = {
+  pattern_name: "sistic_weekly",
+  regex_pattern: "Every",
+  extract_function: "return null;",
+  examples: ["Every Fri & Sat, 7pm"],
+};
+
+/** The call row a single-attempt call with `reply`'s default usage leaves in the digest. */
+function row(fields: { kind: string; title: string; outcome: string }) {
+  return {
+    source: "sistic",
+    ...fields,
+    usage: { prompt: 100, completion: 900, total: 1000 },
+    attempts: 1,
+  };
+}
+
 describe("phase-2 rule learning is accounted for as its own call kind", () => {
-  beforeEach(() => {
+  let deepseek: DeepSeekLedger;
+
+  beforeEach(async () => {
     vi.resetModules();
-    recordCallDetail.mockReset();
-    recordDateCall.mockReset();
+    deepseek = await deepseekLedger();
     process.env.DEEPSEEK_API_KEY = "test-key";
     // The process-wide throttle spaces request STARTS; a real 1s gap would make
     // this suite crawl and buys nothing here.
@@ -87,11 +88,8 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
   });
 
   it("logs a learnRule call as kind 'learn', not 'date'", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", {
       title: "dollar0926",
@@ -100,49 +98,47 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
 
     // Misfiled as `date`, this cost inflates the per-source date total and the
     // "Date (N calls)" line — the operator cannot see that extraction was cheap.
-    expect(recordCallDetail).toHaveBeenCalledWith(
-      expect.objectContaining({ source: "sistic", kind: "learn", title: "dollar0926" }),
-    );
+    expect(deepseek.calls()).toEqual([
+      row({ kind: "learn", title: "dollar0926", outcome: "resolved" }),
+    ]);
+    expect(deepseek.stats().token_usage_by_source).toEqual({
+      sistic: { learn: { calls: 1, prompt: 100, completion: 900, total: 1000 } },
+    });
   });
 
   it("still logs a plain extraction call as kind 'date'", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply(EXTRACTED)));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "26 Sep 2026, 7pm", { title: "dollar0926" });
 
-    expect(recordCallDetail).toHaveBeenCalledWith(expect.objectContaining({ kind: "date" }));
+    expect(deepseek.calls()).toEqual([
+      row({ kind: "date", title: "dollar0926", outcome: "resolved" }),
+    ]);
+    expect(deepseek.stats().date_calls_by_source).toEqual({ sistic: 1 });
+    expect(deepseek.stats().learn_calls_by_source).toEqual({});
   });
 
   it("reports a learn call that produced no rule as 'failed', not 'resolved'", async () => {
     // The model answered, and answered confidently — about the DATE. It returned
     // no rule, so this call bought nothing and must not read as a success.
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: null })));
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "one-off prose", { title: "love0926", learnRule: true });
 
-    const record = recordCallDetail.mock.calls[0]![0] as { outcome: string };
-    expect(record.outcome).not.toBe("resolved");
-    expect(record.outcome).toBe("failed");
+    expect(deepseek.calls()).toEqual([
+      row({ kind: "learn", title: "love0926", outcome: "failed" }),
+    ]);
   });
 
   it("reports a learn call that produced a rule as 'resolved'", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(
-          reply({ ...EXTRACTED, rule: { pattern_name: "sistic_weekly", regex_pattern: "Every" } }),
-        ),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "Every Fri & Sat, 7pm", { title: "ok", learnRule: true });
 
-    expect(recordCallDetail).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "learn", outcome: "resolved" }),
-    );
+    expect(deepseek.calls()).toEqual([row({ kind: "learn", title: "ok", outcome: "resolved" })]);
   });
 
   it("does not let a low date confidence mark a rule-bearing learn call low-confidence", async () => {
@@ -151,38 +147,35 @@ describe("phase-2 rule learning is accounted for as its own call kind", () => {
     // wrong thing entirely.
     vi.stubGlobal(
       "fetch",
-      vi
-        .fn()
-        .mockResolvedValue(reply({ ...EXTRACTED, confidence: 40, rule: { pattern_name: "p" } })),
+      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, confidence: 40, rule: RULE })),
     );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "lowconf", learnRule: true });
 
-    expect(recordCallDetail).toHaveBeenCalledWith(
-      expect.objectContaining({ kind: "learn", outcome: "resolved" }),
-    );
+    expect(deepseek.calls()).toEqual([
+      row({ kind: "learn", title: "lowconf", outcome: "resolved" }),
+    ]);
   });
 
   it("keeps counting a learn call against the quota tally, in the learn bucket", async () => {
-    // `recordDateCall` feeds `total_api_calls`, which the audit report reads as
+    // The per-kind counters feed `total_api_calls`, which the audit report reads as
     // "requests we spent". A learn call IS a billed request, so removing it from
     // that tally would trade one under-reporting bug for another.
     //
     // UPDATED 2026-09-05: the counter now takes the KIND, because filing every
     // kind under `date` is what let the digest credit gbtb with a date call it
     // never made (it was an occurrence call). The claim this case protects —
-    // "a learn call still counts as spend" — is unchanged and is pinned on the
-    // total itself by deepseek-call-kind-buckets.test.ts; here we only check
-    // that the call is still counted, under the right kind.
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: { pattern_name: "p" } })),
-    );
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    // "a learn call still counts as spend" — is unchanged: the call is counted
+    // in the total, under the learn bucket and not the date one.
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ ...EXTRACTED, rule: RULE })));
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
 
     await callDeepSeek("sistic", "raw", { title: "t", learnRule: true });
 
-    expect(recordDateCall).toHaveBeenCalledWith("sistic", "learn");
+    const stats = deepseek.stats();
+    expect(stats.learn_calls_by_source).toEqual({ sistic: 1 });
+    expect(stats.date_calls_by_source).toEqual({});
+    expect(stats.total_api_calls).toBe(1);
   });
 });

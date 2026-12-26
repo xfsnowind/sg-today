@@ -1,7 +1,6 @@
 "use client";
 
-import { Link, usePathname as useLocalePathname } from "@/i18n/navigation";
-import { usePathname } from "next/navigation";
+import { Link, usePathname } from "@/i18n/navigation";
 import { useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { SOCIAL_LINKS } from "@/lib/social-links";
@@ -12,14 +11,9 @@ import { SearchBar } from "./search-bar";
 import { LocaleSwitcher } from "./locale-switcher";
 
 interface NavProps {
-  // Optional. When passed (typically by `home-client`), search input feeds
-  // the page's local state so its loading overlay reads the new term
-  // immediately. When omitted (default — Nav lives in the root layout),
-  // SearchBar self-routes: in place on /exhibitions (?search= on the same
-  // path — that page filters client-side), to the locale-aware home page
-  // from anywhere else.
-  onSearch?: (query: string) => void;
-  initialSearch?: string;
+  // Set by a page that renders its own nav (<NotFoundPage>): its search box is
+  // unmounted when a search opens the home page.
+  leavesWithPage?: boolean;
 }
 
 // Instagram brand gradient — Instagram's own brand-asset spec (top-right
@@ -118,14 +112,9 @@ function SavedBadge() {
   );
 }
 
-export function Nav({ onSearch, initialSearch }: NavProps) {
+export function Nav({ leavesWithPage }: NavProps) {
   const t = useTranslations("nav");
-  // Skip rendering on /admin* — those routes have their own dedicated
-  // chrome (apps/web/app/admin/layout.tsx) and double-stacking would clash.
-  const pathname = usePathname();
-  // Before the early return — hooks must run unconditionally.
-  const page = useLocalePathname();
-  if (pathname?.startsWith("/admin")) return null;
+  const page = usePathname();
 
   // Hide the "Exhibitions" / "Concerts" link when the user is already on that
   // page — the link would point to the current page. Decided on the
@@ -150,7 +139,7 @@ export function Nav({ onSearch, initialSearch }: NavProps) {
             today
           </span>
         </Link>
-        <SearchBar onSearch={onSearch} initialValue={initialSearch} />
+        <SearchBar leavesWithPage={leavesWithPage} />
         <div className="flex items-center gap-3 shrink-0">
           <SavedBadge />
           <LocaleSwitcher variant="nav" />

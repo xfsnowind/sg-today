@@ -1,4 +1,4 @@
-import { sgtDayOf, type Event } from "@sg-today/types";
+import { isShowAhead, sgtDayOf, type Event } from "@sg-today/types";
 import { JUST_ON_SALE_DAYS } from "./concert-badge";
 
 /**
@@ -73,6 +73,9 @@ export function matchesConcertFilter(e: Event, key: ConcertFilterKey | null, now
   return sinceRelease <= JUST_ON_SALE_DAYS;
 }
 
+/** How many concerts "All" and each chip stand for. */
+export type ConcertCounts = Record<ConcertFilterKey | "all", number>;
+
 /** The non-chip axes a chip count must already respect. */
 export type ConcertScope = {
   /** Lowercased search term, matched against title and description. */
@@ -82,11 +85,53 @@ export type ConcertScope = {
   to?: string | null;
 };
 
+type ShowTimes = Pick<Event, "start_time" | "end_time">;
+
+/** The SGT day a performance starts on. */
+const dayOf = (p: ShowTimes) => sgtDayOf(new Date(p.start_time));
+
+/**
+ * A run's row dated at one of its performances: the card, the sort and the
+ * calendar export all read `start_time`. The row itself when it already is.
+ */
+function atPerformance(e: Event, p: ShowTimes): Event {
+  if (p.start_time === e.start_time) return e;
+  return { ...e, start_time: p.start_time, end_time: p.end_time, _occurrence_date: dayOf(p) };
+}
+
+/**
+ * The concerts still ahead at `now`, for a page that stays open while its clock
+ * moves (and for HTML built before tonight's show). The query dates a run at its
+ * next night, so once that night starts the row moves to the one after it, and
+ * the nights that started leave `_upcoming_performances`, or a date range would
+ * match them (#417). A concert with nothing ahead is dropped.
+ */
+export function upcomingConcerts(events: Event[], now: Date): Event[] {
+  const isAhead = (p: ShowTimes) => isShowAhead(p.start_time, now.getTime());
+  return events.flatMap((e) => {
+    if (isAhead(e)) return e;
+    const ahead = e._upcoming_performances?.filter(isAhead) ?? [];
+    if (ahead.length === 0) return [];
+    return { ...atPerformance(e, ahead[0]), _upcoming_performances: ahead };
+  });
+}
+
+/**
+ * The concert at its first performance on a day in the range, null when none is.
+ * A run's row is dated at its next night, so its later nights are read too.
+ */
+function atPerformanceInRange(e: Event, { from, to }: ConcertScope): Event | null {
+  const match = (e._upcoming_performances ?? [e]).find((p) => {
+    const day = dayOf(p);
+    return !(from && day < from) && !(to && day > to);
+  });
+  return match ? atPerformance(e, match) : null;
+}
+
 /** Apply every axis EXCEPT the chips. Shared so counts and the grid agree. */
 export function applyConcertScope(events: Event[], scope: ConcertScope): Event[] {
   let out = events;
-  if (scope.from) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) >= scope.from!);
-  if (scope.to) out = out.filter((e) => sgtDayOf(new Date(e.start_time)) <= scope.to!);
+  if (scope.from || scope.to) out = out.flatMap((e) => atPerformanceInRange(e, scope) ?? []);
   const q = scope.search?.trim().toLowerCase();
   if (q) {
     out = out.filter(
@@ -114,7 +159,7 @@ export function concertFilterCounts(
   events: Event[],
   now: Date,
   scope: ConcertScope = {},
-): Record<ConcertFilterKey, number> & { all: number } {
+): ConcertCounts {
   const scoped = applyConcertScope(events, scope);
   return {
     all: scoped.length,
@@ -123,3 +168,22 @@ export function concertFilterCounts(
     "has-tickets": scoped.filter((e) => matchesConcertFilter(e, "has-tickets", now)).length,
   };
 }
+
+/** The counts of lists that share no concert, as one. */
+export function addCounts(...lists: ConcertCounts[]): ConcertCounts {
+  const total = (key: keyof ConcertCounts) => lists.reduce((sum, counts) => sum + counts[key], 0);
+  return {
+    all: total("all"),
+    "opening-soon": total("opening-soon"),
+    "on-sale-recent": total("on-sale-recent"),
+    "has-tickets": total("has-tickets"),
+  };
+}
+
+/**
+ * How many concerts of each section the HTML of /concerts does not hold. Every number on
+ * the page adds them to the concerts it has, until the browser has read all of them (#881).
+ */
+export type ConcertsLeftOut = Record<"stadium" | "rest", ConcertCounts>;
+
+export const NO_CONCERTS_LEFT_OUT: ConcertsLeftOut = { stadium: addCounts(), rest: addCounts() };

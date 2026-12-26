@@ -10,29 +10,13 @@
  * Rendering is split from sending so the message can be asserted without a
  * network call.
  */
+import { sendResendEmail } from "@sg-today/integrations";
+import { formatSgtDayShort, formatSgtShort } from "@sg-today/types";
 import type { WorkflowRun } from "./plan.js";
 
 export interface Alert {
   subject: string;
   body: string;
-}
-
-const SGT_OFFSET_MS = 8 * 3600_000;
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** `Tue 8 Dec`, in SGT. Workers have no tz database, so offset by hand (SGT has no DST). */
-function sgtDay(epochMs: number): string {
-  const d = new Date(epochMs + SGT_OFFSET_MS);
-  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
-}
-
-/** `Tue 8 Dec 03:00`, in SGT. */
-function sgt(epochMs: number): string {
-  const d = new Date(epochMs + SGT_OFFSET_MS);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${sgtDay(epochMs)} ${hh}:${mm}`;
 }
 
 const actionsUrl = (repo: string) => `https://github.com/${repo}/actions/workflows/scraper.yml`;
@@ -59,12 +43,12 @@ interface Base {
 
 /** No run existed two hours after the slot. `dispatchError` null = the re-dispatch went through. */
 export function renderMissedAlert(a: Base & { dispatchError: string | null }): Alert {
-  const day = sgtDay(a.slot);
+  const day = formatSgtDayShort(a.slot);
   if (a.dispatchError === null) {
     return {
       subject: `⚠️ SG Today scraper did not start for ${day} — re-dispatched`,
       body: [
-        `The daily scrape for ${sgt(a.slot)} SGT had not started by ${sgt(a.now)} SGT:`,
+        `The daily scrape for ${formatSgtShort(a.slot)} SGT had not started by ${formatSgtShort(a.now)} SGT:`,
         `GitHub Actions had no run for it, queued or otherwise.`,
         ``,
         `The watchdog has dispatched it now. Today's digest arrives when that run`,
@@ -82,8 +66,8 @@ export function renderMissedAlert(a: Base & { dispatchError: string | null }): A
   return {
     subject: `🚨 SG Today scraper did not run for ${day} — re-dispatch FAILED`,
     body: [
-      `The daily scrape for ${sgt(a.slot)} SGT has not run, and the watchdog could`,
-      `not dispatch it at ${sgt(a.now)} SGT:`,
+      `The daily scrape for ${formatSgtShort(a.slot)} SGT has not run, and the watchdog could`,
+      `not dispatch it at ${formatSgtShort(a.now)} SGT:`,
       ``,
       `  ${a.dispatchError}`,
       ``,
@@ -113,10 +97,10 @@ const runLine = (r: WorkflowRun, now: number) =>
  */
 export function renderBackupOnlyAlert(a: Base & { runs: WorkflowRun[] }): Alert {
   return {
-    subject: `⚠️ SG Today scraper trigger did not dispatch for ${sgtDay(a.slot)} — the Actions backup ran instead`,
+    subject: `⚠️ SG Today scraper trigger did not dispatch for ${formatSgtDayShort(a.slot)} — the Actions backup ran instead`,
     body: [
-      `The daily scrape for ${sgt(a.slot)} SGT was started by the GitHub Actions backup`,
-      `schedule, not by the trigger worker. As of ${sgt(a.now)} SGT:`,
+      `The daily scrape for ${formatSgtShort(a.slot)} SGT was started by the GitHub Actions backup`,
+      `schedule, not by the trigger worker. As of ${formatSgtShort(a.now)} SGT:`,
       ``,
       ...a.runs.map((r) => runLine(r, a.now)),
       ``,
@@ -136,10 +120,10 @@ export function renderQueuedAlert(a: Base & { runs: WorkflowRun[]; triggered?: b
   const oldest = Math.min(...a.runs.map((r) => Date.parse(r.createdAt)));
   const hours = ((a.now - oldest) / 3600_000).toFixed(1);
   return {
-    subject: `⚠️ SG Today scraper queued ${hours}h without starting — ${sgtDay(a.slot)}`,
+    subject: `⚠️ SG Today scraper queued ${hours}h without starting — ${formatSgtDayShort(a.slot)}`,
     body: [
-      `The daily scrape for ${sgt(a.slot)} SGT was dispatched but GitHub Actions has`,
-      `not started it. As of ${sgt(a.now)} SGT:`,
+      `The daily scrape for ${formatSgtShort(a.slot)} SGT was dispatched but GitHub Actions has`,
+      `not started it. As of ${formatSgtShort(a.now)} SGT:`,
       ``,
       ...a.runs.map(
         (r) =>
@@ -159,9 +143,9 @@ export function renderQueuedAlert(a: Base & { runs: WorkflowRun[]; triggered?: b
 /** The watchdog could not list runs, so it cannot tell whether the day ran. */
 export function renderUnverifiedAlert(a: Base & { error: string }): Alert {
   return {
-    subject: `🚨 SG Today scraper watchdog cannot reach GitHub — ${sgtDay(a.slot)} unchecked`,
+    subject: `🚨 SG Today scraper watchdog cannot reach GitHub — ${formatSgtDayShort(a.slot)} unchecked`,
     body: [
-      `At ${sgt(a.now)} SGT the watchdog could not check whether the ${sgt(a.slot)} SGT`,
+      `At ${formatSgtShort(a.now)} SGT the watchdog could not check whether the ${formatSgtShort(a.slot)} SGT`,
       `scrape ran:`,
       ``,
       `  ${a.error}`,
@@ -194,23 +178,18 @@ export async function sendAlert(alert: Alert, env: SendAlertEnv): Promise<boolea
     );
     return false;
   }
-  // Called bare: Workers' fetch throws "Illegal invocation" with a `this`.
-  const fetchImpl = env.fetch ?? fetch;
   try {
-    const res = await fetchImpl("https://api.resend.com/emails", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
-      },
-      body: JSON.stringify({
+    const res = await sendResendEmail(
+      {
+        apiKey: env.RESEND_API_KEY,
         from: env.RESEND_FROM ?? "SG Today <onboarding@resend.dev>",
         to: env.ADMIN_EMAIL,
         subject: alert.subject,
         text: alert.body,
-      }),
-      signal: AbortSignal.timeout(10_000),
-    });
+        timeoutMs: 10_000,
+      },
+      env.fetch,
+    );
     if (!res.ok) {
       console.error(`[scraper-trigger] alert send failed: HTTP ${res.status}`, alert.subject);
       return false;

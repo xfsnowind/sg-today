@@ -25,27 +25,15 @@
  * with `price_min=null` despite the page showing a Price table.
  */
 
-import { FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE } from "./_price-base.js";
-
-const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
-const MAX_REASONABLE_PRICE = 5000;
-
-type Price = { min: number; max: number; currency: string; isFree: boolean };
-
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
-}
-
-function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+import {
+  AMOUNT as NUM,
+  asNumber,
+  FREE_ADMISSION_RE as SHARED_FREE_ADMISSION_RE,
+  MAX_REASONABLE_PRICE,
+  type PriceOrFree,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
 
 /**
  * Parse every application/ld+json block, silently skipping ones that don't
@@ -66,16 +54,7 @@ function extractJsonLdBlocks(html: string): unknown[] {
   return out;
 }
 
-function asNumber(v: unknown): number | null {
-  if (typeof v === "number") return Number.isFinite(v) ? v : null;
-  if (typeof v === "string") {
-    const n = Number.parseFloat(v);
-    return Number.isFinite(n) ? n : null;
-  }
-  return null;
-}
-
-function readOfferPrice(offer: unknown): Price | null {
+function readOfferPrice(offer: unknown): PriceOrFree | null {
   if (!offer || typeof offer !== "object") return null;
   const o = offer as Record<string, unknown>;
   const low = asNumber(o.lowPrice);
@@ -100,7 +79,7 @@ function readOfferPrice(offer: unknown): Price | null {
   return null;
 }
 
-function fromJsonLd(html: string): Price | null {
+function fromJsonLd(html: string): PriceOrFree | null {
   for (const block of extractJsonLdBlocks(html)) {
     const nodes = Array.isArray(block) ? block : [block];
     for (const node of nodes) {
@@ -133,7 +112,7 @@ function fromJsonLd(html: string): Price | null {
  */
 const PRICE_TABLE_RE = new RegExp(String.raw`\bPrice\b\s*:?\s*((?:\$\s*${NUM}\s*){1,12})`, "gi");
 
-function fromPriceTable(text: string): Price | null {
+function fromPriceTable(text: string): PriceOrFree | null {
   const tiers: number[] = [];
   for (const m of text.matchAll(PRICE_TABLE_RE)) {
     const run = m[1];
@@ -158,7 +137,7 @@ function fromPriceTable(text: string): Price | null {
  */
 const TICKETS_FROM_RE = new RegExp(String.raw`\bTickets?\s+from\s+\$\s*(${NUM})`, "gi");
 
-function fromTicketsFrom(text: string): Price | null {
+function fromTicketsFrom(text: string): PriceOrFree | null {
   const numbers: number[] = [];
   for (const m of text.matchAll(TICKETS_FROM_RE)) {
     const n = toNumber(m[1]);
@@ -174,13 +153,13 @@ function isFreeAdmission(text: string): boolean {
   return SHARED_FREE_ADMISSION_RE.test(text);
 }
 
-export function extractEsplanadePrice(html: string): Price | null {
+export function extractEsplanadePrice(html: string): PriceOrFree | null {
   if (!html) return null;
 
   const ld = fromJsonLd(html);
   if (ld) return ld;
 
-  const text = stripTags(html);
+  const text = stripPriceHtml(html);
   if (!text) return null;
 
   const table = fromPriceTable(text);

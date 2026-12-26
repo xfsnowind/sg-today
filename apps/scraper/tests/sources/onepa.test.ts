@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +16,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -22,8 +25,15 @@ const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
 import { scrapeOnePA, sgtFromUtcSlot, stripOnepaHtml } from "../../src/sources/onepa.js";
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
 
 const TOKEN = "anonymous.jwt.token";
 
@@ -79,7 +89,8 @@ function mockPage(items: unknown[]) {
     ok: true,
     json: () =>
       Promise.resolve({
-        Meta: { Page: 1, PageSize: items.length, TotalCount: items.length, TotalPages: 1 },
+        // No TotalPages: the walk ends at an empty page.
+        Meta: { Page: 1, PageSize: items.length },
         Items: items,
       }),
   };
@@ -185,7 +196,20 @@ describe("scrapeOnePA", () => {
     expect(ev.price_max).toBe(0);
   });
 
-  it("marks Cancelled events with status=cancelled and is_sold_out=true", async () => {
+  // #869: PA-Event-29128476, a pedal boat for hire. The site calls a price from 0 a free ticket.
+  it("leaves the lowest price unknown when it is 0 and the highest is not", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ MinPrice: 0, MaxPrice: 12 })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    // `null`, not a missing key: the upsert then clears a 0 of an earlier run.
+    expect(ev).toMatchObject({ is_free: false, price_min: null, price_max: 12 });
+  });
+
+  it("marks Cancelled events with is_sold_out=true", async () => {
     mockFetch
       .mockResolvedValueOnce(mockToken())
       .mockResolvedValueOnce(mockPage([makeEvent({ Cancelled: 1 })]))
@@ -372,6 +396,225 @@ describe("scrapeOnePA", () => {
     expect(ev.description).toContain("Tampines CC");
     expect(ev.description.length).toBeLessThanOrEqual(500);
   });
+
+  // #405 — 228 of 281 upcoming rows had "(Kampong Ubi CC)" as their whole
+  // description. The 📍 form is the one the event card already reads as a venue.
+  it.each([
+    ["missing", undefined],
+    ["empty", ""],
+    ["markup without text", "<p>&nbsp;</p>"],
+  ])("writes the venue with a 📍 marker when SummaryBox is %s", async (_case, SummaryBox) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe("📍 Studio A (Tampines CC)");
+  });
+
+  // Outlet is the community club that runs the event, Venue where it is held: a
+  // light-up bus tour of Tampines West CC starts in Orchard Rd.
+  it.each([
+    ["held elsewhere", "Orchard Rd ", "📍 Orchard Rd (Tampines CC)"],
+    ["names the club itself", "TAMPINES CC, MPH", "📍 TAMPINES CC, MPH"],
+    ["blank", " ", "📍 Tampines CC"],
+    ["only a dash", "-", "📍 Tampines CC"],
+  ])("writes where the event is held: venue %s", async (_case, Venue, description) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox: undefined, Venue })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe(description);
+  });
+
+  // #853: the bowling of The Frontier CC is in Bukit Batok, and its card named no place at all.
+  it.each([
+    [
+      "Westwood Bowl, Civil Service Club Bukit Batok Clubhouse",
+      "📍 Westwood Bowl, Civil Service Club Bukit Batok Clubhouse (Tampines CC) — " +
+        "Join us for a relaxing yoga session. (Tampines CC)",
+    ],
+    [
+      "Tampines CC, Level 2",
+      "📍 Tampines CC, Level 2 — Join us for a relaxing yoga session. (Tampines CC)",
+    ],
+    [undefined, "📍 Tampines CC — Join us for a relaxing yoga session. (Tampines CC)"],
+  ])("writes the place in front of a summary: venue %s", async (Venue, description) => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ Venue })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe(description);
+  });
+
+  it("cuts a long summary, never the place or the club", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ SummaryBox: "x".repeat(600) })]))
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    const end = " (Tampines CC)";
+    expect(ev.description).toBe(
+      `📍 Studio A (Tampines CC) — ${"x".repeat(500 - end.length)}${end}`,
+    );
+  });
+
+  it("keeps the 📍 marker for a venue: a summary that starts with one loses it", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(
+        mockPage([makeEvent({ SummaryBox: "<p>📍 Meet at the lobby. Lunch included.</p>" })]),
+      )
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBe(
+      "📍 Studio A (Tampines CC) — Meet at the lobby. Lunch included. (Tampines CC)",
+    );
+  });
+
+  it("has no description when there is neither a summary nor a venue", async () => {
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(
+        mockPage([makeEvent({ SummaryBox: undefined, Outlet: undefined, Venue: undefined })]),
+      )
+      .mockResolvedValueOnce(mockEmptyPage());
+
+    await scrapeOnePA();
+    const ev = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+    expect(ev.description).toBeNull();
+  });
+});
+
+/**
+ * #339 — the listing mixes two record shapes in one walk: the recording of
+ * 2026-12-22 has `"Cancelled": false, "Published": true` on pages 1-4 and 6,
+ * and `"Cancelled": 0, "Published": 1` on page 5. A cancelled event in the
+ * boolean shape (`true`) was written as an ordinary bookable one.
+ */
+describe("scrapeOnePA — a cancelled event in either record shape", () => {
+  const RECORDED = join(dirname(fileURLToPath(import.meta.url)), "../fixtures/recorded/onepa");
+
+  function recordedItem(file: string, id: string): { xp: Record<string, unknown> } {
+    const body = JSON.parse(readFileSync(join(RECORDED, file), "utf-8"));
+    return body.Items.find((i: { ID: string }) => i.ID === id);
+  }
+  const booleanShape = () =>
+    recordedItem(
+      "002-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "PA-Event-58886172",
+    );
+  const numericShape = () =>
+    recordedItem(
+      "006-www-onepa-gov-sg-api-carousels-recommendation-commerce-tile.json",
+      "PA-Event-38307536",
+    );
+
+  async function writtenSoldOut(item: { xp: Record<string, unknown> }, cancelled: unknown) {
+    item.xp.Cancelled = cancelled;
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([item]))
+      .mockResolvedValueOnce(mockEmptyPage());
+    await scrapeOnePA();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0].is_sold_out;
+  }
+
+  beforeEach(() => {
+    mockFetch.mockReset();
+    (upsertEvents as ReturnType<typeof vi.fn>).mockClear();
+  });
+
+  it("the recorded items are the two shapes", () => {
+    expect(booleanShape().xp).toMatchObject({ Cancelled: false, Published: true });
+    expect(numericShape().xp).toMatchObject({ Cancelled: 0, Published: 1 });
+  });
+
+  it("flags Cancelled: true in the boolean shape", async () => {
+    expect(await writtenSoldOut(booleanShape(), true)).toBe(true);
+  });
+
+  it("keeps Cancelled: false in the boolean shape bookable", async () => {
+    expect(await writtenSoldOut(booleanShape(), false)).toBe(false);
+  });
+
+  it("flags Cancelled: 1 in the numeric shape, as before", async () => {
+    expect(await writtenSoldOut(numericShape(), 1)).toBe(true);
+  });
+
+  it("keeps Cancelled: 0 in the numeric shape bookable, as before", async () => {
+    expect(await writtenSoldOut(numericShape(), 0)).toBe(false);
+  });
+});
+
+/**
+ * #404 — the card reads `is_sold_out`, but JSON-LD availability, the static
+ * list and the markdown read it only when `is_sold_out_known` is set. A
+ * cancelled event left the key out, so the card said "Sold out" while the
+ * crawler-facing outputs listed it as bookable with its price. Cancelled is
+ * an observation; not cancelled says nothing about places left, so it must
+ * not claim a known "available" (InStock) either.
+ */
+describe("onepa Cancelled is a known sold-out state (#404)", () => {
+  beforeEach(() => {
+    mockFetch.mockReset();
+    (upsertEvents as ReturnType<typeof vi.fn>).mockClear();
+  });
+
+  async function written(xp: Record<string, unknown>) {
+    const item = makeEvent(xp) as { xp: Record<string, unknown> };
+    for (const [k, v] of Object.entries(xp)) if (v === undefined) delete item.xp[k];
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([item]))
+      .mockResolvedValueOnce(mockEmptyPage());
+    await scrapeOnePA();
+    return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0][0];
+  }
+
+  it.each([1, true])("marks a cancelled event (Cancelled: %s) known sold out", async (flag) => {
+    const ev = await written({ Cancelled: flag });
+    expect(ev.is_sold_out).toBe(true);
+    expect(ev.is_sold_out_known).toBe(true);
+  });
+
+  it.each([0, false])(
+    "does not claim a bookable event (Cancelled: %s) known available, and clears a stale cancel",
+    async (flag) => {
+      const ev = await written({ Cancelled: flag });
+      expect(ev.is_sold_out).toBe(false);
+      expect(ev.is_sold_out_known).not.toBe(true);
+      // The listing was read, so a stored "known sold out" from an earlier
+      // cancellation is stale and upsertEvents must not keep it.
+      expect(ev._soldOutObserved).toBe(true);
+    },
+  );
+
+  it("keeps a stored state when the listing row has no Cancelled field", async () => {
+    const ev = await written({ Cancelled: undefined });
+    expect(ev.is_sold_out).toBe(false);
+    expect(ev._soldOutObserved).toBeUndefined();
+  });
+
+  // A JSON null is no reading of the flag either: it must not clear a stored
+  // cancellation the way an explicit 0/false does.
+  it("keeps a stored state when Cancelled is null", async () => {
+    const ev = await written({ Cancelled: null });
+    expect(ev.is_sold_out).toBe(false);
+    expect(ev._soldOutObserved).toBeUndefined();
+  });
 });
 
 /**
@@ -379,7 +622,7 @@ describe("scrapeOnePA", () => {
  * section, so an operator could not tell an upstream rejection from a genuinely
  * quiet listing. Every failure path in onepa.ts returned `[]`/`null` after only
  * a console.warn — the exact `catch { return null }` shape that hid heritage's
- * CloudFront 403 for 41 days (see lib/fetch-failure-stats.ts).
+ * CloudFront 403 for 41 days (see lib/health/fetch-failure-stats.ts).
  *
  * A token 503 and a page 403 need OPPOSITE fixes from a selector break, so all
  * four rejection paths must reach `drainFetchFailures()`.
@@ -440,7 +683,7 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
 
   it("stops paginating on a page rejection instead of burning MAX_PAGES retries", async () => {
     // A 403 on page 2 is an access decision, not an end-of-listing marker:
-    // page 1's events must still be kept, and we must not hammer pages 3-6.
+    // page 1's events must still be kept, and we must not hammer the rest.
     mockFetch
       .mockResolvedValueOnce(mockToken())
       .mockResolvedValueOnce(mockPage([makeEvent({ ID: "PA-Event-keep" })]))
@@ -448,11 +691,30 @@ describe("scrapeOnePA — fetch failures must reach the digest", () => {
 
     const result = await scrapeOnePA();
     expect(result.found).toBe(1);
-    // 1 token + page 1 + rejected page 2 = 3. No page 3..6.
+    // 1 token + page 1 + rejected page 2 = 3. No page 3.
     expect(mockFetch).toHaveBeenCalledTimes(3);
 
     const [f] = drainFetchFailures();
     expect(f.status).toBe(403);
+  });
+
+  it("keeps the first page when the second holds no list, and says so", async () => {
+    resetStructureWarnings();
+    mockFetch
+      .mockResolvedValueOnce(mockToken())
+      .mockResolvedValueOnce(mockPage([makeEvent({ ID: "PA-Event-keep" })]))
+      .mockResolvedValueOnce(Response.json({ Items: {} }));
+
+    await scrapeOnePA();
+
+    const written = vi.mocked(upsertEvents).mock.calls.flatMap(([rows]) => rows);
+    expect(written.map((e) => e.source_id)).toEqual(["PA-Event-keep"]);
+    expect(mockFetch).toHaveBeenCalledTimes(3);
+    expect(drainStructureWarnings()).toMatchObject([
+      { source: "onepa", selector: "Items" },
+      { source: "onepa", selector: "listing pages", kind: "unwritten" },
+    ]);
+    expect(drainFetchFailures()).toEqual([]);
   });
 
   it("records nothing on a clean run", async () => {

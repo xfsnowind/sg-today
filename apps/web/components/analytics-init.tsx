@@ -16,15 +16,18 @@ const VISIT_KEY = "sg-today-first-visit";
 
 export function AnalyticsInit() {
   const pathname = usePathname();
-  // @next/third-parties' <GoogleAnalytics> injects the gtag config, which
-  // sends the ONE initial page_view on load — but it does NOT listen to the
-  // client-side router, so SPA navigations (/, /exhibitions, /faq) and locale
-  // switches (/ ↔ /zh) previously fired no page_view (#7). Fire it on pathname
-  // change, skipping the first run so we don't double-count the initial view.
-  // We intentionally key on pathname only, not the querystring: on-page filter
-  // / search state (?date=, ?category=, ?search=) already emits dedicated
-  // filter_change / view_search_results events, so counting those as page_views
-  // would double-instrument and inflate the metric.
+  // gtag sends the page_view of the load, and this effect the one of every
+  // client-side navigation and locale switch (#7). It skips the first run, or
+  // the load would count twice. It keys on the pathname, not on the query: a
+  // filter or a search has events of its own (filter_change,
+  // view_search_results) and is no page view.
+  //
+  // This is right only while "Page changes based on browser history events" is
+  // OFF in the GA4 admin (Data streams → Enhanced measurement → Page views →
+  // Show advanced settings), as it is since 2026-12-25. With it on, gtag sends
+  // a second page_view for each navigation and one for each filter, with the
+  // search as typed (#398). No unit test can see that switch: check it with
+  // `node scripts/check-ga4-page-views.mjs <measurement id>`.
   const firstView = useRef(true);
   useEffect(() => {
     if (firstView.current) {
@@ -42,7 +45,7 @@ export function AnalyticsInit() {
     // exists. Events fired in that gap silently no-op. Schedule a
     // microtask-after-paint check and warn once if gtag is still missing.
     if (process.env.NODE_ENV !== "production") {
-      const id = window.setTimeout(() => {
+      window.setTimeout(() => {
         if (typeof (window as { gtag?: unknown }).gtag === "undefined") {
           // eslint-disable-next-line no-console -- intentional dev warning
           console.warn(
@@ -50,13 +53,6 @@ export function AnalyticsInit() {
           );
         }
       }, 0);
-      // Best-effort cleanup: not strictly necessary because the timeout
-      // is short, but keeps the effect tidy if React re-mounts in dev.
-      // We intentionally do NOT return this from the outer effect because
-      // the outer effect has its own cleanup (event listener removal).
-      // Stash on window for hot-reload safety.
-      (window as unknown as { __sgTodayAnalyticsInitTimer?: number }).__sgTodayAnalyticsInitTimer =
-        id;
     }
 
     let returningVisitor = false;
@@ -85,14 +81,15 @@ export function AnalyticsInit() {
 
     // Event delegation for the SSR-rendered "Browse all" hub grid. Anchors
     // carry `data-browse-all="date" | "category"` and we read the link target
-    // from href so this works without re-rendering server-rendered links.
+    // from href so this works without re-rendering server-rendered links. The
+    // /zh grid links to /zh/events/…; its target is the same as the English one.
     const onBrowseClick = (ev: MouseEvent) => {
       const a = (ev.target as HTMLElement | null)?.closest(
         "a[data-browse-all]",
       ) as HTMLAnchorElement | null;
       if (!a) return;
       const linkType = a.dataset.browseAll;
-      const target = a.getAttribute("href")?.replace(/^\/events\//, "") ?? "";
+      const target = a.getAttribute("href")?.replace(/^\/(?:zh\/)?events\//, "") ?? "";
       trackEvent("browse_all_click", { link_type: linkType, target });
     };
     document.addEventListener("click", onBrowseClick);

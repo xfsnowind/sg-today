@@ -1,9 +1,12 @@
 import { ImageResponse } from "next/og";
+import { SHARE_IMAGE } from "@/lib/page-metadata";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
-export const runtime = "edge";
-export const alt = "SG Today — Things to Do in Singapore Today";
-export const size = { width: 1200, height: 630 };
-export const contentType = "image/png";
+// No `runtime = "edge"`: the build then draws this once, into a file. On the
+// edge a function drew it again for every app that asked.
+export const alt = SHARE_IMAGE.alt;
+export const size = { width: SHARE_IMAGE.width, height: SHARE_IMAGE.height };
+export const contentType = SHARE_IMAGE.type;
 
 export default function OpengraphImage() {
   return new ImageResponse(
@@ -144,7 +147,7 @@ export default function OpengraphImage() {
             color: "rgba(255, 255, 255, 0.85)",
           }}
         >
-          20+ sources · Updated daily
+          {`${SOURCE_COUNT} sources · Updated daily`}
         </div>
       </div>
     </div>,

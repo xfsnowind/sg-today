@@ -2,18 +2,20 @@
  * Sports Hub (The Kallang) specific date handling.
  * Handles: parseDateString (DD Mon YYYY ranges from card HTML) and
  * extractKallangDate (DD Mon YYYY from detail page JSON-LD or labelled prose).
- * Detail page enrichment (DOORS OPEN, exhibition hours) stays in scraper (async fetch).
+ * The order in which a page's hours are asked is in `sportshub-time.ts`.
  *
- * Roadmap I2 (2026-06-21): JSON-LD nodes are now sanitised via
- * `safeParseEvent` before any date string is read, so 0001-01-01 / 2099+ /
- * midnight-far-future sentinels can never reach the scraper output.
+ * Every JSON-LD date is checked with `looksLikePlaceholderInstant` before it is
+ * read, so 0001-01-01 / 2099+ / midnight-far-future sentinels can never reach
+ * the scraper output.
  */
 
 import { DateTime } from "luxon";
-import { MONTH_MAP } from "../date-utils.js";
-import { looksLikePlaceholderInstant } from "../jsonld-event-safe.js";
-import { fromISO, SGT } from "../sgt-time.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP } from "../dates/date-utils.js";
+import { stripHtmlTags } from "../fetch/html-utils.js";
+import { looksLikePlaceholderInstant } from "../jsonld/jsonld-event-safe.js";
+import { fromISO, SGT } from "../dates/sgt-time.js";
+import type { ScheduleResult } from "../dates/schedule-parser.js";
+import { parseClock } from "./sportshub-match-split.js";
 
 /**
  * Build a UTC ISO instant at midnight from (year, month-index, day).
@@ -90,7 +92,7 @@ export function parseDateString(raw: string): [string | null, string | null] {
 export function extractKallangDate(html: string): { start: string; end: string | null } | null {
   if (!html) return null;
 
-  const jsonLd = extractJsonLdEventDates(html);
+  const jsonLd = firstEventDates(html, readDay);
   if (jsonLd) return jsonLd;
 
   const text = html
@@ -103,57 +105,71 @@ export function extractKallangDate(html: string): { start: string; end: string |
   return extractLabelledDate(text);
 }
 
-function extractJsonLdEventDates(html: string): { start: string; end: string | null } | null {
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = scriptRe.exec(html)) !== null) {
-    const raw = m[1].trim();
+interface JsonLdDates {
+  start: string;
+  end: string | null;
+}
+
+const JSON_LD_RE = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
+const EVENT_TYPE_RE = /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/;
+
+/**
+ * The dates of the page's first JSON-LD event whose `startDate` `read` accepts.
+ *
+ * Not `extractEventJsonLd`: that one picks the event before anyone looks at its
+ * dates, so a placeholder on the first event would hide the real date on the next.
+ */
+function firstEventDates(
+  html: string,
+  read: (value: unknown) => string | null,
+): JsonLdDates | null {
+  for (const [, body] of html.matchAll(JSON_LD_RE)) {
     let parsed: unknown;
     try {
-      parsed = JSON.parse(raw);
+      parsed = JSON.parse(body.trim());
     } catch {
       continue;
     }
-    const nodes = Array.isArray(parsed) ? parsed : [parsed];
-    for (const node of nodes) {
-      const found = findEventDates(node);
+    for (const node of Array.isArray(parsed) ? parsed : [parsed]) {
+      const found = findEventDates(node, read);
       if (found) return found;
     }
   }
   return null;
 }
 
-function findEventDates(node: unknown): { start: string; end: string | null } | null {
+function findEventDates(
+  node: unknown,
+  read: (value: unknown) => string | null,
+): JsonLdDates | null {
   if (!node || typeof node !== "object") return null;
   const obj = node as Record<string, unknown>;
 
   if (Array.isArray(obj["@graph"])) {
     for (const child of obj["@graph"]) {
-      const found = findEventDates(child);
+      const found = findEventDates(child, read);
       if (found) return found;
     }
   }
 
-  const type = obj["@type"];
-  const isEventType = (t: unknown): boolean =>
-    typeof t === "string" &&
-    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
-  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
-  if (matchesEvent) {
-    const startRaw = obj["startDate"];
-    const endRaw = obj["endDate"];
-    if (typeof startRaw === "string" && !looksLikePlaceholderInstant(startRaw)) {
-      const start = isoDateOnly(startRaw);
-      if (start) {
-        const end =
-          typeof endRaw === "string" && !looksLikePlaceholderInstant(endRaw)
-            ? isoDateOnly(endRaw)
-            : null;
-        return { start, end };
-      }
-    }
-  }
-  return null;
+  const isEvent = [obj["@type"]].flat().some((t) => typeof t === "string" && EVENT_TYPE_RE.test(t));
+  const start = isEvent ? read(obj["startDate"]) : null;
+  return start ? { start, end: read(obj["endDate"]) } : null;
+}
+
+function readDay(value: unknown): string | null {
+  return typeof value === "string" && !looksLikePlaceholderInstant(value)
+    ? isoDateOnly(value)
+    : null;
+}
+
+function readInstant(value: unknown): string | null {
+  return typeof value === "string" &&
+    hasTimeComponent(value) &&
+    isValidIsoInstant(value) &&
+    !looksLikePlaceholderInstant(value)
+    ? value
+    : null;
 }
 
 function isoDateOnly(value: string): string | null {
@@ -162,29 +178,16 @@ function isoDateOnly(value: string): string | null {
 }
 
 /**
- * Extract the full ISO start (and optional end) instant from Kallang detail
- * page JSON-LD. Distinct from extractKallangDate, which intentionally strips
- * the time component because its callers only care about date drifts. This
- * helper keeps the time so the sportshub enrichment pipeline can fix
- * single-day concerts whose listing card supplied only a date (so the row
- * lands in the DB at SGT midnight and gets misclassified as an exhibition).
- *
- * Returns null when:
- *   - No JSON-LD Event/MusicEvent/SportsEvent/Festival node is present, OR
- *   - The startDate string is date-only (no `T` → no time information; in
- *     that case extractKallangDate already covers the date side and the
- *     existing Strategy 0..3 prose heuristics cover the time side).
- */
-/**
  * True when an event's `start_time` is a date-only midnight PLACEHOLDER that
  * still needs detail-page time enrichment (it carries no real show clock).
  *
  * A "no real time" placeholder appears in THREE serialised forms, all of
  * which must be recognised:
- *   1. `…T00:00:00.000Z`   — UTC-literal midnight. The listing card had no
- *      time, so `parseDateString` built a date-only UTC instant. (SGT 08:00,
- *      but `parseDateString` never emits a genuine 08:00 — it's a sentinel.)
- *   2. `…T00:00:00+08:00`  — SGT-midnight literal written by applyDateAutoFix.
+ *   1. `…T00:00:00.000Z`   — UTC-literal midnight. A card of the old listing
+ *      had no time, so `parseDateString` built a date-only UTC instant. (SGT
+ *      08:00, but it never emits a genuine 08:00 — it's a sentinel.)
+ *   2. `…T00:00:00+08:00`  — SGT-midnight literal: a day of the AEM listing
+ *      (#183), or an answer of applyDateAutoFix.
  *   3. `…T16:00:00+00:00` / `…T16:00:00.000Z` — the SAME SGT midnight after
  *      it has been normalised to the UTC wire form (SGT next-day 00:00).
  *
@@ -221,8 +224,7 @@ export function needsTimeEnrichment(startTime: string | null | undefined): boole
  *     …
  *     <div class="tkg-text-card__icon-title"><p>8PM</p></div>
  *
- * This is an ADDITIVE path — it runs AHEAD of the existing prose strategies in
- * `scrapeSportsHub` and leaves them untouched as the fallback.
+ * `sportshub-time.ts` asks it AHEAD of the strategies that read the page as text.
  *
  * Two properties are load-bearing:
  *
@@ -231,7 +233,7 @@ export function needsTimeEnrichment(startTime: string | null | undefined): boole
  *     so any positional/nearest-match reader returns 6PM — an hour early for
  *     every concert on the site. We scope the value search to the matched
  *     panel's own `</section>`, so a neighbouring card can never contribute.
- *     (The pre-existing Strategy 0 regex `event\s+time[:\s]+(\d…)` happens to
+ *     (The regex of `showTime` there, `event\s+time[:\s]+(\d…)`, happens to
  *     land on 8PM here only because it greedily crosses ~200 chars of AEM
  *     whitespace — that is luck, not structure, and it would just as happily
  *     cross into an unrelated card. Hence this explicit reader.)
@@ -253,10 +255,7 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
   const panelRe = /tkg-text-card__title[^>]*>\s*<h4[^>]*>([\s\S]*?)<\/h4>([\s\S]*?)<\/section>/gi;
   let m: RegExpExecArray | null;
   while ((m = panelRe.exec(html)) !== null) {
-    const label = m[1]
-      .replace(/<[^>]+>/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
+    const label = stripHtmlTags(m[1]);
     // "Event Time" / "Show Time" only. "Doors Open Time" is explicitly NOT a
     // show time, and the substring "Time" alone would match it.
     if (!/^(?:event|show)\s+time$/i.test(label)) continue;
@@ -272,81 +271,32 @@ export function extractKallangTextCardTime(html: string): { hour: number; minute
     // Accept ONLY a value that is entirely one clock time — "8PM", "7.30pm",
     // "19:30". Anything with extra prose (a per-day schedule, a date, a
     // second time) is ambiguous and declines.
-    const clock = value.match(/^(\d{1,2})(?:[.:](\d{2}))?\s*(AM|PM)?$/i);
-    if (!clock) continue;
-    let hour = parseInt(clock[1], 10);
-    const minute = clock[2] ? parseInt(clock[2], 10) : 0;
-    const mer = clock[3]?.toUpperCase();
-    if (mer === "PM" && hour !== 12) hour += 12;
-    if (mer === "AM" && hour === 12) hour = 0;
-    // A bare "8" with no meridiem is not a time we can trust; require either
-    // a meridiem or a 24-hour-looking value with minutes.
-    if (!mer && !clock[2]) continue;
-    if (hour > 23 || minute > 59) continue;
+    const clock = parseClock(value);
     // Reject midnight — it is the very sentinel `needsTimeEnrichment` treats
     // as "no time", so returning it would claim a resolution that isn't one.
-    if (hour === 0 && minute === 0) continue;
+    if (!clock || clock === "00:00") continue;
+    const [hour, minute] = clock.split(":").map(Number);
     return { hour, minute };
   }
   return null;
 }
 
-export function extractKallangJsonLdInstant(
-  html: string,
-): { start: string; end: string | null } | null {
-  if (!html) return null;
-  const scriptRe = /<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi;
-  let m: RegExpExecArray | null;
-  while ((m = scriptRe.exec(html)) !== null) {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(m[1].trim());
-    } catch {
-      continue;
-    }
-    const nodes = Array.isArray(parsed) ? parsed : [parsed];
-    for (const node of nodes) {
-      const found = findEventInstant(node);
-      if (found) return found;
-    }
-  }
-  return null;
-}
-
-function findEventInstant(node: unknown): { start: string; end: string | null } | null {
-  if (!node || typeof node !== "object") return null;
-  const obj = node as Record<string, unknown>;
-  if (Array.isArray(obj["@graph"])) {
-    for (const child of obj["@graph"]) {
-      const found = findEventInstant(child);
-      if (found) return found;
-    }
-  }
-  const type = obj["@type"];
-  const isEventType = (t: unknown): boolean =>
-    typeof t === "string" &&
-    /^(?:[A-Z][a-zA-Z]*)?(?:Event|MusicEvent|SportsEvent|Festival)$/.test(t);
-  const matchesEvent = Array.isArray(type) ? type.some(isEventType) : isEventType(type);
-  if (matchesEvent) {
-    const startRaw = obj["startDate"];
-    if (
-      typeof startRaw === "string" &&
-      hasTimeComponent(startRaw) &&
-      isValidIsoInstant(startRaw) &&
-      !looksLikePlaceholderInstant(startRaw)
-    ) {
-      const endRaw = obj["endDate"];
-      const end =
-        typeof endRaw === "string" &&
-        hasTimeComponent(endRaw) &&
-        isValidIsoInstant(endRaw) &&
-        !looksLikePlaceholderInstant(endRaw)
-          ? endRaw
-          : null;
-      return { start: startRaw, end };
-    }
-  }
-  return null;
+/**
+ * Extract the full ISO start (and optional end) instant from Kallang detail
+ * page JSON-LD. Distinct from extractKallangDate, which intentionally strips
+ * the time component because its callers only care about date drifts. This
+ * helper keeps the time so the sportshub enrichment pipeline can fix
+ * single-day concerts whose listing card supplied only a date (so the row
+ * lands in the DB at SGT midnight and gets misclassified as an exhibition).
+ *
+ * Returns null when:
+ *   - No JSON-LD Event/MusicEvent/SportsEvent/Festival node is present, OR
+ *   - The startDate string is date-only (no `T` → no time information; in
+ *     that case extractKallangDate already covers the date side and the
+ *     later strategies of `sportshub-time.ts` cover the time side).
+ */
+export function extractKallangJsonLdInstant(html: string): JsonLdDates | null {
+  return html ? firstEventDates(html, readInstant) : null;
 }
 
 function hasTimeComponent(iso: string): boolean {
@@ -421,7 +371,7 @@ function toISODate(day: string, mon: string, year: string): string | null {
   return dt.toFormat("yyyy-MM-dd");
 }
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
+export function handle(rawText: string): ScheduleResult | null {
   // Extract date from formats like "3 May 2026, Sunday" or "11 & 12 Apr 2026, Saturday & Sunday"
   // Time is not in raw_date_text — comes from detail page
   const [startISO, endISO] = parseDateString(rawText);

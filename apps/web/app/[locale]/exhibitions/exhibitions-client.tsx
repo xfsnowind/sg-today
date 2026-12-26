@@ -5,63 +5,28 @@ import { Link } from "@/i18n/navigation";
 import { useTranslations } from "next-intl";
 import { trackEvent } from "@sg-today/analytics";
 import type { Event } from "@sg-today/types";
+import { ChipFilters, ChipFiltersMobile } from "@/components/chip-filters";
 import { Footer } from "@/components/footer";
-import { isAllDayEvent } from "@/lib/event-utils";
-import { classify, EXHIBITION_TYPE_META, type ExhibitionType } from "@/lib/exhibition-types";
-import { getOpenStatus } from "@/lib/museum-hours";
+import { isAllDayEvent } from "@/lib/events/classify";
 import {
-  ExhibitionFilters,
-  ExhibitionFiltersMobile,
-  type FilterCounts,
-  type FilterKey,
-} from "./exhibition-filters";
-import { parseRangeParams } from "@/components/date-range-picker";
+  EXHIBITION_FILTER_KEYS,
+  exhibitionFilterCounts,
+  matchesExhibitionFilter,
+  matchesExhibitionSearch,
+  overlapsVisit,
+  parseExhibitionFilter,
+  visitWindowMs,
+  type ExhibitionFilterKey,
+} from "@/lib/exhibition-filters";
+import { groupByExhibitionType } from "@/lib/exhibition-types";
+import { isRangeActive } from "@/lib/date-range";
 import { LastChanceRail } from "./last-chance-rail";
 import { RecentlyEnded } from "./recently-ended";
 import { TypeSection } from "./type-section";
-import { VisitDatePicker, type VisitRange } from "./visit-date-picker";
+import { VisitDatePicker } from "./visit-date-picker";
 import { useRenderClock } from "@/lib/render-clock";
-import { replaceSearchParams, useRenderSearchParams, useUrlState } from "@/lib/url-state";
-
-const SPARSE_THRESHOLD = 3;
-
-const ALL_FILTER_KEYS: FilterKey[] = ["open", "free", "family", "indoor", "outdoor"];
-
-function parseFilterParam(s: string | null): FilterKey | null {
-  if (!s) return null;
-  const k = s.trim();
-  return (ALL_FILTER_KEYS as string[]).includes(k) ? (k as FilterKey) : null;
-}
-
-function bucketByType(events: Event[]): Record<ExhibitionType, Event[]> {
-  const buckets: Record<ExhibitionType, Event[]> = {
-    art_galleries: [],
-    performances: [],
-    gardens_outdoors: [],
-    wildlife_nature: [],
-    heritage_culture: [],
-    light_immersive: [],
-    family_theme_parks: [],
-    other_experiences: [],
-  };
-  for (const e of events) {
-    const { type } = classify(e);
-    buckets[type].push(e);
-  }
-  // Fold sparse types into "other_experiences"
-  for (const t of Object.keys(buckets) as ExhibitionType[]) {
-    if (t === "other_experiences") continue;
-    if (buckets[t].length > 0 && buckets[t].length < SPARSE_THRESHOLD) {
-      buckets.other_experiences.push(...buckets[t]);
-      buckets[t] = [];
-    }
-  }
-  return buckets;
-}
-
-const TYPE_ORDER: ExhibitionType[] = (Object.keys(EXHIBITION_TYPE_META) as ExhibitionType[]).sort(
-  (a, b) => EXHIBITION_TYPE_META[a].order - EXHIBITION_TYPE_META[b].order,
-);
+import { SOURCE_COUNT } from "@/lib/source-utils";
+import { useRenderSearchParams, useUrlParam, useUrlRange } from "@/lib/url-state";
 
 export function ExhibitionsClient({
   events,
@@ -75,6 +40,7 @@ export function ExhibitionsClient({
   browseAllSlot?: React.ReactNode;
 }) {
   const t = useTranslations("exhibitions");
+  const tFilters = useTranslations("exhibitions.filters");
 
   // The render clock (lib/render-clock.tsx), not a local `new Date()`. `now`
   // decides list MEMBERSHIP here — Last chance, Recently ended, Open now — and
@@ -83,15 +49,8 @@ export function ExhibitionsClient({
   // then switches to the real time and ticks every 10 minutes.
   const { now, live } = useRenderClock();
 
-  const [active, setActiveState] = useUrlState<FilterKey | null>((params) =>
-    parseFilterParam(params.get("filter")),
-  );
-
-  // Review F1/F9: raw params crash the picker's Intl formatters on Invalid
-  // Dates ("2026-7-5", "2026-13-01") — validate like the home page does.
-  const [visit, setVisitState] = useUrlState<VisitRange>((params) =>
-    parseRangeParams(params.get("from"), params.get("to")),
-  );
+  const [active, setActiveFilter] = useUrlParam("filter", parseExhibitionFilter);
+  const [visit, setVisit] = useUrlRange();
 
   // Nav search on this page filters IN PLACE: the layout <SearchBar> writes
   // ?search= onto /exhibitions instead of bouncing to the home page, and we
@@ -99,37 +58,18 @@ export function ExhibitionsClient({
   // so back/forward and the SearchBar clear button all just work).
   const search = (useRenderSearchParams().get("search") ?? "").trim().toLowerCase();
 
-  // URL writes go through the native History API, not the router — this page
-  // is prerendered, see lib/url-state.ts.
-  const setVisit = (r: VisitRange) => {
-    setVisitState(r);
-    replaceSearchParams({ from: r.from, to: r.to });
-  };
-
   const exhibitions = useMemo(() => events.filter((e) => isAllDayEvent(e)), [events]);
   const totalCount = exhibitions.length;
 
-  const counts: FilterCounts = useMemo(
-    () => ({
-      open: exhibitions.filter(
-        (e) => getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open",
-      ).length,
-      free: exhibitions.filter((e) => e.is_free).length,
-      family: exhibitions.filter((e) => e.category?.includes("family")).length,
-      indoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "outdoor").length,
-      outdoor: exhibitions.filter((e) => classify(e).indoorOutdoor !== "indoor").length,
-    }),
-    [exhibitions, now],
-  );
+  const counts = useMemo(() => exhibitionFilterCounts(exhibitions, now), [exhibitions, now]);
 
-  const setActive = (next: FilterKey | null) => {
+  const setActive = (next: ExhibitionFilterKey | null) => {
     trackEvent("exhibition_filter_change", {
       old_value: active ?? "all",
       new_value: next ?? "all",
       total_count: totalCount,
     });
-    setActiveState(next);
-    replaceSearchParams({ filter: next });
+    setActiveFilter(next);
   };
 
   // #127 — when "Open now" is the active filter and the open-count drops on a
@@ -158,59 +98,27 @@ export function ExhibitionsClient({
     return () => clearTimeout(timer);
   }, [closedToast]);
 
-  const filtered = useMemo(() => {
-    let list = exhibitions;
-
-    // Visit-date range filter (overlap test)
-    if (visit.from || visit.to) {
-      const fromMs = visit.from ? new Date(`${visit.from}T00:00:00+08:00`).getTime() : -Infinity;
-      const toMs = visit.to ? new Date(`${visit.to}T23:59:59+08:00`).getTime() : Infinity;
-      list = list.filter((e) => {
-        const start = new Date(e.start_time).getTime();
-        const end = e.end_time ? new Date(e.end_time).getTime() : Infinity;
-        return start <= toMs && end >= fromMs;
-      });
-    }
-
-    // In-page search — narrows the current view (stacks with chip + visit
-    // filters) across title, venue name, and description.
-    if (search) {
-      list = list.filter(
+  const visitWindow = useMemo(() => visitWindowMs(visit), [visit]);
+  const filtered = useMemo(
+    () =>
+      exhibitions.filter(
         (e) =>
-          e.title.toLowerCase().includes(search) ||
-          (e.venue?.name ?? "").toLowerCase().includes(search) ||
-          (e.description ?? "").toLowerCase().includes(search),
-      );
-    }
+          overlapsVisit(e, visitWindow) &&
+          matchesExhibitionSearch(e, search) &&
+          matchesExhibitionFilter(e, active, now),
+      ),
+    [exhibitions, active, visitWindow, search, now],
+  );
 
-    if (active === null) return list;
-    return list.filter((e) => {
-      if (active === "free") return e.is_free;
-      if (active === "family") return e.category?.includes("family") ?? false;
-      if (active === "indoor") return classify(e).indoorOutdoor !== "outdoor";
-      if (active === "outdoor") return classify(e).indoorOutdoor !== "indoor";
-      if (active === "open") {
-        return getOpenStatus(e.title, e.source_url, e.description, now, e.venue?.name) === "open";
-      }
-      return true;
-    });
-  }, [exhibitions, active, visit, search, now]);
-
-  const buckets = useMemo(() => bucketByType(filtered), [filtered]);
+  const sections = useMemo(() => groupByExhibitionType(filtered), [filtered]);
 
   // Last chance window is "today → today + 7d". Show the rail when the visit
   // window (or no visit window at all) overlaps that range; hide it only for
   // pure-future visits like "from=2026-09-01" where last-chance-from-today is
   // irrelevant. Recently ended uses the analogous "before today" check.
   const todayMs = now.getTime();
-  const visitFromMs = visit.from
-    ? new Date(`${visit.from}T00:00:00+08:00`).getTime()
-    : Number.NEGATIVE_INFINITY;
-  const visitToMs = visit.to
-    ? new Date(`${visit.to}T23:59:59+08:00`).getTime()
-    : Number.POSITIVE_INFINITY;
-  const showLastChance = visitToMs >= todayMs && visitFromMs <= todayMs + 7 * 86_400_000;
-  const showRecentlyEnded = visitFromMs <= todayMs;
+  const showLastChance = visitWindow.to >= todayMs && visitWindow.from <= todayMs + 7 * 86_400_000;
+  const showRecentlyEnded = visitWindow.from <= todayMs;
 
   const backLink = (
     <Link
@@ -241,6 +149,21 @@ export function ExhibitionsClient({
     );
   }
 
+  const filters = {
+    keys: EXHIBITION_FILTER_KEYS,
+    labels: {
+      all: tFilters("all", { count: totalCount }),
+      open: tFilters("openNow"),
+      free: tFilters("free"),
+      family: tFilters("family"),
+      indoor: tFilters("indoor"),
+      outdoor: tFilters("outdoor"),
+    },
+    counts,
+    active,
+    onChange: setActive,
+  };
+
   return (
     <div className="min-h-screen bg-white flex flex-col">
       <header className="max-w-[1200px] mx-auto px-4 sm:px-10 pt-4 sm:pt-6 pb-6 w-full">
@@ -259,7 +182,7 @@ export function ExhibitionsClient({
         </h1>
         <p className="sr-only">
           {totalCount} exhibitions, museums, gardens, and attractions running in Singapore,
-          refreshed daily from 20+ official sources.
+          refreshed daily from {SOURCE_COUNT} official sources.
         </p>
       </header>
 
@@ -267,22 +190,12 @@ export function ExhibitionsClient({
         <div className="max-w-[1200px] mx-auto px-4 sm:px-10 py-2.5 flex flex-wrap items-center gap-2 sm:gap-3">
           {/* Mobile: compact <select> pill, paired with VisitDatePicker. */}
           <div className="flex sm:hidden items-center gap-2">
-            <ExhibitionFiltersMobile
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFiltersMobile {...filters} ariaLabel={tFilters("ariaLabel")} />
             <VisitDatePicker value={visit} onChange={setVisit} />
           </div>
           {/* Desktop unchanged: chip strip + visit-date picker. */}
           <div className="hidden sm:flex flex-wrap items-center gap-3">
-            <ExhibitionFilters
-              active={active}
-              totalCount={totalCount}
-              counts={counts}
-              onChange={setActive}
-            />
+            <ChipFilters {...filters} />
             <VisitDatePicker value={visit} onChange={setVisit} />
           </div>
         </div>
@@ -303,7 +216,7 @@ export function ExhibitionsClient({
       <main className="flex-1 max-w-[1200px] mx-auto px-4 sm:px-10 pt-6 pb-10 w-full">
         {showLastChance && <LastChanceRail events={filtered} now={now} />}
 
-        {(active !== null || visit.from || visit.to || search) && (
+        {(active !== null || isRangeActive(visit) || search) && (
           <p className="text-sm text-[var(--color-text-muted)] mb-4">
             {t("matchingCount", { count: filtered.length })}
           </p>
@@ -312,8 +225,8 @@ export function ExhibitionsClient({
         {filtered.length === 0 ? (
           <p className="text-base text-[var(--color-text-muted)] py-8">{t("noResults")}</p>
         ) : (
-          TYPE_ORDER.map((type) => (
-            <TypeSection key={type} type={type} events={buckets[type]} now={now} showStatus />
+          sections.map(([type, rows]) => (
+            <TypeSection key={type} type={type} events={rows} now={now} showStatus />
           ))
         )}
 

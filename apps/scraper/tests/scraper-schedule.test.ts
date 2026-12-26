@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
-import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/scraper-schedule.js";
+import { SCHEDULE_GROUPS, getScraperSchedules } from "../src/lib/run/scraper-schedule.js";
 
 // `.github/workflows/scraper.yml` is the GitHub Actions cron contract;
 // SCHEDULE_GROUPS is what /admin/scrapers and the long-running scheduler
@@ -24,7 +24,7 @@ describe("SCHEDULE_GROUPS parity with .github/workflows/scraper.yml", () => {
   // dedup's separate slot merged in 2026-08-28: Actions delayed that morning's
   // scrape trigger 7h26m and then dropped the dedup trigger, so a cron gap
   // never really ordered them. Ordering + failure isolation now live in
-  // lib/run-daily.ts (see run-daily.test.ts).
+  // lib/run/run-daily.ts (see run-daily.test.ts).
   it("yaml exposes exactly one cron entry (scrape → dedup in a single job)", () => {
     expect(yamlCrons).toHaveLength(1);
   });
@@ -204,31 +204,6 @@ describe("getScraperSchedules row → group mapping", () => {
   // had silently drifted from the orchestrator: luma / heritage-museum /
   // heritage-fest were being scraped but never listed, so an admin reading the
   // page saw 14 sources where 17 were running. Pin the two lists together.
-  /**
-   * heritage-museum / heritage-fest disabled 2026-08-26 after 43 consecutive dry
-   * days. heritage.sg's CloudFront returns 403 to datacenter ASNs (verified from
-   * the Azure `eastus` runner and an unrelated cloud proxy); the parsers return
-   * 13 and 127 events from a Singapore IP, so nothing in this repo can fix it.
-   *
-   * Pinned because the two failure modes must not be confused: DISABLED means no
-   * request is issued, so there is no failure to report. Putting the sources in
-   * KNOWN_EMPTY_SOURCES instead would have kept requesting and then hidden the
-   * 403 — see the guard in zero-streaks.test.ts.
-   */
-  it("keeps the geo-blocked heritage sources disabled, not silenced", () => {
-    for (const source of ["heritage-museum", "heritage-fest"]) {
-      const row = rows.find((r) => r.source === source);
-      expect(row, `${source} must stay listed so /admin/scrapers explains the gap`).toBeDefined();
-      expect(row!.enabled).toBe(false);
-      expect(row!.group).toBe("disabled");
-      // The reason has to name the cause; "broken" would send the next reader
-      // looking for a selector bug that does not exist.
-      expect(row!.disabledReason).toMatch(/403|egress/i);
-      // A disabled source must not carry a cron, or the workflow would still fire.
-      expect(row!.cron).toBe("");
-    }
-  });
-
   it("lists every source the orchestrator actually scrapes", () => {
     const listed = rows
       .filter((r) => r.enabled)
@@ -253,5 +228,30 @@ describe("getScraperSchedules row → group mapping", () => {
         "visitsg",
       ].sort(),
     );
+  });
+
+  it("runs every active scraper in one group daily at 03:00 SGT", () => {
+    for (const s of rows.filter((r) => r.enabled)) {
+      expect(s.group).toBe("scrape");
+      expect(s.cron).toBe("0 3 * * *");
+      expect(s.timezone).toBe("Asia/Singapore");
+      expect(s.frequency).toMatch(/daily at 03:00/i);
+    }
+  });
+
+  // The old "fast"/"slow" labels had inverted against reality (the 4-source
+  // fast group measured 5-7 min vs the 13-source slow group's 2-3.5 min).
+  // Assert they are gone so a partial revert can't reintroduce them.
+  it("no longer exposes fast/slow groups", () => {
+    expect(rows.some((s) => s.group === ("fast" as string))).toBe(false);
+    expect(rows.some((s) => s.group === ("slow" as string))).toBe(false);
+  });
+
+  it("each schedule has a human-readable label distinct from the source key", () => {
+    for (const s of rows) {
+      expect(s.label.length).toBeGreaterThan(0);
+    }
+    const labels = rows.map((s) => s.label);
+    expect(new Set(labels).size).toBe(labels.length);
   });
 });

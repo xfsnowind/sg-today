@@ -2,8 +2,6 @@ name: Scraper
 
 # One daily run at 03:00 SGT (19:00 UTC, prev day) — scrape all 15 sources,
 # then cross-source dedup in the same job.
-# heritage-museum / heritage-fest disabled 2026-08-26 (heritage.sg 403s
-# datacenter IPs).
 #
 # WHO STARTS IT: the Cloudflare worker workers/scraper-trigger, by
 # workflow_dispatch at 03:00 SGT, with a 05:00 SGT watchdog that re-dispatches
@@ -17,7 +15,7 @@ name: Scraper
 #
 # The fast/slow split merged 2026-08-15; dedup's separate 04:00 slot merged
 # 2026-08-28, after Actions delayed the scrape trigger 7h26m and then dropped
-# the dedup trigger outright. See apps/scraper/src/lib/run-daily.ts.
+# the dedup trigger outright. See apps/scraper/src/lib/run/run-daily.ts.
 #
 # GitHub Actions cron runs in UTC; comments show the SGT equivalent.
 on:

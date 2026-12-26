@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -22,27 +22,25 @@ const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
 const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
 
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
 }));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/lib/occurrences/occurrence-generator.js")>();
   return {
     ...actual,
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
   };
 });
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("others"),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   scrapeLuma,
   fetchListing,
@@ -52,11 +50,14 @@ import {
   filterOutsideSingapore,
   CATEGORY_SLUGS,
 } from "../../src/sources/luma.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import type { LumaEventEntry } from "../../src/sources/luma.js";
 import type { EventInsert } from "@sg-today/types";
 
@@ -291,17 +292,6 @@ describe("luma price + sold-out", () => {
     expect(ev.is_sold_out).toBe(false);
     expect(ev.is_sold_out_known).toBe(false);
   });
-
-  // Pre-migration schema: an unknown column fails the whole upsert request.
-  it("does not set is_sold_out_known when ON_SALE_COLUMN is off", () => {
-    process.env.ON_SALE_COLUMN = "0";
-    try {
-      const ev = normalizeEvent(makeEntry());
-      expect(ev).not.toHaveProperty("is_sold_out_known");
-    } finally {
-      delete process.env.ON_SALE_COLUMN;
-    }
-  });
 });
 
 describe("luma filterSeriesParents", () => {
@@ -505,7 +495,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml([entryWithId("evt-ai-salon"), entryWithId("evt-claude-101")]),
       tech: makeCategoryHtml([entryWithId("evt-qoder-devcon")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     // Popular first, then categories in CATEGORY_SLUGS order (tech before ai).
     expect(ids).toEqual(["p-0", "p-1", "evt-qoder-devcon", "evt-ai-salon", "evt-claude-101"]);
   });
@@ -516,7 +506,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml([shared, entryWithId("evt-ai")]),
       tech: makeCategoryHtml([shared]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-shared", "evt-ai"]);
   });
 
@@ -525,7 +515,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: makeCategoryHtml(range("ai", 24)),
       family: makeCategoryHtml(range("fam", 9)),
     });
-    const entries = await fetchListing();
+    const { entries } = await fetchListing();
     expect(entries).toHaveLength(52);
     expect(drainFetchFailures()).toEqual([]);
     expect(drainStructureWarnings()).toEqual([]);
@@ -558,11 +548,28 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       ai: { ok: false, status: 503, text: () => Promise.resolve("") },
       tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "p-1", "evt-tech"]);
     const failures = drainFetchFailures();
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatchObject({ source: "luma", status: 503, url: `${CATEGORY_URL}ai` });
+    vi.mocked(console.error).mockRestore();
+  });
+
+  it("category page 404 → a missing listing each, not a withdrawn event page (#504)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const gone = { ok: false, status: 404, text: () => Promise.resolve("") };
+    routeFetch(makeListingHtml(range("p", 1)), {
+      ai: gone,
+      arts: gone,
+      tech: makeCategoryHtml([entryWithId("evt-tech")]),
+    });
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
+    expect(ids).toEqual(["p-0", "evt-tech"]);
+    expect(drainFetchFailures()).toEqual([]);
+    const warnings = drainStructureWarnings();
+    expect(warnings.map((w) => w.kind)).toEqual(["listing-404", "listing-404"]);
+    expect(warnings.map((w) => w.url).sort()).toEqual([`${CATEGORY_URL}ai`, `${CATEGORY_URL}arts`]);
     vi.mocked(console.error).mockRestore();
   });
 
@@ -572,7 +579,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       arts: new Error("ECONNRESET"),
       food: makeCategoryHtml([entryWithId("evt-food")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "evt-food"]);
     const failures = drainFetchFailures();
     expect(failures).toHaveLength(1);
@@ -588,7 +595,7 @@ describe("luma fetchListing — popular page + city-scoped category pages", () =
       climate: "<html><body>no hydration blob</body></html>",
       tech: makeCategoryHtml([entryWithId("evt-tech")]),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["p-0", "evt-tech"]);
     const warnings = drainStructureWarnings();
     const missing = warnings.filter((w) => /initialEvents/.test(w.selector));
@@ -607,7 +614,7 @@ describe("luma fetchListing — popular page truncation alert", () => {
   it("popular page at the 20-entry SSR page size → console.error + truncation warning", async () => {
     const errSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     routeFetch(makeListingHtml(range("p", 20), PLACE_ID));
-    const entries = await fetchListing();
+    const { entries } = await fetchListing();
     expect(entries).toHaveLength(20);
     const trunc = drainStructureWarnings().find((w) => /truncated/i.test(w.detail));
     expect(trunc).toBeDefined();
@@ -696,14 +703,14 @@ describe("luma __NEXT_DATA__ tag attributes", () => {
     routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), live), {
       ai: withTag(makeCategoryHtml([entryWithId("evt-ai")]), live),
     });
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-popular", "evt-ai"]);
   });
 
   it("reads the tag whatever order its attributes come in", async () => {
     const reordered = 'type="application/json" nonce="n0" id="__NEXT_DATA__"';
     routeFetch(withTag(makeListingHtml([entryWithId("evt-popular")]), reordered));
-    const ids = (await fetchListing()).map((e) => e.event.api_id);
+    const ids = (await fetchListing()).entries.map((e) => e.event.api_id);
     expect(ids).toEqual(["evt-popular"]);
   });
 

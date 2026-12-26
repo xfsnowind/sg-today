@@ -8,8 +8,9 @@
  * Reads audit-merged.json, writes tmp/audit-triage.md with grouped diagnoses.
  */
 import { readFileSync, writeFileSync } from "node:fs";
-import { PATHS } from "./audit-paths.js";
 import { resolve } from "node:path";
+import { sgtDate } from "../src/lib/dates/sgt-time.js";
+import { PATHS } from "./audit-paths.js";
 
 interface Result {
   event_id: string;
@@ -38,9 +39,12 @@ interface UnverifiedItem {
   ev: Result;
 }
 
+/** The verdict that the retry of Phase 4 leaves in any of the three checks. */
+const AFTER_RETRY = "permanently_unverifiable";
+
 const items: UnverifiedItem[] = [];
 for (const r of merged.results) {
-  if (r.datetime_issue === "unverifiable" || r.datetime_issue === "fetch_failed") {
+  if (["unverifiable", "fetch_failed", AFTER_RETRY].includes(r.datetime_issue)) {
     items.push({
       source: r.source,
       event_id: r.event_id,
@@ -51,7 +55,7 @@ for (const r of merged.results) {
       ev: r,
     });
   }
-  if (r.price_issue === "price_unverifiable") {
+  if (["price_unverifiable", AFTER_RETRY].includes(r.price_issue)) {
     items.push({
       source: r.source,
       event_id: r.event_id,
@@ -62,7 +66,7 @@ for (const r of merged.results) {
       ev: r,
     });
   }
-  if (r.occurrence_issue === "occurrence_unverifiable") {
+  if (["occurrence_unverifiable", AFTER_RETRY].includes(r.occurrence_issue)) {
     items.push({
       source: r.source,
       event_id: r.event_id,
@@ -159,7 +163,7 @@ for (const it of items) {
 const sorted = Array.from(clusters.values()).sort((a, b) => b.count - a.count);
 
 const lines: string[] = [];
-lines.push("# Audit unverified triage — 2026-05-02\n");
+lines.push(`# Audit unverified triage — ${sgtDate(new Date().toISOString())}\n`);
 lines.push(
   `**Total unverified items:** ${items.length} (across ${merged.results.length} events × 3 dimensions)\n`,
 );

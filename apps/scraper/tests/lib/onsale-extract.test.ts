@@ -25,10 +25,10 @@
  * build the instant with `fromObject`, which cannot carry an embedded offset.
  * The bug is removed by construction rather than guarded against.
  */
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -37,13 +37,14 @@ vi.mock("../../src/lib/supabase.js", () => ({
 const { fetchDeepSeekJsonWithUsage } = vi.hoisted(() => ({
   fetchDeepSeekJsonWithUsage: vi.fn(),
 }));
-vi.mock("../../src/lib/deepseek.js", async (orig) => {
+vi.mock("../../src/lib/deepseek/deepseek.js", async (orig) => {
   const actual = (await orig()) as Record<string, unknown>;
   return { ...actual, fetchDeepSeekJsonWithUsage };
 });
 
-import { extractOnSale, onSaleInstantFromParts } from "../../src/lib/onsale-extract.js";
-import { getStats, resetStats } from "../../src/lib/deepseek-stats.js";
+import { extractOnSale } from "../../src/lib/onsale/onsale-extract.js";
+import { onSaleInstantFromParts } from "../../src/lib/onsale/onsale-parse.js";
+import { getStats, resetStats } from "../../src/lib/deepseek/deepseek-stats.js";
 
 // A labelled ladder — the regex path handles this with no API call.
 const LABELLED_SIG =
@@ -74,6 +75,20 @@ function mockCacheMiss() {
     upsert,
   });
   return upsert;
+}
+
+/** A cache that answers `error` to a read, a write or both. */
+function mockCacheDown({ read = false, write = false }) {
+  const error = { message: "canceling statement due to statement timeout" };
+  mockFrom.mockReturnValue({
+    select: () => ({
+      eq: () => ({
+        eq: () => ({ maybeSingle: async () => ({ data: null, error: read ? error : null }) }),
+      }),
+    }),
+    upsert: async () => ({ error: write ? error : null }),
+  });
+  vi.spyOn(console, "warn").mockImplementation(() => {});
 }
 
 /** Cache hit carrying `row`. */
@@ -131,6 +146,9 @@ describe("onSaleInstantFromParts", () => {
   it("rejects out-of-range components", () => {
     expect(
       onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 25, minute: 0 }),
+    ).toBeNull();
+    expect(
+      onSaleInstantFromParts({ year: 2026, month: 9, day: 11, hour: 24, minute: 0 }),
     ).toBeNull();
     expect(
       onSaleInstantFromParts({ year: 2026, month: 13, day: 1, hour: 9, minute: 0 }),
@@ -296,6 +314,91 @@ describe("extractOnSale", () => {
     expect(r.onSaleAt).toBeNull();
   });
 
+  // Stored, such an answer said "no release" for the 365 days of the cache, and the
+  // digest called it a doubtful answer, not a failed one (#712).
+  it.each([
+    ["an ISO string for a start", [{ label: "General Sale", start: "2026-09-11T12:00:00" }]],
+    [
+      "numbers as text",
+      [
+        {
+          label: "General Sale",
+          start: { year: "2026", month: "9", day: "11", hour: "12", minute: "0" },
+        },
+      ],
+    ],
+    [
+      "a day the calendar does not have",
+      [{ label: "General Sale", start: { year: 2026, month: 9, day: 31, hour: 12, minute: 0 } }],
+    ],
+    ["no start at all", [{ label: "General Sale", date: "11 September 2026, 12pm" }]],
+    ["a text for a tier", ["General Sale: 11 September 2026, 12pm"]],
+    ["no tier but a null", [null]],
+    [
+      "a start without its label",
+      [{ start: { year: 2026, month: 9, day: 11, hour: 12, minute: 0 } }],
+    ],
+    // The page names the time ("Thursday, October 22 at 12pm"), so it is not "to be announced".
+    [
+      "0 for a year the page leaves out",
+      [{ label: "General Sale", start: { year: 0, month: 10, day: 22, hour: 12, minute: 0 } }],
+    ],
+    [
+      "null for a year the page leaves out",
+      [{ label: "General Sale", start: { year: null, month: 10, day: 22, hour: 12, minute: 0 } }],
+    ],
+    [
+      "null for the minutes of an hour",
+      [
+        {
+          label: "General Sale",
+          start: { year: 2026, month: 10, day: 22, hour: 12, minute: null },
+        },
+      ],
+    ],
+  ])("is a failed call when no tier can be read: %s", async (_, tiers) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const upsert = mockCacheMiss();
+    modelReturns(tiers);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+    expect(upsert).not.toHaveBeenCalled();
+    expect(getStats().calls?.[0].outcome).toBe("failed");
+    expect(getStats().token_usage_by_source?.sportshub?.onsale?.total).toBe(900);
+  });
+
+  // "General Sale: to be announced" is an answer. Asked again, it would say the
+  // same and cost the same on every run.
+  it.each([
+    ["no start", null],
+    ["a day without an hour", { year: 2026, month: 9, day: 11, hour: null, minute: null }],
+    ["a month without a day", { year: 2026, month: 9, day: 0, hour: 0, minute: 0 }],
+    ["the zeros of the prompt", { year: 0, month: 0, day: 0, hour: 0, minute: 0 }],
+  ])("remembers a tier that is named without a time: %s", async (_, start) => {
+    const upsert = mockCacheMiss();
+    modelReturns([{ label: "General Sale", start, end: null }]);
+
+    await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(upsert).toHaveBeenCalledTimes(1);
+    expect(getStats().calls?.[0].outcome).toBe("low-confidence");
+  });
+
+  it("keeps the tiers that can be read next to one that cannot", async () => {
+    const upsert = mockCacheMiss();
+    modelReturns([
+      { label: "Artist Presale", start: "2026-09-11T12:00:00" },
+      { label: "General Sale", start: { year: 2026, month: 9, day: 14, hour: 10, minute: 0 } },
+    ]);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "x" });
+
+    expect(r.tiers.map((t) => t.label)).toEqual(["General Sale"]);
+    expect(upsert).toHaveBeenCalledTimes(1);
+  });
+
   // 🚨 Cost control — the entire point of the signature cache.
   it("issues no DeepSeek call when the cache already has the answer", async () => {
     mockCacheHit({
@@ -311,6 +414,67 @@ describe("extractOnSale", () => {
     expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
     expect(getStats().onsale_cache_hits_by_source).toEqual({ sportshub: 1 });
     expect(getStats().total_api_calls).toBe(0);
+  });
+
+  // A ladder is stored once and read every day: the presale of the first day is over
+  // while the general sale is still to come (#841).
+  describe("chooses the release from a stored ladder on the day it is read", () => {
+    const [presale, general] = ["2027-01-05T02:00:00.000Z", "2027-01-08T02:00:00.000Z"];
+    const tier = (label: string, startsAt: string | null) => ({ label, startsAt });
+    beforeEach(() => vi.useFakeTimers({ toFake: ["Date"] }));
+    afterEach(() => vi.useRealTimers());
+
+    it.each([
+      ["before the presale", "2027-01-04T00:00:00.000Z", presale],
+      ["between the two", "2027-01-06T00:00:00.000Z", general],
+      ["after the general sale", "2027-02-01T00:00:00.000Z", general],
+    ])("%s", async (_, now, release) => {
+      vi.setSystemTime(now);
+      mockCacheHit({
+        on_sale_at: presale,
+        on_sale_tiers: [tier("Artist Presale", presale), tier("General Sale", general)],
+        confidence: 100,
+        created_at: "2027-01-03T19:00:00.000Z",
+        hit_count: 2,
+      });
+
+      const r = await extractOnSale("sportshub", LABELLED_SIG, { title: "x" });
+      expect(r).toMatchObject({ onSaleAt: release, cached: true });
+      expect(r.tiers).toHaveLength(2);
+    });
+
+    it("the stored release stands when no tier has a time", async () => {
+      vi.setSystemTime("2027-01-06T00:00:00.000Z");
+      mockCacheHit({
+        on_sale_at: presale,
+        on_sale_tiers: [tier("General Sale", null)],
+        confidence: 90,
+        created_at: "2027-01-03T19:00:00.000Z",
+        hit_count: 2,
+      });
+
+      const r = await extractOnSale("sportshub", LABELLED_SIG, { title: "x" });
+      expect(r.onSaleAt).toBe(presale);
+    });
+  });
+
+  // The cache also holds what the regex read and "no date in it": serving those
+  // again saved no call, so the digest must not count them as avoided (#596).
+  it.each([
+    ["the regex can read", LABELLED_SIG],
+    ["without a date", "Tickets on sale soon"],
+  ])("does not count a cached text %s as a call avoided", async (_, signature) => {
+    mockCacheHit({
+      on_sale_at: null,
+      on_sale_tiers: [],
+      confidence: 100,
+      created_at: new Date().toISOString(),
+      hit_count: 2,
+    });
+
+    const r = await extractOnSale("sportshub", signature, { title: "x" });
+    expect(r.cached).toBe(true);
+    expect(getStats().onsale_cache_hits_by_source).toEqual({});
   });
 
   it("re-extracts when the release wording changes", async () => {
@@ -367,6 +531,29 @@ describe("extractOnSale", () => {
     expect(stats.calls?.[0].kind).toBe("onsale");
   });
 
+  it("keeps the answer it paid for when the cache cannot store it", async () => {
+    mockCacheDown({ write: true });
+    modelReturns([
+      { label: "General Sale", start: { year: 2026, month: 9, day: 14, hour: 10, minute: 0 } },
+    ]);
+
+    const r = await extractOnSale("sportshub", SIG, { title: "Bruno Mars" });
+
+    expect(r.tiers.map((t) => t.startsAt)).toEqual(["2026-09-14T02:00:00.000Z"]);
+    expect(r.onSaleAt).toBe("2026-09-14T02:00:00.000Z");
+  });
+
+  // The answer may be in the cache that cannot be read, and the stored row keeps
+  // its release time, so the question waits for the next run.
+  it("does not pay for a page again while the cache cannot be read", async () => {
+    mockCacheDown({ read: true });
+
+    const r = await extractOnSale("sportshub", SIG, { title: "Bruno Mars" });
+
+    expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+    expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
+  });
+
   it("wraps the scraped text as untrusted input", async () => {
     mockCacheMiss();
     modelReturns([]);
@@ -417,7 +604,7 @@ describe("extractOnSale", () => {
     expect(body.max_tokens).toBeGreaterThanOrEqual(4000);
   });
 
-  it("reports a truncated response as a failed call with its tokens attributed", async () => {
+  it("reports a truncated response as truncated, with its tokens attributed (#566)", async () => {
     const upsert = mockCacheMiss();
     // What truncation actually looks like from here: unparseable body, but
     // usage present because the provider billed the generation.
@@ -426,6 +613,7 @@ describe("extractOnSale", () => {
       usage: { prompt: 500, completion: 4000, total: 4500 },
       attempts: 1,
       timedOut: false,
+      failure: "truncated",
     });
 
     const r = await extractOnSale("sportshub", SIG, { title: "BTS" });
@@ -433,8 +621,9 @@ describe("extractOnSale", () => {
     // Not cached — a cached truncation would freeze the failure for a year.
     expect(upsert).not.toHaveBeenCalled();
     // Visible and billed, so the digest shows spend with nothing to show for it
-    // instead of a silent zero.
-    expect(getStats().calls?.[0].outcome).toBe("failed");
+    // instead of a silent zero. `truncated` sends the reader to the ceiling;
+    // `failed` would send them to the network or the prompt.
+    expect(getStats().calls?.[0].outcome).toBe("truncated");
     expect(getStats().token_usage_by_source?.sportshub?.onsale?.total).toBe(4500);
     expect(getStats().onsale_calls_by_source).toEqual({ sportshub: 1 });
   });
@@ -447,4 +636,33 @@ describe("extractOnSale", () => {
     expect(r.tiers).toEqual([]);
     expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
   });
+});
+
+/**
+ * `extractOnSale` honours `SKIP_DEEPSEEK` (#76).
+ *
+ * `audit-local.sh` freezes DeepSeek with `SKIP_DEEPSEEK=1` while a key can
+ * still be in the env, so the skip must win over the key: no request, no
+ * counted call, and no cache row, because nothing was learned.
+ */
+describe("extractOnSale under SKIP_DEEPSEEK", () => {
+  afterEach(() => {
+    delete process.env.SKIP_DEEPSEEK;
+  });
+
+  it.each(["1", "true"])(
+    "sends no request, counts no call and caches nothing when SKIP_DEEPSEEK=%s",
+    async (value) => {
+      process.env.SKIP_DEEPSEEK = value;
+      const upsert = mockCacheMiss();
+      modelReturns([]);
+
+      const r = await extractOnSale("sportshub", PROSE_SIG, { title: "Bruno Mars Live" });
+
+      expect(r).toEqual({ onSaleAt: null, tiers: [], cached: false });
+      expect(fetchDeepSeekJsonWithUsage).not.toHaveBeenCalled();
+      expect(getStats().total_api_calls).toBe(0);
+      expect(upsert).not.toHaveBeenCalled();
+    },
+  );
 });

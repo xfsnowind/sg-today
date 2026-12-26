@@ -44,7 +44,7 @@
  * sharp, ffprobe, globbing — lives in `scripts/social-image-lint.ts`.
  */
 
-import { eventFloor, type Platform, type ThemeKey } from "./types.js";
+import { eventFloor, type ImageDimensions, type Platform, type ThemeKey } from "./types.js";
 
 export interface SlideGeometry {
   width: number;
@@ -54,15 +54,10 @@ export interface SlideGeometry {
 }
 
 /**
- * Canvas sizes for the SKILL-RENDERED pipeline.
- *
- * Deliberately not `PLATFORM_DIMENSIONS` from `types.ts`: that constant still
- * reads instagram 1080×1350 — the retired 4:5 carousel — because ~20 modules
- * under `src/social/layouts/` (the deprecated `generate:social` fallback the
- * skills forbid calling) depend on it. It is correct for that path and wrong
- * for this one, so this adds a constant rather than editing a load-bearing one.
+ * Canvas sizes for the SKILL-RENDERED pipeline: `social:render-html` draws at
+ * them, `reel.ts` composes at them and this lint checks them.
  */
-const CANVAS: Record<string, { width: number; height: number }> = {
+export const CANVAS: Record<Platform, ImageDimensions> = {
   rednote: { width: 1080, height: 1440 },
   instagram: { width: 1080, height: 1920 },
 };
@@ -71,7 +66,7 @@ const CANVAS: Record<string, { width: number; height: number }> = {
 const BAND_DIVISOR = 6;
 
 export function geometryFor(platform: string): SlideGeometry | null {
-  const c = CANVAS[platform];
+  const c: ImageDimensions | undefined = CANVAS[platform as Platform];
   if (!c) return null;
   return { ...c, bandCeiling: Math.floor(c.height / BAND_DIVISOR) };
 }

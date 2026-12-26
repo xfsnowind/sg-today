@@ -1,0 +1,16 @@
+=== a good day
+upsertEvents: walk-1, walk-2
+reportAbandonedRows of nparks: listed walk-1, walk-2; read 1 of 1 pages; not written none
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: walk-1
+reportAbandonedRows of nparks: listed walk-1; read 1 of 2 pages; not written none
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: walk-1, walk-2
+throws UpsertEventsError: upsertEvents failed: no

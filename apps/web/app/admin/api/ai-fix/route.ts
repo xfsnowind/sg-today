@@ -4,26 +4,32 @@
  * Body: { run_id: string } — processes failed_events from that run's extraction_report.
  * Processes up to 20 events per call to stay within timeout limits.
  * A call that brings back no answer leaves the event alone and is reported as
- * unavailable, with its reason. Without DEEPSEEK_API_KEY it does not run (503).
+ * unavailable, with its reason. A failed event write is reported as
+ * write_failed, with its error, and counted apart. An event deleted since the
+ * run (the write matched no row) is reported as gone and counted apart too, and
+ * so is an event that the operator has confirmed: nothing is asked about it and
+ * it is reported as skipped_confirmed (#124).
+ * Without DEEPSEEK_API_KEY it does not run (503).
  */
 
 import { NextResponse } from "next/server";
-import { getAdminSupabase } from "@/lib/supabase-admin";
-import { requireAdmin } from "@/lib/require-admin";
+import { getAdminSupabase } from "@/lib/admin/supabase-admin";
+import { adminRoute } from "@/lib/admin/admin-route";
+import type { AiFixRequest, AiFixResponse, AiFixRow } from "@/lib/admin/contracts";
+import {
+  collectWork,
+  fixFailedEvent,
+  type EventFix,
+  type ReportedRun,
+} from "@/lib/admin/failed-events";
+import { readConfirmedIds } from "@/lib/admin/unconfirmed-events";
 import { readErrorMessage } from "@/lib/read-error";
-import { askDateAnswer, type UnavailableReason } from "@/lib/admin-deepseek";
 
 export const runtime = "edge";
 
-const CONFIDENCE_THRESHOLD = 80;
 const BATCH_LIMIT = 20;
 
-export async function POST(request: Request) {
-  try {
-    await requireAdmin(request);
-  } catch (r) {
-    return r as Response;
-  }
+export const POST = adminRoute<AiFixResponse>(async (request) => {
   const apiKey = process.env.DEEPSEEK_API_KEY;
   if (!apiKey) {
     return NextResponse.json(
@@ -32,8 +38,7 @@ export async function POST(request: Request) {
     );
   }
   const supabase = getAdminSupabase();
-  const body = (await request.json()) as { run_id: string };
-  const { run_id } = body;
+  const { run_id } = (await request.json()) as Partial<AiFixRequest>;
 
   if (!run_id) return NextResponse.json({ error: "run_id required" }, { status: 400 });
 
@@ -57,73 +62,47 @@ export async function POST(request: Request) {
   }
   if (!run) return NextResponse.json({ error: "Run not found" }, { status: 404 });
 
-  const report = run.extraction_report as {
-    failed_events: { id: string; raw_date_text: string | null; issue: string }[];
-  } | null;
-
-  const failedEvents = report?.failed_events ?? [];
-  const toProcess = failedEvents
-    .filter((e) => e.raw_date_text && e.issue !== "no_time_in_source")
-    .slice(0, BATCH_LIMIT);
-
-  if (toProcess.length === 0) {
+  const { items } = collectWork([run as ReportedRun], BATCH_LIMIT);
+  if (items.length === 0) {
     return NextResponse.json({ processed: 0, resolved: 0, message: "No actionable events" });
   }
 
-  let resolved = 0;
-  let unavailable = 0;
-  const results: (
-    | { id: string; status: "resolved" | "failed"; confidence: number }
-    | { id: string; status: "skipped" }
-    | { id: string; status: "unavailable"; reason: UnavailableReason }
-  )[] = [];
+  const confirmed = await readConfirmedIds(
+    supabase,
+    items.map(({ event }) => event.id),
+  );
+  if ("error" in confirmed) return NextResponse.json(confirmed, { status: 500 });
 
-  for (const ev of toProcess) {
-    if (!ev.raw_date_text) {
-      results.push({ id: ev.id, status: "skipped" });
-      continue;
-    }
-
-    const extracted = await askDateAnswer(apiKey, run.source, ev.raw_date_text);
-    if ("unavailable" in extracted) {
-      unavailable++;
-      results.push({ id: ev.id, status: "unavailable", reason: extracted.unavailable });
-      continue;
-    }
-    if (extracted.confidence < CONFIDENCE_THRESHOLD || !extracted.start_date) {
-      await supabase.from("events").update({ review_status: "needs_review" }).eq("id", ev.id);
-      results.push({ id: ev.id, status: "failed", confidence: extracted.confidence });
-      continue;
-    }
-
-    const startTime = extracted.start_time
-      ? `${extracted.start_date}T${extracted.start_time}:00+08:00`
-      : `${extracted.start_date}T00:00:00+08:00`;
-    const endTime =
-      extracted.end_date && extracted.end_time
-        ? `${extracted.end_date}T${extracted.end_time}:00+08:00`
-        : extracted.end_date
-          ? `${extracted.end_date}T00:00:00+08:00`
-          : null;
-
-    await supabase
-      .from("events")
-      .update({
-        start_time: startTime,
-        ...(endTime ? { end_time: endTime } : {}),
-        review_status: "auto_resolved",
-        deepseek_response: { extracted, confidence: extracted.confidence },
-      })
-      .eq("id", ev.id);
-
-    resolved++;
-    results.push({ id: ev.id, status: "resolved", confidence: extracted.confidence });
+  const results: AiFixRow[] = [];
+  for (const item of items) {
+    const fix = await fixFailedEvent(supabase, apiKey, item, confirmed);
+    results.push(toRow(item.event.id, fix));
   }
+  const count = (status: AiFixRow["status"]) =>
+    results.filter((row) => row.status === status).length;
 
   return NextResponse.json({
-    processed: toProcess.length,
-    resolved,
-    unavailable,
+    processed: items.length,
+    resolved: count("resolved"),
+    unavailable: count("unavailable"),
+    write_failed: count("write_failed"),
+    gone: count("gone"),
+    skipped_confirmed: count("skipped_confirmed"),
     results,
   });
+});
+
+function toRow(id: string, fix: EventFix): AiFixRow {
+  switch (fix.status) {
+    case "resolved":
+    case "failed":
+      return { id, status: fix.status, confidence: fix.answer.confidence };
+    case "unavailable":
+      return { id, status: fix.status, reason: fix.reason };
+    case "write_failed":
+      return { id, status: fix.status, error: fix.error };
+    case "gone":
+    case "skipped_confirmed":
+      return { id, status: fix.status };
+  }
 }

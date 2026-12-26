@@ -1,5 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import { describe, it, expect } from "vitest";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
+import { EVENTBRITE_SWEEP_BUDGET_SELECTOR } from "../../src/lib/health/structure-warnings.js";
+import { renderHealthDigest as send } from "./render-digest.js";
 
 /**
  * The health section leads with a summary: one plain-language line per
@@ -13,45 +15,7 @@ import type { ScrapeDigest } from "../../src/lib/email.js";
  * a shape the parser does not know") had to be assembled from three lines.
  */
 describe("digest health summary", () => {
-  const originalFetch = globalThis.fetch;
-
-  beforeEach(() => {
-    vi.resetModules();
-    process.env.RESEND_API_KEY = "re_test_key";
-    process.env.ADMIN_EMAIL = "admin@example.com";
-  });
-
-  afterEach(() => {
-    globalThis.fetch = originalFetch;
-    delete process.env.RESEND_API_KEY;
-    delete process.env.ADMIN_EMAIL;
-  });
-
   type Health = NonNullable<ScrapeDigest["health"]>;
-
-  async function send(
-    health: Partial<Health>,
-  ): Promise<{ subject: string; text: string; html: string }> {
-    const mockFetch = vi.fn().mockResolvedValue({ ok: true });
-    vi.stubGlobal("fetch", mockFetch);
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
-    await sendScrapeDigest({
-      totalProcessed: 0,
-      date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
-      category: { fixed: [], rulesSaved: 0 },
-      price: { fixed: [], rulesSaved: 0 },
-      ruleSaveFailures: [],
-      health: {
-        failedSources: [],
-        zeroFoundSources: [],
-        zeroStreaks: {},
-        occurrenceFallbackHits: 0,
-        ...health,
-      },
-    });
-    expect(mockFetch).toHaveBeenCalledOnce();
-    return JSON.parse(mockFetch.mock.calls[0][1].body as string);
-  }
 
   /** The health section of the text part, from its heading to the next section. */
   const healthOf = (text: string) => {
@@ -276,6 +240,114 @@ describe("digest health summary", () => {
     expect(act).not.toContain("refused");
   });
 
+  // #295: the summary tells a refusal, a server error and no answer at all
+  // apart, and the details listed all three under "upstream rejected the
+  // request". A timeout filed as a refusal sends the reader to look for a block
+  // when the fix is to check whether the site is up.
+  describe("a fetch failure's details heading", () => {
+    const REFUSED = { source: "heritage-museum", status: 403, count: 2 };
+    const SERVER_ERROR = { source: "mandai", status: 503, count: 1 };
+    const NO_ANSWER = {
+      source: "esplanade",
+      error: "TimeoutError: The operation was aborted due to timeout",
+      count: 3,
+    };
+
+    /** The details heading a row is listed under: the nearest unindented line above it. */
+    const headingOver = (section: string, row: string) => {
+      const lines = section.split("\n");
+      const at = lines.findIndex((l) => l.startsWith(row));
+      expect(at).toBeGreaterThan(-1);
+      return lines
+        .slice(0, at)
+        .reverse()
+        .find((l) => l !== "" && !l.startsWith(" "));
+    };
+
+    it("names the cause its summary line names", async () => {
+      const section = healthOf(
+        (await send({ fetchFailures: [REFUSED, NO_ANSWER, SERVER_ERROR] })).text,
+      );
+      expect(section).toContain("  - heritage-museum: the site refused our requests (HTTP 403 ×2)");
+      expect(section).toContain("  - mandai: the site failed with a server error (HTTP 503)");
+      expect(section).toContain("  - esplanade: could not reach the site (TimeoutError");
+
+      expect(headingOver(section, "  - heritage-museum: HTTP 403")).toBe(
+        "Fetch failures (upstream rejected the request, NOT an empty listing):",
+      );
+      const server = headingOver(section, "  - mandai: HTTP 503");
+      expect(server).toMatch(/^Fetch failures\b.*server error/);
+      expect(server).not.toMatch(/rejected|refused/);
+      const noAnswer = headingOver(section, "  - esplanade: TimeoutError");
+      expect(noAnswer).toMatch(/^Fetch failures\b.*could not reach the site/);
+      expect(noAnswer).not.toMatch(/rejected|refused/);
+    });
+
+    it("leaves each cause escalating the subject on its own", async () => {
+      for (const f of [REFUSED, SERVER_ERROR, NO_ANSWER]) {
+        const { subject } = await send({ fetchFailures: [f] });
+        expect(subject).toContain("ACTION REQUIRED");
+      }
+    });
+  });
+
+  // #349: the summary line and the details heading name the cause (#295), but
+  // AT A GLANCE said "blocked" and a dry source said "Its requests are being
+  // refused" for all three, so a timeout read as a block one line above the
+  // fetch line that says the site could not be reached.
+  describe("a fetch failure's cause, outside its fetch line", () => {
+    const REFUSED = { source: "heritage-museum", status: 403, count: 2 };
+    const SERVER_ERROR = { source: "mandai", status: 503, count: 1 };
+    const NO_ANSWER = { source: "esplanade", error: "fetch failed", count: 3 };
+
+    const glance = (text: string) => text.split("\n").find((l) => l.includes("▸ Health:"));
+    const dry = (source: string) => ({ zeroFoundSources: [source], zeroStreaks: { [source]: 4 } });
+
+    it("AT A GLANCE names the cause of each source", async () => {
+      expect(glance((await send({ fetchFailures: [REFUSED] })).text)).toBe(
+        "  ▸ Health:   ⛔ blocked: heritage-museum",
+      );
+      expect(glance((await send({ fetchFailures: [SERVER_ERROR] })).text)).toBe(
+        "  ▸ Health:   ⛔ server errors: mandai",
+      );
+      expect(glance((await send({ fetchFailures: [NO_ANSWER] })).text)).toBe(
+        "  ▸ Health:   ⛔ unreachable: esplanade",
+      );
+    });
+
+    it("AT A GLANCE groups a run that mixes causes, in the details' order", async () => {
+      const { text } = await send({ fetchFailures: [NO_ANSWER, REFUSED, SERVER_ERROR] });
+      expect(glance(text)).toBe(
+        "  ▸ Health:   ⛔ blocked: heritage-museum; server errors: mandai; unreachable: esplanade",
+      );
+    });
+
+    it("a dry source says why in the words of its fetch line", async () => {
+      const cases = [
+        [REFUSED, "Its requests are being refused (see its fetch line)."],
+        [SERVER_ERROR, "Its site is failing with a server error (see its fetch line)."],
+        [NO_ANSWER, "Its site could not be reached (see its fetch line)."],
+      ] as const;
+      for (const [f, why] of cases) {
+        const { subject, text } = await send({ ...dry(f.source), fetchFailures: [f] });
+        const act = tier(healthOf(text), "⛔ Needs action")!;
+        expect(act).toContain(`  - ${f.source}: 0 events for 4 days running. ${why}\n`);
+        expect(act).not.toContain("Re-read the live listing");
+        expect(subject).toContain("ACTION REQUIRED");
+      }
+    });
+
+    it("a dry source refused on one page and timed out on another still reads as refused", async () => {
+      const { text } = await send({
+        ...dry("heritage-museum"),
+        fetchFailures: [{ ...NO_ANSWER, source: "heritage-museum" }, REFUSED],
+      });
+      expect(healthOf(text)).toContain(
+        "  - heritage-museum: 0 events for 4 days running. Its requests are being refused (see its fetch line).",
+      );
+    });
+  });
+
   it("lists a cleared signal once, in the summary", async () => {
     const { text } = await send({
       fetchFailures: [{ source: "esplanade", status: 404, count: 1, url: "https://e/a" }],
@@ -331,6 +403,55 @@ describe("digest health summary", () => {
     expect(subject).not.toContain("parser structure changed");
   });
 
+  // PR #327 review: a stored row whose card is still listed, but with no dates
+  // now, is not abandoned, yet this run did not update it. It watches: a show
+  // postponed to "To be announced" must not escalate the subject every day.
+  const UNWRITTEN = {
+    source: "sportshub",
+    selector: "abandonedRows",
+    detail:
+      "1 active rows are still listed, but this run read no start date for them, so it did " +
+      "not update them and the site keeps their stored start",
+    sample: "an-evening-to-be-announced (stored 2027-01-10)",
+    kind: "unwritten" as const,
+    history: days(3),
+  };
+
+  it("files a stored row listed without dates under Watch, with its days running", async () => {
+    const { subject, text } = await send({ structureWarnings: [UNWRITTEN] });
+    const watch = tier(healthOf(text), "⚠️ Watch (1)");
+    expect(watch).toContain(
+      "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
+        "an-evening-to-be-announced (stored 2027-01-10). 3 days running.",
+    );
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
+  // #872: SISTIC sells shows in Tokyo and Sydney too. The site leaves them out by choice, and the
+  // digest says which every run, so that a show left out by mistake is seen.
+  const OVERSEAS = [
+    { id: "axs-one", sample: "One (Odaiba Big Top)", history: days(12) },
+    { id: "axs-two", sample: "Two (Various Venues, Japan)", history: { ...days(1), isNew: true } },
+  ].map(({ id, ...rest }) => ({
+    source: "sistic",
+    selector: "shows outside Singapore",
+    detail: `${id} is outside Singapore, so it is not on the site`,
+    subject: id,
+    kind: "overseas" as const,
+    ...rest,
+  }));
+
+  it("names the shows outside Singapore on one line that needs nobody", async () => {
+    const { subject, text } = await send({ structureWarnings: OVERSEAS });
+    expect(tier(healthOf(text), "✅ No action needed (1)")).toContain(
+      "  - sistic: 2 shows outside Singapore are not on the site, by choice: " +
+        "One (Odaiba Big Top); Two (Various Venues, Japan). 12 days running; 1 new since the last run.",
+    );
+    expect(healthOf(text)).not.toContain("Parser structure changed");
+    expect(subject).not.toContain("ACTION REQUIRED");
+  });
+
   // PR #219 review: the Eventbrite 404 sweep HEADs up to 500 pages a run. A few
   // failures among them are network weather, so the sweep marks them
   // `scattered` and they watch; a block arrives without the mark and escalates.
@@ -362,6 +483,8 @@ describe("digest health summary", () => {
     const cases: Partial<Health>[] = [
       TODAY,
       { structureWarnings: [SKIPPED_CHECK] },
+      { structureWarnings: [UNWRITTEN] },
+      { structureWarnings: OVERSEAS },
       { fetchFailures: [SCATTERED] },
       { fetchFailures: [{ ...SCATTERED, scattered: undefined }] },
       { structureWarnings: TODAY.structureWarnings!.filter((w) => w.truncation) },
@@ -399,7 +522,6 @@ describe("digest health summary", () => {
       },
     ];
     for (const c of cases) {
-      vi.resetModules();
       const { subject, text } = await send(c);
       expect(text.includes("⛔ Needs action")).toBe(subject.includes("ACTION REQUIRED"));
     }
@@ -622,7 +744,6 @@ describe("digest health summary", () => {
         "and cancelled 2.",
     );
 
-    vi.resetModules();
     const failed = await send({
       eventbriteCleanup: {
         deleted: null,
@@ -634,6 +755,67 @@ describe("digest health summary", () => {
     expect(tier(healthOf(failed.text), "✅ No action needed")).toContain(
       "  - eventbrite: the 404 sweep checked 120 rows and cancelled 0.",
     );
+  });
+
+  // #393 review: past 500 active rows the 404 sweep's cap is on every run.
+  // Read as "listing truncated by our fetch budget" (wrong: the listing was
+  // read in full), it took the headline above a failed cleanup, a learned
+  // rule that threw and a zero-event source, so the subject said the same
+  // thing every day whatever else broke.
+  describe("the Eventbrite 404 sweep's budget line", () => {
+    const sweepCap = {
+      source: "eventbrite",
+      selector: EVENTBRITE_SWEEP_BUDGET_SELECTOR,
+      detail:
+        "404 sweep budget of 500 a run: checked 500 of 1201 active future rows, " +
+        "so a row waits about 3 days between checks",
+      truncation: "budget" as const,
+      history: days(4),
+    };
+
+    it("names the sweep and its numbers, still escalating", async () => {
+      const { subject, text } = await send({ structureWarnings: [sweepCap] });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toMatch(
+        /Health:.*eventbrite 404 sweep budget of 500 a run: checked 500 of 1201 active future rows/,
+      );
+      expect(text).not.toMatch(/Health:.*listing truncated/);
+    });
+
+    it.each<[string, Partial<Health>, RegExp]>([
+      [
+        "a failed cleanup step",
+        {
+          eventbriteCleanup: {
+            deleted: 0,
+            checked: 500,
+            cancelled: 0,
+            failures: [{ step: "cancel", error: "permission denied", count: 1 }],
+          },
+        },
+        /Health:.*Eventbrite cleanup failed: cancel/,
+      ],
+      [
+        "a learned rule that threw",
+        {
+          ruleFailures: [
+            { kind: "date", source: "esplanade", patternName: "p", error: "boom", count: 1 },
+          ],
+        },
+        /Health:.*learned date rules threw: esplanade/,
+      ],
+      [
+        "a source that found nothing",
+        { zeroFoundSources: ["natgallery"], zeroStreaks: { natgallery: 1 } },
+        /Health:.*zero events: natgallery/,
+      ],
+    ])("gives the headline to %s on the same run", async (_what, other, headline) => {
+      const { subject, text } = await send({ ...other, structureWarnings: [sweepCap] });
+      expect(subject).toContain("ACTION REQUIRED");
+      expect(text).toMatch(headline);
+      // The cap is still listed, under Needs action.
+      expect(tier(healthOf(text), "⛔ Needs action")).toContain("404 sweep budget of 500 a run");
+    });
   });
 
   // #91: a learned date rule that throws parses nothing, so its texts fall
@@ -704,7 +886,7 @@ describe("digest health summary", () => {
         await send({
           ruleFailures: [
             ...Array.from({ length: 7 }, (_, i) => ({
-              kind: "date",
+              kind: "date" as const,
               source: "esplanade",
               patternName: `esplanade_rule_${i}`,
               error: "SyntaxError: Function statements require a function name",

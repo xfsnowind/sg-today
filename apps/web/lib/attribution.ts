@@ -2,10 +2,10 @@
  * Inbound attribution capture: **session-scoped, last-touch-wins, no
  * cross-visit persistence.**
  *
- * Why capture at all: `home-client.tsx updateURL()` rebuilds the query string
- * from a fresh `URLSearchParams()` on every filter change, stripping `utm_*` /
- * `gclid` / `fbclid`. We grab them on first load so later GA4 events keep
- * attribution context.
+ * Why capture at all: the home page's `homeQueryString()` rebuilds the query
+ * string from a fresh `URLSearchParams()` on every filter change, stripping
+ * `utm_*` / `gclid` / `fbclid`. We grab them on first load so later GA4 events
+ * keep attribution context.
  *
  * Storage is **sessionStorage** (`sg-today-attribution`) — tab+session scoped,
  * wiped on tab close. Deliberately NOT localStorage or a long-lived cookie, so
@@ -65,10 +65,6 @@ export function captureInboundAttribution(): AttributionParams {
     // sessionStorage unavailable — return this request's params unpersisted.
   }
   return incoming;
-}
-
-export function getInboundAttribution(): AttributionParams {
-  return readStored();
 }
 
 function readStored(): AttributionParams {

@@ -64,7 +64,7 @@ What it does:
   OnePA, NParks, Esplanade, National Gallery, etc.)
 - Filter by date (today/tomorrow/weekend/this week) and 
   category (music, arts, food, family, workshops, etc.)
-- We verify every event date — 99.3% accuracy rate
+- We check event dates against the source pages (94.6% right in the June 2026 audit)
 - Completely free, no signup needed
 
 Tech stack if anyone's curious: Next.js, Supabase, TypeScript. 

@@ -1,0 +1,885 @@
+=== kallang/anirudh-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-09-26T00:00:00+08:00
+log: [sportshub] Enriched from Event Time panel "The Show" → 2026-09-26T19:30:00+08:00
+warn: [onsale] DEEPSEEK_API_KEY not set, skipping
+row:
+  _categoryHint: "Entertainment"
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language TAMIL Promoter Maestro Productions General Sale 5 July 2026, 12PM (SISTIC Internet and Mobile)"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: 450
+  price_min: 175
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-09-26T19:30:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/bigbang-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Enriched from Event Time panel "The Show" → 2026-10-17T19:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-10-17","start_time":"19:00"},{"date":"2026-10-18","start_time":"19:00"}]
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language Korean Promoter AEG Presents Asia BIGBANG V.I.P MEMBERSHIP PRESALE 17 October Show | Start: 11 August 2026, 12PM | End: 11 August 2026, 11:59PM 18 October Show | Start: 1 September 2026, 4PM | End: 1 September 2026, 11:59PM General Sale 17 October Show | Start: 13 August 2026, 10AM onwards via online and hotline 18 October Show | Start: 3 September 2026, 4PM onwards via online and hotline"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-08-11T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-08-11T15:59:00.000Z","label":"Ticket release","showDate":"2026-10-17","startsAt":"2026-08-11T04:00:00.000Z"},{"endsAt":"2026-09-01T15:59:00.000Z","label":"Ticket release","showDate":"2026-10-18","startsAt":"2026-09-01T08:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":"2026-10-17","startsAt":"2026-08-13T02:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":"2026-10-18","startsAt":"2026-09-03T08:00:00.000Z"}]
+  price_max: 498
+  price_min: 158
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-10-17T19:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/brunomars-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-04-13"},{"date":"2027-04-14"},{"date":"2027-04-17"},{"date":"2027-04-18"}]
+  _pendingOnSaleText: "The artist presale and Live Nation presale for Singapore will start on Friday, September 11 from 12pm to 11.59pm, while general onsale happens on Monday, September 14 at 10am. | Start: 11 September 2026, 12PM End : 11 September 2026, 11:59PM General Sale | Start: 14 September 2026, 10AM onwards"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-09-11T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-09-11T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-09-11T04:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-09-14T02:00:00.000Z"}]
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-04-13T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/bts-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-12-17"},{"date":"2026-12-19"},{"date":"2026-12-20"},{"date":"2026-12-22"}]
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language Korean ARMY Membership Presale For ARMY MEMBERSHIP (GLOBAL) holders who have registered on Weverse during the registration period from Fri, 22 May : 1PM – Mon, 25 May : 10PM. | Start: 3 Jun 2026 : 12PM | End: 3 Jun 2026 : 10PM Live Nation Presale Register for a FREE membership via www.livenation.sg to access the exclusive presale!⁠ Limited tickets available. | Start: 4 Jun 2026 : 12PM via www.livenation.sg only | End: 4 Jun 2026 : 10PM General Sale | Start: 5 Jun 2026 : 12PM onwards via online and offline Klook Sale (Official Experience Partner) | Start: 5 Jun 2026 : 12PM onwards"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-06-03T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-06-03T14:00:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-06-03T04:00:00.000Z"},{"endsAt":"2026-06-04T14:00:00.000Z","label":"Live Nation Presale","showDate":null,"startsAt":"2026-06-04T04:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-06-05T04:00:00.000Z"},{"endsAt":null,"label":"Klook Sale","showDate":null,"startsAt":"2026-06-05T04:00:00.000Z"}]
+  price_max: 388
+  price_min: 148
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-12-17T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/jaychou-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-01-08T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-01-08","start_time":"20:00"},{"date":"2027-01-09","start_time":"19:30"},{"date":"2027-01-10","start_time":"19:30"}]
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language Mandarin Promoter Horizon Production KrisFlyer Priority Sale KrisFlyer members can register for priority sale from 4 May 2026 - 10 May 2026, 12PM - 11:59PM via Kris+. | Start: 19 May 2026 : 10AM | End: 19 May 2026 : 11:59PM OCBC Cardmembers Priority Sale All OCBC cardmembers enjoy priority ticket booking. | Start: 20 May 2026 : 10AM | End: 20 May 2026 : 11:59PM"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-05-20T02:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-05-19T15:59:00.000Z","label":"Production KrisFlyer Priority Sale","showDate":null,"startsAt":"2026-05-19T02:00:00.000Z"},{"endsAt":"2026-05-20T15:59:00.000Z","label":"OCBC Cardmembers Priority Sale","showDate":null,"startsAt":"2026-05-20T02:00:00.000Z"}]
+  price_max: 398
+  price_min: 238
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-01-08T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/mizuho-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-11-04T00:00:00+08:00
+log: [sportshub] Split "The Show" into 3 per-match rows
+row:
+  _categoryHint: "Entertainment"
+  _pendingOnSaleText: "Start: 4 Sep 2026, 12PM onwards via online and hotline"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  on_sale_at: "2026-09-04T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":null,"label":"Ticket release","showDate":null,"startsAt":"2026-09-04T04:00:00.000Z"}]
+  price_max: 188
+  price_min: 28
+  raw_date_text: "13 Nov 2026"
+  recurrence_pattern: null
+  source: "sportshub"
+  source_id: "the-show-2026-11-13"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-13T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show: Singapore vs Paraguay"
+row:
+  _categoryHint: "Entertainment"
+  _pendingOnSaleText: "Start: 4 Sep 2026, 12PM onwards via online and hotline"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  on_sale_at: "2026-09-04T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":null,"label":"Ticket release","showDate":null,"startsAt":"2026-09-04T04:00:00.000Z"}]
+  price_max: 888
+  price_min: 98
+  raw_date_text: "14 Nov 2026"
+  recurrence_pattern: null
+  source: "sportshub"
+  source_id: "the-show-2026-11-14"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-14T18:15:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show: Japan vs Brazil"
+row:
+  _categoryHint: "Entertainment"
+  _pendingOnSaleText: "Start: 4 Sep 2026, 12PM onwards via online and hotline"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  on_sale_at: "2026-09-04T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":null,"label":"Ticket release","showDate":null,"startsAt":"2026-09-04T04:00:00.000Z"}]
+  price_max: 888
+  price_min: 98
+  raw_date_text: "17 Nov 2026"
+  recurrence_pattern: null
+  source: "sportshub"
+  source_id: "the-show-2026-11-17"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-17T18:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show: Singapore vs Brazil & Japan vs Paraguay"
+returns: {"created":3,"found":3,"updated":0}
+
+=== kallang/pickleball-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-08-21"},{"date":"2026-08-22"},{"date":"2026-09-04"},{"date":"2026-09-05"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: 28
+  price_min: 10
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-08-21T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/pokemon-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-11-08T00:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-07T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== kallang/weeknd-detail.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-10-02T00:00:00+08:00
+log: [sportshub] Enriched from Event Time panel "The Show" → 2026-10-02T20:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-10-02","start_time":"20:00"},{"date":"2026-10-03","start_time":"20:00"}]
+  _pendingOnSaleText: "Start: 18 May 2026 : 10AM | End: 18 May 2026 : 11PM VISA Presale | Start: 19 May 2026 : 12PM | End: 20 May 2026 : 12PM Trip.com Presale | Start: 20 May 2026 : 12PM | End: 21 May 2026 : 11:59AM Live Nation Presale | Start: 20 May 2026 : 2PM | End: 20 May 2026 : 11:59PM General Sale | Start: 21 May 2026 : 12PM onwards via online and hotline More details on pricing coming soon."
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-05-21T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-05-18T15:00:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-05-18T02:00:00.000Z"},{"endsAt":"2026-05-20T04:00:00.000Z","label":"VISA Presale","showDate":null,"startsAt":"2026-05-19T04:00:00.000Z"},{"endsAt":"2026-05-21T03:59:00.000Z","label":"Trip.com Presale","showDate":null,"startsAt":"2026-05-20T04:00:00.000Z"},{"endsAt":"2026-05-20T15:59:00.000Z","label":"Live Nation Presale","showDate":null,"startsAt":"2026-05-20T06:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-05-21T04:00:00.000Z"}]
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-10-02T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-aem-textcard-2026-08-24.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-11-25T00:00:00+08:00
+log: [sportshub] Enriched from Event Time panel "The Show" → 2026-11-25T20:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-25T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-free-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-12-22T19:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-11-28T12:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-hours-till-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-12-14","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-15","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-16","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-17","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-18","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-19","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-20","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-21","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-22","end_time":"00:00","start_time":"11:00"},{"date":"2026-12-23","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-24","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-25","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-26","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-27","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-28","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-29","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-30","end_time":"21:00","start_time":"11:00"},{"date":"2026-12-31","end_time":"00:00","start_time":"11:00"},{"date":"2027-01-01","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-02","end_time":"21:00","start_time":"11:00"},{"date":"2027-01-03","end_time":"21:00","start_time":"11:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2027-01-03T21:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-12-14T11:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-jsonld-real-time-2026-06-21.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-06-12T00:00:00+08:00
+log: [sportshub] Enriched from JSON-LD "The Show" → 2026-06-12T20:00:00+08:00
+digest, structure warning: {"count":1,"detail":"Event Information panel not found on detail page","sample":"<!doctype html>\n<html>\n  <head>\n    <title>Major Concert Night</title>\n    <script type=\"application/ld+json\">\n      {\n        \"@context\": \"https://schema.org\",\n        \"@type\": \"MusicEvent\",\n        ","selector":"div.tkg-detail-card__group-info","source":"sportshub"}
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-06-12T23:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: 288
+  price_min: 88
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-06-12T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-jsonld-t-plus-one-trap-2026-06-21.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-06-21T00:00:00+08:00
+log: [sportshub] Enriched from JSON-LD "The Show" → 2026-06-21T00:00:00+08:00
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, structure warning: {"count":1,"detail":"Event Information panel not found on detail page","sample":"<!doctype html>\n<html>\n  <head>\n    <title>Sports Day Out</title>\n    <script type=\"application/ld+json\">\n      {\n        \"@context\": \"https://schema.org\",\n        \"@type\": \"Event\",\n        \"name\": \"S","selector":"div.tkg-detail-card__group-info","source":"sportshub"}
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-06-21T00:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-06-21T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-bare-time-2026-12-15.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-04-10T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-04-10T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-br-labelled-2026-10-13.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-24","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-25","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-12-22T19:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-10-17T12:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-daylist-2026-08-26.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-08-21"},{"date":"2026-08-22"},{"date":"2026-09-04"},{"date":"2026-09-05"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-08-21T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-from-time-2026-11-30.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-12-31T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-12-31T19:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-merged-p-2026-09-04.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-09-12","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-03","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-17","end_time":"20:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"20:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"20:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"20:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"20:00","start_time":"12:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-12-22T20:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-09-12T12:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-multidate-2026-08-26.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-10-03","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-10-18","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-28","end_time":"19:00","start_time":"12:00"},{"date":"2026-11-29","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-17","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-19","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-20","end_time":"19:00","start_time":"12:00"},{"date":"2026-12-22","end_time":"19:00","start_time":"12:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-12-22T19:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-10-03T12:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-multinight-no-endtime-2026-09-04.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-10-02T00:00:00+08:00
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-10-03T00:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: false
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-10-02T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-range-2026-08-26.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2026-08-29T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-08-29","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-30","end_time":"21:00","start_time":"17:00"},{"date":"2026-08-31","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-01","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-02","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-03","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-04","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-05","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-06","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-07","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-08","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-09","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-10","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-11","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-12","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-13","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-14","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-15","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-16","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-17","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-18","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-19","end_time":"21:00","start_time":"17:00"},{"date":"2026-09-20","end_time":"21:00","start_time":"17:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2026-09-20T21:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  recurrence_pattern: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-08-29T17:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-two-nights-timed-2026-09-04.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-03-06T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-03-06","end_time":"22:00","start_time":"18:00"},{"date":"2027-03-07","end_time":"22:00","start_time":"18:00"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: "2027-03-07T22:00:00+08:00"
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-03-06T18:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-panel-weekdays-2026-08-26.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2026-12-17"},{"date":"2026-12-19"},{"date":"2026-12-20"},{"date":"2026-12-22"}]
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2026-12-17T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-fees-only-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-03-13T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-03-13","start_time":"10:30"},{"date":"2027-03-13","start_time":"14:30"},{"date":"2027-03-13","start_time":"18:30"},{"date":"2027-03-14","start_time":"10:30"},{"date":"2027-03-14","start_time":"14:30"},{"date":"2027-03-14","start_time":"18:30"},{"date":"2027-03-18","start_time":"10:30"},{"date":"2027-03-18","start_time":"14:30"},{"date":"2027-03-19","start_time":"10:30"},{"date":"2027-03-19","start_time":"14:30"},{"date":"2027-03-20","start_time":"10:30"},{"date":"2027-03-20","start_time":"14:30"},{"date":"2027-03-20","start_time":"18:30"},{"date":"2027-03-21","start_time":"10:30"},{"date":"2027-03-21","start_time":"14:30"}]
+  _pendingOnSaleText: "Start: 4 November 2026, 10AM | End: 24 November 2026, 11:59PM General Sale | Start: 25 November 2026, 10AM onwards via online and hotline Book your tickets HERE !"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-11-04T02:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-11-24T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-11-04T02:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-11-25T02:00:00.000Z"}]
+  price_max: null
+  price_min: null
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-03-13T10:30:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-from-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Enriched from Event Time panel "The Show" → 2027-04-13T20:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-04-13"},{"date":"2027-04-14"},{"date":"2027-04-17"},{"date":"2027-04-18"}]
+  _pendingOnSaleText: "The artist presale and Live Nation presale for Singapore will start on Friday, September 11 from 12pm to 11.59pm, while general onsale happens on Monday, September 14 at 10am. | Start: 11 September 2026, 12PM End : 11 September 2026, 11:59PM General Sale | Start: 14 September 2026, 10AM onwards"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-09-11T04:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-09-11T15:59:00.000Z","label":"Ticket release","showDate":null,"startsAt":"2026-09-11T04:00:00.000Z"},{"endsAt":null,"label":"General Sale","showDate":null,"startsAt":"2026-09-14T02:00:00.000Z"}]
+  price_max: 148
+  price_min: 148
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-04-13T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/detail-price-table-2026-12-25.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "The Show" → 2027-01-08T00:00:00+08:00
+row:
+  _categoryHint: "Entertainment"
+  _pendingOccurrences: [{"date":"2027-01-08","start_time":"20:00"},{"date":"2027-01-09","start_time":"19:30"},{"date":"2027-01-10","start_time":"19:30"}]
+  _pendingOnSaleText: "Call the 24/7 ScamShield Helpline at 1799 Language Mandarin Promoter Horizon Production KrisFlyer Priority Sale KrisFlyer members can register for priority sale from 4 May 2026 - 10 May 2026, 12PM - 11:59PM via Kris+. | Start: 19 May 2026 : 10AM | End: 19 May 2026 : 11:59PM OCBC Cardmembers Priority Sale All OCBC cardmembers enjoy priority ticket booking. | Start: 20 May 2026 : 10AM | End: 20 May 2026 : 11:59PM"
+  category: ["music"]
+  currency: "SGD"
+  description: "Live in concert (National Stadium)"
+  end_time: null
+  image_url: null
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  on_sale_at: "2026-05-20T02:00:00.000Z"
+  on_sale_tiers: [{"endsAt":"2026-05-19T15:59:00.000Z","label":"Production KrisFlyer Priority Sale","showDate":null,"startsAt":"2026-05-19T02:00:00.000Z"},{"endsAt":"2026-05-20T15:59:00.000Z","label":"OCBC Cardmembers Priority Sale","showDate":null,"startsAt":"2026-05-20T02:00:00.000Z"}]
+  price_max: 398
+  price_min: 238
+  raw_date_text: "1 Jul 2026"
+  source: "sportshub"
+  source_id: "the-show"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  start_time: "2027-01-08T20:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/the-show.html"
+  title: "The Show"
+returns: {"created":1,"found":1,"updated":0}
+
+=== sportshub/listing-aem-cardlisting-2026-08-24.html
+log: [sportshub] AEM cardListing: 6 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 6 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"allUrls":["https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html","https://www.thekallang.com.sg/en/things-to-do/events/power-station-life-goes-on-world-tour-singapore.html","https://www.thekallang.com.sg/en/things-to-do/events/good-pet-fair.html","https://www.thekallang.com.sg/en/things-to-do/events/singapore-tennis-open-2026.html","https://www.thekallang.com.sg/en/things-to-do/events/pokemon-run-30-singapore-edition.html","https://www.thekallang.com.sg/en/things-to-do/events/my-chemical-romance-live-in-singapore-2026.html"],"count":6,"source":"sportshub","status":404,"url":"https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html","urlCount":6,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html","https://www.thekallang.com.sg/en/things-to-do/events/power-station-life-goes-on-world-tour-singapore.html","https://www.thekallang.com.sg/en/things-to-do/events/good-pet-fair.html","https://www.thekallang.com.sg/en/things-to-do/events/singapore-tennis-open-2026.html","https://www.thekallang.com.sg/en/things-to-do/events/pokemon-run-30-singapore-edition.html"]}
+row:
+  _categoryHint: "Lifestyle"
+  _pendingOccurrences: [{"date":"2026-08-14"},{"date":"2026-08-15"},{"date":"2026-10-03"},{"date":"2026-10-17"},{"date":"2026-10-28"},{"date":"2026-10-29"},{"date":"2026-12-17"},{"date":"2026-12-19"},{"date":"2026-12-22"}]
+  category: ["music","free"]
+  description: "Calling all fans! Bring your handmade fan support and join the fun at the Fan Swap Zone! Swap your creations with fellow concertgoers, discover unique fan-made treasures, and connect with others in your fandom. Whether you&#x27;re looking for one-of-a-kind keepsakes, making new friends, or simply soaking up the pre-concert excitement, it&#x27;s the perfect place to celebrate your fandom and make unforgettable memories together. Upcoming Fan Swap 14, 15, 16 Aug, 12pm to 8pm 3  (Kallang Wave Mall)"
+  end_time: "2026-12-22T00:00:00+08:00"
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:382ee017-d1da-438a-b2a0-674a19afd686/as/asset.png"
+  is_free: true
+  is_recurring: true
+  is_sold_out: false
+  raw_date_text: "Multiple dates"
+  recurrence_pattern: "Multiple dates"
+  source: "sportshub"
+  source_id: "kwm-fan-swap-zone"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html"
+  start_time: "2026-08-14T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/kwm-fan-swap-zone.html"
+  title: "Fan Swap Zone at Kallang Wave Mall"
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  description: "Power Station “Life Goes On” World Tour – Singapore. Are you ready? Let’s ignite the night together at Singapore Indoor Stadium — and move forward, all the way! (Singapore Indoor Stadium)"
+  end_time: null
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:c95a74f5-79fe-4ab4-8d62-acd4a3374ee9/as/asset.png"
+  is_free: false
+  is_sold_out: false
+  raw_date_text: "22 Aug 2026"
+  source: "sportshub"
+  source_id: "power-station-life-goes-on-world-tour-singapore"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/power-station-life-goes-on-world-tour-singapore.html"
+  start_time: "2026-08-20T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/power-station-life-goes-on-world-tour-singapore.html"
+  title: "Power Station “Life Goes On” World Tour - Singapore"
+row:
+  _categoryHint: "Community"
+  category: ["family"]
+  description: "Bring your family, friends, and furry companions for a weekend of pet-friendly fun at The Kallang. Explore Paws Around The Kallang on a guided venue tour, take part in engaging community workshops, enjoy a special pony feeding session, and unwind under the stars with a pet-friendly movie night. (Great Eastern Promenade)"
+  end_time: "2026-08-23T00:00:00+08:00"
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:1810b461-fda3-46eb-9286-7ae55bebdcfc/as/asset.png"
+  is_free: false
+  is_sold_out: false
+  raw_date_text: "22 - 23 Aug 2026"
+  source: "sportshub"
+  source_id: "good-pet-fair"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/good-pet-fair.html"
+  start_time: "2026-08-22T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/good-pet-fair.html"
+  title: "Good Pet Fair"
+row:
+  _categoryHint: "Sport"
+  _pendingOccurrences: [{"date":"2026-09-21"},{"date":"2026-09-23"},{"date":"2026-09-24"},{"date":"2026-09-25"},{"date":"2026-09-26"},{"date":"2026-09-27"}]
+  category: ["sports"]
+  description: "Don’t miss a moment of the thrilling action as the world’s top female tennis stars battle it out in electrifying singles and doubles matches at this WTA500 event!!! (OCBC Arena)"
+  end_time: "2026-09-27T00:00:00+08:00"
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:9bd03c79-9cfa-48be-87e8-9752167bf609/as/asset.png"
+  is_free: false
+  is_recurring: true
+  is_sold_out: false
+  raw_date_text: "21 - 27 Sep 2026"
+  recurrence_pattern: "21 - 27 Sep 2026"
+  source: "sportshub"
+  source_id: "singapore-tennis-open-2026"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/singapore-tennis-open-2026.html"
+  start_time: "2026-09-21T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/singapore-tennis-open-2026.html"
+  title: "Singapore Tennis Open 2026"
+row:
+  _categoryHint: "Sport"
+  category: ["arts","sports","family"]
+  description: "Pokémon Run 30 is a themed fun run celebrating 30 years of Pokémon, combining a casual run with interactive experiences, activities, and event items. Pokémon RUN is a non-competitive Pokémon fun run experience designed for fans of all ages to walk, jog, and run together in celebration of Pokémon&#x27;s 30th anniversary. The run event is a paid, pre-registration only event while the Pokémon Festival Zone is free entry for all members of public. (Stadium Roar)"
+  end_time: "2026-11-07T00:00:00+08:00"
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:78a271b2-3cec-424f-9d7f-f307ce14be77/as/asset.png"
+  is_free: false
+  is_sold_out: false
+  raw_date_text: "7 & 8 Nov 2026"
+  source: "sportshub"
+  source_id: "pokemon-run-30-singapore-edition"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/pokemon-run-30-singapore-edition.html"
+  start_time: "2026-11-06T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/pokemon-run-30-singapore-edition.html"
+  title: "Pokémon RUN 30 Singapore Edition"
+row:
+  _categoryHint: "Entertainment"
+  category: ["music"]
+  description: "Iconic rock band My Chemical Romance will return to the Singapore Indoor Stadium on 10 & 11 November 2026 for their first regional show in over a decade, performing their hit songs “Welcome to the Black Parade,” “Helena,” and “I’m Not Okay (I Promise).” (Singapore Indoor Stadium)"
+  end_time: "2026-11-11T00:00:00+08:00"
+  image_url: "https://asset.thekallang.com.sg/adobe/assets/urn:aaid:aem:a0b1acfb-2386-4304-91a4-3f5e44e2c4df/as/asset.png"
+  is_free: false
+  is_sold_out: false
+  raw_date_text: "10 - 11 Nov 2026"
+  source: "sportshub"
+  source_id: "my-chemical-romance-live-in-singapore-2026"
+  source_url: "https://www.thekallang.com.sg/en/things-to-do/events/my-chemical-romance-live-in-singapore-2026.html"
+  start_time: "2026-11-10T00:00:00+08:00"
+  ticket_url: "https://www.thekallang.com.sg/en/things-to-do/events/my-chemical-romance-live-in-singapore-2026.html"
+  title: "My Chemical Romance Live in Singapore 2026"
+returns: {"created":6,"found":6,"updated":0}
+
+=== sportshub/listing-multi-card-2026-06-21.html
+log: [sportshub] AEM cardListing: 0 events, 0 listed cards skipped (no dates or no title)
+error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
+warn: [sportshub] Not written, no stored row: "Major Concert Night"
+warn: [sportshub] Not written, no stored row: "Futsal Finals 2026"
+warn: [sportshub] Not written, no stored row: "Sports Day Out"
+digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"cards on a page name 3 shows","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
+digest, structure warning: {"count":1,"detail":"this run updated no show, because the AEM listing could not be read; cards on a page name 3 shows, and 3 of them have no stored row","kind":"unwritten","sample":"Major Concert Night; Futsal Finals 2026; Sports Day Out","selector":"event-card","source":"sportshub"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"created":0,"found":0,"updated":0}

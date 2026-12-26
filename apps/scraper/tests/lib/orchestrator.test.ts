@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type { RuleCount } from "../../src/lib/rules/active-rules.js";
+import type { ScraperRunSummary } from "../../src/runner.js";
 
 // Track call ordering across the lifecycle so we can assert
 // "clear before scrape" and "flush after scrape" without depending on
@@ -26,7 +28,7 @@ const {
     flushAllMock: vi.fn(async () => {
       callOrder.push("flushAll");
     }),
-    runScraperMock: vi.fn(async (name: string) => {
+    runScraperMock: vi.fn(async (name: string): Promise<ScraperRunSummary | void> => {
       callOrder.push(`runScraper:${name}`);
     }),
     purgePastMock: vi.fn(async () => {
@@ -54,7 +56,7 @@ const {
     resetStatsMock: vi.fn(() => {
       callOrder.push("resetStats");
     }),
-    getActiveRuleCountMock: vi.fn(async () => {
+    getActiveRuleCountMock: vi.fn(async (): Promise<RuleCount> => {
       callOrder.push("getActiveRuleCount");
       return { total: 42, sources: 7 };
     }),
@@ -95,7 +97,7 @@ const {
   };
 });
 
-vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
+vi.mock("../../src/lib/run/scrape-session-dedup.js", () => ({
   clearScrapeSessionDedup: clearDedupMock,
   // dedupedDeepSeekCall is unused by orchestrator but exported by the
   // module; provide a stub so other code paths (e.g. inline-autofix)
@@ -103,7 +105,7 @@ vi.mock("../../src/lib/scrape-session-dedup.js", () => ({
   dedupedDeepSeekCall: vi.fn(),
 }));
 
-vi.mock("../../src/lib/category-fix-buffer.js", () => ({
+vi.mock("../../src/lib/category/category-fix-buffer.js", () => ({
   flushAll: flushAllMock,
   // The orchestrator only calls flushAll; stub the rest of the buffer's
   // surface so transitive imports work.
@@ -115,16 +117,16 @@ vi.mock("../../src/runner.js", () => ({
   runScraper: runScraperMock,
 }));
 
-vi.mock("../../src/lib/cleanup-eventbrite.js", () => ({
+vi.mock("../../src/lib/store/cleanup-eventbrite.js", () => ({
   purgePastEventbriteEvents: purgePastMock,
   pruneCancelledEventbriteEvents: pruneCancelMock,
 }));
 
-vi.mock("../../src/lib/email.js", () => ({
+vi.mock("../../src/lib/digest/send.js", () => ({
   sendScrapeDigest: sendDigestMock,
 }));
 
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
+vi.mock("../../src/lib/deepseek/deepseek-stats.js", () => ({
   getStats: getStatsMock,
   resetStats: resetStatsMock,
 }));
@@ -133,18 +135,19 @@ vi.mock("../../src/lib/deepseek-stats.js", () => ({
 // dependency here rather than mocking `supabase` wholesale: `supabase.ts`
 // throws at IMPORT time without service-role env vars, so an unmocked import
 // fails the whole suite before any test runs.
-vi.mock("../../src/lib/upcoming-releases-query.js", () => ({
+vi.mock("../../src/lib/digest/upcoming-releases-query.js", () => ({
   fetchUpcomingReleases: vi.fn().mockResolvedValue([]),
 }));
-vi.mock("../../src/lib/active-rules.js", () => ({
+vi.mock("../../src/lib/rules/active-rules.js", () => ({
   getActiveRuleCount: getActiveRuleCountMock,
 }));
-vi.mock("../../src/lib/health-history.js", () => ({
+vi.mock("../../src/lib/health/health-history.js", async (original) => ({
+  ...(await original<typeof import("../../src/lib/health/health-history.js")>()),
   trackHealthHistory: trackHistoryMock,
 }));
 // rule-engine and rule-validator import the service-role client, which throws
 // at import without its env. The rule tests below never reach the DB.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: { from: vi.fn() } }));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: { from: vi.fn() } }));
 
 // Source modules — the orchestrator imports each `scrapeXxx` function for
 // the runScraper(name, fn) call. We don't actually run them (runScraper
@@ -164,26 +167,29 @@ vi.mock("../../src/sources/nlb.js", () => ({ scrapeNLB: stubScrape }));
 vi.mock("../../src/sources/mandai.js", () => ({ scrapeMandai: stubScrape }));
 vi.mock("../../src/sources/activesg.js", () => ({ scrapeActiveSG: stubScrape }));
 vi.mock("../../src/sources/luma.js", () => ({ scrapeLuma: stubScrape }));
-vi.mock("../../src/sources/heritage.js", () => ({
-  scrapeHeritageMuseum: stubScrape,
-  scrapeHeritageFest: stubScrape,
-}));
 
-import { runScrapers, ALL_SOURCES } from "../../src/lib/orchestrator.js";
-import { recordFetchFailure, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { runScrapers, ALL_SOURCES } from "../../src/lib/run/orchestrator.js";
+import { getScraperSchedules } from "../../src/lib/run/scraper-schedule.js";
+import { classifyHealth, type ScrapeHealth } from "../../src/lib/digest/health-summary.js";
+import { structureWarningSignal } from "../../src/lib/health/health-history.js";
+import {
+  recordFetchFailure,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   recordStructureWarning,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { clearRuleCache, MAX_RULE_READS, tryRules } from "../../src/lib/rule-engine.js";
-import { extractDateTime } from "../../src/lib/date-handler.js";
-import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price-runner.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { MAX_RULE_READS } from "../../src/lib/rules/learned-rules.js";
+import { clearRuleCache, tryRules } from "../../src/lib/rules/rule-engine.js";
+import { extractDateTime } from "../../src/lib/dates/date-handler.js";
+import { tryPricePatterns, clearPricePatternCache } from "../../src/lib/price/price-runner.js";
 import {
   clearCategoryKeywordCache,
   loadCategoryKeywords,
-} from "../../src/lib/category-keyword-cache.js";
-import { supabase } from "../../src/lib/supabase.js";
-import { validateRuleBeforePersist } from "../../src/lib/rule-validator.js";
+} from "../../src/lib/category/category-keyword-cache.js";
+import { supabase } from "../../src/lib/store/supabase.js";
+import { validateRuleBeforePersist } from "../../src/lib/rules/rule-validator.js";
 import type { DateFormatRule } from "@sg-today/types";
 
 /**
@@ -283,6 +289,9 @@ describe("runScrapers", () => {
       .map((s) => s.replace("runScraper:", ""));
 
     expect(ALL_SOURCES.map((s) => s.source).sort()).toEqual(scraperNames.sort());
+    // The site's number of sources is counted from the schedule (#884).
+    const scheduled = getScraperSchedules().filter((s) => s.group !== "disabled");
+    expect(scheduled.map((s) => s.source).sort()).toEqual(scraperNames);
   });
 
   // The exit code is decided in run-daily, which can only see what
@@ -364,6 +373,59 @@ describe("runScrapers", () => {
     });
   });
 
+  // SRUN-12 (#156): `scraper_runs` is what the dry-day counts are read from.
+  it("names the sources whose run was not recorded on one Watch line, which does not escalate", async () => {
+    const healthAfter = async (sources: string[]) => {
+      runScraperMock.mockImplementation(async (name: string) => ({
+        source: name,
+        status: "success",
+        found: name === "activesg" ? 0 : 5,
+        ...(sources.includes(name) && { notRecorded: "update failed: permission denied" }),
+      }));
+      await runScrapers();
+      const [digest] = sendDigestMock.mock.lastCall as unknown as [{ health: ScrapeHealth }];
+      // The database of this file answers no read, which has a line of its own.
+      return { ...digest.health, zeroStreaksReadFailure: undefined };
+    };
+
+    try {
+      const report = classifyHealth(await healthAfter(["nlb", "mandai"]))!;
+      expect(report.watch.map((item) => item.line)).toEqual([
+        "scraper_runs: the end of this run was not recorded for some sources, so the count of " +
+          "their days with 0 events leaves it out, and /admin/runs does not show how it went: " +
+          "nlb, mandai (update failed: permission denied). 3 days running.",
+      ]);
+      expect(report).toMatchObject({ act: [], escalated: false, headline: null });
+
+      // The next day other sources can be hit: the same warning, or it would read NEW again.
+      const warning = async (sources: string[]) =>
+        structureWarningSignal((await healthAfter(sources)).structureWarnings![0]);
+      expect(await warning(["luma"])).toEqual(await warning(["nlb", "mandai"]));
+
+      expect((await healthAfter([])).structureWarnings).toEqual([]);
+    } finally {
+      runScraperMock.mockImplementation(async (name: string) => {
+        callOrder.push(`runScraper:${name}`);
+      });
+    }
+  });
+
+  it("clips the error of a run that was not recorded: a gateway answers with a whole page", async () => {
+    runScraperMock.mockImplementationOnce(async (name: string) => ({
+      source: name,
+      status: "success",
+      found: 5,
+      notRecorded: `insert failed: ${"<p>".repeat(1000)}`,
+    }));
+
+    await runScrapers();
+
+    const [input] = trackHistoryMock.mock.lastCall!;
+    const [{ sample }] = input.structureWarnings as { sample: string }[];
+    expect(sample).toMatch(/^eventbrite \(insert failed: <p>/);
+    expect(sample.length).toBeLessThan(400);
+  });
+
   it("flushes the buffer even if an individual scraper fails (Promise.allSettled)", async () => {
     runScraperMock.mockImplementationOnce(async () => {
       callOrder.push("runScraper:eventbrite-FAILED");
@@ -436,6 +498,11 @@ describe("runScrapers", () => {
     } as never);
     await runScrapers();
     expect(trackHistoryMock.mock.calls[0][0].skippedCleanupSteps).toEqual(["cancel"]);
+    // Not 0: the digest would say that the sweep checked 0 rows.
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      { health: { eventbriteCleanup?: { checked: number | null } } },
+    ];
+    expect(digest.health.eventbriteCleanup?.checked).toBeNull();
 
     pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] } as never);
     await runScrapers();
@@ -448,6 +515,39 @@ describe("runScrapers", () => {
     } as never);
     await runScrapers();
     expect(trackHistoryMock.mock.calls[2][0].skippedCleanupSteps).toEqual([]);
+  });
+
+  // Swallowed, the job would end green on a day without the ToS purge.
+  it.each([
+    ["purge", purgePastMock],
+    ["sweep", pruneCancelMock],
+  ])("fails the run when the %s throws", async (_step, cleanup) => {
+    cleanup.mockRejectedValueOnce(new Error("no database client"));
+
+    await expect(runScrapers()).rejects.toThrow("no database client");
+  });
+
+  it("purges, then sweeps, then drains the category buffer", async () => {
+    await runScrapers();
+
+    const steps = ["purgePastEventbriteEvents", "pruneCancelledEventbriteEvents", "flushAll"];
+    expect(callOrder.filter((step) => steps.includes(step))).toEqual(steps);
+  });
+
+  it("logs how many rows the sweep cancelled, and nothing when it cancelled none", async () => {
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const cleanupLines = () =>
+      log.mock.calls.map(([line]) => line).filter((line) => /eventbrite-cleanup/.test(line));
+    try {
+      await runScrapers();
+      expect(cleanupLines()).toEqual([]);
+
+      pruneCancelMock.mockResolvedValueOnce({ checked: 40, cancelled: 3, failures: [] });
+      await runScrapers();
+      expect(cleanupLines()).toEqual(["[eventbrite-cleanup] Cancelled 3/40 stale URLs"]);
+    } finally {
+      log.mockRestore();
+    }
   });
 
   it("sends ONE scrape digest labelled 'Scrape' and resets DeepSeek stats AFTER flushAll", async () => {
@@ -471,7 +571,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   beforeEach(async () => {
     callOrder.length = 0;
     sendDigestMock.mockClear();
-    const { resetAutoFixBuffer } = await import("../../src/lib/autofix-buffer.js");
+    const { resetAutoFixBuffer } = await import("../../src/lib/autofix/autofix-buffer.js");
     resetAutoFixBuffer();
   });
 
@@ -482,7 +582,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
       recordPriceFix,
       recordTotalProcessed,
       getAutoFixSnapshot,
-    } = await import("../../src/lib/autofix-buffer.js");
+    } = await import("../../src/lib/autofix/autofix-buffer.js");
 
     // Simulate inline-autofix work happening during the scrape — runScraper
     // is mocked so it doesn't push totalProcessed itself; push directly.
@@ -537,7 +637,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
 
   it("collects per-item ruleSaveError from buffered date / category / price items into digest.ruleSaveFailures", async () => {
     const { recordDateAutoResolved, recordCategoryFix, recordPriceFix } =
-      await import("../../src/lib/autofix-buffer.js");
+      await import("../../src/lib/autofix/autofix-buffer.js");
 
     recordDateAutoResolved({
       title: "Quirky Date Show",
@@ -593,7 +693,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   });
 
   it("digest.ruleSaveFailures is empty when buffered items only carry successful ruleSaved=true", async () => {
-    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix/autofix-buffer.js");
     recordDateAutoResolved({
       title: "Healthy Run",
       source: "sistic",
@@ -608,7 +708,7 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
   });
 
   it("populates digest.date.activeRuleCount + activeSourceCount from getActiveRuleCount() (issue #8 P2.3+P2.4 regression metric)", async () => {
-    const { recordDateAutoResolved } = await import("../../src/lib/autofix-buffer.js");
+    const { recordDateAutoResolved } = await import("../../src/lib/autofix/autofix-buffer.js");
     recordDateAutoResolved({
       title: "Anything",
       source: "sistic",
@@ -624,6 +724,26 @@ describe("buildScrapeDigest — autofix-buffer drain", () => {
     ];
     expect(digest.date.activeRuleCount).toBe(42);
     expect(digest.date.activeSourceCount).toBe(7);
+  });
+
+  // #275: a failed count read reached the digest as 0 rules across 0 sources.
+  it("hands a failed active-rule count read to the digest as its error, with no count", async () => {
+    getActiveRuleCountMock.mockImplementationOnce(async () => ({ readError: "JWT expired" }));
+
+    await runScrapers();
+
+    const [digest] = sendDigestMock.mock.calls[0] as [
+      {
+        date: {
+          activeRuleCount?: number;
+          activeSourceCount?: number;
+          activeRuleReadError?: string;
+        };
+      },
+    ];
+    expect(digest.date.activeRuleReadError).toBe("JWT expired");
+    expect(digest.date.activeRuleCount).toBeUndefined();
+    expect(digest.date.activeSourceCount).toBeUndefined();
   });
 });
 

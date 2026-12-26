@@ -1,25 +1,24 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/upsert.js", () => ({
+// The real description stripping and categorisation run; only the database and
+// the write are stood in for.
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
-}));
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("community"),
-}));
-vi.mock("../../src/lib/html-utils.js", () => ({
-  stripHtmlTags: vi.fn((s: string) => s.replace(/<[^>]+>/g, " ").trim()),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { scrapeNLB, toSGT, getMonthRange } from "../../src/sources/nlb.js";
 
 function makeNLBResult(overrides: Record<string, unknown> = {}) {
@@ -52,11 +51,47 @@ function makeNLBResponse(results: unknown[], hasNextPage = false, total?: number
   };
 }
 
-describe("scrapeNLB", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
+// The run reads this month and the next: April and May 2026.
+const NOW = "2026-04-10T04:00:00.000Z";
+const APRIL = "2026-04-01";
+const MAY = "2026-05-01";
 
+type Answer = ReturnType<typeof makeNLBResponse> | Response;
+
+/**
+ * Answer EventFilter by the month (`FromDate`) and page (`offset / 20`) in the
+ * request body; a page not listed answers an empty page.
+ */
+function serve(pages: Record<string, Answer[]>) {
+  mockFetch.mockImplementation(async (_url: string, init: RequestInit) => {
+    const { offset, filter } = JSON.parse(String(init.body));
+    const answer = pages[filter.FromDate]?.[offset / 20] ?? makeNLBResponse([]);
+    return answer instanceof Response ? answer : Response.json(answer);
+  });
+}
+
+function requestedPages(): string[] {
+  return mockFetch.mock.calls.map(([, init]) => {
+    const { offset, filter } = JSON.parse(String(init.body));
+    return `${filter.FromDate} offset=${offset}`;
+  });
+}
+
+function upserted() {
+  return (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(new Date(NOW));
+  mockFetch.mockReset();
+  vi.mocked(upsertEvents).mockClear();
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
+
+describe("scrapeNLB", () => {
   it("scrapes events successfully with multiple results", async () => {
     const result1 = makeNLBResult({ eventId: "EVT-001", title: "Storytelling Session" });
     const result2 = makeNLBResult({
@@ -70,27 +105,14 @@ describe("scrapeNLB", () => {
       },
     });
 
-    // Two months fetched: current month + next month
-    // Each month returns one page with no next page
-    const response1 = makeNLBResponse([result1, result2]);
-    const response2 = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response1),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response2),
-      });
+    serve({ [APRIL]: [makeNLBResponse([result1, result2])] });
 
     const result = await scrapeNLB();
 
     expect(result.found).toBe(2);
     expect(upsertEvents).toHaveBeenCalledTimes(1);
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     expect(insertedEvents).toHaveLength(2);
 
     // Verify first event shape
@@ -104,6 +126,10 @@ describe("scrapeNLB", () => {
     expect(evt1.is_sold_out).toBe(false);
     expect(evt1.image_url).toBe("https://example.com/img.jpg");
     expect(evt1.source_url).toBe("https://www.nlb.gov.sg/main/whats-on/EVT-001");
+    // The branch leads; the description loses its markup.
+    expect(evt1.description).toBe(
+      "📍 Tampines Regional Library — Join us for an exciting storytelling session.",
+    );
 
     // Verify second event
     const evt2 = insertedEvents[1];
@@ -112,18 +138,13 @@ describe("scrapeNLB", () => {
     expect(evt2.is_free).toBe(false);
   });
 
-  // #86 — upsertEvents recomputes the category, so the event type has to reach it.
+  // #86 — upsertEvents computes the category, so the event type has to reach it.
   it("hands the event type and branch to upsert as the category hint", async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeNLBResponse([makeNLBResult()])),
-      })
-      .mockResolvedValueOnce({ ok: true, json: () => Promise.resolve(makeNLBResponse([])) });
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult()])] });
 
     await scrapeNLB();
 
-    const [evt] = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const [evt] = upserted();
     expect(evt._categoryHint).toBe("Workshop Tampines Regional Library");
   });
 
@@ -131,23 +152,12 @@ describe("scrapeNLB", () => {
     const result1 = makeNLBResult({ eventId: "EVT-DUP" });
 
     // Both months return the same event
-    const response1 = makeNLBResponse([result1]);
-    const response2 = makeNLBResponse([result1]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response1),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response2),
-      });
+    serve({ [APRIL]: [makeNLBResponse([result1])], [MAY]: [makeNLBResponse([result1])] });
 
     const result = await scrapeNLB();
 
     expect(result.found).toBe(1);
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     expect(insertedEvents).toHaveLength(1);
   });
 
@@ -157,61 +167,23 @@ describe("scrapeNLB", () => {
     );
     const page2Events = [makeNLBResult({ eventId: "EVT-P2-0", title: "Event 20" })];
 
-    const responsePage1 = { ...makeNLBResponse(page1Events, true, 21) };
-    const responsePage2 = { ...makeNLBResponse(page2Events, false, 21) };
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      // First month: page 1 then page 2
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(responsePage1),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(responsePage2),
-      })
-      // Second month: empty
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+    serve({
+      [APRIL]: [makeNLBResponse(page1Events, true, 21), makeNLBResponse(page2Events, false, 21)],
+    });
 
     const result = await scrapeNLB();
 
     expect(result.found).toBe(21);
-    // First month: 2 fetches (page 1 + page 2), second month: 1 fetch
-    expect(mockFetch).toHaveBeenCalledTimes(3);
+    // April's two pages, then May's empty first page, and nothing past a last page.
+    expect(requestedPages().sort()).toEqual([
+      "2026-04-01 offset=0",
+      "2026-04-01 offset=20",
+      "2026-05-01 offset=0",
+    ]);
   });
 
   it("returns zeros when no events found", async () => {
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(emptyResponse),
-    });
-
-    const result = await scrapeNLB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles HTTP error gracefully", async () => {
-    mockFetch.mockResolvedValue({
-      ok: false,
-      status: 500,
-    });
-
-    const result = await scrapeNLB();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
-  it("handles network failure gracefully", async () => {
-    mockFetch.mockRejectedValue(new Error("Network error"));
+    serve({});
 
     const result = await scrapeNLB();
 
@@ -224,23 +196,12 @@ describe("scrapeNLB", () => {
     const noTitle = makeNLBResult({ eventId: "EVT-NOTITLE", title: undefined });
     const valid = makeNLBResult({ eventId: "EVT-VALID", title: "Valid Event" });
 
-    const response = makeNLBResponse([noId, noTitle, valid]);
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+    serve({ [APRIL]: [makeNLBResponse([noId, noTitle, valid])] });
 
     const result = await scrapeNLB();
 
     expect(result.found).toBe(1);
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     expect(insertedEvents[0].source_id).toBe("EVT-VALID");
   });
 
@@ -252,22 +213,11 @@ describe("scrapeNLB", () => {
         endDateTime: "2026-05-01T11:30:00",
       },
     });
-    const response = makeNLBResponse([evt]);
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+    serve({ [APRIL]: [makeNLBResponse([evt])] });
 
     await scrapeNLB();
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     expect(insertedEvents[0].start_time).toBe("2026-05-01T09:30:00+08:00");
     expect(insertedEvents[0].end_time).toBe("2026-05-01T11:30:00+08:00");
   });
@@ -279,49 +229,59 @@ describe("scrapeNLB", () => {
       description: undefined,
       summary: "A short summary of the event.",
     });
-    const response = makeNLBResponse([evt]);
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+    serve({ [APRIL]: [makeNLBResponse([evt])] });
 
     await scrapeNLB();
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].description).toContain("A short summary of the event.");
+    const insertedEvents = upserted();
+    expect(insertedEvents[0].description).toBe(
+      "📍 Tampines Regional Library — A short summary of the event.",
+    );
   });
 
-  it("falls back to current date when eventDate has no startDateTime", async () => {
-    const evt = makeNLBResult({
-      eventId: "EVT-NODATE",
-      title: "No Date Event",
-      eventDate: {},
-    });
-    const response = makeNLBResponse([evt]);
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+  // #636: 3,215 of 3,739 stored rows showed "&nbsp;" and "&rsquo;" to feed readers.
+  it.each([
+    [
+      "the description",
+      {
+        description:
+          "<p>About the&nbsp;Event</p><p>we&#39;ll&nbsp; share MakeIT&rsquo;s tales &amp; more, ages 4&ndash;6.&nbsp;</p>",
+      },
+      "About the Event we'll share MakeIT’s tales & more, ages 4–6.",
+    ],
+    ["the summary", { description: undefined, summary: "Arts &amp; Crafts" }, "Arts & Crafts"],
+    ["a text about an entity", { description: "Write &amp;lt; for a &lt;" }, "Write &lt; for a <"],
+  ])("decodes the entities of %s once", async (_what, fields, text) => {
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult(fields)])] });
 
     await scrapeNLB();
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    // Should fall back to new Date().toISOString()
-    expect(insertedEvents[0].start_time).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${text}`);
+  });
+
+  it("cuts a long description at 500 characters of text, not inside an entity", async () => {
+    const description = `<p>${"x".repeat(497)}&rsquo;s story</p>`;
+    serve({ [APRIL]: [makeNLBResponse([makeNLBResult({ description })])] });
+
+    await scrapeNLB();
+
+    expect(upserted()[0].description).toBe(`📍 Tampines Regional Library — ${"x".repeat(497)}’s `);
+  });
+
+  // #710: the run's clock stood in for the missing start.
+  it("does not write an event whose eventDate has no startDateTime", async () => {
+    const undated = makeNLBResult({ eventId: "EVT-NODATE", eventDate: {} });
+    const open = makeNLBResult({
+      eventId: "EVT-NOEND",
+      eventDate: { startDateTime: "2026-04-15T10:00:00" },
+    });
+    serve({ [APRIL]: [makeNLBResponse([undated, open])] });
+
+    await scrapeNLB();
+
+    const insertedEvents = upserted();
+    expect(insertedEvents.map((e: { source_id: string }) => e.source_id)).toEqual(["EVT-NOEND"]);
+    expect(insertedEvents[0].end_time).toBeNull();
   });
 
   it("uses raw description when venueHint is empty", async () => {
@@ -333,52 +293,45 @@ describe("scrapeNLB", () => {
       description: undefined,
       summary: undefined,
     });
-    const response = makeNLBResponse([evt]);
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(response),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(emptyResponse),
-      });
+    serve({ [APRIL]: [makeNLBResponse([evt])] });
 
     await scrapeNLB();
 
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
+    const insertedEvents = upserted();
     // venueHint is empty string, rawDescription is null, so venueDesc should be null
     expect(insertedEvents[0].description).toBeNull();
   });
 
   it("POSTs to the correct API URL with correct body", async () => {
-    const emptyResponse = makeNLBResponse([]);
-
-    mockFetch.mockResolvedValue({
-      ok: true,
-      json: () => Promise.resolve(emptyResponse),
-    });
+    serve({});
 
     await scrapeNLB();
 
-    // At least one call made
-    expect(mockFetch).toHaveBeenCalled();
-
-    const firstCall = mockFetch.mock.calls[0];
-    expect(firstCall[0]).toBe("https://www.nlb.gov.sg/main/api/Event/EventFilter");
-
-    const options = firstCall[1];
-    expect(options.method).toBe("POST");
-    expect(options.headers["Content-Type"]).toBe("application/json");
-
-    const body = JSON.parse(options.body);
-    expect(body.pageSize).toBe(20);
-    expect(body.ascending).toBe(true);
-    expect(body.isOnline).toBe(false);
-    expect(body.filter).toHaveProperty("FromDate");
-    expect(body.filter).toHaveProperty("ToDate");
+    const sent = mockFetch.mock.calls.map(([url, init]) => ({
+      url,
+      method: init.method,
+      contentType: init.headers["Content-Type"],
+      body: JSON.parse(init.body),
+    }));
+    const request = (FromDate: string, ToDate: string) => ({
+      url: "https://www.nlb.gov.sg/main/api/Event/EventFilter",
+      method: "POST",
+      contentType: "application/json",
+      body: {
+        offset: 0,
+        pageSize: 20,
+        ascending: true,
+        isOnline: false,
+        filter: { Persona: "", FromDate, ToDate },
+      },
+    });
+    expect(sent).toHaveLength(2);
+    expect(sent).toEqual(
+      expect.arrayContaining([
+        request("2026-04-01", "2026-04-30"),
+        request("2026-05-01", "2026-05-31"),
+      ]),
+    );
   });
 });
 
@@ -393,12 +346,6 @@ describe("toSGT", () => {
 
   it("returns unchanged if already has Z", () => {
     expect(toSGT("2026-04-04T11:10:00Z")).toBe("2026-04-04T11:10:00Z");
-  });
-
-  it("falls back to ISO string for empty string", () => {
-    const result = toSGT("");
-    // Should be a valid ISO date string (from new Date().toISOString())
-    expect(result).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
   });
 });
 
@@ -432,7 +379,6 @@ describe("getMonthRange", () => {
  */
 describe("scrapeNLB — listing fetch failures must reach the digest", () => {
   beforeEach(() => {
-    mockFetch.mockReset();
     resetFetchFailures();
   });
 
@@ -440,7 +386,8 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
     mockFetch.mockResolvedValue({ ok: false, status: 500 });
 
     const result = await scrapeNLB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f, ...rest] = drainFetchFailures();
     expect(rest).toHaveLength(0);
@@ -452,7 +399,8 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
     mockFetch.mockRejectedValue(new Error("socket hang up"));
 
     const result = await scrapeNLB();
-    expect(result.found).toBe(0);
+    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+    expect(upsertEvents).not.toHaveBeenCalled();
 
     const [f] = drainFetchFailures();
     expect(f).toMatchObject({ source: "nlb", error: expect.stringContaining("socket hang up") });
@@ -460,12 +408,10 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
   });
 
   it("records next month's failure even though this month succeeded", async () => {
-    mockFetch
-      .mockResolvedValueOnce({
-        ok: true,
-        json: () => Promise.resolve(makeNLBResponse([makeNLBResult()])),
-      })
-      .mockResolvedValueOnce({ ok: false, status: 503 });
+    serve({
+      [APRIL]: [makeNLBResponse([makeNLBResult()])],
+      [MAY]: [new Response("Service Unavailable", { status: 503 })],
+    });
 
     const result = await scrapeNLB();
     expect(result.found).toBe(1);
@@ -483,7 +429,6 @@ describe("scrapeNLB — listing fetch failures must reach the digest", () => {
  */
 describe("scrapeNLB — a 200 with a non-JSON body is a structure break, not a fetch failure", () => {
   beforeEach(() => {
-    mockFetch.mockReset();
     resetFetchFailures();
     resetStructureWarnings();
   });

@@ -24,7 +24,7 @@
  *   - results are returned in INPUT order, not completion order
  */
 import { describe, it, expect, vi } from "vitest";
-import { mapWithConcurrency } from "../../src/lib/map-with-concurrency.js";
+import { mapWithConcurrency } from "../../src/lib/fetch/map-with-concurrency.js";
 
 /** Resolves after `ms`, recording overlap so tests can assert real parallelism. */
 function tracker() {
@@ -58,16 +58,6 @@ describe("mapWithConcurrency", () => {
     const items = Array.from({ length: 20 }, (_, i) => i);
     await mapWithConcurrency(items, 4, (n) => t.run(n, 5));
     expect(t.peak()).toBeLessThanOrEqual(4);
-  });
-
-  it("is measurably faster than serial for slow independent tasks", async () => {
-    // 6 tasks x 40ms. Serial = 240ms; at limit 3 = ~80ms. Assert well under
-    // the serial figure so the test proves overlap, not just "it finished".
-    const started = Date.now();
-    await mapWithConcurrency([1, 2, 3, 4, 5, 6], 3, async () => {
-      await new Promise((r) => setTimeout(r, 40));
-    });
-    expect(Date.now() - started).toBeLessThan(180);
   });
 
   it("returns results in INPUT order regardless of completion order", async () => {

@@ -2,7 +2,7 @@
 
 export const runtime = "edge";
 
-import { getScraperSchedules, type ScraperSchedule } from "@/lib/scraper-schedule";
+import { getScraperSchedules, type ScraperSchedule } from "@/lib/admin/scraper-schedule";
 
 export default function AdminScrapersPage() {
   const schedules = getScraperSchedules();
@@ -18,7 +18,7 @@ export default function AdminScrapersPage() {
         <p className="text-sm text-[var(--color-text-muted)] mt-1">
           Cron cadence for every data source. Frequencies are <strong>read-only</strong> — edit{" "}
           <code className="text-xs bg-[var(--color-surface)] px-1.5 py-0.5 rounded">
-            apps/scraper/src/lib/scraper-schedule.ts
+            apps/scraper/src/lib/run/scraper-schedule.ts
           </code>{" "}
           to change them.
         </p>

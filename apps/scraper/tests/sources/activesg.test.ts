@@ -1,4 +1,7 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+
+// Its module loads the database client with the rest of the run, and never uses it.
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
 
 import { scrapeActiveSG } from "../../src/sources/activesg.js";
 
@@ -7,16 +10,5 @@ describe("scrapeActiveSG", () => {
     const result = await scrapeActiveSG();
 
     expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-  });
-
-  it("returns the correct shape", async () => {
-    const result = await scrapeActiveSG();
-
-    expect(result).toHaveProperty("found");
-    expect(result).toHaveProperty("created");
-    expect(result).toHaveProperty("updated");
-    expect(typeof result.found).toBe("number");
-    expect(typeof result.created).toBe("number");
-    expect(typeof result.updated).toBe("number");
   });
 });

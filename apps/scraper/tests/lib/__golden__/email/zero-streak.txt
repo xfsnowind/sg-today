@@ -1,0 +1,36 @@
+SG Today Scraper Report
+========================
+Total processed: 0
+
+  AT A GLANCE
+  ▸ 0 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+  ▸ Health:   ⛔ dry 3+ days: esplanade
+
+⚠️  Scraper Health ⚠️
+════════════════════
+⛔ Needs action (1):
+  - esplanade: 0 events for 56 days running. The scraper finds nothing on its listing — the markup has probably changed.
+    → Re-read the live listing and update the scraper.
+
+⚠️ Watch (1):
+  - mandai: 0 events this run (1 day so far) — may be a quiet day; needs action at 3 days.
+
+✅ No action needed (2):
+  - eventbrite: the ToS purge deleted 4 ended rows; the 404 sweep checked 132 rows and cancelled 1.
+  - Expected empty (known, not a break): activesg
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0

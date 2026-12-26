@@ -1,8 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import type { Event } from "@sg-today/types";
-import { useNow } from "@/lib/render-clock";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Server-rendered H1 + tight stat-row subtitle.
 // Mounted on `/`, `/events/[date]`, `/events/[date]/[category]` so non-JS LLM
@@ -26,14 +25,12 @@ export function HeroSummaryInner({
   variant,
   dateLabel,
   categoryLabel,
-  refreshedAgo,
 }: {
   t: TFunctionWithRich;
   totalCount: number;
   variant: "home" | "date" | "date-category";
   dateLabel: string;
   categoryLabel?: string;
-  refreshedAgo: string | null;
 }) {
   const heading =
     variant === "home"
@@ -73,18 +70,6 @@ export function HeroSummaryInner({
           >
             <span className="font-bold text-[var(--color-green)] tabular-nums">{totalCount}</span>{" "}
             <span>{t("eventsWord", { count: totalCount })}</span>
-            {refreshedAgo && (
-              // Inline freshness signal — sits in the same stat row, muted.
-              // Not a new lede; just enough for crawlers and humans to see
-              // the data is fresh without scrolling (#108-MIN).
-              <>
-                {" "}
-                <span className="text-[var(--color-text-muted)]">·</span>{" "}
-                <span className="text-[var(--color-text-muted)] tabular-nums">
-                  {t("updatedAgo", { ago: refreshedAgo })}
-                </span>
-              </>
-            )}
           </span>
         )}
       </h1>
@@ -107,8 +92,13 @@ export function HeroSummaryInner({
                 count: totalCount,
                 categoryLabel: categoryLabel.toLowerCase(),
                 dateLabel: dateLabel.toLowerCase(),
+                sources: SOURCE_COUNT,
               })
-            : t("citationDefault", { count: totalCount, dateLabel: dateLabel.toLowerCase() })}
+            : t("citationDefault", {
+                count: totalCount,
+                dateLabel: dateLabel.toLowerCase(),
+                sources: SOURCE_COUNT,
+              })}
         </p>
       )}
     </div>
@@ -117,26 +107,18 @@ export function HeroSummaryInner({
 
 /** Client component — uses useTranslations hook and delegates to HeroSummaryInner. */
 export function HeroSummary({
-  events: _events,
   totalCount,
   variant,
   dateLabel,
   categoryLabel,
-  lastRefreshedISO,
 }: {
-  events: Event[];
   totalCount: number;
   variant: "home" | "date" | "date-category";
   dateLabel: string;
   categoryLabel?: string;
-  // ISO timestamp of the most recent successful scraper run (#108-MIN).
-  lastRefreshedISO?: string | null;
 }) {
   const rawT = useTranslations("hero");
   const t = rawT as unknown as TFunctionWithRich;
-  // Render clock: on a prerendered page "Updated Nm ago" was computed at build
-  // time, and the hydrating render must say the same (lib/render-clock.tsx).
-  const refreshedAgo = formatRefreshedAgo(lastRefreshedISO, useNow().getTime());
 
   return (
     <HeroSummaryInner
@@ -145,30 +127,6 @@ export function HeroSummary({
       variant={variant}
       dateLabel={dateLabel}
       categoryLabel={categoryLabel}
-      refreshedAgo={refreshedAgo}
     />
   );
-}
-
-// Compact relative-time helper for the inline "Updated NNm ago" tail.
-// Returns null when the timestamp is missing or unparseable so the caller
-// renders nothing — we don't want to surface a dud freshness pill on errors.
-// Buckets: <60s "just now", <60m "Nm ago", <24h "Nh ago", else "Nd ago".
-export function formatRefreshedAgo(
-  iso: string | null | undefined,
-  nowMs: number = Date.now(),
-): string | null {
-  if (!iso) return null;
-  const t = Date.parse(iso);
-  if (Number.isNaN(t)) return null;
-  const deltaMs = nowMs - t;
-  if (deltaMs < 0) return null;
-  const seconds = Math.floor(deltaMs / 1000);
-  if (seconds < 60) return "just now";
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.floor(hours / 24);
-  return `${days}d ago`;
 }

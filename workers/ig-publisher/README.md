@@ -4,14 +4,14 @@ Publishes reviewed Instagram reels at scheduled times via the Instagram Graph AP
 
 ## ⚠️ This worker publishes publicly with no human in the loop
 
-Every other publish path in this repo stops at a draft
-(`sg-today-social-publish` never clicks Share). This one does not. Owner's
-decision, 2026-08-26 — the human gate moves earlier: reels are reviewed before
-being scheduled, then posted unattended.
+Owner's decision, 2026-08-26 — the human gate moves earlier: reels are reviewed
+before being scheduled, then posted unattended.
 
-`PUBLISH_ENABLED` is the kill switch and **ships as `"0"`**. In that state the
-worker logs what it would have posted and marks the post failed with a dry-run
-reason. Flip it to `"1"` only deliberately.
+`PUBLISH_ENABLED` is the kill switch. It is **`"0"` in `wrangler.toml` and on the
+live worker since 2026-12-25, while Instagram is paused, so nothing is
+published.** With any value but `"1"` the worker logs what it would have posted
+and marks the post failed with a dry-run reason. To resume, set it to `"1"` and
+redeploy.
 
 ## Why Durable Object alarms rather than a cron trigger
 
@@ -92,8 +92,8 @@ response leaks it. Rotate the token in the Meta dashboard if that happens.
 For local work put the two secrets in `.dev.vars` (gitignored) and run
 `wrangler dev`.
 
-To go live: set `PUBLISH_ENABLED = "1"` in `wrangler.toml` and redeploy, or
-override it in the dashboard.
+`wrangler deploy` takes `PUBLISH_ENABLED` from `wrangler.toml`, where it is `"0"`:
+the worker runs, and nothing is posted. To publish for real set it to `"1"` first.
 
 ## API
 
@@ -103,7 +103,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 | --- | --- | --- |
 | `/health` | GET | Liveness, unauthenticated |
 | `/schedule` | POST | `{posts:[{id, publishAt, videoUrl, caption, theme}]}`. Validates all posts and rejects the batch on any error. Re-sending an `id` replaces it |
-| `/status` | GET | `publishEnabled`, `nextAlarmAt`, and every post's state |
+| `/status` | GET | `publishEnabled`, `nextAlarmAt` (the alarm that is armed, or null), and every post's state |
 | `/cancel` | POST | `{id}` — remove a queued post |
 | `/refresh-token` | POST | Force a token refresh; the weekly cron calls this |
 
@@ -113,7 +113,7 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 
 - **Validation at schedule time**, not publish time — a bad URL fails while a
   human is still watching, rather than hours later.
-- **Staleness cut-off** (`STALE_AFTER_MS`, 6h): a post whose alarm fires much
+- **Staleness cut-off** (`STALE_AFTER_MS`, 20h): a post whose alarm fires much
   later than its slot is abandoned, not published. An outage must not push
   Friday's reel out on Sunday.
 - **Retriable vs permanent errors** are distinguished: 5xx/429 return the post to
@@ -131,10 +131,10 @@ All routes except `/health` need `Authorization: Bearer $SCHEDULE_TOKEN`.
 ## Tests
 
 Logic lives in `src/graph.ts` and `src/schedule.ts`, both free of Workers
-runtime dependencies so they run under the scraper's vitest.
+runtime dependencies so they run under plain vitest.
 `stuck-publishing.test.ts` drives `IgScheduler` itself against an in-memory
 storage, with every fetch stubbed:
 
 ```bash
-cd apps/scraper && pnpm vitest run tests/ig-publisher/
+pnpm --filter @sg-today/ig-publisher test
 ```

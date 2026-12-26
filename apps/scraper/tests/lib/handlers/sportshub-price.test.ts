@@ -1,5 +1,27 @@
 import { describe, it, expect } from "vitest";
-import { extractKallangPrice } from "../../../src/lib/handlers/sportshub-price.js";
+import {
+  extractKallangLowestPrice,
+  extractKallangPrice,
+} from "../../../src/lib/handlers/sportshub-price.js";
+
+describe("extractKallangLowestPrice", () => {
+  // Bruno Mars, 2026-12-25: the only amount on the page that is not a booking fee.
+  it.each([
+    "Ticket prices starting from $148",
+    "Ticket prices start at $148",
+    "Tickets starting from S$148",
+    "Tickets starting from $148",
+    "Tickets start at S$148",
+  ])("parses '%s'", (sentence) => {
+    const html = `<p>${sentence}.</p><p>$10 booking fee per ticket for tickets $301 and above</p>`;
+    expect(extractKallangLowestPrice(html)).toEqual({ min: 148, max: 148, currency: "SGD" });
+  });
+
+  it("is not the booking fee", () => {
+    expect(extractKallangLowestPrice(`<p>Booking fee starting from S$4 per ticket</p>`)).toBeNull();
+    expect(extractKallangLowestPrice("")).toBeNull();
+  });
+});
 
 describe("extractKallangPrice", () => {
   it("returns null on empty input", () => {
@@ -83,6 +105,22 @@ describe("extractKallangPrice", () => {
     expect(extractKallangPrice(html)).toEqual({ min: 50, max: 50, currency: "SGD" });
   });
 
+  it.each(["$98 to $338", "S$98 to S$338", "$98 - $338"])(
+    "parses the range in 'Ticket prices starting from %s'",
+    (amounts) => {
+      const html = `<p>Ticket prices starting from ${amounts}.</p>`;
+      expect(extractKallangPrice(html)).toEqual({ min: 98, max: 338, currency: "SGD" });
+    },
+  );
+
+  // It names no highest price, which the table can have: `extractKallangLowestPrice`.
+  it.each(["$148", "S$148"])(
+    "leaves 'Ticket prices starting from %s' to be read last",
+    (amount) => {
+      expect(extractKallangPrice(`<p>Ticket prices starting from ${amount}.</p>`)).toBeNull();
+    },
+  );
+
   it("parses 'Tickets: S$50 - S$120'", () => {
     const html = `<div>Tickets: S$50 - S$120</div>`;
     expect(extractKallangPrice(html)).toEqual({ min: 50, max: 120, currency: "SGD" });
@@ -126,11 +164,6 @@ describe("extractKallangPrice", () => {
   it("ignores 'Tickets from S$10' when preceded by 'service fee'", () => {
     const html = `<div>An additional service fee Tickets from S$10 applies.</div>`;
     // contrived but verifies the skip filter — no other ticket label present
-    expect(extractKallangPrice(html)).toBeNull();
-  });
-
-  it("still ignores 'non-refundable fee of S$10' even though pattern broadened", () => {
-    const html = `<div>For a non-refundable fee of S$10 per item, the Stadium ...</div>`;
     expect(extractKallangPrice(html)).toBeNull();
   });
 

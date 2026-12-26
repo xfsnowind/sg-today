@@ -7,7 +7,7 @@
  * Adding `tech` left 0 of 1,497 live events tagged.
  *
  * ADD-ONLY. Existing categories are never removed, so DeepSeek corrections and
- * admin edits survive; `review_status='confirmed'` rows are skipped outright.
+ * edits by hand survive.
  *
  * DRY-RUN BY DEFAULT — writes require `--apply`.
  *
@@ -20,14 +20,15 @@
  *   --limit <n>    cap the number of rows UPDATED, for a cautious first pass
  *   --past         include events that have already ended (default: upcoming only)
  */
-import { supabase } from "../src/lib/supabase.js";
-import { loadCategoryKeywords } from "../src/lib/category-keyword-cache.js";
+import { fetchAllPages, MAX_ROWS_PER_READ } from "@sg-today/supabase-client";
+import { supabase } from "../src/lib/store/supabase.js";
+import { loadCategoryKeywords } from "../src/lib/category/category-keyword-cache.js";
 import {
   computeCategoryDelta,
   filterDeltasByCategory,
   type BackfillRow,
   type CategoryDelta,
-} from "../src/lib/backfill-category.js";
+} from "../src/lib/category/backfill-category.js";
 
 const argv = process.argv;
 const flag = (name: string): string | null => {
@@ -42,33 +43,23 @@ const ONLY = (flag("--only") ?? "")
   .filter(Boolean);
 const LIMIT = Number(flag("--limit") ?? Number.NaN);
 
-// PostgREST clamps every response at db-max-rows (1000), and exhaustion is
-// driven by the exact count — a full-but-clamped page is indistinguishable from
-// a short final page, the same trap documented for fetchAllPages and
-// loadCategoryKeywords.
-const PAGE = 1000;
-
-async function fetchAllRows(): Promise<BackfillRow[]> {
-  const rows: BackfillRow[] = [];
-  let from = 0;
-  for (;;) {
+const { rows } = await fetchAllPages(
+  async (offset, pageSize) => {
     let q = supabase
       .from("events")
-      .select("id,title,description,source,category,is_free,price_min,price_max,review_status", {
+      .select("id,title,description,source,category,is_free,price_min,price_max", {
         count: "exact",
       })
       .eq("status", "active");
     if (!PAST) q = q.gte("end_time", new Date().toISOString());
-    const { data, error, count } = await q.order("id").range(from, from + PAGE - 1);
+    const { data, error, count } = await q.order("id").range(offset, offset + pageSize - 1);
     if (error) throw new Error(`fetch failed: ${error.message}`);
-    rows.push(...((data ?? []) as BackfillRow[]));
-    if (!data?.length || rows.length >= (count ?? 0)) break;
-    from = rows.length;
-  }
-  return rows;
-}
-
-const rows = await fetchAllRows();
+    // No count ends the walk after this page.
+    return { rows: (data ?? []) as BackfillRow[], total: count ?? 0 };
+  },
+  MAX_ROWS_PER_READ,
+  Infinity,
+);
 const dbKeywords = await loadCategoryKeywords();
 console.log(
   `[backfill] scanned ${rows.length} ${PAST ? "active" : "active upcoming"} events, ${dbKeywords.length} DB keyword rules`,

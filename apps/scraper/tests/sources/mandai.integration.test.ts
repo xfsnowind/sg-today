@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
@@ -8,11 +8,11 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const upsertEventsMock = vi.fn().mockResolvedValue({ created: 9, updated: 0 });
 const upsertOccurrencesMock = vi.fn().mockResolvedValue({ created: 0 });
 
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: upsertEventsMock,
   upsertOccurrences: upsertOccurrencesMock,
 }));
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -21,7 +21,6 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/categorize.js", () => ({ categorizeEvent: vi.fn(() => ["family"]) }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
@@ -29,9 +28,16 @@ vi.stubGlobal("fetch", mockFetch);
 const { scrapeMandai } = await import("../../src/sources/mandai.js");
 
 describe("scrapeMandai integration with real 2026-05-01 fixture", () => {
+  // The day the page was recorded. An event that is on starts at the SGT midnight of the
+  // run's day, which the check below took for `Date.now()` in the first minute of a day.
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-05-01T12:00:00+08:00") });
     vi.clearAllMocks();
     upsertEventsMock.mockResolvedValue({ created: 9, updated: 0 });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("inserts exactly 9 valid events, drops 5 non-event cards", async () => {

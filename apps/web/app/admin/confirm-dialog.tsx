@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, type RefObject } from "react";
+import { useFocusTrap } from "@/lib/hooks/use-focus-trap";
 
 /**
  * In-app confirmation dialog for destructive admin actions, replacing
@@ -28,6 +29,7 @@ export function ConfirmDialog({
   variant = "danger",
   onConfirm,
   onCancel,
+  returnFocusTo,
 }: {
   open: boolean;
   title: string;
@@ -38,6 +40,8 @@ export function ConfirmDialog({
   variant?: "danger" | "default";
   onConfirm: () => void;
   onCancel: () => void;
+  /** For a trigger that was disabled while its action ran, and so lost the focus before the dialog opened. */
+  returnFocusTo?: RefObject<HTMLElement | null>;
 }) {
   const titleId = useId();
   const panelRef = useRef<HTMLDivElement>(null);
@@ -50,42 +54,19 @@ export function ConfirmDialog({
   // Remember the trigger and hand focus to Cancel — NOT the destructive button.
   useEffect(() => {
     if (!open) return;
-    restoreRef.current = document.activeElement;
+    restoreRef.current = returnFocusTo?.current ?? document.activeElement;
     cancelRef.current?.focus();
     const restore = restoreRef.current;
     return () => {
       if (restore instanceof HTMLElement) restore.focus();
     };
-  }, [open]);
+  }, [open, returnFocusTo]);
 
-  // Escape closes; Tab stays inside the panel.
-  useEffect(() => {
-    if (!open) return;
-    function onKeyDown(e: KeyboardEvent) {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        onCancel();
-        return;
-      }
-      if (e.key !== "Tab") return;
-      const panel = panelRef.current;
-      if (!panel) return;
-      const focusable = panel.querySelectorAll<HTMLElement>("button:not([disabled])");
-      if (focusable.length === 0) return;
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = document.activeElement;
-      if (e.shiftKey && (active === first || active === panel)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && (active === last || active === panel)) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [open, onCancel]);
+  const onEscape = (e: KeyboardEvent) => {
+    e.preventDefault();
+    onCancel();
+  };
+  useFocusTrap(panelRef, open, onEscape);
 
   // Lock background scroll while open.
   useEffect(() => {

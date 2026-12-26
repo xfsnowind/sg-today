@@ -21,7 +21,7 @@ function makeExhibition(overrides: Partial<Event> = {}): Event {
     description: "A long-running exhibition.",
     language: "en",
     start_time: "2026-04-24T16:00:00.000Z", // 25 Apr 00:00 SGT
-    end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT (exclusive)
+    end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT, the last day
     venue_id: "v1",
     category: ["arts"],
     price_min: null,
@@ -113,5 +113,36 @@ describe("renderExhibitionsMarkdown", () => {
     // Folded events still appear, just under Other Experiences
     expect(md).toContain("### Solo Show");
     expect(md).toContain("### Group Show");
+  });
+
+  it("lists its sections in type order, and the sparse types in the order they come", () => {
+    const of = (source: string, titles: string[]) =>
+      titles.map((title) => makeExhibition({ id: title, source, title, category: [] }));
+    const md = renderExhibitionsMarkdown({
+      events: [
+        ...of("mandai", ["Zoo 1", "Zoo 2"]),
+        ...of("sentosa", ["Beach"]),
+        ...of("esplanade", ["Play 1", "Play 2", "Play 3"]),
+        ...of("natgallery", ["Ink 1", "Ink 2", "Ink 3"]),
+        ...of("gbtb", ["Cloud Forest"]),
+      ],
+    });
+    const headings = md.split("\n").filter((line) => line.startsWith("##"));
+    // /exhibitions itself folds them in type order: Cloud Forest before Zoo 1.
+    expect(headings).toEqual([
+      "## 🎨 Art & Galleries",
+      "### Ink 1",
+      "### Ink 2",
+      "### Ink 3",
+      "## 🎭 Theatre & Performances",
+      "### Play 1",
+      "### Play 2",
+      "### Play 3",
+      "## ··· Other Experiences",
+      "### Beach",
+      "### Zoo 1",
+      "### Zoo 2",
+      "### Cloud Forest",
+    ]);
   });
 });

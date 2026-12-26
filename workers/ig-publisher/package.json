@@ -8,12 +8,19 @@
     "deploy:cf": "wrangler deploy",
     "tail:cf": "wrangler tail",
     "typecheck": "tsc --noEmit",
+    "lint": "oxlint .",
+    "test": "vitest run",
     "queue": "tsx --env-file=../../.env --disable-warning=DEP0205 scripts/ig-queue.ts"
+  },
+  "dependencies": {
+    "@sg-today/integrations": "workspace:*",
+    "@sg-today/types": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4",
     "tsx": "^4",
     "typescript": "^5",
+    "vitest": "^2",
     "wrangler": "^4.145.0"
   }
 }

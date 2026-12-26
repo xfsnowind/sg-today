@@ -30,8 +30,8 @@ first so you don't re-search the same dead ends.
 - **Tabs:** only tabs this skill opened via the proxy (`/new`); record the
   owner's `/targets` first and never touch them; `/close` yours at the end.
 - **Never post, comment, react or message.** Never log in.
-- A Join click that does not register after the script's three rounds is left
-  alone; tell the owner to click it. Hammering looks like a bot.
+- A Join click that does not register after the script's three rounds is not
+  tried again: hammering looks like a bot. The group is dropped (above).
 
 ## Step 0 — Browser
 
@@ -108,9 +108,11 @@ or same audience). Ask which to join. Stop here until they answer.
 python3 $S/fb_join.py $W/tab.txt <id> <id> ...
 ```
 
-`JOINED`, `DIALOG` (questions or rules) or `NOT JOINED`. Only `JOINED` groups
-are registered; the others go to `DROPPED_FB_GROUPS` (`fb-groups.ts`) with the
-reason. Then `/close` the tab.
+`JOINED`, `PENDING` (the request waits for the admins), `DIALOG` (questions or rules)
+or `NOT JOINED`. Only a `JOINED` group is registered; every other one goes to
+`DROPPED_FB_GROUPS` (`fb-groups.ts`) with the reason. The run stops at the first `DIALOG`: run it again for the ids after it.
+`SKIP` means the page has no Join button (already joined or requested): read the
+printed state. Then `/close` the tab.
 
 ## Step 5 — Register in `FB_GROUPS` (TDD)
 
@@ -120,31 +122,32 @@ The fields are documented on `FbGroup`; the existing entries are the examples.
 - `n` = the next number; `slug` short and unique; `url` exactly as the group's
   page (`https://www.facebook.com/groups/{id or vanity}/`).
 - Rules → flags (a group that bans links is not registered — see Step 2):
-  no hashtags; English only; CAPS audience line; price required; repost gap.
+  no hashtags; English only; CAPS audience line; price required; repost gap
+  (`repostGapDays`, always with `postBy: "thu"`; a test pairs them).
   Quote the rule in a comment above the flag, and put the date the rules were
   read in the comment above the group (`// … rules read 2026-MM-DD`).
 - `audience`: `events` / `kids` / `neighbourhood`, or a theme — `nightlife` /
-  `music` / `arts` / `fitness` / `food` — whose `landing` is that category's
+  `arts` / `fitness` / `food` — whose `link.landing` is that category's
   weekend page (`weekend/music`, `weekend/arts`, `weekend/sports`,
-  `weekend/food`); a new theme needs a row in `/sg-today-fb-groups`' pick
-  table. A neighbourhood group needs
+  `weekend/food`); a new theme needs an `FbAudience` value and a row in
+  `/sg-today-fb-groups`' pick table. A neighbourhood group needs
   an `area`; if its estates are not covered by `areaOf`, ADD an area (a new
   `FbArea` value, its regex, and its `{tag}` in `fb-pool.ts` `AREA_TAG`), with
   tests for venues in and out of it.
-- `slot` and `scope`: spread posts over Mon–Fri so one day does not carry
-  most of them. A group that posts at once and has no repost gap can take a
-  week list (`scope: "week"`, Monday or Tuesday, `landing: "week…"`); a group
-  with admin approval or a repost gap takes the weekend list (`scope:
-  "weekend"`, Wednesday to Friday), and with approval posts early (Wednesday).
+- `slot`: spread posts over Mon–Fri so one day does not carry most of them.
+  The day decides the list (`scopeOf`). A group that posts at once and has no
+  repost gap can take a week list (Monday or Tuesday, `landing: "week…"`); a
+  group with admin approval or a repost gap takes the weekend list (Wednesday
+  to Friday, `landing: "weekend…"`), and with approval posts early (Wednesday).
 - `sharesMembersWith` both ways for groups over the same estate.
 - `angle`: a lead no other group of the same audience already has.
 
-Write the failing test first in `src/social/__tests__/fb-groups.test.ts`
+Write the failing test first in `tests/social/fb-groups.test.ts`
 (the slug list test, plus one per rule that changed a flag), watch it fail,
 then add the entry:
 
 ```bash
-cd apps/scraper && pnpm vitest run src/social/__tests__/fb- && pnpm lint && pnpm tsc --noEmit -p .
+cd apps/scraper && pnpm vitest run tests/social/fb- && pnpm lint && pnpm tsc --noEmit -p .
 ```
 
 Then update the Facebook Plan in `docs/marketing/strategy/overview.md` (groups

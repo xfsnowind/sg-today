@@ -17,32 +17,27 @@
  * only "Free" with no $ amount.
  */
 
+import {
+  AMOUNT,
+  MAX_REASONABLE_PRICE,
+  type PriceRange,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
+
 // Anchored fee labels. Audit round 2026-05-01 added: "Activity Fee:",
 // "Admission From", "Adult/Child" tier labels, bare "From" preceding a $.
 const FEE_LABEL_RE =
   /\b(?:Admission(?:\s+From)?|Activity\s+Fee|Programme\s+Fee|Workshop\s+Fee|Class\s+Fee|Tickets?\s+From|Tickets?\s+at|Adult|Child|Senior|From)\b\s*:?/gi;
 
 // Match $XX, $XX.YY, S$XX, S$ XX. Currency prefix is optional.
-const DOLLAR_RE = /(?:S\$|\$)\s*(\d+(?:\.\d+)?)/g;
+const DOLLAR_RE = new RegExp(String.raw`(?:S\$|\$)\s*(${AMOUNT})`, "g");
 
 const WINDOW = 150;
 
-function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
-
-export function extractGbtbPrice(
-  html: string,
-): { min: number; max: number; currency: string } | null {
+export function extractGbtbPrice(html: string): PriceRange | null {
   if (!html) return null;
-  const text = stripTags(html);
+  const text = stripPriceHtml(html);
   if (!text || !text.includes("$")) return null;
 
   const numbers: number[] = [];
@@ -51,8 +46,8 @@ export function extractGbtbPrice(
     const labelEnd = (labelMatch.index ?? 0) + labelMatch[0].length;
     const window = text.slice(labelEnd, labelEnd + WINDOW);
     for (const m of window.matchAll(DOLLAR_RE)) {
-      const n = Number.parseFloat(m[1]);
-      if (Number.isFinite(n) && n >= 0 && n <= 5000) numbers.push(n);
+      const n = toNumber(m[1]);
+      if (Number.isFinite(n) && n >= 0 && n <= MAX_REASONABLE_PRICE) numbers.push(n);
     }
   }
 

@@ -1,0 +1,14 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "../..",
+    // tests/scraper-trigger imports scripts/scraper-run-guard.mjs.
+    "allowJs": true
+  },
+  "include": ["scripts", "tests"],
+  // agent-*.ts and _* are gitignored scratch, so the tracked agent is listed in
+  // "files" (the .gitignore negation).
+  "exclude": ["scripts/agent-*.ts", "scripts/_*"],
+  "files": ["scripts/agent-retry-comprehensive.ts"]
+}

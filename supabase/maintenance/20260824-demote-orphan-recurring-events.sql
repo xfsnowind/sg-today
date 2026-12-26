@@ -16,7 +16,7 @@
 -- cannot be reduced to one day. Nothing reconciled the flag with reality
 -- afterwards, so the event silently dropped off the site.
 --
--- The code-side guard now lives in `lib/persist-occurrences.ts`
+-- The code-side guard now lives in `lib/occurrences/persist-occurrences.ts`
 -- (`demoteOrphanRecurring`), which demotes such an event at the end of each
 -- scrape. This file repairs the rows that accumulated before that shipped --
 -- without it they would stay hidden until their source next re-scrapes them,

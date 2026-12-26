@@ -22,20 +22,20 @@ const { mockProcess, mockRecordPriceFix } = vi.hoisted(() => ({
   mockRecordPriceFix: vi.fn(),
 }));
 
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/price-auto-fix.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: {} }));
+vi.mock("../../src/lib/price/price-auto-fix.js", () => ({
   processPriceAutoFix: mockProcess,
   PRICE_ASK_TTL_DAYS: 30,
 }));
-vi.mock("../../src/lib/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
-vi.mock("../../src/lib/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
-vi.mock("../../src/lib/autofix-buffer.js", () => ({
+vi.mock("../../src/lib/autofix/auto-fix.js", () => ({ processAutoFix: vi.fn() }));
+vi.mock("../../src/lib/deepseek/deepseek.js", () => ({ callDeepSeek: vi.fn() }));
+vi.mock("../../src/lib/autofix/autofix-buffer.js", () => ({
   recordPriceFix: mockRecordPriceFix,
   recordDateFix: vi.fn(),
   recordDateNeedsReview: vi.fn(),
 }));
 
-import { applyPriceAutoFix } from "../../src/lib/inline-autofix.js";
+import { applyPriceAutoFix } from "../../src/lib/price/price-backstop.js";
 
 // Mirrors the mocked value above; the real constant lives in price-auto-fix.ts.
 const PRICE_ASK_TTL_DAYS = 30;
@@ -232,48 +232,5 @@ describe("applyPriceAutoFix skips an event it already asked about", () => {
     await applyPriceAutoFix(ev, "visitsg", SNIPPET);
 
     expect(mockRecordPriceFix).not.toHaveBeenCalled();
-  });
-});
-
-describe("deployment safety — the column may not exist yet", () => {
-  it("keeps price_asked_at OFF the event when the schema lacks it", async () => {
-    // VERIFIED against production 2026-08-11: an upsert carrying an unknown
-    // column does NOT degrade — PostgREST rejects the whole request ("Could not
-    // find the 'price_asked_at' column of 'events' in the schema cache"), and
-    // `upsertEvents` throws on that error, losing the ENTIRE batch. So the stamp
-    // must be suppressible without a code change until the migration is applied.
-    const SNIPPET = uniqueSnippet();
-    mockProcess.mockResolvedValue(oneSidedAnswer());
-    const prev = process.env.PRICE_ASKED_COLUMN;
-    process.env.PRICE_ASKED_COLUMN = "0";
-    try {
-      const ev = event();
-      await applyPriceAutoFix(ev, "visitsg", SNIPPET);
-
-      expect(ev.price_asked_at).toBeUndefined();
-      // The snippet is a pre-existing column, so it is still safe to write.
-      expect(ev.raw_price_text).toBe(SNIPPET);
-    } finally {
-      if (prev === undefined) delete process.env.PRICE_ASKED_COLUMN;
-      else process.env.PRICE_ASKED_COLUMN = prev;
-    }
-  });
-
-  it("does not suppress a re-ask via a stamp it was told not to write", async () => {
-    // With the column disabled the stamp can never be read back, so the skip
-    // must fall through to the snippet comparison rather than silently
-    // suppressing on a value that will never persist.
-    const SNIPPET = uniqueSnippet();
-    mockProcess.mockResolvedValue(oneSidedAnswer());
-    const prev = process.env.PRICE_ASKED_COLUMN;
-    process.env.PRICE_ASKED_COLUMN = "0";
-    try {
-      const ev = event({ price_asked_at: new Date().toISOString() });
-      await applyPriceAutoFix(ev, "visitsg", SNIPPET);
-      expect(mockProcess).toHaveBeenCalledTimes(1);
-    } finally {
-      if (prev === undefined) delete process.env.PRICE_ASKED_COLUMN;
-      else process.env.PRICE_ASKED_COLUMN = prev;
-    }
   });
 });

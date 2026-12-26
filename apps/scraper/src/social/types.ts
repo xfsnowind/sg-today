@@ -12,17 +12,28 @@ export type ThemeKey =
 
 export type ValueBias = "free" | "value" | "balanced";
 
+/** The days a theme covers, counted from the publish date (`computeDateWindow`). */
+export type DateFilter =
+  | "today"
+  | "tonight"
+  | "week"
+  | "weekend-lookahead"
+  | "weekend"
+  | "next-week";
+
+export type CategoryFilter = "all" | "free" | "family" | "tech" | "music";
+
 export interface ThemeConfig {
   /**
    * The theme's own key. Lets code holding only a ThemeConfig (e.g. queryEvents)
    * apply theme-scoped scoring without threading the key through separately.
    */
   key: ThemeKey;
-  dateFilter: string;
-  categoryFilter: string;
+  dateFilter: DateFilter;
+  categoryFilter: CategoryFilter;
   rednoteTitleHint: string;
   instagramTitleHint: string;
-  valueBias?: ValueBias;
+  valueBias: ValueBias;
 }
 
 export const THEMES: Record<ThemeKey, ThemeConfig> = {
@@ -50,8 +61,8 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
   // Fri 08:00 slot — what to do THIS evening, after work. `weekend` starts on
   // Saturday for a Friday release, so before this theme no post covered Friday
   // night. The window is the release day 17:00 to midnight (`tonight` in
-  // computeDateWindow); `nightOutBonus` in query.ts lifts the actual nights
-  // out above the evening library talks that share the slot.
+  // computeDateWindow); `nightOutBonus` in theme-policy.ts lifts the actual
+  // nights out above the evening library talks that share the slot.
   "friday-night": {
     key: "friday-night",
     dateFilter: "tonight",
@@ -113,8 +124,8 @@ export const THEMES: Record<ThemeKey, ThemeConfig> = {
   // old window yielded 18 events against a 17-event rednote target.
   //
   // The theme is also no longer "what plays next week" alone: `isTicketNews`
-  // in query.ts admits events whose TICKETS are the story. Without that second
-  // door the Sports Hub's arena shows are structurally unreachable — all 22 of
+  // in live-music.ts admits events whose TICKETS are the story. Without that
+  // second door the Sports Hub's arena shows are structurally unreachable — all 22 of
   // its future music events play between October and next April, so no scoring
   // change could ever lift them into a seven-day window.
   "live-music": {
@@ -210,21 +221,12 @@ export interface SelectedEvent {
   is_free: boolean;
 }
 
-export interface GeneratedText {
-  title: string;
-  text: string;
-  tags: string[];
-  hook_style: string;
-  highlight_event: string;
-}
-
 /**
  * The `post.json` written next to each rendered post.
  *
- * The fields below `images` are optional because the DEPRECATED `templates/`
- * path (see `generate.ts`) does not write them, while the bespoke P×S pipeline
- * the skills drive does. They were absent from this interface until 2026-09-19,
- * so the type described neither writer accurately.
+ * The skills write it, not code, so nothing imports this type. The fields below
+ * `images` are optional because the two pipelines and the older posts on disk do
+ * not all have them.
  *
  * **What actually consumes this file.** `social:image-lint` reads `cover`,
  * `images`, `events[].source_url` and the slide count; `social:r2-push`/`-pull`
@@ -273,7 +275,7 @@ export interface PostOutput {
     photo_treatment?: string;
     /** The `S0m` style example this slide used. */
     style_example?: string;
-    /** Legacy `LAYOUTS` key; null on the bespoke P×S path. */
+    /** Key of a deleted `LAYOUTS` chassis, in old posts only. Null on the P×S path. */
     layout?: string | null;
     /**
      * The one template thumbnail (`P07-full-bleed-text`, `S05-mega-letter-frame`…)
@@ -290,11 +292,3 @@ export interface ImageDimensions {
   width: number;
   height: number;
 }
-
-export const PLATFORM_DIMENSIONS: Record<Platform, ImageDimensions> = {
-  rednote: { width: 1080, height: 1440 },
-  instagram: { width: 1080, height: 1350 },
-};
-
-export const BRAND_ORANGE = "#FF6B35";
-export const BRAND_ORANGE_LIGHT = "#FF8F5C";

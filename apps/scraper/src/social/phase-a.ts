@@ -11,11 +11,14 @@
  * up, and it lets the selection logic carry tests.
  *
  * The date math and the candidate narrowing are pure functions so they can be
- * tested without Supabase; the IO lives in `runPhaseA`.
+ * tested without Supabase; the IO lives in `phase-a-io.ts`.
  */
 
-import type { Event } from "@sg-today/types";
-import type { Audience } from "./query.js";
+import { startOfSgtDay, type Event } from "@sg-today/types";
+import { addDays, fromSGTWallClock, weekdayOf } from "../lib/dates/sgt-time.js";
+import type { AvailabilityOpts } from "./availability.js";
+import type { Audience } from "./score.js";
+import { policyOf } from "./theme-policy.js";
 import { BATCH_THEMES, eventTarget, type Platform, type ThemeKey } from "./types.js";
 import { isNonSingapore } from "./event-facts.js";
 
@@ -58,23 +61,7 @@ export interface PhaseAJob {
   max: number;
 }
 
-function addDays(iso: string, days: number): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d.toISOString().slice(0, 10);
-}
-
-function weekdayOf(dateIso: string): number {
-  return new Date(`${dateIso}T00:00:00Z`).getUTCDay();
-}
-
-/**
- * Is this SGT calendar date a Sunday?
- *
- * Parse as UTC midnight, NOT `T00:00:00+08:00`: SGT midnight is 16:00 UTC the
- * PREVIOUS day, so the +08:00 form reports the wrong weekday and rejects every
- * valid anchor. Same off-by-one-day trap as the computeDateWindow incidents.
- */
+/** Is this SGT calendar date a Sunday? False for a string that is no date. */
 export function isSunday(dateIso: string): boolean {
   return weekdayOf(dateIso) === 0;
 }
@@ -87,17 +74,37 @@ export function isSunday(dateIso: string): boolean {
  *   longer be generated, reviewed and armed before 17:30, so it is skipped and
  *   the batch starts at Monday — the previous run already covered today.
  * - Monday–Thursday: refused. The batch is a Friday-to-Sunday job; run on a
- *   weekday it would schedule posts days away from any review window. Pass an
- *   explicit Sunday with --date to override.
+ *   weekday it would schedule posts days away from any review window.
+ *
+ * `explicitDate` is the operator's own Sunday (`--date`), today or later, and it
+ * is taken on any day.
  */
 export function resolveBatchAnchor(
   today: string,
   nowHHMM: string,
+  explicitDate?: string,
 ): { anchor: string; skipNextWeek: boolean } {
+  const batchFrom = (anchor: string) => ({
+    anchor,
+    skipNextWeek: anchor === today && nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF,
+  });
+  if (explicitDate) {
+    if (!isSunday(explicitDate)) {
+      throw new Error(
+        `--date ${explicitDate} is not a Sunday. weekly-batch anchors on the Sunday its\n` +
+          `  next-week post goes out (then Mon–Fri of the week after); pass a Sunday.`,
+      );
+    }
+    if (explicitDate < today) {
+      throw new Error(`--date ${explicitDate} is in the past (today is ${today} SGT).`);
+    }
+    return batchFrom(explicitDate);
+  }
+
   const dow = weekdayOf(today);
-  if (dow === 5) return { anchor: addDays(today, 2), skipNextWeek: false };
-  if (dow === 6) return { anchor: addDays(today, 1), skipNextWeek: false };
-  if (dow === 0) return { anchor: today, skipNextWeek: nowHHMM > SUNDAY_NEXT_WEEK_CUTOFF };
+  if (dow === 5) return batchFrom(addDays(today, 2));
+  if (dow === 6) return batchFrom(addDays(today, 1));
+  if (dow === 0) return batchFrom(today);
   const name = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"][dow];
   throw new Error(
     `weekly-batch runs Friday evening to Sunday; today (${today}) is a ${name}. ` +
@@ -136,20 +143,35 @@ export function computePublishDates(
 
 /**
  * The availability options a theme selects with — Phase A and social:select
- * both call this, so a backfill drops what Phase A drops. Family reads NLB child
- * tiers; friday-night drops children's sessions; every theme drops a
- * registration that closes before its publish day (2026-12-13..19 batch: the
- * select script passed childAudience only).
+ * both call this, so a backfill drops what Phase A drops. Family reads the
+ * child tiers and age limits; friday-night drops children's sessions; every
+ * theme drops a registration that closes less than SLOT_LEAD_MS after its post
+ * goes out (2026-12-13..19 batch: the select script passed the family rule only).
  */
-export function availabilityOpts(
-  theme: string,
-  publishDate: string,
-): { childAudience: boolean; adultAudience: boolean; publishDate: string } {
+export function availabilityOpts(theme: ThemeKey, publishDate: string): AvailabilityOpts {
   return {
-    childAudience: theme === "family",
-    adultAudience: theme === "friday-night",
-    publishDate,
+    readers: policyOf(theme).readers,
+    postAt: slotInstant(theme, publishDate) + SLOT_LEAD_MS,
   };
+}
+
+/** SGT clock of the themes that do not go out at 08:00. */
+const EVENING_SLOT: Partial<Record<ThemeKey, string>> = {
+  "weekend-essentials": "17:30",
+  "next-week": "17:30",
+};
+
+/**
+ * When a theme's post goes out on `publishDate`, epoch ms. weekend-essentials
+ * has two slots, told apart by the day: RedNote's Saturday and Instagram's
+ * Friday. The IG worker's THEME_SLOTS must agree; repost-slots.test.ts pins it.
+ */
+export function slotInstant(theme: ThemeKey, publishDate: string): number {
+  const clock =
+    theme === "weekend-essentials" && weekdayOf(publishDate) === 6
+      ? "09:00"
+      : (EVENING_SLOT[theme] ?? "08:00");
+  return fromSGTWallClock(`${publishDate}T${clock}`).toMillis();
 }
 
 /**
@@ -158,10 +180,14 @@ export function availabilityOpts(
  * RedNote weekend-essentials on a Saturday (window from 00:00, post at 09:00).
  * Every other theme returns null.
  */
-export function slotCutoff(theme: string, platform: Platform, releaseDate: string): number | null {
+export function slotCutoff(
+  theme: ThemeKey,
+  platform: Platform,
+  releaseDate: string,
+): number | null {
   if (platform !== "rednote" || theme !== "weekend-essentials" || weekdayOf(releaseDate) !== 6)
     return null;
-  return Date.parse(`${releaseDate}T09:00:00+08:00`);
+  return slotInstant(theme, releaseDate);
 }
 
 /**
@@ -183,7 +209,7 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
   events: T[],
   cutoff: number,
 ): { kept: T[]; dropped: T[] } {
-  const midnight = cutoff - 9 * 3_600_000;
+  const midnight = startOfSgtDay(new Date(cutoff)).getTime();
   const kept: T[] = [];
   const dropped: T[] = [];
   for (const e of events) {
@@ -191,6 +217,16 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
     (Number.isFinite(t) && t > midnight && t < cutoff + SLOT_LEAD_MS ? dropped : kept).push(e);
   }
   return { kept, dropped };
+}
+
+/** What one post asks for, on whatever date it goes out. */
+export function jobFor(platform: Platform, theme: ThemeKey): PhaseAJob {
+  return {
+    platform,
+    theme,
+    audience: platform === "rednote" ? "cn" : "general",
+    max: eventTarget(theme, platform),
+  };
 }
 
 /**
@@ -203,10 +239,11 @@ export function dropStartedBeforeSlot<T extends { start_time?: string | null }>(
  */
 export function buildJobs(
   themes: readonly string[] = BATCH_THEMES,
-  platform?: Platform,
+  platform?: string,
 ): PhaseAJob[] {
   const PLATFORMS: readonly Platform[] = ["rednote", "instagram"];
-  if (platform !== undefined && !PLATFORMS.includes(platform)) {
+  const platforms = PLATFORMS.filter((p) => platform === undefined || p === platform);
+  if (platforms.length === 0) {
     throw new Error(`Unknown platform: ${platform}. Valid: ${PLATFORMS.join(", ")}.`);
   }
   const unknown = themes.filter((t) => !BATCH_THEMES.includes(t as ThemeKey));
@@ -222,14 +259,9 @@ export function buildJobs(
   // Scoping to one platform is what makes --force safe: re-selection rewrites
   // post.json as a placeholder, so a job for a platform you did not intend to
   // touch silently destroys a finished post's metadata.
-  for (const p of platform ? [platform] : PLATFORMS) {
+  for (const p of platforms) {
     for (const theme of selected) {
-      jobs.push({
-        platform: p,
-        theme,
-        audience: p === "rednote" ? "cn" : "general",
-        max: eventTarget(theme, p),
-      });
+      jobs.push(jobFor(p, theme));
     }
   }
   return jobs;
@@ -418,11 +450,11 @@ const TITLE_ENTITIES: Record<string, string> = {
 /**
  * Decode HTML entities in scraped text (title, description, venue).
  *
- * Applied at SELECTION time, not in a renderer. `src/social/image.ts` has its
- * own decode, but the reel path runs text through `escapeXml`, which would
- * re-escape an entity and print "&#39;" on the slide — and each post's renderer
- * is bespoke, so relying on 12 of them to remember is how "In a Day&#39;s Work"
- * reached a live selection. Decoding once here covers every downstream path.
+ * Applied at SELECTION time, not in a renderer. A renderer that runs text
+ * through `escapeXml` re-escapes an entity and prints "&#39;" on the slide —
+ * and each post's renderer is bespoke, so relying on 12 of them to remember is
+ * how "In a Day&#39;s Work" reached a live selection. Decoding once here covers
+ * every downstream path.
  *
  * Handles named entities from the table above plus ANY numeric entity
  * (&#8217; / &#x2019;), because the sources mix all three forms. An unknown

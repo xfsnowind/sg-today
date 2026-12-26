@@ -2,7 +2,7 @@
 
 Run this audit **after every slide is rendered** and **after any bespoke single-image poster** built from a solution-design reference. Iterate until every check passes. Do not call the run "complete" until you have answered every question below in writing (in your response to the user, not just in your head).
 
-This file is the source of truth for both `sg-today-rednote` and `sg-today-instagram`, plus any ad-hoc single-image poster work under `docs/social-design-references/solution-design-output/`. When you find a new failure mode worth memorising, ADD a rule here — don't fork the checklist per skill.
+This file is the source of truth for both `sg-today-rednote-fixed` and `sg-today-instagram-fixed`, plus any ad-hoc single-image poster work under `docs/social-design-references/solution-design-output/`. When you find a new failure mode worth memorising, ADD a rule here — don't fork the checklist per skill.
 
 ---
 
@@ -32,7 +32,7 @@ The original event photo **MUST** be rendered with `preserveAspectRatio="xMidYMi
 
 **Hard ban — no `slice` anywhere on the event poster image.** This rule has zero exceptions for event posters / NLB-NParks-Eventbrite-Meetup hero photos. The only legitimate uses of `slice` in the codebase are:
 
-- Cover slide (`cover.jpg` from `C01-photo-mosaic`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
+- Cover slide (`cover.jpg` from the cover templates `C02`–`C07`) — the cover's purpose is a unified mosaic look, where cropping is an accepted aesthetic.
 - Pure decorative background fills derived from the photo (a blurred backdrop letterbox layer) — and only when the main `meet` photo is also present on the same slide.
 
 If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit the photo into a tall band, **this is a blocking violation**. The reader loses the top or bottom of the source poster — typically the artist names, the supporting cast, the date stamp, or the event subtitle. Fitting a 1:1 source poster into an 800px-tall band with `slice` crops both the headline and the cast strip.
@@ -44,7 +44,7 @@ If a per-slide event renderer uses `preserveAspectRatio="xMidYMid slice"` to fit
 - **Match the frame aspect to the source.** Read the source image dimensions first (`file <path>` or `sharp(buf).metadata()`). If the source is 3:4, the frame must be 3:4 — then `contain` produces zero letterbox AND zero crop. Don't pick a frame aspect first and then complain about letterbox.
 - **Letterbox when aspect mismatch is unavoidable.** Some P-treatments demand a fixed frame ratio (e.g. P15-diagonal's wedge, P02-edge-bleed's right column). If the source photo's aspect doesn't fit, fill the unused band with `palette.paper` or `palette.ink` (a flat colour, not blur) and keep the photo intact. Letterbox is acceptable; cropping is not.
 - **If the source is itself a composed poster** (e.g. an `event-N.jpg` under `apps/scraper/output/social/`, which is **NOT** a raw event photo), it usually already contains title / venue / time / price burned into the image. In that case the outer chrome **MUST NOT repeat** that meta — write the slide so the source poster IS the meta and external chrome only adds category framing + CTA. Failing this rule produces a "two titles, two price chips" double-stamp.
-  - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote` / `sg-today-instagram` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
+  - **Better fix**: don't use a composed poster as a "raw" image. Always fetch the true `events.image_url` (Supabase) which is the source venue's poster/photo, not your own previous output. The `sg-today-rednote-fixed` / `sg-today-instagram-fixed` Step 1 (queryEvents + image-enricher) guarantees this when followed correctly.
 
 **Post-render verification:** open each rendered JPG and check the photo region — can you see the full source poster, including its top edge, bottom edge, and any text burned into it (title / cast / dates)? If any edge is missing, the renderer used `slice` and must be rewritten with `meet` + letterbox.
 
@@ -59,12 +59,12 @@ Before piping an image into a layout, **prove it is the raw event image, not an 
 ### 4. Lead-time — report it, do NOT reject on it
 
 **There is no per-event lead-time filter in `src/social/`, and you must not add
-one at audit time.** The only lead-time concept in code is at the batch level:
-`resolveBatchAnchor` refuses a Monday–Thursday run and drops a Sunday's
+one at audit time.** The lead-time concepts in code are the 1 h after a Saturday 09:00
+slot (`SLOT_LEAD_MS`) and, at the batch level, `resolveBatchAnchor`: it refuses a Monday–Thursday run and drops a Sunday's
 `next-week` when the run starts after 14:30 SGT.
 
 A short-notice pick is structural, not a defect. `week-preview`, `tech`, `family`
-and `live-music` all publish at **08:00 on the day they open**, so a same-day
+and `friday-night` all publish at **08:00 on the day they open**, so a same-day
 event is exactly what those themes are for; and the count floor is hard, so
 dropping a pick to buy lead time ships the post short — the worse defect.
 
@@ -96,7 +96,7 @@ The `P × S` catalog promises that different combos produce **visibly different 
   - Footer form (pill CTA / typographic bottom strip / corner badge / 4-column tag bar / handwritten signature line — never one fixed shape).
   - Whether a top "SG TODAY · NN" kicker even exists. Most combos do NOT want one — the kicker is one Style Example's idiom (roughly `S01` / `S03`), not a universal slide convention.
   - Decoration kit (flowers + brush headline for `S09`; saturated color block + reversed type for `S04`; oversize CJK + spaced bilingual for `S13`).
-- **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, `weekdayZh`, and the `render-harness` helpers (`escapeXml`, `wrapByWidth`, `containRect`, `lineGap`), plus font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
+- **"Tool function" vs "shared visual skeleton" — the dividing line.** Utility helpers that compute or format are fine to share: `derivePaletteFromImage`, a weekday formatter, and the `render-harness` helpers (`escapeXml`, `wrapByWidth`, `containRect`, `lineGap`), plus font-family constants. Helpers that **emit SVG node strings reused across combos** are the forbidden kind, regardless of how they're named — `renderTopKicker()`, `renderSchedulePill()`, `renderFooterStrip()`, even `renderSchedulePillAt(x,y,…)` with parameters. Parameters don't save it. If the *shape and idiom* of the node group is identical across renderers, it's a shared skeleton.
 - **It is the small chrome atoms that break this rule — and you must `grep`, not eyeball.** Photo treatment and body layout can read as distinct designs while one tiny node group is copy-pasted underneath. The atoms to enumerate:
   - a schedule pill that differs only in `width`;
   - a top-left `LABEL · SUBLABEL` kicker;
@@ -144,7 +144,7 @@ For instagram (`audience: "general"`): de-prioritise pure CJK-only events, touri
 
 **Anti-pattern this rule prevents:** a "weekend free" guide where half the slides are all `导读 …` / `新书发布会` / `小小书迷俱乐部` style reading events under one campaign tag. The cap of 2 forces the surplus out and different clusters in.
 
-The selection audit lives in the render script: emit a comment block above the `events` array listing each event's cluster label so the audit pass can verify the cap in one read.
+The selection audit lives in your report: list each event's cluster label so the audit pass can verify the cap in one read.
 
 ### 7. Editorial body slot — every slide carries event-specific copy beyond title + schedule
 
@@ -158,7 +158,7 @@ A slide that shows only hero photo + title + time + venue + `sgtoday.sg` looks v
 
 **How to audit.** Open each rendered JPG and answer: *if I delete the title, the schedule, the hero photo, and the `sgtoday.sg` line, is there anything left that's specific to this event?* If the answer is no, the slide has no editorial body slot — fail this pre-flight. Re-render with one of the three forms above filled in from the event's `description` / `category` / venue / source.
 
-**Where the slot's content comes from.** The `SelectedEvent` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. The render script extracts 3-5 specific facts from `description` (truncate sentences to fit) or composes them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
+**Where the slot's content comes from.** Each event in `_persist.json` has `description` (the original scraped body), `category`, `venue`, `price`, `is_free`. Extract 3-5 specific facts from `description` (truncate sentences to fit) or compose them from category + venue. If `description` is short / generic (one-liner from the source), upgrade with category-appropriate defaults: workshops → `WHAT YOU'LL DO` list of 3 verbs; nature → `WHAT TO BRING`; concerts → `LINE-UP` from the title's parenthetical. **Do not** invent specifics that aren't in the source.
 
 **The poster image is NOT a source. Reading a fact off the artwork counts as inventing it.** The event's scraped fields — `description`, `category`, `venue`, `price`, `is_free`, `time`, `title` — are the only source. A time, a support act, a host's name, a cast list, an employer or a job title that is legible on the key art but appears in **no** field must not be printed in the chrome. Where a needed field is empty or self-contradictory, the answer is a "see the official page" line (`详情见官网` / `See Official Page`) — never a guess, and never a value lifted from the image.
 
@@ -232,7 +232,7 @@ Open the rendered JPG and check EVERY text row's bounding box against the canvas
 
 - **Size Latin by measured width, not by the CJK maximum.** The *same* font-size that comfortably fits 4 CJK characters clips a 5-letter Latin word. **Do not hand-roll the arithmetic and do not use an em ratio** — the renderer calls `fitFontSizeExact` from `src/social/text-metrics.ts`, which measures against the raster rather than estimating; the older `fitFontSize`/`visualLen` in `render-kit.ts` are estimators and run up to 30% short on bold Latin caps, which is the defect this axis kept catching. Leave an 80px margin on **both** sides. A self-audit that eyeballs the rendered JPG will pass a word sitting 5px from the edge, so the fit must be computed, not judged. See `./single-image-templates.md` § "Text width, slide writing, and the shared helpers".
 - **Common failure mode:** mixed-language titles with explanatory subtitles (`日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!` or `Claude Code Workshop: From Installation to Building Apps with AI Level 01`) attempted as a single line at display sizes.
-- **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapByWidth` and stack the lines with `lineGap(fs)`; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: derive a shorter `titleEn` / `sublineEn` from the original (`Python beginners` instead of `Python · for absolute beginners`).
+- **Fix recipes:** (a) drop font-size by 20-30% and re-render; (b) call `wrapByWidth` and stack the lines with `lineGap(fs)`; (c) split at the colon / middle-dot — main title above (large), subtitle below (smaller); (d) Last resort: write a shorter `titleZh` / `titleLatin` in `_slides.json` than the original (`Python beginners` instead of `Python · for absolute beginners`).
 - **Common failure (CJK):** a single-line title at ~96px rendered with a 47-char mixed-CJK-Latin string (e.g. `日语 & 英语 Language Exchange Meetup: 日本語 & English Practice!`) has a bounding box wider than the 1080px viewBox; the rasteriser silently crops both edges.
 - **Mandatory post-render verification:** after every `sharp().jpeg().toBuffer()`, read the JPG back via the `Read` tool and scan ALL rows (title, sub-line, schedule, venue, bullets, footer CTA) for edge-clipping. This is not optional, and exact measurement does **not** retire it — `measureTextExact` removes the arithmetic error, but it cannot see a glyph the font substituted, a `tspan` that inherited the wrong size, or text drawn outside the viewBox. (The "±10%" figure this line used to quote was itself wrong: the estimator it described runs up to 30% short on bold Latin caps.) Slides that ship with clipped text fail Axis A regardless of any other property.
 
@@ -347,7 +347,7 @@ Concrete tests — apply each to the rendered JPG. Failing any one is ❌ for th
    - **Structural well-formedness** (each is a hard fail on its own):
      - **Single visual unit.** The title MUST sit in one contiguous block — not split across two distant zones, not interleaved with decoration that breaks the read-flow. A reader's eye should land on the entire title at once, not scan two corners.
      - **Line-break placement.** If the title wraps, breaks MUST fall at natural phrase boundaries: after a punctuation mark, before a `:` / `—` / `《》` / parenthesis group, or between coordinated noun phrases. Never mid-word, never inside a CJK noun-compound (e.g. don't break `亲子旅游手帐` after `亲子旅`), never splitting an English `Adj + Noun` pair (`Outdoor / Yoga` ❌, `Outdoor Yoga` ✅).
-     - **Max 3 lines.** A 4-line title means either the type is too small (raise it and let it wrap less) or the title string is too long (shorten via the SKILL's `resolveTitleZh` / English-shortening rule — drop trailing date suffixes, organiser names, location annotations).
+     - **Max 3 lines.** A 4-line title means either the type is too small (raise it and let it wrap less) or the title string is too long (shorten `titleZh` in `_slides.json` — drop trailing date suffixes, organiser names, location annotations).
      - **No duplicate title on the photo.** If the source poster contains the same title text and your external chrome repeats it verbatim within 200px of the poster's burned-in title, the reader sees the same string twice. Either (a) move the external title to a far zone with clear visual hierarchy (e.g. footer card vs photo-top), or (b) replace the external title with a category label / kicker (`TONIGHT'S PICK` / `本周精选`) and let the burned-in title carry the headline.
      - **Bilingual pair stays adjacent.** When pairing CJK + EN annotation (per "Bilingual co-presence"), the EN annotation MUST sit within 40px of the CJK title and at ≤ ½ the CJK font-size. EN floating in a separate zone reads as a different element, not as an annotation.
 2. **Schedule test.** Date + start time must appear as **one contiguous, single-color block** somewhere on the slide, with a font weight ≥ 700 and a minimum size of 28px at a 1200-wide canvas — **25px at the production 1080 width**. Axis A's 40px absolute floor still applies and is the binding one.
@@ -477,7 +477,7 @@ If any axis is ❌, state what you're changing and re-render. Don't ship a slide
 
 Add a new bullet under the relevant axis when:
 
-- A new layout key is shipped in `apps/scraper/src/social/layouts/` that introduces a new failure mode (e.g. a layout that puts vertical text inside the photo frame — needs a new collision rule).
+- A new style or cover is shipped in `apps/scraper/src/social/legacy/ps/` or `ps/covers.ts` that introduces a new failure mode (e.g. one that puts vertical text inside the photo frame — needs a new collision rule).
 - The user calls out a problem you didn't catch on first render. Document the heuristic that **would** have caught it.
 - A reference image arrives in `docs/social-design-references/` that demonstrates a structural rule we should be enforcing (e.g. "every reference uses 3 colors max" → encode it).
 

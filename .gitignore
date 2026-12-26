@@ -9,39 +9,15 @@ dist/
 .DS_Store
 .superpowers/
 .vercel/
-.next/
 .wrangler/
 
 # Audit — all scratch artifacts produced by /sg-today-event-audit live under tmp/
 /tmp/
 # Throwaway subagent scripts — Phase 2 verifiers (slice-dependent, regenerated
-# each audit) and one-off variant retries. The CDP-retry agents below are
-# explicitly NOT throwaway: they encode reusable verification strategies
-# (SKILL.md Phase 4b/4c/4d/4e) and stay tracked.
+# each audit) and one-off variant retries. The retry agent below is explicitly
+# NOT throwaway: it is the committed Phase 4 step of the audit skill.
 apps/scraper/scripts/agent-*.ts
 !apps/scraper/scripts/agent-retry-comprehensive.ts
-!apps/scraper/scripts/agent-retry.ts
-!apps/scraper/scripts/agent-retry-cdp.ts
-!apps/scraper/scripts/agent-retry-cdp-deep.ts
-!apps/scraper/scripts/agent-retry-cdp-natgallery-visitsg.ts
-!apps/scraper/scripts/agent-sistic-recheck.ts
-# Belt-and-suspenders for any legacy code still writing to apps/scraper/ —
-# the current pipeline writes everything to /tmp/ instead.
-audit.db
-apps/scraper/audit-*.json
-apps/scraper/audit-*.mjs
-apps/scraper/audit-result-*.json
-apps/scraper/category-audit-*.json
-apps/scraper/agent[A-Z0-9]-*.json
-apps/scraper/unchecked-*.json
-apps/scraper/retry-*.json
-apps/scraper/retry-*.mjs
-apps/scraper/verify-*.mjs
-apps/scraper/issues-list.json
-apps/scraper/events-data.json
-apps/scraper/salvage-*.ts
-apps/scraper/salvage-*.mjs
-apps/scraper/salvage-*.json
 
 tsconfig.tsbuildinfo
 
@@ -51,12 +27,6 @@ playwright-report/
 
 # Local design experiments — not needed in production
 apps/web/public/brand/samples/
-
-# Local IG carousel design experiments
-apps/scraper/scripts/generate-ig-design-samples.ts
-apps/scraper/scripts/generate-ig-style-samples.ts
-apps/scraper/scripts/generate-ig-style-samples-v2.ts
-apps/scraper/scripts/generate-ig-style-samples-v3.ts
 
 # Scratch scripts and scratch output. The leading `_` IS the convention: any
 # `_`-prefixed file under scripts/ is a one-shot probe or a per-date render, not
@@ -105,7 +75,6 @@ apps/scraper/output/social/**/*
 .dev.vars
 .dev.vars.*
 **/.dev.vars
-.wrangler/
 
 # Playwright MCP session artifacts (snapshots, console logs)
 .playwright-mcp/

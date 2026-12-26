@@ -1,6 +1,10 @@
-import { describe, it, expect } from "vitest";
-import { computeDateWindow, assertEventsAreFuture } from "../../src/social/query.js";
-import type { ThemeConfig } from "../../src/social/types.js";
+import { afterEach, describe, it, expect } from "vitest";
+import {
+  computeDateWindow,
+  assertEventsAreFuture,
+  dateRangeOf,
+} from "../../src/social/theme-window.js";
+import { THEMES, type ThemeConfig } from "../../src/social/types.js";
 
 // SGT date helpers — date strings are interpreted at SGT midnight (00:00+08:00)
 // and Sunday-of-week is treated as the last day of the calendar week (so Mon
@@ -12,10 +16,39 @@ import type { ThemeConfig } from "../../src/social/types.js";
 // `computeDateWindow` returns ISO strings so the caller can pass them
 // straight into Supabase `.gte("start_time", ...)`.
 
-const themeWeek: ThemeConfig = { dateFilter: "week", categoryFilter: "all" };
-const themeWeekend: ThemeConfig = { dateFilter: "weekend", categoryFilter: "all" };
-const themeNextWeek: ThemeConfig = { dateFilter: "next-week", categoryFilter: "all" };
-const themeToday: ThemeConfig = { dateFilter: "today", categoryFilter: "all" };
+const theme = (dateFilter: ThemeConfig["dateFilter"]): ThemeConfig => ({
+  ...THEMES["week-preview"],
+  dateFilter,
+});
+const themeWeek = theme("week");
+const themeWeekend = theme("weekend");
+const themeNextWeek = theme("next-week");
+const themeToday = theme("today");
+
+// New York goes to summer time on Sunday 2026-03-08, inside this window. Days
+// added in the host's zone moved both ends to 23:00 SGT of the day before.
+describe("computeDateWindow on a host with summer time", () => {
+  const hostZone = process.env.TZ;
+  afterEach(() => {
+    if (hostZone === undefined) delete process.env.TZ;
+    else process.env.TZ = hostZone;
+  });
+
+  it("still starts and ends at SGT midnight", ({ skip }) => {
+    process.env.TZ = "America/New_York";
+    // A worker thread keeps the zone it started with. CI runs in forks.
+    if (new Date(2026, 6, 1).getTimezoneOffset() !== 240) skip();
+    expect(computeDateWindow(themeNextWeek, "2026-03-02")).toEqual({
+      start: "2026-03-09T00:00:00.000+08:00",
+      end: "2026-03-16T00:00:00.000+08:00",
+    });
+  });
+});
+
+it("computeDateWindow refuses a release date it cannot read", () => {
+  // It used to answer "NaN-NaN-NaNT…", which went on into the database query.
+  expect(() => computeDateWindow(themeWeek, "2026-13-01")).toThrow(RangeError);
+});
 
 describe("computeDateWindow — releaseDate as baseline (bug fix 2026-05-19)", () => {
   describe('"week" filter', () => {
@@ -149,5 +182,31 @@ describe("computeDateWindow — releaseDate as baseline (bug fix 2026-05-19)", (
       expect(wedMay20 >= w.start).toBe(true);
       expect(wedMay20 < w.end).toBe(true);
     });
+  });
+});
+
+describe("dateRangeOf", () => {
+  const ev = (start_time: string) => ({ start_time });
+
+  it("spans the earliest to the latest start, in SGT, whatever the order", () => {
+    expect(
+      dateRangeOf([
+        ev("2027-04-13T12:00:00+00:00"),
+        ev("2026-10-07T11:00:00+00:00"),
+        ev("2026-12-03T12:00:00+00:00"),
+      ]),
+    ).toBe("7 Oct — 13 Apr");
+  });
+
+  it("uses the SGT calendar day, not the UTC one", () => {
+    // 2026-10-06T17:00Z is 1am on 7 Oct in Singapore.
+    expect(dateRangeOf([ev("2026-10-06T17:00:00+00:00")])).toBe("7 Oct");
+  });
+
+  it("collapses a single day and is empty for no events", () => {
+    expect(dateRangeOf([ev("2026-10-07T11:00:00+00:00"), ev("2026-10-07T13:00:00+00:00")])).toBe(
+      "7 Oct",
+    );
+    expect(dateRangeOf([])).toBe("");
   });
 });

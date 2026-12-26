@@ -33,8 +33,8 @@
 import {
   retireAbandonedRows,
   type AbandonedPair,
-  type LiveListing,
-} from "../src/lib/abandoned-rows.js";
+  type UpstreamListing,
+} from "../src/lib/store/abandoned-rows.js";
 import { readSportsHubLiveListing } from "../src/sources/sports-hub.js";
 
 const DAY_MS = 86_400_000;
@@ -47,7 +47,7 @@ const DAY_MS = 86_400_000;
  * and every difference becomes a wrongly-retired row. Add an entry here when a
  * source needs the same repair.
  */
-const LISTING_READERS: Record<string, () => Promise<LiveListing[]>> = {
+const LISTING_READERS: Record<string, () => Promise<UpstreamListing>> = {
   // Listing + every detail page, so a multi-match series yields its per-match
   // ids (2026-11-06) and the stale series row it replaced can be retired.
   sportshub: readSportsHubLiveListing,
@@ -95,8 +95,7 @@ async function main(): Promise<void> {
   }
 
   console.log(`[retire-abandoned] reading the live ${source} listing…`);
-  const live = await reader();
-  const seenIds = new Set(live.map((l) => l.source_id));
+  const { seenIds, live } = await reader();
   console.log(`[retire-abandoned] upstream currently lists ${seenIds.size} events`);
 
   // A fetch that succeeded but parsed to nothing is a parser break, not a mass
@@ -118,14 +117,14 @@ async function main(): Promise<void> {
 
   if (matched === 0) {
     console.log(
-      `[retire-abandoned] nothing abandoned — every future ${source} row is still listed`,
+      `[retire-abandoned] nothing abandoned — every ${source} row that is not over is still listed`,
     );
     return;
   }
 
   console.log(
-    `\n[retire-abandoned] ${matched} future active rows are no longer upstream:` +
-      `\n  (they keep status="active" and a future start_time, so they still show on the site)\n`,
+    `\n[retire-abandoned] ${matched} active rows that are not over are no longer upstream:` +
+      `\n  (they keep status="active", so they still show on the site)\n`,
   );
   printPairs(pairs);
 
@@ -136,8 +135,8 @@ async function main(): Promise<void> {
   if (unpaired.length > 0) {
     console.log(
       `[retire-abandoned] UNPAIRED rows are NOT retired, whatever the flags. Nothing upstream\n` +
-        `  matches them, so they may be genuine cancellations whose row is the only record we\n` +
-        `  hold. Decide those by hand.`,
+        `  has their title, or a longer one within two days. They may be genuine cancellations\n` +
+        `  whose row is the only record we hold. Decide those by hand.`,
     );
   }
 

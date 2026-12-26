@@ -1,0 +1,44 @@
+SG Today Scraper Report
+========================
+Total processed: 12
+
+  AT A GLANCE
+  ▸ 12 events processed
+  ▸ Date:     0 auto-resolved · 0 need review
+  ▸ Category: 0 reclassified · 0 rules saved
+  ▸ Price:    0 corrected  ➖
+  ▸ DeepSeek: 2 calls · 0 tok · 0 cache hits saved
+
+──── Date / Time ────
+Auto-resolved: 0
+Needs review:  0
+Rules saved:   0
+
+──── Category ────
+Events reclassified: 0
+Rules saved:         0
+
+──── Price ────
+Events corrected: 0
+Rules saved:      0
+
+──── DeepSeek API ────
+Total API calls: 2
+HTTP requests billed: 4 (1 from ceiling escalation, 1 from retry)
+Fully timed out: 1 call (1 request billed, no answer)
+
+Calls by event (1):
+- nparks  "Seed Swap"  price  → low-confidence  ? tok  ↑escalated
+
+Tokens by source:
+- nparks  price  1 call   0 (in 0 / out 0)
+  TOTAL  0 (in 0 / out 0)
+
+Price (1 calls) by source:
+- nparks: 1
+
+Category (1 batch, 1 events) — billed per batch, mixed sources
+
+Category:
+- Batches: 1
+- Events:  1 (avg 1.0/batch)

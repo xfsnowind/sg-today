@@ -17,7 +17,7 @@ import {
   renderContactMarkdown,
   renderPrivacyMarkdown,
 } from "@/lib/markdown/static";
-import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data";
+import { FAQ_SECTIONS } from "@/app/[locale]/faq/faq-data.en";
 import { ISSUE_CATEGORIES } from "@/app/[locale]/contact/issue-categories";
 
 describe("renderAboutMarkdown", () => {
@@ -32,6 +32,12 @@ describe("renderAboutMarkdown", () => {
     expect(md.toLowerCase()).toContain("eventbrite");
     expect(md).toContain("sgtoday.sg/faq");
     expect(md).toContain("sgtoday.sg/contact");
+  });
+
+  it("names the number of sources and how often they are read", () => {
+    const md = renderAboutMarkdown();
+    expect(md).toContain("15 sources");
+    expect(md).toContain("once a day");
   });
 
   it("mentions the no-tickets-sold policy", () => {

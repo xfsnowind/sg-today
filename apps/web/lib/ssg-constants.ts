@@ -1,17 +1,22 @@
+import { CATEGORY_IDS, type CategoryId } from "@sg-today/types";
+
 export const DATES = ["today", "tomorrow", "weekend", "week", "next-week"] as const;
 export type DateParam = (typeof DATES)[number];
 
-export const CATEGORIES = [
-  "music",
-  "arts",
-  "food",
-  "sports",
-  "family",
-  "tech",
-  "workshops",
-  "others",
-] as const;
-export type CategoryParam = (typeof CATEGORIES)[number];
+export function isDateParam(value: string): value is DateParam {
+  return (DATES as readonly string[]).includes(value);
+}
+
+/** Events in the JSON-LD of a list page. The hidden list for crawlers shows the first 20 of them. */
+export const MAX_LISTED_EVENTS = 50;
+
+/** In tab order, which is also the order of the prerendered pages and of the sitemap. */
+export const CATEGORIES = CATEGORY_IDS;
+export type CategoryParam = CategoryId;
+
+export function isCategoryParam(value: string): value is CategoryParam {
+  return (CATEGORIES as readonly string[]).includes(value);
+}
 
 /**
  * The key a date param has under the `seo` messages (`seo.dates.*`,

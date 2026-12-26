@@ -18,7 +18,7 @@ import {
   recordStructureWarning,
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 
 describe("structure-warnings", () => {
   beforeEach(() => resetStructureWarnings());
@@ -90,8 +90,8 @@ describe("structure-warnings", () => {
  * guard exists to stop. A new caller needs that decision written down first;
  * then add it here.
  */
-describe("upstream truncation callers", () => {
-  it("only luma marks a truncation as an upstream ceiling", async () => {
+describe("callers of each kind of truncation", () => {
+  const filesWith = async (pattern: RegExp) => {
     const { readdirSync, readFileSync } = await import("node:fs");
     const { join, relative } = await import("node:path");
     const root = join(import.meta.dirname, "../../src");
@@ -103,9 +103,42 @@ describe("upstream truncation callers", () => {
             ? [join(dir, d.name)]
             : [],
       );
-    const callers = walk(root)
-      .filter((f) => /truncation:\s*"upstream"/.test(readFileSync(f, "utf8")))
+    return walk(root)
+      .filter((f) => pattern.test(readFileSync(f, "utf8")))
       .map((f) => relative(root, f));
-    expect(callers).toEqual(["sources/luma.ts"]);
+  };
+
+  it("only luma marks a truncation as an upstream ceiling", async () => {
+    expect(await filesWith(/truncation:\s*"upstream"/)).toEqual(["sources/luma.ts"]);
+  });
+
+  // The operator decided each of these, on a measured cost (#805 review). A cap that a run
+  // reaches without such a decision is "budget".
+  it("only the sources with a decision on record have a chosen limit, each with its reason", async () => {
+    const { CHOSEN_LIMITS } = await import("../../src/lib/health/budget-cap.js");
+    expect(CHOSEN_LIMITS).toEqual({
+      onepa: "the rest closes for registration later and comes into reach by itself",
+      eventbrite:
+        "each event costs up to two more requests, and the API limits how many it answers an hour",
+      luma:
+        "the site refused the 98th of a run on 2026-12-25. The pages of the events that start " +
+        "first are read. The others keep the times of the listing, and a new one that it calls free " +
+        "is stored without a price",
+      meetup:
+        "two in three events on the rest are in Singapore (counted on 2026-12-24), but more of " +
+        "meetup would change what the home page shows first, and the owner decided against that",
+    });
+    expect(await filesWith(/truncation:\s*"chosen"/)).toEqual(["lib/health/budget-cap.ts"]);
+  });
+
+  // A cap of ours goes through `withinBudget` or `reportBudgetCap`, which also say it on the
+  // console. Two others stay: the 404 sweep, whose console line has the window of rows that it
+  // checked and whose warning links no page, and sentosa's fallback page, which is no cap of ours.
+  it("no source writes the budget truncation of a cap by hand", async () => {
+    expect(await filesWith(/truncation:\s*"budget"/)).toEqual([
+      "lib/health/budget-cap.ts",
+      "lib/store/cleanup-eventbrite.ts",
+      "sources/sentosa.ts",
+    ]);
   });
 });

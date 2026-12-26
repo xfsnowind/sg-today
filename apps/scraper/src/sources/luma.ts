@@ -49,27 +49,20 @@
  *
  * Legal: see docs/legal-compliance-audit.md §8a.
  */
-import { categorizeEvent } from "../lib/categorize.js";
-import { upsertEvents } from "../lib/upsert.js";
-import { persistPendingOccurrences } from "../lib/persist-occurrences.js";
-import { parseOccurrenceText } from "../lib/occurrence-text-parser.js";
-import {
-  generateOccurrences,
-  extractTimeFromISO,
-  lastSessionDate,
-} from "../lib/occurrence-generator.js";
-import { sgtDate } from "../lib/sgt-time.js";
-import { shouldGenerateOccurrences } from "../lib/occurrence-classifier.js";
-import { extractEventJsonLd } from "../lib/jsonld-extractor.js";
-import { SGTODAY_UA } from "../lib/fetch.js";
-import {
-  type FetchFailure,
-  recordFetchFailure,
-  recordSweepFailures,
-} from "../lib/fetch-failure-stats.js";
-import { recordStructureWarning } from "../lib/structure-warnings.js";
-import { onSaleColumnEnabled } from "../lib/on-sale-column.js";
-import type { EventInsert, ScraperEvent } from "@sg-today/types";
+import { defineSource, type PartlyCollected } from "../lib/run/source-run.js";
+import { attachPendingOccurrences } from "../lib/occurrences/pending-occurrences.js";
+import { FEE_CONTEXT_RE, FREE_ADMISSION_RE, FREE_WORD_RE } from "../lib/handlers/_price-base.js";
+import { extractLabelledPrice } from "../lib/handlers/meetup-price.js";
+import { overrideFromDetailJsonLd } from "../lib/jsonld/detail-override.js";
+import type { JsonLdEvent } from "../lib/jsonld/jsonld-extractor.js";
+import { SGTODAY_UA } from "../lib/fetch/fetch.js";
+import { fetchTextRecorded } from "../lib/fetch/fetch-recorded.js";
+import { reportCutShort, withinChosenLimit } from "../lib/health/budget-cap.js";
+import { isRefusal } from "../lib/health/fetch-failure-stats.js";
+import { recordListingFailure } from "../lib/health/listing-failure.js";
+import { reportMissingFields } from "../lib/health/missing-fields.js";
+import { recordStructureWarning } from "../lib/health/structure-warnings.js";
+import type { ScraperEvent } from "@sg-today/types";
 
 const LISTING_URL = "https://luma.com/singapore";
 const DETAIL_BASE = "https://luma.com";
@@ -100,12 +93,21 @@ const SSR_PAGE_SIZE = 20;
 const CATEGORY_PAGE_SIZE = 25;
 
 // Detail-page JSON-LD override cap (issue #12 §3 "display window vs real
-// start"). Best-effort, low cap — the listing start_at is already absolute,
-// so this is a safety net, not the primary path.
-const DETAIL_FETCH_LIMIT = 30;
-const DETAIL_FETCH_TIMEOUT_MS = 10_000;
-const OVERRIDE_THRESHOLD_MINUTES = 30;
+// start"). Best-effort — the listing start_at is already absolute, so this is
+// a safety net, not the primary path. A run lists 87 to 113 events since the
+// category pages (December 2026), and at 30 it checked the popular ones only
+// (#280). At all of them, half a second apart, luma answered the 98th page with
+// a 429 (2026-12-25, #835), so both numbers stay well below that.
+const DETAIL_FETCH_LIMIT = 80;
+const DETAIL_PAUSE_MS = 1_500;
+/**
+ * After so many event pages in a row without an answer the site is taken to block us by
+ * silence. Each costs the whole time limit: 80 of them are a quarter of an hour.
+ */
+const MAX_UNANSWERED = 5;
 
+/** Of a listing page. */
+const FETCH_TIMEOUT_MS = 10_000;
 const BROWSER_HEADERS: Record<string, string> = {
   "User-Agent": SGTODAY_UA,
   Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8",
@@ -165,6 +167,8 @@ interface NextData {
       initialData?: {
         data?: {
           events?: LumaEventEntry[];
+          // luma.com/<event>
+          ticket_types?: unknown;
         };
       };
       // luma.com/discover/singapore/<category>
@@ -200,15 +204,32 @@ function reportTruncated(selector: string, url: string, detail: string): void {
 /**
  * The popular page, then every category page, unioned by api_id (popular
  * first). The popular page is the anchor: if it fails, the run fails. A
- * category page failure is recorded and the other pages still count.
+ * category page failure is recorded and the other pages still count, but a
+ * refusal ends the reading (`refused`).
  */
-export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaEventEntry[]> {
+export async function fetchListing(
+  fetchFn: typeof fetch = fetch,
+): Promise<{ entries: LumaEventEntry[]; refused: boolean }> {
   const popular = await fetchPopularPage(fetchFn);
 
   const categories: LumaEventEntry[] = [];
   // Sequential on purpose: 13 page loads a run, one at a time, like a reader.
-  for (const slug of CATEGORY_SLUGS) {
-    categories.push(...(await fetchCategoryPage(slug, fetchFn)));
+  let refused = false;
+  for (const [i, slug] of CATEGORY_SLUGS.entries()) {
+    const page = await fetchCategoryPage(slug, fetchFn);
+    categories.push(...page.entries);
+    if (page.refused) {
+      refused = true;
+      reportCutShort({
+        source: "luma",
+        selector: "category pages",
+        detail:
+          `the site refused category page ${i + 1} of ${CATEGORY_SLUGS.length}, so that one and the ` +
+          "later ones are not read, and no start time and no fee is checked this run",
+        url: LISTING_URL,
+      });
+      break;
+    }
   }
 
   const seen = new Set<string>();
@@ -219,7 +240,7 @@ export async function fetchListing(fetchFn: typeof fetch = fetch): Promise<LumaE
     seen.add(id);
     merged.push(e);
   }
-  return merged;
+  return { entries: merged, refused };
 }
 
 async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
@@ -230,7 +251,7 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
   // losing the other sources' results. Matches the detail-page enrich timeout.
   const res = await fetchFn(LISTING_URL, {
     headers: BROWSER_HEADERS,
-    signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   });
   if (!res.ok) throw new Error(`Luma fetch error: ${res.status}`);
   const events = parseNextData(await res.text()).props?.pageProps?.initialData?.data?.events;
@@ -251,30 +272,31 @@ async function fetchPopularPage(fetchFn: typeof fetch): Promise<LumaEventEntry[]
 }
 
 /**
- * One city-scoped category page. Never throws: a non-OK status or network
- * error goes to recordFetchFailure, a page without the events node to
+ * One city-scoped category page. Never throws: a page that fails to load is
+ * recorded by the fetch, a page without the events node goes to
  * recordStructureWarning, and either way the page contributes nothing.
  */
-async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<LumaEventEntry[]> {
+async function fetchCategoryPage(
+  slug: string,
+  fetchFn: typeof fetch,
+): Promise<{ entries: LumaEventEntry[]; refused?: boolean }> {
   const url = `${CATEGORY_BASE}/${slug}`;
-  let html: string;
-  try {
-    const res = await fetchFn(url, {
+  const page = await fetchTextRecorded(
+    "luma",
+    url,
+    {
       headers: BROWSER_HEADERS,
-      signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-    });
-    if (!res.ok) {
-      console.error(`[luma] category page ${slug}: HTTP ${res.status} (${url})`);
-      recordFetchFailure({ source: "luma", url, status: res.status });
-      return [];
-    }
-    html = await res.text();
-  } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    console.error(`[luma] category page ${slug}: fetch error: ${message}`);
-    recordFetchFailure({ source: "luma", url, error: message });
-    return [];
+      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+      record: recordListingFailure,
+    },
+    fetchFn,
+  );
+  if (!page.ok) {
+    const why = page.status ? `HTTP ${page.status} (${url})` : `fetch error: ${page.error}`;
+    console.error(`[luma] category page ${slug}: ${why}`);
+    return { entries: [], refused: isRefusal(page.status) };
   }
+  const html = page.body;
 
   const selector = `discover/singapore/${slug} __NEXT_DATA__ pageProps.initialEvents`;
   let events: unknown;
@@ -292,7 +314,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
       url,
       sample: html.slice(0, 300),
     });
-    return [];
+    return { entries: [] };
   }
   if (events.length >= CATEGORY_PAGE_SIZE) {
     reportTruncated(
@@ -303,7 +325,7 @@ async function fetchCategoryPage(slug: string, fetchFn: typeof fetch): Promise<L
         "only: the paginated discover API is not used, per Luma's ToS)",
     );
   }
-  return events as LumaEventEntry[];
+  return { entries: events as LumaEventEntry[] };
 }
 
 /**
@@ -330,11 +352,73 @@ export function filterSeriesParents(entries: LumaEventEntry[]): LumaEventEntry[]
   return entries.filter((e) => (e.event.event_type ?? "") !== "series");
 }
 
+/** What a run has to know of an event besides its row. */
+type LumaRow = ScraperEvent & {
+  /**
+   * Whether its page only collects names for something later: null as long as the page does not
+   * tell. Only for a title that can be of such a page.
+   */
+  _onlyNames?: boolean | null;
+};
+
+/**
+ * "Waitlist: <a workshop>", "<a meetup> - Call For Interest". Luma wants a date on every page, so the
+ * host wrote one on which nothing happens (#891). But "Building a Waitlist That Converts" is a talk
+ * and "Founders Dinner - Waitlist" is a full dinner, so a title only says which pages to look at.
+ */
+const MAY_COLLECT_NAMES =
+  /\bwait[- ]?list\b|\b(?:call for|expressions? of|register (?:your )?) ?interest\b|\binterest check\b/i;
+
+/** What such a page opens with: "this is an interest check", "Register here to hear when new dates are announced". */
+const ASKS_FOR_A_NAME =
+  /\bthis is (?:just |only )?an? (?:interest check|call for interest|wait[- ]?list)\b|\b(?:hear|know|notified|informed|told) when (?:the )?(?:new|next) (?:dates?|sessions?|workshops?|events?)\b|\bleave your (?:details|name|e-?mail|contacts?)\b/i;
+const OPENING = 200;
+
+/**
+ * Whether the page is no event: anybody can still register, and its first lines say that this only
+ * leaves a name. One that is full is an event, whatever its waitlist is called. Null when the page
+ * does not tell.
+ */
+function onlyCollectsNames(ld: JsonLdEvent | null): boolean | null {
+  const offers = [ld?.offers ?? []].flat() as Array<{ availability?: string }>;
+  if (offers.some(({ availability }) => availability?.endsWith("/SoldOut"))) return false;
+  const isOpen =
+    offers.length > 0 && offers.every(({ availability }) => availability?.endsWith("/InStock"));
+  return (isOpen && ASKS_FOR_A_NAME.test((ld?.description ?? "").slice(0, OPENING))) || null;
+}
+
+/** Drop the pages that are no event. The digest names them, and those that may be none. */
+function dropPagesForNames(events: LumaRow[]): LumaRow[] {
+  return events.filter(({ _onlyNames: onlyNames, source_id, source_url, title }) => {
+    if (onlyNames === undefined || onlyNames === false) return true;
+    recordStructureWarning({
+      source: "luma",
+      subject: source_id,
+      url: source_url ?? undefined,
+      sample: title,
+      ...(onlyNames
+        ? {
+            selector: "pages that only collect names",
+            detail: `${source_id} only collects names, so it is not on the site`,
+            kind: "no-event",
+          }
+        : {
+            selector: "pages that may only collect names",
+            detail:
+              `${source_id} may only collect names for a later event, but its page did not say so, ` +
+              "so it is on the site",
+            kind: "unwritten",
+          }),
+    });
+    return !onlyNames;
+  });
+}
+
 export function buildImageUrl(entry: LumaEventEntry): string | null {
   return entry.event.cover_url ?? null;
 }
 
-export function normalizeEvent(entry: LumaEventEntry): EventInsert {
+export function normalizeEvent(entry: LumaEventEntry): ScraperEvent {
   const ev = entry.event;
   const ti =
     entry.ticket_info ??
@@ -370,7 +454,6 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     description: null,
     start_time: ev.start_at ?? entry.start_at,
     end_time: ev.end_at ?? null,
-    category: categorizeEvent(ev.name ?? "", null, isFree, "luma"),
     price_min: priceMin,
     price_max: priceMax,
     currency,
@@ -378,9 +461,7 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
     is_sold_out: ti.is_sold_out === true,
     // A real upstream answer when ticket_info is present — the web badges
     // "Sold out" only on is_sold_out_known. The fallback `ti` above is a guess.
-    ...(onSaleColumnEnabled() && {
-      is_sold_out_known: typeof entry.ticket_info?.is_sold_out === "boolean",
-    }),
+    is_sold_out_known: typeof entry.ticket_info?.is_sold_out === "boolean",
     ticket_url: sourceUrl,
     image_url: buildImageUrl(entry),
     source: "luma",
@@ -390,71 +471,160 @@ export function normalizeEvent(entry: LumaEventEntry): EventInsert {
   };
 }
 
+interface LumaTicketType {
+  /** "free" or "fiat-price". */
+  type?: string | null;
+  cents?: number | null;
+  currency?: string | null;
+  is_hidden?: boolean | null;
+}
+
+type Fee = Pick<ScraperEvent, "price_min" | "price_max" | "currency">;
+
 /**
- * Override start_time / end_time from the detail page's schema.org Event
- * JSON-LD when it differs from the listing by more than the threshold —
- * guards against the listing surfacing a "display window" instead of the
- * real run (issue #12 §3, same family as STB's feature-window trap).
- * Best-effort and capped: a page that fails is skipped, and recorded through
- * `recordSweepFailures` so a block reaches the digest (#126).
+ * What a visitor pays for the tickets of a page: null when one of them is free, and "unclear" when the
+ * page shows none, or one for money without an amount.
+ */
+function feeOfTickets(types: LumaTicketType[]): Fee | null | "unclear" {
+  const shown = types.filter((ticket) => !ticket.is_hidden);
+  if (shown.some(({ type }) => type === "free")) return null;
+  const cents = shown.map((ticket) => ticket.cents ?? 0);
+  if (cents.length === 0 || Math.min(...cents) === 0) return "unclear";
+  return {
+    price_min: Math.min(...cents) / 100,
+    price_max: Math.max(...cents) / 100,
+    currency: (shown[0].currency ?? "sgd").toUpperCase(),
+  };
+}
+
+/**
+ * A line that only says what the event costs: "Class Fee: $45 per class", "Fees (per pax) - SGD $45",
+ * or the amount on the next line. Of the other amounts in the texts of 2026-12-25 one was for a gift to bring and one for a
+ * robbery in a play. A fee for not showing up, a drink and another event have a label of their own.
+ */
+const FEE_LINE =
+  /^[^\p{L}\p{N}\n]*(?:(?:class|course|workshop|session|lesson|event|entry|entrance|admission|ticket|participation|registration|programme?) )?(?:fees?|price|cost|charges?|tickets?|entry|admission)(?: ?\([^()\n]*\)| per \p{L}+)?[ *]*(?:[:：–—-][\s*]*)?(?:(?:S?\$|SGD\s*\$?)\s*\d|\d[\d,.]*\s*SGD\b).*/gimu;
+const AMOUNT_FIRST = /(\d[\d,.]*)\s*SGD\b/gi;
+
+/** A sentence about money that is not what the event costs. */
+const SIDE_FEE = /\bno[- ]?show|\bcancel|\bdeposit|\brefund|\bdrinks?\b/i;
+
+/** Whether a text that calls nothing free names a fee anywhere: "Entrance fee is S$20, pay at the door." */
+function mentionsFee(text: string): boolean {
+  const sentences = text.split(/\n|[.!?](?=\s)/).filter((sentence) => !SIDE_FEE.test(sentence));
+  const fee = FREE_WORD_RE.test(text) ? null : extractLabelledPrice(sentences.join("\n"));
+  return fee !== null && !fee.isFree;
+}
+
+/**
+ * The fee in the text of an event, null without one. "unclear" when the text also says that the event
+ * is free, that the money comes back, or when the fee is somewhere in a sentence: luma says free too,
+ * so neither is written.
+ */
+function feeInText(text: string): Fee | null | "unclear" {
+  const lines = text.match(FEE_LINE)?.join("\n").replace(AMOUNT_FIRST, "SGD $1");
+  if (!lines) return mentionsFee(text) ? "unclear" : null;
+  const fee = extractLabelledPrice(lines);
+  if (!fee || FEE_CONTEXT_RE.test(lines) || FREE_ADMISSION_RE.test(text)) return "unclear";
+  return fee.isFree ? null : { price_min: fee.min, price_max: fee.max, currency: fee.currency };
+}
+
+/**
+ * Take from an event's own page what it costs, when the listing gives no price (#891). There are two
+ * of those: a "free" ticket for a class whose fee goes to the host, which only the text says, and a
+ * sold-out event, whose price only its tickets say. Without them a page does not tell, and the row
+ * stays `_feeUnread`. A page that is unclear leaves it so too, and then a stored "free" does not hold.
+ */
+function takeFee(event: ScraperEvent, ld: JsonLdEvent | null, tickets: unknown): void {
+  const isListedFree = event.is_free;
+  if (!ld || !(isListedFree || Array.isArray(tickets))) return;
+  const ofTickets = isListedFree ? null : feeOfTickets(tickets as LumaTicketType[]);
+  const fee =
+    ofTickets && ofTickets !== "unclear"
+      ? ofTickets
+      : (feeInText(ld.description ?? "") ?? ofTickets);
+  if (fee === "unclear") {
+    event._feeUnread = fee;
+    return;
+  }
+  Object.assign(event, fee, { is_free: fee === null });
+  delete event._feeUnread;
+}
+
+/** The event that the page is about, as `__NEXT_DATA__` has it. */
+function pageData(html: string): Record<string, unknown> {
+  try {
+    return parseNextData(html).props?.pageProps?.initialData?.data ?? {};
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Take the times of an event's own page where the listing shows a "display
+ * window" instead of the real run (issue #12 §3, same family as STB's
+ * feature-window trap), and its fee where the listing gives none.
  */
 export async function enrichFromDetailJsonLd(
-  events: EventInsert[],
-  fetchFn: typeof fetch = fetch,
+  events: LumaRow[],
+  fetchFn?: typeof fetch,
 ): Promise<number> {
-  let fetched = 0;
-  let corrected = 0;
-  const failed: Array<Omit<FetchFailure, "count">> = [];
-  for (const ev of events) {
-    if (fetched >= DETAIL_FETCH_LIMIT) break;
-    if (!ev.source_url) continue;
-    fetched++;
-    const url = ev.source_url;
-    let html: string;
-    try {
-      const res = await fetchFn(url, {
-        headers: BROWSER_HEADERS,
-        signal: AbortSignal.timeout(DETAIL_FETCH_TIMEOUT_MS),
-      });
-      if (!res.ok) {
-        failed.push({ source: "luma", url, status: res.status });
-        continue;
-      }
-      // The abort timer still runs while the body streams.
-      html = await res.text();
-    } catch (err) {
-      failed.push({ source: "luma", url, error: err instanceof Error ? err.message : String(err) });
-      continue;
-    }
-    try {
-      const ld = extractEventJsonLd(html);
-      if (!ld?.startDate) continue;
-      const newStart = new Date(String(ld.startDate));
-      const oldStart = new Date(ev.start_time);
-      if (Number.isNaN(newStart.getTime()) || Number.isNaN(oldStart.getTime())) continue;
-      const deltaMin = Math.abs(newStart.getTime() - oldStart.getTime()) / 60_000;
-      if (deltaMin >= OVERRIDE_THRESHOLD_MINUTES) {
-        ev.start_time = newStart.toISOString();
-        if (ld.endDate) {
-          const newEnd = new Date(String(ld.endDate));
-          if (!Number.isNaN(newEnd.getTime())) ev.end_time = newEnd.toISOString();
-        }
-        corrected++;
-      }
-    } catch {
-      // Best-effort — skip a page whose JSON-LD will not parse.
-    }
-  }
-  recordSweepFailures(failed, fetched);
+  const unpriced: Array<{ event: ScraperEvent; data: Record<string, unknown> }> = [];
+  // What a run leaves out starts last, so it has its turn on a later day. A page that says whether
+  // there is an event at all comes first.
+  const startOf = (ev: LumaRow) =>
+    ev._onlyNames === null ? 0 : Date.parse(ev.start_time) || Number.MAX_SAFE_INTEGER;
+  const soonestFirst = [...events].sort((a, b) => startOf(a) - startOf(b));
+  const { corrected } = await overrideFromDetailJsonLd(
+    soonestFirst,
+    {
+      source: "luma",
+      url: LISTING_URL,
+      within: (listed) =>
+        withinChosenLimit(listed, DETAIL_FETCH_LIMIT, {
+          source: "luma",
+          selector: "event pages (DETAIL_FETCH_LIMIT)",
+          pages: "event pages",
+          url: LISTING_URL,
+        }),
+      pauseMs: DETAIL_PAUSE_MS,
+      maxUnanswered: MAX_UNANSWERED,
+      cutShort: (read, why) => ({
+        selector: "event pages",
+        detail:
+          `read ${read} event pages before ${why}, so the start times and the fees of the rest are ` +
+          "not checked this run",
+      }),
+      onPage: (event: LumaRow, ld, html) => {
+        if (event._onlyNames === null) event._onlyNames = onlyCollectsNames(ld);
+        if (!event._feeUnread) return;
+        const data = pageData(html);
+        unpriced.push({ event, data });
+        takeFee(event, ld, data.ticket_types);
+      },
+    },
+    fetchFn,
+  );
+  reportMissingFields({
+    source: "luma",
+    list: "event pages",
+    url: LISTING_URL,
+    events: unpriced.map(({ event, data }) => ({ ...data, title: event.title, event })),
+    fields: {},
+    optional: { fee: ({ event }) => !event._feeUnread },
+    nameOf: ({ title }) => title,
+  });
   return corrected;
 }
 
-export async function scrapeLuma(): Promise<{
-  found: number;
-  created: number;
-  updated: number;
-}> {
-  const rawEntries = await fetchListing();
+export const scrapeLuma = defineSource({
+  source: "luma",
+  listing: "partial",
+  collect: collectLuma,
+});
+
+async function collectLuma(): Promise<PartlyCollected | null> {
+  const { entries: rawEntries, refused } = await fetchListing();
   const local = filterOutsideSingapore(rawEntries);
   if (local.length < rawEntries.length) {
     console.log(
@@ -468,50 +638,27 @@ export async function scrapeLuma(): Promise<{
       `${CATEGORY_SLUGS.length} category pages`,
   );
 
-  if (entries.length === 0) return { found: 0, created: 0, updated: 0 };
+  if (entries.length === 0) return null;
 
-  const allEvents: ScraperEvent[] = entries.map(normalizeEvent);
+  const listed: LumaRow[] = entries.map((entry) => {
+    const event = normalizeEvent(entry);
+    if (event.price_min != null) return event;
+    return {
+      ...event,
+      is_free: entry.ticket_info?.is_free === true,
+      _feeUnread: true,
+      ...(MAY_COLLECT_NAMES.test(event.title) && { _onlyNames: null }),
+    };
+  });
 
-  await enrichFromDetailJsonLd(allEvents);
+  if (!refused) await enrichFromDetailJsonLd(listed);
+  const allEvents = dropPagesForNames(listed);
+  // The listing calls a class free whose fee goes to the host, so its word is not enough.
+  for (const event of allEvents) if (event._feeUnread) event.is_free = false;
 
   // Generate occurrences for any recurring events (defensive — the discover
   // feed is mostly one-off, but a recurring series child can surface).
-  for (const event of allEvents) {
-    if (
-      shouldGenerateOccurrences({
-        source: event.source,
-        start_time: event.start_time,
-        end_time: event.end_time,
-        raw_date_text: event.raw_date_text,
-      })
-    ) {
-      const scheduleText = event.raw_date_text ?? "";
-      event.is_recurring = true;
-      event.recurrence_pattern = scheduleText;
-      const parsed = parseOccurrenceText(scheduleText, scheduleText);
-      if (parsed?.occurrences) {
-        event._pendingOccurrences = parsed.occurrences;
-      } else if (parsed?.weekdays) {
-        const startDate = parsed.startDate ?? sgtDate(event.start_time);
-        const endDate =
-          parsed.endDate ??
-          (event.end_time ? lastSessionDate(event.start_time, event.end_time) : startDate);
-        const occs = generateOccurrences({
-          startDate,
-          endDate,
-          weekdays: parsed.weekdays,
-          startTime: parsed.startTime ?? extractTimeFromISO(event.start_time) ?? undefined,
-          endTime: parsed.endTime ?? extractTimeFromISO(event.end_time) ?? undefined,
-        });
-        if (occs.length > 0) event._pendingOccurrences = occs;
-      }
-    }
-  }
+  for (const event of allEvents) attachPendingOccurrences(event);
 
-  // Persist occurrences for recurring events (fault-tolerant per event — H5).
-  const { created, updated } = await upsertEvents(allEvents, {
-    afterWrite: (written) => persistPendingOccurrences("luma", written),
-  });
-
-  return { found: allEvents.length, created, updated };
+  return { events: allEvents };
 }

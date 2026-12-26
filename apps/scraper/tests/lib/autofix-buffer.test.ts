@@ -8,7 +8,7 @@ import {
   recordPriceFix,
   recordTotalProcessed,
   resetAutoFixBuffer,
-} from "../../src/lib/autofix-buffer.js";
+} from "../../src/lib/autofix/autofix-buffer.js";
 
 describe("autofix-buffer", () => {
   beforeEach(() => {

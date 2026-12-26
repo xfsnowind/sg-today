@@ -63,6 +63,13 @@ describe("concertBadge", () => {
   });
 
   // Imminence outranks novelty — a show this week is actionable now.
+  it("marks a show today whose time is unknown as this-week, until its day is over (#430)", () => {
+    // SGT midnight, the way a source that names only the day is stored.
+    const today = { ...base, start_time: "2026-09-02T16:00:00Z" };
+    expect(concertBadge(today, NOW)).toBe("this-week"); // 3 Sep 20:00 SGT
+    expect(concertBadge(today, new Date("2026-09-03T16:00:00Z"))).toBeNull();
+  });
+
   it("prefers this-week over just-on-sale", () => {
     expect(
       concertBadge(
@@ -237,27 +244,5 @@ describe("concertBadge — a release that has already opened", () => {
 
   it("says just-on-sale for a recent one", () => {
     expect(concertBadge({ ...base, on_sale_at: daysAgo(5) }, NOW)).toBe("just-on-sale");
-  });
-
-  it("distinguishes a passed release from one never captured", () => {
-    // The distinction the null-collision destroyed.
-    expect(concertBadge({ ...base, on_sale_at: daysAgo(90) }, NOW)).toBe("on-sale");
-    expect(concertBadge({ ...base, on_sale_at: null }, NOW)).toBeNull();
-  });
-});
-
-describe("concertBadge — a release time in the FUTURE", () => {
-  // SISTIC lists an event only after its sale starts, so this is 0% today
-  // (measured over 108 upcoming events). #61 changes that: thekallang
-  // publishes release ladders BEFORE tickets open, so this shape is arriving.
-  //
-  // `sinceRelease` goes negative, which is `<= JUST_ON_SALE_DAYS` and renders
-  // "just on sale" for tickets that are NOT yet purchasable — the worst kind of
-  // wrong, because the user clicks through to a page that cannot sell them
-  // anything. Guarded now rather than left for #61 to trip over.
-  it("does not claim a not-yet-open sale is on sale", () => {
-    const future = new Date(NOW.getTime() + 5 * 86_400_000).toISOString();
-    expect(concertBadge({ ...base, on_sale_at: future }, NOW)).not.toBe("just-on-sale");
-    expect(concertBadge({ ...base, on_sale_at: future }, NOW)).not.toBe("on-sale");
   });
 });

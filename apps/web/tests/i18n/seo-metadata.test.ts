@@ -23,10 +23,13 @@ vi.mock("next-intl/server", async () => {
       createTranslator({ locale, messages: messages[locale], namespace: namespace as never }),
   };
 });
+vi.mock("@/i18n/navigation", () => ({ Link: () => null }));
 vi.mock("@/app/[locale]/home-client", () => ({ default: () => null }));
 vi.mock("@/app/[locale]/concerts/concerts-client", () => ({ ConcertsClient: () => null }));
 vi.mock("@/lib/supabase-server", () => ({ getServerSupabase: () => ({}) }));
-vi.mock("@sg-today/supabase-client", () => ({ getEvents: async () => ({ data: [], count: 0 }) }));
+vi.mock("@sg-today/supabase-client", () => ({
+  getEvents: async () => ({ data: [], dbMatchCount: 0 }),
+}));
 
 import { buildAlternates } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
@@ -34,6 +37,7 @@ import { generateMetadata as homeMetadata } from "@/app/[locale]/page";
 import { generateMetadata as dateMetadata } from "@/app/[locale]/events/[date]/page";
 import { generateMetadata as categoryMetadata } from "@/app/[locale]/events/[date]/[category]/page";
 import { generateMetadata as concertsMetadata } from "@/app/[locale]/concerts/page";
+import { generateMetadata as aboutMetadata } from "@/app/[locale]/about/page";
 
 const p = <T extends object>(v: T) => ({ params: Promise.resolve(v) });
 const og = (m: Metadata) => m.openGraph as Record<string, unknown>;
@@ -64,30 +68,31 @@ describe("pageMetadata", () => {
       url: "https://sgtoday.sg/zh/faq",
       title: "常见问题",
       description: "说明",
+      images: [
+        {
+          url: "https://sgtoday.sg/opengraph-image",
+          width: 1200,
+          height: 630,
+          type: "image/png",
+          alt: "SG Today — Things to Do in Singapore Today",
+        },
+      ],
     });
   });
 
-  it("uses the bare origin for the English home page, and ogTitle when given", () => {
-    const m = pageMetadata({
-      locale: "en",
-      path: "/",
-      title: "T — long",
-      ogTitle: "T",
-      description: "D",
-    });
+  it("uses the bare origin for the English home page", () => {
+    const m = pageMetadata({ locale: "en", path: "/", title: "T", description: "D" });
     expect(og(m).url).toBe("https://sgtoday.sg");
     expect(og(m).locale).toBe("en_SG");
-    expect(og(m).title).toBe("T");
-    expect(m.title).toBe("T — long");
   });
 });
 
 describe("home metadata", () => {
   it("keeps the English title and description", async () => {
     const m = await homeMetadata(p({ locale: "en" as const }));
-    expect(m.title).toBe("Things to Do in Singapore Today — 20+ Sources");
+    expect(m.title).toBe("Things to Do in Singapore Today");
     expect(m.description).toBe(
-      "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 20+ official sources.",
+      "Find things to do in Singapore today — concerts, exhibitions, family events, free workshops. Refreshed daily from 15 official sources.",
     );
     expect(og(m).title).toBe("Things to Do in Singapore Today");
     expect(m.alternates?.canonical).toBe("/");
@@ -95,8 +100,8 @@ describe("home metadata", () => {
 
   it("is Chinese on /zh, canonical to /zh", async () => {
     const m = await homeMetadata(p({ locale: "zh" as const }));
-    expect(m.title).toMatch(/新加坡/);
-    expect(m.description).toMatch(/新加坡/);
+    expect(m.title).toBe("新加坡今日活动指南");
+    expect(m.description).toMatch(/新加坡.*15 个官方来源/);
     expect(og(m).locale).toBe("zh_CN");
     expect(m.alternates?.canonical).toBe("/zh");
   });
@@ -119,6 +124,14 @@ describe("/events/[date] metadata", () => {
     expect(m.description).toMatch(/本周末/);
     expect(m.alternates?.canonical).toBe("/zh/events/weekend");
     expect(og(m).locale).toBe("zh_CN");
+  });
+
+  it.each([
+    ["en", "Refreshed daily from 15 official sources."],
+    ["zh", "每天从 15 个官方来源刷新。"],
+  ] as const)("says on the %s page of today how many sources it reads", async (locale, said) => {
+    const m = await dateMetadata(p({ locale, date: "today" }));
+    expect(m.description).toContain(said);
   });
 
   it("covers next-week, whose param is not a message key", async () => {
@@ -153,6 +166,16 @@ describe("/events/[date]/[category] metadata", () => {
     expect(m.title).toBe("新加坡本周末亲子活动");
     expect(m.description).toMatch(/亲子/);
     expect(m.alternates?.canonical).toBe("/zh/events/weekend/family");
+  });
+});
+
+describe("/about metadata", () => {
+  it.each([
+    ["en", "covering 15 sources"],
+    ["zh", "等 15 个来源"],
+  ] as const)("says in %s how many sources are read", async (locale, said) => {
+    const m = await aboutMetadata(p({ locale }));
+    expect(m.description).toContain(said);
   });
 });
 

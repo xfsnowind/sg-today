@@ -2,16 +2,16 @@
  * The incremental gate that stops us re-fetching a SISTIC detail page for an
  * event whose release time we already captured (#60).
  *
- * Why the filter must live in the QUERY: `price-auto-fix.ts:155` records the
+ * Why the filter must live in the QUERY: `runPriceFix` records the
  * lesson in its own comment — "Without this filter the repeat billing just
  * moves out of the scrape and into every audit run." Here the currency is HTTP
  * detail requests rather than DeepSeek tokens, but the shape is identical.
  *
  * ⚠️ On SISTIC specifically the gate saves nothing today — its listing API
  * carries no clock time, so time enrichment already selects every event.
- * Measured on production 2026-09-03 and explained in lib/on-sale-state.ts.
+ * Measured on production 2026-09-03 and explained in lib/onsale/on-sale-state.ts.
  * These tests pin the MECHANISM, which is what has to be right before the
- * blocking half (narrowing `needsTimeEnrichment`) can be attempted.
+ * blocking half (narrowing `sisticNeedsDetailTime`) can be attempted.
  *
  * Why no TTL and no content hash: a ticket release timestamp is immutable
  * history. Contrast #61, where a promoter may APPEND a presale tier to prose
@@ -33,7 +33,7 @@ let fromThrows = false;
 
 // Module-level supabase mock — the paradigm every other DB-reading lib module
 // in this repo uses (price-ask-state.ts, category-keyword-cache.ts, upsert.ts).
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const builder: Record<string, unknown> = {};
   for (const op of ["select", "eq", "not", "order", "range"]) {
     builder[op] = (...args: unknown[]) => {
@@ -46,6 +46,7 @@ vi.mock("../../src/lib/supabase.js", () => {
           data: page.data,
           count: page.count,
           error: page.error ?? null,
+          status: page.error ? 500 : 200,
         });
       }
       return builder;
@@ -62,17 +63,23 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
-import { loadKnownOnSaleIds } from "../../src/lib/on-sale-state.js";
+import { loadKnownOnSaleIds } from "../../src/lib/onsale/on-sale-state.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
+import { renderHealthDigest } from "./render-digest.js";
 
 beforeEach(() => {
   calls.length = 0;
   pageIdx = 0;
   fromThrows = false;
   pages = [{ data: [], count: 0 }];
+  resetStructureWarnings();
 });
 
 afterEach(() => {
-  delete process.env.ON_SALE_COLUMN;
+  vi.restoreAllMocks();
 });
 
 describe("loadKnownOnSaleIds", () => {
@@ -123,18 +130,6 @@ describe("loadKnownOnSaleIds", () => {
       [0, 999],
       [600, 1599],
     ]);
-  });
-
-  // Filtering on a column the deployed schema lacks makes the whole query FAIL
-  // rather than degrade — same failure mode as the write side. An empty set is
-  // the safe answer: it means "know nothing", so every event gets fetched.
-  it("returns an empty set when the column is disabled, issuing no query", async () => {
-    process.env.ON_SALE_COLUMN = "0";
-
-    const ids = await loadKnownOnSaleIds("sistic");
-
-    expect(ids.size).toBe(0);
-    expect(calls).toHaveLength(0);
   });
 
   it("stops on an empty page", async () => {
@@ -195,5 +190,39 @@ describe("loadKnownOnSaleIds — must never fail the scrape", () => {
   it("returns an empty set when the client itself throws", async () => {
     fromThrows = true;
     await expect(loadKnownOnSaleIds("sistic")).resolves.toEqual(new Set());
+  });
+});
+
+// A failed read makes the run fetch every detail page, and nothing else shows
+// it: a few hundred requests stay far below the detail budget (#447).
+describe("loadKnownOnSaleIds — a failed read reaches the digest", () => {
+  const render = () => renderHealthDigest({ structureWarnings: drainStructureWarnings() });
+
+  // supabase-js answers with a plain object, which String() prints as
+  // "[object Object]", and an error without a body has message "".
+  it.each([
+    ["its message", "canceling statement due to statement timeout", "statement timeout"],
+    ["the HTTP status when it has no message", "", "HTTP 500"],
+  ])("as a failed database step, with %s", async (_, message, reason) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    pages = [{ data: null, count: null, error: { message } }];
+
+    await expect(loadKnownOnSaleIds("sistic")).resolves.toEqual(new Set());
+
+    expect(warn.mock.calls.flat().join(" ")).toContain(reason);
+    const { subject, text } = await render();
+    expect(text).toContain("⛔ Needs action (1):\n  - sistic: a database step failed");
+    expect(text).toContain("Database step failed");
+    expect(text).toContain(reason);
+    expect(text).not.toContain("Parser structure changed");
+    expect(subject).toContain("⛔ ACTION REQUIRED");
+  });
+
+  it("says nothing when the read succeeds", async () => {
+    pages = [{ data: [{ source_id: "a" }], count: 1 }];
+
+    await loadKnownOnSaleIds("sistic");
+
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });

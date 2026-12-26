@@ -1,4 +1,5 @@
 import type { Event } from "@sg-today/types";
+import { isShowAhead } from "@sg-today/types";
 
 /**
  * Every badge, in priority order — the order `concertBadge` resolves them.
@@ -120,7 +121,7 @@ export const JUST_ON_SALE_DAYS = 30;
  *
  * `new Date(str)` here measures the difference between two absolute instants,
  * not a zone conversion, so CLAUDE.md's sgt-time rule does not apply — same
- * shape as `exhibition-time.ts`, `event-utils.ts` and the query layer. Note
+ * shape as `exhibition-time.ts`, `events/classify.ts` and the query layer. Note
  * the unit is a ROLLING 24h day, whereas `exhibition-time.ts`'s (unexported)
  * `daysBetween` snaps to SGT midnight, so the "this week" edge drifts by hours
  * within a day. Acceptable for a badge, and deliberate rather than an
@@ -132,8 +133,9 @@ export function concertBadge(e: Event, now: Date): ConcertBadge {
   const daysToShow = (new Date(e.start_time).getTime() - now.getTime()) / DAY_MS;
   // A show already under way is neither "this week" (it is now) nor a sales
   // signal. Without this guard daysToShow goes negative, falls through to the
-  // on_sale_at branch, and an in-progress concert renders "just on sale".
-  if (daysToShow < 0) return null;
+  // on_sale_at branch, and an in-progress concert renders "just on sale". A
+  // show today whose time is unknown is still ahead (#430).
+  if (!isShowAhead(e.start_time, now.getTime())) return null;
 
   // #61 — tickets not purchasable yet. Checked BEFORE `this-week` (see the
   // ordering note above) and with no upper bound on how far out the release

@@ -1,19 +1,20 @@
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 /**
  * FAQ page + contact ?category= deep-link.
  *
  * Three top-level setups:
- *   /faq                        — page render + takedown anchor + outbound deep-link
+ *   /faq                        — page render + outbound deep-link
+ *   /faq#takedown               — the answer the link names is open and in view
  *   /contact?category=…         — query parsing (valid + bogus)
- *   /                           — footer link to FAQ
+ * The footer link to /faq is checked with the other footer links in test6.
  */
 
 test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
   // Group A: /faq page. Render + takedown deep-link share the same goto.
   test("FAQ renders sections + takedown link → /contact?category=data-source", async ({ page }) => {
-    await page.goto("/faq");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/faq");
 
     // Static page render: heading + 3 audience-based sections + multiple details.
     await test.step("renders heading + sections + details", async () => {
@@ -40,29 +41,32 @@ test.describe("Test 7: FAQ page + contact querystring deep-link", () => {
     });
   });
 
+  // The page hands this link to rights holders, so it must end at the open answer.
+  test("/faq#takedown opens the takedown answer and shows it", async ({ page }) => {
+    await openPage(page, "/faq#takedown");
+    const answer = page.locator('details#takedown a[href*="category=data-source"]').first();
+    await expect(answer).toBeVisible();
+    const question = page.locator("details#takedown summary");
+    await expect(question).toBeInViewport();
+    // The nav is sticky, and `toBeInViewport` passes for a question under it.
+    const nav = (await page.locator("nav").first().boundingBox())!;
+    expect((await question.boundingBox())!.y).toBeGreaterThanOrEqual(nav.y + nav.height);
+  });
+
   // Group B: /contact ?category= query parsing. Two URLs, share form layout.
   test("contact ?category= preselects valid value, falls back to general for bogus", async ({
     page,
   }) => {
     // Valid category preselects.
     await test.step("?category=partnership → preselected", async () => {
-      await page.goto("/contact?category=partnership");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/contact?category=partnership");
       await expect(page.getByLabel(/issue type|category/i)).toHaveValue("partnership");
     });
 
     // Unknown category falls back to "general" (avoids leaking arbitrary input).
     await test.step("?category=bogus → general", async () => {
-      await page.goto("/contact?category=bogus");
-      await page.waitForLoadState("networkidle");
+      await openPage(page, "/contact?category=bogus");
       await expect(page.getByLabel(/issue type|category/i)).toHaveValue("general");
     });
-  });
-
-  // Group C: footer link from /. Single goto, single test.
-  test("footer links to /faq", async ({ page }) => {
-    await page.goto("/");
-    await page.waitForLoadState("networkidle");
-    await expect(page.locator("footer").locator('a[href="/faq"]')).toBeVisible();
   });
 });

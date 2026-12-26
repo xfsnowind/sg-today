@@ -1,0 +1,116 @@
+=== sends
+
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.thekallang.com.sg/events
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "Show 1" → 2027-03-06T00:00:00+08:00
+row: {source_id:show-1,start_time:2027-03-06T18:00:00+08:00,end_time:2027-03-06T22:00:00+08:00,price_min:48,price_max:88,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events parsed from https://www.thekallang.com.sg/en/things-to-do/events.html — the listing markup has likely changed again. Expected an AEM cardListing data-props blob with a cardList array.
+digest, structure warning: {"count":1,"detail":"the AEM listing answered but its cardListing blob yielded 0 events","sample":"no fallback parser found any either","selector":"cardListing data-props cardList","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+warn: [sportshub] HTTP 403 on AEM listing
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"source":"sportshub","status":403,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+warn: [sportshub] HTTP 404 on AEM listing
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, structure warning: {"count":1,"detail":"www.thekallang.com.sg/en/things-to-do/events.html answered HTTP 404","kind":"listing-404","selector":"listing request","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events.html"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+warn: [sportshub] HTTP 429 on AEM listing
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"source":"sportshub","status":429,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+warn: [sportshub] HTTP 500 on AEM listing
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"source":"sportshub","status":500,"urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+error: [sportshub] Fetch error on AEM listing: fetch failed
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+error: [sportshub] Fetch error on AEM listing: The operation was aborted due to timeout
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/events
+error: [sportshub] Fetch error on AEM listing: The operation was aborted due to timeout
+warn: [sportshub] AEM listing yielded 0 events — trying legacy https://www.thekallang.com.sg/events
+log: [sportshub] Legacy page 0: 0 event cards
+error: [sportshub] ZERO events: the AEM listing https://www.thekallang.com.sg/en/things-to-do/events.html could not be fetched.
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events.html"]}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of 1 AEM cardListing blob)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sportshub"}
+returns: {"found":0,"created":0,"updated":0}
+

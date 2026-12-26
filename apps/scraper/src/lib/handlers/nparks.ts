@@ -3,13 +3,21 @@
  * Handles: parseDateRange from event cards, time range extraction.
  */
 
-import { MONTH_MAP } from "../date-utils.js";
-import type { ScheduleResult } from "../schedule-parser.js";
+import { MONTH_MAP, ymdOrReport } from "../dates/date-utils.js";
+import { NO_DATE, readRange, type ScheduleResult } from "../dates/schedule-parser.js";
 
-export function parseDateRange(raw: string): [string, string | null] {
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  const fallback = today.toISOString();
+/**
+ * The card's start and end dates, each as UTC midnight of its calendar date,
+ * or null when the text names no date this reads. Null, not a stand-in date:
+ * `handle()` could not tell today's date from a card that starts on it (#271).
+ *
+ * `event` is the title that the digest shows beside a day the calendar does not
+ * have. Without it no day is named: the caller reads the text a second time.
+ */
+export function parseDateRange(raw: string, event?: string): [string, string | null] | null {
+  const source = event && "nparks";
+  const sample = `${event}: ${raw}`;
+  const midnight = (day: string) => `${day}T00:00:00.000Z`;
   const normalised = raw
     .replace(/[–—]/g, "-")
     // Strip weekday prefixes ("Mon, ", "Sat, ", "Sunday, " etc.) so the
@@ -32,11 +40,10 @@ export function parseDateRange(raw: string): [string, string | null] {
     const sMi = MONTH_MAP[sMon.toLowerCase()];
     const eMi = MONTH_MAP[eMon.toLowerCase()];
     if (sMi !== undefined && eMi !== undefined) {
-      const start = new Date(Date.UTC(parseInt(sYear, 10), sMi, parseInt(sDay, 10)));
-      const end = new Date(Date.UTC(parseInt(eYear, 10), eMi, parseInt(eDay, 10)));
-      if (!isNaN(start.getTime()) && !isNaN(end.getTime())) {
-        return [start.toISOString(), end.toISOString()];
-      }
+      const first = { year: Number(sYear), month: sMi, day: Number(sDay) };
+      const last = { year: Number(eYear), month: eMi, day: Number(eDay) };
+      const range = readRange(first, last, sample, source);
+      return range && [midnight(range.start), midnight(range.end)];
     }
   }
 
@@ -45,20 +52,22 @@ export function parseDateRange(raw: string): [string, string | null] {
     const [, day, mon, year] = singleMatch;
     const mi = MONTH_MAP[mon.toLowerCase()];
     if (mi !== undefined) {
-      const d = new Date(Date.UTC(parseInt(year, 10), mi, parseInt(day, 10)));
-      if (!isNaN(d.getTime())) return [d.toISOString(), null];
+      const date = ymdOrReport(Number(year), mi, Number(day), sample, source);
+      return date === null ? null : [midnight(date), null];
     }
   }
 
-  return [fallback, null];
+  return null;
 }
 
-export function handle(rawText: string, _context?: Record<string, unknown>): ScheduleResult | null {
-  const [startISO, endISO] = parseDateRange(rawText);
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  // Reject fallback (today's date used when no date found)
-  if (!startISO || startISO === today.toISOString()) return null;
+export function handle(rawText: string): ScheduleResult | null {
+  const range = parseDateRange(rawText);
+  if (!range) {
+    // Only a day the calendar does not have is written like this and not read.
+    const written = rawText.match(/\d{1,2}\s+([A-Za-z]{3})\s+\d{4}/);
+    return written && written[1].toLowerCase() in MONTH_MAP ? NO_DATE : null;
+  }
+  const [startISO, endISO] = range;
 
   const dateStr = new Date(startISO).toISOString().slice(0, 10);
   const endDateStr = endISO ? new Date(endISO).toISOString().slice(0, 10) : dateStr;

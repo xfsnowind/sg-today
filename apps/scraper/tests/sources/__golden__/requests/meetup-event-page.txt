@@ -1,0 +1,92 @@
+=== sends
+
+POST https://api.meetup.com/gql-ext
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"query":"\n  query ($filter: RecommendedEventsFilter!, $first: Int, $after: String) {\n    recommendedEvents(filter: $filter, first: $first, after: $after) {\n      pageInfo { hasNextPage endCursor }\n      edges {\n        node {\n          id\n          title\n          description\n          dateTime\n          endTime\n          eventUrl\n          eventType\n          rsvps { totalCount }\n          group { name urlname }\n          venue { name address city country }\n          feeSettings { amount currency }\n          featuredEventPhoto {\n            id\n            baseUrl\n          }\n        }\n      }\n    }\n  }\n","variables":{"filter":{"lat":1.3521,"lon":103.8198,"city":"Singapore","country":"sg"},"first":20,"after":null}}
+
+GET https://www.meetup.com/g/events/1/
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+=== 200, the page
+POST https://api.meetup.com/gql-ext
+GET https://www.meetup.com/g/events/1/
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages; corrected 1 timezones
+row: {source_id:1,start_time:2027-01-05T12:00:00.000Z,end_time:2027-01-05T14:00:00.000Z,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages; corrected 0 timezones
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+error: [meetup] read 0 of 1 event pages before the site refused one, so the timezones and the countries of the rest are not checked this run
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"source":"meetup","status":403,"urls":["https://www.meetup.com/g/events/1/"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 event pages before the site refused one, so the timezones and the countries of the rest are not checked this run","kind":"unwritten","selector":"event pages","source":"meetup","url":"https://api.meetup.com/gql-ext"}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"source":"meetup","status":404,"urls":["https://www.meetup.com/g/events/1/"]}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+error: [meetup] read 0 of 1 event pages before the site refused one, so the timezones and the countries of the rest are not checked this run
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"source":"meetup","status":429,"urls":["https://www.meetup.com/g/events/1/"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 event pages before the site refused one, so the timezones and the countries of the rest are not checked this run","kind":"unwritten","selector":"event pages","source":"meetup","url":"https://api.meetup.com/gql-ext"}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"source":"meetup","status":500,"urls":["https://www.meetup.com/g/events/1/"]}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"meetup","urls":["https://www.meetup.com/g/events/1/"]}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"meetup","urls":["https://www.meetup.com/g/events/1/"]}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+log: [meetup] Page 1: fetched 1 events (total so far: 1)
+log: [meetup] Found 1 events from gql-ext API
+log: [meetup] Read 1 event pages (1 failed to load); corrected 0 timezones
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"meetup","urls":["https://www.meetup.com/g/events/1/"]}
+row: {source_id:1,start_time:2027-01-05T19:00:00+08:00,end_time:2027-01-05T21:00:00+08:00,price_min:null,price_max:null,source_url:https://www.meetup.com/g/events/1/}
+returns: {"found":1,"created":1,"updated":0}
+

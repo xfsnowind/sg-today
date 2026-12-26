@@ -84,8 +84,12 @@ export interface FbGroup {
   audience: FbAudience;
   /** Neighbourhood groups list only venues in this area (`areaOf`). */
   area: FbArea | null;
-  /** The group's rules ban any link in the post. */
-  links: boolean;
+  /**
+   * The link each post carries: its UTM campaign, and the sgtoday.sg
+   * `/events/…` page it opens, which is a theme group's own category, under
+   * `week/` for a week list. null when the group's rules ban any link.
+   */
+  link: { campaign: string; landing: Landing } | null;
   hashtags: boolean;
   /** Rules require English only. */
   englishOnly: boolean;
@@ -105,17 +109,9 @@ export interface FbGroup {
   /**
    * The group's best day and time (when its members read). The post goes up
    * at `postTime` (fb-schedule.ts): this time moved into the Mac's 10am–6pm.
+   * The day also decides what the post lists (`scopeOf`).
    */
   slot: { day: keyof typeof WEEKDAY_OFFSET; time: string };
-  /** `week` exactly when the slot is Monday or Tuesday. */
-  scope: FbScope;
-  /** null exactly when `links` is false. */
-  utmCampaign: string | null;
-  /**
-   * The sgtoday.sg `/events/…` page the link opens: a theme group's own
-   * category, under `week/` for a week list.
-   */
-  landing: Landing;
   /** Groups with overlapping members: their posts must not read alike. */
   sharesMembersWith: string[];
   /** How this group's post differs from the others. */
@@ -133,7 +129,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     members: "20.9K",
     audience: "events",
     area: null,
-    links: true,
+    link: { campaign: "allabout-events", landing: "weekend" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -161,9 +157,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: 10,
     postBy: "thu",
     slot: { day: "wed", time: "8–9am" },
-    scope: "weekend",
-    utmCampaign: "allabout-events",
-    landing: "weekend",
     // The network's theme groups (14–16) draw on the same expat members.
     sharesMembersWith: [
       "all-about-singapore-arts",
@@ -180,7 +173,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     members: "15.2K",
     audience: "neighbourhood",
     area: "northeast",
-    links: true,
+    link: { campaign: "sk-pg-neighbours", landing: "week" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -188,9 +181,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: null,
     // ~80 posts a day: early gives the post more time near the top.
     slot: { day: "tue", time: "8–9am" },
-    scope: "week",
-    utmCampaign: "sk-pg-neighbours",
-    landing: "week",
     sharesMembersWith: [],
     angle: "this week near home, grouped by who it is for (kids / teens & adults)",
   },
@@ -202,7 +192,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     members: "6.6K",
     audience: "kids",
     area: null,
-    links: true,
+    link: { campaign: "kiddygreat", landing: "weekend/family" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -210,9 +200,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: null,
     // Parents plan the weekend on Thursday evening.
     slot: { day: "thu", time: "8–9pm" },
-    scope: "weekend",
-    utmCampaign: "kiddygreat",
-    landing: "weekend/family",
     sharesMembersWith: [],
     angle: "outdoors first, then indoor picks — a different lead from #2",
   },
@@ -227,16 +214,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     audience: "kids",
     area: null,
     // "Only for fun and entertaining events in Singapore."
-    links: true,
+    link: { campaign: "kids-family-events", landing: "weekend/family" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
     slot: { day: "fri", time: "12–1pm" },
-    scope: "weekend",
-    utmCampaign: "kids-family-events",
-    landing: "weekend/family",
     sharesMembersWith: [],
     angle: "shows and performances for kids first, each with its ticket price, then festivals",
   },
@@ -249,16 +233,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     audience: "kids",
     area: null,
     // Rules are only "be kind" and "no hate speech". ~1,000 posts a month.
-    links: true,
+    link: { campaign: "sg-parents-primary", landing: "week/family" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
     slot: { day: "mon", time: "12–1pm" },
-    scope: "week",
-    utmCampaign: "sg-parents-primary",
-    landing: "week/family",
     sharesMembersWith: [],
     angle:
       "for primary-school kids 7–12, after school and at the weekend: workshops, coding, sports and shows; no toddler items",
@@ -272,16 +253,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     audience: "neighbourhood",
     area: "east",
     // No rules listed; "caters to our Tampines GRC Residents and the Public".
-    links: true,
+    link: { campaign: "tampines-hub", landing: "week" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
     slot: { day: "tue", time: "8–9am" },
-    scope: "week",
-    utmCampaign: "tampines-hub",
-    landing: "week",
     sharesMembersWith: [],
     angle: "this week in Tampines, Pasir Ris, Simei and Bedok first, then one island-wide big day",
   },
@@ -294,16 +272,13 @@ export const FB_GROUPS: readonly FbGroup[] = [
     audience: "events",
     area: null,
     // "1) only for sharing of events 2) only one post per day (24 hours)".
-    links: true,
+    link: { campaign: "sg-events", landing: "week" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
     priceRequired: false,
     repostGapDays: null,
     slot: { day: "mon", time: "8–9am" },
-    scope: "week",
-    utmCampaign: "sg-events",
-    landing: "week",
     sharesMembersWith: [],
     angle:
       "event-only, dated list of the whole week: ticketed shows and festivals with dates and prices",
@@ -326,7 +301,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     // cultural side of Singapore."
     audience: "arts",
     area: null,
-    links: true,
+    link: { campaign: "allabout-arts", landing: "weekend/arts" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -334,9 +309,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     repostGapDays: 10,
     postBy: "thu",
     slot: { day: "wed", time: "2–3pm" },
-    scope: "weekend",
-    utmCampaign: "allabout-arts",
-    landing: "weekend/arts",
     sharesMembersWith: ["all-about-singapore-events"],
     angle: "exhibitions, theatre, film and talks; free museum and gallery picks first",
   },
@@ -350,7 +322,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     // Singapore": things to join, not watch.
     audience: "fitness",
     area: null,
-    links: true,
+    link: { campaign: "allabout-fitness", landing: "weekend/sports" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -361,9 +333,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     // then Friday; Wednesday since 2026-12-15, after the Fri 4 Dec list was
     // still pending on 10 Dec.
     slot: { day: "wed", time: "2–3pm" },
-    scope: "weekend",
-    utmCampaign: "allabout-fitness",
-    landing: "weekend/sports",
     sharesMembersWith: ["all-about-singapore-events"],
     angle: "get active: runs, rides, outdoor classes and guided walks open to sign up",
   },
@@ -378,7 +347,7 @@ export const FB_GROUPS: readonly FbGroup[] = [
     // events, never a venue's promotion: that is our choice, not their rule.
     audience: "food",
     area: null,
-    links: true,
+    link: { campaign: "allabout-eat-drink", landing: "weekend/food" },
     hashtags: true,
     englishOnly: false,
     capsAudienceLine: false,
@@ -387,9 +356,6 @@ export const FB_GROUPS: readonly FbGroup[] = [
     postBy: "thu",
     // Wednesday since 2026-12-15: the Thu 3 Dec list was still pending on 10 Dec.
     slot: { day: "wed", time: "11am–12pm" },
-    scope: "weekend",
-    utmCampaign: "allabout-eat-drink",
-    landing: "weekend/food",
     sharesMembersWith: ["all-about-singapore-events"],
     angle: "food festivals, night markets, tastings and food tours; never a restaurant promotion",
   },
@@ -412,18 +378,30 @@ export function weekDir(fri: string): string {
   return friday(fri).minus({ days: 4 }).toISODate()!;
 }
 
-/** The landing page for the weekend of `fri`: a week list's weekend page before WEEK_LISTS_FROM. */
-function landingOf(g: FbGroup, fri: string): Landing {
-  if (g.scope === "week" && fri < WEEK_LISTS_FROM)
-    return g.landing.replace(/^week\b/, "weekend") as Landing;
-  return g.landing;
+/** The Friday of a week folder, which is named by its Monday: the inverse of `weekDir`. */
+export function fridayOfWeek(monday: string): string {
+  const at = new Date(monday);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(monday) || at.getUTCDay() !== 1)
+    throw new Error(
+      `"${monday}" is not a week folder: its name is not the date of a Monday. ` +
+        "If it is a copy, delete its _schedule.json and do not rename it",
+    );
+  return new Date(at.getTime() + 4 * 864e5).toISOString().slice(0, 10);
 }
 
+/** What the group's posts list: a Monday or Tuesday post has the whole week ahead of it. */
+export function scopeOf(g: FbGroup): FbScope {
+  return g.slot.day === "mon" || g.slot.day === "tue" ? "week" : "weekend";
+}
+
+/** The link of the post for the weekend of `fri`, or null for a group that bans links. */
 export function groupLink(g: FbGroup, fri: string): string | null {
-  if (!g.links || !g.utmCampaign) return null;
+  if (!g.link) return null;
+  const { campaign, landing } = g.link;
+  const page = fri < WEEK_LISTS_FROM ? landing.replace(/^week\b/, "weekend") : landing;
   return (
-    `https://sgtoday.sg/events/${landingOf(g, fri)}?utm_source=facebook&utm_medium=group` +
-    `&utm_campaign=${g.utmCampaign}&utm_content=${weekTag(fri)}`
+    `https://sgtoday.sg/events/${page}?utm_source=facebook&utm_medium=group` +
+    `&utm_campaign=${campaign}&utm_content=${weekTag(fri)}`
   );
 }
 
@@ -465,17 +443,84 @@ export function postByError(g: FbGroup, day: string, fri: string): string | null
 
 // Serangoon is NE only for the estate (library, North, Central, Gardens, NEX),
 // not for Serangoon Road in Little India.
+// Marina Country Club is on Punggol Seventeenth Ave. "BRP" is onePA's short
+// form of Bedok Reservoir-Punggol; see BRP_IN_BEDOK.
 const NORTHEAST =
-  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
+  /\b(?:punggol|sengkang|hougang|kovan|buangkok|seletar|fernvale|anchorvale|compassvale|rivervale|edgedale|edgefield|northshore|waterway|brp|marina\s+country\s+club)\b|\bserangoon\s+(?:library|north|central|gardens?|nex)\b|\bnex\b/i;
 
-// The estates Our Tampines Hub's members live in. Not Changi Airport or East
-// Coast Park: those are island-wide outings, not near home.
-const EAST = /\b(?:tampines|pasir\s+ris|simei|bedok|loyang)\b/i;
+// The estates Our Tampines Hub's ("OTH") members live in. Not Changi Airport or
+// East Coast Park: those are island-wide outings, not near home. Downtown East
+// and Time Park are in Pasir Ris, and Siglap CC is on Bedok South Road.
+const EAST =
+  /\b(?:tampines|pasir\s+ris|simei|bedok|loyang|oth|downtown\s+east|time\s+park|siglap\s+cc)\b/i;
 
+/** onePA names a place as "<where> (<the club or network that runs it>)" (`onepa-description.ts`). */
+const ORGANISER = /\([^()]*\b(?:CC|CCC|CSN|RN|RC|NC)\)/g;
+
+/** The networks of the Bedok Reservoir-Punggol division that are in Bedok. The others are in Hougang. */
+const BRP_IN_BEDOK = /\b(?:bedok\s+reservoir\s*-\s*punggol|brp)\s+(?:garden|rise|baywater)\b/gi;
+
+/** Words of a onePA venue that say what the spot is, not where: a court, a room, a block. */
+const UNNAMED_SPOT = new Set(
+  (
+    "blk block level lvl floor hard court courts hardcourt basketball badminton futsal arena " +
+    "pavilion pavillion void deck mph multi purpose hall communal auditorium link linkhouse house " +
+    "building residents network committee zone rn rc cc community club centre center karaoke activity " +
+    "culinary room studio classroom bbq pit playground garden marquee open field space area courtyard " +
+    "location next to beside in infront front of opp opposite behind between near at and the singapore na"
+  ).split(" "),
+);
+
+/** Words of an organiser's name that places elsewhere carry too: a compass point, a landmark, another town. */
+const SHARED_NAME = new Set(
+  (
+    "north south east west central town village park gardens green grove heights crescent crest rise " +
+    "vale ville spring river bay coast waterfront point view vista grand one orchid tree jewel marina " +
+    "pinnacle lavender ang mo kio paya lebar chai chee kampong changi serangoon"
+  ).split(" "),
+);
+
+/** The words of a onePA venue that name a place: no spot, no number, no "S512245". */
+function placeWords(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  return words.filter((w) => !UNNAMED_SPOT.has(w) && !/^(?:s?\d+\p{L}?|\p{L})$/u.test(w));
+}
+
+/** "BSHRN" and "BSH" for "(Bedok South Horizon RN)". */
+function initialsOf(organiser: string): string[] {
+  const words = organiser.toLowerCase().match(/[\p{L}\d]+/gu) ?? [];
+  const kind = /^(?:cc|ccc|csn|rn|rc|nc)$/;
+  const initials = words.filter((w) => !kind.test(w)).map((w) => w[0]);
+  return [initials.join(""), [...initials, ...words.filter((w) => kind.test(w))].join("")];
+}
+
+/** "Greenverge Residents Network Centre" is the ground of the Tampines Greenverge RN; the F1 pit is not. */
+function isElsewhere(where: string, organiser: string): boolean {
+  const named = placeWords(where);
+  const own = new Set([
+    ...placeWords(organiser).filter((w) => !SHARED_NAME.has(w)),
+    ...initialsOf(organiser),
+  ]);
+  return named.length > 0 && !named.some((w) => own.has(w));
+}
+
+function areaNamed(text: string): FbArea | null {
+  if (NORTHEAST.test(text)) return "northeast";
+  return EAST.test(text) ? "east" : null;
+}
+
+/**
+ * The area an event is held in. The organiser's area counts only when the place
+ * is the organiser's own ground: it has no name of its own ("BBQ Pit A (Fernvale
+ * Zone H RN)") or shares the organiser's. A Punggol network also runs events at
+ * the F1 pit and in Bedok (#900).
+ */
 export function areaOf(venue: string | null | undefined): FbArea | null {
   if (!venue) return null;
-  if (NORTHEAST.test(venue)) return "northeast";
-  return EAST.test(venue) ? "east" : null;
+  const text = venue.replace(BRP_IN_BEDOK, "Bedok");
+  const where = text.replace(ORGANISER, " ");
+  const organiser = (text.match(ORGANISER) ?? []).join(" ");
+  return areaNamed(where) ?? (isElsewhere(where, organiser) ? null : areaNamed(organiser));
 }
 
 const normUrl = (u: string) => u.trim().replace(/\/+$/, "");

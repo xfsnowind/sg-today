@@ -1,17 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { tagAffiliateUrl } from "../../src/lib/affiliate.js";
+import { tagAffiliateUrl } from "../../src/lib/store/affiliate.js";
 
 describe("tagAffiliateUrl", () => {
   it("adds aff=sgtoday to eventbrite URLs", () => {
     const result = tagAffiliateUrl("https://www.eventbrite.sg/e/12345", "eventbrite");
     const parsed = new URL(result!);
     expect(parsed.searchParams.get("aff")).toBe("sgtoday");
-  });
-
-  it("adds aid param to klook URLs", () => {
-    const result = tagAffiliateUrl("https://www.klook.com/activity/123", "klook");
-    const parsed = new URL(result!);
-    expect(parsed.searchParams.get("aid")).toBe("sgtoday");
   });
 
   it("adds UTM params to all URLs regardless of source", () => {
@@ -51,7 +45,6 @@ describe("tagAffiliateUrl", () => {
     const result = tagAffiliateUrl("https://www.nlb.gov.sg/event/123", "nlb");
     const parsed = new URL(result!);
     expect(parsed.searchParams.has("aff")).toBe(false);
-    expect(parsed.searchParams.has("aid")).toBe(false);
     // But UTM should still be present
     expect(parsed.searchParams.get("utm_source")).toBe("sgtoday");
   });

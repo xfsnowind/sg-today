@@ -120,7 +120,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 
 ### 事件选择 — 跨平台共享评分规则
 
-以下规则适用于小红书和 Instagram 的**每一个** carousel theme。代码权威：`apps/scraper/src/social/types.ts` (`THEMES`) + `apps/scraper/src/social/query.ts` (`scoreEvent`、`selectEvents`)。
+以下规则适用于小红书和 Instagram 的**每一个** carousel theme。代码权威：`apps/scraper/src/social/types.ts` (`THEMES`) + 同目录的 `score.ts` (`scoreEvent`)、`select.ts` (`selectEvents`)。
 
 **"免费" 是软信号，从来不是硬过滤。** 在所有 theme（包括 `weekend-essentials`）里，免费活动通过 `valueBias` 获得加分，但一个有强势照片 / 标志性场馆 / 受众加分的付费 marquee 仍然可以凭分胜出。把 free 作为 SQL 硬过滤（`categoryFilter="free"` 在查询阶段排除付费活动）的旧路径**已经在 theme 默认值里弃用** —— 代码里只保留它作为未来 CLI flag 的可选覆盖。
 
@@ -129,7 +129,7 @@ SG Today 的数据准确率是核心差异化优势。自动化审计验证每�
 - **免费 ghetto。** 一份排除所有付费活动的 "周末免费" 指南，最终只剩图书馆 storytimes + NLB workshops，视觉同质化严重，并错过本可作为 carousel 锚点的本地 band gig 或 pop-up 市集。
 - **硬过滤脆弱性。** 当可用的免费活动恰好都聚集在同一个 topic（比如 8 个里有 5 个是同一系列的读书会），主题集群上限（`≤ 2 / topic`）就没有别的选项可退。把 free 软化成 +1 评分加分，让集群上限可以伸到付费活动去填空缺。
 
-各 theme 的偏好权重（在 `query.ts`）：
+各 theme 的偏好权重（在 `score.ts`）：
 
 | `valueBias` | 免费活动分 | 付费活动分 | 使用 theme |
 |---|---|---|---|
@@ -279,7 +279,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 - **首发帖：** "Show r/singapore" — "我做了一个聚合新加坡20+数据源活动的网站"
   - 附首页截图
   - 简要提及技术栈（Next.js、Supabase、TypeScript）
-  - 亮点："我们验证每一条活动日期 — 99.3% 准确率"
+  - 亮点："活动日期会和来源网站核对 — 2026 年 6 月审计准确率 94.6%"
   - 征求反馈："还缺哪些数据源？看到错误信息？一键举报"
 - **持续参与：**
   - 监控 r/singapore 中 "things to do"、"what to do this weekend"、"events" 类帖子
@@ -511,7 +511,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 
 ### 6.2 联盟链接现状 —— 2026-10-05 核查
 
-`tagAffiliateUrl()`（`apps/scraper/src/lib/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
+`tagAffiliateUrl()`（`apps/scraper/src/lib/store/affiliate.ts`，自 `f4cc008f` 起）在 upsert 时执行，但**目前拿不到任何佣金**。全部 16,200 条 active 记录的核查结果：
 
 | 外链域名 | 条数 | 写入的参数 | 有佣金吗 |
 |----------|------|-----------|---------|
@@ -520,13 +520,13 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | meetup.com | 2,409 | 仅 UTM | 否 |
 | sistic.com.sg | 883 | 仅 UTM | 否 —— 无公开联盟计划 |
 | eventbrite.sg | 182 | 180 条带 `aff=sgtoday` + UTM | 否 —— 见下 |
-| klook.com | 0 | —— | `klook` 分支从未执行 |
+| klook.com | 0 | —— | 没有数据源链接到它 |
 | 其他（nparks、esplanade、gbtb、sentosa、mandai 等） | 约 1,500 | 仅 UTM | 否（官方售票） |
 
 逐项原因：
 
 - **Eventbrite。** `aff=` 是**主办方**的销售来源追踪码，不是发布者佣金 ID。Eventbrite 没有面向全站门票的联盟计划：只有主办方在某个活动上开启 "Affiliate Programs" 并邀请你，才有佣金。本节原先的方案（Impact Radius publisher ID、`eventbrite.pxf.io` 链接）对门票销售不成立。**`aff=sgtoday` 仍然保留** —— 它会让 "sgtoday" 出现在主办方自己的 Eventbrite 销售报表里，可作为对主办方和 B2B 洽谈的证据。另外 Eventbrite 只占 active 活动约 1%。
-- **Klook。** 没有任何数据源产出 klook.com 链接，`if (source === "klook")` 是死代码；`sgtoday` 也不是 Klook 分配的 ID。
+- **Klook。** 没有任何数据源产出 klook.com 链接。为它预留的 `klook` 分支已删除，其中的 `sgtoday` 也不是 Klook 分配的 ID。
 - **SISTIC。** 未找到公开联盟计划，`partner@sistic.com.sg` 未经核实。仍是价值最高的目标（883 条，票价 SGD 30-150）—— 按直接合作去谈。
 - **UTM** 已写入全部 16,200 条，工作正常。
 
@@ -538,7 +538,7 @@ hero copy 必须反映 carousel **发现到的内容** —— 多元角度、标
 | SISTIC | 直接合作，条款待定 | 待定 | 待定 | 883 条 |
 | Trip.com | Trip.com Affiliate | 3-5% | 14 天 | 尚未对应到具体活动 |
 
-Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后，在匹配的景点卡片上**新增**一个"在 Klook 购票"链接，官方 `source_url` 仍是主链接；同一次改动里删掉死掉的 `klook` 分支。这不涉及 Eventbrite ToS §3.2 的直链要求，那条只约束 Eventbrite 活动。
+Klook 实施方案（ADD，不改现有逻辑）：拿到真实 affiliate ID 后，在匹配的景点卡片上**新增**一个"在 Klook 购票"链接，官方 `source_url` 仍是主链接。这不涉及 Eventbrite ToS §3.2 的直链要求，那条只约束 Eventbrite 活动。
 
 **收入追踪：** 先在 GA4 把 `event_card_click` 标为 Key event；上线后每月与 Klook 后台对账。以每月约 1.2K 访客计，预期每月个位数到十几新币 —— 现在做的意义是跑通转化路径，而不是收入本身。
 

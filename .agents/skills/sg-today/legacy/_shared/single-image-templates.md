@@ -1,8 +1,8 @@
 # Single-Image Post — Template Catalog
 
-Source: `docs/social-design-references/solution-design/` and `docs/social-design-references/style-designs/` — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
+Source: the `solution-design/` and `style-designs/` references (no longer in the repo; the thumbnails below are what is kept) — wireframe instructions for the Photo Treatments (`P01–P16`) and finished poster examples for the Style Examples (`S01–S14`).
 
-This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote` / `sg-today-instagram` skills. The legacy `LAYOUTS` module in `apps/scraper/src/social/layouts/` is **deprecated** and should not be used for new posts; image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
+This catalog is the **choice list** when you need to compose a bespoke single-image poster — typically a Xiaohongshu cover, a one-off promo, or a per-event rednote/instagram slide — written as a self-contained SVG via the `sg-today-rednote-fixed` / `sg-today-instagram-fixed` skills. Image-unusable events are either dropped from the carousel or rendered with a photo-light P×S combo (`P14-encircled × S05-mega-letter-frame`, `P10-centered × S13-industrial-top-text`).
 
 ## Two-layer model
 
@@ -108,7 +108,7 @@ const { advisories } = await writeSlide({ svg, file, label });
 
 **In the skills you do not call `renderPS` yourself.** Phase B writes `_slides.json` next to the post — one row per event: the pairing and the copy (title, schedule, venue, price, up to three bullets) — and runs `pnpm --filter @sg-today/scraper social:render-ps -- <post dir>`, which joins each row to its raw photo by title, refuses what `incompatibleCombos` / `comboSuits` refuse, renders through `renderPS`, and writes through `writeSlide`. The row format is the platform skill's Step 2.D; the parser is `src/social/legacy/render-plan.ts`.
 
-`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`), `covers.ts` the six cover templates `C02–C07` (Layer 3, below). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
+`photo-treatments.ts` holds the 15 `P` functions (geometry only: photo rects + the three type bands; `P01-flat-duotone` is one of them, `P03-dual` and `P05-staggered` are not — `social:render-ps` refuses a row that names them), `style-examples.ts` the 14 `S` functions (drawing only: `under` + `over`), `covers.ts` the six cover templates `C02–C07` (Layer 3, below). 29 functions cover the 210 cross products; the gate test renders every one on BOTH canvases.
 
 **What is decided from the data at render time, not written down:**
 
@@ -120,14 +120,14 @@ const { advisories } = await writeSlide({ svg, file, label });
 - **Each style has its own kicker device.** S01 an index badge with a vertical CJK mark under it; S02 the right rail; S06 right-aligned against its rule; S10/S11 a hand-written header top-right under a dashed rule; S12 the date stamp above the title; S13 an eyebrow with a rule. No small top-left node is shared by three styles — a test pins it.
 - **A footer on a photo gets a scrim.** When a bleed treatment (P02, P07) puts the footer band on the picture, the style lays an ink scrim across it at 0.86 and sets its footer type against ink; S02's brand ribbon is painted over the scrim, not under it.
 - **Voids are split under the ceiling.** Body slack goes above and below the rows so that neither the gap under the title nor the gap over the footer passes the gate's `H/6` minus a margin; when both cannot hold, the split is even. S02 drops its title into the lower third of a tall band; S10/S11's header breaks a tall title band; S02's frame is sized to hold every row's ink, grows taller before it grows wider, and becomes a stadium when no ellipse fits the title's region.
-- **A poster source is handled as a poster.** A row may carry `poster: true`; the render script sets it from `_persist.json` when the event's `source` is in `POSTER_SOURCES` (nlb, eventbrite, meetup, luma, onepa, activesg). A poster is never cropped or bled — P02, P07, P14, P15 and P16 are refused for that row — and the title band keeps clear of the poster's top edge. `comboSuits("P|S", source, { poster })` and `pnpm social:check-combos` apply the same rule.
+- **A poster source is handled as a poster.** A row may carry `poster: true`; the render script sets it from `_persist.json` when the event's `source` is in `POSTER_SOURCES` (nlb, eventbrite, meetup, luma, onepa, activesg). A poster is never cropped, bled or repeated — P02, P06, P07, P12, P14, P15 and P16 are refused for that row — and the title band keeps clear of the poster's top edge. `comboSuits("P|S", source, { poster })` and `pnpm social:check-combos` apply the same rule.
 
 **What the picker should ask before choosing a pairing:**
 
 | call | says |
 |---|---|
 | `incompatibleCombos()` | the 4 pairings the geometry rules out, each with a reason (`renderPS` throws on them) |
-| `treatmentSuits(P, source, { poster })` | `P11-left-right` is written for portrait sources (aspect ≤ 0.8); a landscape one leaves a 300–400px void beside the type whatever the style does. With `poster: true` the treatments that crop or bleed (P02, P07, P14, P15, P16) are refused |
+| `treatmentSuits(P, source, { poster })` | `P11-left-right` is written for portrait sources (aspect ≤ 0.8); a landscape one leaves a 300–400px void beside the type whatever the style does. With `poster: true` the treatments that crop, bleed or repeat the photo (P02, P06, P07, P12, P14, P15, P16) are refused |
 | `comboSuits("P|S", source, { poster })` | the above, plus: with `photo: null` only the type-led styles in `NO_PHOTO_STYLES` (S04, S05, S06, S13, S14) carry the slide — P01, P10 and P14 then paint their frame as a tinted block or disc, the catalog's own photo-light answer |
 
 **What an independent audit found the first cut missing, and the tests that now pin it** (`__tests__/ps-styles.test.ts`): S01's pill rail + vertical CJK mark + bracket slogan, S02's oval + paired labels + ribbon, S03's four tag columns, S04's saturated block with reversed type, S09's tilted strips, S10's notebook rules, S12's chop, S13's bilingual sub-line that never clips, S14's bottom-anchored reversed headline; and across the set, no title-class node shared by three styles on one treatment. The rail takes CJK or nothing — a Latin kicker is rotated as a word, never stacked one letter per row.
@@ -203,7 +203,7 @@ Prefer the **most specific** treatment that fits — only fall back to a general
 **Frame ratio rule:** Each frame matches its own source aspect (contain on both). Inter-frame gutter ≥ 40px on a 1200px canvas.
 **Best when:** You have two genuinely complementary photos for the same event — e.g. a workshop poster + the workshop's output, a venue exterior + an interior detail, a chef + the dish.
 **Avoid when:** You only have one source photo (don't synthesize a fake second image). Also avoid when the two photos clash in palette or subject scale — they need to read as siblings, not strangers.
-**Pipeline caveat:** P03 requires the bespoke P×S path with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce.
+**Pipeline caveat:** P03 is not in the library: it needs a hand-written slide with two `image_url` inputs. Persist both on `events[i]` (e.g. `image_url_a`, `image_url_b`) so reruns reproduce.
 
 ### P04 — Strip-Cut
 **Thumb:** `../../_shared/template-thumbs/P04-strip-cut.jpg`
@@ -331,7 +331,7 @@ Pick **second**, as aesthetic reference for typography, palette accents, decorat
    - Landscape, single subject → `P01-flat`, `P02-edge-bleed`, or `P10-centered`.
    - Square / 4:5 → `P10-centered`, `P01-flat`, `P02-edge-bleed`.
    - Portrait → `P10-centered`, `P01-flat`, `P02-edge-bleed`. Never `P04` / `P05` (they need landscape).
-   - Two complementary photos available → `P03-dual` (strict photo+photo) or `P11-left-right` (more flexible).
+   - Two complementary photos available → `P11-left-right` (`P03-dual`, strict photo+photo, is not in the library).
    - Three-act narrative or hero-centred poster → `P08-triptych`.
    - Symmetrical heritage object → `P09-mirror-symmetry`.
    - "Then-and-now" or moody photography → `P06-stacked-dual-tone`.
@@ -341,7 +341,7 @@ Pick **second**, as aesthetic reference for typography, palette accents, decorat
    - Poetic / lyrical / sparse poster → `P13-scattered`.
    - Information-dense, "this week" hero, saturate the feed → `P07-full-bleed-text`.
    - Tribute / curated collection with many facets → `P12-grid-split`.
-   - Experimental tone + vertical scene depth → `P05-staggered`.
+   - Experimental tone + vertical scene depth → `P04-strip-cut` (`P05-staggered` is not in the library).
 
 2. **Pick a Style Example based on event tone.**
    - Family / warm → S02, S10, S01.
@@ -381,11 +381,11 @@ Pick **second**, as aesthetic reference for typography, palette accents, decorat
 
 ## Layer 3 — Cover Templates (`C01+`)
 
-A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every multi-event theme: `weekend-essentials`, `weekend-guide`, `week-preview`, `family`, `next-week`). Only single-event posts skip the cover.
+A separate kind of slide from the per-event `P × S` slides. **A cover** is the carousel-leading slide that teases ALL events at once — mandatory whenever the post has ≥ 2 event slides (= every cadence theme and `weekend-guide`). Only single-event posts skip the cover.
 
 Cover templates do NOT follow the `P × S` two-layer model. They have their own decision space because they're solving a different problem: "tease N events at once" rather than "feature one event in depth".
 
-**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`, `pickCoverTemplate(signals)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
+**`C02–C07` are code:** `src/social/ps/covers.ts` (`renderCover(slug, CoverData)`), rendered from the `cover` block of a post's `_slides.json` by `social:render-ps -- <dir> --only cover`, through the same gate as a slide, on both canvases (`covers.test.ts`). The geometry below is what that code draws; the agent supplies the template, the two title lines, the date range, the tags, the count word, the issue mark, which slides' photos, and C05's rows. `C01` is legacy and not implemented. Two departures from the text below, both forced by the gate: C03 carries the event count as a large outlined numeral in its upper field (a solid ink field that tall is the flat band both gates reject), and every template's vertical constants scale with the canvas (`H / 1440`), type with the same factor capped at 1.25.
 
 **Universal cover rules (across all C-templates):**
 
@@ -395,7 +395,7 @@ Cover templates do NOT follow the `P × S` two-layer model. They have their own 
 - Schedule line IS present on the cover (= the date range, e.g. `周六 16 日 — 周日 17 日 · 5 月 2026` or `Sat 16 — Sun 17 May 2026 · Singapore`). Per-event slides carry the per-event time; the cover carries the carousel-wide window.
 - `sgtoday.sg` in the bottom dark CTA strip with the URL token highlighted (Axis E.3 — accent fill + bigger size + bolder weight).
 
-**Cover selection — dynamic, signal-driven (there is NO default template).** In the weekly batch `social:phase-a` runs this selector as code — `rankCoverTemplates` / `assignCoverTemplates` in `src/social/ps/covers.ts` on the proxies in `src/social/cover-signals.ts` — and de-collides consecutive themes; the agent reads the printed line and overrides only with a reason. Ad hoc, compute the signals below yourself and walk the same list.
+**Cover selection — dynamic, signal-driven (there is NO default template).** In the weekly batch `social:phase-a` runs this selector as code — `rankCoverTemplates` in `src/social/cover-signals.ts`, on the proxies in the same file, and `planVariety` in `src/social/variety.ts`, which skips the covers of recent posts — and de-collides consecutive themes; the agent reads the printed line and overrides only with a reason. Ad hoc, compute the signals below yourself and walk the same list.
 
 Do NOT reach for one template out of habit. Every cover picks its C-template *at generation time* by reading the post's own content signals. Compute these first:
 
@@ -440,11 +440,11 @@ Apply `paint-order="stroke fill"` so the stroke draws behind the fill (cleaner g
 
 **Bottom CTA strip:** solid `palette.ink` band at `y = H − 88`, height 88px, full width. Centred `palette.paper` text with the URL `<tspan>` at brand fill, +4px size, weight 900.
 
-**Latin sizing exception:** Latin titles overflow 1080-canvas margins at the CJK size. Cap Latin Title L1/L2 at **140px** as a starting point and let `fitFontSizeExact` settle the final size against the actual string — the 140px cap is calibrated for ~12-char strings like `8 Free Picks` / `This Weekend`, and a longer one must shrink rather than clip. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas). Do **not** re-derive this from an em ratio; see "Measuring text" above for why the 0.55 figure that used to be quoted here was 30% short on bold caps.
+**Latin sizing exception:** Latin titles overflow 1080-canvas margins at the CJK size. Cap Latin Title L1/L2 at **140px** as a starting point and let `fitFontSizeExact` settle the final size against the actual string — the 140px cap is calibrated for ~12-char strings like `8 Free Picks` / `This Weekend`, and a longer one must shrink rather than clip. CJK can stay at 156px (4-char CJK lines like `本周末 SG` / `8 大精选` are well within the canvas). Do **not** re-derive this from an em ratio; see § "Text width, slide writing, and the shared helpers" for why the 0.55 figure that used to be quoted here was 30% short on bold caps.
 
 **Best for:** Photo-rich weeks with ≥ 6 genuinely distinct, varied hero photos. The grid teases all 8 photos at once and the big centred title sells the "guide" framing. **This is one option among C03–C07, not a default — pick it only when the signal test above lands on C02.**
 
-**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. Use **C06** (2×2 of the 4 most distinct) or **C05** (listing) instead. `C01-photo-mosaic` is legacy fallback only.
+**Avoid when:** Photos are extremely visually similar (8 NLB posters with the same template) — the grid then looks like a typo'd repetition rather than a curated set. Use **C06** (2×2 of the 4 most distinct) or **C05** (listing) instead.
 
 **Mobile-thumbnail rule.** A cover is most often seen at small size (Xiaohongshu feed grid ~200px wide; IG feed ~360px). Title MUST be legible at that scale. The 140-156px stroked + shadowed serif here scales down to ~26-29px on a 200px thumb — clearly readable. Smaller (≤ 120px) covers look like body copy at thumb scale; bigger (≥ 180px) covers overflow the canvas. Stay in the 140-156 band.
 
@@ -503,7 +503,7 @@ Reference thumb: `../../_shared/template-thumbs/sgtoday-editorial-masthead.jpg`.
 - **Bottom rail row** at `y=1330`. Left at `x=72`, italic serif 36px / 700 `palette.ink`: schedule subtitle (`Sat 4 — Sun 5 Jul 2026 · Singapore`). Right at `x=W − 72`, `text-anchor="end"`, letter-spaced 8 sans 26px / 600 `palette.ink` opacity 0.75: category meta (`FOOD · ART · MARKETS · OUTDOORS`).
 - **Footer row** at `y=1390`. Three columns:
   - Left at `x=72`, letter-spaced 6 sans 20px / 600 `palette.ink` opacity 0.55: `№ 27` (issue number — derive from week-of-year or a per-post counter, keep stable across the run).
-  - Centre at `x=W/2`, `text-anchor="middle"`, letter-spaced 8 sans 22px / 600 `palette.ink`: `FULL GUIDE AT ` + a `<tspan>` with `palette.brand` fill weight 800 for `SGTODAYSG.SG` / `sgtodaysg.sg`.
+  - Centre at `x=W/2`, `text-anchor="middle"`, letter-spaced 8 sans 22px / 600 `palette.ink`: `FULL GUIDE AT ` + a `<tspan>` with `palette.brand` fill weight 800 for `SGTODAY.SG` / `sgtoday.sg`.
   - Right at `x=W − 72`, `text-anchor="end"`, letter-spaced 6 sans 20px / 600 `palette.ink` opacity 0.55: weekday tail (`SAT–SUN` / `周六–周日`).
 
 **Best for:** Single marquee post where one hero photo carries the whole pitch — e.g. an art-museum exhibition opening, a single big concert, an outdoor festival headliner. `family` posts where the hero is one strong toddler-friendly venue. Posts with editorial / cultural voice (talks, literary events).
@@ -533,7 +533,7 @@ Reference thumb: `../../_shared/template-thumbs/sgtoday-listing-programme.jpg`.
   - Venue at `x=W − 96`, `text-anchor="end"`, mono / letter-spaced 6 sans 22px / 600 `palette.ink` opacity 0.65: short venue label (e.g. `Bugis`, `Gardens`, `Kg Glam`).
   - Dotted divider at `y=row + 96`, `stroke=palette.ink` opacity 0.25, `stroke-dasharray=2 6`, `stroke-width=1`.
 - **Bottom dashed rule** full-width at `y=1320`, `stroke=palette.brand` opacity 0.7, `stroke-dasharray=4 4`, `stroke-width=1`.
-- **Footer URL** at `y=1380`, centred, letter-spaced 6 sans 26px / 600 `palette.ink` opacity 0.75: `FULL LISTING · ` + `<tspan>` `sgtodaysg.sg` `palette.brand` weight 900.
+- **Footer URL** at `y=1380`, centred, letter-spaced 6 sans 26px / 600 `palette.ink` opacity 0.75: `FULL LISTING · ` + `<tspan>` `sgtoday.sg` `palette.brand` weight 900.
 
 **Listing-row content.** Pick the 3-5 most reader-actionable events from the carousel (highest score + most calendarable). Format the day chip from the event's `start_time`: weekday short uppercase + AM/PM bucket (`AM` = 00:00–11:59, `PM` = 12:00–23:59). Order rows chronologically across the carousel window. **For CJK chrome** the day chip stays SGT weekday (`周五 · 下午`); the event title uses the same Chinese line copy as the per-slide title.
 
@@ -562,7 +562,7 @@ Reference thumb: `../../_shared/template-thumbs/sgtoday-photo-grid.jpg`.
 | Schedule subtitle | 1160 | Sans 32px / 600 | — | `palette.paper` opacity 0.85 |
 | Hairline rule | 1210 | width 200px centred | — | `stroke=palette.paper` opacity 0.4, `stroke-width=1` |
 | Tags row | 1260 | Sans letter-spaced 10 28px / 700 | — | `palette.brand` (uppercase, ` · ` separated) |
-| CTA row | 1320 | Sans 28px / 600 | — | `palette.paper` opacity 0.75 + `<tspan>` URL `palette.accent` weight 900 — format `MORE ON sgtoday.sg` / `更多 sgtodaysg.sg` |
+| CTA row | 1320 | Sans 28px / 600 | — | `palette.paper` opacity 0.75 + `<tspan>` URL `palette.accent` weight 900 — format `MORE ON sgtoday.sg` / `更多 sgtoday.sg` |
 
 The inline `L1 + L2` (e.g. `9 Picks This Weekend` with `This` and `Weekend` italic on the next line) is rendered as one `<text>` with two `<tspan>` children on separate `<tspan dy="...">` lines. This keeps the title visually compact since C06 only has 640px of vertical room in the title panel.
 
@@ -589,7 +589,7 @@ Reference thumb: `../../_shared/template-thumbs/sgtoday-swiss-color-block.jpg`.
 - **Bottom block** at `y=720..H − 80`, `palette.paper` solid.
   - **Title block** at `y=860`, left-anchored at `x=72`, max width 940px. Two lines, big bold modern sans (Inter / 思源 Black) **104px (CJK) / 96px (Latin)** / 900 `palette.ink`. Format: L1 = a strong noun phrase (`This Weekend` / `本周末看什么`); L2 = the location anchor (`in Singapore` / `就在新加坡`). NO italic — Swiss style is roman-only, no calligraphic accents.
   - **Category pill row** at `y=1180`, left-anchored at `x=72`. 3-5 outlined oval pills, each `padding 14×28`, `rx=24`, `stroke=palette.ink` `stroke-width=2`, `fill=transparent`. Pill text sans 22px / 600 `palette.ink` (sentence case: `Food`, `Art`, `Markets`, `Outdoors`). Gap 12px between pills.
-- **CTA bar** at `y=H − 80..H`, `palette.accent` solid full-width. Centred (`text-anchor="middle"`) at `x=W/2, y=H − 32`, letter-spaced 6 sans 28px / 700 `palette.paper`: `MORE ON SGTODAYSG.SG` / `更多请访问 SGTODAYSG.SG`.
+- **CTA bar** at `y=H − 80..H`, `palette.accent` solid full-width. Centred (`text-anchor="middle"`) at `x=W/2, y=H − 32`, letter-spaced 6 sans 28px / 700 `palette.paper`: `MORE ON SGTODAY.SG` / `更多请访问 SGTODAY.SG`.
 
 **Best for:** Headline counts that drive the post — `9 picks`, `12 free events`, `8 family things`. Modernist / design-conscious weeks. Posts to readers who respond to graphic-design confidence over photo grids. Useful when the carousel's photos are inconsistent (mixed sources, mixed crops) — the Swiss block hides them on the cover entirely.
 
@@ -601,10 +601,10 @@ Reference thumb: `../../_shared/template-thumbs/sgtoday-swiss-color-block.jpg`.
 
 9-cell grid (3×3, 400×500) with 8 photo cells + 1 info-badge cell, plus a full-width middle title banner (240px white + accent reversed) and a bottom CTA strip.
 
-Use C01 only as the fallback when C02's clean grid fails (e.g. 8 visually-identical posters); C02 is the default. Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
+C01 is not in the library (`social:render-ps` refuses it). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retrospective analysis.
 
 ---
 
 ## When to expand this catalog
 
-ADD-only. New Photo Treatments (`P06+`) when a new wireframe arrives under `docs/social-design-references/`. New Style Examples (`S13+`) when a new finished reference arrives. New Cover templates (`C08+`) when you ship a successful new cover layout. Current landed C-templates: C01 (legacy mosaic), C02 (grid overlay — photo-led default), C03 (duotone type — typographic only), C04 (editorial masthead — single hero photo), C05 (programme listing — text-only listings), C06 (photo grid stacked — 2×2 photos + title panel), C07 (Swiss color block — modernist split canvas). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retro analysis.
+ADD-only. New Photo Treatments (`P17+`) when a new wireframe arrives under `docs/social-design-references/`. New Style Examples (`S15+`) when a new finished reference arrives. New Cover templates (`C08+`) when you ship a successful new cover layout. Current landed C-templates: C01 (legacy mosaic), C02 (grid overlay — photo-led), C03 (duotone type — typographic only), C04 (editorial masthead — single hero photo), C05 (programme listing — text-only listings), C06 (photo grid stacked — 2×2 photos + title panel), C07 (Swiss color block — modernist split canvas). Don't renumber — slugs are persisted on every `post.json` and renumbering breaks retro analysis.

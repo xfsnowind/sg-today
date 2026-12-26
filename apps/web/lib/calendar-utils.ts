@@ -1,27 +1,57 @@
-import type { Event } from "@sg-today/types";
+import {
+  DEFAULT_EVENT_DURATION_MS,
+  eventEndMs,
+  isSGTMidnight,
+  sgtDayOf,
+  type Event,
+} from "@sg-today/types";
 import { httpUrlOrNull } from "./escape-html";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /**
- * Format a Date or ISO string to Google Calendar / ICS format: YYYYMMDDTHHmmssZ
+ * An instant in Google Calendar / ICS format: YYYYMMDDTHHmmssZ.
+ * Always UTC: RFC 5545 forbids an offset such as the database's "+00:00", and a
+ * calendar that meets one reads the time as local (#432).
  */
-function toCalendarDate(iso: string): string {
-  return iso.replace(/[-:]/g, "").replace(/\.\d{3}/, "");
+function calendarInstant(epochMs: number): string {
+  return new Date(epochMs).toISOString().replace(/[-:]|\.\d{3}/g, "");
+}
+
+/** The Singapore day of an instant in the same format: YYYYMMDD. */
+function calendarDay(epochMs: number): string {
+  return sgtDayOf(new Date(epochMs)).replaceAll("-", "");
+}
+
+/** Both ends of the entry in one format: two days when it is all-day, else two instants. */
+interface EntryTimes {
+  allDay: boolean;
+  start: string;
+  end: string;
 }
 
 /**
- * Add hours to an ISO timestamp and return the new ISO string.
+ * An SGT-midnight start means that no clock time is known, so the entry is
+ * all-day. The day the event ends on is part of it, and both formats name the
+ * day after the last one as the end.
+ *
+ * An end that is not after the start is no end: RFC 5545 requires DTEND after
+ * DTSTART, and a one-day visitsg event is stored with the two equal (#439).
+ *
+ * After a clock start, `eventEndMs` tells an end at SGT midnight that is a last
+ * day (all of it counts) from a party until 12 am (#182).
  */
-function addHours(iso: string, hours: number): string {
-  const d = new Date(iso);
-  d.setUTCHours(d.getUTCHours() + hours);
-  return d.toISOString();
-}
-
-/**
- * Get the effective end time — uses end_time if present, otherwise start_time + 2 hours.
- */
-function getEndTime(event: Event): string {
-  return event.end_time ?? addHours(event.start_time, 2);
+function entryTimes(event: Event): EntryTimes {
+  const { start_time, end_time } = event;
+  const start = Date.parse(start_time);
+  const end = end_time && Date.parse(end_time) > start ? Date.parse(end_time) : null;
+  return isSGTMidnight(start_time)
+    ? { allDay: true, start: calendarDay(start), end: calendarDay((end ?? start) + DAY_MS) }
+    : {
+        allDay: false,
+        start: calendarInstant(start),
+        end: calendarInstant(end === null ? start + DEFAULT_EVENT_DURATION_MS : eventEndMs(event)),
+      };
 }
 
 /**
@@ -32,18 +62,44 @@ function getLocation(event: Event): string {
 }
 
 /**
- * Escape text fields per ICS RFC 5545: backslash-escape commas and semicolons.
+ * Escape text fields per ICS RFC 5545: backslash-escape commas and semicolons,
+ * and write a line break as "\n". A raw one ends the field, and the next line
+ * makes the whole file unreadable.
  */
 function escapeICS(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/,/g, "\\,").replace(/;/g, "\\;");
+  return text
+    .replace(/\\/g, "\\\\")
+    .replace(/,/g, "\\,")
+    .replace(/;/g, "\\;")
+    .replace(/\r\n|\r|\n/g, "\\n");
+}
+
+const encoder = new TextEncoder();
+
+/**
+ * A content line of at most 75 octets, continued after a line break and a space
+ * (RFC 5545 3.1). It breaks between characters, never inside one.
+ */
+function foldLine(line: string): string {
+  let folded = "";
+  let octets = 0;
+  for (const char of line) {
+    const size = encoder.encode(char).length;
+    if (octets + size > 75) {
+      folded += "\r\n ";
+      octets = 1;
+    }
+    folded += char;
+    octets += size;
+  }
+  return folded;
 }
 
 /**
  * Build a Google Calendar deep link for an event.
  */
 export function buildGoogleCalendarUrl(event: Event): string {
-  const start = toCalendarDate(event.start_time);
-  const end = toCalendarDate(getEndTime(event));
+  const { start, end } = entryTimes(event);
   const location = getLocation(event);
   // Round-5 SEC-4/FE-5: only surface a scraped source_url when it is http(s) —
   // a javascript:/data: URL must not ride into calendar details or the ICS URL.
@@ -66,11 +122,13 @@ export function buildGoogleCalendarUrl(event: Event): string {
  * RFC 5545 compliant with CRLF line endings.
  */
 export function generateICS(event: Event): string {
-  const start = toCalendarDate(event.start_time);
-  const end = toCalendarDate(getEndTime(event));
+  const { allDay, start, end } = entryTimes(event);
+  const type = allDay ? ";VALUE=DATE" : "";
   const location = getLocation(event);
-  const uid = `${event.id}-${Date.now()}@sgtoday.sg`;
-  const now = toCalendarDate(new Date().toISOString());
+  // Fixed per session: a calendar knows an entry again by its UID, so a second
+  // download updates the entry instead of adding one (#439).
+  const uid = `${event.id}-${calendarInstant(Date.parse(event.start_time))}@sgtoday.sg`;
+  const now = calendarInstant(Date.now());
 
   const lines = [
     "BEGIN:VCALENDAR",
@@ -81,8 +139,8 @@ export function generateICS(event: Event): string {
     "BEGIN:VEVENT",
     `UID:${uid}`,
     `DTSTAMP:${now}`,
-    `DTSTART:${start}`,
-    `DTEND:${end}`,
+    `DTSTART${type}:${start}`,
+    `DTEND${type}:${end}`,
     `SUMMARY:${escapeICS(event.title)}`,
     `LOCATION:${escapeICS(location)}`,
     ...(httpUrlOrNull(event.source_url) ? [`URL:${httpUrlOrNull(event.source_url)}`] : []),
@@ -91,7 +149,16 @@ export function generateICS(event: Event): string {
     "END:VCALENDAR",
   ];
 
-  return lines.join("\r\n") + "\r\n";
+  return lines.map(foldLine).join("\r\n") + "\r\n";
+}
+
+/** File name for an event's ICS file: the title's letters and digits, in any script. */
+function icsFileName(title: string): string {
+  const name = title
+    .replace(/[\uFE00-\uFE0F]/g, "") // an emoji's invisible variation selector is a \p{M}
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, "-")
+    .replace(/^-|-$/g, "");
+  return `${name || "event"}.ics`;
 }
 
 /**
@@ -103,7 +170,7 @@ export function downloadICS(event: Event): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;
-  a.download = `${event.title.replace(/[^a-zA-Z0-9]/g, "-").replace(/-+/g, "-")}.ics`;
+  a.download = icsFileName(event.title);
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

@@ -18,16 +18,17 @@
  * SHOW. So a path that forgets to report is silently invisible, and the way we
  * find out is a token bill weeks later.
  *
- * Two kinds are excluded, and the digest says so in the line itself rather than
+ * Three kinds are excluded, and the digest says so in the line itself rather than
  * quietly narrowing the check (CLAUDE.md: no silent caps):
  *   - `category`, billed per batch, where confirming an existing category is a
  *     legitimate no-change outcome;
  *   - `occurrence`, whose success writes `_pendingOccurrences` and has no
- *     per-event row of its own.
+ *     per-event row of its own;
+ *   - `onsale`, whose success writes the release time and has none either (#569).
  */
 import { describe, it, expect, vi } from "vitest";
-import { unaccountedPaidCalls } from "../../src/lib/email.js";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import { unaccountedPaidCalls } from "../../src/lib/digest/report.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 
 function digest(overrides: Partial<ScrapeDigest> = {}): ScrapeDigest {
   return {
@@ -180,7 +181,7 @@ describe("the reconciliation line in the rendered digest", () => {
     process.env.RESEND_API_KEY = "test";
     process.env.ADMIN_EMAIL = "admin@example.com";
 
-    const { sendScrapeDigest } = await import("../../src/lib/email.js");
+    const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
     await sendScrapeDigest(
       digest({
         deepseek: {

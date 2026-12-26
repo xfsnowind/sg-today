@@ -189,7 +189,8 @@ export class IgScheduler {
         tokenDaysLeft: daysUntilExpiry(stored, Date.now()),
         tokenRotated: stored !== null,
         publishEnabled: this.env.PUBLISH_ENABLED === "1",
-        nextAlarmAt: nextAlarmAt(posts, Date.now()),
+        // The alarm itself, not the one the queue should have: ig:queue warns when it is lost (#885).
+        nextAlarmAt: await this.state.storage.getAlarm(),
         posts,
       });
     }
@@ -297,8 +298,11 @@ export class IgScheduler {
       due.state = "failed";
       due.error = `abandoned: alarm fired ${Math.round((now - due.publishAt) / 3.6e6)}h late`;
       console.error(`[ig-publisher] ${due.id} ${due.error}`);
-      await this.save(posts);
+      // Email before saving, as the interrupted branch does (#106, #278): a run
+      // that dies at the save leaves the post `pending` and the retried alarm
+      // reports it again.
       await sendAlert(renderFailureAlert(due, now), this.env);
+      await this.save(posts);
       return;
     }
 
@@ -306,11 +310,12 @@ export class IgScheduler {
       due.state = "failed";
       due.error = "PUBLISH_ENABLED is not 1 — dry run, nothing was posted";
       console.warn(`[ig-publisher] DRY RUN would publish ${due.id} → ${due.videoUrl}`);
-      await this.save(posts);
       // Worth an email: a deploy without `--var PUBLISH_ENABLED:1` silently
       // resets this to the wrangler.toml default, so "we thought it was live"
       // is a real failure mode, not a config typo someone would notice.
+      // Emailed before the save, like the branches above (#278).
       await sendAlert(renderFailureAlert(due, now), this.env);
+      await this.save(posts);
       return;
     }
 

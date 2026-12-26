@@ -9,7 +9,15 @@
 // group's post is a light reword of last week's. Exits 1 on any finding.
 import { existsSync, readFileSync } from "node:fs";
 import { basename, dirname, join, resolve } from "node:path";
-import { lintFbPost, lintFbWeek, parseFbPost, postFiles } from "../src/social/fb-lint.js";
+import { fridayOfWeek } from "../src/social/fb-groups.js";
+import {
+  finding,
+  findingLine,
+  lintFbPost,
+  lintFbWeek,
+  parseFbPost,
+  postFiles,
+} from "../src/social/fb-lint.js";
 import { validatePhotos, type FbPhoto } from "../src/social/fb-photos.js";
 
 const dirArg = process.argv.slice(2).find((a) => a !== "--" && !a.startsWith("--"));
@@ -19,9 +27,10 @@ if (!dirArg) {
 }
 const dir = resolve(dirArg);
 const monday = basename(dir);
-const day = (iso: string, plus: number) =>
-  new Date(Date.parse(`${iso}T00:00:00Z`) + plus * 864e5).toISOString().slice(0, 10);
-const friday = day(monday, 4);
+const friday = fridayOfWeek(monday);
+const lastMonday = new Date(Date.parse(`${monday}T00:00:00Z`) - 7 * 864e5)
+  .toISOString()
+  .slice(0, 10);
 const read = (d: string) =>
   postFiles(d).map((f) => ({ f, p: parseFbPost(readFileSync(f, "utf8")) }));
 
@@ -30,19 +39,19 @@ if (posts.length === 0) {
   console.error(`[fb-lint] no posts in ${dir}`);
   process.exit(1);
 }
-const previous = read(join(dirname(dir), day(monday, -7)));
+const previous = read(join(dirname(dir), lastMonday));
 
 let failed = 0;
 for (const { f, p } of posts) {
   const errs = lintFbPost(p, friday);
   if (p.image && !existsSync(join(dir, p.image)))
-    errs.push(`missing-card: ${p.image} not rendered`);
+    errs.push(finding("missing-card", `${p.image} not rendered`));
   for (const ph of p.photos)
     if (!existsSync(join(dir, ph)))
-      errs.push(`missing-photo: ${ph} not downloaded (social:fb-photos)`);
+      errs.push(finding("missing-photo", `${ph} not downloaded (social:fb-photos)`));
   if (errs.length) failed += 1;
   console.log(
-    `  ${errs.length ? "✗" : "✓"} ${basename(f)}${errs.map((e) => `\n      ${e}`).join("")}`,
+    `  ${errs.length ? "✗" : "✓"} ${basename(f)}${errs.map((e) => `\n      ${findingLine(e)}`).join("")}`,
   );
 }
 const week = lintFbWeek(
@@ -57,6 +66,6 @@ if (existsSync(join(dir, "photos.json")))
       posts.map((x) => x.p),
     ),
   );
-for (const e of week) console.log(`  ✗ ${e}`);
+for (const e of week) console.log(`  ✗ ${findingLine(e)}`);
 console.log(`\n[fb-lint] ${posts.length} post(s), ${failed + week.length} finding(s)`);
 process.exit(failed + week.length ? 1 : 0);

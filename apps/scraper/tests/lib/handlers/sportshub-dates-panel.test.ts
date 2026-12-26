@@ -34,7 +34,7 @@ import { extractKallangDatesPanel } from "../../../src/lib/handlers/sportshub-da
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../../src/lib/structure-warnings.js";
+} from "../../../src/lib/health/structure-warnings.js";
 
 const fixture = (name: string) =>
   readFileSync(resolve(process.cwd(), `tests/fixtures/sportshub/${name}`), "utf8");
@@ -114,6 +114,19 @@ describe("extractKallangDatesPanel", () => {
     </div>`;
     expect(extractKallangDatesPanel(html)).toBeNull();
     expect(drainStructureWarnings()[0].detail).toMatch(/no date/i);
+  });
+
+  it.each([
+    ["15 May 2026, 7:75pm", null],
+    ["15 May 2026, from 7:60pm", null],
+    ["15 May 2026, 12pm to 7:75pm", "12:00"],
+  ])("keeps the day and takes no hour that a clock does not have: %s", (line, startTime) => {
+    const panel = extractKallangDatesPanel(
+      `<div class="tkg-detail-card__group-info"><ul><li><i class="icon icon-calendar"></i>
+         <span><p>${line}</p></span></li></ul></div>`,
+    );
+
+    expect(panel).toMatchObject({ dates: ["2026-05-15"], startTime, endTime: null });
   });
 
   it("records nothing on a healthy page", () => {
@@ -359,5 +372,66 @@ describe("bare start-only clock time ', 8pm' (digest warning 2026-12-10..15)", (
   it("still warns when the text after the comma is not a clock time", () => {
     expect(extractKallangDatesPanel(panel("10 April 2027, evening"))).toBeNull();
     expect(drainStructureWarnings()[0].detail).toContain("no date parsed");
+  });
+});
+
+describe("a clock row with 'till' (Cheers to 2027, 2026-12-25)", () => {
+  it("reads the opening and the closing hour", () => {
+    const r = extractKallangDatesPanel(fixture("detail-hours-till-2026-12-25.html"));
+    expect(r!.dates).toHaveLength(21);
+    expect([r!.startTime, r!.endTime]).toEqual(["11:00", "21:00"]);
+  });
+
+  // #868: five evenings were stored as over at 9pm.
+  const hours = (row: string) =>
+    fixture("detail-hours-till-2026-12-25.html").replace(/11AM till 9PM[^<]*/, row);
+  const laterEnds = (row: string) => {
+    resetStructureWarnings();
+    const { laterEnds } = extractKallangDatesPanel(hours(row))!;
+    return laterEnds && [...laterEnds].map(([date, end]) => `${date} ${end}`);
+  };
+
+  it("reads the evenings on which it closes later", () => {
+    const row = "11AM till 9PM. Extended to 12AM on 17, 19, 20, 22, 31 Dec";
+    expect(fixture("detail-hours-till-2026-12-25.html")).toContain(row);
+    expect(laterEnds(row)).toEqual([
+      "2026-12-17 00:00",
+      "2026-12-19 00:00",
+      "2026-12-20 00:00",
+      "2026-12-22 00:00",
+      "2026-12-31 00:00",
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("finds the year of a day on the other side of New Year", () => {
+    expect(laterEnds("11AM - 9PM (extended till 11:30PM on 2 &amp; 3 Jan)")).toEqual([
+      "2027-01-02 23:30",
+      "2027-01-03 23:30",
+    ]);
+  });
+
+  it.each([
+    ["a day outside the event", "11AM till 9PM. Extended to 12AM on 3 &amp; 4 Jan"],
+    ["a day that is no number", "11AM till 9PM. Extended to 12AM on Christmas Eve"],
+    ["no clock", "11AM till 9PM. Extended hours on 31 Dec"],
+    ["more than these days", "11AM till 9PM. Extended to 12AM on 31 Dec, closed on 1 Jan"],
+  ])("reports %s, and keeps the hours of every day", (_what, row) => {
+    expect(laterEnds(row)).toBeUndefined();
+    expect(extractKallangDatesPanel(hours(row))).toMatchObject({
+      startTime: "11:00",
+      endTime: "21:00",
+    });
+    expect(drainStructureWarnings()[0]).toMatchObject({
+      source: "sportshub",
+      selector: "clock row: days that close later",
+      kind: "unwritten",
+      sample: row.replace("&amp;", "&"),
+    });
+  });
+
+  it("does not report other words after the hours", () => {
+    expect(laterEnds("11AM till 9PM (last entry 8PM)")).toBeUndefined();
+    expect(drainStructureWarnings()).toEqual([]);
   });
 });

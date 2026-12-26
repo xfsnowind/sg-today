@@ -26,9 +26,9 @@ let total: number | null = 0;
 let dbError: { message: string } | null = null;
 let fromThrows = false;
 
-vi.mock("../../src/lib/supabase.js", () => {
+vi.mock("../../src/lib/store/supabase.js", () => {
   const builder: Record<string, unknown> = {};
-  for (const op of ["select", "eq", "or", "gte", "range"]) {
+  for (const op of ["select", "eq", "or", "gte", "order", "range"]) {
     builder[op] = (...args: unknown[]) => {
       calls.push({ op, args });
       if (op === "range") {
@@ -63,17 +63,16 @@ vi.mock("../../src/lib/supabase.js", () => {
   };
 });
 
+import { hasEndedPastGrace, ENDED_GRACE_DAYS } from "../../src/lib/store/ended-grace.js";
 import {
   loadEndedRowIds,
   loadUnendedRowIds,
-  hasEndedPastGrace,
-  ENDED_GRACE_DAYS,
   RECHECK_DAYS,
-} from "../../src/lib/ended-rows.js";
+} from "../../src/lib/store/ended-rows.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 const NOW = new Date("2026-12-06T03:00:00.000Z");
@@ -274,14 +273,15 @@ describe("loadUnendedRowIds", () => {
     pages = [[]];
     await loadUnendedRowIds("sistic", ["a", "b"]);
 
-    const now = NOW.toISOString();
+    // The last midnight, not the clock: an event without a time is on all day (#182).
+    const midnight = "2026-12-05T16:00:00.000Z";
     expect(calls.find((c) => c.op === "from")?.args).toEqual(["events"]);
     expect(calls).toContainEqual({ op: "eq", args: ["source", "sistic"] });
     expect(calls).toContainEqual({ op: "in", args: ["source_id", ["a", "b"]] });
-    // getEvents' window: end_time not passed, or no end_time and not started.
+    // getEvents' window of today: an end since that midnight, or a start without an end.
     expect(calls).toContainEqual({
       op: "or",
-      args: [`end_time.gte.${now},and(end_time.is.null,start_time.gte.${now})`],
+      args: [`end_time.gte.${midnight},and(end_time.is.null,start_time.gte.${midnight})`],
     });
   });
 
@@ -313,6 +313,16 @@ describe("loadUnendedRowIds", () => {
     expect(warning).toMatchObject({ source: "sistic" });
     expect(warning.detail).toContain("2 ended entries");
     expect(warning.sample).toContain("connection reset");
+  });
+
+  // An id the caller must not write while its row is unknown (a listing entry
+  // whose date could not be read) counts as shown when nobody could look.
+  it("a DB error returns the ids the caller wants treated as still shown", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    dbError = { message: "connection reset" };
+    const ids = await loadUnendedRowIds("sistic", ["a", "b"], ["b"]);
+    expect([...ids]).toEqual(["b"]);
+    drainStructureWarnings();
   });
 
   // #248 review: filed as a parser break, the digest told the operator to

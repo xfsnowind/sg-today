@@ -24,7 +24,6 @@ These rules must be validated after every scraper change or feature update.
 
 - Every card link must open the specific event page, NOT a generic listing page
 - Eventbrite: use `https://www.eventbrite.sg/e/{event_id}` format (universal)
-- Zouk: use individual event URLs parsed from page HTML
 - Events without individual URLs may link to the source's listing page — acceptable
 - All links must return HTTP 200 (or 301/302 redirect to valid page)
 - **Dead links (404/5xx) must be detected and events with dead links must be tagged `status='dead_link'` and hidden from display**
@@ -34,6 +33,10 @@ These rules must be validated after every scraper change or feature update.
 - Events whose `end_time` has passed (compared to Supabase server time) must NOT appear in Today/Tomorrow/Weekend/Week views
 - Events without `end_time` but with specific `start_time`: auto-expire after start_time + 3 hours
 - Events without specific time (SGT midnight): do NOT auto-expire within the same day
+- **An `end_time` at SGT midnight is the last day of the event, without a time.** "9-10 Dec" is stored with 10 Dec 00:00 as its end, and the event stays in every view through 10 Dec (#182). The markdown pages name that day, and the JSON-LD `endDate` is that date alone (#505, #506)
+- A midnight less than 24 hours after the start is a clock time instead: a party from 8 pm to 12 am is over at midnight. SISTIC is the exception, because its listing has no end time: 30 Dec 8 pm to 31 Dec 00:00 is two nights. The end of a session (`event_occurrences`) is always a clock time
+- Read an end with `eventEndMs()`, `eventLastDay()` or `isEventOver()` from `@sg-today/types`. Do not compare `end_time` with the clock yourself
+- A database filter cannot ask those. One that takes events off the site compares `end_time` with `startOfSgtDay()`, the last midnight, and not with the clock: at the 03:00 run, an event whose last day is today has an end that is three hours past
 - Past events appear in the "Past Events" tab only
 - Expiry check uses Supabase server time (`rpc("now")`), NOT client browser clock
 
@@ -57,9 +60,8 @@ These rules must be validated after every scraper change or feature update.
 | GBTB | `info` HTML `gbb-hours` span | Always (opening hours) |
 | Sports Hub | detail page "DOORS OPEN TIME" section (show time after doors) | Most concerts have time |
 | Esplanade | anchor scan | No |
-| National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders (see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
+| National Gallery | sitemap + JSON-LD `startDate`/`endDate`; falls back to `<span><b>When:</b>…</span>` prose for guided-tour-style placeholders, and to the "When:" and "Time:" blocks of a festival programme (#864; see `lib/handlers/natgallery-when.ts`) | Sometimes (recurring tours have parsed times after fix `e2b1f42`) |
 | Visit SG | `eventStartDate` | No |
-| Zouk | Fixed 10pm SGT (nightclub) | Always (hardcoded) |
 
 ## Rule 7: Sold Out Events
 
@@ -76,14 +78,15 @@ These rules must be validated after every scraper change or feature update.
 
 ## Rule 9: All-Day / Placeholder Time Handling
 
-The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/event-utils.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
+The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond the original "midnight UTC" convention. Treat any event matching `isAllDayEvent()` (in `apps/web/lib/events/classify.ts`) as all-day — surface it in the "Exhibitions & Attractions" section and suppress time display on the card.
 
 - **NO_TIME_SOURCES**: `esplanade`, `natgallery`, `sportshub`, `visitsg`, `onepa` (plus `sistic` for the all-day check).
 - **Placeholder shapes recognised** (any one is enough to be considered all-day):
   - `start_time` is **SGT** midnight — long-standing convention. Use `isSGTMidnight()` from `@sg-today/types` (`getUTCHours()`-based checks are wrong: SGT 00:00 = UTC 16:00).
   - `end_time` is null — covers shapes the scraper has nulled out (e.g. NatGallery JSON-LD with year ≥ 2099 or `start === end` at 08:00 SGT, see `looksLikePlaceholderEnd`).
   - Span ≥ 2 days AND not recurring — multi-day exhibitions whose CMS stamps a placeholder hour like 08:00 because the real meaning is "open during museum hours" (the visitsg pattern: Tchang Ju Chi, Peacock Power, GARDEN OF SENSES, Pokémon Day-to-Night).
-- **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day.
+- **A `sportshub` or `visitsg` event of one or two days is not all-day**, though it starts at SGT midnight (#261): it is an event of that day whose time nobody gives. It is listed with the day's events, and its card prints the date alone ("Thu, 31 Dec"). On today's page it stands in the part of the day that is now, because "Early Birds" is called ended from noon on; on the page of another day it stands in "Early Birds".
+- **Recurring events are excluded** from the all-day classification: their occurrence rows carry real times. NatGallery's "Highlights of the Gallery", "Building Highlights", "DBS Singapore Gallery Highlights" are recurring weekly tours and must keep their parsed time-of-day. So are the festival programmes whose page gives hours (#864), but an installation that is open every day is one row, as an exhibition.
 - For SISTIC: if start_time is SGT midnight after enrichment, assume no time available → hide time.
 - **Validation**: NatGallery / VisitSG / Sports Hub multi-day exhibitions must NOT appear in time-bucketed sections like "Early Birds". They belong in "Exhibitions & Attractions". (Regression history: commit 5ca44b6 broke this; commits `f55b8dc` + `e2b1f42` restored it.)
 
@@ -91,13 +94,16 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 
 - Categories are auto-assigned by multi-layer matching in `categorizeEvent()`:
   1. **Word-boundary keyword regex** (not substring matching) — keywords use `\b` boundaries to avoid false positives (e.g., "art" should not match "start")
-  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., `\btour\b.*\bin singapore\b` for music, `k.?dz` for family)
+  2. **EXTRA_PATTERNS** — complex regex per category for multi-word patterns (e.g., "tour … in Singapore" for music, unless it reads "in Singapore's" with no venue after it; `k.?dz` for family)
   3. **TITLE_ONLY_KEYWORDS** — generic words (`walk`, `run`) match only against title to prevent false matches from description phrases like "will walk through a demo"
   4. **FALSE_POSITIVE_PHRASES** — excluded patterns: `storytime`, `singles night`, `jalan jalan`, `cardio dance`, `dance health`, `perfume making`
+     - `storytime` is stripped so no other table reads it, but family still reads it from the unstripped text (`STRIPPED_KEYWORD_PATTERNS`). Before #348 it sat only in the family table, which runs after the strip, so a storytime-only event fell to `others`
+     - `world-class` / `high-class` (any dash, no-break space or run of whitespace between the words) and `top-class` / `first-class` (dash only) are praise, not a class: without the strip, `\bclass\b` filed rugby and concerts under workshops (#260). A spaced "first class" or "top class" stays, because "your first class is free" and "join our top class" are real classes
   5. **Source-aware defaults** — gbtb/natgallery events default to "arts"; sistic/sportshub events with "tour"/"live" in title get "music" added
   6. **Description price detection** — scans description for `$XX`, `SGD XX`, `fee: $XX` patterns to prevent false "free" tagging
-  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`)
-- **DeepSeek category fix** (`category-fix.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
+     - An event with `is_free: false` or a price above 0 never gets "free", also when its text says "complimentary" or "free admission for children" (#813)
+  7. **Text normalization** — punctuation inside words stripped before matching (`K!DZ` -> `KDZ`); an `@` or an HTML entity between two words becomes a space or its apostrophe (`Yoga@Bishan`, `Children&rsquo;s`)
+- **DeepSeek category fix** (`category-batch.ts`): post-scrape step detects suspicious events ("others" as sole non-free category, sistic/sportshub with only "arts") and sends them in batches of 20 to DeepSeek for reclassification using world knowledge. Reduced "others" category by 48%
 - `is_free` field is still set by the categorizer for database queries, but "Free" is not a frontend filter tab
 - `conference`, `summit`, `symposium` are NOT workshop keywords (these are large events, categorized as "others")
 - `meditation` and `meditate` are workshop keywords (not sports)
@@ -114,7 +120,7 @@ The placeholder shapes a NO_TIME_SOURCES event can arrive in have grown beyond t
 - Detection: `start_time` is more than 24 hours before current time → event is "long-running"
 - For long-running events with `end_time` still in the future: display in current time-of-day section, show daily time only
 - Date prefix (e.g., "Sat, 5 Apr · ") is only shown for future events that start on a different day than today
-- This rule applies to all date filter views (Today, Tomorrow, Weekend, Week)
+- This rule applies to the views of one day (Today, Tomorrow). Weekend, This Week, Next Week and a custom range print the start date on every timed card, because a long-running row sits under the first day of the view, which is not the day it started (ba658a43, #642)
 
 ## Validation Checklist
 
@@ -131,16 +137,16 @@ Run after every scraper change:
 9. Check OnePA for dead URLs (404s) — tag as dead_link
 10. Sold out events appear at bottom, not top
 11. Cross-source dedup: max 5-10 true duplicates per run
-12. Long-running events (started > 1 day ago) must NOT show start date prefix on card
+12. In the Today and Tomorrow views, long-running events (started > 1 day ago) must NOT show start date prefix on card
 
 ## Known Limitations
 
 - OnePA: API does not return images — gradient placeholders used
 - Esplanade: anchor scan extracts dates only, no specific times
-- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends, and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
+- National Gallery: switched from `listing.ngs.json` to sitemap + JSON-LD pipeline (commit 5ca44b6) for robots.txt compliance. JSON-LD often carries placeholder timestamps (SGT midnight; year-3000 ends; 08:00 SGT with start === end; 08:00 or 23:59 SGT on both ends of a run). The scraper recovers real schedules for guided-tour-style events from the visible "When:" prose block (`lib/handlers/natgallery-when.ts`), nulls placeholder ends (kept when the "When:" line states the same end date, #429), and caps speculative weekly occurrences at 1 year out (commit e2b1f42).
 - Sports Hub: exhibition events are all-day, no daily time
-- Visit SG: long-running events have no daily time (multi-day events stamped at 08:00 SGT — the frontend recognises these via `isAllDayEvent` Rule 9)
+- Visit SG: a card gives days and no time, so its row starts and ends at SGT midnight (#261). Rows last written before that change say 08:00 SGT; the frontend recognises the multi-day ones via `isAllDayEvent` Rule 9. A card of one or two days is an event of that day, not an exhibition (Rule 9)
 - SISTIC: ~200 events have no time after detail API enrichment
 - Mandai: Cloudflare blocks automated fetch — requires agent-browser
-- Sentosa: APIM API returns 500 — JSS_STATE fallback may also fail
+- Sentosa: APIM API refuses unsigned requests (500 in a 200), so events come from the sitemap's event pages. A page has no GUID: a new event is stored under its slug (with a number after it when another row has that id), an older one keeps its GUID
 - ActiveSG: HubSpot API requires browser context — no automated scraping

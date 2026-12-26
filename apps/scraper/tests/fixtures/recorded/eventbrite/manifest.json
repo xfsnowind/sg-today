@@ -1,0 +1,163 @@
+{
+  "exchanges": [
+    {
+      "body": "{\"event_search\":{\"dates\":\"current_future\",\"page_size\":50,\"places\":[\"85632605\"]},\"expand.destination_event\":[\"primary_venue\"]}",
+      "contentType": "application/json",
+      "file": "001-www-eventbriteapi-com-v3-destination-search.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/destination/search/?expand=ticket_availability"
+    },
+    {
+      "body": "{\"event_search\":{\"dates\":\"current_future\",\"page_size\":50,\"q\":\"Singapore\"},\"expand.destination_event\":[\"primary_venue\"]}",
+      "contentType": "application/json",
+      "file": "002-www-eventbriteapi-com-v3-destination-search.json",
+      "method": "POST",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/destination/search/?expand=ticket_availability"
+    },
+    {
+      "contentType": "application/json",
+      "file": "003-www-eventbriteapi-com-v3-media-1198727975.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1198727975/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "004-www-eventbriteapi-com-v3-media-1192260618.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1192260618/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "005-www-eventbriteapi-com-v3-media-1198065225.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1198065225/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "006-www-eventbriteapi-com-v3-media-1195141969.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1195141969/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "007-www-eventbriteapi-com-v3-media-1198379942.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1198379942/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "008-www-eventbriteapi-com-v3-media-1198914729.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1198914729/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "009-www-eventbriteapi-com-v3-media-1192549258.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1192549258/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "010-www-eventbriteapi-com-v3-media-1196782005.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1196782005/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "011-www-eventbriteapi-com-v3-media-1198140293.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1198140293/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "012-www-eventbriteapi-com-v3-media-1191736062.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/media/1191736062/"
+    },
+    {
+      "contentType": "application/json",
+      "file": "013-www-eventbriteapi-com-v3-events-2003386041580.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2003386041580/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "014-www-eventbriteapi-com-v3-events-1999067716353.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/1999067716353/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "015-www-eventbriteapi-com-v3-events-2004884696096.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2004884696096/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "016-www-eventbriteapi-com-v3-events-2002984633959.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2002984633959/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "017-www-eventbriteapi-com-v3-events-2005125752101.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2005125752101/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "018-www-eventbriteapi-com-v3-events-2005529420484.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2005529420484/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "019-www-eventbriteapi-com-v3-events-1999651934766.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/1999651934766/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "020-www-eventbriteapi-com-v3-events-2004018833277.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2004018833277/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "021-www-eventbriteapi-com-v3-events-2004699441996.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2004699441996/?expand=ticket_classes"
+    },
+    {
+      "contentType": "application/json",
+      "file": "022-www-eventbriteapi-com-v3-events-2006361619614.json",
+      "method": "GET",
+      "status": 200,
+      "url": "https://www.eventbriteapi.com/v3/events/2006361619614/?expand=ticket_classes"
+    }
+  ],
+  "note": "Each search's first page with its continuation dropped and object_count set to its results (1,728 and 10,000 as served), so each search reads one page: the place search cut to 8 chosen results, the keyword search to its first 2 results the place search did not return. Media, event and ticket-class responses as served.",
+  "recordedAt": "2026-12-22T15:08:29.913Z",
+  "source": "eventbrite"
+}

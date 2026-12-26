@@ -1,0 +1,128 @@
+{
+  "Meta": {
+    "Page": 2,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 6
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-75935064",
+      "Name": "Zumba Gold (Marsiling Zone 6) - Dec 4,11,18,25 Fri",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "9B87CFDF-EF52-EB11-8144-00155D004F06",
+          "Name": "Marsiling Zone 6 RN",
+          "title": "Marsiling Zone 6 RN"
+        },
+        "OriginalOutlet": {
+          "Id": "9B87CFDF-EF52-EB11-8144-00155D004F06",
+          "Name": "Marsiling Zone 6 RN"
+        },
+        "Event": {
+          "Id": 75935064,
+          "Name": "Zumba Gold (Marsiling Zone 6) - Dec 4,11,18,25 Fri",
+          "CrmID": "47f22ec1-7ce3-41a9-a7ed-24a5c1047a95",
+          "ProductRefCode": "E75935064"
+        },
+        "Venue": "Block 109 Badminton Court, Woodlands St 13 Singapore 730109",
+        "Address": "Woodlands Street 13, Block 109, Singapore",
+        "MapLat": "1.437436",
+        "MapLng": "103.7809763",
+        "StartDate": "2026-12-04T08:30:00+00:00",
+        "EndDate": "2026-12-25T09:30:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "1d2e6476-1759-43ea-b7a2-ed4921db3a9f",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-11-19T09:50:45+00:00",
+        "Modified": "2026-11-19T14:11:34+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Health & Fitness"
+        ],
+        "ProductCode": 75935064,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-11-19T15:04:23.777+00:00",
+        "XmcId": "3f44d9f335d0434a873dd587052c1b63",
+        "LastUpdated": "2026-11-19T15:04:25.279+00:00",
+        "RegistrationOpenDate": "2026-11-19T09:50:45+00:00",
+        "MinPrice": 0,
+        "PriceScheduleIds": [
+          "PA-Event-75935064_606246"
+        ],
+        "TicketEndDate": "2026-12-25T09:30:00+00:00",
+        "MaxPrice": 0
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/zumba-gold-marsiling-zone-6-dec-4-11-18-25-fri-e75935064"
+    },
+    {
+      "ID": "PA-Event-51276276",
+      "Name": "JDRN - Christmas-themed Storyboard Making Workshop",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "DBC334F5-9C0A-EA11-812C-00155D004F03",
+          "Name": "Jade Dew RN",
+          "title": "Jade Dew RN"
+        },
+        "OriginalOutlet": {
+          "Id": "DBC334F5-9C0A-EA11-812C-00155D004F03",
+          "Name": "Jade Dew RN"
+        },
+        "Event": {
+          "Id": 51276276,
+          "Name": "JDRN - Christmas-themed Storyboard Making Workshop",
+          "CrmID": "810f09c7-cc3d-4c81-9277-76a4701e2936",
+          "ProductRefCode": "E51276276"
+        },
+        "Venue": "Jade Dew Residents' Network",
+        "Address": "Singapore 760455",
+        "MapLat": "1.4198869",
+        "MapLng": "103.8442699",
+        "StartDate": "2026-12-25T15:00:00+00:00",
+        "EndDate": "2026-12-25T17:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "e8904bec-6842-47f6-9a54-8a381c6fb5c3",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-12-10T07:37:20+00:00",
+        "Modified": "2026-12-11T08:08:06+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Celebrations & Festivities"
+        ],
+        "ProductCode": 51276276,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-16T18:18:12.764+00:00",
+        "XmcId": "7CABFDF0D4E2484FB5FD5F896FBDF23A",
+        "LastUpdated": "2026-12-16T18:18:15.727+00:00",
+        "RegistrationOpenDate": "2026-12-10T07:37:20+00:00",
+        "MinPrice": 3,
+        "PriceScheduleIds": [
+          "PA-Event-51276276_614810"
+        ],
+        "TicketEndDate": "2026-12-25T17:00:00+00:00",
+        "MaxPrice": 3
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/jdrn-christmas-themed-storyboard-making-workshop-e51276276"
+    }
+  ]
+}

@@ -9,8 +9,10 @@ export default defineConfig({
     // here so existing single-call tests run instantly. The dedicated
     // throttle tests (tests/lib/deepseek-throttle.test.ts) override this
     // per-test to assert the gate behaviour.
+    // `pauseBetweenPages` waits half a second between two pages of a long walk.
     env: {
       DEEPSEEK_MIN_INTERVAL_MS: "0",
+      SCRAPER_PAGE_PAUSE_MS: "0",
     },
     // The social render tests rasterise SVG and calibrate fonts, and the first
     // call in a file pays the warm-up. Alone that is ~2-3s. Under the full
@@ -29,7 +31,7 @@ export default defineConfig({
         "src/social/legacy/scripts/**",
         "src/index.ts",
         "src/audit.ts",
-        "src/lib/supabase.ts",
+        "src/lib/store/supabase.ts",
       ],
     },
   },

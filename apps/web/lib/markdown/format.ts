@@ -1,9 +1,21 @@
 import type { Event, Venue } from "@sg-today/types";
-import { isSGTMidnight, sgtDayOf } from "@sg-today/types";
+import {
+  currencyPrefix,
+  eventLastDay,
+  isDateOnlyEnd,
+  isSGTMidnight,
+  paidBesideFree,
+  sgtDayOf,
+  sgtParts,
+} from "@sg-today/types";
+import { isAllDayEvent, PLACEHOLDER_HOUR_THRESHOLD } from "@/lib/events/classify";
 import { prettySourceName } from "@/lib/source-utils";
 
 const SGT = "Asia/Singapore";
 const MAX_DESCRIPTION_CHARS = 400;
+
+/** A timed event this long that ends on another day is a run, not a night out (#752). */
+const RUN_MIN_MS = 18 * 60 * 60 * 1000;
 
 const dateFormatter = new Intl.DateTimeFormat("en-GB", {
   timeZone: SGT,
@@ -44,9 +56,17 @@ function sgtDateString(iso: string): string {
   return sgtDayOf(new Date(iso));
 }
 
+function minuteOfDay(iso: string): number {
+  const { hour, minute } = sgtParts(new Date(iso).getTime());
+  return hour * 60 + minute;
+}
+
+/** A tag has a letter right after its `<`. `< SILENCE >` is part of a title (#737). */
+const HTML_TAG = /<\/?[a-z][^>]*>|<!--[\s\S]*?-->/gi;
+
 function stripHtml(text: string): string {
   return text
-    .replace(/<[^>]+>/g, "")
+    .replace(HTML_TAG, " ")
     .replace(/&nbsp;/g, " ")
     .replace(/&amp;/g, "&")
     .replace(/&lt;/g, "<")
@@ -56,6 +76,9 @@ function stripHtml(text: string): string {
     .replace(/\s+/g, " ")
     .trim();
 }
+
+/** `# ` to `###### ` in front of a description. It is one line here, so all of it was a heading (#762). */
+const HEADING_MARKS = /^(?:#{1,6}(?:\s+|$))+/;
 
 function trimDescription(text: string): string {
   if (text.length <= MAX_DESCRIPTION_CHARS) return text;
@@ -70,15 +93,18 @@ function trimDescription(text: string): string {
 
 export function formatPriceLine(event: Event): string {
   if (event.is_free) return "Free";
+  const paidPrice = paidBesideFree(event);
+  const $ = currencyPrefix(event.currency, "S$");
+  if (paidPrice !== null) return `Free – ${$}${paidPrice}`;
   const { price_min: lo, price_max: hi } = event;
   if (lo == null && hi == null) return "";
   if (lo != null && hi != null) {
-    if (lo === hi) return `S$${lo}`;
-    return `S$${lo}–S$${hi}`;
+    if (lo === hi) return `${$}${lo}`;
+    return `${$}${lo}–${$}${hi}`;
   }
-  if (lo != null) return `From S$${lo}`;
+  if (lo != null) return `From ${$}${lo}`;
   // Only price_max present → describe as upper bound
-  return `Up to S$${hi}`;
+  return `Up to ${$}${hi}`;
 }
 
 export function formatVenueLine(venue: Venue | null | undefined): string {
@@ -94,57 +120,64 @@ export function formatVenueLine(venue: Venue | null | undefined): string {
  * day alone, like a past one-off.
  */
 export function formatWhenLine(
-  event: Event & { occurrence_date?: string },
+  event: Event,
   { allDay = false }: { allDay?: boolean } = {},
 ): string {
-  // Recurring events expose the matched session date via occurrence_date.
-  // Use it as the source of truth for "when" — the event's start_time is the
-  // template, not the actual session.
-  if (event.occurrence_date) {
-    const iso = `${event.occurrence_date}T00:00:00+08:00`;
-    return dateFormatter.format(new Date(iso));
-  }
-
   const startMidnight = isSGTMidnight(event.start_time);
-  const endMidnight = event.end_time ? isSGTMidnight(event.end_time) : false;
+  const dateOnlyEnd = isDateOnlyEnd(event);
   const startDay = sgtDateString(event.start_time);
-  const endDay = event.end_time ? sgtDateString(event.end_time) : startDay;
-  // Postgres-style end is exclusive: next-day 00:00 SGT means "runs through
-  // the previous day".
-  const lastDay =
-    event.end_time && endMidnight
-      ? sgtDayOf(new Date(new Date(event.end_time).getTime() - 1))
-      : endDay;
+  const lastDay = eventLastDay(event);
 
-  if ((startMidnight && endMidnight && startDay !== endDay) || (allDay && lastDay > startDay)) {
+  const isRun =
+    event.end_time != null &&
+    lastDay > startDay &&
+    (allDay ||
+      dateOnlyEnd ||
+      new Date(event.end_time).getTime() - new Date(event.start_time).getTime() >= RUN_MIN_MS);
+
+  if (isRun) {
     // Long runs cross years: OUTBOUND read "26 May → 26 May" for 2025–2030.
     const formatter =
       startDay.slice(0, 4) === lastDay.slice(0, 4) ? dateNoWeekdayFormatter : dateWithYearFormatter;
     const format = (day: string) => formatter.format(new Date(`${day}T00:00:00+08:00`));
-    return `${format(startDay)} → ${format(lastDay)}`;
+    const range = `${format(startDay)} → ${format(lastDay)}`;
+    if (allDay || startMidnight) return range;
+    const [from, to] = [event.start_time, event.end_time!].map(minuteOfDay);
+    if (isAllDayEvent(event) && from < PLACEHOLDER_HOUR_THRESHOLD * 60) return range;
+    // The hours alone, never "daily": no source tells on which weekdays. An end
+    // clock before the start clock stays out: the last day has other hours, as a
+    // matinee after the first night does.
+    const start = formatTime(event.start_time);
+    return `${range} · ${to > from ? `${start}–${formatTime(event.end_time!)}` : start}`;
   }
 
   const dayStr = dateFormatter.format(new Date(event.start_time));
 
-  if (startMidnight && (!event.end_time || endMidnight)) {
+  if (startMidnight && (!event.end_time || dateOnlyEnd)) {
     return `${dayStr} · all day`;
   }
 
   const startTime = formatTime(event.start_time);
-  if (event.end_time && startDay === endDay) {
+  if (event.end_time && !dateOnlyEnd && startDay === sgtDateString(event.end_time)) {
     return `${dayStr} · ${startTime}–${formatTime(event.end_time)}`;
   }
   return `${dayStr} · ${startTime}`;
 }
 
-export function formatEventCard(
-  event: Event & { occurrence_date?: string },
-  options: { allDay?: boolean } = {},
-): string {
-  const lines: string[] = [`### ${event.title}`, ""];
+export function formatEventCard(event: Event, options: { allDay?: boolean } = {}): string {
+  // A heading ends at a line break, and a meetup title can have some.
+  const title = event.title.replace(/\s*[\r\n]\s*/g, " ");
+  const lines: string[] = [`### ${title}`, ""];
 
   const when = formatWhenLine(event, options);
   if (when) lines.push(`- **When:** ${when}`);
+
+  // /concerts lists a run once, at its next performance (#506).
+  const later = (event._upcoming_performances ?? []).slice(1);
+  if (later.length > 0) {
+    const dates = later.map((performance) => formatWhenLine({ ...event, ...performance }));
+    lines.push(`- **Also on:** ${dates.join("; ")}`);
+  }
 
   const where = formatVenueLine(event.venue ?? null);
   if (where) lines.push(`- **Where:** ${where}`);
@@ -172,7 +205,7 @@ export function formatEventCard(
   }
 
   if (event.description) {
-    const cleaned = stripHtml(event.description);
+    const cleaned = stripHtml(event.description).replace(HEADING_MARKS, "");
     if (cleaned) {
       lines.push("");
       lines.push(trimDescription(cleaned));

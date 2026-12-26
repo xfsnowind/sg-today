@@ -1,0 +1,18 @@
+=== a good day
+upsertEvents: 1, 2
+persistPendingOccurrences of meetup: 1 (0 sessions)
+returns {"found":2,"created":2,"updated":0}
+
+=== no event in the listing
+upsertEvents: none
+returns {"found":0,"created":0,"updated":0}
+
+=== the listing read in part
+upsertEvents: 1
+persistPendingOccurrences of meetup: 1 (0 sessions)
+returns {"found":1,"created":1,"updated":0}
+
+=== the upsert fails
+upsertEvents: 1, 2
+persistPendingOccurrences of meetup: 1 (0 sessions)
+throws UpsertEventsError: upsertEvents failed: no

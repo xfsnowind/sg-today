@@ -1,46 +1,32 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
-  supabase: {
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            single: async () => ({ data: { id: "fake-id" } }),
-          }),
-        }),
-      }),
-    }),
-  },
-}));
-vi.mock("../../src/lib/upsert.js", () => ({
+// The real card parsers, parseMandaiDateLabels, event filter and
+// categorisation run; only the database (the in-memory fake) and the write are
+// stood in for.
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
-}));
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("family"),
-}));
-vi.mock("../../src/lib/handlers/mandai.js", () => ({
-  parseMandaiDateLabels: vi.fn((dateLabels: string | string[] | undefined) => {
-    if (!dateLabels) return null;
-    const label = Array.isArray(dateLabels) ? dateLabels[0] : dateLabels;
-    if (!label) return null;
-    return {
-      start_time: "2026-04-19T16:00:00.000Z",
-      end_time: null,
-      is_recurring: false,
-      raw_date_text: label,
-    };
-  }),
-  handle: vi.fn(() => null),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
-import { hasEscalatedHealth, type ScrapeDigest } from "../../src/lib/email.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
+import {
+  drainStructureWarnings,
+  resetStructureWarnings,
+} from "../../src/lib/health/structure-warnings.js";
+import { hasEscalatedHealth } from "../../src/lib/digest/health-summary.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
 import {
   scrapeMandai,
   slugify,
@@ -51,12 +37,40 @@ import {
 function makeMandaiCard(overrides: Record<string, unknown> = {}) {
   return {
     title: "Night Safari Experience",
-    dateLabels: "2026-04-20",
+    dateLabels: "20 Apr 2026",
     image: { src: "/content/dam/mandai/night-safari.jpg", alt: "Night Safari" },
     ctaLink: "/en/night-safari/events/night-experience",
     shortDescription: "<p>An exciting nighttime adventure</p>",
     ...overrides,
   };
+}
+
+/**
+ * The live listing's markup (`<li class="card-item">`, 2026-10-22 on), one
+ * card per entry, padded past the short-body guard.
+ */
+function makeCardsHtml(cards: Record<string, unknown>[]) {
+  const li = (c: Record<string, unknown>) => {
+    const title = c.title as string | undefined;
+    const image = c.image as { src: string; alt?: string } | undefined;
+    return `
+      <li class="card-item col-md-4"${title ? ` data-sort-title="${title}"` : ""}>
+        <article class="card-item__wrapper">
+          ${image ? `<div class="card-item__image"><img src="${image.src}" alt="${image.alt ?? ""}"/></div>` : ""}
+          <div class="card-item__content">
+            <p class="card-item__title">${title ?? ""}</p>
+            <div class="card-item__info">
+              <div class="card-item__info-date"><span class="sr-only">Date:</span>${c.dateLabels}</div>
+            </div>
+            <div class="card-item__info-description body-text3">${c.shortDescription ?? ""}</div>
+            ${c.ctaLink ? `<div class="card-item__info-link"><a href="${c.ctaLink}">Find out more</a></div>` : ""}
+          </div>
+        </article>
+      </li>`;
+  };
+  return `<html><body><ul class="md-dining-outlet-cards-listing row">${cards.map(li).join("")}</ul>
+    ${"<p>padding</p>".repeat(50)}
+  </body></html>`;
 }
 
 function makeMandaiHtml(cards: Record<string, unknown>[], useCardList = true) {
@@ -74,6 +88,13 @@ function makeMandaiHtml(cards: Record<string, unknown>[], useCardList = true) {
 describe("scrapeMandai", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    db.reset();
+    // Before every card's date below.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-04-01T04:00:00Z"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it("decodes numeric HTML entities like '&#34;' (real-world Mandai output)", async () => {
@@ -100,17 +121,17 @@ describe("scrapeMandai", () => {
     expect(inserted[0].title).toBe("Night Safari Experience");
   });
 
-  it("scrapes events from data-props with cardList", async () => {
+  it("scrapes events from the card listing", async () => {
     const card1 = makeMandaiCard();
     const card2 = makeMandaiCard({
       title: "Zoo Day Out",
-      dateLabels: "2026-05-01",
+      dateLabels: "1 May 2026",
       image: { src: "/content/dam/mandai/zoo.jpg" },
       ctaLink: "/en/zoo/events/zoo-day",
       shortDescription: "Fun day at the zoo",
     });
 
-    const html = makeMandaiHtml([card1, card2]);
+    const html = makeCardsHtml([card1, card2]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -133,6 +154,11 @@ describe("scrapeMandai", () => {
     expect(evt1.is_free).toBe(false);
     expect(evt1.image_url).toBe("https://www.mandai.com/content/dam/mandai/night-safari.jpg");
     expect(evt1.source_url).toBe("https://www.mandai.com/en/night-safari/events/night-experience");
+    // The real date parser reads the card's label.
+    expect(evt1.raw_date_text).toBe("20 Apr 2026");
+    expect(evt1.start_time).toBe("2026-04-19T16:00:00.000Z");
+    expect(evt1.end_time).toBeNull();
+    expect(evt1.description).toBe("An exciting nighttime adventure");
 
     // Verify second event
     const evt2 = insertedEvents[1];
@@ -176,7 +202,7 @@ describe("scrapeMandai", () => {
     const card = makeMandaiCard({
       ctaLink: "/en/zoo/events/special",
     });
-    const html = makeMandaiHtml([card]);
+    const html = makeCardsHtml([card]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -193,7 +219,7 @@ describe("scrapeMandai", () => {
     const card = makeMandaiCard({
       ctaLink: "https://tickets.mandai.com/event/123",
     });
-    const html = makeMandaiHtml([card]);
+    const html = makeCardsHtml([card]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -242,18 +268,6 @@ describe("scrapeMandai", () => {
     expect(upsertEvents).not.toHaveBeenCalled();
   });
 
-  it("returns zeros on 403 Cloudflare protection", async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      status: 403,
-    });
-
-    const result = await scrapeMandai();
-
-    expect(result).toEqual({ found: 0, created: 0, updated: 0 });
-    expect(upsertEvents).not.toHaveBeenCalled();
-  });
-
   // A blocked listing must still reach the digest: heritage's CloudFront 403
   // read as "0 events" for 41 days. Still a zero, not a throw.
   for (const status of [403, 429]) {
@@ -264,6 +278,7 @@ describe("scrapeMandai", () => {
       const result = await scrapeMandai();
 
       expect(result).toEqual({ found: 0, created: 0, updated: 0 });
+      expect(upsertEvents).not.toHaveBeenCalled();
       expect(drainFetchFailures()).toEqual([
         expect.objectContaining({ source: "mandai", status, count: 1 }),
       ]);
@@ -306,7 +321,7 @@ describe("scrapeMandai", () => {
   it("skips cards without a title", async () => {
     const noTitle = makeMandaiCard({ title: undefined });
     const valid = makeMandaiCard({ title: "Valid Event" });
-    const html = makeMandaiHtml([noTitle, valid]);
+    const html = makeCardsHtml([noTitle, valid]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -320,9 +335,86 @@ describe("scrapeMandai", () => {
     expect(insertedEvents[0].title).toBe("Valid Event");
   });
 
+  // #594: one bad day must not cost the event its other sessions, nor put a
+  // card on a day its label does not name, and the digest names each bad day.
+  it("writes only the days of a date label that are on the calendar", async () => {
+    resetStructureWarnings();
+    const html = makeCardsHtml([
+      makeMandaiCard({ title: "Keeper Talk", dateLabels: "28, 29 &amp; 30 Feb 2027" }),
+      makeMandaiCard({ title: "Night Walk", dateLabels: "31 Feb 2027" }),
+    ]);
+    mockFetch.mockResolvedValueOnce({ ok: true, text: () => Promise.resolve(html) });
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(vi.mocked(upsertEvents).mock.calls[0][0]).toEqual([
+      expect.objectContaining({
+        title: "Keeper Talk",
+        start_time: "2027-02-27T16:00:00.000Z",
+        end_time: "2027-02-27T16:00:00.000Z",
+        _pendingOccurrences: [{ date: "2027-02-28" }],
+      }),
+    ]);
+    const structureWarnings = drainStructureWarnings();
+    expect(structureWarnings.map((w) => `${w.detail.split(",")[0]} | ${w.sample}`)).toEqual([
+      '"29 Feb 2027" is not on the calendar | 28, 29 & 30 Feb 2027',
+      '"30 Feb 2027" is not on the calendar | 28, 29 & 30 Feb 2027',
+      '1 of 2 cards have no readable date label | Night Walk: "31 Feb 2027"',
+    ]);
+    const health = { failedSources: [], structureWarnings };
+    expect(hasEscalatedHealth(health as unknown as ScrapeDigest["health"])).toBe(false);
+  });
+
+  const undatedLines = async (labels: Array<string | undefined>) => {
+    resetStructureWarnings();
+    const cards = labels.map((dateLabels, i) =>
+      makeMandaiCard({ title: `Show ${i + 1}`, ...(dateLabels ? { dateLabels } : {}) }),
+    );
+    mockFetch.mockResolvedValueOnce({
+      ok: true,
+      text: () => Promise.resolve(makeCardsHtml(cards)),
+    });
+    await scrapeMandai();
+    const structureWarnings = drainStructureWarnings();
+    const health = { failedSources: [], structureWarnings } as unknown as ScrapeDigest["health"];
+    return { lines: structureWarnings, escalated: hasEscalatedHealth(health) };
+  };
+
+  // The parser cannot tell the digest which card it was, and two cards with the
+  // same bad day were one line that named the first.
+  it("names every card it does not write because its date label cannot be read", async () => {
+    const good = "1 May 2027";
+    const { lines, escalated } = await undatedLines([
+      good,
+      "31 Apr 2027",
+      good,
+      "3rd May 2027",
+      good,
+    ]);
+    expect(lines).toEqual([
+      expect.objectContaining({
+        source: "mandai",
+        detail: "2 of 5 cards have no readable date label, so this run did not write them",
+        sample: 'Show 2: "31 Apr 2027"; Show 4: "3rd May 2027"',
+      }),
+    ]);
+    expect(escalated).toBe(false);
+  });
+
+  it("escalates when more than half of the cards have no readable date label", async () => {
+    const { lines, escalated } = await undatedLines([
+      "1 May 2027",
+      "May 2nd, 2027",
+      "May 3rd, 2027",
+    ]);
+    expect(lines).toHaveLength(1);
+    expect(lines[0].detail).toMatch(/^2 of 3 cards .* more than half, so the date format likely/);
+    expect(escalated).toBe(true);
+  });
+
   it("handles cards without ctaLink — falls back to events listing page", async () => {
     const card = makeMandaiCard({ title: "No Link Event", ctaLink: undefined });
-    const html = makeMandaiHtml([card]);
+    const html = makeCardsHtml([card]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -337,6 +429,8 @@ describe("scrapeMandai", () => {
     expect(insertedEvents[0].ticket_url).toBe(fallback);
   });
 
+  // data-props only: on the card template a card with no title is no card, and
+  // a page of them is a parse failure (thrown above).
   it("returns zeros when all cards have no title (inserts empty after loop)", async () => {
     const noTitle1 = makeMandaiCard({ title: undefined });
     const noTitle2 = makeMandaiCard({ title: undefined });
@@ -358,7 +452,7 @@ describe("scrapeMandai", () => {
     // length guard now throws (see the behaviour-change tests above).
     mockFetch.mockResolvedValueOnce({
       ok: true,
-      text: () => Promise.resolve(makeMandaiHtml([makeMandaiCard()])),
+      text: () => Promise.resolve(makeCardsHtml([makeMandaiCard()])),
     });
 
     await scrapeMandai();
@@ -374,7 +468,7 @@ describe("scrapeMandai", () => {
       title: "Event With HTML",
       shortDescription: "<p>This is <strong>bold</strong> text</p>",
     });
-    const html = makeMandaiHtml([card]);
+    const html = makeCardsHtml([card]);
 
     mockFetch.mockResolvedValueOnce({
       ok: true,
@@ -384,8 +478,7 @@ describe("scrapeMandai", () => {
     await scrapeMandai();
 
     const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].description).not.toContain("<p>");
-    expect(insertedEvents[0].description).not.toContain("<strong>");
+    expect(insertedEvents[0].description).toBe("This is bold text");
   });
 });
 

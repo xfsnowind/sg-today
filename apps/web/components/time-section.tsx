@@ -2,14 +2,13 @@
 
 import { useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import type { Event } from "@sg-today/types";
-import { TIME_SECTIONS } from "@sg-today/types";
+import { TIME_SECTIONS, type DateView, type Event } from "@sg-today/types";
 import { trackEvent } from "@sg-today/analytics";
 import type { Locale } from "@/i18n/routing";
 import { EventGrid } from "./event-grid";
-import { compareForDisplay, getSingaporeHour, isAllDayEvent } from "@/lib/event-utils";
+import { cardSections, dayAfter, hasDaySections, orderCards } from "@/lib/events/sections";
 import { localeToBCP47 } from "@/lib/format-date";
-import { useNow } from "@/lib/render-clock";
+import { useRenderClock } from "@/lib/render-clock";
 
 const DEFAULT_VISIBLE = 10; // 5 rows of 2 columns
 
@@ -17,6 +16,7 @@ function CollapsibleSection({
   icon,
   label,
   events,
+  total,
   isPast,
   dateFilter,
   priorityCount = 0,
@@ -25,8 +25,10 @@ function CollapsibleSection({
   icon: string;
   label: string;
   events: Event[];
+  /** Events of the section, those that are not in `events` yet included. */
+  total: number;
   isPast: boolean;
-  dateFilter?: string;
+  dateFilter?: DateView;
   priorityCount?: number;
   markEnded?: boolean;
 }) {
@@ -39,24 +41,14 @@ function CollapsibleSection({
   // marked ended: `isPast` already dims it to 60% and badges the heading, and a
   // second grey layer per card compounds to ~0.42 opacity.
   const dimEnded = markEnded && !isPast;
-  // Imaged cards first, sold out last, ended (when marked) last of all; stable
-  // so each tier stays chronological. The order and each card's Ended badge
-  // read the same render clock (lib/render-clock.tsx), so a prerendered page
-  // sorts at hydration exactly as its HTML did, and both move together on the
-  // clock's 10-minute tick.
-  const now = useNow();
-  const sorted = useMemo(
-    () => [...events].sort((a, b) => compareForDisplay(a, b, dimEnded ? now.getTime() : undefined)),
-    [events, dimEnded, now],
-  );
-  const visible = expanded ? sorted : sorted.slice(0, DEFAULT_VISIBLE);
-  const hasMore = events.length > DEFAULT_VISIBLE;
-  const hiddenCount = events.length - DEFAULT_VISIBLE;
+  const visible = expanded ? events : events.slice(0, DEFAULT_VISIBLE);
+  const hasMore = total > DEFAULT_VISIBLE;
+  const hiddenCount = total - DEFAULT_VISIBLE;
 
   const toggle = (surface: "top" | "bottom") => {
     trackEvent("time_section_expand", {
       section: label,
-      total_events: events.length,
+      total_events: total,
       was_expanded: expanded,
       surface,
     });
@@ -95,9 +87,7 @@ function CollapsibleSection({
         <h2 className="font-[family-name:var(--font-display)] font-extrabold text-2xl sm:text-3xl tracking-tight text-[var(--color-text-primary)]">
           <span className="mr-2">{icon}</span>
           {label}
-          <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">
-            {events.length}
-          </span>
+          <span className="ml-3 text-base font-normal text-[var(--color-text-muted)]">{total}</span>
           {isPast && (
             <span className="ml-3 text-xs font-medium px-2.5 py-1 rounded-full bg-gray-100 text-[var(--color-text-muted)] align-middle">
               {t("ended")}
@@ -111,7 +101,7 @@ function CollapsibleSection({
             aria-controls={gridId}
             className="text-sm font-medium text-[var(--color-orange)] hover:text-[var(--color-orange-light)] transition-colors cursor-pointer"
           >
-            {expanded ? t("showLess") : t("viewAll", { count: events.length })}
+            {expanded ? t("showLess") : t("viewAll", { count: total })}
           </button>
         )}
       </div>
@@ -153,35 +143,19 @@ function CollapsibleSection({
   );
 }
 
-/** Whether a section should show "Ended" badge — only for today's events */
-export function isSectionEnded(
-  dateFilter: string,
-  sectionEndHour: number,
-  currentHour: number,
-): boolean {
-  return dateFilter === "today" && sectionEndHour <= currentHour;
-}
-
 function formatDateLabel(
   dateKey: string,
   todayLabel: string,
   tomorrowLabel: string,
   locale: Locale,
-  mockNow?: Date,
+  now: Date,
 ): string {
-  const [year, month, day] = dateKey.split("-").map(Number);
-  const d = new Date(year, month - 1, day);
-  const now = mockNow ?? new Date();
-  const sgt = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Singapore" }));
-  const todayStr = `${sgt.getFullYear()}-${String(sgt.getMonth() + 1).padStart(2, "0")}-${String(sgt.getDate()).padStart(2, "0")}`;
-  const tomorrow = new Date(sgt);
-  tomorrow.setDate(tomorrow.getDate() + 1);
-  const tomorrowStr = `${tomorrow.getFullYear()}-${String(tomorrow.getMonth() + 1).padStart(2, "0")}-${String(tomorrow.getDate()).padStart(2, "0")}`;
-
-  if (dateKey === todayStr) return todayLabel;
-  if (dateKey === tomorrowStr) return tomorrowLabel;
+  if (dateKey === dayAfter(now, 0)) return todayLabel;
+  if (dateKey === dayAfter(now, 1)) return tomorrowLabel;
 
   // zh: "周六，6月14日"; en: "Saturday, 14 Jun".
+  const [year, month, day] = dateKey.split("-").map(Number);
+  const d = new Date(year, month - 1, day);
   const tag = localeToBCP47(locale);
   const weekday = d.toLocaleDateString(tag, { weekday: "long" });
   const dayMonth = d.toLocaleDateString(tag, { day: "numeric", month: "short" });
@@ -207,62 +181,17 @@ function getDayIcon(dateKey: string, isToday: boolean, isTomorrow: boolean): str
   return DAY_ICONS[weekday] ?? "📅";
 }
 
-function getSGTDateKey(dateStr: string): string {
-  return new Date(dateStr)
-    .toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" })
-    .replace(/\//g, "-");
-}
-
-/**
- * For multi-day filters, return the SGT date string (YYYY-MM-DD) that marks
- * the start of the visible range. Events whose start_time falls before this
- * boundary should be bucketed under this date, not their actual start date.
- * Returns null when no clamp applies (e.g., today, tomorrow, past).
- */
-export function getRangeStartDateKey(dateFilter: string, mockNow?: Date): string | null {
-  if (dateFilter !== "weekend" && dateFilter !== "week" && dateFilter !== "next-week") {
-    return null;
-  }
-  const now = mockNow ?? new Date();
-  const sgtDateStr = now.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" });
-  const dow = new Date(sgtDateStr + "T12:00:00+08:00").getUTCDay();
-  const sod = new Date(sgtDateStr + "T00:00:00+08:00");
-
-  const addDays = (d: Date, n: number) => {
-    const c = new Date(d);
-    c.setDate(c.getDate() + n);
-    return c;
-  };
-  const toKey = (d: Date) =>
-    d.toLocaleDateString("en-CA", { timeZone: "Asia/Singapore" }).replace(/\//g, "-");
-
-  if (dateFilter === "weekend") {
-    if (dow === 0) return toKey(sod); // Sunday: today
-    if (dow === 6) return toKey(sod); // Saturday: today
-    return toKey(addDays(sod, 6 - dow)); // weekday: this Saturday
-  }
-  // week / next-week — Mon of (this | next) week, BUT for the current week
-  // we clamp to max(today, Monday) so we don't render a "Monday" section on
-  // Wed/Thu/Fri (those days are already past). next-week always lives in the
-  // future so no clamp is needed.
-  const daysSinceMon = (dow - 1 + 7) % 7;
-  const thisMon = addDays(sod, -daysSinceMon);
-  if (dateFilter === "next-week") return toKey(addDays(thisMon, 7));
-  const todayKey = toKey(sod);
-  const monKey = toKey(thisMon);
-  return todayKey > monKey ? todayKey : monKey;
-}
-
 export function TimeSections({
   events,
+  leftOut = {},
   dateFilter = "today",
-  mockNow,
   rangeStartKey,
   markEnded = false,
 }: {
   events: Event[];
-  dateFilter?: string;
-  mockNow?: Date;
+  /** How many events of each section to count that are not in `events`, by the section's id. */
+  leftOut?: Record<string, number>;
+  dateFilter?: DateView;
   /**
    * Show events that have already finished as visibly over (greyed, "Ended")
    * instead of assuming every row is attendable. Set when a search is active —
@@ -282,116 +211,42 @@ export function TimeSections({
   const locale = useLocale() as Locale;
   const todayLabel = t("today");
   const tomorrowLabel = t("tomorrow");
-  // Every "now" below — the current-hour section cut, Today/Tomorrow labels,
-  // the weekend/week clamp — reads the render clock: a prerendered page must
+  // Every "now" here reads the render clock: a prerendered page must sort and
   // bucket identically at hydration and in its HTML (lib/render-clock.tsx).
-  const clock = useNow();
-  const now = mockNow ?? clock;
-  const currentHour = getSingaporeHour(now.toISOString());
-  const isMultiDay =
-    dateFilter === "weekend" ||
-    dateFilter === "week" ||
-    dateFilter === "next-week" ||
-    dateFilter === "past" ||
-    dateFilter === "range";
+  const { now, live } = useRenderClock();
 
-  const timeSections = useMemo(() => {
-    if (isMultiDay) return [];
+  // Sorted here and not where the events are read: the HTML's list and the one the browser
+  // reads hours later get one order at one clock, so no card moves when the second arrives.
+  // `now` is left out of the dependencies on purpose. Sorted again on each tick of the
+  // clock, a card whose event had just ended left its place while someone read it (#855).
+  const cards = useMemo(
+    () => orderCards(events, dateFilter, { now, from: rangeStartKey, endedLast: markEnded }),
+    [events, dateFilter, rangeStartKey, markEnded, live],
+  );
+  const sections = useMemo(
+    () => cardSections(cards, dateFilter, { now, from: rangeStartKey }),
+    [cards, dateFilter, now, rangeStartKey],
+  );
+  if (sections.length === 0) return null;
 
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
-
-    const showEnded = dateFilter === "today";
-    const labelByTimeSection = {
-      morning: t("morning"),
-      afternoon: t("afternoon"),
-      evening: t("evening"),
-    } as const;
-    const result = TIME_SECTIONS.map((section) => {
-      const sectionEvents = timedEvents.filter((e) => {
-        const hour = getSingaporeHour(e.start_time);
-        return hour >= section.startHour && hour < section.endHour;
-      });
-      return { ...section, label: labelByTimeSection[section.id], events: sectionEvents };
-    }).filter((s) => s.events.length > 0);
-
-    if (showEnded) {
-      result.sort((a, b) => {
-        const aIsPast = a.endHour <= currentHour;
-        const bIsPast = b.endHour <= currentHour;
-        if (aIsPast !== bIsPast) return aIsPast ? 1 : -1;
-        return a.startHour - b.startHour;
-      });
+  const headingOf = (id: string) => {
+    if (hasDaySections(dateFilter)) {
+      const label = formatDateLabel(id, todayLabel, tomorrowLabel, locale, now);
+      return { label, icon: getDayIcon(id, label === todayLabel, label === tomorrowLabel) };
     }
-
-    return result;
-  }, [events, currentHour, dateFilter, isMultiDay, t]);
-
-  const dateSections = useMemo(() => {
-    if (!isMultiDay) return [];
-
-    const timedEvents = events.filter((e) => !isAllDayEvent(e));
-    // Events whose start_time falls before the range start should be shown
-    // under the first day of the range (e.g., a multi-week festival starting
-    // last Friday should appear under Saturday when on the "weekend" filter).
-    // Custom ranges pass their own boundary via the rangeStartKey prop.
-    const rangeStart = rangeStartKey ?? getRangeStartDateKey(dateFilter, now);
-
-    const grouped = new Map<string, Event[]>();
-    for (const e of timedEvents) {
-      const eventKey = getSGTDateKey(e.start_time);
-      const key = rangeStart && eventKey < rangeStart ? rangeStart : eventKey;
-      const list = grouped.get(key);
-      if (list) list.push(e);
-      else grouped.set(key, [e]);
-    }
-
-    const ascending = dateFilter !== "past";
-    return [...grouped.entries()]
-      .sort(([a], [b]) => (ascending ? a.localeCompare(b) : b.localeCompare(a)))
-      .map(([dateKey, dateEvents]) => {
-        const label = formatDateLabel(dateKey, todayLabel, tomorrowLabel, locale, now);
-        const isToday = label === todayLabel;
-        const isTomorrow = label === tomorrowLabel;
-        return {
-          id: dateKey,
-          label,
-          icon: getDayIcon(dateKey, isToday, isTomorrow),
-          events: dateEvents,
-        };
-      });
-  }, [events, isMultiDay, dateFilter, now, rangeStartKey, todayLabel, tomorrowLabel, locale]);
-
-  if (isMultiDay) {
-    if (dateSections.length === 0) return null;
-    return (
-      <div className="flex flex-col gap-14">
-        {dateSections.map((section, idx) => (
-          <CollapsibleSection
-            key={section.id}
-            icon={section.icon}
-            label={section.label}
-            events={section.events}
-            isPast={false}
-            dateFilter={dateFilter}
-            priorityCount={idx === 0 ? 2 : 0}
-            markEnded={markEnded}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  if (timeSections.length === 0) return null;
+    const part = TIME_SECTIONS.find((section) => section.id === id)!;
+    return { label: t(part.id), icon: part.icon };
+  };
 
   return (
     <div className="flex flex-col gap-14">
-      {timeSections.map((section, idx) => (
+      {sections.map((section, idx) => (
         <CollapsibleSection
           key={section.id}
-          icon={section.icon}
-          label={section.label}
+          {...headingOf(section.id)}
           events={section.events}
-          isPast={isSectionEnded(dateFilter, section.endHour, currentHour)}
+          total={section.events.length + (leftOut[section.id] ?? 0)}
+          isPast={section.isPast}
           dateFilter={dateFilter}
           priorityCount={idx === 0 ? 2 : 0}
           markEnded={markEnded}

@@ -11,7 +11,7 @@ import {
   computeCategoryDelta,
   filterDeltasByCategory,
   type BackfillRow,
-} from "../../src/lib/backfill-category.js";
+} from "../../src/lib/category/backfill-category.js";
 
 function row(o: Partial<BackfillRow> = {}): BackfillRow {
   return {
@@ -24,7 +24,6 @@ function row(o: Partial<BackfillRow> = {}): BackfillRow {
     is_free: o.is_free ?? false,
     price_min: o.price_min ?? null,
     price_max: o.price_max ?? null,
-    review_status: o.review_status ?? null,
   };
 }
 
@@ -61,16 +60,13 @@ describe("computeCategoryDelta", () => {
     );
   });
 
-  it("skips admin-confirmed rows", () => {
-    expect(
-      computeCategoryDelta(
-        row({
-          title: "Python User Group Singapore Meet-up",
-          category: ["others"],
-          review_status: "confirmed",
-        }),
-      ),
-    ).toBe(null);
+  // Until #402 it was skipped, though the operator confirms a time, never a category.
+  it("adds to an event whose time the operator confirmed, like to any other", () => {
+    const confirmed = {
+      ...row({ title: "Python User Group Singapore Meet-up" }),
+      review_status: "confirmed",
+    };
+    expect(computeCategoryDelta(confirmed)?.added).toEqual(["tech"]);
   });
 
   // "others" is the nothing-matched fallback. Adding it to a row that already
@@ -125,6 +121,20 @@ describe("computeCategoryDelta", () => {
       },
     ]);
     expect(d?.added).toContain("food");
+  });
+
+  it("applies a rule for one source to the rows of that source alone", () => {
+    const rule = { keyword: "nasi lemak", category: "food", source: "meetup", priority: 5 };
+    const rules = [{ ...rule, match_scope: "both" as const }];
+    const added = (source: string) =>
+      computeCategoryDelta(row({ title: "Nasi Lemak Morning", source }), rules)?.added;
+    expect(added("meetup")).toEqual(["food"]);
+    expect(added("luma")).toBeUndefined();
+  });
+
+  it("reads the description", () => {
+    const d = computeCategoryDelta(row({ title: "An Evening Out", description: "A jazz concert" }));
+    expect(d?.added).toEqual(["music"]);
   });
 });
 

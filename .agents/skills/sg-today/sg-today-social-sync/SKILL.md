@@ -18,7 +18,7 @@ The Facebook group posts live in a second tree, `fb-groups/{monday}/`, which
 - **rednote/{theme}/** — `cover.jpg`, `event-*.jpg`, `post.json` (1080×1440 carousel), plus the direct-design working files `selection.json`, `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`.
 - **instagram/{theme}/** — `reel/00-cover.jpg`, `reel/01.jpg` … `reel/NN.jpg`, `reel-{date}.mp4` (legacy runs: `reel.mp4`; the walk matches any `.mp4`), `post.json` (reel-first, 1080×1920). No top-level `cover.jpg`/`event-*.jpg`.
 - **facebook/{theme}/** — `caption.md` only (git-tracked; history since 2026-10-17, when Facebook became group posts in `fb-groups/{monday}/`), so nothing here is pushed to R2. Older dates also carry **threads/{theme}/** captions (dropped 2026-10-01), same rule.
-- **fb-groups/{monday}/** — NOT under a date: one folder per week, named by its Monday (written by `/sg-today-fb-groups`). Synced only with `--platform fb-groups --date {monday}`: `card-{n}-*.png` (the 1080×1350 list cards), `photo-{n}-{k}.jpg` (event photos from `social:fb-photos`), `cards.json` + `photos.json` (also in git), `_pool.json` + `_pool.txt` (the week's event pool — the picks were made from it, and a re-run of `social:fb-pool` later returns a different pool), and any `_dryrun-{n}.png` / `_failed-{n}.png` publisher screenshots. The post `*.md` files and `README.md` stay in git. The photos are the part that matters: the cards can be re-rendered from `cards.json`, but an organiser's page can change or drop the image `social:fb-photos` downloaded.
+- **fb-groups/{monday}/** — NOT under a date: one folder per week, named by its Monday (written by `/sg-today-fb-groups`). Synced only with `--platform fb-groups --date {monday}`: `card-{n}-*.png` (the 1080×1350 list cards), `photo-{n}-{k}.jpg` (event photos from `social:fb-photos`), `cards.json` + `photos.json` (also in git), `_pool.json` + `_pool.txt` and `_pool-week.json` + `_pool-week.txt` (the week's event pools — the picks were made from them, and a re-run of `social:fb-pool` later returns a different pool), and any `_dryrun-{n}.png` / `_failed-{n}.png` publisher screenshots. The post `*.md` files and `README.md` stay in git. The photos are the part that matters: the cards can be re-rendered from `cards.json`, but an organiser's page can change or drop the image `social:fb-photos` downloaded.
 
 ## Why this skill exists
 
@@ -42,7 +42,7 @@ Trigger on phrases like:
 Do NOT trigger on:
 
 - "Generate the rednote slides" / "render the IG reel" → `/sg-today-rednote`, `/sg-today-instagram`
-- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: manual)
+- "Publish to RedNote" → `/sg-today-social-publish` (Facebook: `/sg-today-fb-groups`)
 - "Schedule / publish the IG reels" → `/sg-today-ig-schedule` (IG is automated; it needs assets on R2 FIRST, because Meta fetches the video from a public URL)
 - "Edit the caption" → that's a manual `.md` edit; this skill never touches `caption.md`
 
@@ -62,7 +62,7 @@ pnpm --filter @sg-today/scraper social:r2-push -- --date <YYYY-MM-DD> [--platfor
 
 Walks `apps/scraper/output/social/<date>/[<platform>/[<theme>/]]` (recursively,
 so the IG `reel/` subfolder is included) and uploads every `*.jpg` / `*.jpeg` /
-`*.png` / `*.mp4` / `*.json` to `r2://<bucket>/<date>/<platform>/<theme>/...`
+`*.png` / `*.mp4` / `*.json` / `*.txt` to `r2://<bucket>/<date>/<platform>/<theme>/...`
 using the same relative path as the R2 key. That includes `selection.json`,
 `_facts.json`, `_render.json`, `_persist.json` and `raw/*.jpg`, not just the
 slides. `caption.md` and other extensions are skipped — notably the
@@ -85,9 +85,10 @@ separately.
 belong to the one Mac whose launchd job publishes: `social:fb-publish -- --due`
 arms every week `_schedule.json` it finds, so a pulled copy would arm a week
 without the owner's go-ahead, and a `--force` pull of an older `_published.json`
-would make posts that already went up look due again (a double post in a public
-group). `.fb-publish-alerts.json` and `.fb-publish.lock` sit at the
-`fb-groups/` root, outside any week, and are never walked either.
+would drop the results added since: a post put up by hand would look due again
+(a double post in a public group). `.fb-publish-clicks.txt` (every click on Post),
+`.fb-publish-alerts.json` and `.fb-publish.lock` sit at the `fb-groups/` root,
+outside any week, and are never walked either.
 
 **Flags:**
 
@@ -115,9 +116,9 @@ mirroring local path. Creates parent directories as needed.
 | `--platform`, `--theme` | Same scoping semantics as push, including `--platform fb-groups` → `r2://<bucket>/fb-groups/<monday>/`.                                                                                     |
 | `--force`               | **Without it**, files that already exist locally are SKIPPED (preserves any local edits). **With it**, R2 overwrites local. Default to no-force unless the user explicitly asks to overwrite. |
 
-The reason for the safe-by-default skip: a common flow is "pull last week to
-review on the new laptop, then tweak captions locally". If the user re-runs
-`pull` later they shouldn't lose the tweaks. Use `--force` only when the
+The reason for the safe-by-default skip: a common flow is "pull last week on the
+new laptop, then re-render a slide or edit `post.json` locally". If the user re-runs
+`pull` later they shouldn't lose that work (captions are never at risk: R2 has none). Use `--force` only when the
 intent is "discard local changes, give me the R2 version" — usually after
 asking the user to confirm.
 
@@ -126,7 +127,7 @@ asking the user to confirm.
 ### Flow 1 — End-of-generation push (most common)
 
 After `/sg-today-rednote` or `/sg-today-instagram` finishes producing assets,
-push to R2 so they survive a `git clean` and are reachable from other
+push to R2 so they survive a `git clean -x` and are reachable from other
 machines:
 
 ```bash
@@ -155,8 +156,9 @@ images must be on disk first:
 pnpm --filter @sg-today/scraper social:r2-pull -- --date 2026-05-22
 ```
 
-After this, the local directory matches R2 and `/sg-today-social-publish`
-can proceed.
+After this, the local directory has everything R2 holds. `caption.md` is not on R2:
+get it from git (`git pull`, or `git restore` after a wipe), then
+`/sg-today-social-publish` can proceed.
 
 ### Flow 4 — Dry-run before committing to R2
 
@@ -196,7 +198,7 @@ A push of the weekly batch does not cover this: the batch's dated folders
 
 ## Environment
 
-The push/pull scripts require four env vars in `.env` at the project root:
+The push/pull scripts require three env vars in `.env` at the project root; `R2_BUCKET` is optional:
 
 ```
 R2_ACCOUNT_ID=<32-char hex from R2 endpoint URL>
@@ -205,7 +207,7 @@ R2_SECRET_ACCESS_KEY=<from same screen>
 R2_BUCKET=<bucket name; code default sgtoday-social>
 ```
 
-If any are missing, the script throws on first invocation with a list of the
+If one of the three is missing, the script throws on first invocation with a list of the
 missing keys. Direct the user to Cloudflare Dashboard → R2 → Manage API
 Tokens to mint them.
 
@@ -213,7 +215,8 @@ Tokens to mint them.
 
 The Saturday repeat of weekend-essentials (`{saturday}/instagram/weekend-essentials/` —
 Instagram only since 2026-10-18; older weeks also have a `rednote/` one,
-`post.json` carries `repost_of`) does NOT hold its event images: its `post.json`
+`post.json` carries `repost_of`) does NOT hold its event images (unless
+an event had already started, when `social:repost` copies them): its `post.json`
 `images` point into the Friday post's folder (`../../../{friday}/…`). So:
 
 - **Push** of the Saturday date uploads only its own files — cover, caption-adjacent
@@ -247,7 +250,7 @@ After a run, report a single-line summary plus relevant detail:
 
 | Operation      | Format                                                                          |
 | -------------- | ------------------------------------------------------------------------------- |
-| Push (success) | `Pushed N files, X MB → r2://<bucket>/<date>/. R2 storage now ~Y%.`             |
+| Push (success) | `Pushed N files, X MB → r2://<bucket>/<date>/.`                                 |
 | Push (partial) | `Pushed N/M files, X MB. M-N failed:` then list `<key>: <error>` per failure.   |
 | Pull (success) | `Pulled N files, X MB. K skipped (already local; use --force to overwrite).`    |
 | Dry-run        | `Would push N files, X MB.` followed by the file list as printed by the script. |
@@ -275,10 +278,15 @@ composed `reel-{date}.mp4`. If a contributor has these in their working tree,
 `git status` will not flag them — they stay on disk and sync via this skill.
 
 **FB group weeks** (`fb-groups/{monday}/`): the post `*.md`, `README.md`,
-`cards.json` and `photos.json` are in git; cards, photos and the `_pool.*` files
+`cards.json` and `photos.json` are in git; cards, photos and the `_pool*` files
 are in R2; `_schedule.json`, `_published.json` (and the root-level
-`.fb-publish-alerts.json`, `.fb-publish.lock`) are local only, on the
-publishing Mac — a wiped disk loses them, and the week must be re-armed by hand.
+`.fb-publish-clicks.txt`, `.fb-publish-alerts.json`, `.fb-publish.lock`) are
+local only, on the publishing Mac. A wiped disk loses them, and the week must be
+re-armed by hand. **Before you re-arm**, look in the groups for the posts of that
+week that are already up, and write each one into its `_published.json` as
+`published` (the format is in `/sg-today-fb-groups`, Step 8). `--arm` also
+schedules slots that have passed, so a post without a result goes up a second
+time.
 
 **`slides/*.html` and `base.css` are in neither.** They are gitignored and not
 pushed, so they exist only on the machine that rendered the post. A re-render

@@ -6,7 +6,7 @@ import {
   MAX_LISTED_URLS,
   MAX_TRACKED_URLS,
   recordSweepFailures,
-} from "../../src/lib/fetch-failure-stats.js";
+} from "../../src/lib/health/fetch-failure-stats.js";
 import { renderHealthDigest } from "./render-digest.js";
 
 describe("fetch-failure-stats", () => {
@@ -157,6 +157,63 @@ describe("recordSweepFailures", () => {
     expect(rows.find((f) => f.error === "timeout")?.scattered).toEqual({ checked: 30 });
   });
 
+  // eventbrite runs two sweeps a run, its detail requests and the 404 sweep
+  // (#289). Their scattered rows of the same error merge, so the row's pages
+  // checked are both sweeps' pages, or "×2 on 2 of 30" undercounts.
+  it("counts both sweeps' pages on a row two sweeps share", () => {
+    recordSweepFailures([timeout(1), timeout(2)], 30);
+    recordSweepFailures([timeout(3)], 50);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ count: 3, scattered: { checked: 80 } });
+  });
+
+  // #442: single deleted pages are daily life, a site that moved its pages is not.
+  it.each([
+    [12, 12, { checked: 12 }],
+    [16, 30, { checked: 30 }],
+    [15, 30, undefined], // half is not most
+    [4, 4, undefined], // too few pages to tell
+  ])("marks %i of %i pages answering 404 as moved: %o", (n, checked, moved) => {
+    const gone = Array.from({ length: n }, (_, i) => ({
+      source: "luma",
+      url: `https://l/g${i}`,
+      status: 404,
+    }));
+    recordSweepFailures(gone, checked);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f.moved).toEqual(moved);
+  });
+
+  it("counts both sweeps' pages when two sweeps' pages have moved", async () => {
+    const gone = (kind: string, n: number) =>
+      Array.from({ length: n }, (_, i) => ({
+        source: "eventbrite",
+        url: `https://e/${kind}-${i}`,
+        status: 404,
+      }));
+    recordSweepFailures(gone("image", 6), 8);
+    recordSweepFailures(gone("price", 9), 10);
+    const { text } = await renderHealthDigest({ fetchFailures: drainFetchFailures() });
+    expect(text).toContain("eventbrite: 15 of 18 pages checked answered 404");
+  });
+
+  // PR #470 review: the digest names distinct pages ("1 of 12 pages"), so the
+  // judgement counts them too, not the requests.
+  it.each([
+    ["answering 404 is one dead link", { status: 404 }, undefined],
+    ["timing out is one failed page", { error: "timeout" }, { checked: 12 }],
+  ])("one page requested 8 times and %s", (_what, cause, scattered) => {
+    const page = { source: "eventbrite", url: "https://e/image", ...cause };
+    recordSweepFailures(Array(8).fill(page), 12);
+    const [f, ...rest] = drainFetchFailures();
+    expect(rest).toEqual([]);
+    expect(f).toMatchObject({ count: 8, urlCount: 1 });
+    expect(f.moved).toBeUndefined();
+    expect(f.scattered).toEqual(scattered);
+  });
+
   it("records nothing for a sweep with no failures", () => {
     recordSweepFailures([], 30);
     expect(drainFetchFailures()).toEqual([]);
@@ -219,8 +276,19 @@ describe("a sweep's failures in the digest details", () => {
  * never become the way to quiet a real outage. The judgement lives in ONE
  * place, `recordSweepFailures`, and its callers are listed here:
  *   - the Eventbrite 404 sweep (up to 500 HEADs a run, PR #219);
- *   - the detail-page JSON-LD passes of luma (≤30 pages), meetup (every
- *     online event) and visitsg (≤50 venue pages), #126.
+ *   - the detail-page JSON-LD passes of luma (≤80 pages) and meetup (≤50),
+ *     both through `overrideFromDetailJsonLd`, and visitsg (≤50 venue pages), #126;
+ *   - eventbrite's image, price and description API requests, judged as one
+ *     sweep a run (≤250 price requests, an image per row without one, ≤20
+ *     descriptions): one host and one key, so a block fails all of them, #289;
+ *   - nparks' detail pages (≤100 a run, one per card that says "Free" or shows
+ *     no amount): one host, so a block fails all of them, #346;
+ *   - gbtb's event pages (≤100 a run, one per card that is not free): one host,
+ *     so a block fails all of them, #574;
+ *   - sistic's detail API (≤1250 requests a run), so that a moved API escalates. It
+ *     passes `fewEscalate`: no failure is `scattered` there, #601;
+ *   - natgallery's event pages (about 70 a run), so that a changed address
+ *     escalates. Each page is an event, so it passes `fewEscalate` too.
  * A new caller needs that judgement written down first; then add it here.
  */
 describe("scattered fetch-failure callers", () => {
@@ -243,18 +311,26 @@ describe("scattered fetch-failure callers", () => {
     const writers = files
       .filter((f) => /scattered:\s*\{\s*checked/.test(f.text))
       .map((f) => f.path);
-    expect(writers).toEqual(["lib/fetch-failure-stats.ts"]);
+    expect(writers).toEqual(["lib/health/fetch-failure-stats.ts"]);
     const callers = files
       .filter(
-        (f) => f.path !== "lib/fetch-failure-stats.ts" && /\brecordSweepFailures\b/.test(f.text),
+        (f) =>
+          f.path !== "lib/health/fetch-failure-stats.ts" &&
+          /\b(recordSweepFailures|overrideFromDetailJsonLd)\b/.test(f.text),
       )
       .map((f) => f.path)
       .sort();
     expect(callers).toEqual([
-      "lib/cleanup-eventbrite.ts",
+      "lib/jsonld/detail-override.ts",
+      "lib/store/cleanup-eventbrite.ts",
+      "sources/eventbrite.ts",
+      "sources/gardens-by-the-bay.ts",
       "sources/luma.ts",
       "sources/meetup.ts",
+      "sources/national-gallery.ts",
+      "sources/nparks.ts",
       "sources/sentosa.ts",
+      "sources/sistic.ts",
       "sources/stb.ts",
     ]);
   });

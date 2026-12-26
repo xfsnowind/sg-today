@@ -1,10 +1,5 @@
-import { describe, it, expect, vi } from "vitest";
-
-// supabase init throws on missing env — mock to bypass.
-vi.mock("../../src/lib/supabase.js", () => ({ supabase: {} }));
-vi.mock("../../src/lib/category-keyword-cache.js", () => ({
-  clearCategoryKeywordCache: vi.fn(),
-}));
+import { describe, it, expect } from "vitest";
+import type { CategoryId } from "@sg-today/types";
 
 /**
  * Issue #5 + #7 — sticky-learning loop integration test.
@@ -26,8 +21,8 @@ vi.mock("../../src/lib/category-keyword-cache.js", () => ({
  * DeepSeek correction in events.category would be clobbered. With #5,
  * tick 2 reproduces the correction — no override needed (closes #7).
  */
-import { categorizeEvent } from "../../src/lib/categorize.js";
-import { buildKeywordRules, extractCategoryKeyword } from "../../src/lib/category-fix.js";
+import { categorizeEvent } from "../../src/lib/category/categorize.js";
+import { buildKeywordRules } from "../../src/lib/category/category-anchor.js";
 
 describe("category sticky-learning loop (issue #5 + #7)", () => {
   it("simulates cron 1 → DeepSeek fix → cron 2 → output reproduces correction", () => {
@@ -41,47 +36,48 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     };
 
     // ── Cron tick 1: no DB rules, hardcoded falls back to "others" ──
-    const tick1 = categorizeEvent(
-      event.title,
-      event.description,
-      false,
-      event.source,
-      0,
-      0,
-      [], // empty dbKeywords
-    );
-    expect(tick1).toContain("others");
-    expect(tick1).not.toContain("workshops");
+    const tick1 = categorizeEvent({
+      title: event.title,
+      description: event.description,
+      isFree: false,
+      source: event.source,
+      priceMin: 0,
+      priceMax: 0,
+      learnedRules: [],
+    }).categories;
+    expect(tick1).toEqual(["others"]);
 
     // ── runCategoryFix: DeepSeek says ["workshops"] ──
     // This corresponds to the upsert into category_keywords inside
     // runCategoryFix (after the events.category UPDATE).
     const learnedRules = buildKeywordRules(event, ["workshops"]);
-    expect(learnedRules).toHaveLength(1);
-    expect(learnedRules[0]).toMatchObject({
-      keyword: extractCategoryKeyword(event.title),
-      category: "workshops",
-      source: "meetup",
-      auto_generated: true,
-      is_active: true,
-    });
-    // Sanity: keyword extraction stripped the "@ Bishan CC" venue suffix
-    expect(learnedRules[0].keyword).toBe("elevator speech networking");
+    // The keyword is the title without its "@ Bishan CC" venue suffix.
+    expect(learnedRules).toEqual([
+      {
+        keyword: "elevator speech networking",
+        category: "workshops",
+        source: "meetup",
+        match_scope: "both",
+        priority: 5,
+        auto_generated: true,
+        is_active: true,
+        source_event_count: 1,
+      },
+    ]);
 
     // ── Cron tick 2: loadCategoryKeywords returns the new rule ──
     // Simulate by passing learnedRules directly. categorize() should
     // now hit the DB rule and skip hardcoded.
-    const tick2 = categorizeEvent(
-      event.title,
-      event.description,
-      false,
-      event.source,
-      0,
-      0,
+    const tick2 = categorizeEvent({
+      title: event.title,
+      description: event.description,
+      isFree: false,
+      source: event.source,
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
-    expect(tick2).toContain("workshops");
-    expect(tick2).not.toContain("others");
+    }).categories;
+    expect(tick2).toEqual(["workshops"]);
   });
 
   it("learning generalizes — same series at a different venue gets the corrected category", () => {
@@ -92,17 +88,42 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     );
 
     // Same series, different venue — should match the same keyword:
-    const cats = categorizeEvent(
-      "Toastmasters Public Speaking Club @ Tampines CC",
-      "Weekly meeting at our Tampines branch",
-      false,
-      "meetup",
-      0,
-      0,
+    const cats = categorizeEvent({
+      title: "Toastmasters Public Speaking Club @ Tampines CC",
+      description: "Weekly meeting at our Tampines branch",
+      isFree: false,
+      source: "meetup",
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
-    expect(cats).toContain("workshops");
-    expect(cats).not.toContain("others");
+    }).categories;
+    expect(cats).toEqual(["workshops"]);
+  });
+
+  // #406: the anchor is taken from the scraped title, but Step 0 read the title
+  // after the false-positive phrases and in-word punctuation were removed, so
+  // these anchors never matched the event they were learned from.
+  it.each<[string, CategoryId]>([
+    ["Board Games Night", "workshops"],
+    ["Card Games Social", "workshops"],
+    ["Photo Walk Chinatown", "arts"],
+    ["Resistance Band Exercises", "sports"],
+    ["Walk-in Clinic for Cyclists", "sports"],
+    ["Jalan Jalan with Friends", "sports"],
+    ["Storytime in the Garden", "arts"],
+    ["Spark!Lab", "workshops"],
+    ["R&B Day Party", "music"],
+  ])("a rule learned from %j fires on that title", (title, category) => {
+    const learnedRules = buildKeywordRules({ title, source: "onepa" }, [category]);
+    const cats = categorizeEvent({
+      title,
+      isFree: false,
+      source: "onepa",
+      priceMin: 0,
+      priceMax: 0,
+      learnedRules,
+    }).categories;
+    expect(cats).toEqual([category]);
   });
 
   it("source-scoped rules don't bleed across sources", () => {
@@ -113,18 +134,16 @@ describe("category sticky-learning loop (issue #5 + #7)", () => {
     );
 
     // Different source — rule should NOT fire:
-    const eventbriteCats = categorizeEvent(
-      "Free Tasting Workshop @ Bishan CC",
-      null,
-      true,
-      "eventbrite", // ← different source
-      0,
-      0,
+    const eventbriteCats = categorizeEvent({
+      title: "Free Tasting Workshop @ Bishan CC",
+      isFree: true,
+      source: "eventbrite",
+      priceMin: 0,
+      priceMax: 0,
       learnedRules,
-    );
-    // Hardcoded fallback applies. "Tasting Workshop" likely matches food.
-    // The point: result does NOT contain anything that came purely from the
-    // learned rule's exclusive scope. Hardcoded result must drive.
-    expect(eventbriteCats).toContain("food"); // hardcoded "tasting" → food
+    }).categories;
+    // The hardcoded table drives: "tasting" → food, "workshop" → workshops. A
+    // rule that bled across would skip it and leave ["food", "free"].
+    expect(eventbriteCats).toEqual(["food", "workshops", "free"]);
   });
 });

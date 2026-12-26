@@ -1,76 +1,83 @@
 /**
- * Both price-enrichment call sites MUST hydrate the ask-state before running the
- * autofix.
+ * The price path loads "already asked DeepSeek about this prose" from the
+ * database before it asks.
  *
- * This is the test class that was missing last round and let a shipped fix be
+ * This is the test class that was missing in 2026-08 and let a shipped fix be
  * measurably inert in production. `price-asked-state.test.ts` verified that
  * `applyPriceAutoFix` skips when the event carries a stamp, but hand-constructed
  * the stamp — a state the scraper path could never produce, because it never read
  * the database. Two slow runs each re-paid 2,293 tokens with every unit test
- * green.
- *
- * So these assert the WIRING, not the behaviour of the pieces: if a call site
- * stops hydrating, the suppression silently stops working again and no other test
- * fails.
+ * green. So the event here is as a source builds it, without a stamp.
  */
-import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { ScraperEvent } from "@sg-today/types";
 
-const SRC = join(import.meta.dirname, "../../src");
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
+});
+const { ask } = vi.hoisted(() => ({ ask: vi.fn() }));
 
-function read(rel: string): string {
-  return readFileSync(join(SRC, rel), "utf8");
-}
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/price/price-auto-fix.js", async (original) => ({
+  ...(await original<typeof import("../../src/lib/price/price-auto-fix.js")>()),
+  processPriceAutoFix: ask,
+}));
 
-describe("stb.ts price enrichment", () => {
-  const src = read("sources/stb.ts");
+import { enrichPriceFromProse } from "../../src/lib/price/price-enrichment.js";
+import { clearPricePatternCache } from "../../src/lib/price/price-runner.js";
+import { clearScrapeSessionDedup } from "../../src/lib/run/scrape-session-dedup.js";
 
-  it("imports the hydrator", () => {
-    expect(src).toMatch(/hydratePriceAskState/);
+const PROSE = "Works are priced below S$15,000";
+const card = () =>
+  ({
+    title: "Affordable Art Fair",
+    description: PROSE,
+    source: "visitsg",
+    source_id: "card-1",
+    is_free: false,
+  }) as ScraperEvent;
+const stored = (price_asked_at: string | null) => ({
+  source: "visitsg",
+  source_id: "card-1",
+  raw_price_text: PROSE,
+  price_asked_at,
+});
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  ask.mockResolvedValue({ resolved: false, price: null, deepseekResponse: null, unusable: false });
+  clearPricePatternCache();
+  clearScrapeSessionDedup();
+});
+
+describe("enrichPriceFromProse and the stored ask", () => {
+  it("does not ask again about prose the database says was asked about", async () => {
+    db.reset({ events: [stored(new Date().toISOString())] });
+    await enrichPriceFromProse("visitsg", [card()]);
+    expect(ask).not.toHaveBeenCalled();
   });
 
-  it("hydrates BEFORE calling applyPriceAutoFix", () => {
-    // Ordering is the whole point: hydrating after the autofix would read state
-    // the autofix already needed.
-    const hydrate = src.indexOf("hydratePriceAskState(");
-    const autofix = src.indexOf("applyPriceAutoFix(");
-    expect(hydrate).toBeGreaterThan(-1);
-    expect(autofix).toBeGreaterThan(-1);
-    // Deliberately an index comparison rather than a proximity window: a
-    // character budget would be measuring comment length, not structure.
-    expect(hydrate).toBeLessThan(autofix);
+  it("asks when the database has no stamp for the event", async () => {
+    db.reset({ events: [stored(null)] });
+    await enrichPriceFromProse("visitsg", [card()]);
+    expect(ask).toHaveBeenCalledTimes(1);
   });
 });
 
-describe("mandai.ts price enrichment", () => {
-  const src = read("sources/mandai.ts");
+/** The order lives in `enrichPriceFromProse`, so a source must not rebuild the path from its parts. */
+describe("no source builds the price path itself", () => {
+  const SOURCES = join(import.meta.dirname, "../../src/sources");
+  const files = readdirSync(SOURCES).filter((f) => f.endsWith(".ts"));
+  const calling = (name: string) =>
+    files.filter((f) => readFileSync(join(SOURCES, f), "utf8").includes(`${name}(`));
 
-  it("imports the hydrator", () => {
-    expect(src).toMatch(/hydratePriceAskState/);
-  });
-
-  it("hydrates BEFORE calling applyPriceAutoFix", () => {
-    const hydrate = src.indexOf("hydratePriceAskState(");
-    const autofix = src.indexOf("applyPriceAutoFix(");
-    expect(hydrate).toBeGreaterThan(-1);
-    expect(autofix).toBeGreaterThan(-1);
-    expect(hydrate).toBeLessThan(autofix);
-  });
-});
-
-describe("no other source calls applyPriceAutoFix unhydrated", () => {
-  it("every applyPriceAutoFix call site also hydrates", () => {
-    // visitsg + mandai are the only wired sources today. If a third is migrated
-    // and forgets to hydrate, it would silently re-pay on every scrape — the
-    // exact failure this file exists to prevent.
-    const sources = ["sources/stb.ts", "sources/mandai.ts"];
-    for (const rel of sources) {
-      const src = read(rel);
-      if (!src.includes("applyPriceAutoFix(")) continue;
-      expect(src, `${rel} calls applyPriceAutoFix without hydrating`).toMatch(
-        /hydratePriceAskState/,
-      );
-    }
+  it("visitsg and mandai call enrichPriceFromProse, and no source calls what it orders", () => {
+    // The scan must see the wired sources, or a renamed call passes it empty.
+    expect(calling("enrichPriceFromProse")).toEqual(["mandai.ts", "stb.ts"]);
+    expect(calling("hydratePriceAskState")).toEqual([]);
+    expect(calling("applyPriceAutoFix")).toEqual([]);
   });
 });

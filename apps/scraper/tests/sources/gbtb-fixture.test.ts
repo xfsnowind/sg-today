@@ -19,28 +19,22 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { loadJsonFixture } from "../fixtures/_helpers/load.js";
 
-vi.mock("../../src/lib/supabase.js", () => {
-  const chain = {
-    eq: () => chain,
-    single: () => Promise.resolve({ data: null }),
-    maybeSingle: () => Promise.resolve({ data: null }),
-  };
-  return {
-    supabase: { from: () => ({ select: () => chain }) },
-  };
+vi.mock("../../src/lib/store/supabase.js", async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return { supabase: fakeSupabase().client };
 });
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
 
 type GBTBFixture = {
@@ -57,7 +51,6 @@ type InsertedEvent = {
   end_time: string | null;
   is_free: boolean;
   is_recurring?: boolean;
-  category: string[];
   raw_date_text?: string | null;
   source_url?: string | null;
 };

@@ -9,51 +9,25 @@
  * own dates: on 2026-12-25 its pages held 51 current events, the listing's own
  * count.
  */
-import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { isEventOver, type ScraperEvent } from "@sg-today/types";
+import { describe, it, expect, vi, beforeEach, afterEach, onTestFinished } from "vitest";
+import { isEventOver } from "@sg-today/types";
 
-type StoredRow = { source_id: string; source_url: string | null; end_time: string | null };
-type FutureRow = { source_id: string; title: string; start_time: string; updated_at: string };
-
-const db = vi.hoisted(() => ({
-  stored: [] as StoredRow[],
-  future: [] as FutureRow[],
-  readError: null as { message: string } | null,
-}));
-
-vi.mock("../../src/lib/supabase.js", () => {
-  function chain() {
-    let columns = "";
-    const c: Record<string, unknown> = {};
-    for (const op of ["eq", "neq", "gt", "lt", "not", "in", "is", "order", "update"]) {
-      c[op] = () => c;
-    }
-    c.select = (cols: string) => {
-      columns = cols;
-      return c;
-    };
-    c.range = (from: number, to: number) => {
-      if (columns.includes("updated_at")) {
-        return Promise.resolve({ data: db.future, count: db.future.length, error: null });
-      }
-      if (db.readError) return Promise.resolve({ data: null, count: null, error: db.readError });
-      const data = db.stored.slice(from, to + 1);
-      return Promise.resolve({ data, count: db.stored.length, error: null });
-    };
-    return c;
-  }
-  return { supabase: { from: () => chain() } };
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("../helpers/supabase-fake.js");
+  return fakeSupabase();
 });
-vi.mock("../../src/lib/upsert.js", () => ({
-  upsertEvents: vi.fn(async (events: unknown[]) => ({ created: 0, updated: events.length })),
-}));
+vi.mock("../../src/lib/store/supabase.js", () => ({ supabase: db.client }));
+vi.mock("../../src/lib/store/upsert.js", () => import("../helpers/upsert-capture.js"));
 
-import { upsertEvents } from "../../src/lib/upsert.js";
-import { drainFetchFailures, resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
+import {
+  drainFetchFailures,
+  resetFetchFailures,
+} from "../../src/lib/health/fetch-failure-stats.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { takeUpserted } from "../helpers/upsert-capture.js";
 import { scrapeSentosa } from "../../src/sources/sentosa.js";
 
 const API_URL = "https://apim.sentosa.com.sg/event/v1/eventlisting";
@@ -162,18 +136,32 @@ function serve(
   });
 }
 
-const written = (): ScraperEvent[] =>
-  vi.mocked(upsertEvents).mock.calls.flatMap(([events]) => events as ScraperEvent[]);
+/** The rows of the run, once. */
+const written = takeUpserted;
+const writtenIds = () => written().map((e) => e.source_id);
+
+/** A stored row that is on the site. */
+const storedRow = (source_id: string, slug: string, end_time: string | null, more = {}) => ({
+  id: source_id,
+  source: "sentosa",
+  source_id,
+  source_url: pageUrl(slug),
+  title: "Stored Show",
+  status: "active",
+  start_time: "2026-11-01T02:00:00Z",
+  end_time,
+  is_recurring: false,
+  updated_at: "2026-11-03T02:00:00Z",
+  ...more,
+});
 
 beforeEach(() => {
   vi.stubGlobal("fetch", mockFetch);
   mockFetch.mockReset();
-  vi.mocked(upsertEvents).mockClear();
+  takeUpserted();
   resetFetchFailures();
   resetStructureWarnings();
-  db.stored = [];
-  db.future = [];
-  db.readError = null;
+  db.reset();
   vi.useFakeTimers({ toFake: ["Date"] });
   vi.setSystemTime(new Date("2026-12-25T02:00:00Z"));
 });
@@ -190,7 +178,7 @@ describe("sentosa — events come from the sitemap's event pages", () => {
     const result = await scrapeSentosa();
 
     expect(result.found).toBe(12);
-    expect(written().map((e) => e.source_id)).toEqual(slugs);
+    expect(writtenIds()).toEqual(slugs);
     expect(requested()).not.toContain(API_URL);
     expect(drainFetchFailures()).toEqual([]);
     expect(drainStructureWarnings()).toEqual([]);
@@ -222,7 +210,7 @@ describe("sentosa — events come from the sitemap's event pages", () => {
         description: "Dress in “Black & Bronze” tonight. Café – bar",
         // 31 Dec 9pm to 1 Jan 2am in Singapore, as the day it is on.
         start_time: "2026-12-30T16:00:00.000Z",
-        end_time: "2026-12-31T15:59:00.000Z",
+        end_time: "2026-12-30T16:00:00.000Z",
         image_url: "https://www.sentosa.com.sg/-/media/sentosa/beach.jpg?revision=1",
         _categoryHint: "Siloso Beach ENTERTAINMENT",
         is_free: false,
@@ -245,7 +233,8 @@ describe("sentosa — events come from the sitemap's event pages", () => {
 
       const [party] = written();
       expect(party.start_time).toBe("2026-12-30T16:00:00.000Z");
-      expect(party.end_time).toBe("2026-12-31T15:59:00.000Z");
+      // Midnight of the last day, which the site takes for all of that day (#182).
+      expect(party.end_time).toBe("2026-12-30T16:00:00.000Z");
       expect(isEventOver(party, Date.parse("2026-12-31T20:00:00+08:00"))).toBe(false);
       expect(isEventOver(party, Date.parse("2027-01-01T09:00:00+08:00"))).toBe(true);
     },
@@ -259,7 +248,23 @@ describe("sentosa — events come from the sitemap's event pages", () => {
 
     await scrapeSentosa();
 
-    expect(written()[0].end_time).toBe("2027-01-10T15:59:00.000Z");
+    expect(written()[0].end_time).toBe("2027-01-09T16:00:00.000Z");
+  });
+
+  it("reads a time without a zone as Singapore time, whatever the clock of the machine", async () => {
+    serve(
+      { party: eventPage({ startDate: "2026-12-31T18:00:00", endDate: "2026-12-31T23:30:00" }) },
+      { listed: 1 },
+    );
+
+    await scrapeSentosa();
+
+    expect(written()).toEqual([
+      expect.objectContaining({
+        start_time: "2026-12-30T16:00:00.000Z",
+        end_time: "2026-12-30T16:00:00.000Z",
+      }),
+    ]);
   });
 
   it("does not store an event that is over, and keeps one that ends today", async () => {
@@ -279,22 +284,16 @@ describe("sentosa — events come from the sitemap's event pages", () => {
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual(["last-day"]);
+    expect(writtenIds()).toEqual(["last-day"]);
   });
 
   it("writes the new end of a stored event whose run was cut short", async () => {
-    db.stored = [
-      {
-        source_id: "guid-short",
-        source_url: pageUrl("cut-short"),
-        end_time: "2027-03-30T16:00:00Z",
-      },
-      {
-        source_id: "guid-over",
-        source_url: pageUrl("long-over"),
-        end_time: "2026-05-30T16:00:00Z",
-      },
-    ];
+    db.reset({
+      events: [
+        storedRow("guid-short", "cut-short", "2027-03-30T16:00:00Z"),
+        storedRow("guid-over", "long-over", "2026-05-30T16:00:00Z"),
+      ],
+    });
     const over = { startDate: "2026-05-01T02:00:00Z", endDate: "2026-05-31T02:00:00Z" };
     serve({
       "cut-short": eventPage(over),
@@ -304,7 +303,7 @@ describe("sentosa — events come from the sitemap's event pages", () => {
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual(["guid-short", "running"]);
+    expect(writtenIds()).toEqual(["guid-short", "running"]);
   });
 
   it("ignores the listing root, sub-pages and other sections of the sitemap", async () => {
@@ -331,42 +330,36 @@ describe("sentosa — events come from the sitemap's event pages", () => {
 
 describe("sentosa — an event keeps the row it already has", () => {
   const guid = "2d2d4e47b2d34828b45f598eaf323813";
-  const tagged = `${pageUrl("live-music")}?utm_source=sgtoday&utm_medium=event_card`;
+  /** The row as stored, its address with our utm tags. */
+  const liveMusic = {
+    ...storedRow(guid, "live-music", "2026-11-28T16:00:00Z"),
+    source_url: `${pageUrl("live-music")}?utm_source=sgtoday&utm_medium=event_card`,
+  };
 
   it("writes to the row stored for that page, whose id the page does not carry", async () => {
-    db.stored = [{ source_id: guid, source_url: tagged, end_time: "2026-11-28T16:00:00Z" }];
+    db.reset({ events: [liveMusic] });
     serve({ "live-music": eventPage(), "new-event": eventPage() }, { listed: 2 });
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual([guid, "new-event"]);
+    expect(writtenIds()).toEqual([guid, "new-event"]);
   });
 
   it("finds the stored row past the first page of the read", async () => {
-    db.stored = [
-      ...Array.from({ length: 1000 }, (_, i) => ({
-        source_id: `old-${i}`,
-        source_url: pageUrl(`old-${i}`),
-        end_time: "2025-01-01T00:00:00Z",
-      })),
-      { source_id: guid, source_url: tagged, end_time: null },
-    ];
+    const old = Array.from({ length: 1000 }, (_, i) =>
+      storedRow(`old-${String(i).padStart(4, "0")}`, `old-${i}`, "2025-01-01T00:00:00Z"),
+    );
+    db.reset({ events: [...old, { ...liveMusic, id: "z-last" }] });
     serve({ "live-music": eventPage() }, { listed: 1 });
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual([guid]);
+    expect(writtenIds()).toEqual([guid]);
   });
 
   it("writes the fallback listing's event to the row its page has, not a second one", async () => {
     // A run whose sitemap failed reads the listing, which names events by GUID.
-    db.stored = [
-      {
-        source_id: "new-event",
-        source_url: pageUrl("new-event"),
-        end_time: "2027-01-30T16:00:00Z",
-      },
-    ];
+    db.reset({ events: [storedRow("new-event", "new-event", "2027-01-30T16:00:00Z")] });
     const listed = {
       id: "a".repeat(32),
       eventName: "New Event",
@@ -378,15 +371,288 @@ describe("sentosa — an event keeps the row it already has", () => {
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual(["new-event"]);
+    expect(writtenIds()).toEqual(["new-event"]);
+  });
+
+  it("ends a party of one night on the same day, whichever way the run reads it", async () => {
+    const days = {
+      start_time: "2026-12-30T16:00:00.000Z",
+      end_time: "2026-12-30T16:00:00.000Z",
+    };
+    // 31 Dec 9pm to 1 Jan 2am in Singapore.
+    const night = { startDate: "2026-12-31T13:00:00Z", endDate: "2026-12-31T18:00:00Z" };
+    serve({ party: eventPage(night) }, { listed: 1 });
+    await scrapeSentosa();
+    expect(written()).toEqual([expect.objectContaining(days)]);
+
+    const listed = { id: "g", eventName: "Party", ...night, detailPageUrl: [pageUrl("party")] };
+    serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(1, [listed]) } });
+    await scrapeSentosa();
+    expect(written()).toEqual([expect.objectContaining(days)]);
   });
 
   it("fails when the stored rows cannot be read: written blind, every event would get a second row", async () => {
-    db.readError = { message: "statement timeout" };
+    db.fault = () => ({ error: { message: "statement timeout" } });
     serve({ "live-music": eventPage() }, { listed: 1 });
 
     await expect(scrapeSentosa()).rejects.toThrow(/stored rows.*statement timeout/);
-    expect(upsertEvents).not.toHaveBeenCalled();
+    expect(written()).toEqual([]);
+  });
+});
+
+describe("sentosa — an event whose page moved keeps its row (#858)", () => {
+  const runsOn = "2027-03-26T16:00:00+00:00";
+  const zumba = (more = {}) =>
+    storedRow("guid-zumba", "zumba", runsOn, {
+      title: "Zumba &amp; Friends",
+      start_time: "2026-08-28T16:00:00+00:00",
+      ...more,
+    });
+  /** The page of that event, with a session time as its start. */
+  const zumbaPage = (fields: Record<string, unknown> = {}) =>
+    eventPage({
+      eventName: "Zumba &amp; Friends",
+      startDate: "2026-08-29T10:00:00Z",
+      endDate: "2027-03-27T12:00:00Z",
+      ...fields,
+    });
+  const abandoned = () =>
+    drainStructureWarnings()
+      .filter((w) => w.selector === "abandonedRows")
+      .map((w) => w.sample);
+
+  it("when the sitemap gives its new address", async () => {
+    db.reset({ events: [zumba()] });
+    serve({ "zumba-2027": zumbaPage(), other: eventPage() }, { listed: 2 });
+
+    await scrapeSentosa();
+
+    expect(written()).toEqual([
+      expect.objectContaining({ source_id: "guid-zumba", source_url: pageUrl("zumba-2027") }),
+      expect.objectContaining({ source_id: "other" }),
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("when the sitemap also has its old address, which is gone", async () => {
+    db.reset({ events: [zumba()] });
+    serve({ zumba: { status: 404 }, "zumba-2027": zumbaPage() }, { listed: 1 });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["guid-zumba"]);
+    expect(abandoned()).toEqual([]);
+  });
+
+  it("when the sitemap has its old address, which leads to the new one", async () => {
+    db.reset({ events: [zumba()] });
+    const moved = { text: zumbaPage({ eventName: "Zumba 2027" }), url: pageUrl("zumba-2027") };
+    serve({ zumba: moved }, { listed: 1 });
+
+    await scrapeSentosa();
+
+    expect(written()).toEqual([
+      expect.objectContaining({ source_id: "guid-zumba", source_url: pageUrl("zumba-2027") }),
+    ]);
+    expect(drainStructureWarnings()).toEqual([]);
+  });
+
+  it("when the sitemap has both addresses and the old one leads to the new one", async () => {
+    db.reset({ events: [zumba()] });
+    const page = zumbaPage({ eventName: "Zumba 2027" });
+    serve({ "zumba-2027": page, zumba: { text: page, url: pageUrl("zumba-2027") } }, { listed: 1 });
+
+    await scrapeSentosa();
+
+    expect(new Set(writtenIds())).toEqual(new Set(["guid-zumba"]));
+    expect(abandoned()).toEqual([]);
+  });
+
+  it("when the old address now leads to the list of all events", async () => {
+    db.reset({ events: [zumba()] });
+    serve(
+      { zumba: { text: listingPage(1), url: EVENTS_PAGE }, "zumba-2027": zumbaPage() },
+      { listed: 1 },
+    );
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["guid-zumba"]);
+    expect(abandoned()).toEqual([]);
+  });
+
+  it("and the row of its new address comes before the row of its old one", async () => {
+    db.reset({ events: [zumba(), storedRow("guid-new", "zumba-2027", runsOn)] });
+    serve({ zumba: { text: zumbaPage(), url: pageUrl("zumba-2027") } }, { listed: 1 });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["guid-new"]);
+    expect(abandoned()).toEqual([expect.stringContaining("guid-zumba")]);
+  });
+
+  it("and is not called abandoned when its new page gives no date", async () => {
+    db.reset({ events: [zumba()] });
+    const moved = { text: zumbaPage({ startDate: "TBC" }), url: pageUrl("zumba-2027") };
+    serve({ zumba: moved, b: eventPage(), c: eventPage() }, { listed: 3 });
+
+    await scrapeSentosa();
+
+    expect(drainStructureWarnings().filter((w) => w.selector === "abandonedRows")).toEqual([
+      expect.objectContaining({ kind: "unwritten", sample: expect.stringContaining("guid-zumba") }),
+    ]);
+  });
+
+  // A wrong row would join two events, a second row is reported.
+  it.each<[string, object[], Record<string, string | Reply>, string[], string[]]>([
+    [
+      "has another title",
+      [zumba()],
+      { "zumba-2027": zumbaPage({ eventName: "Zumba by Night" }) },
+      ["zumba-2027"],
+      ["guid-zumba"],
+    ],
+    [
+      "starts on another day",
+      [zumba()],
+      { "zumba-2027": zumbaPage({ startDate: "2026-08-30T10:00:00Z" }) },
+      ["zumba-2027"],
+      ["guid-zumba"],
+    ],
+    [
+      "is one of two pages with that title and day",
+      [zumba()],
+      { "zumba-east": zumbaPage(), "zumba-west": zumbaPage() },
+      ["zumba-east", "zumba-west"],
+      ["guid-zumba"],
+    ],
+    [
+      "has that title and day in common with two stored rows",
+      [zumba(), zumba({ id: "b", source_id: "guid-b", source_url: pageUrl("zumba-b") })],
+      { "zumba-2027": zumbaPage() },
+      ["zumba-2027"],
+      ["guid-zumba", "guid-b"],
+    ],
+    [
+      "has that title and day in common with an event that still has its page",
+      [zumba()],
+      { zumba: zumbaPage(), "zumba-west": zumbaPage() },
+      ["guid-zumba", "zumba-west"],
+      [],
+    ],
+    [
+      "has them in common with an event whose page was not read",
+      [zumba()],
+      { zumba: { status: 500 }, "zumba-2027": zumbaPage() },
+      ["zumba-2027"],
+      [],
+    ],
+    [
+      "has them in common with an event that is over",
+      [zumba({ end_time: "2026-11-30T16:00:00+00:00" })],
+      { "zumba-2027": zumbaPage() },
+      ["zumba-2027"],
+      [],
+    ],
+    // The upsert does not touch `status`: on this row the event would stay off the site.
+    [
+      "has them in common with a row that was cancelled",
+      [zumba({ status: "cancelled" })],
+      { "zumba-2027": zumbaPage() },
+      ["zumba-2027"],
+      [],
+    ],
+    [
+      "is where the address of a cancelled event leads",
+      [zumba({ status: "cancelled" })],
+      { zumba: { text: zumbaPage(), url: pageUrl("zumba-2027") } },
+      ["zumba-2027"],
+      [],
+    ],
+  ])("but gets a row of its own when it %s", async (_, events, pages, ids, left) => {
+    db.reset({ events });
+    serve(pages, { listed: 0 });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(ids);
+    const named = abandoned().join();
+    expect(["guid-zumba", "guid-b"].filter((id) => named.includes(id))).toEqual(left);
+  });
+
+  // The upsert writes one of two events that share an id, so the other is not on the site.
+  describe("and another event takes its old address", () => {
+    const kidsPage = () => eventPage({ eventName: "Zumba Kids" });
+    const idByTitle = () => Object.fromEntries(written().map((e) => [e.title, e.source_id]));
+    /** The row was stored under its slug, and has followed its page. */
+    const moved = zumba({ source_id: "zumba", source_url: pageUrl("zumba-2027") });
+
+    it.each([
+      ["after", ["zumba-2027", "zumba"]],
+      ["before", ["zumba", "zumba-2027"]],
+    ])("writes both when the sitemap names it %s the moved one", async (_, order) => {
+      db.reset({ events: [moved] });
+      const pages: Record<string, string> = { zumba: kidsPage(), "zumba-2027": zumbaPage() };
+      serve(Object.fromEntries(order.map((slug) => [slug, pages[slug]])), { listed: 2 });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({ "Zumba & Friends": "zumba", "Zumba Kids": "zumba-2" });
+    });
+
+    it("gives the new event an id that no row and no other page has", async () => {
+      const other = storedRow("zumba-2", "other", runsOn);
+      db.reset({ events: [moved, other] });
+      serve(
+        {
+          zumba: kidsPage(),
+          "zumba-2027": zumbaPage(),
+          other: eventPage({ eventName: "Other" }),
+          "zumba-3": eventPage({ eventName: "Third" }),
+        },
+        { listed: 4 },
+      );
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({
+        "Zumba & Friends": "zumba",
+        "Zumba Kids": "zumba-4",
+        Other: "zumba-2",
+        Third: "zumba-3",
+      });
+    });
+
+    it("does not say that the moved one was not read when the new one gives no date", async () => {
+      db.reset({ events: [moved] });
+      const undated = eventPage({ eventName: "Zumba Kids", startDate: "TBC" });
+      serve({ zumba: undated, "zumba-2027": zumbaPage(), other: eventPage() }, { listed: 3 });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toMatchObject({ "Zumba & Friends": "zumba" });
+      expect(abandoned()).toEqual([]);
+    });
+
+    it("writes both on a run that reads the listing, which names them by GUID", async () => {
+      db.reset({ events: [zumba()] });
+      const listed = (id: string, eventName: string, slug: string) => ({
+        id,
+        eventName,
+        startDate: "2026-12-31T10:00:00Z",
+        endDate: "2027-01-31T10:00:00Z",
+        detailPageUrl: [pageUrl(slug)],
+      });
+      const events = [
+        listed("guid-kids", "Zumba Kids", "zumba"),
+        listed("guid-zumba", "Zumba", "zumba-2027"),
+      ];
+      serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(2, events) } });
+
+      await scrapeSentosa();
+
+      expect(idByTitle()).toEqual({ "Zumba Kids": "guid-kids", Zumba: "guid-zumba" });
+    });
   });
 });
 
@@ -407,12 +673,56 @@ describe("sentosa — free admission on an event page", () => {
     expect(await freeOf({ description: "<p>No Ticket Required - Just Walk In!</p>" })).toBe(true);
   });
 
+  it("reads a paragraph or a list item that says only 'Free'", async () => {
+    // Live Music Performance, read 2026-12-25.
+    const live =
+      "<ul><li>Various acts: <time>6.30pm to 10pm</time></li></ul><p><strong>Free</strong></p>";
+    expect(await freeOf({ hoursDetails: live })).toBe(true);
+    expect(await freeOf({ hoursDetails: "<ul><li>Daily</li><li>FREE&nbsp;</li></ul>" })).toBe(true);
+  });
+
+  it.each([
+    ["with more words", { hoursDetails: "<ul><li>Free for children below 3</li></ul>" }],
+    ["under another item", { hoursDetails: "<ul><li>Children <ul><li>Free</li></ul></li></ul>" }],
+    ["outside a paragraph", { hoursDetails: "Free<br /><p>Venue: WOOBAR</p>" }],
+    ["in old copy that the page hides", { hoursDetails: "<p>Daily</p><!--<p>Free</p>-->" }],
+    ["in the description", { description: "<p>Free</p>" }],
+    [
+      "on a page that sells tickets",
+      { hoursDetails: "<p>Free</p>", ticketOptions: [{ fields: { price: { value: "35" } } }] },
+    ],
+    [
+      "in a table of prices",
+      {
+        hoursDetails:
+          "<table><tr><td><p>Adult</p></td><td><p>$20</p></td></tr>" +
+          "<tr><td><p>Child below 3</p></td><td><p>Free</p></td></tr></table>",
+      },
+    ],
+    [
+      "under the heading of one age group",
+      { hoursDetails: "<p>Adult</p><p>S$20</p><p>Child below 3</p><p>Free</p>" },
+    ],
+    [
+      "as a later item of a list of prices",
+      {
+        hoursDetails:
+          "<ul><li>Admission<ul><li>Adult SGD 20</li><li>Child below 3</li><li>Free</li></ul></li></ul>",
+      },
+    ],
+    [
+      "when the description names the price",
+      { hoursDetails: "<p>Child below 3</p><p>Free</p>", description: "<p>Adults pay $20.</p>" },
+    ],
+  ])("does not take 'Free' %s as free admission", async (_, fields) => {
+    expect(await freeOf(fields)).toBe(false);
+  });
+
   it("does not take a complimentary extra of a paid event as free admission", async () => {
     // +Twelve's party and the Pokemon cable car, both read 2026-12-25.
     expect(
       await freeOf({ description: "<p>Enjoy 1 complimentary entry with 3 tickets purchased</p>" }),
     ).toBe(false);
-    vi.mocked(upsertEvents).mockClear();
     expect(await freeOf({ description: "<p>Receive a complimentary silhouette card</p>" })).toBe(
       false,
     );
@@ -452,6 +762,28 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
     ]);
   });
 
+  // docs/legal-compliance-audit.md allows one request a second.
+  it("waits three seconds between two batches of three pages", async () => {
+    vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", undefined);
+    onTestFinished(() => void vi.stubEnv("SCRAPER_PAGE_PAUSE_MS", "0"));
+    vi.useRealTimers();
+    vi.useFakeTimers({ now: new Date("2026-12-25T02:00:00Z") });
+    serve(many(7), { listed: 7 });
+    const answer = mockFetch.getMockImplementation()!;
+    const askedAt: number[] = [];
+    mockFetch.mockImplementation((url) => {
+      if (String(url).includes("/event-")) askedAt.push(Date.now());
+      return answer(url);
+    });
+
+    let found: number | undefined;
+    void scrapeSentosa().then((result) => (found = result.found));
+    while (found === undefined) await vi.advanceTimersByTimeAsync(10);
+
+    const seconds = askedAt.map((at) => Math.round((at - askedAt[0]) / 1000));
+    expect(seconds).toEqual([0, 0, 0, 3, 3, 3, 6]);
+  });
+
   it("stops asking once the site refuses, and records the pages it left unread", async () => {
     const pages = many(20);
     for (let i = 3; i < 20; i++) pages[`event-${i}`] = { status: 429 };
@@ -467,24 +799,153 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
     expect(failures.find((f) => /not requested/.test(f.error ?? ""))?.count).toBe(14);
   });
 
-  it("names the pages that give no event name or dates", async () => {
+  it("names a page that gives no usable date, and each field it lacks", async () => {
     serve(
       {
         ok: eventPage(),
+        fine: eventPage(),
         unset: eventPage({ endDate: "0001-01-01T00:00:00Z" }),
-        renamed: "<html><body>Beach Countdown</body></html>",
+        blank: "<html><body>Beach Countdown</body></html>",
       },
       { listed: 1 },
     );
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual(["ok"]);
+    expect(writtenIds()).toEqual(["ok", "fine", "unset"]);
+    const LIST = "event page __JSS_STATE__ context.pageData.dataSourceFields";
+    const left = (n: number, field: string) =>
+      `${n} of 4 listed events have no usable ${field}, so this run did not write them`;
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        selector: `${LIST} eventName.value`,
+        detail: left(1, "eventName.value"),
+        sample: "blank",
+        kind: "unwritten",
+      }),
+      expect.objectContaining({
+        selector: `${LIST} startDate.value`,
+        detail: left(1, "startDate.value"),
+        sample: "blank",
+        kind: "unwritten",
+      }),
+      expect.objectContaining({
+        selector: `${LIST} endDate.value`,
+        detail:
+          "2 of 4 listed events have no usable endDate.value, " +
+          "so this run wrote no endDate.value for them",
+        sample: 'unset ("0001-01-01T00:00:00Z"); blank',
+        kind: "unwritten",
+      }),
+    ]);
+  });
+
+  it.each([
+    ["was never set", "0001-01-01T00:00:00Z", null],
+    ["cannot be read", "TBC", null],
+    // As in the listings (#598).
+    ["is not on the calendar", "2027-02-30T10:00:00Z", "2027-02-27T16:00:00.000Z"],
+  ])("stores a new event whose end %s", async (_, endDate, end_time) => {
+    serve({ a: eventPage({ endDate }), b: eventPage(), c: eventPage() }, { listed: 3 });
+
+    await scrapeSentosa();
+
+    expect(written()[0]).toMatchObject({
+      source_id: "a",
+      start_time: "2026-12-30T16:00:00.000Z",
+      end_time,
+    });
+    expect(drainStructureWarnings()).toHaveLength(1);
+  });
+
+  it("keeps the stored end when a renamed field takes the end of every page", async () => {
+    // Without an end, an event that has begun is off the site.
+    db.reset({
+      events: [
+        storedRow("guid-a", "a", "2027-01-30T16:00:00+00:00"),
+        // Its page now names a later edition.
+        storedRow("guid-b", "b", "2026-12-26T16:00:00+00:00"),
+      ],
+    });
+    const renamed = (startDate: string) =>
+      eventPage({ startDate }).replace('"endDate"', '"endsOn"');
+    serve(
+      { a: renamed("2026-11-01T02:00:00Z"), b: renamed("2027-06-01T02:00:00Z") },
+      { listed: 2 },
+    );
+
+    await scrapeSentosa();
+
+    expect(written().map((e) => [e.source_id, e.end_time])).toEqual([
+      ["guid-a", "2027-01-30T16:00:00+00:00"],
+      ["guid-b", null],
+    ]);
     const [warning, ...rest] = drainStructureWarnings();
     expect(rest).toEqual([]);
-    expect(warning).toMatchObject({ source: "sentosa", url: pageUrl("unset") });
-    expect(warning.detail).toContain("2 of 3 event pages");
-    expect(warning.sample).toContain("renamed");
+    expect(warning.detail).toContain("the field was probably renamed");
+    expect(warning.kind).toBeUndefined();
+  });
+
+  it("keeps the stored end on a run that reads the listing, too", async () => {
+    db.reset({ events: [storedRow("guid-a", "a", "2027-01-30T16:00:00+00:00")] });
+    const listed = {
+      id: "guid-a",
+      eventName: "Stored Show",
+      startDate: "2026-11-01T02:00:00Z",
+      endDate: "0001-01-01T00:00:00Z",
+      detailPageUrl: [pageUrl("a")],
+    };
+    serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(1, [listed]) } });
+
+    await scrapeSentosa();
+
+    expect(written().map((e) => [e.source_id, e.end_time])).toEqual([
+      ["guid-a", "2027-01-30T16:00:00+00:00"],
+    ]);
+  });
+
+  it("does not write an event without an end again once its stored end has passed", async () => {
+    // Without its end it would leave the list of past events.
+    db.reset({ events: [storedRow("guid-a", "a", "2026-12-23T16:00:00+00:00")] });
+    const endless = eventPage({
+      startDate: "2026-11-01T02:00:00Z",
+      endDate: "0001-01-01T00:00:00Z",
+    });
+    serve({ a: endless, b: eventPage(), c: eventPage() }, { listed: 2 });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["b", "c"]);
+  });
+
+  it("escalates a field renamed on every page, and falls back to the listings", async () => {
+    const renamed = eventPage().replace('"startDate"', '"startsOn"');
+    serve({ a: renamed, b: renamed }, { listed: 2 });
+
+    await scrapeSentosa();
+
+    expect(written()).toEqual([]);
+    expect(requested()).toContain(API_URL);
+    const warning = drainStructureWarnings().find((w) => w.selector.endsWith("startDate.value"));
+    expect(warning?.detail).toContain("2 of 2 listed events have no usable startDate.value");
+    expect(warning?.detail).toContain("the field was probably renamed");
+    expect(warning?.kind).toBeUndefined();
+  });
+
+  it("does not call a stored event abandoned when its page gives no date", async () => {
+    db.reset({ events: [storedRow("guid-a", "a", "2027-02-01T00:00:00Z")] });
+    serve({ a: eventPage({ startDate: "TBC" }), b: eventPage(), c: eventPage() }, { listed: 3 });
+
+    await scrapeSentosa();
+
+    const abandoned = drainStructureWarnings().filter((w) => w.selector === "abandonedRows");
+    expect(abandoned).toEqual([
+      expect.objectContaining({
+        detail: expect.stringMatching(/^1 active rows are still listed/),
+        sample: expect.stringContaining("guid-a"),
+        kind: "unwritten",
+      }),
+    ]);
   });
 
   it("reports a listing that counts more events than the pages hold", async () => {
@@ -493,7 +954,7 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
     await scrapeSentosa();
 
     const [warning, ...rest] = drainStructureWarnings();
-    expect(rest).toEqual([]);
+    expect(rest).toEqual([expect.objectContaining({ skippedCheck: "abandonedRows" })]);
     expect(warning).toMatchObject({ source: "sentosa", url: EVENTS_PAGE });
     expect(warning.detail).toContain("lists 51 events");
     expect(warning.detail).toContain("hold 2");
@@ -513,7 +974,7 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
 
     await scrapeSentosa();
 
-    expect(written().map((e) => e.source_id)).toEqual(["a"]);
+    expect(writtenIds()).toEqual(["a"]);
     expect(drainStructureWarnings()).toEqual([]);
   });
 
@@ -529,7 +990,13 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
   });
 
   it("falls back to the API and the listing when the sitemap fails, and records why", async () => {
-    const listed = { id: "guid", eventName: "Listed", detailPageUrl: [pageUrl("listed")] };
+    const listed = {
+      id: "guid",
+      eventName: "Listed",
+      startDate: "2026-12-31T10:00:00Z",
+      endDate: "2027-01-31T10:00:00Z",
+      detailPageUrl: [pageUrl("listed")],
+    };
     serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(1, [listed]) } });
 
     const result = await scrapeSentosa();
@@ -554,16 +1021,16 @@ describe("sentosa — what the event pages hide reaches the digest", () => {
 });
 
 describe("sentosa — rows whose page left the sitemap", () => {
-  const futureRow = (source_id: string): FutureRow => ({
-    source_id,
-    title: "Old Slug Show",
-    start_time: "2027-02-01T02:00:00Z",
-    updated_at: "2026-11-03T02:00:00Z",
-  });
+  const runsOn = "2027-02-01T02:00:00Z";
 
-  it("reports a future row that no event page names any more", async () => {
-    db.stored = [{ source_id: "guid-a", source_url: pageUrl("a"), end_time: null }];
-    db.future = [futureRow("guid-a"), futureRow("old-slug")];
+  it("reports a row that is not over and that no event page names any more", async () => {
+    db.reset({
+      events: [
+        storedRow("guid-a", "a", runsOn),
+        storedRow("old-slug", "old-slug", runsOn),
+        storedRow("guid-over", "over", "2026-11-30T02:00:00Z"),
+      ],
+    });
     serve({ a: eventPage() }, { listed: 1 });
 
     await scrapeSentosa();
@@ -571,16 +1038,69 @@ describe("sentosa — rows whose page left the sitemap", () => {
     const [warning, ...rest] = drainStructureWarnings();
     expect(rest).toEqual([]);
     expect(warning).toMatchObject({ source: "sentosa", selector: "abandonedRows" });
-    expect(warning.detail).toMatch(/^1 future active rows/);
+    expect(warning.detail).toMatch(/^1 active rows that are not over/);
     expect(warning.sample).toContain("old-slug");
   });
 
   it("skips that check when a page was not read, and says so", async () => {
-    db.future = [futureRow("old-slug")];
+    db.reset({ events: [storedRow("old-slug", "old-slug", runsOn)] });
     serve({ a: eventPage(), b: { status: 500 } }, { listed: 2 });
 
     await scrapeSentosa();
 
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        source: "sentosa",
+        detail: "abandoned-row check skipped (read 1 of 2 event pages)",
+        skippedCheck: "abandonedRows",
+      }),
+    ]);
+  });
+
+  it("skips it when the listing counts more events than the sitemap has pages, and says so", async () => {
+    db.reset({ events: [storedRow("guid-b", "b", runsOn)] });
+    serve({ a: eventPage() }, { listed: 2 });
+
+    await scrapeSentosa();
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({ detail: expect.stringContaining("the sitemap misses some") }),
+      expect.objectContaining({
+        source: "sentosa",
+        detail: "abandoned-row check skipped (read 1 of 2 listed events)",
+        skippedCheck: "abandonedRows",
+      }),
+    ]);
+  });
+
+  it("does the check when the page not read is gone from the site", async () => {
+    db.reset({ events: [storedRow("guid-b", "b", runsOn)] });
+    serve({ a: eventPage(), b: { status: 404 } }, { listed: 1 });
+
+    await scrapeSentosa();
+
+    expect(drainStructureWarnings()).toEqual([
+      expect.objectContaining({
+        selector: "abandonedRows",
+        sample: expect.stringContaining("guid-b"),
+      }),
+    ]);
+  });
+
+  it("skips it on a run that read the listing, which names a part of the events", async () => {
+    db.reset({ events: [storedRow("old-slug", "old-slug", runsOn)] });
+    const listed = {
+      id: "a".repeat(32),
+      eventName: "Listed",
+      startDate: "2026-12-31T10:00:00Z",
+      endDate: "2027-01-31T10:00:00Z",
+      detailPageUrl: [pageUrl("listed")],
+    };
+    serve({}, { sitemap: { status: 503 }, listing: { text: listingPage(1, [listed]) } });
+
+    await scrapeSentosa();
+
+    expect(writtenIds()).toEqual(["a".repeat(32)]);
     expect(drainStructureWarnings()).toEqual([
       expect.objectContaining({ source: "sentosa", skippedCheck: "abandonedRows" }),
     ]);

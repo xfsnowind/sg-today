@@ -5,6 +5,7 @@
     "dev": "turbo dev",
     "build": "turbo build",
     "lint": "turbo lint",
+    "typecheck": "turbo typecheck",
     "test": "turbo test",
     "test:e2e": "pnpm --filter @sg-today/web test:e2e",
     "ig:queue": "pnpm --filter @sg-today/ig-publisher queue",
@@ -21,7 +22,7 @@
     "wrangler": "4.169.1"
   },
   "lint-staged": {
-    "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write"
+    "*.{ts,tsx,js,jsx,mjs,cjs,json,css}": "oxfmt --write --no-error-on-unmatched-pattern"
   },
   "packageManager": "pnpm@12.10.0"
 }

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useEffect, useRef } from "react";
+import { useState, useLayoutEffect, useRef } from "react";
 import { isRegexPatternSafe } from "@sg-today/rule-safety";
-import { runRuleInSandbox } from "@/lib/rule-sandbox";
+import { runRuleInSandbox } from "@/lib/admin/rule-sandbox";
 
 interface Props {
   table: "date_format_rules" | "price_patterns";
@@ -90,8 +90,9 @@ export function RuleResultPreview({
   // FE-3 (round-5): invalidate a shown result when the rule's inputs change in
   // place, so the "Result:" panel can never display a stale evaluation next to
   // updated regex/logic/example text. Bumping the run id also drops a result
-  // still on its way back from the sandbox.
-  useEffect(() => {
+  // still on its way back from the sandbox. A layout effect, because a plain one
+  // can run after a click on the button it has just shown, and drop that run.
+  useLayoutEffect(() => {
     latestRun.current += 1;
     setEvaluated(null);
   }, [regexPattern, extractLogic, exampleInput]);

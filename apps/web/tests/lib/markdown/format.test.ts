@@ -105,12 +105,30 @@ describe("formatWhenLine", () => {
   it("renders a date range for multi-day exhibitions", () => {
     const ev = makeEvent({
       start_time: "2026-04-24T16:00:00.000Z", // 25 Apr 00:00 SGT
-      end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT (exclusive-style end)
+      end_time: "2026-05-30T16:00:00.000Z", // 31 May 00:00 SGT, the last day (#505)
     });
     const line = formatWhenLine(ev);
     expect(line).toContain("25 Apr");
     expect(line).toContain("31 May");
     expect(line).toContain("→");
+  });
+
+  it("names both days of two days without a clock (#505)", () => {
+    const days = (start: string, end: string) =>
+      formatWhenLine(
+        makeEvent({ start_time: `${start}T00:00:00+08:00`, end_time: `${end}T00:00:00+08:00` }),
+      );
+    expect(days("2027-01-09", "2027-01-10")).toBe("9 Jan → 10 Jan");
+    expect(days("2027-01-09", "2027-01-09")).toBe("Sat 9 Jan · all day");
+  });
+
+  // nparks has one: 12 Jan 09:00 with 12 Jan 00:00 as its end.
+  it("gives no end time to an event whose end is the midnight before it starts (#182)", () => {
+    const event = makeEvent({
+      start_time: "2026-01-12T09:00:00+08:00",
+      end_time: "2026-01-12T00:00:00+08:00",
+    });
+    expect(formatWhenLine(event)).toBe("Mon 12 Jan · 9:00am");
   });
 
   describe("an all-day row (the exhibitions page)", () => {
@@ -122,10 +140,10 @@ describe("formatWhenLine", () => {
       expect(formatWhenLine(ev, { allDay: true })).toBe("1 Nov 2026 → 31 Jan 2027");
     });
 
-    it("still reads a midnight end as exclusive", () => {
+    it("reads a midnight end as the last day (changed by #505)", () => {
       const ev = makeEvent({
         start_time: "2026-04-24T00:00:00.000Z", // 24 Apr 08:00 SGT
-        end_time: "2026-05-31T16:00:00.000Z", // 1 Jun 00:00 SGT
+        end_time: "2026-05-30T16:00:00.000Z", // 31 May 00:00 SGT
       });
       expect(formatWhenLine(ev, { allDay: true })).toBe("24 Apr → 31 May");
     });
@@ -141,10 +159,11 @@ describe("formatWhenLine", () => {
 
     it("keeps a single day's time", () => {
       const ev = makeEvent({
+        source: "gbtb",
         start_time: "2026-04-25T01:00:00.000Z", // 25 Apr 09:00 SGT
         end_time: "2026-04-25T16:00:00.000Z", // 26 Apr 00:00 SGT: no second day
       });
-      expect(formatWhenLine(ev, { allDay: true })).toBe(formatWhenLine(ev));
+      expect(formatWhenLine(ev, { allDay: true })).toBe("Sat 25 Apr · 9:00am");
     });
   });
 
@@ -156,18 +175,76 @@ describe("formatWhenLine", () => {
     expect(formatWhenLine(ev)).toMatch(/25 Apr · 10:00\s*pm$/i);
   });
 
-  it("uses occurrence_date when provided (recurring event)", () => {
-    const ev = makeEvent({
-      start_time: "2026-04-25T11:00:00.000Z",
-      end_time: "2026-04-25T14:00:00.000Z",
+  describe("a timed event that ends on another day (#752)", () => {
+    const timed = (start: string, end: string, more: Partial<Event> = {}) =>
+      formatWhenLine(
+        makeEvent({
+          source: "onepa",
+          start_time: `${start}:00+08:00`,
+          end_time: `${end}:00+08:00`,
+          ...more,
+        }),
+      );
+
+    it("names the last day of a run, with its hours behind the dates", () => {
+      expect(timed("2026-12-12T10:00", "2027-05-31T13:00")).toBe(
+        "12 Dec 2026 → 31 May 2027 · 10:00am–1:00pm",
+      );
+      expect(timed("2027-03-01T09:00", "2027-03-05T09:00")).toBe("1 Mar → 5 Mar · 9:00am");
+    });
+
+    it("leaves out the clock of an all-day row: visitsg's 8:00am is a placeholder", () => {
+      expect(timed("2026-12-02T08:00", "2027-02-28T08:00", { source: "visitsg" })).toBe(
+        "2 Dec 2026 → 28 Feb 2027",
+      );
+    });
+
+    it("keeps the clock of an all-day row that starts at 10:00 or later: that one is real", () => {
+      expect(timed("2027-04-02T20:00", "2027-04-04T21:00", { source: "sistic" })).toBe(
+        "2 Apr → 4 Apr · 8:00pm–9:00pm",
+      );
+    });
+
+    it("leaves out an end clock before the start clock: the last day has other hours", () => {
+      expect(timed("2027-04-16T19:30", "2027-04-17T17:20")).toBe("16 Apr → 17 Apr · 7:30pm");
+    });
+
+    it("leaves out the clock when the start has none", () => {
+      expect(timed("2027-01-15T00:00", "2027-01-17T22:00")).toBe("15 Jan → 17 Jan");
+    });
+
+    it("keeps the line of a night out, which is shorter than 18 hours", () => {
+      expect(timed("2026-12-31T17:00", "2027-01-01T10:59")).toBe("Thu 31 Dec · 5:00pm");
+      expect(timed("2026-12-31T17:00", "2027-01-01T11:00")).toBe(
+        "31 Dec 2026 → 1 Jan 2027 · 5:00pm",
+      );
+    });
+
+    it("names the last day of a run whose end has no clock (#182)", () => {
+      expect(timed("2027-01-06T15:00", "2027-01-31T00:00")).toBe("6 Jan → 31 Jan · 3:00pm");
+      expect(timed("2026-12-30T20:00", "2026-12-31T00:00", { source: "sistic" })).toBe(
+        "30 Dec → 31 Dec · 8:00pm",
+      );
+    });
+
+    it("keeps one day for a party until 12 am", () => {
+      expect(timed("2026-12-31T20:00", "2027-01-01T00:00", { source: "eventbrite" })).toBe(
+        "Thu 31 Dec · 8:00pm",
+      );
+    });
+  });
+
+  it("names the session of a recurring event, not its series", () => {
+    // As getEvents lists one: the session's own times, the series' in _parent_*.
+    const session = makeEvent({
+      start_time: "2026-05-02T11:00:00.000Z",
+      end_time: "2026-05-02T14:00:00.000Z",
       is_recurring: true,
-    } as Partial<Event>);
-    // Cast through unknown — occurrence_date is a query-layer-only field
-    const withOccurrence = { ...ev, occurrence_date: "2026-05-02" } as Event & {
-      occurrence_date: string;
-    };
-    const line = formatWhenLine(withOccurrence);
-    expect(line).toContain("2 May");
+      _occurrence_date: "2026-05-02",
+      _parent_start_time: "2026-04-25T11:00:00.000Z",
+      _parent_end_time: "2026-06-27T14:00:00.000Z",
+    });
+    expect(formatWhenLine(session)).toBe("Sat 2 May · 7:00pm–10:00pm");
   });
 });
 
@@ -255,14 +332,52 @@ describe("formatEventCard", () => {
     expect(md).not.toContain("<strong>");
   });
 
+  // #737: the title of the exhibition lost its first word.
+  it("keeps words between angle brackets that are no HTML tag", () => {
+    const describe = (description: string) => formatEventCard(makeEvent({ description }));
+
+    expect(
+      describe("Southeast Asia’s history, < SILENCE > GROUND offers a sanctuary.<br>Free."),
+    ).toContain("history, < SILENCE > GROUND offers a sanctuary. Free.");
+    expect(describe("**=>** [Join](https://ksug.ai/sg-50) **<=** **Virtual** **=>**")).toContain(
+      "**=>** [Join](https://ksug.ai/sg-50) **<=** **Virtual** **=>**",
+    );
+    expect(describe("See you <!-- draft > 1 --> there<BR/>")).toContain("See you there");
+  });
+
+  // Meetup descriptions are markdown, and its titles can have line breaks (#762).
+  it("has one heading, with the whole title in it", () => {
+    const headings = (over: Partial<Event>) =>
+      formatEventCard(makeEvent(over))
+        .split("\n")
+        .filter((line) => /^#{1,6}( |$)/.test(line));
+
+    expect(
+      headings({
+        title: "NY Eve Game\n31st Dec, Thu 4hrs \r\n Punggol Court",
+        description: "## Overview\n\nBring water.",
+      }),
+    ).toEqual(["### NY Eve Game 31st Dec, Thu 4hrs Punggol Court"]);
+    expect(headings({ description: "# ## <b>Overview</b>" })).toEqual(["### Test Concert"]);
+    expect(headings({ description: "##" })).toEqual(["### Test Concert"]);
+  });
+
+  it("keeps the words behind the # of a description, and a # that makes no heading", () => {
+    const text = (description: string) =>
+      formatEventCard(makeEvent({ description })).split("\n").at(-1);
+
+    expect(text("## Overview\n\nBring water.")).toBe("Overview Bring water.");
+    expect(text("#ArtSG is back")).toBe("#ArtSG is back");
+    expect(text("Learn C# and # signs")).toBe("Learn C# and # signs");
+  });
+
   it("trims very long descriptions", () => {
     const long = "Sentence. ".repeat(80); // ~720 chars
     const md = formatEventCard(makeEvent({ description: long }));
     // Description portion (after the bullet block) should be capped
     const lines = md.split("\n");
     const descIdx = lines.findIndex((l, i) => i > 0 && l.length > 60 && !l.startsWith("-"));
-    if (descIdx >= 0) {
-      expect(lines[descIdx].length).toBeLessThan(500);
-    }
+    expect(descIdx).toBeGreaterThan(0);
+    expect(lines[descIdx].length).toBeLessThan(500);
   });
 });

@@ -1,0 +1,95 @@
+=== sends
+
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.thekallang.com.sg/en/things-to-do/events.html
+GET https://www.thekallang.com.sg/en/things-to-do/events/show-1.html
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+log: [sportshub] Date corrected for "Show 1" → 2027-03-06T00:00:00+08:00
+row: {source_id:show-1,start_time:2027-03-06T18:00:00+08:00,end_time:2027-03-06T22:00:00+08:00,price_min:48,price_max:88,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, structure warning: {"count":1,"detail":"the block with cards of other events was not found on an event page, so its sentences are not read: the event keeps the price and the ticket release that are stored, unless the page has a price table","selector":"div.cardcarousel","source":"sportshub","url":"https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"source":"sportshub","status":403,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"source":"sportshub","status":404,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"source":"sportshub","status":429,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"source":"sportshub","status":500,"urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, and the parser throws
+log: [sportshub] AEM cardListing: 1 events, 0 listed cards skipped (no dates or no title)
+log: [sportshub] Fetching detail pages for 1 events...
+warn: [deepseek] DEEPSEEK_API_KEY not set, skipping
+digest, fetch failure: {"count":1,"error":"the parser cannot take this page","source":"sportshub","urls":["https://www.thekallang.com.sg/en/things-to-do/events/show-1.html"]}
+row: {source_id:show-1,start_time:2027-03-01T00:00:00+08:00,end_time:null,source_url:https://www.thekallang.com.sg/en/things-to-do/events/show-1.html}
+returns: {"found":1,"created":1,"updated":0}
+

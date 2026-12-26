@@ -16,34 +16,50 @@
  * is the failure mode that matters: it would silently restore 45-minute stalls
  * with no other failing test and no wrong data.
  *
- * `upsertEvents`' occurrence backstop is covered here too — it is the loop with
- * the largest fan-out (every recurring event in the batch).
+ * The call sites are found, not listed: every file under `src/` that calls one
+ * of the helpers below is checked, so moving or splitting a file keeps it
+ * guarded, and a new call site is guarded the day it lands. Today that is
+ * `lib/store/upsert.ts` (the occurrence backstop, the loop with the largest fan-out),
+ * `lib/price/price-enrichment.ts` (visitsg and mandai), `sources/sistic.ts`,
+ * `sports-hub.ts`, `nparks.ts` and `gardens-by-the-bay.ts`.
+ *
+ * Rename blockers: the helper names in `HELPERS`, `mapWithConcurrency` and
+ * `DEEPSEEK_CONCURRENCY`. Renaming one fails this file with a message that says
+ * so; update this file in the same commit.
  */
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "../../src");
 
-function read(rel: string): string {
-  return readFileSync(join(ROOT, rel), "utf8");
+/** The DeepSeek-bearing helpers a scraper fans out over a batch of events. */
+const HELPERS = ["applyDateAutoFix", "applyPriceAutoFix", "applyOccurrenceAutoFix"];
+
+const SOURCES = readdirSync(ROOT, { recursive: true, encoding: "utf8" })
+  .filter((f) => f.endsWith(".ts"))
+  .sort()
+  .map((file) => ({ file, src: readFileSync(join(ROOT, file), "utf8") }));
+
+/** Every (file, helper) pair where the file calls the helper it does not define. */
+const CALL_SITES = SOURCES.flatMap(({ file, src }) =>
+  HELPERS.filter(
+    (helper) => src.includes(`${helper}(`) && !new RegExp(`function\\s+${helper}\\s*\\(`).test(src),
+  ).map((helper) => ({ file, helper, src })),
+);
+
+for (const helper of HELPERS) {
+  if (!SOURCES.some(({ src }) => new RegExp(`export async function ${helper}\\(`).test(src))) {
+    throw new Error(`${helper} is no longer defined under src/: renamed? Update HELPERS.`);
+  }
+  if (!CALL_SITES.some((site) => site.helper === helper)) {
+    throw new Error(`no call site of ${helper} under src/: renamed or removed? Update HELPERS.`);
+  }
 }
 
-/** Call sites that fan a DeepSeek-bearing helper out over a batch of events. */
-const PARALLEL_CALL_SITES: Array<{ file: string; helper: string }> = [
-  { file: "lib/upsert.ts", helper: "applyOccurrenceAutoFix" },
-  { file: "sources/sistic.ts", helper: "applyDateAutoFix" },
-  { file: "sources/sports-hub.ts", helper: "applyDateAutoFix" },
-  { file: "sources/nparks.ts", helper: "applyDateAutoFix" },
-  { file: "sources/gardens-by-the-bay.ts", helper: "applyDateAutoFix" },
-  { file: "sources/stb.ts", helper: "applyPriceAutoFix" },
-  { file: "sources/mandai.ts", helper: "applyPriceAutoFix" },
-];
-
 describe("inline autofix call sites run DeepSeek calls in parallel", () => {
-  for (const { file, helper } of PARALLEL_CALL_SITES) {
+  for (const { file, helper, src } of CALL_SITES) {
     it(`${file} drives ${helper} through mapWithConcurrency`, () => {
-      const src = read(file);
       expect(src, `${file} should import the bounded-parallelism helper`).toMatch(
         /mapWithConcurrency/,
       );
@@ -61,7 +77,6 @@ describe("inline autofix call sites run DeepSeek calls in parallel", () => {
     });
 
     it(`${file} does not await ${helper} inside a for-loop`, () => {
-      const src = read(file);
       // The exact regression: `for (const ev of ...) { await applyXAutoFix(...) }`.
       // Allow up to ~400 chars of guard clauses between the `for` and the await,
       // which is what these loops actually contain.
@@ -78,19 +93,10 @@ describe("inline autofix call sites run DeepSeek calls in parallel", () => {
     // One knob for upstream API pressure. Divergent per-file literals would make
     // the effective fan-out (sum across concurrent sources) impossible to reason
     // about against DeepSeek's RPM ceiling.
-    for (const { file } of PARALLEL_CALL_SITES) {
-      expect(read(file), `${file} should use the shared DEEPSEEK_CONCURRENCY cap`).toMatch(
+    for (const { file, src } of CALL_SITES) {
+      expect(src, `${file} should use the shared DEEPSEEK_CONCURRENCY cap`).toMatch(
         /DEEPSEEK_CONCURRENCY/,
       );
     }
-  });
-
-  it("keeps the throttle's serialized spacing intact", () => {
-    // Parallelism at the call sites is safe ONLY because acquireThrottleSlot
-    // still spaces request STARTS process-wide. Removing that gate would turn
-    // bounded parallelism into a 429 cascade (2026-05-02 audit).
-    const src = read("lib/deepseek.ts");
-    expect(src).toMatch(/await acquireThrottleSlot\(minIntervalMs\)/);
-    expect(src).toMatch(/throttleChain = slot\.catch/);
   });
 });

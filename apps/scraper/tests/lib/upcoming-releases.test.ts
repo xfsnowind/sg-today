@@ -22,7 +22,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockFrom = vi.fn();
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: { from: (...args: unknown[]) => mockFrom(...args) },
 }));
 
@@ -30,16 +30,17 @@ import {
   UPCOMING_RELEASE_DAYS,
   renderUpcomingReleases,
   renderUpcomingReleasesText,
-} from "../../src/lib/upcoming-releases.js";
-// Separate module because `email.ts` imports the renderer, and `supabase.ts`
+} from "../../src/lib/digest/upcoming-releases.js";
+// Separate module because the digest imports the renderer, and `supabase.ts`
 // throws at import time without service-role env vars.
-import { fetchUpcomingReleases } from "../../src/lib/upcoming-releases-query.js";
+import { fetchUpcomingReleases } from "../../src/lib/digest/upcoming-releases-query.js";
 
 const NOW = new Date("2026-09-06T12:00:00Z");
 
 /** Mock the query chain `.select().not().gt().lte().order()`. */
 function mockRows(rows: Record<string, unknown>[] | null, error?: { message: string }) {
-  const order = vi.fn().mockResolvedValue({ data: rows, error: error ?? null });
+  const answer = { data: rows, error: error ?? null, status: error ? 400 : 200 };
+  const order = vi.fn().mockResolvedValue(answer);
   const lte = vi.fn().mockReturnValue({ order });
   const gt = vi.fn().mockReturnValue({ lte });
   const not = vi.fn().mockReturnValue({ gt });
@@ -81,36 +82,40 @@ describe("fetchUpcomingReleases", () => {
       { title: "Bruno Mars", source: "sportshub", on_sale_at: soon, on_sale_tiers: null },
     ]);
 
-    const rows = await fetchUpcomingReleases(NOW);
-    expect(rows).toHaveLength(1);
-    expect(rows[0].title).toBe("Bruno Mars");
+    expect(await fetchUpcomingReleases(NOW)).toMatchObject([{ title: "Bruno Mars" }]);
     // Soonest first: the operator reads the top of the list and acts.
     expect(order.mock.calls[0][0]).toBe("on_sale_at");
     expect(order.mock.calls[0][1]).toEqual({ ascending: true });
   });
 
-  it("returns an empty list rather than throwing when the query fails", async () => {
-    // A digest is a report ABOUT failures; it must not fail to send because
-    // one of its sections could not be built.
+  // A digest is a report ABOUT failures: it must not fail to send because one of
+  // its sections could not be read, and it must say so (#825).
+  it("answers with the error, and does not throw, when the query fails", async () => {
     mockRows(null, { message: "column missing" });
-    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "column missing" });
   });
 
-  it("survives the column not being deployed yet", async () => {
-    // Same reasoning as `onSaleTiersColumnEnabled`: this reads a column added
-    // in a migration that may not have run.
+  it("takes an answer without a body for a failed read", async () => {
+    mockRows(null);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "HTTP 200 without rows" });
+  });
+
+  it("survives a query that throws", async () => {
     mockFrom.mockImplementation(() => {
-      throw new Error("relation does not exist");
+      throw new Error("fetch failed");
     });
-    expect(await fetchUpcomingReleases(NOW)).toEqual([]);
+    expect(await fetchUpcomingReleases(NOW)).toEqual({ readError: "fetch failed" });
   });
 });
+
+/** An instant as the database gives it: `+00:00`. The tiers are JSON of ours, with `.000Z` (#846). */
+const asRead = (at: Date) => at.toISOString().replace(".000Z", "+00:00");
 
 describe("renderUpcomingReleases", () => {
   const row = (over: Record<string, unknown> = {}) => ({
     title: "Bruno Mars - The Romantic Tour",
     source: "sportshub",
-    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_at: asRead(new Date(NOW.getTime() + 5 * 86_400_000)),
     on_sale_tiers: null,
     ...over,
   });
@@ -177,7 +182,7 @@ describe("renderUpcomingReleasesText", () => {
   const row = (over: Record<string, unknown> = {}) => ({
     title: "Bruno Mars - The Romantic Tour",
     source: "sportshub",
-    on_sale_at: new Date(NOW.getTime() + 5 * 86_400_000).toISOString(),
+    on_sale_at: asRead(new Date(NOW.getTime() + 5 * 86_400_000)),
     on_sale_tiers: null,
     ...over,
   });

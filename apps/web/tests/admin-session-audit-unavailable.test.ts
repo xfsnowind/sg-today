@@ -40,24 +40,17 @@ const run = {
   },
 };
 
-// The route's three queries: select runs `.in()` ids, update an event or a run `.eq()` id.
-const updates: { table: string; patch: Record<string, unknown> }[] = [];
-function chain(table: string) {
-  const done = () => Promise.resolve({ data: [run], error: null });
-  return {
-    select: () => ({ in: done }),
-    update: (patch: Record<string, unknown>) => {
-      updates.push({ table, patch });
-      return { eq: done };
-    },
-  };
-}
-vi.mock("@/lib/supabase-admin", () => ({
-  getAdminSupabase: () => ({ from: (t: string) => chain(t) }),
+const db = await vi.hoisted(async () => {
+  const { fakeSupabase } = await import("./helpers/supabase-fake");
+  return fakeSupabase();
+});
+vi.mock("@/lib/admin/supabase-admin", () => ({ getAdminSupabase: () => db.client }));
+vi.mock("@/lib/admin/require-admin", () => ({
+  requireAdmin: async () => ({ ok: true, email: "admin@example.com" }),
 }));
-vi.mock("@/lib/require-admin", () => ({
-  requireAdmin: async () => ({ email: "admin@example.com" }),
-}));
+
+/** The tables written to, one entry a request. */
+const writes = () => db.requests.filter((r) => r.op !== "select").map((r) => r.table);
 
 const reply = (content: string, finish_reason = "stop") =>
   new Response(JSON.stringify({ choices: [{ finish_reason, message: { content } }] }), {
@@ -86,14 +79,16 @@ async function audit() {
   return { status: res.status, body: (await res.json()) as AuditBody };
 }
 
-const storedReport = () =>
-  updates.find((u) => u.table === "scraper_runs")?.patch.extraction_report as
-    | Record<string, unknown>
-    | undefined;
-const eventWrites = () => updates.filter((u) => u.table === "events");
+const storedReport = () => db.rows("scraper_runs")[0].extraction_report;
 
 beforeEach(() => {
-  updates.length = 0;
+  db.reset({
+    scraper_runs: [run],
+    events: [
+      { id: "e1", review_status: null },
+      { id: "e2", review_status: null },
+    ],
+  });
   vi.stubEnv("DEEPSEEK_API_KEY", "test-key-not-real");
 });
 afterEach(() => {
@@ -134,6 +129,15 @@ describe("session-audit when DeepSeek brings back no answer", () => {
           '{"extracted":{"start_date":"2026-05-03","start_time":null,"end_date":null,"end_time":null}}',
         ),
     },
+    // A field outside the prompt's format (#285): "8pm" was joined into
+    // "2026-05-03T8pm:00+08:00" and written to the event as auto_resolved.
+    {
+      reason: "parse",
+      answer: async () =>
+        reply(
+          '{"extracted":{"start_date":"2026-05-03","start_time":"8pm","end_date":null,"end_time":null},"confidence":95}',
+        ),
+    },
   ])("reports $reason as unavailable, not as an AI failure", async ({ reason, answer }) => {
     vi.stubGlobal("fetch", vi.fn(answer));
 
@@ -145,9 +149,8 @@ describe("session-audit when DeepSeek brings back no answer", () => {
     ]);
     expect(body.ai_failed).toBe(0);
     expect(body.ai_unavailable).toBe(2);
-    expect(eventWrites()).toEqual([]);
     // Not one row was audited, so the run keeps the report of its last real audit.
-    expect(storedReport()).toBeUndefined();
+    expect(writes()).toEqual([]);
   });
 
   it("stores the rows that got no answer beside the ones that did when one call fails", async () => {
@@ -178,6 +181,6 @@ describe("session-audit when DeepSeek brings back no answer", () => {
     expect(status).toBe(503);
     expect(body.error).toMatch(/DEEPSEEK_API_KEY/);
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(updates).toEqual([]);
+    expect(writes()).toEqual([]);
   });
 });

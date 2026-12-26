@@ -10,25 +10,21 @@
  * caption text, which is not a window anyone reads.
  *
  * So this renders the same data as a table you can take in at a glance, and
- * pulls the three things that have actually bitten us to the top: a pending post
- * past its slot, pending posts with no alarm behind them, and dry-run mode.
+ * pulls the things that have actually bitten us to the top: a pending post past
+ * its slot, a post stuck in `publishing` (#106), pending posts with no alarm
+ * behind them, and dry-run mode.
  *
  * Kept free of IO so the output can be asserted without a token or a network
  * call; `scripts/ig-queue.ts` does the fetching.
  */
 
-export interface QueuePost {
-  id: string;
-  theme: string;
-  publishAt: number;
-  state: string;
-  attempts: number;
-  error?: string;
-  caption?: string;
-  videoUrl?: string;
-  containerId?: string;
-  mediaId?: string;
-}
+import { formatSgtShort } from "@sg-today/types";
+import { publishingTooLong, type AlertPost } from "./alert.js";
+import type { ScheduledPost } from "./schedule.js";
+
+/** A post in the /status JSON: what the alerts read, and what the slot will publish. */
+export interface QueuePost
+  extends AlertPost, Partial<Pick<ScheduledPost, "caption" | "videoUrl">> {}
 
 export interface StatusPayload {
   publishEnabled: boolean;
@@ -36,18 +32,6 @@ export interface StatusPayload {
   tokenRotated: boolean;
   nextAlarmAt: number | null;
   posts: QueuePost[];
-}
-
-const SGT_OFFSET_HOURS = 8;
-const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-
-/** `Mon 31 Aug 08:00` in SGT. Slots are authored in SGT, so UTC would read wrong. */
-export function formatSgt(epochMs: number): string {
-  const d = new Date(epochMs + SGT_OFFSET_HOURS * 3600_000);
-  const hh = String(d.getUTCHours()).padStart(2, "0");
-  const mm = String(d.getUTCMinutes()).padStart(2, "0");
-  return `${DAYS[d.getUTCDay()]} ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${hh}:${mm}`;
 }
 
 /** Days until expiry below this warns. Tokens last 60d and never self-renew. */
@@ -60,11 +44,17 @@ const TOKEN_WARN_DAYS = 14;
  */
 const OVERDUE_GRACE_MS = 30 * 60_000;
 
-const STATE_MARK: Record<string, string> = {
+/** Keyed by the worker's own state type, so a state added there must get a mark here. */
+const STATE_MARK: Record<ScheduledPost["state"], string> = {
   published: "✓",
   pending: "·",
+  publishing: "»",
   failed: "✗",
 };
+
+function isKnownState(state: string): state is ScheduledPost["state"] {
+  return Object.hasOwn(STATE_MARK, state);
+}
 
 export interface RenderOptions {
   /** Also print the caption and reel URL each slot will publish. */
@@ -78,9 +68,11 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   const posts = [...status.posts].sort((a, b) => a.publishAt - b.publishAt);
   const pending = posts.filter((p) => p.state === "pending");
   const overdue = pending.filter((p) => now - p.publishAt > OVERDUE_GRACE_MS);
+  const stuck = posts.filter((p) => publishingTooLong(p, now));
+  const unknown = [...new Set(posts.map((p) => p.state).filter((s) => !isKnownState(s)))];
 
   out.push("IG publish queue");
-  out.push(`  as of ${formatSgt(now)} SGT`);
+  out.push(`  as of ${formatSgtShort(now)} SGT`);
   out.push("");
 
   // Warnings first: the point of running this is to notice trouble, and trouble
@@ -89,8 +81,8 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   if (!status.publishEnabled) {
     warnings.push(
       "⚠  DRY RUN — PUBLISH_ENABLED is not 1, so nothing will actually post.",
-      "   `wrangler deploy` resets it to the wrangler.toml default; redeploy with",
-      "   `--var PUBLISH_ENABLED:1`.",
+      '   `wrangler deploy` takes it from wrangler.toml: to publish, set it to "1" there',
+      "   and redeploy.",
     );
   }
   if (overdue.length > 0) {
@@ -99,7 +91,21 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
       '   Re-arm with: curl -X POST $WORKER_URL/run-due -H "Authorization: Bearer $SCHEDULE_TOKEN"',
     );
   }
-  if (pending.length > 0 && status.nextAlarmAt === null) {
+  if (stuck.length > 0) {
+    warnings.push(
+      `⚠  ${stuck.length} post(s) STUCK in publishing — the run that started them died (#106).`,
+      "   They MAY already be live: check Instagram. The next alarm marks them failed;",
+      "   /run-due arms one now.",
+    );
+  }
+  if (unknown.length > 0) {
+    warnings.push(
+      `⚠  Unknown post state(s): ${unknown.join(", ")} — this view does not know what they mean.`,
+    );
+  }
+  // While an alarm runs there is none armed; alarm() arms the next one at its end.
+  const inFlight = posts.some((p) => p.state === "publishing" && !publishingTooLong(p, now));
+  if (pending.length > 0 && status.nextAlarmAt === null && !inFlight) {
     warnings.push(
       `⚠  ${pending.length} pending post(s) but NO ALARM armed — none of them will fire.`,
     );
@@ -120,11 +126,18 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
     out.push(`    ${"-".repeat(17)} ${"-".repeat(idW)}  ---  ----`);
     for (const p of posts) {
       const isOverdue = p.state === "pending" && now - p.publishAt > OVERDUE_GRACE_MS;
-      const note = [isOverdue ? "OVERDUE" : "", p.state === "failed" ? "FAILED" : "", p.error ?? ""]
+      const mark = isKnownState(p.state) ? STATE_MARK[p.state] : null;
+      const note = [
+        isOverdue ? "OVERDUE" : "",
+        publishingTooLong(p, now) ? "STUCK publishing" : "",
+        p.state === "failed" ? "FAILED" : "",
+        mark ? "" : `unknown state "${p.state}"`,
+        p.error ?? "",
+      ]
         .filter(Boolean)
         .join(" — ");
       out.push(
-        `  ${STATE_MARK[p.state] ?? "?"} ${formatSgt(p.publishAt).padEnd(17)} ` +
+        `  ${mark ?? "!"} ${formatSgtShort(p.publishAt).padEnd(17)} ` +
           `${p.id.padEnd(idW)}  ${String(p.attempts).padStart(3)}  ${note}`.trimEnd(),
       );
     }
@@ -141,7 +154,7 @@ export function renderQueue(status: StatusPayload, now: number, opts: RenderOpti
   out.push(`  ${posts.length} post(s)${tally ? `: ${tally}` : ""}`);
   out.push(
     `  next alarm: ${
-      status.nextAlarmAt === null ? "none armed" : `${formatSgt(status.nextAlarmAt)} SGT`
+      status.nextAlarmAt === null ? "none armed" : `${formatSgtShort(status.nextAlarmAt)} SGT`
     }`,
   );
   out.push(
@@ -186,7 +199,7 @@ function renderDetail(posts: QueuePost[], only?: string): string[] {
   }
 
   for (const p of shown) {
-    out.push("", `▸ ${formatSgt(p.publishAt)} SGT — ${p.id}  [${p.state}]`);
+    out.push("", `▸ ${formatSgtShort(p.publishAt)} SGT — ${p.id}  [${p.state}]`);
     out.push(`  reel: ${p.videoUrl ?? "⚠ none stored"}`);
     out.push("");
     if (p.caption) {

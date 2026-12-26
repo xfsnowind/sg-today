@@ -16,7 +16,8 @@
  * asserted against the same digest that produces the detail lines.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import type { ScrapeDigest } from "../../src/lib/email.js";
+import type { ScrapeDigest } from "../../src/lib/digest/report.js";
+import { deepseekStats } from "../helpers/deepseek-stats.js";
 
 describe("digest highlights", () => {
   const originalFetch = globalThis.fetch;
@@ -75,7 +76,7 @@ describe("digest highlights", () => {
       },
       price: { fixed: [], rulesSaved: 0 },
       ruleSaveFailures: [],
-      deepseek: {
+      deepseek: deepseekStats({
         total_api_calls: 4,
         date_calls_by_source: {},
         price_calls_by_source: {},
@@ -84,7 +85,7 @@ describe("digest highlights", () => {
         total_tokens: { total: 35_384, prompt: 8_268, completion: 27_116 },
         date_cache_hits_by_source: { sistic: 10, eventbrite: 9, sportshub: 7 },
         category_cache_hits_by_source: { sistic: 45, eventbrite: 37, meetup: 21 },
-      } as ScrapeDigest["deepseek"],
+      }),
       ...overrides,
     };
   }
@@ -92,7 +93,7 @@ describe("digest highlights", () => {
   describe("AT A GLANCE text block", () => {
     it("leads the body so the headline numbers precede the detail sections", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const text = sentBody(mockFetch).text as string;
@@ -103,7 +104,7 @@ describe("digest highlights", () => {
 
     it("shows volume totals with thousands separators", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const text = sentBody(mockFetch).text as string;
@@ -115,7 +116,7 @@ describe("digest highlights", () => {
 
     it("shows DeepSeek spend and the cache hits that avoided spend", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const text = sentBody(mockFetch).text as string;
@@ -127,7 +128,7 @@ describe("digest highlights", () => {
 
     it("surfaces a health alert in the summary, not only 100 lines down", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           health: {
@@ -147,7 +148,7 @@ describe("digest highlights", () => {
 
     it("omits the DeepSeek line entirely when no DeepSeek work happened", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest({ deepseek: undefined }));
 
       const text = sentBody(mockFetch).text as string;
@@ -161,7 +162,7 @@ describe("digest highlights", () => {
   describe("HTML part", () => {
     it("sends an html body alongside the text one", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -173,7 +174,7 @@ describe("digest highlights", () => {
 
     it("declares utf-8 so the ⚠️ / ▸ / ──── glyphs are not mojibake", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           health: {
@@ -194,7 +195,7 @@ describe("digest highlights", () => {
 
     it("renders volume and spend as prominent stat tiles", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -207,7 +208,7 @@ describe("digest highlights", () => {
 
     it("escapes event titles so upstream text cannot inject markup", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           category: {
@@ -234,7 +235,7 @@ describe("digest highlights", () => {
 
     it("does not repeat the text summary below the tiles", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -246,7 +247,7 @@ describe("digest highlights", () => {
 
     it("bolds section headers so the body is scannable", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -261,7 +262,7 @@ describe("digest highlights", () => {
 
     it("emphasises counts and token figures inside the detail body", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -273,7 +274,7 @@ describe("digest highlights", () => {
 
     it("greys out zero counts so only non-zero rows draw the eye", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -284,7 +285,7 @@ describe("digest highlights", () => {
 
     it("colours a needs-review count red when it is non-zero", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           date: {
@@ -301,7 +302,7 @@ describe("digest highlights", () => {
 
     it("highlights source names so a per-source pattern is visible", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       // Price fix included so BOTH surfaces are exercised: the promoted tables
       // (Source column) and the prose that stays in the <pre>.
       await sendScrapeDigest(
@@ -331,7 +332,7 @@ describe("digest highlights", () => {
 
     it("marks ⚠️ / ⛔ alert lines in the health section", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           health: {
@@ -354,7 +355,7 @@ describe("digest highlights", () => {
 
     it("highlights the cache-hit COUNT, not the literal word '(saved)'", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -373,7 +374,7 @@ describe("digest highlights", () => {
 
     it("keeps padEnd-aligned columns intact despite bold numbers", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -386,7 +387,7 @@ describe("digest highlights", () => {
 
     it("colours section headers so each block is distinguishable at a glance", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -399,7 +400,7 @@ describe("digest highlights", () => {
 
     it("colours the category transition so old and new are told apart", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -412,7 +413,7 @@ describe("digest highlights", () => {
 
     it("colours resolved timestamps so a wrong year is visible", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -433,10 +434,10 @@ describe("digest highlights", () => {
 
     it("colours call outcomes green or red by result", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -459,7 +460,7 @@ describe("digest highlights", () => {
                 usage: { total: 400, prompt: 200, completion: 200 },
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -470,7 +471,7 @@ describe("digest highlights", () => {
 
     it("dims one-off and highlights a saved rule", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           date: {
@@ -503,7 +504,7 @@ describe("digest highlights", () => {
 
     it("keeps quoted event titles legible against the coloured metadata", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       // Asserted on the PRICE list, which stays in the <pre>. The date and
       // category lists are now tables, where the title is a cell rather than a
       // quoted span.
@@ -540,7 +541,7 @@ describe("digest highlights", () => {
        */
       it("colours the grand total after 'Total tokens:'", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -551,7 +552,7 @@ describe("digest highlights", () => {
 
       it("colours the in / out breakdown, not just the total", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -563,10 +564,10 @@ describe("digest highlights", () => {
 
       it("colours per-call 'N tok' figures in the call log", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 1,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -582,7 +583,7 @@ describe("digest highlights", () => {
                   usage: { total: 12_306, prompt: 2_800, completion: 9_506 },
                 },
               ],
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -596,10 +597,10 @@ describe("digest highlights", () => {
 
       it("colours the TOTAL row of the per-source token table", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 4,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -611,7 +612,7 @@ describe("digest highlights", () => {
                   category: { calls: 4, total: 35_384, prompt: 8_268, completion: 27_116 },
                 },
               },
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -626,10 +627,10 @@ describe("digest highlights", () => {
 
       it("renders an unknown cost as '?' without inventing a number", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
-            deepseek: {
+            deepseek: deepseekStats({
               total_api_calls: 1,
               date_calls_by_source: {},
               price_calls_by_source: {},
@@ -637,7 +638,7 @@ describe("digest highlights", () => {
               category_events: 0,
               date_cache_hits_by_source: { sistic: 1 },
               calls: [{ source: "sistic", title: "A", kind: "date", outcome: "resolved" }],
-            } as ScrapeDigest["deepseek"],
+            }),
           }),
         );
 
@@ -652,7 +653,7 @@ describe("digest highlights", () => {
 
       it("uses a hue distinct from the health warning", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
             health: {
@@ -676,7 +677,7 @@ describe("digest highlights", () => {
 
       it("leaves non-token numbers alone", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -689,7 +690,7 @@ describe("digest highlights", () => {
 
     it("keeps a title containing a quote character in ONE span", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       // Asserted on the PRICE list — still rendered as prose in the <pre>, so it
       // is the surface where the quote-pairing rule still applies.
       await sendScrapeDigest(
@@ -718,7 +719,7 @@ describe("digest highlights", () => {
 
     it("highlights after escaping, so markup in a title cannot become live", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           category: {
@@ -745,7 +746,7 @@ describe("digest highlights", () => {
 
     it("keeps the detail sections readable in monospace", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;
@@ -772,7 +773,7 @@ describe("digest highlights", () => {
   describe("tabular lists", () => {
     it("renders Auto-Resolved as a table with one row per event", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           date: {
@@ -811,7 +812,7 @@ describe("digest highlights", () => {
 
     it("renders the category reclassification table with old and new labels", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -826,10 +827,10 @@ describe("digest highlights", () => {
 
     it("renders Calls by event as a table with right-aligned token counts", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -852,7 +853,7 @@ describe("digest highlights", () => {
                 usage: { total: 1_947, prompt: 413, completion: 1_534 },
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -868,10 +869,10 @@ describe("digest highlights", () => {
 
     it("renders Tokens by source as a table including the TOTAL row", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 3,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -884,7 +885,7 @@ describe("digest highlights", () => {
               },
               sistic: { date: { calls: 1, total: 1_470, prompt: 587, completion: 883 } },
             },
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -897,7 +898,7 @@ describe("digest highlights", () => {
 
     it("escapes untrusted titles inside table cells", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           category: {
@@ -922,7 +923,7 @@ describe("digest highlights", () => {
 
     it("omits a table entirely when its list is empty", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           date: { autoResolved: [], needsReview: [], rulesSaved: 0 },
@@ -936,7 +937,7 @@ describe("digest highlights", () => {
 
     it("renders cache hits as a table with a saved-calls column", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const body = sentBody(mockFetch);
@@ -952,10 +953,10 @@ describe("digest highlights", () => {
 
     it("splits the normalised-title sub-count into its own column", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 1,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -963,7 +964,7 @@ describe("digest highlights", () => {
             category_events: 0,
             category_cache_hits_by_source: { eventbrite: 36, meetup: 21 },
             category_cache_title_hits_by_source: { eventbrite: 4, meetup: 2 },
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -975,16 +976,16 @@ describe("digest highlights", () => {
 
     it("renders per-source date and price call counts as a table", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 4,
             date_calls_by_source: { sistic: 3, onepa: 1 },
             price_calls_by_source: { nlb: 2 },
             category_batches: 0,
             category_events: 0,
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -998,10 +999,10 @@ describe("digest highlights", () => {
 
     it("renders rule-learning outcomes as a table with the verdict", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 2,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -1011,7 +1012,7 @@ describe("digest highlights", () => {
               { source: "sistic", title: "A", saved: true, pattern_name: "sistic-dmy" },
               { source: "onepa", title: "B", saved: false, reason: "failed-validation" },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -1025,10 +1026,10 @@ describe("digest highlights", () => {
 
     it("renders category batch contents as a table naming the batch", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
-          deepseek: {
+          deepseek: deepseekStats({
             total_api_calls: 1,
             date_calls_by_source: {},
             price_calls_by_source: {},
@@ -1046,7 +1047,7 @@ describe("digest highlights", () => {
                 batch_source_ids: ["5913768", "nutcracker1226"],
               },
             ],
-          } as ScrapeDigest["deepseek"],
+          }),
         }),
       );
 
@@ -1072,7 +1073,7 @@ describe("digest highlights", () => {
     describe("section grouping", () => {
       it("gives each section a heading in digest order", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1087,7 +1088,7 @@ describe("digest highlights", () => {
 
       it("puts a section's counters directly above its own tables", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1103,7 +1104,7 @@ describe("digest highlights", () => {
 
       it("keeps DeepSeek spend totals with the DeepSeek tables", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1116,7 +1117,7 @@ describe("digest highlights", () => {
 
       it("puts health above every data section", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(
           makeDigest({
             health: {
@@ -1136,7 +1137,7 @@ describe("digest highlights", () => {
 
       it("omits a section entirely when it has neither counters nor rows", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest({ deepseek: undefined }));
 
         const html = sentBody(mockFetch).html as string;
@@ -1147,7 +1148,7 @@ describe("digest highlights", () => {
 
       it("marks a section with a tinted title bar and no wrapper", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1168,7 +1169,7 @@ describe("digest highlights", () => {
 
       it("keeps a section's contents flush, not indented under the bar", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1181,7 +1182,7 @@ describe("digest highlights", () => {
 
       it("scales section headings above the table titles beneath them", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1202,7 +1203,7 @@ describe("digest highlights", () => {
 
       it("uses semantic heading elements", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1215,7 +1216,7 @@ describe("digest highlights", () => {
 
       it("balances heading wrapping", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1233,7 +1234,7 @@ describe("digest highlights", () => {
        */
       it("marks data tables as data, not presentation", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1252,7 +1253,7 @@ describe("digest highlights", () => {
 
       it("scopes every column header to its column", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1266,7 +1267,7 @@ describe("digest highlights", () => {
 
       it("declares the document language", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1277,7 +1278,7 @@ describe("digest highlights", () => {
 
       it("sets color-scheme so clients do not force-invert the palette", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const html = sentBody(mockFetch).html as string;
@@ -1289,7 +1290,7 @@ describe("digest highlights", () => {
 
       it("still carries every section in the text part", async () => {
         const mockFetch = mockSend();
-        const { sendScrapeDigest } = await import("../../src/lib/email.js");
+        const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
         await sendScrapeDigest(makeDigest());
 
         const text = sentBody(mockFetch).text as string;
@@ -1302,7 +1303,7 @@ describe("digest highlights", () => {
 
     it("keeps the scalar counters and health lines in the pre", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(
         makeDigest({
           health: {
@@ -1330,7 +1331,7 @@ describe("digest highlights", () => {
 
     it("does not repeat a tabulated block inside the pre", async () => {
       const mockFetch = mockSend();
-      const { sendScrapeDigest } = await import("../../src/lib/email.js");
+      const { sendScrapeDigest } = await import("../../src/lib/digest/send.js");
       await sendScrapeDigest(makeDigest());
 
       const html = sentBody(mockFetch).html as string;

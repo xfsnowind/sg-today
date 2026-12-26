@@ -29,7 +29,7 @@ set -a && source .env && set +a && cd apps/scraper && pnpm exec tsx src/scripts/
 
 ### Step 3: Report results
 
-The script outputs before/after counts. Relay these to the user, e.g.:
+The script outputs before/after counts. It exits 1 and prints `Failed to …` when a count or a delete fails or a row is left: stop there and tell the user. On success the last line is `After: 0 events, 0 occurrences` or `Database is already empty. Nothing to delete.` Relay the counts to the user, e.g.:
 
 > Deleted 1033 events and 2337 occurrences. Database is now empty.
 

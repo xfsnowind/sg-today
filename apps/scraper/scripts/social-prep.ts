@@ -17,9 +17,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import sharp from "sharp";
-import { assertEventsAreFuture } from "../src/social/query.js";
-import { parsePostDir } from "../src/social/post-dir.js";
-import { unescapeHtml } from "../src/social/image-enricher.js";
+import { assertEventsAreFuture } from "../src/social/theme-window.js";
+import { parsePostDir, phaseAListPath } from "../src/social/post-dir.js";
+import { fetchPhoto } from "../src/social/image-enricher.js";
 
 const args = process.argv.slice(2).filter((a) => a !== "--");
 const dirArg = args.find((a) => !a.startsWith("--") && args[args.indexOf(a) - 1] !== "--from");
@@ -30,7 +30,7 @@ if (!dirArg) {
 const dir = resolve(dirArg);
 const { date, platform, theme } = parsePostDir(dir);
 const fromIdx = args.indexOf("--from");
-const from = fromIdx === -1 ? `/tmp/${platform}-${theme}.json` : args[fromIdx + 1];
+const from = fromIdx === -1 ? phaseAListPath(platform, theme) : args[fromIdx + 1];
 
 interface PhaseAEvent {
   title: string;
@@ -58,12 +58,7 @@ const rawDir = join(dir, "raw");
 mkdirSync(rawDir, { recursive: true });
 
 async function download(url: string, dest: string): Promise<{ w: number; h: number }> {
-  // Some sources store the URL HTML-escaped (esplanade: "&amp;hash=…" → 404).
-  const res = await fetch(unescapeHtml(url), {
-    signal: AbortSignal.timeout(20_000),
-    headers: { "User-Agent": "Mozilla/5.0 (compatible; SGToday/1.0; +https://sgtoday.sg)" },
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const res = await fetchPhoto(url, { timeoutMs: 20_000 });
   // Normalise webp/png/avif to jpg so every slide references raw/event-N.jpg.
   const jpeg = await sharp(Buffer.from(await res.arrayBuffer()))
     .jpeg({ quality: 92 })

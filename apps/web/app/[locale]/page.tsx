@@ -1,8 +1,6 @@
-import { getEvents } from "@sg-today/supabase-client";
 import { getServerSupabase } from "@/lib/supabase-server";
-import { fetchHomeConcerts } from "@/lib/fetch-home-concerts";
+import { EMPTY_PREFETCH, prefetchHome } from "@/lib/prefetch-home";
 import type { Metadata } from "next";
-import type { Event } from "@sg-today/types";
 import { getTranslations } from "next-intl/server";
 import HomeClient from "./home-client";
 import { DatasetJsonLd, EventListJsonLd } from "@/components/json-ld";
@@ -10,6 +8,8 @@ import { StaticEventsForCrawlers } from "@/components/static-events";
 import { BrowseAllNav } from "@/components/browse-all-nav";
 import type { Locale } from "@/i18n/routing";
 import { pageMetadata } from "@/lib/page-metadata";
+import { stopDeployOnFailedRead } from "@/lib/prerender-read";
+import { SOURCE_COUNT } from "@/lib/source-utils";
 
 // Prerendered at build time, never per request (Workers Free-plan CPU cap).
 // Rules, the next-on-pages patch and the build gate: docs/deployment-and-ops.md
@@ -27,15 +27,9 @@ export async function generateMetadata({
     locale,
     path: "/",
     title: t("home.title"),
-    ogTitle: t("home.ogTitle"),
-    description: t("home.description"),
+    description: t("home.description", { sources: SOURCE_COUNT }),
   });
 }
-
-// Inert on Cloudflare — next-on-pages has no ISR, so this does NOT refresh the
-// page (#94's hope). Freshness comes from redeploys; HomeClient also refetches
-// on mount.
-export const revalidate = 1800;
 
 export default async function Home({ params }: { params: Promise<{ locale: Locale }> }) {
   const { locale } = await params;
@@ -47,58 +41,23 @@ export default async function Home({ params }: { params: Promise<{ locale: Local
   const heroDateLabel = tFilters("today");
   const tSeo = await getTranslations({ locale, namespace: "seo" });
 
-  let initialEvents: Event[] = [];
-  let initialCount = 0;
-  let initialConcerts: Event[] = [];
-  let initialConcertCount = 0;
-  let initialHasMore = false;
-  let lastRefreshedISO: string | null = null;
+  let prefetched = EMPTY_PREFETCH;
 
   try {
     const supabase = getServerSupabase();
-    // Concerts run months out, so the rail needs its OWN read — the main
-    // query is date-windowed and contains none of them. Prefetched here so
-    // the rail is on the first paint instead of appearing after the client
-    // query resolves.
-    const [{ data, count, hasMore }, concertResult] = await Promise.all([
-      getEvents(supabase, { date: "today", limit: 200 }),
-      fetchHomeConcerts(supabase),
-    ]);
-    initialConcerts = concertResult.concerts;
-    initialConcertCount = concertResult.count;
-    initialEvents = data;
-    initialCount = count;
-    initialHasMore = hasMore;
-    // Most recent successful scraper run's finished_at — wired through to
-    // <HeroSummary> for the inline "Updated NNm ago" tail (#108-MIN). Best
-    // effort: any error keeps lastRefreshedISO null and the tail hides.
-    const { data: runRow } = await supabase
-      .from("scraper_runs")
-      .select("finished_at")
-      .eq("status", "success")
-      .order("finished_at", { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    lastRefreshedISO = runRow?.finished_at ?? null;
-  } catch {
+    prefetched = await prefetchHome(supabase, { date: "today" });
+  } catch (error) {
+    stopDeployOnFailedRead(error);
     // Client will fetch on mount if server-side prefetch fails
   }
+  const { forCrawlers, ...firstList } = prefetched;
 
   return (
     <>
-      <EventListJsonLd events={initialEvents} pageTitle={tSeo("home.ogTitle")} locale={locale} />
+      <EventListJsonLd events={forCrawlers} pageTitle={tSeo("home.title")} locale={locale} />
       <DatasetJsonLd />
-      <StaticEventsForCrawlers events={initialEvents} />
-      <HomeClient
-        initialEvents={initialEvents}
-        initialCount={initialCount}
-        initialConcerts={initialConcerts}
-        initialConcertCount={initialConcertCount}
-        initialHasMore={initialHasMore}
-        heroVariant="home"
-        heroDateLabel={heroDateLabel}
-        lastRefreshedISO={lastRefreshedISO}
-      />
+      <StaticEventsForCrawlers events={forCrawlers} />
+      <HomeClient {...firstList} heroVariant="home" heroDateLabel={heroDateLabel} />
       <BrowseAllNav locale={locale} />
     </>
   );

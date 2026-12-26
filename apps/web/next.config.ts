@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { refuseProductionSupabase } from "./lib/production-guard";
 import { loadRepoRootEnv } from "./lib/root-env";
 import { CARD_IMAGE_QUALITY, CARD_IMAGE_WIDTHS } from "./lib/image-variants";
 import { LEGACY_REDIRECTS } from "./lib/legacy-redirects";
@@ -27,6 +28,10 @@ if (appliedFromRootEnv.length > 0) {
   );
 }
 
+// `next dev`, `next build` and `build:cf` on a developer's machine. CI and
+// Cloudflare builds pass.
+refuseProductionSupabase(process.env);
+
 const withNextIntl = createNextIntlPlugin("./i18n/request.ts");
 
 const config: NextConfig = {
@@ -34,6 +39,7 @@ const config: NextConfig = {
     "@sg-today/types",
     "@sg-today/supabase-client",
     "@sg-today/analytics",
+    "@sg-today/integrations",
     "@sg-today/rule-safety",
   ],
   images: {
@@ -60,6 +66,11 @@ const config: NextConfig = {
     // Inline first-paint CSS into the SSR'd HTML so a render-blocking
     // <link rel="stylesheet"> round-trip drops from the LCP critical path.
     inlineCss: true,
+    // A failed database read stops the build that is deployed
+    // (lib/prerender-read.ts), and one build makes about 370. So Next first
+    // renders the page again, 0.5 s, 1 s and then every 2 s later (#567): 8
+    // times in all is 12 s or more, enough for a database that restarts.
+    staticGenerationRetryCount: 8,
   },
   // Hide the Next.js dev build-activity indicator in E2E tests — it renders
   // as a fixed bottom-left element that intercepts pointer events on the

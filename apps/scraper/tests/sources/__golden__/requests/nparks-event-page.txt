@@ -1,0 +1,141 @@
+=== sends
+
+POST https://www.nparks.gov.sg/visit/events/EventList/
+  accept: text/html, */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/x-www-form-urlencoded
+  referer: https://www.nparks.gov.sg/visit/events
+  user-agent: SGTODAY_UA
+  x-sf-antiforgery-request: 1
+  time limit: 15000 ms
+  body: searchQuery=&DateFrom=&DateTo=&DateType=time-anytime&FreePrice=false&SelectedOpenRegistration=false&currentPage=1
+
+GET https://www.nparks.gov.sg/visit/events/event-detail/walk-1
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 10000 ms
+
+=== 200, the page
+POST https://www.nparks.gov.sg/visit/events/EventList/
+GET https://www.nparks.gov.sg/visit/events/event-detail/walk-1
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 1 events updated
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,price_min:8,price_max:8,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+error: [nparks] 1 of 1 detail pages named no fee and no "Free" in a ticket panel, so a price stored earlier is not cleared
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, structure warning: {"count":1,"detail":"1 of 1 detail pages named no fee and no \"Free\" in a ticket panel, so a price stored earlier is not cleared","kind":"unwritten","sample":"walk-1","selector":"ticket.png + <strong>","source":"nparks","url":"https://www.nparks.gov.sg/visit/events/event-detail/walk-1"}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 403
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+error: [nparks] read 0 of 1 event pages before the site refused one, so the prices of the rest are not checked this run
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"source":"nparks","status":403,"urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 event pages before the site refused one, so the prices of the rest are not checked this run","kind":"unwritten","selector":"event pages","source":"nparks","url":"https://www.nparks.gov.sg/visit/events/EventList/"}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 404
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"source":"nparks","status":404,"urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 429
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+error: [nparks] read 0 of 1 event pages before the site refused one, so the prices of the rest are not checked this run
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"source":"nparks","status":429,"urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+digest, structure warning: {"count":1,"detail":"read 0 of 1 event pages before the site refused one, so the prices of the rest are not checked this run","kind":"unwritten","selector":"event pages","source":"nparks","url":"https://www.nparks.gov.sg/visit/events/EventList/"}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== HTTP 500
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"source":"nparks","status":500,"urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no connection
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"error":"fetch failed","source":"nparks","urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== no answer in time
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"nparks","urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+
+=== a body that stops halfway
+log: [nparks] HTML length: 1901, wrappers: 1, titles: 1
+log: [nparks] First title context: event-card-title" href="/visit/events/event-detail/walk-1" title="Guided Walk 1">Guided Walk 1</a> <div class="event-card-particular">Fri, 01 Mar 2027 09:00AM - 11:00AM</div> </div><!-- xxxxxxxx
+log: [nparks] Quote before event-card-title: charCode=34 char='"'
+log: [nparks] Found 1 events via indexOf
+log: [nparks] Page 1: 1 events
+log: [nparks] Total events collected: 1
+log: [nparks] Fetching detail pages for 1 events...
+log: [nparks] Detail-page price enrichment: 0 events updated
+digest, fetch failure: {"count":1,"error":"The operation was aborted due to timeout","source":"nparks","urls":["https://www.nparks.gov.sg/visit/events/event-detail/walk-1"]}
+row: {source_id:walk-1,start_time:2027-03-01T09:00:00+08:00,end_time:2027-03-01T11:00:00+08:00,source_url:https://www.nparks.gov.sg/visit/events/event-detail/walk-1}
+returns: {"found":1,"created":1,"updated":0}
+

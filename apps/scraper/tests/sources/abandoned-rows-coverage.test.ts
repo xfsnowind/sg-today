@@ -11,7 +11,7 @@
  * 2026-12-14.
  *
  * The other half matters as much. The check compares the ids this run saw
- * against every future active row, so a listing we only read part of (a page
+ * against every active row that is not over, so a listing we only read part of (a page
  * that failed, a page cap, a detail page that failed) makes live rows look
  * abandoned. A false alarm every day is its own defect, so a partial run must
  * report nothing, and say in the digest that the check did not run.
@@ -27,34 +27,57 @@ type FutureRow = { source_id: string; title: string; start_time: string; updated
 const db = vi.hoisted(() => ({ futureActiveRows: [] as FutureRow[] }));
 
 // Every table reads as empty except `events`, whose paged read returns the
-// source's future active rows: the read `findAbandonedRows` makes.
-vi.mock("../../src/lib/supabase.js", () => {
+// source's active rows that are not over: the read `findAbandonedRows` makes.
+vi.mock("../../src/lib/store/supabase.js", () => {
   function chain(table: string) {
     const rows = () => (table === "events" ? db.futureActiveRows : []);
     const c: Record<string, unknown> = {};
-    for (const op of ["select", "eq", "neq", "gt", "lt", "not", "in", "is", "order", "update"]) {
+    for (const op of [
+      "select",
+      "eq",
+      "neq",
+      "gt",
+      "gte",
+      "lt",
+      "not",
+      "in",
+      "is",
+      "or",
+      "order",
+      "update",
+    ]) {
       c[op] = () => c;
     }
     c.range = () => Promise.resolve({ data: rows(), count: rows().length, error: null });
+    // A read that is not paged: visitsg's look at the rows of its own ids (#453).
+    // oxlint-disable-next-line unicorn/no-thenable -- the client's query is awaited itself
+    c.then = (done: (r: unknown) => unknown) =>
+      Promise.resolve({ data: rows(), error: null }).then(done);
     c.single = () => Promise.resolve({ data: null, error: null });
     c.maybeSingle = () => Promise.resolve({ data: null, error: null });
     return c;
   }
   return { supabase: { from: (table: string) => chain(table) } };
 });
-vi.mock("../../src/lib/upsert.js", () => ({
+// No natgallery page is skipped as ended: the rows above are all to come.
+vi.mock("../../src/lib/store/ended-rows.js", async (original) => ({
+  ...(await original<typeof import("../../src/lib/store/ended-rows.js")>()),
+  loadEndedRowIds: async () => new Set<string>(),
+}));
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
-vi.mock("../../src/lib/persist-occurrences.js", () => ({
+vi.mock("../../src/lib/occurrences/persist-occurrences.js", () => ({
   persistPendingOccurrences: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/inline-autofix.js", () => ({
+vi.mock("../../src/lib/autofix/date-backstop.js", () => ({
   applyDateAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
-  applyOccurrenceAutoFix: vi.fn().mockResolvedValue(undefined),
 }));
-vi.mock("../../src/lib/date-handler.js", () => ({
+vi.mock("../../src/lib/price/price-backstop.js", () => ({
+  applyPriceAutoFix: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("../../src/lib/dates/date-handler.js", () => ({
   extractDateTime: vi.fn().mockResolvedValue(null),
   scheduleToISO: vi.fn().mockReturnValue(null),
 }));
@@ -62,11 +85,13 @@ vi.mock("../../src/lib/date-handler.js", () => ({
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
-import { resetFetchFailures } from "../../src/lib/fetch-failure-stats.js";
-import { structureWarningSignal } from "../../src/lib/health-history.js";
+} from "../../src/lib/health/structure-warnings.js";
+import { resetFetchFailures } from "../../src/lib/health/fetch-failure-stats.js";
+import { structureWarningSignal } from "../../src/lib/health/health-history.js";
+import { renderHealthDigest } from "../lib/render-digest.js";
 import { scrapeGBTB } from "../../src/sources/gardens-by-the-bay.js";
-import { parseLastPage, scrapeNParks } from "../../src/sources/nparks.js";
+import { parseLastPage } from "../../src/lib/handlers/nparks-listing.js";
+import { scrapeNParks } from "../../src/sources/nparks.js";
 import { scrapeSistic } from "../../src/sources/sistic.js";
 import { scrapeVisitSG } from "../../src/sources/stb.js";
 import { scrapeNatGallery } from "../../src/sources/national-gallery.js";
@@ -74,6 +99,14 @@ import { scrapeMandai } from "../../src/sources/mandai.js";
 import { EVENTS_URL as SPORTSHUB_URL, scrapeSportsHub } from "../../src/sources/sports-hub.js";
 
 const STALE_ID = "old-slug-show";
+
+/** A stored future active row; spread it and set `source_id`. */
+const STORED = {
+  source_id: "",
+  title: "Stored",
+  start_time: "2027-01-20T11:00:00Z",
+  updated_at: "2026-12-19T19:00:00Z",
+};
 
 /** The listed rows plus one future row the listing no longer mentions. */
 function seed(...listedIds: string[]): void {
@@ -93,21 +126,36 @@ function seed(...listedIds: string[]): void {
   ];
 }
 
-/** This run's warnings for `source`: the abandoned-row report, the skip line, and the rest. */
+/**
+ * This run's warnings for `source`: the abandoned-row report, the skip line,
+ * and the rest. The check's Watch line for listed rows it did not update
+ * (`kind: "unwritten"`) is none of them.
+ */
 function warningsOf(source: string) {
   const all = drainStructureWarnings().filter((w) => w.source === source);
   return {
-    abandoned: all.filter((w) => w.selector === "abandonedRows"),
+    abandoned: all.filter((w) => w.selector === "abandonedRows" && !w.kind),
     skipped: all.filter((w) => w.skippedCheck === "abandonedRows"),
     other: all.filter((w) => w.selector !== "abandonedRows" && !w.skippedCheck),
   };
+}
+
+/**
+ * The check's Watch lines for `source`: stored rows still listed but not
+ * written this run (`kind: "unwritten"`), as how many rows each line counts and
+ * the rows it names. The sentence around them is not behaviour.
+ */
+function heldLinesOf(source: string) {
+  return drainStructureWarnings()
+    .filter((w) => w.source === source && w.selector === "abandonedRows" && w.kind === "unwritten")
+    .map((w) => ({ rows: Number.parseInt(w.detail, 10), sample: w.sample }));
 }
 
 /** Exactly the stale row, and not the listed one, reaches the digest. */
 function expectStaleRowReported(source: string): void {
   const { abandoned, skipped } = warningsOf(source);
   expect(abandoned).toHaveLength(1);
-  expect(abandoned[0].detail).toMatch(/^1 future active rows/);
+  expect(abandoned[0].detail).toMatch(/^1 active rows that are not over/);
   expect(abandoned[0].sample).toContain(STALE_ID);
   expect(skipped).toEqual([]);
 }
@@ -234,6 +282,32 @@ describe("gbtb", () => {
       "page 2 of 3 came back empty, before the listing's last page",
     ]);
   });
+
+  // PR #592 review: page 2 counted as read, so every row on it read as abandoned.
+  it.each<[string, number, unknown]>([
+    ["an error, on the last page", 2, { error: "down" }],
+    ["an error, before the last page", 3, { error: "down" }],
+    ["null", 2, null],
+    ["items of another type", 2, { items: {}, totalPages: 2 }],
+    ["a total of zero and no list", 2, { totalPages: 2, resultTotal: 0 }],
+  ])("reports only the wrong body when page 2 answers %s", async (_name, totalPages, body) => {
+    seed("new-year-lights");
+    stubFetch((url) => ({
+      ok: true,
+      status: 200,
+      json:
+        gbtbPage(url) === 1
+          ? { items: [gbtbItem("new-year-lights")], totalPages, currentPageNum: 1 }
+          : body,
+    }));
+
+    expect((await scrapeGBTB()).found).toBe(1);
+
+    const { other } = expectCheckSkipped("gbtb");
+    expect(other.map((w) => w.detail)).toEqual([
+      "listing answered 200 with neither items nor searchResults",
+    ]);
+  });
 });
 
 describe("nparks", () => {
@@ -308,23 +382,39 @@ describe("nparks", () => {
     seed("walk-1");
     stubFetch((url, init) => {
       if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
-      // 16 pages, as the live listing had on 2026-12-20: MAX_PAGES reads 5.
-      return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 16) };
+      return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 40) };
     });
 
-    expect((await scrapeNParks()).found).toBe(5);
+    expect((await scrapeNParks()).found).toBe(30);
 
     expect(expectCheckSkipped("nparks").skipped[0].detail).toBe(
-      "abandoned-row check skipped (read 5 of 16 pages)",
+      "abandoned-row check skipped (read 30 of 40 pages)",
     );
   });
 
-  it("reports nothing, and says so, when a page before the pager's last one has no cards", async () => {
+  // The check could not run while the cap was 5 pages (#262).
+  it("reports a future row missing from a listing of 16 pages, as on 2026-12-20", async () => {
+    seed("walk-1");
+    stubFetch((url, init) => {
+      if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
+      return { ok: true, status: 200, text: npPage([`walk-${npPageNumber(init)}`], 16) };
+    });
+
+    expect((await scrapeNParks()).found).toBe(16);
+
+    expectStaleRowReported("nparks");
+  });
+
+  // #805 review: page 3 of 3 counted as read, so its events read as abandoned.
+  it.each([
+    ["a page before the pager's last one", 3, 2],
+    ["the pager's last page", 2, 2],
+  ])("reports nothing, and says so, when %s has no cards", async (_name, pages, empty) => {
     seed("nature-walk");
     stubFetch((url, init) => {
       if (!url.includes("nparks.gov.sg") || init?.method !== "POST") return notFound;
       return npPageNumber(init) === 1
-        ? { ok: true, status: 200, text: npPage(["nature-walk"], 3) }
+        ? { ok: true, status: 200, text: npPage(["nature-walk"], pages) }
         : { ok: true, status: 200, text: "<html><body>Scheduled maintenance</body></html>" };
     });
 
@@ -332,7 +422,7 @@ describe("nparks", () => {
 
     const { other } = expectCheckSkipped("nparks");
     expect(other.map((w) => w.detail)).toEqual([
-      "page 2 of 3 had no event cards, before the listing's last page",
+      `page ${empty} of ${pages} had no event cards, so the listing has a gap`,
     ]);
   });
 
@@ -365,7 +455,7 @@ describe("sistic", () => {
 
   function sisticListing(total: number, failFrom = Infinity, emptyFrom = Infinity) {
     return (url: string): Reply => {
-      if (url.includes("event-detail")) return { ok: true, status: 200, json: {} };
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: { event_date: "" } };
       const first = Number(new URL(url).searchParams.get("first") ?? 0);
       if (first >= failFrom) return serverError;
       const count = first >= emptyFrom ? 0 : Math.min(30, Math.max(0, total - first));
@@ -446,6 +536,27 @@ describe("sistic", () => {
     expect(skipped[0].detail).toContain("read 59 of 60 records");
   });
 
+  // The walk ends at an empty page (#446), which does not prove that it read the
+  // whole listing: only upstream's count does.
+  it.each([
+    ["is missing", {}],
+    ["says 0 over a full page", { total_records: 0 }],
+  ])("reports nothing, and says so, when total_records %s", async (_, count) => {
+    seed("e0", "e35");
+    stubFetch((url) => {
+      if (url.includes("event-detail")) return { ok: true, status: 200, json: { event_date: "" } };
+      const first = Number(new URL(url).searchParams.get("first") ?? 0);
+      const onPage = Math.min(30, Math.max(0, 40 - first));
+      const data = Array.from({ length: onPage }, (_, k) => row(first + k));
+      return { ok: true, status: 200, json: { ...count, data } };
+    });
+
+    expect((await scrapeSistic()).found).toBe(40);
+
+    const { skipped } = expectCheckSkipped("sistic");
+    expect(skipped[0].detail).toContain("read 40 of an unknown number of records");
+  });
+
   // The expired filter runs after the walk; the listing still names the show.
   it("does not report a listed event this run dropped as expired", async () => {
     seed("e0", "e1");
@@ -491,6 +602,36 @@ describe("visitsg", () => {
     expect((await scrapeVisitSG()).found).toBe(1);
 
     expectStaleRowReported("visitsg");
+  });
+
+  // #264: a card with no readable start date is not written. It is still
+  // listed, so its stored row is not a slug change, but nothing updates that
+  // row either: the digest names it with its stored date, as for sportshub.
+  it("watches a stored future row whose card is listed without a readable start", async () => {
+    seed("festivals-events-singapore-food-festival", "festivals-events-light");
+    const undated = {
+      ...FOOD,
+      cardTitle_t: "Light Festival",
+      ctaUrl: "/festivals-events/light",
+      eventStartDate: "",
+    };
+    stubFetch((url) =>
+      url.includes("whats-happening/all-happenings")
+        ? listing(JSON.stringify(FOOD), JSON.stringify(undated))
+        : notFound,
+    );
+
+    expect((await scrapeVisitSG()).found).toBe(1);
+
+    const rows = drainStructureWarnings().filter(
+      (w) => w.source === "visitsg" && w.selector === "abandonedRows",
+    );
+    const abandoned = rows.filter((w) => !w.kind).map((w) => w.sample);
+    expect(abandoned).toEqual([expect.stringContaining(STALE_ID)]);
+    expect(abandoned[0]).not.toContain("festivals-events-light");
+    expect(rows.filter((w) => w.kind === "unwritten").map((w) => w.sample)).toEqual([
+      "festivals-events-light (stored 2027-01-10)",
+    ]);
   });
 
   // A card whose JSON does not parse has no id we can read, so the run cannot
@@ -608,6 +749,68 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
     expectStaleRowReported("natgallery");
   });
 
+  // #419: the row of a page that loaded but held no event is seen, so it is
+  // not abandoned, but nothing updates it and the site keeps its old date.
+  it("watches a stored future row whose page loaded but held no event this run", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "art-alive", start_time: "2027-01-16T03:00:00Z" },
+      { ...STORED, source_id: "pop-quiz", start_time: "2027-01-23T03:00:00Z" },
+    ];
+    stubFetch((url) => {
+      if (url === SITEMAP_URL) return { ok: true, status: 200, text: sitemap() };
+      if (url === EVENT_URLS[0]) return { ok: true, status: 200, text: detail("Art Alive") };
+      return { ok: true, status: 200, text: "<html><head></head><body>Pop Quiz</body></html>" };
+    });
+
+    expect((await scrapeNatGallery()).found).toBe(1);
+
+    expect(heldLinesOf("natgallery")).toEqual([
+      { rows: 1, sample: "pop-quiz (stored 2027-01-23)" },
+    ]);
+  });
+
+  // PR #640 review: the digest said "read no start date" of a row whose date was
+  // read, and which is left alone because the event is written under another id.
+  describe("a stored festival programme that got a page of its own", () => {
+    const programme =
+      "https://www.nationalgallery.sg/sg/en/festivals/light-to-night-singapore-2027/programmes/pop-quiz.html";
+
+    async function run(ownPage: string) {
+      const pages = [programme, ownPage];
+      stubFetch((url) => {
+        if (pages.includes(url)) return { ok: true, status: 200, text: detail("POP! Quiz") };
+        const locs = pages.map((u) => `<url><loc>${u}</loc></url>`).join("");
+        return { ok: true, status: 200, text: `<urlset>${locs}</urlset>` };
+      });
+      expect((await scrapeNatGallery()).found).toBe(1);
+      return drainStructureWarnings().filter((w) => w.selector === "abandonedRows");
+    }
+
+    it("is watched as a second row of the event, not as one without a date", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+        { ...STORED, source_id: "POP-Quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/POP-Quiz.html")).toEqual([
+        expect.objectContaining({
+          selector: "abandonedRows",
+          kind: "unwritten",
+          detail:
+            "1 active rows repeat an event that this run wrote under another id, so nothing " +
+            "updates them and the site lists the event twice",
+          sample: "pop-quiz (stored 2027-01-16)",
+        }),
+      ]);
+    });
+
+    it("is not mentioned when both pages have one id, so its row was written", async () => {
+      db.futureActiveRows = [
+        { ...STORED, source_id: "pop-quiz", start_time: "2027-01-16T03:00:00Z" },
+      ];
+      expect(await run("https://www.nationalgallery.sg/sg/en/workshops/pop-quiz.html")).toEqual([]);
+    });
+  });
+
   // light-to-night-2027 on 2026-12-20: the sitemap url redirects to a new
   // slug, so the run sees the new id and the old row is abandoned.
   it("reports the row of a page that now redirects to a new slug", async () => {
@@ -627,7 +830,7 @@ ${EVENT_URLS.map((u) => `  <url><loc>${u}</loc></url>`).join("\n")}
 
     const { abandoned } = warningsOf("natgallery");
     expect(abandoned).toHaveLength(1);
-    expect(abandoned[0].detail).toMatch(/^2 future active rows/);
+    expect(abandoned[0].detail).toMatch(/^2 active rows that are not over/);
     expect(abandoned[0].sample).toContain("pop-quiz (");
   });
 });
@@ -676,14 +879,46 @@ describe("mandai", () => {
 
     expectStaleRowReported("mandai");
   });
+
+  // #419: the dropped card's stored row is seen, so it is not abandoned, but
+  // nothing updates it and the site keeps its old date.
+  it("watches a stored future row whose card is listed with a date label it cannot read", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "plume-cocktail-masterclass" },
+      { ...STORED, source_id: "night-safari-trail", start_time: "2027-01-24T11:00:00Z" },
+    ];
+    stubListing([
+      PLUME,
+      { ...PLUME, title: "Night Safari Trail", dateLabels: "Dates to be announced" },
+    ]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
+  });
+
+  it("watches a stored future row whose card is listed without a date label", async () => {
+    db.futureActiveRows = [
+      { ...STORED, source_id: "plume-cocktail-masterclass" },
+      { ...STORED, source_id: "night-safari-trail", start_time: "2027-01-24T11:00:00Z" },
+    ];
+    stubListing([PLUME, { ...PLUME, title: "Night Safari Trail", dateLabels: [] }]);
+
+    expect((await scrapeMandai()).found).toBe(1);
+
+    expect(heldLinesOf("mandai")).toEqual([
+      { rows: 1, sample: "night-safari-trail (stored 2027-01-24)" },
+    ]);
+  });
 });
 
-// Stored sportshub rows carry the ids of the AEM cardListing blob. The two
-// fallback parsers read ids from hrefs instead: the legacy `/events/<slug>`
-// collapses punctuation runs (`bts-world-tour-arirang-singapore`), and a DOM
-// card on the AEM page keeps `.html`. Compared against the stored rows, either
-// names every one of them as a slug change, so only a run whose rows came from
-// the blob may check (#242).
+// Stored sportshub rows carry the ids of the AEM cardListing blob. The legacy
+// listing has others: its `/events/<slug>` collapses punctuation runs
+// (`bts-world-tour-arirang-singapore`). Compared against the stored rows, it
+// names every one of them as a slug change, so only a run that read the blob
+// may check (#242).
 describe("sportshub", () => {
   const LEGACY_URL = "https://www.thekallang.com.sg/events";
   const BTS = "bts-world-tour--arirang--in-singapore";
@@ -691,13 +926,16 @@ describe("sportshub", () => {
   const detail: Reply = { ok: true, status: 200, text: "<html><body>detail</body></html>" };
   const BLOB_BREAK = { selector: "cardListing data-props cardList", url: SPORTSHUB_URL };
 
-  function aemListing(...slugs: string[]): Reply {
-    const cardList = slugs.map((slug) => ({
+  function aemCard(slug: string, dates = ["2027-01-10"]) {
+    return {
       title: `Show ${slug}`,
-      displayDate: "10 Jan 2027",
-      dates: ["2027-01-10"],
+      displayDate: dates.length > 0 ? "10 Jan 2027" : "To be announced",
+      dates,
       webDetailPath: `/en/things-to-do/events/${slug}.html`,
-    }));
+    };
+  }
+
+  function aemListing(...cardList: ReturnType<typeof aemCard>[]): Reply {
     const props = JSON.stringify({ cardList }).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
     return {
       ok: true,
@@ -737,14 +975,68 @@ describe("sportshub", () => {
 
   it("reports a future row missing from the AEM listing", async () => {
     seed(BTS);
-    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(BTS) : detail));
+    stubFetch((url) => (url === SPORTSHUB_URL ? aemListing(aemCard(BTS)) : detail));
 
     expect((await scrapeSportsHub()).found).toBe(1);
 
     expectStaleRowReported("sportshub");
   });
 
-  it("reports nothing, and says so, when the rows came from the legacy listing", async () => {
+  // A card whose dates are not out yet yields no row. It is still listed, so
+  // "slug change" would be the wrong diagnosis (#294).
+  it("does not report a listed card this run dropped for having no dates", async () => {
+    seed(BTS, GNR);
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? aemListing(aemCard(GNR), aemCard(BTS, [])) : detail,
+    );
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    expectStaleRowReported("sportshub");
+  });
+
+  // PR #327 review: a stored show whose card now has no dates (postponed to
+  // "To be announced") is seen, so it is not abandoned, but this run writes
+  // nothing for it and the site keeps its old date. The digest must name it,
+  // with that date, and without escalating the subject.
+  it("watches a stored future row whose card is listed without dates", async () => {
+    db.futureActiveRows = [
+      {
+        source_id: GNR,
+        title: "Show GNR",
+        start_time: "2027-01-10T12:00:00Z",
+        updated_at: "2026-12-19T19:00:00Z",
+      },
+      // 00:30 SGT on 2 Feb, so a UTC date would read a day early.
+      {
+        source_id: BTS,
+        title: "Show BTS",
+        start_time: "2027-02-01T16:30:00Z",
+        updated_at: "2026-12-01T19:00:00Z",
+      },
+    ];
+    stubFetch((url) =>
+      url === SPORTSHUB_URL ? aemListing(aemCard(GNR), aemCard(BTS, [])) : detail,
+    );
+
+    expect((await scrapeSportsHub()).found).toBe(1);
+
+    // The stub detail page has no info panel, so the parser's own line is left out.
+    const { subject, text } = await renderHealthDigest({
+      expectedEmptySources: ["activesg"],
+      structureWarnings: drainStructureWarnings().filter((w) => w.selector === "abandonedRows"),
+    });
+    expect(text).toContain(
+      "⚠️ Watch (1):\n" +
+        "  - sportshub: 1 active rows are still listed, but this run read no start date for " +
+        "them, so it did not update them and the site keeps their stored start: " +
+        `${BTS} (stored 2027-02-02).\n`,
+    );
+    expect(text).not.toContain("Needs action");
+    expect(subject).toBe("[SG Today] Scrape: 0 events, 0 auto-fixed, 0 need review");
+  });
+
+  it("reports nothing, and says so, when only the legacy listing names shows", async () => {
     seed(BTS, GNR);
     stubLegacy(cardsPage("/events/bts-world-tour-arirang-singapore", "/events/guns-n-roses-2027"), {
       ok: true,
@@ -752,7 +1044,7 @@ describe("sportshub", () => {
       text: "<html></html>",
     });
 
-    expect((await scrapeSportsHub()).found).toBe(2);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     // The real fault is the AEM blob, so it gets its own line.
     const { other } = expectCheckSkipped("sportshub");
@@ -763,26 +1055,26 @@ describe("sportshub", () => {
     seed("show-a", "show-b");
     stubLegacy(cardsPage("/events/show-a"), serverError);
 
-    expect((await scrapeSportsHub()).found).toBe(1);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     expectCheckSkipped("sportshub");
   });
 
-  it("reports nothing, and says so, when the rows came from DOM cards on the AEM page", async () => {
+  it("reports nothing, and says so, when the AEM page has cards and no blob", async () => {
     seed(BTS);
     stubFetch((url) =>
       url === SPORTSHUB_URL ? cardsPage(`/en/things-to-do/events/${BTS}.html`) : detail,
     );
 
-    expect((await scrapeSportsHub()).found).toBe(1);
+    expect((await scrapeSportsHub()).found).toBe(0);
 
     const { other } = expectCheckSkipped("sportshub");
     expect(other).toContainEqual(expect.objectContaining(BLOB_BREAK));
   });
 
   // The day count keys on the detail, so a blob break must read the same
-  // whether or not a fallback rescued the run, or it restarts at NEW.
-  it("files a broken blob under one signal whether or not a fallback rescued the run", async () => {
+  // whether or not the cards of a page name shows, or it restarts at NEW.
+  it("files a broken blob under one signal whether or not a page has cards", async () => {
     const blobBreakKeys = () =>
       warningsOf("sportshub")
         .other.filter((w) => w.selector === BLOB_BREAK.selector)
@@ -790,14 +1082,14 @@ describe("sportshub", () => {
     const empty: Reply = { ok: true, status: 200, text: "<html></html>" };
 
     stubLegacy(cardsPage("/events/show-a"), empty);
-    expect((await scrapeSportsHub()).found).toBe(1);
-    const rescued = blobBreakKeys();
+    await scrapeSportsHub();
+    const withCards = blobBreakKeys();
 
     stubLegacy(empty, empty);
-    expect((await scrapeSportsHub()).found).toBe(0);
-    const unrescued = blobBreakKeys();
+    await scrapeSportsHub();
+    const without = blobBreakKeys();
 
-    expect(rescued).toHaveLength(1);
-    expect(unrescued).toEqual(rescued);
+    expect(withCards).toHaveLength(1);
+    expect(without).toEqual(withCards);
   });
 });

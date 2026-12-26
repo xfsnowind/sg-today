@@ -1,0 +1,128 @@
+{
+  "Meta": {
+    "Page": 3,
+    "PageSize": 48,
+    "TotalCount": 1843,
+    "TotalPages": 6
+  },
+  "Items": [
+    {
+      "ID": "PA-Event-28059190",
+      "Name": "Water Carnival @ The Criterion [26 December 2026, Sat] - The Criterion Residents Only",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "02C53166-60F0-E911-8123-00155D004202",
+          "Name": "Criterion-Signature RN",
+          "title": "Criterion-Signature RN"
+        },
+        "OriginalOutlet": {
+          "Id": "02C53166-60F0-E911-8123-00155D004202",
+          "Name": "Criterion-Signature RN"
+        },
+        "Event": {
+          "Id": 28059190,
+          "Name": "Water Carnival @ The Criterion [26 December 2026, Sat] - The Criterion Residents Only",
+          "CrmID": "efcb9b0a-9a6c-404d-8ffa-e4c7ef740e3e",
+          "ProductRefCode": "E28059190"
+        },
+        "Venue": "The Criterion",
+        "Address": "Yishun Street 51, The Criterion, Singapore",
+        "MapLat": "1.4163664",
+        "MapLng": "103.8433564",
+        "StartDate": "2026-12-26T09:00:00+00:00",
+        "EndDate": "2026-12-26T13:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "f348382b-3b74-4159-b32f-e8f123a7507e",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-12-07T04:18:19+00:00",
+        "Modified": "2026-12-16T07:09:55+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Neighbourhood Events"
+        ],
+        "ProductCode": 28059190,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-16T18:18:36.497+00:00",
+        "XmcId": "2DEC735D2C714C47AEA816F3DAD8EA5F",
+        "LastUpdated": "2026-12-16T18:18:41.224+00:00",
+        "RegistrationOpenDate": "2026-12-07T04:18:19+00:00",
+        "MinPrice": 0,
+        "PriceScheduleIds": [
+          "PA-Event-28059190_613241"
+        ],
+        "TicketEndDate": "2026-12-26T13:00:00+00:00",
+        "MaxPrice": 0
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/water-carnival-the-criterion-26-december-2026-sat-the-criterion-residents-only-e28059190"
+    },
+    {
+      "ID": "PA-Event-19535576",
+      "Name": "Serangoon Funfair Fiesta 2026 on 26 December 2026",
+      "Description": null,
+      "Active": true,
+      "xp": {
+        "Outlet": {
+          "Id": "d040354b-8e8f-e511-80c3-00155d004f00",
+          "Name": "The Serangoon CC",
+          "title": "The Serangoon CC"
+        },
+        "OriginalOutlet": {
+          "Id": "11A7D955-8E8F-E511-80C3-00155D004F00",
+          "Name": "Serangoon CCC"
+        },
+        "Event": {
+          "Id": 19535576,
+          "Name": "Serangoon Funfair Fiesta 2026 on 26 December 2026",
+          "CrmID": "249151bf-6e06-4437-8c28-84f582fbaee4",
+          "ProductRefCode": "E19535576"
+        },
+        "Venue": "The Serangoon CC, MPH",
+        "Address": "10 Serangoon North Avenue 2, Singapore 555877",
+        "MapLat": "1.3700751",
+        "MapLng": "103.874064",
+        "StartDate": "2026-12-26T10:00:00+00:00",
+        "EndDate": "2026-12-26T13:00:00+00:00",
+        "DataExpiryDay": 0,
+        "EventTypeId": "e8904bec-6842-47f6-9a54-8a381c6fb5c3",
+        "Type": "Event",
+        "Mode": "physical",
+        "Infinite": false,
+        "Published": true,
+        "Cancelled": false,
+        "Archived": false,
+        "Created": "2026-11-19T13:37:18+00:00",
+        "Modified": "2026-12-21T13:58:07+00:00",
+        "ProductType": "Event",
+        "CategoriesLevel1": [
+          "Celebrations & Festivities"
+        ],
+        "ProductCode": 19535576,
+        "IsOnlineClass": false,
+        "IsAlldataRequired": false,
+        "DateModified": "2026-12-21T15:12:58.586+00:00",
+        "XmcId": "1DE3AABC23B04E9FB8E62CDA58A6D5D2",
+        "LastUpdated": "2026-12-21T15:13:02.865+00:00",
+        "RegistrationOpenDate": "2026-11-19T13:37:18+00:00",
+        "MinPrice": 0,
+        "PriceScheduleIds": [
+          "PA-Event-19535576_606319"
+        ],
+        "TicketEndDate": "2026-12-26T13:00:00+00:00",
+        "MaxPrice": 10
+      },
+      "DefaultImageID": null,
+      "OwnerID": null,
+      "shareUrl": "events/serangoon-funfair-fiesta-2026-on-26-december-2026-e19535576"
+    }
+  ]
+}

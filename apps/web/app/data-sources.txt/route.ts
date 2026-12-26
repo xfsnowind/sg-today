@@ -1,4 +1,4 @@
-import { SOURCE_COUNT } from "@/lib/source-utils";
+import { DATE_ACCURACY, SOURCE_COUNT } from "@/lib/source-utils";
 
 export const runtime = "edge";
 
@@ -36,27 +36,16 @@ image_url, raw_date_text, is_recurring, recurrence_pattern.
 | natgallery    | https://www.nationalgallery.sg          | Sitemap + JSON-LD          | 24h      |
 | gbtb          | https://www.gardensbythebay.com.sg      | HTML scrape                | 24h      |
 | mandai        | https://www.mandai.com                  | HTML scrape                | 24h      |
-| sentosa       | https://www.sentosa.com.sg              | Public events API          | 24h      |
+| sentosa       | https://www.sentosa.com.sg              | Sitemap + event pages      | 24h      |
 | sportshub     | https://www.kallangalive.sg             | HTML scrape + price panel  | 24h      |
 | stb           | https://www.visitsingapore.com          | Public events API          | 24h      |
 | activesg      | https://www.activesgcircle.gov.sg       | HTML scrape                | 24h      |
 
-## Paused sources
-
-Listed for transparency: previously collected, not currently fetched. Events
-already gathered may still appear until their dates pass.
-
-| Source        | Origin                                  | Paused since | Reason                    |
-| ------------- | --------------------------------------- | ------------ | ------------------------- |
-| heritage-museum | https://www.heritage.sg               | 2026-07-13   | Origin returns HTTP 403 to our requests |
-| heritage-fest | https://www.heritage.sg/sgheritagefest  | 2026-07-13   | Origin returns HTTP 403 to our requests |
-| reddit        | https://www.reddit.com/r/singapore      | —            | Disabled — content quality |
-
 ## Re-running and freshness
 
-GitHub Actions cron runs daily (apps/scraper) and POSTs to a Cloudflare
-Pages deploy hook on success, so SSG snapshots (homepage, /events/[date],
-sitemap.xml, llms.txt, JSON-LD) refresh within ~5 minutes of new data landing.
+The scraper (apps/scraper) runs once a day in GitHub Actions and starts a
+rebuild of the site when it is done, so the static pages (homepage,
+/events/[date], sitemap.xml, llms.txt, JSON-LD) carry the new data soon after.
 
 ## Citation, takedown, partnerships
 
@@ -66,10 +55,11 @@ sitemap.xml, llms.txt, JSON-LD) refresh within ~5 minutes of new data landing.
   https://sgtoday.sg/contact?category=data-source. Reviewed within 48 h on weekdays.
 - Partnerships: same inbox, category=partnership.
 
-## Last verified accuracy
+## Measured accuracy
 
-- Date / time: ≥ 99% verified against source pages (round 6 audit, 2026-04-20).
-- Category: ~ 92.7% precision after the post-scrape DeepSeek correction pass.
+- Date / time: ${DATE_ACCURACY}.
+- Category: ~ 92.7% precision after the post-scrape DeepSeek correction pass
+  (audit of 2026-04-20).
 `;
 
 export async function GET() {

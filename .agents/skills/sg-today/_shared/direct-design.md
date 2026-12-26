@@ -1,7 +1,7 @@
 # Direct design — the model designs every slide
 
 Shared by `/sg-today-rednote`, `/sg-today-instagram` and `/sg-today-weekly-batch`.
-The `-fixed` skills keep the P×S code library (`src/social/legacy/`, plus the cover layer in `src/social/ps/covers.ts` that Phase A also uses); this file does not
+The `-fixed` skills keep the P×S code library (`src/social/legacy/`, plus the cover layer in `src/social/ps/covers.ts`); this file does not
 apply to them, and their rules do not apply here.
 
 **Why this exists.** On 2026-09-30 the 2026-10-02 weekend-essentials post was
@@ -35,8 +35,8 @@ Choose by looking at the event photo (`raw/event-N.jpg`, pixel size in
 2. **Is it sharp enough for the slot?** The upscale must stay ≤ 2 (the render gate
    fails past 2, advises past 1.4). The gate measures it per `object-fit`
    (`imageScale` in `html-gates.ts`): `cover` → the LARGER of shown÷source width and
-   height, `contain` → the smaller. A 800px photo cannot go full bleed on a
-   1080×1440 canvas; give it a window.
+   height, `contain` → the smaller. An 800×450 photo cannot go full bleed on a
+   1080×1440 canvas (1440÷450 = 3.2); give it a window.
 
 Then variety, which is now a gate (`social:variety-lint`), not a preference:
 
@@ -61,7 +61,7 @@ in carousel order. The auditor reads your reasons.
 
 ## 2. Carousel order
 
-Chronological (day, then start time), matching the caption's numbered list and the
+Chronological (day, then start time), matching the caption's list and the
 cover's listing. The `NN / TOTAL` index on each slide is its carousel position, not
 its `_persist.json` number. File names stay `event-{n}.html` by `_persist.json`
 number (rednote) — `post.json.images` records the order.
@@ -91,7 +91,9 @@ One complete HTML page per slide in `{post dir}/slides/`:
 **Every event slide carries:** a title in the platform's language (rednote: natural
 Chinese ≤ 14 chars, not a literal translation, plus the original title as a smaller
 Latin line), date + weekday + time (`10月3日 周六 · 晚上7点` / `Sat 3 Oct · 7pm`),
-venue, price (`price_fact.text`; `unknown` → `详情见官网` / `See official page`),
+venue, price (`price_fact.text` as it is, already in the post's language; `免费 – $19` /
+`Free – $19` has free tickets AND paid ones, so never shorten it to 免费 / Free;
+`unknown` → `详情见官网` / `See official page`),
 2–3 selling points, and the brand: a small `SG TODAY · {kicker}`, the `NN / TOTAL`
 index, and `sgtoday.sg` (instagram only: a RedNote slide carries no URL at all).
 Body text ≥ 22px; nothing under 18px.
@@ -138,14 +140,16 @@ Allowed sources, in order of trust:
 
 1. **The event's own fields** in `_persist.json` — `title`, `start_time`, `time`,
    `venue`, `venue_zh`, `price_fact`, `description`, `category`. `price_fact` is
-   authoritative: never re-derive price or free from `price` / `is_free`.
+   authoritative: never re-derive price or free from `price` / `is_free`. A `time`
+   that reads `时间见官网` / `see official page for time` means the listing gives no
+   hour: print that, never `12:00 am`, unless source 2 or 3 states the hour.
 2. **Text legible on the event's own poster** (`raw/event-{n}.jpg`) — a room, an
    end time, a speaker, a line-up.
 3. **The event's own `source_url` page** — fetched once, e.g. an NParks meeting
    point or ferry instruction. Not a search engine, not a third-party site.
-4. **An established Chinese name** for a venue `venue_zh` left in English or
-   half-translated (`Capitol Theatre` → `Capitol 剧院` from the token table; the
-   name in use is 首都戏院). Only for venues `VENUE_ZH` still lacks — names it holds
+4. **An established Chinese name** for a venue `venue_zh` left in English (a name
+   whose words are not all known stays English whole; `滨海艺术中心 Recital Studio` is a
+   known name plus its room). Only for venues `VENUE_ZH` still lacks — names it holds
    whole (新加坡室内体育馆, 维多利亚剧院) already arrive in `venue_zh`. Only a name you
    are sure is the one in use; otherwise keep the English.
 
@@ -211,8 +215,8 @@ with a test (`VENUE_ZH` in `event-facts.ts`, `image-enricher.ts`) and re-runs th
 affected step. A wrong price is fixed in the SOURCE price handler
 (`src/lib/handlers/sistic-price.ts` …) with a test; it lands on the next scrape, then
 re-run selection / prep — never hand-edit `price_fact`. An event whose page shows
-registration closed or sold out → the main thread drops it (if the post stays ≥ the
-floor) or reselects.
+registration closed or sold out → the main thread drops it and backfills the slot up to
+the target (`/sg-today-weekly-batch` Phase D), even when the floor is still met.
 
 **Content that does not fit the theme is a selection defect, not a title
 defect.** If the auditor finds the title and the picks disagree (a racing talk and

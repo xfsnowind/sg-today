@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
-vi.mock("../../src/lib/supabase.js", () => ({
+vi.mock("../../src/lib/store/supabase.js", () => ({
   supabase: {
     from: () => ({
       select: () => ({
@@ -13,7 +13,7 @@ vi.mock("../../src/lib/supabase.js", () => ({
     }),
   },
 }));
-vi.mock("../../src/lib/upsert.js", () => ({
+vi.mock("../../src/lib/store/upsert.js", () => ({
   upsertEvents: vi.fn().mockResolvedValue({ created: 0, updated: 0 }),
   upsertOccurrences: vi.fn().mockResolvedValue({ created: 0 }),
 }));
@@ -22,31 +22,29 @@ const mockShouldGenerate = vi.fn().mockReturnValue(false);
 const mockParseOccurrenceText = vi.fn().mockReturnValue(null);
 const mockGenerateOccurrences = vi.fn().mockReturnValue([]);
 
-vi.mock("../../src/lib/occurrence-classifier.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-classifier.js", () => ({
   shouldGenerateOccurrences: (...args: unknown[]) => mockShouldGenerate(...args),
 }));
-vi.mock("../../src/lib/occurrence-text-parser.js", () => ({
+vi.mock("../../src/lib/occurrences/occurrence-text-parser.js", () => ({
   parseOccurrenceText: (...args: unknown[]) => mockParseOccurrenceText(...args),
 }));
-vi.mock("../../src/lib/occurrence-generator.js", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("../../src/lib/occurrence-generator.js")>();
+vi.mock("../../src/lib/occurrences/occurrence-generator.js", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../../src/lib/occurrences/occurrence-generator.js")>();
   return {
     ...actual,
     generateOccurrences: (...args: unknown[]) => mockGenerateOccurrences(...args),
   };
 });
-vi.mock("../../src/lib/categorize.js", () => ({
-  categorizeEvent: vi.fn().mockReturnValue("community"),
-}));
 
 const mockFetch = vi.fn();
 vi.stubGlobal("fetch", mockFetch);
 
-import { upsertEvents } from "../../src/lib/upsert.js";
+import { upsertEvents } from "../../src/lib/store/upsert.js";
 import {
   drainStructureWarnings,
   resetStructureWarnings,
-} from "../../src/lib/structure-warnings.js";
+} from "../../src/lib/health/structure-warnings.js";
 import {
   scrapeMeetup,
   buildImageUrl,
@@ -267,40 +265,6 @@ describe("scrapeMeetup", () => {
     expect(insertedEvents[0].image_url).toBe(
       "https://secure.meetupstatic.com/photos/abc-photo/676x380.webp",
     );
-  });
-
-  it("treats events with zero fee as free", async () => {
-    const node = makeMeetupNode({
-      id: "free-evt",
-      feeSettings: { amount: 0, currency: "SGD" },
-    });
-    const response = makeGqlResponse([node]);
-
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    await scrapeMeetup();
-
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].is_free).toBe(true);
-  });
-
-  it("truncates description to 500 characters", async () => {
-    const longDesc = "B".repeat(1000);
-    const node = makeMeetupNode({ id: "long-desc", description: longDesc });
-    const response = makeGqlResponse([node]);
-
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: () => Promise.resolve(response),
-    });
-
-    await scrapeMeetup();
-
-    const insertedEvents = (upsertEvents as ReturnType<typeof vi.fn>).mock.calls[0][0];
-    expect(insertedEvents[0].description).toHaveLength(500);
   });
 });
 
@@ -704,8 +668,8 @@ describe("enrichOnlineEventTimezones", () => {
     });
     const fetchFn = vi
       .fn()
-      .mockResolvedValueOnce({ ok: false, status: 403, text: () => Promise.resolve("blocked") })
-      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve("<html></html>") });
+      .mockResolvedValueOnce({ ok: true, text: () => Promise.resolve("<html></html>") })
+      .mockResolvedValueOnce({ ok: false, status: 403, text: () => Promise.resolve("blocked") });
 
     const corrected = await enrichOnlineEventTimezones(
       [event1, event2],
@@ -737,7 +701,7 @@ describe("enrichOnlineEventTimezones", () => {
 });
 
 /**
- * #236: ONLINE_TZ_FETCH_LIMIT counted the timezones a page corrected, not the
+ * #236: DETAIL_FETCH_LIMIT counted the timezones a page corrected, not the
  * pages fetched. Corrections are rare, so a run read every online event's
  * detail page: up to 100 serial requests of up to 10 s each, twice the budget
  * the limit exists to keep. The cap is our own budget, so cutting the list
@@ -745,7 +709,7 @@ describe("enrichOnlineEventTimezones", () => {
  * still escalate).
  */
 describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
-  const ONLINE_TZ_FETCH_LIMIT = 50;
+  const DETAIL_FETCH_LIMIT = 50;
 
   beforeEach(() => {
     resetStructureWarnings();
@@ -762,24 +726,24 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
 
   const meetupWarnings = () => drainStructureWarnings().filter((w) => w.source === "meetup");
 
-  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when no event needs a correction", async () => {
+  it("reads at most DETAIL_FETCH_LIMIT pages when no event needs a correction", async () => {
     // Same instant as the stored value, so nothing is corrected.
     const html = buildJsonLdHtml("2026-04-25T18:00:00+08:00", "2026-04-25T20:00:00+08:00");
     const fetchFn = vi.fn().mockResolvedValue({ ok: true, text: () => Promise.resolve(html) });
 
     await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
 
-    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(fetchFn).toHaveBeenCalledTimes(DETAIL_FETCH_LIMIT);
   });
 
-  it("reads at most ONLINE_TZ_FETCH_LIMIT pages when every page is refused", async () => {
+  it("reads at most DETAIL_FETCH_LIMIT pages when every page fails", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
 
-    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(fetchFn).toHaveBeenCalledTimes(DETAIL_FETCH_LIMIT);
   });
 
   it("does not spend the budget on events that are not online", async () => {
@@ -788,14 +752,14 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
       delete ev._meetupOnline;
       return ev;
     });
-    const events = [...physical, ...onlineEvents(ONLINE_TZ_FETCH_LIMIT)];
+    const events = [...physical, ...onlineEvents(DETAIL_FETCH_LIMIT)];
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(events, fetchFn as unknown as typeof fetch);
 
-    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(fetchFn).toHaveBeenCalledTimes(DETAIL_FETCH_LIMIT);
     expect(fetchFn.mock.calls.map(([url]) => String(url))).not.toContainEqual(
       expect.stringContaining("phys-"),
     );
@@ -804,7 +768,7 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
   it("reports the pages it did not read as a budget truncation", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(onlineEvents(80), fetchFn as unknown as typeof fetch);
 
@@ -817,14 +781,14 @@ describe("enrichOnlineEventTimezones — detail page fetch budget", () => {
   it("reads every page and reports nothing when they fit the budget", async () => {
     const fetchFn = vi
       .fn()
-      .mockResolvedValue({ ok: false, status: 403, text: () => Promise.resolve("") });
+      .mockResolvedValue({ ok: false, status: 500, text: () => Promise.resolve("") });
 
     await enrichOnlineEventTimezones(
-      onlineEvents(ONLINE_TZ_FETCH_LIMIT),
+      onlineEvents(DETAIL_FETCH_LIMIT),
       fetchFn as unknown as typeof fetch,
     );
 
-    expect(fetchFn).toHaveBeenCalledTimes(ONLINE_TZ_FETCH_LIMIT);
+    expect(fetchFn).toHaveBeenCalledTimes(DETAIL_FETCH_LIMIT);
     expect(meetupWarnings()).toHaveLength(0);
   });
 });

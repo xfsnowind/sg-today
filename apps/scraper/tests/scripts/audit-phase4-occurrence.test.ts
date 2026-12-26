@@ -109,13 +109,13 @@ beforeAll(async () => {
     }),
   );
 
-  await import("../../scripts/list-retry-candidates.ts");
-  await import("../../scripts/agent-retry-comprehensive.ts");
+  await import("../../scripts/list-retry-candidates.js");
+  await import("../../scripts/agent-retry-comprehensive.js");
   await vi.waitFor(() => expect(h.files.has("audit-result-retry.json")).toBe(true));
   retry = JSON.parse(h.files.get("audit-result-retry.json")!);
-  await import("../../scripts/merge-retry.ts");
-  await import("../../scripts/generate-audit-report.ts");
-  report = h.files.get(`${new Date().toISOString().slice(0, 10)}.md`)!;
+  await import("../../scripts/merge-retry.js");
+  await import("../../scripts/generate-audit-report.js");
+  report = [...h.files].find(([name]) => /^\d{4}-\d{2}-\d{2}\.md$/.test(name))![1];
 });
 
 afterAll(() => {

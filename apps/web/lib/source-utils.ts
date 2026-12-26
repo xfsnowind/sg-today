@@ -5,13 +5,20 @@
  */
 
 /**
- * Canonical source count, derived from `apps/scraper/src/sources/` and the
- * row count in `/data-sources.txt`. Used everywhere we mention "N official
- * sources" so the public number stays in sync. Update this constant — and
- * SOURCE_LABELS / SOURCE_URLS / data-sources.txt — when a scraper is added
- * or removed.
+ * How many sources are scraped daily, one row each in `/data-sources.txt`. Every
+ * text of the site that names a number of sources takes it from here; tests
+ * compare it with the scraper's schedule and fail on a number written by hand
+ * (#884). A new source also needs its SOURCE_LABELS and SOURCE_URLS entries; a
+ * removed one keeps them while events of it are stored.
  */
-export const SOURCE_COUNT = 18;
+export const SOURCE_COUNT = 15;
+
+/**
+ * What an audit measured of our dates, for /llms.txt and /data-sources.txt. The
+ * numbers are those of `docs/audits/event/{day}.md`, and a test compares them.
+ */
+export const DATE_ACCURACY =
+  "94.6% of the 1,261 events that could be checked against their source page had the right date and time (audit of 2026-06-06, 1,407 events)";
 
 export const SOURCE_LABELS: Record<string, string> = {
   eventbrite: "Eventbrite",

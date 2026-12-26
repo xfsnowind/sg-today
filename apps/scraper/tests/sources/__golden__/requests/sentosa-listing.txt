@@ -1,0 +1,254 @@
+=== sends
+
+GET https://www.sentosa.com.sg/sitemap.xml
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  ocp-apim-subscription-key: 32 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"pageNumber":1,"pageSize":9,"language":"en","month":12,"featuredEventID":""}
+
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+  accept: */*
+  accept-language: en-US,en;q=0.9
+  content-type: application/json
+  ocp-apim-subscription-key: 32 characters
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+  body: {"pageNumber":1,"pageSize":9,"language":"en","month":1,"featuredEventID":""}
+
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+  accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8
+  accept-language: en-US,en;q=0.9
+  user-agent: SGTODAY_UA
+  time limit: 15000 ms
+
+=== 200, the page
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+log: [sentosa] Month 12: 1 events (total: 1)
+log: [sentosa] Month 1: 1 events (total: 1)
+log: [sentosa] Total events collected (API): 1
+log: [sentosa] Stale-row sweep skipped — only 1 seen IDs (below SENTOSA_SWEEP_MIN_HEALTHY=3).
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"abandoned-row check skipped (read 0 of an unknown number of event pages)","selector":"abandonedRows check","skippedCheck":"abandonedRows","source":"sentosa"}
+row: {source_id:sen-1,start_time:2027-03-04T16:00:00.000Z,end_time:2027-03-05T16:00:00.000Z,source_url:https://www.sentosa.com.sg/en/things-to-do/events/beach-party/}
+returns: {"found":1,"created":1,"updated":0}
+
+=== 200, an empty body
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 answered 200 with a body that is not JSON: Unexpected end of JSON input
+error: [sentosa] Month 1 answered 200 with a body that is not JSON: Unexpected end of JSON input
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":2,"detail":"month API answered 200 with a body that is not JSON","sample":"Unexpected end of JSON input","selector":"eventlisting API JSON","source":"sentosa","url":"https://apim.sentosa.com.sg/event/v1/eventlisting"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, not JSON
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 answered 200 with a body that is not JSON: Unexpected token '<', "<html>Just"... is not valid JSON
+error: [sentosa] Month 1 answered 200 with a body that is not JSON: Unexpected token '<', "<html>Just"... is not valid JSON
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":2,"detail":"month API answered 200 with a body that is not JSON","sample":"Unexpected token '<', \"<html>Just\"... is not valid JSON","selector":"eventlisting API JSON","source":"sentosa","url":"https://apim.sentosa.com.sg/event/v1/eventlisting"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, null
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code undefined)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code undefined)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code undefined)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, {}
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code undefined)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code undefined)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code undefined)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 403
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+warn: [sentosa] HTTP 403 for month 12 page 1
+warn: [sentosa] HTTP 403 for month 1 page 1
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"source":"sentosa","status":403,"urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 404
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+warn: [sentosa] HTTP 404 for month 12 page 1
+warn: [sentosa] HTTP 404 for month 1 page 1
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":2,"detail":"apim.sentosa.com.sg/event/v1/eventlisting answered HTTP 404","kind":"listing-404","selector":"listing request","source":"sentosa","url":"https://apim.sentosa.com.sg/event/v1/eventlisting"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 429
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+warn: [sentosa] HTTP 429 for month 12 page 1
+warn: [sentosa] HTTP 429 for month 1 page 1
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"source":"sentosa","status":429,"urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== HTTP 500
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+warn: [sentosa] HTTP 500 for month 12 page 1
+warn: [sentosa] HTTP 500 for month 1 page 1
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"source":"sentosa","status":500,"urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no connection
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Fetch error for month 12: fetch failed
+error: [sentosa] Fetch error for month 1: fetch failed
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"fetch failed","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== no answer in time
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Fetch error for month 12: The operation was aborted due to timeout
+error: [sentosa] Fetch error for month 1: The operation was aborted due to timeout
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== a body that stops halfway
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Fetch error for month 12: The operation was aborted due to timeout
+error: [sentosa] Fetch error for month 1: The operation was aborted due to timeout
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"The operation was aborted due to timeout","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, and the API refuses
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 page 1: eventlisting API answered success:false (code 500)
+error: [sentosa] Month 1 page 1: eventlisting API answered success:false (code 500)
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, fetch failure: {"count":2,"error":"eventlisting API answered success:false (code 500)","source":"sentosa","urls":["https://apim.sentosa.com.sg/event/v1/eventlisting"]}
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+
+=== 200, and no list
+GET https://www.sentosa.com.sg/sitemap.xml
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+POST https://apim.sentosa.com.sg/event/v1/eventlisting
+GET https://www.sentosa.com.sg/en/things-to-do/events/
+error: [sentosa] the sitemap names no page like /en/things-to-do/events/<name>/
+error: [sentosa] Month 12 page 1: month API answered success:true with no events list
+error: [sentosa] Month 1 page 1: month API answered success:true with no events list
+log: [sentosa] API returned 0 events — trying JSS page fallback
+error: [sentosa] the fallback page answered 200 without its __JSS_STATE__ script
+log: [sentosa] No events found via API or JSS fallback
+digest, structure warning: {"count":1,"detail":"the sitemap names no page like /en/things-to-do/events/<name>/","sample":"<urlset></urlset>","selector":"sitemap event pages","source":"sentosa","url":"https://www.sentosa.com.sg/sitemap.xml"}
+digest, structure warning: {"count":2,"detail":"month API answered success:true with no events list","selector":"eventlisting API data.events","source":"sentosa","url":"https://apim.sentosa.com.sg/event/v1/eventlisting"}
+digest, structure warning: {"count":1,"detail":"the fallback page answered 200 without its __JSS_STATE__ script","selector":"__JSS_STATE__","source":"sentosa","url":"https://www.sentosa.com.sg/en/things-to-do/events/"}
+returns: {"found":0,"created":0,"updated":0}
+

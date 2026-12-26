@@ -9,7 +9,7 @@
  *   "Tickets are priced from $188 to $348."
  * Or use other label phrasings:
  *   "Tickets from S$50", "Tickets: S$50 - S$120", "Admission $25",
- *   "Admission From $10", "From S$80"
+ *   "Admission From $10", "From S$80", "Ticket prices starting from $98 to $338"
  *
  * The 2026-04-29 audit found that a bare "$NN" scan returns false
  * positives — chiefly the Stadium's standard "non-refundable fee of S$10
@@ -24,9 +24,14 @@
  * collapses to "Price S$100" before the regex runs.
  */
 
-import { hasFeeContextBefore as sharedHasFeeContextBefore } from "./_price-base.js";
+import {
+  AMOUNT as NUM,
+  hasFeeContextBefore as sharedHasFeeContextBefore,
+  type PriceRange,
+  stripPriceHtml,
+  toNumber,
+} from "./_price-base.js";
 
-const NUM = String.raw`\d+(?:,\d{3})*(?:\.\d+)?`;
 const DASH = String.raw`[-–—]`;
 const TO = String.raw`(?:to|${DASH})`;
 
@@ -57,6 +62,19 @@ const TICKETS_FROM_SINGLE_RE = new RegExp(
   "gi",
 );
 
+// "Ticket prices starting from $98 to $338". Not "Ticket Prices S$240": under that heading
+// stands the table.
+const START_RANGE_RE = new RegExp(
+  String.raw`\bTicket(?:s|\s+prices?)\s+start(?:ing|s)?\s+(?:from|at)\s+S?\$\s*(${NUM})\s*${TO}\s*S?\$\s*(${NUM})`,
+  "gi",
+);
+
+// "Ticket prices starting from $148" (Bruno Mars, 2026-12-25), "Tickets start at S$50"
+const START_SINGLE_RE = new RegExp(
+  String.raw`(?:\bTicket(?:s|\s+prices?)\s+start(?:ing|s)?\s+(?:from|at)\s+S?|\bstart(?:ing|s)?\s+from\s+S)\$\s*(${NUM})`,
+  "gi",
+);
+
 // "Admission $25", "Admission: $25", "Admission From $10",
 // "Admission From $10 to $50"
 const ADMISSION_RANGE_RE = new RegExp(
@@ -76,22 +94,11 @@ const FROM_RANGE_RE = new RegExp(
   "gi",
 );
 
-const FROM_SINGLE_RE = new RegExp(String.raw`\bFrom\b\s+S\$\s*(${NUM})(?!\s*${TO}\s*S?\$)`, "gi");
-
-function toNumber(raw: string): number {
-  return Number.parseFloat(raw.replace(/,/g, ""));
-}
-
-function stripTags(html: string): string {
-  return html
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/&nbsp;/g, " ")
-    .replace(/&amp;/g, "&")
-    .replace(/\s+/g, " ")
-    .trim();
-}
+// Not "starting from S$50", which `extractKallangLowestPrice` reads.
+const FROM_SINGLE_RE = new RegExp(
+  String.raw`(?<!\bstart(?:ing|s)?\s)\bFrom\b\s+S\$\s*(${NUM})(?!\s*${TO}\s*S?\$)`,
+  "gi",
+);
 
 function hasFeeContextBefore(text: string, index: number): boolean {
   return sharedHasFeeContextBefore(text, index, 40);
@@ -120,11 +127,9 @@ function collectSingle(text: string, re: RegExp, mins: number[], maxs: number[])
   }
 }
 
-export function extractKallangPrice(
-  html: string,
-): { min: number; max: number; currency: string } | null {
+export function extractKallangPrice(html: string): PriceRange | null {
   if (!html) return null;
-  const text = stripTags(html);
+  const text = stripPriceHtml(html);
   if (!text) return null;
 
   const mins: number[] = [];
@@ -133,6 +138,7 @@ export function extractKallangPrice(
   collectRange(text, PRICE_RANGE_RE, mins, maxs);
   collectRange(text, PROSE_RANGE_RE, mins, maxs);
   collectRange(text, TICKETS_FROM_RANGE_RE, mins, maxs);
+  collectRange(text, START_RANGE_RE, mins, maxs);
   collectRange(text, ADMISSION_RANGE_RE, mins, maxs);
   collectRange(text, FROM_RANGE_RE, mins, maxs);
 
@@ -145,6 +151,20 @@ export function extractKallangPrice(
     collectSingle(text, FROM_SINGLE_RE, mins, maxs);
   }
 
+  return rangeOf(mins, maxs);
+}
+
+/**
+ * The amount that prices start from, as both the lowest and the highest one. The sentence
+ * does not name the highest, so ask for this only when the page has no price table.
+ */
+export function extractKallangLowestPrice(html: string): PriceRange | null {
+  const amounts: number[] = [];
+  collectSingle(stripPriceHtml(html), START_SINGLE_RE, amounts, []);
+  return rangeOf(amounts, amounts);
+}
+
+function rangeOf(mins: number[], maxs: number[]): PriceRange | null {
   if (mins.length === 0 || maxs.length === 0) return null;
   return { min: Math.min(...mins), max: Math.max(...maxs), currency: "SGD" };
 }

@@ -15,25 +15,16 @@
  * "the model thought more", and only the latter responds to
  * `thinking: {type: "disabled"}`.
  *
- * These pin the value onto the CALL ROW. Surviving into the digest aggregates
- * is a separate requirement with its own file
- * (`deepseek-reasoning-aggregates.test.ts`) — this suite mocks
- * `deepseek-stats.js` wholesale, so it structurally cannot see what the real
- * stats module retains. Both halves are needed: the first cut of this change
- * populated the field here, and three comments then told a future reader to
- * "check `reasoning` in the digest", while the aggregation silently dropped it.
+ * Each case reads the real stats module, and pins the value in BOTH places the
+ * digest reads it: on the CALL ROW and in the run's `total_tokens`. Both halves
+ * are needed: the first cut of this change populated the call row, and three
+ * comments then told a future reader to "check `reasoning` in the digest",
+ * while the aggregation silently dropped it. This suite used to mock
+ * `deepseek-stats.js` wholesale, which is how it could not see that. The
+ * per-(source, kind) buckets are pinned in `deepseek-stats.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-
-const recordCallDetail = vi.fn();
-
-vi.mock("../../src/lib/deepseek-stats.js", () => ({
-  recordCallDetail,
-  recordDateCall: vi.fn(),
-  recordPriceCall: vi.fn(),
-  recordCategoryCall: vi.fn(),
-  CATEGORY_BATCH_SOURCE: "category-batch",
-}));
+import { deepseekLedger, type DeepSeekLedger } from "../helpers/deepseek-ledger.js";
 
 function okResponse(body: unknown): Response {
   return { ok: true, status: 200, json: async () => body } as unknown as Response;
@@ -52,10 +43,12 @@ function reply(usage: Record<string, unknown>) {
 }
 
 describe("reasoning-token accounting", () => {
-  beforeEach(() => {
+  let deepseek: DeepSeekLedger;
+
+  beforeEach(async () => {
+    deepseek = await deepseekLedger();
     process.env.DEEPSEEK_API_KEY = "test-key";
     delete process.env.SKIP_DEEPSEEK;
-    recordCallDetail.mockClear();
   });
 
   afterEach(() => {
@@ -78,13 +71,13 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
-    const usage = recordCallDetail.mock.calls[0][0].usage;
-    expect(usage.completion).toBe(2_647);
     // The number that explains the bill: 98% of this generation was deliberation.
-    expect(usage.reasoning).toBe(2_602);
+    const usage = { prompt: 490, completion: 2_647, total: 3_137, reasoning: 2_602 };
+    expect(deepseek.calls().map((c) => c.usage)).toEqual([usage]);
+    expect(deepseek.stats().total_tokens).toEqual(usage);
   });
 
   it("records zero reasoning when thinking was disabled", async () => {
@@ -102,10 +95,12 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
-    expect(recordCallDetail.mock.calls[0][0].usage.reasoning).toBe(0);
+    const usage = { prompt: 411, completion: 25, total: 436, reasoning: 0 };
+    expect(deepseek.calls().map((c) => c.usage)).toEqual([usage]);
+    expect(deepseek.stats().total_tokens).toEqual(usage);
   });
 
   it("omits the field entirely when the provider reports no details block", async () => {
@@ -116,12 +111,15 @@ describe("reasoning-token accounting", () => {
       ),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("gbtb", "Thu, 22 Oct 2026");
 
     // Absent must stay distinguishable from a measured zero: one says "we did
-    // not learn anything", the other says "it really did not think".
-    expect(recordCallDetail.mock.calls[0][0].usage.reasoning).toBeUndefined();
+    // not learn anything", the other says "it really did not think". Strict, so
+    // a `reasoning` key of any value fails.
+    const usage = { prompt: 100, completion: 50, total: 150 };
+    expect(deepseek.calls().map((c) => c.usage)).toStrictEqual([usage]);
+    expect(deepseek.stats().total_tokens).toStrictEqual(usage);
   });
 
   it("sums reasoning across attempts, like the other usage fields", async () => {
@@ -155,11 +153,16 @@ describe("reasoning-token accounting", () => {
       }),
     );
 
-    const { callDeepSeek } = await import("../../src/lib/deepseek.js");
+    const { callDeepSeek } = await import("../../src/lib/deepseek/deepseek.js");
     await callDeepSeek("sistic", "raw prose");
 
-    const usage = recordCallDetail.mock.calls[0][0].usage;
-    expect(usage.completion).toBe(2_400 + 1_800);
-    expect(usage.reasoning).toBe(2_380 + 1_700);
+    const usage = {
+      prompt: 493 + 493,
+      completion: 2_400 + 1_800,
+      total: 2_893 + 2_293,
+      reasoning: 2_380 + 1_700,
+    };
+    expect(deepseek.calls().map((c) => c.usage)).toEqual([usage]);
+    expect(deepseek.stats().total_tokens).toEqual(usage);
   });
 });

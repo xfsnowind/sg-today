@@ -20,6 +20,7 @@
  */
 
 import { test, expect } from "@playwright/test";
+import { openPage } from "./gate";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Group 1: locale URL shape and English chrome.
@@ -33,8 +34,7 @@ test.describe("locale URL shape and English chrome", () => {
   test("/exhibitions renders English switcher; click → /zh/exhibitions; cookie set", async ({
     page,
   }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
     // URL at /exhibitions — English locale (no /zh prefix).
     await expect(page).toHaveURL(/\/exhibitions\/?$/);
@@ -83,10 +83,12 @@ test.describe("no auto-redirect even with locale cookie (Decision 2)", () => {
   test("visiting /exhibitions after sg-locale=zh cookie stays on /exhibitions", async ({
     page,
     context,
+    baseURL,
   }) => {
-    await context.addCookies([{ name: "sg-locale", value: "zh", url: "http://localhost:3000" }]);
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    // The cookie is set for the origin the run targets, so it is sent under
+    // PLAYWRIGHT_BASE_URL too.
+    await context.addCookies([{ name: "sg-locale", value: "zh", url: baseURL! }]);
+    await openPage(page, "/exhibitions");
 
     // Must stay at /exhibitions — no redirect to /zh/exhibitions.
     await expect(page).toHaveURL(/\/exhibitions\/?$/);
@@ -117,8 +119,7 @@ test.describe("admin locale redirect (Decision 3b)", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("footer locale switcher", () => {
   test("footer 中 button routes /exhibitions → /zh/exhibitions", async ({ page }) => {
-    await page.goto("/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions");
 
     // <footer> has role="contentinfo". Scope the switcher to footer
     // to hit the footer copy rather than the nav copy.
@@ -142,8 +143,7 @@ test.describe("locale switch preserves query string", () => {
   test("switching locale from /exhibitions?from=... lands on /zh/exhibitions with the query intact", async ({
     page,
   }) => {
-    await page.goto("/exhibitions?from=2099-09-01");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/exhibitions?from=2099-09-01");
 
     await page.locator('[aria-label="Switch to Chinese"]').first().click();
 
@@ -185,8 +185,7 @@ test.describe("hreflang alternate link tags", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("internal link locale prefix from /zh page", () => {
   test("/zh/exhibitions footer 关于 → /zh/about", async ({ page }) => {
-    await page.goto("/zh/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/zh/exhibitions");
 
     // Footer "About" link. On the /zh locale the footer renders "关于" (from
     // messages/zh.json footer.about). The footer uses Link from @/i18n/navigation
@@ -209,8 +208,7 @@ test.describe("internal link locale prefix from /zh page", () => {
 // ─────────────────────────────────────────────────────────────────────────────
 test.describe("/concerts localization", () => {
   test("/zh/concerts Chinese copy, prefixed links, self-hiding nav link", async ({ page }) => {
-    await page.goto("/zh/concerts");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/zh/concerts");
 
     await expect(page).toHaveURL(/\/zh\/concerts\/?$/);
 
@@ -241,8 +239,7 @@ test.describe("/concerts localization", () => {
   });
 
   test("演唱会 nav link from /zh/exhibitions keeps the /zh prefix", async ({ page }) => {
-    await page.goto("/zh/exhibitions");
-    await page.waitForLoadState("networkidle");
+    await openPage(page, "/zh/exhibitions");
 
     // Link comes from @/i18n/navigation, which auto-prefixes. A next/link here
     // would drop the locale and bounce the user to English.
