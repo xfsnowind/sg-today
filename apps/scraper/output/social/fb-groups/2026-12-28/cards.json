@@ -1,0 +1,432 @@
+[
+ {
+  "file": "card-13-events.png",
+  "bg": "#0b1026",
+  "fg": "#eef2ff",
+  "accent": "#facc15",
+  "kicker": "SINGAPORE · MON 28 DEC – SUN 3 JAN",
+  "title": "Hello, 2027:<br><em>the week's big nights</em>",
+  "rows": [
+   [
+    "MON 7PM",
+    "Jazz Ukulele Christmas Show",
+    "Crane, Wisma Atria · $29.53"
+   ],
+   [
+    "TUE & WED",
+    "Lo Ta-Yu with orchestra",
+    "Esplanade Theatre · $68–328"
+   ],
+   [
+    "TUE–SUN",
+    "Twelfth Night, last week",
+    "Theatre Studio · $60"
+   ],
+   [
+    "WED & THU",
+    "Raymond Lam Live",
+    "Sands Ballroom · $148–258"
+   ],
+   [
+    "THU 8PM",
+    "The Kallang Countdown",
+    "Stadium Roar · $28–38"
+   ],
+   [
+    "THU 10PM",
+    "Let's Celebrate 2027",
+    "Siloso Beach · free"
+   ],
+   [
+    "THU 10.30PM",
+    "Marina Bay fireworks",
+    "Around the bay · free"
+   ],
+   [
+    "SAT 8PM",
+    "Michael Wong Live",
+    "Sands Ballroom · $148–258"
+   ]
+  ]
+ },
+ {
+  "file": "card-10-primary.png",
+  "bg": "#e0f2fe",
+  "fg": "#0c2a43",
+  "accent": "#c2410c",
+  "kicker": "PRIMARY SCHOOL · MON 28 DEC – SUN 3 JAN",
+  "title": "Last week of<br><em>the holidays</em>",
+  "rows": [
+   [
+    "ALL WEEK",
+    "Prehistoric Planet dinosaurs",
+    "Gardens by the Bay · $20–24"
+   ],
+   [
+    "ALL WEEK",
+    "Pokémon cable car",
+    "Mount Faber Line · $20.70–31"
+   ],
+   [
+    "NOT FRI",
+    "Spark!Lab: build a glider",
+    "Punggol Library · free"
+   ],
+   [
+    "THU 5PM",
+    "Beach movies & fireworks",
+    "Palawan Beach · free"
+   ],
+   [
+    "SAT 9AM",
+    "Science Game Championships",
+    "Hong Kah North CC · $2"
+   ],
+   [
+    "SAT 10AM",
+    "Beyblade X tournament",
+    "Bukit Panjang CC · $5"
+   ],
+   [
+    "SAT & SUN",
+    "Fantastical Tales",
+    "3 libraries · free"
+   ],
+   [
+    "SUN 11AM",
+    "Make a snow globe",
+    "Flower Dome · $15 + entry"
+   ]
+  ]
+ },
+ {
+  "file": "card-3-ne.png",
+  "bg": "#3f1d5c",
+  "fg": "#faf5ff",
+  "accent": "#fcd34d",
+  "kicker": "SENGKANG · PUNGGOL · 29 DEC – 3 JAN",
+  "title": "Count down<br><em>near home</em>",
+  "rows": [
+   [
+    "NOT FRI",
+    "Spark!Lab, ages 7–12",
+    "Punggol Library · free"
+   ],
+   [
+    "THU 3PM",
+    "The Cell Biologist workshop",
+    "Northshore Drive · $28"
+   ],
+   [
+    "THU 6PM",
+    "One Punggol countdown",
+    "Fireworks · free"
+   ],
+   [
+    "SAT 1PM",
+    "New Year Carnival",
+    "Punggol North CC · $2"
+   ],
+   [
+    "SAT 3PM",
+    "Back To School Carnival",
+    "Hougang St 91 · $2"
+   ],
+   [
+    "SAT 5PM",
+    "Family carnival",
+    "Marina Country Club · $10"
+   ],
+   [
+    "SAT 6.30PM",
+    "Getai Night",
+    "Punggol 21 CC · $2"
+   ]
+  ]
+ },
+ {
+  "file": "card-11-east.png",
+  "bg": "#064e3b",
+  "fg": "#ecfdf5",
+  "accent": "#fda4af",
+  "kicker": "TAMPINES · BEDOK · CHANGI · 29 DEC – 3 JAN",
+  "title": "New Year week<br><em>around Tampines</em>",
+  "rows": [
+   [
+    "THU 12PM",
+    "Tampines in Bloom",
+    "Our Tampines Hub"
+   ],
+   [
+    "THU 8PM",
+    "Countdown Carnival",
+    "Bedok Reservoir · $2"
+   ],
+   [
+    "THU 10PM",
+    "Youth Network countdown",
+    "Tampines Changkat CC · $5"
+   ],
+   [
+    "FRI 10.30AM",
+    "New Year Gathering",
+    "Tampines Green RN · $4"
+   ],
+   [
+    "SAT 2PM",
+    "New Year Zumba",
+    "Tampines East CC · free"
+   ],
+   [
+    "SAT 3PM",
+    "Storytime, ages 4–6",
+    "Bedok Library · free"
+   ],
+   [
+    "SAT & SUN",
+    "Kayak rental",
+    "Bedok Reservoir · $10"
+   ],
+   [
+    "SUN 2PM",
+    "Dragon-boat try-outs",
+    "Bedok Reservoir · free"
+   ]
+  ]
+ },
+ {
+  "file": "card-16-food.png",
+  "bg": "#7c2d12",
+  "fg": "#fff7ed",
+  "accent": "#fde68a",
+  "kicker": "FOOD · FRI 1 – SUN 3 JAN",
+  "title": "Make it, taste it,<br><em>sail with it</em>",
+  "rows": [
+   [
+    "FRI–SUN",
+    "Ang ku kueh workshop",
+    "Near Bugis MRT · $46"
+   ],
+   [
+    "FRI & SAT",
+    "Chinese pastry tour",
+    "Gin Thye, 10.45am · $29"
+   ],
+   [
+    "FRI & SAT",
+    "Bake tau sar piah",
+    "Gin Thye, 2pm · $54"
+   ],
+   [
+    "SAT & SUN",
+    "Bento cruise, 2pm",
+    "Singapore River · $45"
+   ],
+   [
+    "SAT 5PM",
+    "Sunset tour with dinner",
+    "Raffles Marina · $82"
+   ]
+  ]
+ },
+ {
+  "file": "card-14-arts.png",
+  "bg": "#1e3a5f",
+  "fg": "#f0f9ff",
+  "accent": "#fbbf24",
+  "kicker": "ARTS & CULTURE · FRI 1 – SUN 3 JAN",
+  "title": "From the Louvre<br><em>to Empress Place</em>",
+  "rows": [
+   [
+    "DAILY",
+    "Crosscurrents",
+    "Asian Civilisations Museum"
+   ],
+   [
+    "DAILY",
+    "Fan Chang Tien, ink",
+    "National Gallery, Level 4"
+   ],
+   [
+    "DAILY",
+    "SINGAPORAMA",
+    "National Gallery · free"
+   ],
+   [
+    "DAILY",
+    "More than Human",
+    "ArtScience · $22–27"
+   ],
+   [
+    "DAILY",
+    "Light Forms",
+    "Botanic Gardens · free"
+   ],
+   [
+    "BY SLOT",
+    "Diamond Creations",
+    "328 North Bridge Rd · free"
+   ],
+   [
+    "FRI 7.15PM",
+    "RINES, live",
+    "Esplanade outdoors · free"
+   ],
+   [
+    "FRI–SUN",
+    "Twelfth Night",
+    "Theatre Studio · $60"
+   ]
+  ]
+ },
+ {
+  "file": "card-15-active.png",
+  "bg": "#0f3d3e",
+  "fg": "#f0fdfa",
+  "accent": "#fb923c",
+  "kicker": "GET ACTIVE · FRI 1 – SUN 3 JAN",
+  "title": "Start 2027<br><em>on the move</em>",
+  "rows": [
+   [
+    "FRI–SUN",
+    "HIIT the Beach",
+    "Palawan Beach · free"
+   ],
+   [
+    "SAT 8.30AM",
+    "Gillman & Southern Ridges",
+    "Lock Road · free"
+   ],
+   [
+    "SAT 11AM",
+    "Boxing Masterclass",
+    "Woodleigh Park · $37.78"
+   ],
+   [
+    "SAT 5PM",
+    "Sembawang coast walk",
+    "Sembawang MRT · free"
+   ],
+   [
+    "SUN 7AM",
+    "Jurong Lake social run",
+    "Lakeside MRT · free"
+   ],
+   [
+    "SUN 10.30AM",
+    "Yoga for Women",
+    "Bukit Merah Central · $18"
+   ],
+   [
+    "SUN 2PM",
+    "Dragon-boat try-outs",
+    "Bedok Reservoir · free"
+   ],
+   [
+    "SUN 6PM",
+    "Sunset Yoga",
+    "Sentosa · from $15"
+   ]
+  ]
+ },
+ {
+  "file": "card-5-kids-outdoor.png",
+  "bg": "#14532d",
+  "fg": "#f7fee7",
+  "accent": "#fdba74",
+  "kicker": "WITH THE KIDS · FRI 1 – SUN 3 JAN",
+  "title": "New Year,<br><em>outdoors first</em>",
+  "rows": [
+   [
+    "FRI–SUN",
+    "Red panda New Year Paw-ty",
+    "River Wonders · park entry"
+   ],
+   [
+    "FRI–SUN",
+    "Gardens-A-Glow, last nights",
+    "Botanic Gardens · free"
+   ],
+   [
+    "FRI–SUN",
+    "Christmas Wonderland",
+    "Gardens by the Bay · $7–14"
+   ],
+   [
+    "FRI–SUN",
+    "World of Fungi",
+    "Botanic Gardens · free"
+   ],
+   [
+    "SAT 8.30AM",
+    "Nature sketching",
+    "Tanglin Gate · free"
+   ],
+   [
+    "SAT 9AM",
+    "Three garden walks",
+    "Botanic Gardens · free"
+   ],
+   [
+    "SAT 10AM",
+    "Heritage on the Hill",
+    "Fort Canning · free"
+   ],
+   [
+    "SAT & SUN",
+    "Pedal boat, 2–4 people",
+    "Bayfront · $11 a boat"
+   ]
+  ]
+ },
+ {
+  "file": "card-7-kids-shows.png",
+  "bg": "#fef3c7",
+  "fg": "#3b1d0a",
+  "accent": "#be123c",
+  "kicker": "FAMILY SHOWS · FRI 1 – SUN 3 JAN",
+  "title": "Magic, fireworks<br><em>and carnivals</em>",
+  "rows": [
+   [
+    "2, 3.30, 5PM",
+    "Magic & circus at WEAVE",
+    "Sentosa · free"
+   ],
+   [
+    "FRI & SAT",
+    "Fireworks, 8pm",
+    "Universal Studios · from $76"
+   ],
+   [
+    "DAILY",
+    "Glowcean Wonderland",
+    "Oceanarium · from $43"
+   ],
+   [
+    "DAILY",
+    "Disney Garden of Wonder",
+    "Floral Fantasy · $8–12"
+   ],
+   [
+    "DAILY",
+    "Zoolympix, last days",
+    "Mandai · $20"
+   ],
+   [
+    "NIGHTLY",
+    "Harry Potter tree lights",
+    "Wisma Atria · free"
+   ],
+   [
+    "SAT 10.30AM",
+    "Read, Rhyme, Storytime!",
+    "Central Library · free"
+   ],
+   [
+    "SAT 1–7PM",
+    "Three carnivals",
+    "Punggol & Hougang · $2–10"
+   ]
+  ]
+ }
+]
