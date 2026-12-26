@@ -2,7 +2,7 @@
 
 This is step T6 of the [refactor test plan](refactor-test-plan.md), for [issue #69](https://github.com/xfsnowind/sg-today/issues/69). Before the web code is reshaped, every user-visible flow of the public site and the admin panel should have an E2E test that fails when that flow breaks. This document lists the flows, says which ones a test covers today, and lists the cases to add, fix or remove. It is a plan only. No test was written or run for it.
 
-Static analysis on 2026-12-21 at commit `52680dfa`, rechecked on 2026-12-22 at commit `8318bc97` for the fixes of #236 to #244, #253 and #256 (in `apps/web/e2e` only `test14-prerender-hydration.spec.ts` changed). I read all 20 spec files, `prewarm.setup.ts`, `playwright.config.ts`, `e2e/README.md`, `docs/e2e-test-spec.md`, the e2e slice of the audit ([e2e-workers-packages.md](refactor-test-audit/e2e-workers-packages.md)) and the routes and components they drive. The only command I ran was `pnpm --dir apps/web exec playwright test --list`, which lists 82 tests in 21 files. A claim marked **(inferred)** comes from reading code. I did not run it.
+Static analysis on 2026-12-21 at commit `d31745cb`, rechecked on 2026-12-22 at commit `860b773e` for the fixes of #236 to #244, #253 and #256 (in `apps/web/e2e` only `test14-prerender-hydration.spec.ts` changed). I read all 20 spec files, `prewarm.setup.ts`, `playwright.config.ts`, `e2e/README.md`, `docs/e2e-test-spec.md`, the e2e slice of the audit ([e2e-workers-packages.md](refactor-test-audit/e2e-workers-packages.md)) and the routes and components they drive. The only command I ran was `pnpm --dir apps/web exec playwright test --list`, which lists 82 tests in 21 files. A claim marked **(inferred)** comes from reading code. I did not run it.
 
 ## Overview
 

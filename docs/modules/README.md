@@ -40,7 +40,7 @@ flowchart LR
 
 ## Baseline numbers
 
-Measured on 2026-12-22, on the branch `refactor/dedup-consolidation` at `8318bc97`. The numbers describe the product code on `main` at `d5e0f666`, which that commit carries unchanged. The scripts under `scripts/refactor/` leave themselves out, except in the knip row. Regenerate every number with one command:
+Measured on 2026-12-22, on the branch `refactor/dedup-consolidation` at `860b773e`. The numbers describe the product code on `main` at `d5e0f666`, which that commit carries unchanged. The scripts under `scripts/refactor/` leave themselves out, except in the knip row. Regenerate every number with one command:
 
 ```
 scripts/refactor/baseline.sh

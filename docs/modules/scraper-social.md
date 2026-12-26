@@ -56,7 +56,7 @@ The agent writes `_slides.json`. `social:render-ps` turns it into `SlideData` (`
 
 ## File map
 
-Lines are `wc -l` at `a912c4d5`.
+Lines are `wc -l` at `634eddd9`.
 
 ### Live: selection (RedNote and Instagram)
 
